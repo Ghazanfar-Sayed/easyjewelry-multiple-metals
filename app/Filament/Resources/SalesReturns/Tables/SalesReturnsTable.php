@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Filament\Resources\SalesReturns\Tables;
+
+use App\Filament\Resources\Support\LegacyList;
+use App\Models\SalesReturn;
+use App\Services\Deletion\LegacyDeleter;
+use App\Support\Legacy;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * "Metal Sales Return > View Sales Returns" (legacy viewsalesreturns.php).
+ *
+ * Legacy rules reproduced:
+ *  - rows scoped by branch, newest created first;
+ *  - Edit opens the Filament edit page (legacy editsalesreturn.php);
+ *  - Edit / Delete disabled once returned barcodes are sold / on layaway / on Shopify
+ *    (validateeditanddeletein(7, id));
+ *  - the Print button was commented out in the legacy list; it is kept here per the
+ *    migration spec (/invoice?type=2&id=);
+ *  - delete = ajaxdelete type 21.
+ */
+class SalesReturnsTable
+{
+    public const IN_TYPE = 7;
+
+    public static function locked(SalesReturn $record): bool
+    {
+        static $cache = [];
+
+        return $cache[$record->id] ??= validateeditanddeletein(self::IN_TYPE, $record->id);
+    }
+
+    public static function configure(Table $table): Table
+    {
+        return $table
+            ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
+            ->defaultSort('created_at', 'desc')
+            ->striped()
+            ->columns([
+                LegacyList::dateColumn(),
+                LegacyList::fixUnfixColumn('salesreturntype'),
+                TextColumn::make('id')->label('Sales Return ID')->sortable()->searchable()->weight('bold'),
+                TextColumn::make('salesreturnrefnumber')->label('Sales Return Ref')->searchable(),
+                LegacyList::partyColumn(),
+                LegacyList::quantityColumn(),
+                LegacyList::weightColumn('totalgweight', 'Total G.Weight'),
+                LegacyList::weightColumn('totalpweight', 'Total P.Weight'),
+                LegacyList::moneyColumn('total', 'Total Amount'),
+                LegacyList::barcodingStatusColumn(self::IN_TYPE),
+                LegacyList::userColumn('creator', 'Creator'),
+                TextColumn::make('created_at')->label('Created')->sortable()->toggleable(),
+                TextColumn::make('edited_at')->label('Edited')->sortable()->toggleable()->color('danger'),
+                LegacyList::branchColumn(),
+            ])
+            ->filters([
+                LegacyList::branchFilter(),
+                LegacyList::dateRangeFilter(),
+                SelectFilter::make('salesreturntype')->label('Type')->options([1 => 'Unfix', 2 => 'Fix']),
+            ])
+            ->recordActions([
+                LegacyList::printLink(fn (SalesReturn $record) => url('/admin/print/invoice/'.$record->id.'?type=2')),
+                ViewAction::make()->color('info'),
+                EditAction::make()->color('warning')
+                    ->disabled(fn (SalesReturn $record) => self::locked($record))
+                    ->tooltip(fn (SalesReturn $record) => self::locked($record) ? 'Returned items have been sold, put on layaway or listed on Shopify' : null),
+                LegacyList::deleteAction(LegacyDeleter::SALES_RETURN, 'sales return')
+                    ->disabled(fn (SalesReturn $record) => self::locked($record))
+                    ->tooltip(fn (SalesReturn $record) => self::locked($record) ? 'Returned items have been sold, put on layaway or listed on Shopify' : null),
+            ]);
+    }
+}

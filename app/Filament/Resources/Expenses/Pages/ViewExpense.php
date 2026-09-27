@@ -1,0 +1,167 @@
+<?php
+
+namespace App\Filament\Resources\Expenses\Pages;
+
+use App\Filament\Resources\Expenses\ExpenseResource;
+use App\Filament\Resources\Expenses\Tables\ExpensesTable;
+use App\Filament\Resources\Support\DocumentViewActions;
+use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\TransactionMath;
+use App\Models\ExpenseMain;
+use App\Support\LegacyAccess;
+use Filament\Actions\EditAction;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\RepeatableEntry\TableColumn;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Alignment;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
+
+/**
+ * Read-only "View Cheque" (legacy viewexpense.php, ViewexpenseController).
+ *
+ * Figures of the legacy card: cheque number, taxation (Tax / Tax-Free), date, currency, bank, party,
+ * memo, the tbl_expense line table (Account / Memo / Amount) and the stored subtotal, VAT and total.
+ * The legacy page never set a branch, so there is no branch check (as in the classic port).
+ */
+class ViewExpense extends ViewRecord
+{
+    protected static string $resource = ExpenseResource::class;
+
+    public const TAXTYPES = [1 => 'Tax', 2 => 'Tax-Free'];
+
+    public static function canAccess(array $parameters = []): bool
+    {
+        return LegacyAccess::allows(['viewexpense', 'viewexpenses']);
+    }
+
+    protected function authorizeAccess(): void
+    {
+        parent::authorizeAccess();
+
+        abort_unless(static::canAccess(), 403);
+    }
+
+    public function getTitle(): string|Htmlable
+    {
+        return 'View Cheque #'.$this->getRecord()->getKey();
+    }
+
+    public function getSubheading(): string|Htmlable|null
+    {
+        return DocumentViewActions::branchName($this->getRecord());
+    }
+
+    protected function getHeaderActions(): array
+    {
+        $record = $this->getRecord();
+
+        return [
+            EditAction::make()->color('warning')
+                ->disabled(fn () => ExpensesTable::locked($record))
+                ->tooltip(fn () => ExpensesTable::lockedTooltip($record)),
+            DocumentViewActions::attachments(2, $record->getKey(), url('/viewexpenses')),
+        ];
+    }
+
+    /** tbl_expense lines of this cheque (legacy table: Account / Memo / Amount). */
+    public function lines(): array
+    {
+        $record = $this->getRecord();
+
+        return DB::table('tbl_expense')
+            ->where('expense_id', $record->getKey())
+            ->orderBy('id')
+            ->get()
+            ->map(fn ($row) => [
+                'account' => new HtmlString(LegacyList::accountPath($row->bank_account, withCurrency: true, withBranch: true)),
+                'memo' => (string) $row->memo,
+                'amount' => DocumentViewActions::money($row->subtotal, $record->currency),
+            ])
+            ->all();
+    }
+
+    public function infolist(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(1)
+            ->components([
+                Section::make('Cheque')
+                    ->columns(['md' => 2, 'xl' => 3])
+                    ->components([
+                        TextEntry::make('id')->label('Cheque #')->weight('bold'),
+
+                        TextEntry::make('taxtype')->label('Taxation')->badge()
+                            ->formatStateUsing(fn ($state) => self::TAXTYPES[(int) $state] ?? '')
+                            ->color(fn ($state) => (int) $state === 2 ? 'gray' : 'success'),
+
+                        TextEntry::make('date')->label('Date')
+                            ->state(fn (ExpenseMain $record) => DocumentViewActions::date($record->date)),
+
+                        TextEntry::make('currency')->label('Currency')
+                            ->state(fn (ExpenseMain $record) => fetchcurrencyabb($record->currency)),
+
+                        TextEntry::make('expense_account')->label('Bank')->html()->columnSpan(2)
+                            ->state(fn (ExpenseMain $record) => new HtmlString(LegacyList::accountPath($record->expense_account, withCurrency: true, withBranch: true))),
+
+                        TextEntry::make('party')->label('Party')->placeholder('-')
+                            ->state(fn (ExpenseMain $record) => (int) ($record->party ?? 0) !== 0 ? fetchpartyname($record->party) : null),
+
+                        TextEntry::make('memo')->label('Memo')->placeholder('-')->columnSpan(2),
+                    ]),
+
+                Section::make('Accounts')
+                    ->components([
+                        RepeatableEntry::make('lines')
+                            ->hiddenLabel()
+                            ->state(fn () => $this->lines())
+                            ->placeholder('No accounts.')
+                            ->table([
+                                TableColumn::make('Account')->width('60%'),
+                                TableColumn::make('Memo')->width('20%'),
+                                TableColumn::make('Amount')->alignment(Alignment::End),
+                            ])
+                            ->schema([
+                                TextEntry::make('account')->hiddenLabel()->html(),
+                                TextEntry::make('memo')->hiddenLabel()->placeholder('-'),
+                                TextEntry::make('amount')->hiddenLabel()->alignEnd(),
+                            ]),
+                    ]),
+
+                Section::make('Totals')
+                    ->columns(['md' => 3])
+                    ->components([
+                        TextEntry::make('subtotal')->label('Subtotal')->weight('bold')
+                            ->state(fn (ExpenseMain $record) => DocumentViewActions::money($record->subtotal, $record->currency)),
+                        TextEntry::make('vat')->label('VAT')->weight('bold')
+                            ->state(fn (ExpenseMain $record) => DocumentViewActions::money($record->vat, $record->currency)),
+                        TextEntry::make('total')->label('Total')->weight('bold')
+                            ->state(fn (ExpenseMain $record) => DocumentViewActions::money($record->total, $record->currency)),
+                    ]),
+
+                Section::make('Record')
+                    ->columns(['md' => 2, 'xl' => 4])
+                    ->collapsed()
+                    ->components([
+                        // The legacy card kept the exchange rate in a display:none block.
+                        TextEntry::make('exchangerate')->label('Exchange Rate')
+                            ->state(fn (ExpenseMain $record) => number_format((float) $record->exchangerate, TransactionMath::exchangeRateAccuracy())),
+                        TextEntry::make('branch')->label('Branch')
+                            ->state(fn (ExpenseMain $record) => fetchbranchname($record->branch)),
+                        TextEntry::make('creator')->label('Creator')->html()
+                            ->state(fn (ExpenseMain $record) => new HtmlString(
+                                '<b>'.e((string) fetchusername($record->creator)).'</b>'
+                                .(($created = LegacyList::fmtDate($record->created_at, 'd/m/Y h:i A')) !== '' ? '<br>'.$created : '')
+                            )),
+                        TextEntry::make('editor')->label('Editor')->html()
+                            ->state(fn (ExpenseMain $record) => (int) ($record->editor ?? 0) !== 0
+                                ? new HtmlString('<b>'.e((string) fetchusername($record->editor)).'</b><br>'.LegacyList::fmtDate($record->edited_at, 'd/m/Y h:i A'))
+                                : '-'),
+                    ]),
+            ]);
+    }
+}

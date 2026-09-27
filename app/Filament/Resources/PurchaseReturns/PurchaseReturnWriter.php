@@ -1,0 +1,238 @@
+<?php
+
+namespace App\Filament\Resources\PurchaseReturns;
+
+use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
+use App\Filament\Support\ReturnItemPicker;
+use App\Filament\Support\ReturnMath;
+use App\Models\PurchaseReturn;
+use App\Support\Legacy;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * The database writes of the ported EnterpurchasereturnController::store() and
+ * EditpurchasereturnController::store() (legacy enterpurchasereturn.php /
+ * editpurchasereturn.php), driven by the Filament form state instead of $_POST.
+ *
+ * Call inside DB::transaction().
+ */
+final class PurchaseReturnWriter
+{
+    /** Server-side recompute of every line (mutateFormDataBeforeCreate / Save). */
+    public static function recompute(array $data, bool $vatOnMaking): array
+    {
+        $header = [
+            'tax' => $data['purchasereturntax'] ?? 1,
+            'metalozrate' => $data['metalozrate'] ?? 0,
+            'exchangerate' => $data['exchangerate'] ?? 1,
+        ];
+
+        foreach ((array) ($data['details'] ?? []) as $key => $line) {
+            if (is_array($line)) {
+                $data['details'][$key] = ReturnMath::recomputePurchaseLine($line, $header, $vatOnMaking);
+            }
+        }
+
+        return $data;
+    }
+
+    /** The tbl_purchase_return columns store() took from $_POST (creator / branch added by the caller). */
+    public static function headerColumns(array $data): array
+    {
+        $totals = ReturnMath::totals((array) ($data['details'] ?? []), $data['roundoff'] ?? 0, $data['purchasereturntax'] ?? 1);
+
+        return [
+            'purchasereturntype' => (int) ($data['purchasereturntype'] ?? 0),
+            'purchasereturntax' => (int) ($data['purchasereturntax'] ?? 0),
+            'purchasereturnrefnumber' => (string) ($data['purchasereturnrefnumber'] ?? ''),
+            'metalozrate' => ReturnMath::n($data['metalozrate'] ?? 0),
+            'metalgrate' => ReturnMath::n($data['metalgrate'] ?? 0),
+            'metalexchangerate' => ReturnMath::n($data['metalexchangerate'] ?? 0),
+            'date' => todbdate($data['date'] ?? null, '1970-01-01'),
+            'party' => (int) ($data['party'] ?? 0),
+            'currency' => (int) ($data['currency'] ?? 0),
+            'exchangerate' => ReturnMath::n($data['exchangerate'] ?? 0),
+            'totalquantity' => $totals['totalquantity'],
+            'totalgweight' => $totals['totalgweight'],
+            'totalpweight' => $totals['totalpweight'],
+            'subtotalmaking' => $totals['subtotalmaking'],
+            'totalmaking' => $totals['totalmaking'],
+            'subtotal' => $totals['subtotal'],
+            'vat' => $totals['vat'],
+            'roundoff' => ReturnMath::n($data['roundoff'] ?? 0),
+            'total' => $totals['total'],
+        ];
+    }
+
+    /** enterpurchasereturn.php: header + details + barcodes out / non-barcode stock. */
+    public static function create(array $data): PurchaseReturn
+    {
+        $branch = (int) ($data['branch'] ?? 0);
+
+        $id = DB::table('tbl_purchase_return')->insertGetId(self::headerColumns($data) + [
+            'creator' => Legacy::userId(),
+            'branch' => $branch,
+        ]);
+
+        self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
+
+        return PurchaseReturn::query()->findOrFail($id);
+    }
+
+    /**
+     * editpurchasereturn.php: release the old barcodes / stock, delete the details and
+     * the VAT payment rows, update the header and insert the new details.
+     */
+    public static function update(PurchaseReturn $record, array $data): PurchaseReturn
+    {
+        $id = (int) $record->getKey();
+        $branch = (int) ($data['branch'] ?? $record->branch);
+
+        self::reverseDetails($id);
+
+        // Legacy: "delete from tbl_transaction_currency where purchasereturnidpaidvat = id".
+        // The column does not exist, so the statement failed silently (PDO silent mode)
+        // and nothing was deleted; keep that behaviour without crashing.
+        if (Schema::hasColumn('tbl_transaction_currency', 'purchasereturnidpaidvat')) {
+            DB::table('tbl_transaction_currency')->where('purchasereturnidpaidvat', $id)->delete();
+        }
+
+        DB::table('tbl_purchase_return')->where('id', $id)->update(self::headerColumns($data));
+
+        self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
+
+        return $record->refresh();
+    }
+
+    /** The per-line loop of store(): details row, then barcode out (out_type 6) or tbl_item_nonbarcode. */
+    public static function insertDetails(int $purchasereturnId, array $details, int $branch): void
+    {
+        foreach ($details as $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+
+            $decoded = ReturnItemPicker::decode($line['item_details'] ?? null);
+            $itemId = (int) ($line['item_id'] ?? 0);
+            $quantity = ReturnMath::n($line['quantity'] ?? 0);
+            $gweight = ReturnMath::n($line['gweight'] ?? 0);
+            $pweight = ReturnMath::n($line['pweight'] ?? 0);
+
+            $detailsId = DB::table('tbl_purchase_return_details')->insertGetId([
+                'purchasereturn_id' => $purchasereturnId,
+                'item_id' => $itemId,
+                'item_details_id' => $decoded['id'],
+                'description' => (string) ($line['description'] ?? ''),
+                'purity' => ReturnMath::n($line['purity'] ?? 0),
+                'quantity' => $quantity,
+                'gweight' => $gweight,
+                'pweight' => $pweight,
+                'unitmaking' => ReturnMath::n($line['unitmaking'] ?? 0),
+                'totalmaking' => ReturnMath::n($line['totalmaking'] ?? 0),
+                'subtotal' => ReturnMath::n($line['subtotal'] ?? 0),
+                'vat' => ReturnMath::n($line['vat'] ?? 0),
+                'total' => ReturnMath::n($line['total'] ?? 0),
+                'branch' => $branch,
+            ]);
+
+            $barcodeable = (int) ($line['barcodeable'] ?? 0);
+
+            if ($barcodeable === 1) {
+                DB::table('tbl_item_barcode')->where('id', $decoded['id'])->update([
+                    'out_type' => PurchaseReturnForm::OUT_TYPE,
+                    'out_ref_id' => $purchasereturnId,
+                    'out_ref_details_id' => $detailsId,
+                ]);
+
+                DB::table('tbl_item_barcode')->where('id', $decoded['id'])->update(['available' => 1]);
+            } elseif ($barcodeable === 2) {
+                $count = DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->count();
+
+                if ($count == 1) {
+                    DB::table('tbl_item_nonbarcode')
+                        ->where('item_id', $itemId)
+                        ->where('branch', $branch)
+                        ->update([
+                            'rem_qty' => DB::raw('rem_qty - '.$quantity),
+                            'rem_gweight' => DB::raw('rem_gweight - '.$gweight),
+                            'rem_pweight' => DB::raw('rem_pweight - '.$pweight),
+                        ]);
+                } else {
+                    DB::table('tbl_item_nonbarcode')->insert([
+                        'item_id' => $itemId,
+                        'rem_qty' => -1 * $quantity,
+                        'rem_gweight' => -1 * $gweight,
+                        'rem_pweight' => -1 * $pweight,
+                        'branch' => $branch,
+                    ]);
+                }
+            }
+        }
+    }
+
+    /** The "reverse" loop of editpurchasereturn.php, then the details are deleted. */
+    public static function reverseDetails(int $purchasereturnId): void
+    {
+        foreach (DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $purchasereturnId)->get() as $detail) {
+            $item = DB::table('tbl_item')->where('id', $detail->item_id)->first();
+
+            if (($item->barcodeable ?? null) == 1) {
+                DB::table('tbl_item_barcode')->where('id', $detail->item_details_id)->update([
+                    'out_type' => 0,
+                    'out_ref_id' => 0,
+                    'out_ref_details_id' => 0,
+                    'available' => 0,
+                ]);
+            } elseif (($item->barcodeable ?? null) == 2) {
+                DB::table('tbl_item_nonbarcode')
+                    ->where('item_id', $detail->item_id)
+                    ->where('branch', $detail->branch)
+                    ->update([
+                        'rem_qty' => DB::raw('rem_qty + '.(float) $detail->quantity),
+                        'rem_gweight' => DB::raw('rem_gweight + '.(float) $detail->gweight),
+                        'rem_pweight' => DB::raw('rem_pweight + '.(float) $detail->pweight),
+                    ]);
+            }
+        }
+
+        DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $purchasereturnId)->delete();
+    }
+
+    /**
+     * The edit page's prefill (editpurchasereturn.php JavaScript): the item select held
+     * the barcode id for barcodeable lines and "0<item id>" for non-barcode ones.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function loadDetails(int $purchasereturnId): array
+    {
+        $lines = [];
+
+        foreach (DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $purchasereturnId)->orderBy('id')->get() as $row) {
+            $item = ReturnItemPicker::item($row->item_id);
+            $barcodeable = (int) ($item->barcodeable ?? 0);
+
+            $lines[] = [
+                'item_details' => $barcodeable === 1
+                    ? ReturnItemPicker::encodeBarcode($row->item_details_id)
+                    : ReturnItemPicker::encodeNonBarcode($row->item_details_id),
+                'item_id' => (int) $row->item_id,
+                'description' => (string) $row->description,
+                'purity' => (float) $row->purity,
+                'quantity' => (int) $row->quantity,
+                'gweight' => (float) $row->gweight,
+                'pweight' => (float) $row->pweight,
+                'unitmaking' => (float) $row->unitmaking,
+                'totalmaking' => (float) $row->totalmaking,
+                'subtotal' => (float) $row->subtotal,
+                'vat' => (float) $row->vat,
+                'total' => (float) $row->total,
+                'taxable' => (int) ($item->taxable ?? 0),
+                'barcodeable' => $barcodeable,
+            ];
+        }
+
+        return $lines;
+    }
+}

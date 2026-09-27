@@ -1,0 +1,606 @@
+<?php
+
+namespace App\Filament\Resources\Bills\Schemas;
+
+use App\Filament\Support\BillItemPicker;
+use App\Filament\Support\BillMath;
+use App\Support\Legacy;
+use Closure;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
+
+/**
+ * Enter / Edit Bill and Enter / Edit Bill Wholesale (legacy enterbill.php,
+ * editbill.php, enterbillwholesale.php, editbillwholesale.php + the
+ * modals/modalentersubdetails.php piece rows).
+ *
+ * State names follow the tbl_bill columns (so EditRecord's default fill works)
+ * and the legacy input names for the line / piece / payment arrays:
+ *   details[]  item_id description purity quantity gweight pweight unitmaking totalmaking subtotal vat total
+ *              taxable barcodeable indetailsid tid pieces[]
+ *   pieces[]   did dbarcode dgweight dgweighttag dremarks dlocation dnotavailable
+ *   payments[] method bank_account amount
+ *
+ * Every JavaScript formula lives in App\Filament\Support\BillMath.
+ */
+class BillForm
+{
+    public static function configure(Schema $schema, string $variant): Schema
+    {
+        $wholesale = $variant === BillMath::WHOLESALE;
+        $wa = BillMath::weightAccuracy();
+        $aa = BillMath::amountAccuracy();
+        $ra = BillMath::rateAccuracy();
+
+        return $schema
+            ->columns(1)
+            ->components([
+                Section::make(fn (string $operation) => ($operation === 'create' ? 'Enter Bill' : 'Edit Bill').($wholesale ? ' Wholesale' : ''))
+                    ->description(fn (Get $get) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-'))
+                    ->columns(['default' => 2, 'lg' => 6])
+                    ->components([
+                        Select::make('branch')
+                            ->label('Branch')
+                            ->options(fn () => BillItemPicker::branchOptions())
+                            ->required()
+                            ->live()
+                            // legacy: a branch user cannot pick another branch; the bill's branch cannot change on edit
+                            ->disabled(fn (string $operation) => $operation === 'edit' || Legacy::branch() !== 0)
+                            ->dehydrated()
+                            ->afterStateUpdated(function ($state, Set $set) {
+                                $set('id', self::nextBillNumber($state));
+                                $set('party', null);
+                                $set('currency', null);
+                            }),
+
+                        TextInput::make('id')
+                            ->label('Bill #')
+                            ->disabled()
+                            ->dehydrated(),
+
+                        Select::make('billtype')
+                            ->label('Type')
+                            ->options([1 => 'Unfix', 2 => 'Fix'])
+                            ->default($wholesale ? 1 : 2)
+                            ->required(),
+
+                        Select::make('billhedgetype')
+                            ->label('Hedge')
+                            ->options([1 => 'Hedge', 2 => 'W/O Hedge'])
+                            ->default(2)
+                            ->required(),
+
+                        Select::make('billtax')
+                            ->label('Taxation')
+                            ->options([1 => 'Tax', 2 => 'Tax-Free'])
+                            ->default(2)
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
+
+                        Select::make('purchaser')
+                            ->label('Purchaser')
+                            ->options(fn () => BillItemPicker::purchaserOptions())
+                            ->default(fn () => Legacy::userId())
+                            ->required()
+                            // role 2 only ever saw itself in the legacy select
+                            ->disabled(fn () => Legacy::role() === 2)
+                            ->dehydrated(),
+
+                        TextInput::make('billrefnumber')
+                            ->label('Bill Ref')
+                            ->maxLength(200),
+
+                        TextInput::make('metalozrate')
+                            ->label('Rate (Ounce)')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $ra))
+                            ->suffix('$')
+                            ->required()
+                            ->default(function (string $operation) {
+                                $goldrate = $operation === 'create' ? fetchgoldrate() : 0;
+
+                                return $goldrate != 0 ? BillMath::r($goldrate) : null;
+                            })
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant) {
+                                $set('metalgrate', BillMath::gramRateFromOzRate($state, $get('metalexchangerate')));
+                                self::recomputeAllLines($get, $set, $variant, $operation);
+                            }),
+
+                        // legacy: visibility:hidden but posted; computed from the ounce rate (and vice versa)
+                        TextInput::make('metalgrate')
+                            ->label('Rate (g)')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $ra))
+                            ->suffix('AED')
+                            ->default(function (string $operation) {
+                                $goldrate = $operation === 'create' ? fetchgoldrate() : 0;
+
+                                return $goldrate != 0 ? BillMath::gramRateFromOzRate($goldrate, cfg('usd_aed_rate')) : null;
+                            })
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant) {
+                                $set('metalozrate', BillMath::ozRateFromGramRate($state, $get('metalexchangerate')));
+                                self::recomputeAllLines($get, $set, $variant, $operation);
+                            }),
+
+                        Hidden::make('metalexchangerate')
+                            ->default(fn () => BillMath::r((float) cfg('usd_aed_rate')))
+                            ->dehydrated(),
+
+                        DatePicker::make('date')
+                            ->label('Date')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->default(fn (string $operation) => $operation === 'create' ? now()->format('Y-m-d') : null)
+                            ->required(),
+
+                        Select::make('party')
+                            ->label('Party')
+                            ->searchable()
+                            ->getSearchResultsUsing(fn (string $search, Get $get) => BillItemPicker::partySearch($search, $get('branch')))
+                            ->getOptionLabelUsing(fn ($value) => BillItemPicker::partyOptionLabel($value))
+                            ->required()
+                            ->live()
+                            ->columnSpan(2)
+                            ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant) {
+                                // legacy ajaxgetpartybal: currency + exchange rate follow the party
+                                $bal = BillItemPicker::partyBalance($state);
+                                $set('currency', $bal[3] ?? null);
+                                $set('exchangerate', $bal ? BillMath::r((float) $bal[5]) : 1);
+                                self::recomputeAllLines($get, $set, $variant, $operation);
+                            }),
+
+                        Hidden::make('currency')->dehydrated(),
+
+                        Placeholder::make('currency_display')
+                            ->label('Currency')
+                            ->content(fn (Get $get) => fetchcurrencyabb($get('currency')) ?? '-'),
+
+                        TextInput::make('exchangerate')
+                            ->label('Exchange Rate')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $ra))
+                            ->default(1)
+                            ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
+
+                        // includes/partybalance.php
+                        Placeholder::make('party_metal_balance')
+                            ->label('Party Metal Balance')
+                            ->content(fn (Get $get) => ($b = BillItemPicker::partyBalance($get('party'))) ? BillMath::fmt((float) $b[1], $wa).' g' : '-'),
+
+                        Placeholder::make('party_currency_balance')
+                            ->label('Party Currency Balance')
+                            ->content(fn (Get $get) => ($b = BillItemPicker::partyBalance($get('party'))) ? BillMath::fmt((float) $b[2], $aa).' '.$b[4] : '-'),
+                    ]),
+
+                self::linesRepeater($variant),
+
+                Section::make('Totals')
+                    ->columns(['default' => 2, 'lg' => 4])
+                    ->components(array_filter([
+                        self::totalPlaceholder('totalquantity', 'Total Quantity', fn ($t) => number_format($t['totalquantity']).' Pcs'),
+                        self::totalPlaceholder('totalgweight', 'Total Gross Weight', fn ($t) => BillMath::fmt($t['totalgweight'], $wa).' g'),
+                        self::totalPlaceholder('totalpweight', 'Total Pure Weight', fn ($t) => BillMath::fmt($t['totalpweight'], $wa).' g'),
+                        $wholesale ? self::totalPlaceholder('subtotalmaking', 'Subtotal Making', fn ($t, $cur) => BillMath::fmt($t['subtotalmaking'], $aa).' '.$cur) : null,
+                        self::totalPlaceholder('subtotal', 'Subtotal', fn ($t, $cur) => BillMath::fmt($t['subtotal'], $aa).' '.$cur),
+                        self::totalPlaceholder('vat', 'VAT', fn ($t, $cur) => BillMath::fmt($t['vat'], $aa).' '.$cur),
+                        TextInput::make('roundoff')
+                            ->label('Rounding')
+                            ->numeric()
+                            ->step(1 / (10 ** $aa))
+                            ->default(0)
+                            ->live(onBlur: true)
+                            ->suffix(fn (Get $get) => fetchcurrencyabb($get('currency'))),
+                        self::totalPlaceholder('total', 'Total', fn ($t, $cur) => new HtmlString('<b>'.BillMath::fmt($t['total'], $aa).' '.e((string) $cur).'</b>')),
+                    ])),
+
+                Section::make('Payment')
+                    ->components([
+                        Repeater::make('payments')
+                            ->hiddenLabel()
+                            ->defaultItems(0)
+                            ->addActionLabel('Add payment')
+                            ->reorderable(false)
+                            ->table([
+                                TableColumn::make('Method'),
+                                TableColumn::make('Bank'),
+                                TableColumn::make('Amount'),
+                            ])
+                            ->components([
+                                Select::make('method')
+                                    ->options(BillItemPicker::PAYMENT_METHODS)
+                                    ->required(),
+                                Select::make('bank_account')
+                                    ->options(fn (Get $get) => BillItemPicker::bankAccountOptions($get('../../branch')))
+                                    ->searchable()
+                                    ->required(),
+                                TextInput::make('amount')
+                                    ->numeric()
+                                    ->step(1 / (10 ** $aa))
+                                    ->required()
+                                    ->live(onBlur: true),
+                            ]),
+
+                        self::totalPlaceholder('totalpayment', 'Total Payment', fn ($t, $cur) => BillMath::fmt($t['totalpayment'], $aa).' '.$cur),
+                    ]),
+            ]);
+    }
+
+    // ---- lines --------------------------------------------------------------
+
+    protected static function linesRepeater(string $variant): Repeater
+    {
+        $wholesale = $variant === BillMath::WHOLESALE;
+        $wa = BillMath::weightAccuracy();
+        $aa = BillMath::amountAccuracy();
+
+        $recompute = fn (Get $get, Set $set, string $operation) => self::recomputeLine($get, $set, $variant, $operation);
+
+        return Repeater::make('details')
+            ->label('Items')
+            ->defaultItems(1)
+            ->minItems(1)
+            ->reorderable(false)
+            // legacy wholesale "duplicate last row" button (create only: an edited row carries barcode ids)
+            ->cloneable(fn (string $operation) => $wholesale && $operation === 'create')
+            ->deleteAction(fn (Action $action) => $action
+                // legacy edit wholesale: a line with sold / layaway / Shopify pieces cannot be removed
+                ->disabled(fn (array $arguments, Repeater $component) => (int) ($component->getRawItemState($arguments['item'])['tid'] ?? 0) > 0))
+            ->itemLabel(fn (array $state) => ($code = fetchitemcode($state['item_id'] ?? null)) ? $code.' - '.($state['description'] ?? '') : 'New item')
+            ->columns(['default' => 2, 'lg' => 6])
+            ->components(array_values(array_filter([
+                BillItemPicker::itemSelect(function (Get $get, Set $set, string $operation) use ($variant) {
+                    $set('pweight', BillMath::pureWeight($get('gweight'), $get('purity')));
+                    self::syncPieces($get, $set);
+                    self::recomputeLine($get, $set, $variant, $operation);
+                })
+                    // legacy locked the item once picked on edit (existing rows) — pieces depend on it
+                    ->disabled(fn (Get $get) => filled($get('indetailsid')))
+                    ->dehydrated(),
+
+                TextInput::make('description')
+                    ->label('Description')
+                    ->required()
+                    ->maxLength(1000)
+                    ->columnSpan(2),
+
+                TextInput::make('purity')
+                    ->label('Purity')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated($recompute),
+
+                TextInput::make('quantity')
+                    ->label('Quantity')
+                    ->numeric()
+                    ->integer()
+                    ->required()
+                    // barcodeable items need at least one piece; edit wholesale: never below the sold pieces
+                    ->minValue(fn (Get $get) => (int) $get('barcodeable') === 1 ? max(1, (int) $get('tid')) : 0)
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::syncPieces($get, $set)),
+
+                TextInput::make('gweight')
+                    ->label('Gross Weight')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->suffix('g')
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant) {
+                        if ($variant === BillMath::WHOLESALE) {
+                            $set('totalmaking', BillMath::wholesaleTotalMaking($get('unitmaking'), $get('gweight')));
+                        }
+                        self::recomputeLine($get, $set, $variant, $operation);
+                        self::syncPieces($get, $set);
+                    }),
+
+                TextInput::make('pweight')
+                    ->label('Pure Weight')
+                    ->numeric()
+                    ->suffix('g')
+                    ->readOnly()
+                    ->dehydrated(),
+
+                $wholesale
+                    ? TextInput::make('unitmaking')
+                        ->label('Unit Making')
+                        ->numeric()
+                        ->step(1 / (10 ** $aa))
+                        ->required()
+                        ->live(onBlur: true)
+                        ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant) {
+                            $set('totalmaking', BillMath::wholesaleTotalMaking($state, $get('gweight')));
+                            self::recomputeLine($get, $set, $variant, $operation);
+                        })
+                    : Hidden::make('unitmaking')->dehydrated(),
+
+                TextInput::make('totalmaking')
+                    ->label($wholesale ? 'Total Making' : 'Subtotal Making')
+                    ->numeric()
+                    ->step(1 / (10 ** $aa))
+                    ->required($wholesale)
+                    ->readOnly(! $wholesale)
+                    ->dehydrated()
+                    ->live(onBlur: $wholesale)
+                    ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant, $wholesale) {
+                        if ($wholesale) {
+                            $set('unitmaking', BillMath::wholesaleUnitMaking($state, $get('gweight')));
+                            self::recomputeLine($get, $set, $variant, $operation);
+                        }
+                    }),
+
+                TextInput::make('subtotal')
+                    ->label('Subtotal')
+                    ->numeric()
+                    ->step(1 / (10 ** $aa))
+                    ->readOnly($wholesale)
+                    ->dehydrated()
+                    ->live(onBlur: ! $wholesale)
+                    ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant, $wholesale) {
+                        if (! $wholesale) {
+                            self::recomputeLine($get, $set, $variant, $operation);
+                        }
+                    }),
+
+                TextInput::make('vat')
+                    ->label('VAT')
+                    ->numeric()
+                    ->readOnly()
+                    ->dehydrated(),
+
+                TextInput::make('total')
+                    ->label('Total')
+                    ->numeric()
+                    ->step(1 / (10 ** $aa))
+                    ->readOnly($wholesale)
+                    ->dehydrated()
+                    ->live(onBlur: ! $wholesale)
+                    ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant, $wholesale) {
+                        if ($wholesale) {
+                            return;
+                        }
+                        // legacy .ptotal handler: subtotal = total / (1 + rate/100), vat = total - subtotal
+                        $rate = BillMath::effectiveVatRate($get('../../billtax'), $get('taxable'));
+                        $set('subtotal', BillMath::retailFromTotal($state, $rate)['subtotal']);
+                        self::recomputeLine($get, $set, $variant, $operation);
+                    }),
+
+                Hidden::make('taxable')->dehydrated(),
+                Hidden::make('barcodeable')->dehydrated(),
+                Hidden::make('indetailsid')->dehydrated(),
+                Hidden::make('tid')->default(0)->dehydrated(),
+
+                self::piecesRepeater(),
+            ])));
+    }
+
+    /** modals/modalentersubdetails.php — one row per piece of a barcodeable line. */
+    protected static function piecesRepeater(): Repeater
+    {
+        $wa = BillMath::weightAccuracy();
+        $locked = fn (Get $get) => ($get('dnotavailable') ?? '') === 'readonly';
+
+        return Repeater::make('pieces')
+            ->label('Pieces (barcodes)')
+            ->helperText(fn (Get $get) => 'Line gross weight '.BillMath::fmt(BillMath::n($get('gweight')), $wa).' g — pieces total '
+                .BillMath::fmt(array_reduce($get('pieces') ?? [], fn ($c, $p) => $c + BillMath::n($p['dgweight'] ?? 0), 0.0), $wa).' g')
+            ->visible(fn (Get $get) => (int) $get('barcodeable') === 1)
+            ->columnSpanFull()
+            ->defaultItems(0)
+            ->addable(false)
+            ->reorderable(false)
+            // legacy: pieces could only be removed while the row count exceeds the quantity; sold ones never
+            ->deletable(fn (Get $get) => count($get('pieces') ?? []) > (int) BillMath::n($get('quantity')))
+            ->deleteAction(fn (Action $action) => $action
+                ->disabled(fn (array $arguments, Repeater $component) => ($component->getRawItemState($arguments['item'])['dnotavailable'] ?? '') === 'readonly'))
+            ->rule(fn (Get $get) => function (string $attribute, $value, Closure $fail) use ($get) {
+                if ((int) $get('barcodeable') === 1 && count((array) $value) !== (int) BillMath::n($get('quantity'))) {
+                    $fail('The number of pieces must match the quantity ('.(int) BillMath::n($get('quantity')).').');
+                }
+            })
+            ->table([
+                TableColumn::make('Barcode'),
+                TableColumn::make('G.Weight (g)'),
+                TableColumn::make('G.Weight Tag (g)'),
+                TableColumn::make('Remarks'),
+                TableColumn::make('Location'),
+            ])
+            ->components([
+                TextInput::make('dbarcode')
+                    ->default('NEW')
+                    ->readOnly()
+                    ->dehydrated(),
+                TextInput::make('dgweight')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->required()
+                    ->disabled($locked)
+                    ->dehydrated()
+                    ->live(onBlur: true)
+                    // legacy: the tag weight followed the gross weight
+                    ->afterStateUpdated(fn ($state, Set $set) => $set('dgweighttag', $state)),
+                TextInput::make('dgweighttag')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->disabled($locked)
+                    ->dehydrated(),
+                TextInput::make('dremarks')
+                    ->maxLength(200)
+                    ->disabled($locked)
+                    ->dehydrated(),
+                Select::make('dlocation')
+                    ->options(fn () => BillItemPicker::locationOptions())
+                    ->default(0)
+                    ->selectablePlaceholder(false)
+                    // legacy enter modal rendered the location select read-only (pointer-events:none); edit allowed it
+                    ->disabled(fn (string $operation) => $operation === 'create')
+                    ->dehydrated(),
+                Hidden::make('did')->dehydrated(),
+                Hidden::make('dnotavailable')->dehydrated(),
+            ]);
+    }
+
+    // ---- reactive helpers ---------------------------------------------------
+
+    /** Next number of tbl_bill_number for a branch (legacy $rowbillid->branch_N). */
+    public static function nextBillNumber(int|string|null $branch): ?int
+    {
+        $column = self::billNumberColumn($branch);
+        if ($column === null) {
+            return null;
+        }
+
+        return (int) DB::table('tbl_bill_number')->where('id', 1)->value($column);
+    }
+
+    public static function billNumberColumn(int|string|null $branch): ?string
+    {
+        return match ((int) $branch) {
+            1 => 'branch_1',
+            2 => 'branch_2',
+            3 => 'branch_3',
+            4 => 'branch_4',
+            default => null,
+        };
+    }
+
+    /**
+     * Recompute the derived columns of the current line (called from inside the item,
+     * so plain names address the line and "/name" the header).
+     */
+    public static function recomputeLine(Get $get, Set $set, string $variant, string $operation): void
+    {
+        $line = self::computeLine([
+            'purity' => $get('purity'),
+            'quantity' => $get('quantity'),
+            'gweight' => $get('gweight'),
+            'subtotal' => $get('subtotal'),
+            'totalmaking' => $get('totalmaking'),
+            'taxable' => $get('taxable'),
+        ], [
+            'billtax' => $get('../../billtax'),
+            'metalozrate' => $get('../../metalozrate'),
+            'exchangerate' => $get('../../exchangerate'),
+        ], $variant, self::dividesMetalByExchangeRate($variant, $operation));
+
+        foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {
+            $set($key, $line[$key]);
+        }
+    }
+
+    /** Header change (rates, tax, party): recompute every line from the root. */
+    public static function recomputeAllLines(Get $get, Set $set, string $variant, string $operation): void
+    {
+        $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate')];
+        $divide = self::dividesMetalByExchangeRate($variant, $operation);
+
+        foreach ((array) $get('details') as $key => $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+            $line = self::computeLine($line, $header, $variant, $divide);
+            foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
+                $set("details.{$key}.{$field}", $line[$field]);
+            }
+        }
+    }
+
+    /**
+     * The enter (retail) page divided the metal value by the exchange rate, the retail
+     * edit page did not; the wholesale pages never did.
+     */
+    public static function dividesMetalByExchangeRate(string $variant, string $operation): bool
+    {
+        return $variant !== BillMath::WHOLESALE && $operation === 'create';
+    }
+
+    /** @return array<string, mixed> */
+    public static function computeLine(array $line, array $header, string $variant, bool $divide): array
+    {
+        return BillMath::recomputeLine($line, $header, $variant, $divide);
+    }
+
+    /**
+     * Keep the piece rows in step with the quantity (the legacy modal rebuilt one row per
+     * piece; on edit it showed max(existing, quantity) rows and let extra ones be deleted).
+     */
+    public static function syncPieces(Get $get, Set $set): void
+    {
+        if ((int) $get('barcodeable') !== 1) {
+            $set('pieces', []);
+
+            return;
+        }
+
+        $quantity = max(0, (int) BillMath::n($get('quantity')));
+        $pieces = (array) ($get('pieces') ?? []);
+
+        // drop trailing NEW rows above the quantity; existing barcodes stay until deleted by hand (legacy)
+        while (count($pieces) > $quantity) {
+            $lastKey = array_key_last($pieces);
+            if (filled($pieces[$lastKey]['did'] ?? null)) {
+                break;
+            }
+            unset($pieces[$lastKey]);
+        }
+
+        while (count($pieces) < $quantity) {
+            $pieces[(string) Str::uuid()] = self::blankPiece();
+        }
+
+        // legacy: a single piece is pre-filled with the line gross weight
+        if ($quantity === 1 && count($pieces) === 1) {
+            $key = array_key_first($pieces);
+            if (blank($pieces[$key]['did'] ?? null)) {
+                $pieces[$key]['dgweight'] = BillMath::n($get('gweight')) ?: null;
+                $pieces[$key]['dgweighttag'] = $pieces[$key]['dgweight'];
+            }
+        }
+
+        $set('pieces', $pieces);
+    }
+
+    /** @return array<string, mixed> */
+    public static function blankPiece(): array
+    {
+        return ['did' => null, 'dbarcode' => 'NEW', 'dgweight' => null, 'dgweighttag' => null, 'dremarks' => null, 'dlocation' => 0, 'dnotavailable' => ''];
+    }
+
+    protected static function totalPlaceholder(string $name, string $label, Closure $format): Placeholder
+    {
+        return Placeholder::make($name)
+            ->label($label)
+            ->content(function (Get $get) use ($format) {
+                $totals = BillMath::totals((array) ($get('details') ?? []), $get('roundoff'), (array) ($get('payments') ?? []));
+
+                return $format($totals, fetchcurrencyabb($get('currency')) ?? '');
+            });
+    }
+}

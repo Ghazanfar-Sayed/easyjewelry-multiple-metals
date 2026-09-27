@@ -1,0 +1,445 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Filament\Resources\TransferMetals\TransferMetalResource;
+use App\Filament\Support\LegacyOptions;
+use App\Support\Legacy;
+use App\Support\LegacyAccess;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\DB;
+use UnitEnum;
+
+/**
+ * Filament replacement for modals/modaltransfermetal.php (one barcode or a
+ * non-barcode quantity, from branch -> to branch) and
+ * modals/modaltransfermetalmultiple.php (many barcodes at once), saved exactly
+ * like ModaltransfermetalController / ModaltransfermetalmultipleController.
+ *
+ * @property-read Schema $transferForm
+ * @property-read Schema $multipleForm
+ */
+class TransferMetal extends Page
+{
+    protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
+
+    protected static string|UnitEnum|null $navigationGroup = 'Metal Transfers';
+
+    protected static ?string $navigationLabel = 'Transfer Metal';
+
+    protected static ?string $title = 'Transfer Metal';
+
+    protected static ?int $navigationSort = 2;
+
+    protected static ?string $slug = 'transfer-metal';
+
+    protected string $view = 'filament.pages.transfer-metal';
+
+    /** @var array<string, mixed> | null */
+    public ?array $single = [];
+
+    /** @var array<string, mixed> | null */
+    public ?array $multiple = [];
+
+    public static function canAccess(): bool
+    {
+        return LegacyAccess::allows('viewtransfersmt');
+    }
+
+    public function mount(): void
+    {
+        $this->resetForms();
+    }
+
+    protected function resetForms(): void
+    {
+        $branch = Legacy::branch();
+
+        $this->transferForm->fill([
+            'transfermetaldate' => date('Y-m-d'),
+            'frombranchtransfermetal' => $branch !== 0 ? $branch : null,
+        ]);
+        $this->multipleForm->fill([
+            'transfermetalmultipledate' => date('Y-m-d'),
+        ]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('list')
+                ->label('View Transfers')
+                ->icon(Heroicon::OutlinedEye)
+                ->color('gray')
+                ->url(TransferMetalResource::getUrl('index')),
+        ];
+    }
+
+    /** Legacy .itemdetailsidtransfermetal change handler (ajaxedit type 7 / type 8). */
+    public static function pickItem(?string $value, Set $set): void
+    {
+        $branch = Legacy::branch();
+
+        if ($value === null || $value === '') {
+            return;
+        }
+
+        if (str_starts_with($value, '00')) {
+            $item = DB::table('tbl_item')->where('id', (int) substr($value, 2))->first();
+            $set('typetransfermetal', 2);
+            $set('itemidtransfermetal', $item?->id);
+            $set('puritytransfermetal', $item?->actual_purity);
+            $set('quantitytransfermetal', null);
+            $set('gweighttransfermetal', null);
+            $set('pweighttransfermetal', null);
+            $set('frombranchtransfermetal', $branch !== 0 ? $branch : null);
+            $set('tobranchtransfermetal', null);
+
+            return;
+        }
+
+        $barcode = DB::table('tbl_item_barcode')->where('id', (int) $value)->first();
+        $set('typetransfermetal', 1);
+        $set('itemidtransfermetal', $barcode?->item_id);
+        $set('frombranchtransfermetal', $barcode?->branch);
+        $set('quantitytransfermetal', 1);
+        $set('puritytransfermetal', $barcode?->purity);
+        $set('gweighttransfermetal', $barcode?->gweight);
+        $set('pweighttransfermetal', $barcode?->pweight);
+        $set('tobranchtransfermetal', null);
+    }
+
+    public function transferForm(Schema $schema): Schema
+    {
+        $branch = Legacy::branch();
+        $weightAccuracy = (int) cfg('weight_accuracy', 3);
+        $isBarcode = fn (Get $get) => (int) $get('typetransfermetal') === 1;
+        $recomputePureWeight = fn (Get $get, Set $set) => $set('pweighttransfermetal', round(
+            (float) str_replace(',', '', (string) $get('puritytransfermetal')) * (float) str_replace(',', '', (string) $get('gweighttransfermetal')),
+            $weightAccuracy
+        ));
+
+        return $schema
+            ->components([
+                Form::make([
+                    Section::make('Transfer Metal')
+                        ->description('One barcode, or a quantity of a non-barcode item (*code*), from one branch to another.')
+                        ->columns(4)
+                        ->schema([
+                            Hidden::make('typetransfermetal'),
+                            Hidden::make('itemidtransfermetal'),
+
+                            DatePicker::make('transfermetaldate')->label('Date')
+                                ->native(false)->displayFormat('d/m/Y')->default(date('Y-m-d'))->required(),
+
+                            Select::make('itemdetailsidtransfermetal')
+                                ->label('Item')
+                                ->placeholder('Select Barcode')
+                                ->searchable()
+                                ->getSearchResultsUsing(function (string $search) use ($branch) {
+                                    $items = array_filter(LegacyOptions::nonBarcodeItems(), fn ($label) => stripos($label, $search) !== false);
+
+                                    return LegacyOptions::searchAvailableBarcodes($branch, $search) + $items;
+                                })
+                                ->getOptionLabelUsing(fn ($value) => str_starts_with((string) $value, '00')
+                                    ? '*'.fetchitemcode((int) substr((string) $value, 2)).'*'
+                                    : DB::table('tbl_item_barcode')->where('id', (int) $value)->value('barcode'))
+                                ->required()
+                                ->live()
+                                ->afterStateUpdated(fn ($state, Set $set) => self::pickItem($state, $set))
+                                ->columnSpan(3),
+
+                            TextInput::make('quantitytransfermetal')->label('Quantity')
+                                ->numeric()->integer()->minValue(0)->suffix('Pc(s)')
+                                ->required()
+                                ->readOnly($isBarcode),
+
+                            TextInput::make('gweighttransfermetal')->label('Gross Weight')
+                                ->numeric()->minValue(0)->step(1 / (10 ** $weightAccuracy))->suffix('g')
+                                ->required()
+                                ->readOnly($isBarcode)
+                                ->live(onBlur: true)
+                                ->afterStateUpdated($recomputePureWeight),
+
+                            TextInput::make('puritytransfermetal')->label('Actual Purity')
+                                ->numeric()->minValue(0)->step(1 / (10 ** $weightAccuracy))
+                                ->required()
+                                ->readOnly($isBarcode)
+                                ->live(onBlur: true)
+                                ->afterStateUpdated($recomputePureWeight),
+
+                            TextInput::make('pweighttransfermetal')->label('Pure Weight')
+                                ->numeric()->suffix('g')
+                                ->readOnly()
+                                ->dehydrated(),
+
+                            Select::make('frombranchtransfermetal')->label('From')
+                                ->options(fn () => LegacyOptions::userBranches())
+                                ->placeholder('From')
+                                ->required()
+                                // a barcode fixes the source branch; branch users only have their own branch
+                                ->disabled(fn (Get $get) => $isBarcode($get) || $branch !== 0)
+                                ->dehydrated()
+                                ->live()
+                                ->columnSpan(2),
+
+                            Select::make('tobranchtransfermetal')->label('To')
+                                ->options(fn () => LegacyOptions::branches())
+                                ->placeholder('To')
+                                ->required()
+                                ->live()
+                                // legacy disabled Save while from == to
+                                ->rule(fn (Get $get) => function (string $attribute, $value, \Closure $fail) use ($get) {
+                                    if ((string) $value === (string) $get('frombranchtransfermetal')) {
+                                        $fail('The destination branch must differ from the source branch.');
+                                    }
+                                })
+                                ->columnSpan(2),
+                        ]),
+                ])
+                    ->id('transferForm')
+                    ->livewireSubmitHandler('saveTransfer')
+                    ->footer([
+                        Actions::make([
+                            Action::make('saveTransfer')->label('Transfer')->submit('transferForm'),
+                        ])->key('transfer-actions'),
+                    ]),
+            ])
+            ->statePath('single');
+    }
+
+    public function multipleForm(Schema $schema): Schema
+    {
+        $branch = Legacy::branch();
+        $weightAccuracy = (int) cfg('weight_accuracy', 3);
+
+        return $schema
+            ->components([
+                Form::make([
+                    Section::make('Transfer Multiple Barcodes')
+                        ->description('Every selected barcode is transferred from its own branch to the destination branch.')
+                        ->columns(4)
+                        ->schema([
+                            DatePicker::make('transfermetalmultipledate')->label('Date')
+                                ->native(false)->displayFormat('d/m/Y')->default(date('Y-m-d'))->required(),
+
+                            Select::make('tobranchtransfermetalmultiple')->label('To')
+                                ->options(fn () => LegacyOptions::branches())
+                                ->placeholder('To')
+                                ->required(),
+
+                            Select::make('itemdetailsidtransfermetalmultiple')
+                                ->label('Item(s)')
+                                ->placeholder('Select Barcode')
+                                ->multiple()
+                                ->searchable()
+                                ->getSearchResultsUsing(fn (string $search) => LegacyOptions::searchAvailableBarcodes($branch, $search))
+                                ->getOptionLabelsUsing(fn (array $values) => DB::table('tbl_item_barcode')->whereIn('id', $values)->pluck('barcode', 'id')->all())
+                                ->required()
+                                ->live()
+                                ->columnSpan(2),
+
+                            Placeholder::make('totalgweighttransfermetalmultiple')
+                                ->label('Total Gross Weight')
+                                ->content(fn (Get $get) => number_format(
+                                    (float) DB::table('tbl_item_barcode')->whereIn('id', (array) $get('itemdetailsidtransfermetalmultiple'))->sum('gweight'),
+                                    $weightAccuracy
+                                ).' g'),
+
+                            Placeholder::make('totalcount')
+                                ->label('Total Quantity')
+                                ->content(fn (Get $get) => count((array) $get('itemdetailsidtransfermetalmultiple')).' Pc(s)'),
+                        ]),
+                ])
+                    ->id('multipleForm')
+                    ->livewireSubmitHandler('saveMultiple')
+                    ->footer([
+                        Actions::make([
+                            Action::make('saveMultiple')->label('Transfer')->submit('multipleForm'),
+                        ])->key('multiple-actions'),
+                    ]),
+            ])
+            ->statePath('multiple');
+    }
+
+    /** ModaltransfermetalController::store (savetransfermetal) */
+    public static function transfer(array $data): int
+    {
+        return DB::transaction(function () use ($data) {
+            $type = (int) ($data['typetransfermetal'] ?? 0);
+            $itemid = (int) ($data['itemidtransfermetal'] ?? 0);
+            $itemdetailsid = (int) ($data['itemdetailsidtransfermetal'] ?? 0);
+            $frombranch = (int) ($data['frombranchtransfermetal'] ?? 0);
+            $tobranch = (int) ($data['tobranchtransfermetal'] ?? 0);
+            $quantity = (float) ($data['quantitytransfermetal'] ?? 0);
+            $gweight = (float) ($data['gweighttransfermetal'] ?? 0);
+            $purity = (float) ($data['puritytransfermetal'] ?? 0);
+            $pweight = (float) ($data['pweighttransfermetal'] ?? 0);
+
+            // legacy: (int) "00<item id>" — a non-barcode pick stores the item id here too
+            $transfer_id = DB::table('tbl_transfer_metal')->insertGetId([
+                'type' => $type,
+                'date' => todbdate($data['transfermetaldate'] ?? null, '1970-01-01'),
+                'item_id' => $itemid,
+                'item_details_id' => $itemdetailsid,
+                'from_branch' => $frombranch,
+                'to_branch' => $tobranch,
+                'quantity' => $quantity,
+                'gweight' => $gweight,
+                'purity' => $purity,
+                'pweight' => $pweight,
+                'creator' => Legacy::userId(),
+            ]);
+
+            if ($type === 1) {
+                self::moveBarcode($itemdetailsid, $transfer_id, $tobranch);
+            } elseif ($type === 2) {
+                $check1 = DB::table('tbl_item_nonbarcode')->where('item_id', $itemid)->where('branch', $tobranch)->count();
+                $check2 = DB::table('tbl_item_nonbarcode')->where('item_id', $itemid)->where('branch', $frombranch)->count();
+
+                if ($check1 == 1 && $check2 == 1) {
+                    DB::update(
+                        'update tbl_item_nonbarcode set rem_qty = rem_qty - ?, rem_gweight = rem_gweight - ?, rem_pweight = rem_pweight - ? where item_id = ? and branch = ?',
+                        [$quantity, $gweight, $pweight, $itemid, $frombranch]
+                    );
+                    DB::update(
+                        'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
+                        [$quantity, $gweight, $pweight, $itemid, $tobranch]
+                    );
+                } elseif ($check1 == 1) {
+                    DB::table('tbl_item_nonbarcode')->insert([
+                        'item_id' => $itemid,
+                        'rem_qty' => -1 * $quantity,
+                        'rem_gweight' => -1 * $gweight,
+                        'rem_pweight' => -1 * $pweight,
+                        'branch' => $frombranch,
+                    ]);
+                } elseif ($check2 == 1) {
+                    DB::table('tbl_item_nonbarcode')->insert([
+                        'item_id' => $itemid,
+                        'rem_qty' => $quantity,
+                        'rem_gweight' => $gweight,
+                        'rem_pweight' => $pweight,
+                        'branch' => $tobranch,
+                    ]);
+                }
+            }
+
+            return $transfer_id;
+        });
+    }
+
+    /** Legacy: mark the source barcode out (out_type 5, available 1) and copy it into the destination branch (in_type 5). */
+    protected static function moveBarcode(int $itemdetailsid, int $transfer_id, int $tobranch): void
+    {
+        DB::table('tbl_item_barcode')->where('id', $itemdetailsid)->update([
+            'out_type' => 5,
+            'out_ref_id' => $transfer_id,
+            'out_ref_details_id' => $transfer_id,
+        ]);
+        DB::table('tbl_item_barcode')->where('id', $itemdetailsid)->update(['available' => 1]);
+
+        $rowitembarcode = DB::table('tbl_item_barcode')->where('id', $itemdetailsid)->first();
+
+        DB::table('tbl_item_barcode')->insert([
+            'in_type' => 5,
+            'in_ref_id' => $transfer_id,
+            'in_ref_details_id' => $transfer_id,
+            'item_id' => $rowitembarcode->item_id ?? null,
+            'description' => $rowitembarcode->description ?? null,
+            'purity' => $rowitembarcode->purity ?? null,
+            'gweight' => $rowitembarcode->gweight ?? null,
+            'gweighttag' => $rowitembarcode->gweighttag ?? null,
+            'remarks' => $rowitembarcode->remarks ?? null,
+            'location' => $rowitembarcode->location ?? null,
+            'pweight' => $rowitembarcode->pweight ?? null,
+            'unitmaking' => $rowitembarcode->unitmaking ?? null,
+            'branch' => $tobranch,
+            'barcode' => $rowitembarcode->barcode ?? null,
+        ]);
+    }
+
+    /** ModaltransfermetalmultipleController::store (savetransfermetalmultiple) — returns the transfer ids. */
+    public static function transferMultiple(array $ids, int $tobranch, ?string $date): array
+    {
+        $date = todbdate($date, '1970-01-01');
+
+        return DB::transaction(function () use ($ids, $tobranch, $date) {
+            $created = [];
+
+            foreach ($ids as $detailsid) {
+                $detailsid = (int) $detailsid;
+                $rowitembarcode = DB::table('tbl_item_barcode')->where('id', $detailsid)->first();
+
+                if ($rowitembarcode && (int) $rowitembarcode->available == 0) {
+                    $transfer_id = DB::table('tbl_transfer_metal')->insertGetId([
+                        'type' => 1,
+                        'date' => $date,
+                        'item_id' => $rowitembarcode->item_id,
+                        'item_details_id' => $detailsid,
+                        'from_branch' => $rowitembarcode->branch,
+                        'to_branch' => $tobranch,
+                        'quantity' => 1,
+                        'gweight' => $rowitembarcode->gweight,
+                        'purity' => $rowitembarcode->purity,
+                        'pweight' => $rowitembarcode->pweight,
+                        'creator' => Legacy::userId(),
+                    ]);
+
+                    self::moveBarcode($detailsid, $transfer_id, $tobranch);
+                    $created[] = $transfer_id;
+                }
+            }
+
+            return $created;
+        });
+    }
+
+    public function saveTransfer(): void
+    {
+        $data = $this->transferForm->getState();
+
+        if (! in_array((int) ($data['typetransfermetal'] ?? 0), [1, 2], true)) {
+            Notification::make()->danger()->title('Select an item first')->send();
+
+            return;
+        }
+
+        // legacy validatepermission(): a branch user cannot move stock out of another branch
+        validatepermission(Legacy::sessionBranch(), (int) ($data['frombranchtransfermetal'] ?? 0));
+
+        self::transfer($data);
+
+        Notification::make()->success()->title('Metal transferred')->send();
+        $this->resetForms();
+    }
+
+    public function saveMultiple(): void
+    {
+        $data = $this->multipleForm->getState();
+
+        $created = self::transferMultiple(
+            (array) ($data['itemdetailsidtransfermetalmultiple'] ?? []),
+            (int) ($data['tobranchtransfermetalmultiple'] ?? 0),
+            $data['transfermetalmultipledate'] ?? null
+        );
+
+        Notification::make()->success()->title(count($created).' barcode(s) transferred')->send();
+        $this->resetForms();
+    }
+}

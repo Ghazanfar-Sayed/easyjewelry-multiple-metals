@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Filament\Resources\Parties\Tables;
+
+use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
+use App\Filament\Resources\Parties\PartyResource;
+use App\Models\Party;
+use App\Support\Legacy;
+use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\HtmlString;
+
+/**
+ * "View Parties" list (legacy viewparties.php): parties of the user's
+ * branch grouped by type, attachment count, edit / delete (both disabled for
+ * salesmen, delete also when the party is referenced anywhere).
+ */
+class PartiesTable
+{
+    /** legacy: count(glob("attachments/parties/<id>/*")) */
+    public static function attachmentCount(Party $party): int
+    {
+        static $cache = [];
+
+        return $cache[$party->id] ??= count(
+            Storage::disk('local')->files(config('legacy.attachments_dir').'/parties/'.$party->id)
+        );
+    }
+
+    /** fetchpartbal() once per row: [name, unfix pweight bal, fix currency bal, currency id, abb, rate, unfix gweight bal] */
+    public static function balance(Party $party): array
+    {
+        static $cache = [];
+
+        return $cache[$party->id] ??= fetchpartbal($party->id);
+    }
+
+    /** legacy: validatedeleteparty($id) == 1 -> delete button disabled */
+    public static function inUse(Party $party): bool
+    {
+        static $cache = [];
+
+        return $cache[$party->id] ??= validatedeleteparty($party->id);
+    }
+
+    public static function configure(Table $table): Table
+    {
+        $amountAccuracy = (int) cfg('amount_accuracy', 2);
+        $weightAccuracy = (int) cfg('weight_accuracy', 3);
+        $isSalesman = Legacy::role() === 2;
+
+        return $table
+            ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
+            ->defaultSort('id')
+            ->striped()
+            ->defaultGroup(
+                Group::make('type')
+                    ->label('Type')
+                    ->getTitleFromRecordUsing(fn (Party $record) => PartyResource::typeName($record->type))
+                    ->collapsible()
+            )
+            ->columns([
+                TextColumn::make('type')->label('Type')->badge()
+                    ->formatStateUsing(fn ($state) => PartyResource::typeName($state))
+                    ->color(fn ($state) => match ((int) $state) {
+                        2 => 'info',
+                        3, 4 => 'warning',
+                        5 => 'success',
+                        default => 'gray',
+                    }),
+                TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
+                TextColumn::make('party_name')->label('Name')->sortable()->searchable()
+                    // legacy: fetchpartyname() = "party_name contact_number"
+                    ->state(fn (Party $record) => fetchpartyname($record->id)),
+                TextColumn::make('description')->label('Description')->searchable()->wrap()->limit(60)
+                    ->state(fn (Party $record) => new HtmlString((string) $record->description))->html(),
+                TextColumn::make('contact_number')->label('Contact Number')->searchable(),
+                TextColumn::make('email')->label('Email')->searchable(),
+                TextColumn::make('trn')->label('TRN')->searchable(),
+                TextColumn::make('currency')->label('Currency')
+                    ->state(fn (Party $record) => (string) fetchcurrencyabb($record->currency)),
+                TextColumn::make('branch')->label('Branch')->weight('bold')
+                    ->state(fn (Party $record) => (string) fetchbranchname($record->branch)),
+                TextColumn::make('attachments')->label('Attachment(s)')->badge()
+                    ->icon(Heroicon::OutlinedPaperClip)
+                    ->state(fn (Party $record) => self::attachmentCount($record))
+                    ->color(fn (Party $record) => self::attachmentCount($record) > 0 ? 'success' : 'gray'),
+                // fetchpartbal() is expensive (dozens of queries per party), so the
+                // balance columns are opt-in.
+                TextColumn::make('metal_balance')->label('Metal Balance')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->state(fn (Party $record) => number_format((float) self::balance($record)[1], $weightAccuracy).' g'),
+                TextColumn::make('currency_balance')->label('Currency Balance')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->state(fn (Party $record) => number_format((float) self::balance($record)[2], $amountAccuracy).' '.self::balance($record)[4]),
+            ])
+            ->filters([
+                SelectFilter::make('type')->options(PartyResource::TYPES),
+                SelectFilter::make('branch')->options(fn () => PartyResource::branchOptions()),
+                SelectFilter::make('currency')->options(fn () => PartyResource::currencyOptions()),
+            ])
+            ->recordActions([
+                Action::make('statement')
+                    ->label('Statement')
+                    ->icon(Heroicon::OutlinedDocumentText)
+                    ->color('info')
+                    ->url(fn (Party $record) => \App\Filament\Pages\Reports\PartyStatement::getUrl(['party' => $record->id])),
+                EditAction::make()
+                    // legacy: salesmen (role 2) cannot edit parties
+                    ->disabled($isSalesman)
+                    ->tooltip($isSalesman ? 'Salesmen cannot edit parties' : null),
+                PartyOpeningAction::make()
+                    ->disabled($isSalesman),
+                Action::make('attachments')
+                    ->label(fn (Party $record) => 'Attachments ('.self::attachmentCount($record).')')
+                    ->icon(Heroicon::OutlinedPaperClip)
+                    ->color(fn (Party $record) => self::attachmentCount($record) > 0 ? 'success' : 'gray')
+                    // The attachment modal (ajaxgetattachmentpath / upload) is still legacy-only.
+                    ->url(fn () => url('/viewparties')),
+                DeleteAction::make()
+                    ->disabled(fn (Party $record) => $isSalesman || self::inUse($record))
+                    ->tooltip(fn (Party $record) => self::inUse($record)
+                        ? 'Party is in use and cannot be deleted'
+                        : ($isSalesman ? 'Salesmen cannot delete parties' : null))
+                    ->successNotification(Notification::make()->success()->title('Party deleted')),
+            ]);
+    }
+}

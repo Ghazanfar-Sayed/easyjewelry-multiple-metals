@@ -1,0 +1,665 @@
+<?php
+
+namespace App\Http\Controllers\Ajax;
+
+use App\Http\Controllers\Controller;
+use App\Services\ShopifyService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Port of every script in the legacy ajax/ directory. Each method keeps the
+ * name of the file it replaces (ajax/ajaxedit.php -> /ajax/ajaxedit) and
+ * accepts the same request fields so the page JavaScript is unchanged
+ * except for the URL.
+ */
+class AjaxController extends Controller
+{
+    /** ajax/ajaxedit.php — fetch one row for the edit modals. */
+    public function ajaxedit(Request $request)
+    {
+        $id = $request->input('id');
+        $type = (int) $request->input('type');
+
+        $map = [
+            1 => ['tbl_user', 'userid'],
+            2 => ['tbl_currency', 'id'],
+            5 => ['tbl_party', 'id'],
+            6 => ['tbl_branch', 'id'],
+            7 => ['tbl_item', 'id'],
+            8 => ['tbl_item_barcode', 'id'],
+            13 => ['tbl_account', 'id'],
+            14 => ['tbl_location', 'id'],
+            15 => ['tbl_field', 'id'],
+            166 => ['tbl_exchange_metal', 'id'],
+        ];
+
+        if (! isset($map[$type])) {
+            return response()->json(null);
+        }
+
+        [$table, $key] = $map[$type];
+        $row = DB::table($table)->where($key, $id)->first();
+
+        return response()->json($row ? (array) $row : null);
+    }
+
+    /** ajax/ajaxdelete.php — delete a record and reverse its inventory effects. */
+    public function ajaxdelete(Request $request)
+    {
+        $id = (int) $request->input('id');
+        $type = (int) $request->input('type');
+
+        DB::transaction(function () use ($id, $type, $request) {
+            switch ($type) {
+                case 1:
+                    $user = DB::table('tbl_user')->where('userid', $id)->first();
+                    if ($user) {
+                        $path = public_path('assets/userdp/'.$user->username.'.jpeg');
+                        if (file_exists($path)) {
+                            @unlink($path);
+                        }
+                        DB::table('tbl_user')->where('userid', $id)->update([
+                            'password' => Hash::make(Str::random(12)),
+                            'deleted' => 1,
+                        ]);
+                    }
+                    break;
+
+                case 2:
+                    DB::table('tbl_currency')->where('id', $id)->delete();
+                    break;
+
+                case 5:
+                    DB::table('tbl_party')->where('id', $id)->delete();
+                    break;
+
+                case 6:
+                    DB::table('tbl_branch')->where('id', $id)->delete();
+                    break;
+
+                case 7:
+                    DB::table('tbl_item')->where('id', $id)->delete();
+                    break;
+
+                case 9:
+                    $before = captureInvoiceState($id);
+                    foreach (DB::table('tbl_invoice_details')->where('invoice_id', $id)->get() as $detail) {
+                        $this->releaseOutDetail($detail, $detail->item_details_id);
+                    }
+                    DB::table('tbl_invoice')->where('id', $id)->delete();
+                    recordInvoiceAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
+                    DB::table('tbl_invoice_details')->where('invoice_id', $id)->delete();
+                    DB::table('tbl_transaction_currency')->where('invoiceidpaid', $id)->delete();
+                    DB::table('tbl_transaction_currency')->where('invoiceidpaidvat', $id)->delete();
+                    DB::table('tbl_fix_metal')->where('invoice_id', $id)->delete();
+                    break;
+
+                case 10:
+                case 24:
+                    DB::table('tbl_transaction_currency')->where('id', $id)->delete();
+                    break;
+
+                case 11:
+                    foreach (DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->get() as $t) {
+                        if ((int) $t->type === 1) {
+                            $this->adjustNonBarcode($t->item_id, $t->branch, +$t->quantity, +$t->gweight, +$t->pweight);
+                        } elseif ((int) $t->type === 2) {
+                            $this->adjustNonBarcode($t->item_id, $t->branch, -$t->quantity, -$t->gweight, -$t->pweight);
+                        }
+                    }
+                    DB::table('tbl_transaction_metal_main')->where('id', $id)->delete();
+                    DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->delete();
+                    break;
+
+                case 12:
+                    $transfer = DB::table('tbl_transfer_metal')->where('id', $id)->first();
+                    if ($transfer) {
+                        if ((int) $transfer->type === 1) {
+                            $this->releaseBarcode($transfer->item_details_id);
+                            DB::table('tbl_item_barcode')->where('in_type', 5)->where('in_ref_id', $id)->delete();
+                        } elseif ((int) $transfer->type === 2) {
+                            $this->adjustNonBarcode($transfer->item_id, $transfer->from_branch, +$transfer->quantity, +$transfer->gweight, +$transfer->pweight);
+                            $this->adjustNonBarcode($transfer->item_id, $transfer->to_branch, -$transfer->quantity, -$transfer->gweight, -$transfer->pweight);
+                        }
+                    }
+                    DB::table('tbl_transfer_metal')->where('id', $id)->delete();
+                    break;
+
+                case 13:
+                    DB::table('tbl_account')->where('id', $id)->delete();
+                    break;
+
+                case 14:
+                    foreach (DB::table('tbl_opening_details')->where('opening_id', $id)->get() as $d) {
+                        $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
+                        if ($barcodeable === 1) {
+                            DB::table('tbl_item_barcode')->where('in_type', 4)->where('in_ref_id', $id)->delete();
+                        } elseif ($barcodeable === 2) {
+                            $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+                        }
+                    }
+                    DB::table('tbl_opening')->where('id', $id)->delete();
+                    DB::table('tbl_opening_details')->where('opening_id', $id)->delete();
+                    break;
+
+                case 15:
+                    DB::table('tbl_expense_main')->where('id', $id)->delete();
+                    DB::table('tbl_expense')->where('expense_id', $id)->delete();
+                    break;
+
+                case 16:
+                    foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $d) {
+                        $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
+                        if ($barcodeable === 1) {
+                            DB::table('tbl_item_barcode')->where('in_type', 1)->where('in_ref_id', $id)->delete();
+                        } elseif ($barcodeable === 2) {
+                            $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+                        }
+                    }
+                    DB::table('tbl_bill')->where('id', $id)->delete();
+                    DB::table('tbl_bill_details')->where('bill_id', $id)->delete();
+                    DB::table('tbl_transaction_currency')->where('billidpaidvat', $id)->delete();
+                    DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
+                    DB::table('tbl_transaction_currency')->where('billidpaid', $id)->delete();
+                    break;
+
+                case 17:
+                    foreach (DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->get() as $d) {
+                        $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
+                        if ($barcodeable === 1) {
+                            if ((int) $d->type === 1) {
+                                $this->releaseBarcode($d->item_details_id);
+                            } elseif ((int) $d->type === 2) {
+                                DB::table('tbl_item_barcode')->where('in_type', 3)->where('in_ref_id', $id)->delete();
+                            }
+                        } elseif ($barcodeable === 2) {
+                            if ((int) $d->type === 1) {
+                                $this->adjustNonBarcode($d->item_id, $d->branch, +$d->quantity, +$d->gweight, +$d->pweight);
+                            } elseif ((int) $d->type === 2) {
+                                $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+                            }
+                        }
+                    }
+                    DB::table('tbl_exchange_metal')->where('id', $id)->delete();
+                    DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->delete();
+                    break;
+
+                case 18:
+                    DB::table('tbl_bank_transfer')->where('id', $id)->delete();
+                    break;
+
+                case 19:
+                    DB::table('tbl_fix_metal')->where('id', $id)->delete();
+                    break;
+
+                case 20:
+                    DB::table('tbl_metal_stocktaking')->where('id', $id)->delete();
+                    break;
+
+                case 21:
+                    foreach (DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->get() as $d) {
+                        $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
+                        if ($barcodeable === 1) {
+                            DB::table('tbl_item_barcode')->where('in_type', 7)->where('in_ref_id', $id)->delete();
+                        } elseif ($barcodeable === 2) {
+                            $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+                        }
+                    }
+                    DB::table('tbl_sales_return')->where('id', $id)->delete();
+                    DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->delete();
+                    break;
+
+                case 22:
+                    foreach (DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->get() as $d) {
+                        $this->releaseOutDetail($d, $d->item_details_id);
+                    }
+                    DB::table('tbl_purchase_return')->where('id', $id)->delete();
+                    DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->delete();
+                    break;
+
+                case 23:
+                    DB::table('tbl_order')->where('id', $id)->delete();
+                    break;
+
+                case 25:
+                    DB::table('tbl_transaction_currency')->where('closeschemedetailsidpaid', $id)->delete();
+                    DB::table('tbl_expense')->where('closeschemedetailsidpaid', $id)->delete();
+                    DB::table('tbl_scheme_details')->where('id', $id)->update(['status' => 0]);
+                    break;
+
+                case 26:
+                    DB::table('tbl_scheme')->where('id', $id)->delete();
+                    break;
+
+                case 27:
+                    DB::table('tbl_scheme_details')->where('id', $id)->delete();
+                    break;
+
+                case 28:
+                    $layaway = DB::table('tbl_layaway')->where('id', $id)->first();
+                    if ($layaway) {
+                        DB::table('tbl_item_barcode')->where('id', $layaway->item_details_id)->update(['layaway' => 0]);
+                        DB::table('tbl_layaway')->where('id', $id)->delete();
+                    }
+                    break;
+
+                case 29:
+                    DB::table('tbl_loan')->where('id', $id)->delete();
+                    break;
+
+                case 30:
+                    DB::table('tbl_loan_repayment')->where('id', $id)->delete();
+                    break;
+
+                case 31:
+                    DB::table('tbl_location')->where('id', $id)->delete();
+                    break;
+
+                case 32:
+                    DB::table('tbl_position')->where('id', $id)->delete();
+                    break;
+
+                case 33:
+                    DB::table('tbl_closed_position')->where('id', $id)->delete();
+                    break;
+
+                case 34:
+                    DB::table('tbl_field')->where('id', $id)->delete();
+                    break;
+
+                case 35:
+                    DB::table('tbl_location_check')->where('id', $id)->delete();
+                    break;
+
+                case 36:
+                    DB::table('tbl_sold_metal_fixing')->where('id', $id)->delete();
+                    break;
+
+                case 37:
+                    DB::table('tbl_journal')->where('id', $id)->delete();
+                    break;
+
+                case 38:
+                    DB::table('tbl_reminder')->where('id', $id)->delete();
+                    break;
+            }
+        });
+
+        return response('');
+    }
+
+    /** Reset a barcode that was consumed by an "out" document so it is available again. */
+    protected function releaseBarcode(int|string $itemDetailsId): void
+    {
+        DB::table('tbl_item_barcode')->where('id', (int) $itemDetailsId)->update([
+            'out_type' => 0,
+            'out_ref_id' => 0,
+            'out_ref_details_id' => 0,
+            'available' => 0,
+        ]);
+    }
+
+    /** Reverse an out-line (invoice / purchase return detail) for barcode or non-barcode items. */
+    protected function releaseOutDetail(object $detail, int|string $itemDetailsId): void
+    {
+        $barcodeable = (int) DB::table('tbl_item')->where('id', $detail->item_id)->value('barcodeable');
+        if ($barcodeable === 1) {
+            $this->releaseBarcode($itemDetailsId);
+        } elseif ($barcodeable === 2) {
+            $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, +$detail->pweight);
+        }
+    }
+
+    /** rem_qty/rem_gweight/rem_pweight += deltas for a non-barcode item in a branch. */
+    protected function adjustNonBarcode($itemId, $branch, $qty, $gweight, $pweight): void
+    {
+        DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->update([
+            'rem_qty' => DB::raw('rem_qty + ('.(float) $qty.')'),
+            'rem_gweight' => DB::raw('rem_gweight + ('.(float) $gweight.')'),
+            'rem_pweight' => DB::raw('rem_pweight + ('.(float) $pweight.')'),
+        ]);
+    }
+
+    /** ajax/ajaxdeleteattachment.php */
+    public function ajaxdeleteattachment(Request $request)
+    {
+        $folder = attachment_type_folder($request->input('type'));
+        $path = (string) $request->input('path');
+
+        if ($folder && $path !== '' && ! str_contains($path, '..')) {
+            $full = config('legacy.attachments_dir').'/'.$folder.'/'.$path;
+            if (Storage::disk('local')->exists($full)) {
+                Storage::disk('local')->delete($full);
+            }
+        }
+
+        return response('');
+    }
+
+    /** ajax/ajaxgetattachmentpath.php — list attachments of a record as download links. */
+    public function ajaxgetattachmentpath(Request $request)
+    {
+        $id = (int) $request->input('id');
+        $type = (int) $request->input('type');
+        $folder = attachment_type_folder($type);
+        if (! $folder) {
+            return response('');
+        }
+
+        $dir = config('legacy.attachments_dir').'/'.$folder.'/'.$id;
+        $output = '';
+        foreach (Storage::disk('local')->files($dir) as $file) {
+            $name = basename($file);
+            $filepath = $id.'/'.$name;
+            $output .= '<a href="'.url('/downloadattachment').'?file='.urlencode($filepath).'&type='.urlencode((string) $type).'">'.e($name).'</a> <button type="button" class="btn btn-danger btn-sm" file-path="'.e($filepath).'" attachmenttype="'.$type.'" onclick="deleteattachment(this)"  style="float:right"><i  data-toggle="tooltip" title="Remove" class="fas fa-trash"></i></button><br><br>';
+        }
+
+        return response($output);
+    }
+
+    /** ajax/ajaxfetchbarcodedetails.php */
+    public function ajaxfetchbarcodedetails(Request $request)
+    {
+        $rows = DB::table('tbl_item_barcode as b')
+            ->leftJoin('tbl_location as d', 'b.location', '=', 'd.id')
+            ->where('b.in_ref_details_id', $request->input('indetailsid'))
+            ->where('b.in_type', $request->input('intype'))
+            ->where('b.in_ref_id', $request->input('inid'))
+            ->orderBy('b.id')
+            ->get(['b.id', 'b.barcode', 'b.gweight', 'b.gweighttag', 'b.remarks', 'b.location', 'b.available', 'b.layaway', 'b.soldtoshopify', 'd.code']);
+
+        return response()->json($rows->map(fn ($r) => (array) $r)->all());
+    }
+
+    /** ajax/ajaxgetbank.php — bank accounts of a currency in a branch. */
+    public function ajaxgetbank(Request $request)
+    {
+        $rows = DB::table('tbl_account')
+            ->where('type', 1)
+            ->where('currency', (int) $request->input('currency'))
+            ->where('branch', (int) $request->input('branch'))
+            ->get();
+
+        // The legacy PDO fetchAll() returned both numeric and associative keys.
+        $out = [];
+        foreach ($rows as $row) {
+            $assoc = (array) $row;
+            $out[] = $assoc + array_values($assoc);
+        }
+
+        return response()->json($out);
+    }
+
+    /** ajax/ajaxgetbarcodegweight.php — total gross weight of selected barcodes. */
+    public function ajaxgetbarcodegweight(Request $request)
+    {
+        $ids = $request->input('id');
+        if (! is_array($ids) || empty($ids)) {
+            return response()->json(['total_gweight' => 0]);
+        }
+
+        return response()->json([
+            'total_gweight' => (float) DB::table('tbl_item_barcode')->whereIn('id', $ids)->sum('gweight'),
+        ]);
+    }
+
+    /** ajax/ajaxgetfields.php — custom Shopify fields for a barcode. */
+    public function ajaxgetfields(Request $request)
+    {
+        $barcode = (string) $request->input('barcode');
+        $fields = DB::table('tbl_field as f')
+            ->leftJoin('tbl_field_inputs as fi', function ($join) use ($barcode) {
+                $join->on('f.id', '=', 'fi.field_id')->where('fi.barcode', '=', $barcode);
+            })
+            ->where('f.category', (int) $request->input('category'))
+            ->get(['f.id', 'f.name', 'fi.value']);
+
+        return response()->json(['fields' => $fields->map(fn ($r) => (array) $r)->all()]);
+    }
+
+    /** ajax/ajaxgetonlineusers.php — users active in the last two minutes. */
+    public function ajaxgetonlineusers()
+    {
+        $output = '';
+        foreach (DB::table('tbl_user')->get() as $user) {
+            $diff = (time() - (int) strtotime((string) $user->last_activity)) / 60;
+            if ($diff > 2) {
+                continue;
+            }
+
+            $agent = (string) $user->info;
+            $location = $this->ipLocation((string) $user->ipv4);
+
+            $output .= '
+             <div class="dropdown-divider"></div>
+          <a href="#" class="dropdown-item">
+            <div class="media">
+              <img src="'.fetchdp($user->userid, 1).'"  class="img-size-50 img-circle" style="border-radius: 50%">
+              <div class="media-body">
+                <h3 class="dropdown-item-title">
+                  &nbsp;&nbsp;'.e($user->username).'
+                </h3>
+                <p class="text-sm">&nbsp;&nbsp;&nbsp;'.e($location).'<br>&nbsp;&nbsp;&nbsp;'.$this->browserName($agent).', '.$this->osName($agent).'</p>
+                <p class="text-sm text-muted">&nbsp;&nbsp;<i class="fas fa-globe-asia mr-1"></i>'.e($user->ipv4).'</p>
+              </div>
+            </div>
+          </a>
+            ';
+        }
+
+        return response($output);
+    }
+
+    protected function ipLocation(string $ip): string
+    {
+        if ($ip === '' || $ip === '127.0.0.1' || $ip === '::1') {
+            return 'Local';
+        }
+
+        return cache()->remember('iploc:'.$ip, 3600, function () use ($ip) {
+            try {
+                $details = Http::timeout(2)->get('https://ipwho.is/'.$ip)->json();
+                if (! empty($details['success'])) {
+                    return trim(($details['city'] ?? '').',  '.($details['country'] ?? ''), ', ');
+                }
+            } catch (Throwable) {
+                // ignore – location is decorative
+            }
+
+            return '';
+        });
+    }
+
+    protected function osName(string $agent): string
+    {
+        $map = [
+            '/windows nt 10/i' => 'Windows 10', '/windows nt 6.3/i' => 'Windows 8.1', '/windows nt 6.2/i' => 'Windows 8',
+            '/windows nt 6.1/i' => 'Windows 7', '/windows nt 6.0/i' => 'Windows Vista', '/windows nt 5.2/i' => 'Windows Server 2003/XP x64',
+            '/windows nt 5.1/i' => 'Windows XP', '/windows xp/i' => 'Windows XP', '/windows nt 5.0/i' => 'Windows 2000',
+            '/windows me/i' => 'Windows ME', '/win98/i' => 'Windows 98', '/win95/i' => 'Windows 95', '/win16/i' => 'Windows 3.11',
+            '/macintosh|mac os x/i' => 'Mac OS X', '/mac_powerpc/i' => 'Mac OS 9', '/linux/i' => 'Linux', '/ubuntu/i' => 'Ubuntu',
+            '/iphone/i' => 'iPhone', '/ipod/i' => 'iPod', '/ipad/i' => 'iPad', '/android/i' => 'Android', '/blackberry/i' => 'BlackBerry',
+            '/webos/i' => 'Mobile',
+        ];
+        $os = 'Unknown OS Platform';
+        foreach ($map as $regex => $name) {
+            if (preg_match($regex, $agent)) {
+                $os = $name;
+            }
+        }
+
+        return $os;
+    }
+
+    protected function browserName(string $agent): string
+    {
+        $map = [
+            '/msie/i' => 'Internet Explorer', '/firefox/i' => 'Firefox', '/safari/i' => 'Safari', '/chrome/i' => 'Chrome',
+            '/edge/i' => 'Edge', '/opera/i' => 'Opera', '/netscape/i' => 'Netscape', '/maxthon/i' => 'Maxthon',
+            '/konqueror/i' => 'Konqueror', '/mobile/i' => 'Handheld Browser',
+        ];
+        $browser = 'Unknown Browser';
+        foreach ($map as $regex => $name) {
+            if (preg_match($regex, $agent)) {
+                $browser = $name;
+            }
+        }
+
+        return $browser;
+    }
+
+    /** ajax/ajaxgetpartybal.php */
+    public function ajaxgetpartybal(Request $request)
+    {
+        return response()->json(fetchpartbal((int) $request->input('id')));
+    }
+
+    /** ajax/ajaxgetpartymetalexchange.php was an empty file in the legacy app. */
+    public function ajaxgetpartymetalexchange()
+    {
+        return response('');
+    }
+
+    /** ajax/ajaxmetalrate.php and ajax/ajaxupdatemetalrate.php */
+    public function ajaxupdatemetalrate(Request $request)
+    {
+        DB::table('tbl_config')->where('id', 1)->update(['metal_rate' => (float) str_replace(',', '', (string) $request->input('qval'))]);
+
+        return response('');
+    }
+
+    /** ajax/ajaxupdateactualmetalrate.php */
+    public function ajaxupdateactualmetalrate(Request $request)
+    {
+        DB::table('tbl_config')->where('id', 1)->update(['actual_metal_rate' => (float) str_replace(',', '', (string) $request->input('qval'))]);
+
+        return response('');
+    }
+
+    /** ajax/ajaxopenloan.php */
+    public function ajaxopenloan(Request $request)
+    {
+        DB::table('tbl_loan')->where('id', (int) $request->input('id'))->update(['status' => 0]);
+
+        return response('');
+    }
+
+    /** ajax/ajaxsetitemlocation.php */
+    public function ajaxsetitemlocation(Request $request)
+    {
+        DB::table('tbl_item_barcode')->where('id', (int) $request->input('id'))->update(['location' => (int) $request->input('status')]);
+
+        return response('');
+    }
+
+    /** ajax/ajaxsetorderstatus.php */
+    public function ajaxsetorderstatus(Request $request)
+    {
+        DB::table('tbl_order')->where('id', (int) $request->input('id'))->update(['status' => (int) $request->input('status')]);
+
+        return response('');
+    }
+
+    /** ajax/ajaxsetpartymetalexchange.php */
+    public function ajaxsetpartymetalexchange(Request $request)
+    {
+        DB::table('tbl_exchange_metal')->where('id', (int) $request->input('id'))->update(['party' => (int) $request->input('party')]);
+
+        return response('');
+    }
+
+    /** ajax/ajaxsetsessions.php — legacy token bookkeeping; sessions are now handled by Laravel. */
+    public function ajaxsetsessions()
+    {
+        DB::table('tbl_token_auth')->where('is_expired', 1)->delete();
+
+        return response('');
+    }
+
+    /** ajax/ajaxthemecolor.php */
+    public function ajaxthemecolor(Request $request)
+    {
+        $userid = (int) $request->input('useridd', $request->user()->userid);
+        DB::table('tbl_user')->where('userid', $userid)->update(['color' => (string) $request->input('colorr')]);
+
+        return response('');
+    }
+
+    /** ajax/ajaxupdateinvoicememo.php */
+    public function ajaxupdateinvoicememo(Request $request)
+    {
+        $id = (int) $request->input('id');
+        $before = captureInvoiceState($id);
+        DB::table('tbl_invoice')->where('id', $id)->update(['memo' => (string) $request->input('memo')]);
+        recordInvoiceAudit($id, 'Edited', $request->user()->userid ?? 0, $before);
+
+        return response('');
+    }
+
+    /** ajax/ajaxupdateuserinfo.php — heartbeat for the online users list. */
+    public function ajaxupdateuserinfo(Request $request)
+    {
+        $userid = (int) $request->input('quser', $request->user()->userid);
+        DB::table('tbl_user')->where('userid', $userid)->update([
+            'last_activity' => date('Y-m-d H:i:s'),
+            'ipv4' => (string) $request->input('pip', $request->ip()),
+            'info' => Str::limit((string) $request->userAgent(), 95, ''),
+        ]);
+
+        return response('');
+    }
+
+    /** ajax/ajaxusernotes.php */
+    public function ajaxusernotes(Request $request)
+    {
+        $userid = (int) $request->input('qid', $request->user()->userid);
+        DB::table('tbl_user')->where('userid', $userid)->update(['notes' => (string) $request->input('qval')]);
+
+        return response('');
+    }
+
+    /** ajax/ajaxviewtransactionsc1.php — DataTables JSON for viewtransactionsc1. */
+    public function ajaxviewtransactionsc1()
+    {
+        $amount_accuracy = (int) cfg('amount_accuracy');
+        $data = [];
+
+        foreach (DB::table('tbl_transaction_currency')->get() as $t) {
+            $disabled = '';
+            $linked = ['invoiceidpaidvat', 'billidpaidvat', 'billidpaid', 'invoiceidpaid', 'schemedetailsidpaid', 'closeschemedetailsidpaid', 'layawayidpaid', 'orderidpaid', 'salesreturnidpaid'];
+            foreach ($linked as $col) {
+                if (isset($t->$col) && (int) $t->$col !== 0) {
+                    $disabled = 'disabled';
+                    break;
+                }
+            }
+
+            $type = (int) $t->type === 1 ? "<font color='red'>Pay</font>" : "<font color='green'>Receive</font>";
+            $method = ['Cash', 'Credit/Debit Card', 'Zelle', 'Cheque', 'Bank Wire'][(int) $t->method - 1] ?? '';
+
+            $data[] = [
+                'date' => date('d/M/Y', strtotime($t->date)),
+                'id' => $t->id,
+                'transactionrefnumber' => $t->transactionrefnumber,
+                'type' => $type,
+                'method' => $method,
+                'partyname' => (int) $t->party === 0 ? 'Federal Tax Authority' : fetchpartyname($t->party),
+                'amount' => number_format((float) $t->amount, $amount_accuracy).' <b>'.fetchcurrencyabb($t->currency).'</b>',
+                'creator' => fetchusername($t->creator),
+                'branch' => '<b>'.fetchbranchname($t->branch).'</b>',
+                'printpermit' => '<a type="button" href="'.url('/voucherc?id='.$t->id).'" class="btn btn-success btnprintviewtransactionc" style="width:100%" '.$disabled.'><i style="color:#ffffff" class="fas fa-print"></i></a>',
+                'view' => '<a type="button" href="'.url('/viewtransactionc?id='.$t->id).'" class="btn btn-primary btnviewviewtransactionc" style="width:100%" '.$disabled.'><i style="color:#ffffff" class="fas fa-eye"></i></a>',
+                'edit' => '<a type="button" href="'.url('/edittransactionc?id='.$t->id).'" class="btn btn-warning btneditviewtransactionc" style="width:100%" '.$disabled.'><i style="color:#ffffff" class="fas fa-edit"></i></a>',
+                'delete' => '<button type="button" id="'.$t->id.'" class="btn btn-danger btndeleteviewtransactionc" style="width:100%" '.$disabled.'><i style="color:#ffffff" class="far fa-window-close"></i></button>',
+            ];
+        }
+
+        return response()->json($data);
+    }
+}

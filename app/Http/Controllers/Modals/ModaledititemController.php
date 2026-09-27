@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Http\Controllers\Modals;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of the POST handler (saveedititem) in modals/modaledititem.php */
+class ModaledititemController extends Controller
+{
+    public function store(Request $request)
+    {
+        try {
+            DB::table('tbl_item')->where('id', (int) $request->input('edititemid'))->update([
+                'karat' => (string) $request->input('karatedititem'),
+                'item_code' => (string) $request->input('itemcodeedititem'),
+                'standard_purity' => (float) $request->input('standard_purityedititem'),
+                'actual_purity' => (float) $request->input('actual_purityedititem'),
+                'description' => (string) $request->input('descriptionedititem'),
+                'taxable' => (int) $request->input('taxableedititem'),
+                'barcodeable' => (int) $request->input('barcodeableedititem'),
+            ]);
+        } catch (QueryException) {
+            return swal_redirect('Please try again !', 'Duplicate Item ');
+        }
+
+        return back();
+    }
+}

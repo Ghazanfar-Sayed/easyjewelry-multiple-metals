@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Filament\Resources\Journals\Pages;
+
+use App\Filament\Resources\Journals\JournalResource;
+use App\Filament\Support\ExpenseMath;
+use App\Support\Legacy;
+use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * "Edit Journal" (legacy editjournal.php, ported EditjournalController).
+ */
+class EditJournal extends EditRecord
+{
+    protected static string $resource = JournalResource::class;
+
+    protected static ?string $title = 'Edit Journal';
+
+    /** Legacy redirected to viewjournals.php. */
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
+    /** The legacy edit page's JavaScript prefill: from/to become "P-<id>" when the party flag is set. */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $data['from_account'] = JournalResource::sideValue($data['from_account'] ?? 0, $data['from_party'] ?? 0);
+        $data['to_account'] = JournalResource::sideValue($data['to_account'] ?? 0, $data['to_party'] ?? 0);
+        if (str_starts_with((string) ($data['date'] ?? ''), '0000-00-00')) {
+            $data['date'] = null;
+        }
+        $data['amount'] = ExpenseMath::money($data['amount'] ?? 0);
+
+        return $data;
+    }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        return CreateJournal::normalize($data);
+    }
+
+    /** Copy of EditjournalController::store(). */
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        $edited_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
+
+        DB::transaction(fn () => DB::table('tbl_journal')->where('id', (int) $record->id)->update([
+            'date' => todbdate($data['date']),
+            'from_account' => $data['from_account'],
+            'to_account' => $data['to_account'],
+            'from_party' => $data['from_party'],
+            'to_party' => $data['to_party'],
+            'currency' => $data['currency'],
+            'exchangerate' => $data['exchangerate'],
+            'memo' => $data['memo'],
+            'amount' => $data['amount'],
+            'editor' => Legacy::userId(),
+            'edited_at' => $edited_at,
+        ]));
+
+        return $record->refresh();
+    }
+}

@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of accountstatement.php — currency ledger of one account. */
+class AccountstatementController extends PageController
+{
+    public function index(Request $request)
+    {
+        $sessionbranch = Legacy::sessionBranch();
+        $amount_accuracy = (int) cfg('amount_accuracy');
+
+        $id = (int) $request->query('id', 0);
+
+        $rowaccount = DB::table('tbl_account')->where('id', $id)->first();
+        if (! $rowaccount) {
+            abort(404);
+        }
+
+        $branch = $rowaccount->branch;
+        validatepermission($sessionbranch, $branch);
+
+        $getfromdate = $request->query('fromdate');
+        $gettodate = $request->query('todate');
+
+        if ($getfromdate === null || $getfromdate === '') {
+            $fromdate = '1970-01-01';
+        } else {
+            $fromdate = todbdate($getfromdate, '1970-01-01');
+        }
+
+        if ($gettodate === null || $gettodate === '') {
+            $todate = date('Y-m-d');
+        } else {
+            $todate = todbdate($gettodate, date('Y-m-d'));
+        }
+
+        $range = [$fromdate, $todate];
+        $currencyabb = fetchcurrencyabb($rowaccount->currency);
+        $branchname = fetchbranchname($rowaccount->branch);
+        $title = $branchname.' : '.$rowaccount->name.' ('.$currencyabb.')';
+
+        // ---- opening balance ----
+        if ($getfromdate === null || $getfromdate === '') {
+            $fetchbal = fetchaccountbal($id, null, '01/01/1970');
+        } else {
+            $fetchbal = fetchaccountbal($id, null, date('d/m/Y', strtotime('-1 day', strtotime(str_replace('/', '-', $getfromdate)))));
+        }
+
+        $currency_debit = 0;
+        $currency_credit = 0;
+        if ($fetchbal[1] > 0) {
+            $currency_debit = abs($fetchbal[1]);
+        } else {
+            $currency_credit = abs($fetchbal[1]);
+        }
+        $currency_balance = $fetchbal[1];
+
+        $opening = compact('currency_debit', 'currency_credit', 'currency_balance');
+
+        // ---- ledger rows (legacy order) ----
+        $rows = [];
+        $add = function (array $r) use (&$rows) {
+            $rows[] = array_merge(['currency_debit' => 0, 'currency_credit' => 0, 'edit' => ''], $r);
+        };
+        $editbtn = function (string $page, $rid): string {
+            return '<a href="'.url('/'.$page.'?id='.$rid).'"  class="btn btn-warning" target="_blank"><i  style="color:#ffffff" class="fas fa-edit"></i></a>';
+        };
+
+        // Cheque (To): expense paid from this bank account
+        foreach (DB::table('tbl_expense')->whereBetween('date', $range)->where('bank_account', $id)->get() as $rowexpense) {
+            $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
+            $add([
+                'date' => $rowexpense->date, 'type' => 'Cheque (To)', 'id' => $rowexpensemain->id ?? '', 'memo' => $rowexpense->memo,
+                'currency_credit' => (float) $rowexpense->total,
+                'edit' => $editbtn('editexpense', $rowexpensemain->id ?? ''),
+            ]);
+        }
+
+        // Cheque (From): expense booked to this expense account
+        foreach (DB::table('tbl_expense')->whereBetween('date', $range)->where('expense_account', $id)->get() as $rowexpense) {
+            $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
+            $add([
+                'date' => $rowexpense->date, 'type' => 'Cheque (From)', 'id' => $rowexpense->id, 'memo' => $rowexpense->memo,
+                'currency_debit' => (float) $rowexpense->total,
+                'edit' => $editbtn('editexpense', $rowexpensemain->id ?? ''),
+            ]);
+        }
+
+        // Currency Transaction
+        foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('bank_account', $id)->get() as $rowcurrencytransaction) {
+            $r = ['date' => $rowcurrencytransaction->date, 'id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit' => $editbtn('edittransactionc', $rowcurrencytransaction->id)];
+            $type = '';
+            if ((int) $rowcurrencytransaction->type == 1) {
+                $r['currency_debit'] = (float) $rowcurrencytransaction->amount;
+                $type = 'Pay';
+            } elseif ((int) $rowcurrencytransaction->type == 2) {
+                $r['currency_credit'] = (float) $rowcurrencytransaction->amount;
+                $type = 'Receive';
+            }
+            $r['type'] = 'Currency Transaction ('.$type.')';
+            $add($r);
+        }
+
+        // Bank Transfer
+        $transfers = DB::table('tbl_bank_transfer')->whereBetween('date', $range)
+            ->where(function ($q) use ($id) {
+                $q->where('from_bank_account', $id)->orWhere('to_bank_account', $id);
+            })->get();
+        foreach ($transfers as $rowbanktransfer) {
+            $r = ['date' => $rowbanktransfer->date, 'id' => $rowbanktransfer->id, 'memo' => $rowbanktransfer->memo, 'edit' => $editbtn('edittransferbt', $rowbanktransfer->id)];
+            $type = '';
+            if ((int) $rowbanktransfer->from_bank_account == $id) {
+                $r['currency_debit'] = (float) $rowbanktransfer->amount;
+                $type = 'From';
+            } elseif ((int) $rowbanktransfer->to_bank_account == $id) {
+                $r['currency_credit'] = (float) $rowbanktransfer->to_amount;
+                $type = 'To';
+            }
+            $r['type'] = 'Bank Transfer ('.$type.')';
+            $add($r);
+        }
+
+        // Loan Given (no edit cell in legacy)
+        foreach (DB::table('tbl_loan')->whereBetween('date', $range)->where('bank', $id)->get() as $rowloan) {
+            $add([
+                'date' => $rowloan->date, 'type' => 'Loan Given', 'id' => $rowloan->id, 'memo' => $rowloan->memo,
+                'currency_credit' => (float) $rowloan->amount,
+                'edit' => null,
+            ]);
+        }
+
+        // Loan Repayment (no edit cell in legacy)
+        foreach (DB::table('tbl_loan_repayment')->whereBetween('date', $range)->where('bank', $id)->get() as $rowloan) {
+            $add([
+                'date' => $rowloan->date, 'type' => 'Loan Repayment', 'id' => $rowloan->id, 'memo' => $rowloan->memo ?? '', // tbl_loan_repayment has no memo column (legacy notice -> blank)
+                'currency_debit' => (float) $rowloan->amount,
+                'edit' => null,
+            ]);
+        }
+
+        // Journal (From)
+        foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('from_account', $id)->where('from_party', 0)->get() as $rowjournal) {
+            $add([
+                'date' => $rowjournal->date, 'type' => 'Journal (From)', 'id' => $rowjournal->id, 'memo' => $rowjournal->memo,
+                'currency_debit' => (float) $rowjournal->amount,
+                'edit' => $editbtn('editjournal', $rowjournal->id),
+            ]);
+        }
+
+        // Journal (To)
+        foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('to_account', $id)->where('to_party', 0)->get() as $rowjournal) {
+            $add([
+                'date' => $rowjournal->date, 'type' => 'Journal (To)', 'id' => $rowjournal->id, 'memo' => $rowjournal->memo,
+                'currency_credit' => (float) $rowjournal->amount,
+                'edit' => $editbtn('editjournal', $rowjournal->id),
+            ]);
+        }
+
+        // ---- closing balance (tfoot) ----
+        $balance = fetchaccountbal($id, $getfromdate, $gettodate);
+
+        return view('pages.accountstatement', compact(
+            'id', 'rowaccount', 'branch', 'fromdate', 'todate', 'getfromdate', 'gettodate',
+            'amount_accuracy', 'currencyabb', 'branchname', 'title', 'opening', 'rows', 'balance'
+        ));
+    }
+}

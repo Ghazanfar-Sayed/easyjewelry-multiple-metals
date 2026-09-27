@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of fixingreport.php — metal fixing (buy/sell) report with totals. */
+class FixingreportController extends PageController
+{
+    public function index(Request $request)
+    {
+        $sessionbranch = Legacy::sessionBranch();
+        $weight_accuracy = (int) cfg('weight_accuracy');
+        $amount_accuracy = (int) cfg('amount_accuracy');
+
+        $getfromdate = $request->query('fromdate');
+        $gettodate = $request->query('todate');
+
+        $fromdate = todbdate($getfromdate, '1970-01-01');
+        $todate = todbdate($gettodate, date('Y-m-d'));
+
+        $fixings = branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', [$fromdate, $todate]), 'branch', $sessionbranch)->get();
+
+        $totalpweightb = 0;
+        $totalamountb = 0;
+        $totalpweights = 0;
+        $totalamounts = 0;
+
+        $disabled = '';
+
+        $rows = [];
+
+        foreach ($fixings as $rowfixing) {
+            if ($rowfixing->type == 1) {
+                $type = 'Sell (Metal to Currency)';
+                $totalpweights = $totalpweights + (float) $rowfixing->pweight;
+                $totalamounts = $totalamounts + ((float) $rowfixing->amount * (float) $rowfixing->exchangerate);
+            } else {
+                $type = 'Buy (Currency to Metal)';
+                $totalpweightb = $totalpweightb + (float) $rowfixing->pweight;
+                $totalamountb = $totalamountb + ((float) $rowfixing->amount * (float) $rowfixing->exchangerate);
+            }
+
+            $rows[] = ['fixing' => $rowfixing, 'type' => $type];
+        }
+
+        return view('pages.fixingreport', compact(
+            'weight_accuracy', 'amount_accuracy', 'getfromdate', 'gettodate', 'disabled', 'rows',
+            'totalpweightb', 'totalamountb', 'totalpweights', 'totalamounts'
+        ));
+    }
+}

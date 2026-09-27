@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Filament\Resources\Expenses\Pages;
+
+use App\Filament\Resources\Expenses\ExpenseResource;
+use App\Filament\Resources\Expenses\Tables\ExpensesTable;
+use App\Filament\Support\ExpenseMath;
+use App\Models\ExpenseMain;
+use App\Support\Legacy;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * "Edit Cheque" (legacy editexpense.php, ported EditexpenseController).
+ */
+class EditExpense extends EditRecord
+{
+    protected static string $resource = ExpenseResource::class;
+
+    protected static ?string $title = 'Edit Cheque';
+
+    /** The legacy list disabled Edit for cheques that closed a scheme. */
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        if (ExpensesTable::locked($this->getRecord())) {
+            Notification::make()->warning()->title(ExpensesTable::lockedTooltip($this->getRecord()))->send();
+            $this->redirect($this->getResource()::getUrl('index'));
+        }
+    }
+
+    /** Legacy redirected to viewexpenses.php. */
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
+    /** The legacy edit page's JavaScript prefill: header values + one table row per tbl_expense line. */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $data['party'] = (int) ($data['party'] ?? 0) > 0 ? (int) $data['party'] : null;
+        if (str_starts_with((string) ($data['date'] ?? ''), '0000-00-00')) {
+            $data['date'] = null;
+        }
+        foreach (['subtotal', 'vat', 'total'] as $key) {
+            $data[$key] = ExpenseMath::money($data[$key] ?? 0);
+        }
+
+        $data['lines'] = DB::table('tbl_expense')
+            ->where('expense_id', (int) $this->getRecord()->id)
+            ->orderBy('id')
+            ->get()
+            ->map(fn ($row) => [
+                'bank_account' => (int) $row->bank_account,
+                'memo' => (string) $row->memo,
+                'subtotal' => ExpenseMath::money($row->subtotal),
+            ])
+            ->all();
+
+        return $data;
+    }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        return CreateExpense::normalize($data);
+    }
+
+    /** Copy of EditexpenseController::store(): delete the lines, update the header, re-insert the lines. */
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        /** @var ExpenseMain $record */
+        $id = (int) $record->id;
+        $vat_rate = ExpenseMath::vatRate();
+        $edited_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
+        $date = todbdate($data['date']);
+
+        DB::transaction(function () use ($id, $data, $vat_rate, $edited_at, $date) {
+            DB::table('tbl_expense')->where('expense_id', $id)->delete();
+
+            DB::table('tbl_expense_main')->where('id', $id)->update([
+                'date' => $date,
+                'taxtype' => $data['taxtype'],
+                'expense_account' => $data['expense_account'],
+                'party' => $data['party'],
+                'currency' => $data['currency'],
+                'exchangerate' => $data['exchangerate'],
+                'memo' => $data['memo'],
+                'subtotal' => $data['subtotal'],
+                'vat' => $data['vat'],
+                'total' => $data['total'],
+                'editor' => Legacy::userId(),
+                'edited_at' => $edited_at,
+            ]);
+
+            CreateExpense::insertLines($id, $data, $date, $vat_rate);
+        });
+
+        return $record->refresh();
+    }
+}

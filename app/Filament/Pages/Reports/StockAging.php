@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Filament\Pages\Reports;
+
+use App\Filament\Pages\Reports\Support\PaginatesRowArrays;
+use App\Filament\Pages\Reports\Support\PrintsReport;
+use App\Support\Legacy;
+use App\Support\LegacyAccess;
+use BackedEnum;
+use DateTime;
+use Filament\Pages\Page;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use UnitEnum;
+
+/**
+ * Filament replacement for stockaging.php (StockagingController) —
+ * "Reports > Stock Aging": the age in days of every available, non-layaway
+ * barcode of the visible branch(es).
+ *
+ * The legacy page had no filter bar at all (no dates, no branch picker), so this
+ * one has none either; the branch comes from the session sentinel.
+ *
+ * Legacy quirks reproduced:
+ *  - in_type 2 / 6 / 7 … match none of the if/elseif branches, so the row keeps the
+ *    *previous* row's source table and the date is read from that other document;
+ *  - when the source row is missing, `new DateTime(null)` meant "now", i.e. age 0;
+ *  - the age is DateInterval::format('%a'), an absolute number of days, so a future
+ *    document date still yields a positive age;
+ *  - the list is ordered by age descending (DataTables "order": [4,'desc']).
+ */
+class StockAging extends Page implements HasTable
+{
+    use InteractsWithTable;
+    use PaginatesRowArrays;
+    use PrintsReport;
+
+    protected static string|BackedEnum|null $navigationIcon = null;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+
+    protected static ?string $navigationLabel = 'Stock Aging';
+
+    protected static ?string $title = 'Stock Aging';
+
+    protected static ?int $navigationSort = 9;
+
+    protected static ?string $slug = 'reports/stock-aging';
+
+    protected string $view = 'filament.pages.reports.plain-table-page';
+
+    /** Every row of the report, built once per request and then paged. */
+    protected ?array $rows = null;
+
+    public static function canAccess(): bool
+    {
+        return LegacyAccess::allows('stockaging');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->printAction()];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function rows(): array
+    {
+        return $this->rows ??= self::build();
+    }
+
+    /**
+     * StockagingController::index().
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function build(): array
+    {
+        $items = branch_scope(DB::table('tbl_item_barcode'), 'branch', Legacy::sessionBranch())
+            ->where('layaway', 0)
+            ->where('available', 0)
+            ->get();
+
+        $rows = [];
+
+        // per-request cache of the inward documents (one row per table + id)
+        $documents = [];
+
+        // Legacy left $tablename from the previous iteration when in_type matched none of the cases.
+        $tablename = null;
+
+        foreach ($items as $rowitem) {
+            if ($rowitem->in_type == 1) {
+                $tablename = 'tbl_bill';
+            } elseif ($rowitem->in_type == 3) {
+                $tablename = 'tbl_exchange_metal';
+            } elseif ($rowitem->in_type == 4) {
+                $tablename = 'tbl_opening';
+            } elseif ($rowitem->in_type == 5) {
+                $tablename = 'tbl_transfer_metal';
+            }
+
+            $rowbasedontype = null;
+            if ($tablename !== null) {
+                $key = $tablename.'#'.$rowitem->in_ref_id;
+                if (! array_key_exists($key, $documents)) {
+                    try {
+                        $documents[$key] = DB::table($tablename)->where('id', $rowitem->in_ref_id)->first();
+                    } catch (QueryException) {
+                        $documents[$key] = null;
+                    }
+                }
+                $rowbasedontype = $documents[$key];
+            }
+
+            // new DateTime(null) in the legacy code meant "now" when the source row was missing.
+            $earlier = new DateTime($rowbasedontype->date ?? 'now');
+            $later = new DateTime;
+
+            $rows[] = [
+                'barcode' => (string) $rowitem->barcode,
+                'item_code' => (string) fetchitemcode($rowitem->item_id),
+                'gweight' => self::weight($rowitem->gweight),
+                'pweight' => self::weight($rowitem->pweight),
+                'age' => (int) $later->diff($earlier)->format('%a'),
+            ];
+        }
+
+        // legacy DataTables "order": [4,'desc'] — oldest stock first
+        // A paginated list needs a total order, otherwise a row could shift between pages when
+        // MySQL returns the rows in a different order: the legacy sort key is kept first and a
+        // unique column breaks the ties (which the legacy page left to the DB / DataTables).
+        usort($rows, fn (array $a, array $b) => [$b['age'], $a['barcode']] <=> [$a['age'], $b['barcode']]);
+
+        return $rows;
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            // legacy "paging: false" is the "all" option; see Support\PaginatesRowArrays
+            ->records(fn ($page, $recordsPerPage) => $this->paginateRows($this->rows(), $page, $recordsPerPage))
+            ->paginated(self::PAGE_OPTIONS)
+            ->defaultPaginationPageOption(self::DEFAULT_PAGE_OPTION)
+            ->striped()
+            ->columns([
+                TextColumn::make('barcode')->label('Barcode')->weight('bold'),
+                TextColumn::make('item_code')->label('Item Code')->weight('bold'),
+                ReportPage::cell('gweight', 'G.Weight')->alignEnd(),
+                ReportPage::cell('pweight', 'P.Weight')->alignEnd(),
+                TextColumn::make('age')
+                    ->label('Age')
+                    ->alignEnd()
+                    ->formatStateUsing(fn ($state) => $state.' Day(s)'),
+            ]);
+    }
+
+    /** number_format(weight_accuracy) + the bold unit of the legacy cell. */
+    protected static function weight(float|int|string|null $value): string
+    {
+        return ReportPage::weight($value);
+    }
+}

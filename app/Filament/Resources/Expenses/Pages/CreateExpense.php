@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Filament\Resources\Expenses\Pages;
+
+use App\Filament\Resources\Expenses\ExpenseResource;
+use App\Filament\Support\ExpenseMath;
+use App\Models\ExpenseMain;
+use App\Support\Legacy;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * "Enter Cheque" (legacy enterexpense.php, ported EnterexpenseController::store()).
+ */
+class CreateExpense extends CreateRecord
+{
+    protected static string $resource = ExpenseResource::class;
+
+    protected static ?string $title = 'Enter Cheque';
+
+    protected static bool $canCreateAnother = false;
+
+    /** Legacy redirected to viewexpenses.php. */
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
+    /** Server-side recomputation of the totals (legacy JavaScript) + validatepermission(). */
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        if (ExpenseResource::branchForbidden($data['branch'] ?? null)) {
+            Notification::make()->danger()->title('You cannot enter cheques for another branch')->send();
+            $this->halt();
+        }
+
+        return self::normalize($data);
+    }
+
+    /** Shared with EditExpense: integer codes, float amounts, totals from ExpenseMath. */
+    public static function normalize(array $data): array
+    {
+        $data['taxtype'] = (int) ($data['taxtype'] ?? ExpenseMath::TAX);
+        $data['expense_account'] = (int) ($data['expense_account'] ?? 0);
+        $data['party'] = (int) ($data['party'] ?? 0);
+        $data['currency'] = (int) ($data['currency'] ?? 0);
+        $data['exchangerate'] = ExpenseMath::toFloat($data['exchangerate'] ?? 0);
+        $data['memo'] = (string) ($data['memo'] ?? '');
+        $data['lines'] = array_values(array_map(fn ($line) => [
+            'bank_account' => (int) ($line['bank_account'] ?? 0),
+            'memo' => (string) ($line['memo'] ?? ''),
+            'subtotal' => ExpenseMath::toFloat($line['subtotal'] ?? 0),
+        ], (array) ($data['lines'] ?? [])));
+
+        [$data['subtotal'], $data['vat'], $data['total']] = ExpenseMath::totals($data['lines'], $data['taxtype']);
+
+        return $data;
+    }
+
+    /** Copy of EnterexpenseController::store(): tbl_expense_main header + one tbl_expense row per line. */
+    protected function handleRecordCreation(array $data): Model
+    {
+        $vat_rate = ExpenseMath::vatRate();
+        $created_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
+        $date = todbdate($data['date']);
+
+        $expense_id = DB::transaction(function () use ($data, $vat_rate, $created_at, $date) {
+            $expense_id = DB::table('tbl_expense_main')->insertGetId([
+                'date' => $date,
+                'taxtype' => $data['taxtype'],
+                'expense_account' => $data['expense_account'],
+                'party' => $data['party'],
+                'currency' => $data['currency'],
+                'exchangerate' => $data['exchangerate'],
+                'memo' => $data['memo'],
+                'subtotal' => $data['subtotal'],
+                'vat' => $data['vat'],
+                'total' => $data['total'],
+                'creator' => Legacy::userId(),
+                'created_at' => $created_at,
+                'branch' => (int) ($data['branch'] ?? 0),
+            ]);
+
+            self::insertLines($expense_id, $data, $date, $vat_rate);
+
+            return $expense_id;
+        });
+
+        return ExpenseMain::query()->findOrFail($expense_id);
+    }
+
+    /** The per-line loop of store(): VAT / total per line from the line amount and the header taxation. */
+    public static function insertLines(int $expense_id, array $data, string $date, float $vat_rate): void
+    {
+        foreach ($data['lines'] as $line) {
+            [$subtotal, $vat, $total] = ExpenseMath::line($line['subtotal'], $data['taxtype'], $vat_rate);
+
+            DB::table('tbl_expense')->insert([
+                'expense_id' => $expense_id,
+                'date' => $date,
+                'memo' => $line['memo'],
+                'taxtype' => $data['taxtype'],
+                'expense_account' => $data['expense_account'],
+                'party' => $data['party'],
+                'currency' => $data['currency'],
+                'exchangerate' => $data['exchangerate'],
+                'bank_account' => $line['bank_account'],
+                'subtotal' => $subtotal,
+                'vat' => $vat,
+                'total' => $total,
+            ]);
+        }
+    }
+}

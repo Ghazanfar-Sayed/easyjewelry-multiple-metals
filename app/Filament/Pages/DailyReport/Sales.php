@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Filament\Pages\DailyReport;
+
+use App\Filament\Resources\Invoices\InvoiceResource;
+use Filament\Tables\Columns\TextColumn;
+use Illuminate\Support\Facades\DB;
+
+/** dailyreport.php "Sales" section (tbl_invoice). */
+class Sales extends ReportSection
+{
+    protected static ?string $heading = 'Sales';
+
+    public static function rows(array $range, int|string $branch): array
+    {
+        $rows = [];
+        $salestotalamount = 0;
+        $salestotalgweight = 0;
+
+        $invoices = branch_scope(DB::table('tbl_invoice')->whereBetween('date', $range), 'branch', $branch)->get();
+
+        foreach ($invoices as $rowinvoice) {
+            $salestotalamount += ((float) $rowinvoice->total * (float) $rowinvoice->exchangerate);
+            $salestotalgweight += (float) $rowinvoice->totalgweight;
+
+            $paidamount = (float) DB::table('tbl_transaction_currency')->where('invoiceidpaid', $rowinvoice->id)->sum('amount');
+
+            $items = '';
+            foreach (DB::table('tbl_invoice_details')->where('invoice_id', $rowinvoice->id)->groupBy('item_id')->get() as $rowinvoicedetails) {
+                $items = $items === '' ? (string) $rowinvoicedetails->description : $items.', '.$rowinvoicedetails->description;
+            }
+
+            $partytype = DB::table('tbl_party')->where('id', $rowinvoice->party)->value('type');
+
+            $rows[] = [
+                '_id' => (int) $rowinvoice->id,
+                'id' => self::bold((string) $rowinvoice->id),
+                'party' => self::bold(e((string) fetchpartyname($rowinvoice->party))),
+                // legacy: <span class="badge badge-success">Online</span> next to the party name
+                'online' => (int) $partytype === 5 ? 'Online' : null,
+                'gweight' => self::weight($rowinvoice->totalgweight),
+                'items' => e((string) $items),
+                'amount' => self::money($rowinvoice->total, $rowinvoice->currency),
+                'balance' => self::bold(self::money((float) $rowinvoice->total - $paidamount, $rowinvoice->currency)),
+            ];
+        }
+
+        $rows[] = [
+            '_total' => true,
+            'gweight' => self::bold(self::weight($salestotalgweight)),
+            'amount' => self::bold(self::baseMoney($salestotalamount)),
+        ];
+
+        return $rows;
+    }
+
+    public function sectionColumns(): array
+    {
+        return [
+            self::cell('id', 'Invoice #'),
+            self::cell('party', 'Party'),
+            TextColumn::make('online')->label('')->badge()->color('success'),
+            self::cell('gweight', 'Gross Weight'),
+            self::cell('items', 'Items')->wrap(),
+            self::cell('amount', 'Amount'),
+            self::cell('balance', 'Balance'),
+        ];
+    }
+
+    protected function sectionRowActions(): array
+    {
+        return [
+            // legacy Print button -> the classic print view (no Filament print page yet)
+            self::open('Print', fn (array $record) => url('/invoice?id='.$record['_id']), newTab: true),
+            self::open('Edit', fn (array $record) => InvoiceResource::getUrl('edit', ['record' => $record['_id']])),
+        ];
+    }
+}

@@ -1,0 +1,228 @@
+<?php
+
+namespace App\Filament\Resources\Expenses\Schemas;
+
+use App\Filament\Resources\Expenses\ExpenseResource;
+use App\Filament\Support\ExpenseMath;
+use App\Models\ExpenseMain;
+use App\Support\Legacy;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+
+/**
+ * Enter / Edit Cheque form (legacy enterexpense.php / editexpense.php), top to bottom:
+ * taxation + cheque # + date + branch, currency / bank / party (+ hidden exchange rate),
+ * memo, the account lines table and the subtotal / VAT / total block.
+ *
+ * Legacy rules reproduced:
+ *  - accounts and parties are filtered by the chosen branch and currency (create); the edit
+ *    page never defined $branch, so it offers the accounts of every branch;
+ *  - changing the currency reloaded the page: bank, party and lines are reset and the hidden
+ *    exchange rate takes the currency's exchange_rate (ajaxedit type 2);
+ *  - currency is read-only on edit (value still submitted);
+ *  - totals = ExpenseMath (the inline JavaScript), recomputed on the server before saving.
+ */
+class ExpenseForm
+{
+    public static function configure(Schema $schema): Schema
+    {
+        $step = 1 / (10 ** (int) cfg('amount_accuracy'));
+
+        return $schema
+            ->columns(1)
+            ->components([
+                Section::make('Cheque')
+                    ->columns(4)
+                    ->components([
+                        Placeholder::make('expensenumber')
+                            ->label('Cheque #')
+                            ->content(fn (?ExpenseMain $record) => (string) ($record?->id ?? ExpenseResource::nextId('tbl_expense_main'))),
+
+                        Select::make('taxtype')
+                            ->label('Taxation')
+                            ->options([ExpenseMath::TAX => 'Tax', ExpenseMath::TAX_FREE => 'Tax-Free'])
+                            ->default(ExpenseMath::TAX)
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::recalc($get, $set)),
+
+                        DatePicker::make('date')
+                            ->label('Date')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->default(date('Y-m-d'))
+                            ->required(),
+
+                        Select::make('branch')
+                            ->label('Branch')
+                            ->options(fn () => ExpenseResource::branchOptions())
+                            ->default(fn () => ExpenseResource::defaultBranch())
+                            ->required()
+                            ->live()
+                            // A branch user only ever posts to their own branch (legacy validatepermission()).
+                            ->disabled(fn () => Legacy::branch() !== 0)
+                            ->dehydrated()
+                            ->afterStateUpdated(function (Set $set) {
+                                $set('expense_account', null);
+                                $set('party', null);
+                            })
+                            ->visibleOn('create'),
+
+                        Placeholder::make('branch_name')
+                            ->label('Branch')
+                            ->content(fn (?ExpenseMain $record) => (string) fetchbranchname($record?->branch))
+                            ->visibleOn('edit'),
+                    ]),
+
+                Section::make()
+                    ->columns(3)
+                    ->components([
+                        Select::make('currency')
+                            ->label('Currency')
+                            ->options(fn () => ExpenseResource::currencyOptions())
+                            ->default(1)
+                            ->required()
+                            ->live()
+                            // Read-only on the legacy edit page (value still submitted).
+                            ->disabled(fn (string $operation): bool => $operation === 'edit')
+                            ->dehydrated()
+                            ->afterStateUpdated(function ($state, Set $set) {
+                                // Legacy reloaded the page with ?currency=: everything below starts over.
+                                $set('exchangerate', ExpenseResource::exchangeRate($state));
+                                $set('expense_account', null);
+                                $set('party', null);
+                                $set('lines', []);
+                                $set('subtotal', ExpenseMath::money(0));
+                                $set('vat', ExpenseMath::money(0));
+                                $set('total', ExpenseMath::money(0));
+                            }),
+
+                        Select::make('expense_account')
+                            ->label('Bank')
+                            ->options(fn (Get $get, string $operation) => ExpenseResource::accountOptions(self::optionBranch($get, $operation), 1, $get('currency')))
+                            ->searchable()
+                            ->required(),
+
+                        Select::make('party')
+                            ->label('Party')
+                            ->searchable()
+                            ->getSearchResultsUsing(fn (string $search, Get $get, string $operation) => ExpenseResource::partySearch($search, self::optionBranch($get, $operation), $get('currency')))
+                            ->getOptionLabelUsing(fn ($value) => ExpenseResource::partyLabel($value)),
+
+                        // display:none in the legacy page, still posted.
+                        Hidden::make('exchangerate')
+                            ->default(fn () => ExpenseResource::exchangeRate(1))
+                            ->dehydrated(),
+
+                        TextInput::make('memo')
+                            ->label('Memo')
+                            ->maxLength(500)
+                            ->columnSpanFull(),
+                    ]),
+
+                Repeater::make('lines')
+                    ->label('Accounts')
+                    ->table([
+                        TableColumn::make('Account')->markAsRequired(),
+                        TableColumn::make('Memo'),
+                        TableColumn::make('Amount')->markAsRequired(),
+                        TableColumn::make('VAT'),
+                        TableColumn::make('Total'),
+                    ])
+                    ->schema([
+                        Select::make('bank_account')
+                            ->label('Account')
+                            ->options(fn (Get $get, string $operation) => ExpenseResource::accountOptions(self::optionBranch($get, $operation, '../../'), 2, $get('../../currency')))
+                            ->searchable()
+                            ->required(),
+
+                        TextInput::make('memo')
+                            ->label('Memo')
+                            ->maxLength(500),
+
+                        TextInput::make('subtotal')
+                            ->label('Amount')
+                            ->numeric()
+                            ->step($step)
+                            ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::recalc($get, $set, '../../')),
+
+                        Placeholder::make('vat')
+                            ->label('VAT')
+                            ->content(fn (Get $get) => ExpenseMath::money(ExpenseMath::line($get('subtotal'), $get('../../taxtype'))[1])),
+
+                        Placeholder::make('total')
+                            ->label('Total')
+                            ->content(fn (Get $get) => ExpenseMath::money(ExpenseMath::line($get('subtotal'), $get('../../taxtype'))[2])),
+                    ])
+                    ->addActionLabel('Add account')
+                    ->defaultItems(0)
+                    ->minItems(1)
+                    ->reorderable(false)
+                    ->live()
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::recalc($get, $set))
+                    ->columnSpanFull(),
+
+                Grid::make(3)
+                    ->components([
+                        Section::make()
+                            ->columnStart(3)
+                            ->components([
+                                TextInput::make('subtotal')
+                                    ->label('Subtotal')
+                                    ->default(ExpenseMath::money(0))
+                                    ->disabled()
+                                    ->dehydrated()
+                                    ->suffix(fn (Get $get) => (string) fetchcurrencyabb($get('currency'))),
+
+                                TextInput::make('vat')
+                                    ->label('VAT')
+                                    ->default(ExpenseMath::money(0))
+                                    ->disabled()
+                                    ->dehydrated()
+                                    ->suffix(fn (Get $get) => (string) fetchcurrencyabb($get('currency'))),
+
+                                TextInput::make('total')
+                                    ->label('Total')
+                                    ->default(ExpenseMath::money(0))
+                                    ->disabled()
+                                    ->dehydrated()
+                                    ->suffix(fn (Get $get) => (string) fetchcurrencyabb($get('currency'))),
+                            ]),
+                    ]),
+            ]);
+    }
+
+    /** Branch the account / party selects are filtered by: the chosen branch on create, none on edit (legacy $branch undefined). */
+    protected static function optionBranch(Get $get, string $operation, string $root = ''): ?int
+    {
+        if ($operation === 'edit') {
+            return null;
+        }
+
+        $branch = $get($root.'branch');
+
+        return $branch ? (int) $branch : null;
+    }
+
+    /** The legacy `.amount change/keyup` + `#taxtype change` handlers: refill subtotal / VAT / total. */
+    public static function recalc(Get $get, Set $set, string $root = ''): void
+    {
+        [$subtotal, $vat, $total] = ExpenseMath::totals((array) ($get($root.'lines') ?? []), $get($root.'taxtype'));
+
+        $set($root.'subtotal', ExpenseMath::money($subtotal));
+        $set($root.'vat', ExpenseMath::money($vat));
+        $set($root.'total', ExpenseMath::money($total));
+    }
+}

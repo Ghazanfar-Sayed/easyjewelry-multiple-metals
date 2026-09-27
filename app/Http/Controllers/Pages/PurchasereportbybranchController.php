@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of purchasereportbybranch.php — purchase totals per branch for a date range. */
+class PurchasereportbybranchController extends PageController
+{
+    public function index(Request $request)
+    {
+        // Legacy: a branch-restricted user is sent straight to his own branch's detail page.
+        if (Legacy::branch() != 0) {
+            return redirect('/purchasereportbybranchdetail?id='.Legacy::branch());
+        }
+
+        $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
+        $todate = todbdate($request->query('todate'), date('Y-m-d'));
+
+        $rows = [];
+        $totalmetalpurchase = 0;
+        $totalcurrencypurchase = 0;
+        $totaltotalpurchase = 0;
+
+        foreach (DB::table('tbl_branch')->get() as $rowbranch) {
+            $metalpurchase = 0;
+            $currencypurchase = 0;
+            $totalpurchase = 0;
+
+            $base = fn () => DB::table('tbl_bill')
+                ->whereBetween('date', [$fromdate, $todate])
+                ->where('branch', $rowbranch->id);
+
+            $rowpurchaseunfix = $base()->where('billtype', 1)
+                ->selectRaw('sum(totalpweight) as spweight')->first();
+
+            $metalpurchase = (float) ($rowpurchaseunfix->spweight ?? 0);
+            $totalmetalpurchase = $totalmetalpurchase + $metalpurchase;
+
+            $rowpurchasemakingfix = $base()->where('billtype', 1)
+                ->selectRaw('sum(totalmaking * exchangerate) as stotal')->first();
+
+            $rowpurchasefix = $base()->where('billtype', 2)
+                ->selectRaw('sum(total * exchangerate) as stotal')->first();
+
+            $currencypurchase = (float) ($rowpurchasefix->stotal ?? 0) + (float) ($rowpurchasemakingfix->stotal ?? 0);
+            $totalcurrencypurchase = $totalcurrencypurchase + $currencypurchase;
+
+            $rowpurchase = $base()->selectRaw('sum(total * exchangerate) as stotal')->first();
+
+            $totalpurchase = (float) ($rowpurchase->stotal ?? 0);
+            $totaltotalpurchase = $totaltotalpurchase + $totalpurchase;
+
+            $rows[] = compact('rowbranch', 'metalpurchase', 'currencypurchase', 'totalpurchase');
+        }
+
+        return view('pages.purchasereportbybranch', compact(
+            'rows', 'totalmetalpurchase', 'totalcurrencypurchase', 'totaltotalpurchase'
+        ));
+    }
+}

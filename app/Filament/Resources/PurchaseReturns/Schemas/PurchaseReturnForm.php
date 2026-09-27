@@ -1,0 +1,453 @@
+<?php
+
+namespace App\Filament\Resources\PurchaseReturns\Schemas;
+
+use App\Filament\Support\LegacyOptions;
+use App\Filament\Support\ReturnItemPicker;
+use App\Filament\Support\ReturnMath;
+use App\Support\Legacy;
+use Closure;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\EditRecord;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
+
+/**
+ * Enter / Edit Purchase Return (legacy enterpurchasereturn.php, editpurchasereturn.php).
+ *
+ * State names follow the tbl_purchase_return columns (so EditRecord's default fill
+ * works) and the legacy input names for the line array:
+ *   details[]  item_details (productdetailsid: barcode id or "00<item id>") item_id description purity
+ *              quantity gweight pweight unitmaking totalmaking subtotal vat total taxable barcodeable
+ *
+ * Every JavaScript formula lives in App\Filament\Support\ReturnMath. The edit page
+ * computed the line VAT on the making only (editpurchasereturn.php), the enter page
+ * on the subtotal; both are kept, selected by the page operation.
+ */
+class PurchaseReturnForm
+{
+    /** tbl_item_barcode.out_type of barcodes returned to a supplier. */
+    public const OUT_TYPE = 6;
+
+    public static function configure(Schema $schema): Schema
+    {
+        $wa = ReturnMath::weightAccuracy();
+        $aa = ReturnMath::amountAccuracy();
+        $ra = ReturnMath::rateAccuracy();
+
+        return $schema
+            ->columns(1)
+            ->components([
+                Section::make(fn (string $operation) => $operation === 'create' ? 'Enter Purchase Return' : 'Edit Purchase Return')
+                    ->description(fn (Get $get) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-'))
+                    ->columns(['default' => 2, 'lg' => 6])
+                    ->components([
+                        Select::make('branch')
+                            ->label('Branch')
+                            ->options(fn () => ReturnItemPicker::branchOptions())
+                            ->default(fn (string $operation) => $operation === 'create' ? (((int) request()->query('branch', Legacy::branch())) ?: null) : null)
+                            ->required()
+                            ->live()
+                            // legacy: a branch user cannot pick another branch; the return's branch cannot change on edit
+                            ->disabled(fn (string $operation) => $operation === 'edit' || Legacy::branch() !== 0)
+                            ->dehydrated()
+                            ->afterStateUpdated(function (Set $set) {
+                                $set('party', null);
+                                $set('currency', null);
+                            }),
+
+                        TextInput::make('id')
+                            ->label('Purchase Return #')
+                            ->default(fn (string $operation) => $operation === 'create' ? self::nextNumber() : null)
+                            ->disabled()
+                            ->dehydrated(false),
+
+                        Select::make('purchasereturntype')
+                            ->label('Type')
+                            ->options([1 => 'Unfix', 2 => 'Fix'])
+                            ->default(1)
+                            ->required(),
+
+                        Select::make('purchasereturntax')
+                            ->label('Taxation')
+                            ->options([1 => 'Tax', 2 => 'Tax-Free'])
+                            ->default(1)
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $operation)),
+
+                        TextInput::make('purchasereturnrefnumber')
+                            ->label('Purchase Return Ref')
+                            ->maxLength(200),
+
+                        TextInput::make('metalozrate')
+                            ->label('Rate (Ounce)')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $ra))
+                            ->suffix('$')
+                            ->required()
+                            ->default(function (string $operation) {
+                                $goldrate = $operation === 'create' ? fetchgoldrate() : 0;
+
+                                return $goldrate != 0 ? ReturnMath::r($goldrate) : null;
+                            })
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) {
+                                $set('metalgrate', ReturnMath::gramRateFromOzRate($state, $get('metalexchangerate')));
+                                self::recomputeAllLines($get, $set, $operation);
+                            }),
+
+                        // legacy: Rate (g) and Exchange Rate ($/AED) were visibility:hidden but posted
+                        Hidden::make('metalgrate')
+                            ->default(function (string $operation) {
+                                $goldrate = $operation === 'create' ? fetchgoldrate() : 0;
+
+                                return $goldrate != 0 ? ReturnMath::gramRateFromOzRate($goldrate, cfg('usd_aed_rate')) : null;
+                            })
+                            ->dehydrated(),
+
+                        Hidden::make('metalexchangerate')
+                            ->default(fn () => ReturnMath::r((float) cfg('usd_aed_rate')))
+                            ->dehydrated(),
+
+                        DatePicker::make('date')
+                            ->label('Date')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->default(fn (string $operation) => $operation === 'create' ? now()->format('Y-m-d') : null)
+                            ->required(),
+
+                        Select::make('party')
+                            ->label('Party')
+                            ->options(fn (Get $get) => LegacyOptions::parties($get('branch')))
+                            ->searchable()
+                            ->required()
+                            ->live()
+                            ->columnSpan(2)
+                            ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) {
+                                // legacy ajaxgetpartybal: currency + exchange rate follow the party
+                                $bal = ReturnItemPicker::partyBalance($state);
+                                $set('currency', $bal[3] ?? null);
+                                $set('exchangerate', $bal ? ReturnMath::r((float) $bal[5]) : 1);
+                                self::recomputeAllLines($get, $set, $operation);
+                            }),
+
+                        Hidden::make('currency')->dehydrated(),
+
+                        Placeholder::make('currency_display')
+                            ->label('Currency')
+                            ->content(fn (Get $get) => fetchcurrencyabb($get('currency')) ?? '-'),
+
+                        TextInput::make('exchangerate')
+                            ->label('Exchange Rate')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $ra))
+                            ->default(1)
+                            ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $operation)),
+
+                        // includes/partybalance.php
+                        Placeholder::make('party_metal_balance')
+                            ->label('Party Metal Balance')
+                            ->content(fn (Get $get) => ($b = ReturnItemPicker::partyBalance($get('party'))) ? ReturnMath::fmt((float) $b[1], $wa).' g' : '-'),
+
+                        Placeholder::make('party_currency_balance')
+                            ->label('Party Currency Balance')
+                            ->content(fn (Get $get) => ($b = ReturnItemPicker::partyBalance($get('party'))) ? ReturnMath::fmt((float) $b[2], $aa).' '.$b[4] : '-'),
+                    ]),
+
+                self::linesRepeater(),
+
+                Section::make('Totals')
+                    ->columns(['default' => 2, 'lg' => 4])
+                    ->components([
+                        self::totalPlaceholder('totalquantity', 'Total Quantity', fn ($t) => number_format($t['totalquantity']).' Pcs'),
+                        self::totalPlaceholder('totalgweight', 'Total Gross Weight', fn ($t) => ReturnMath::fmt($t['totalgweight'], $wa).' g'),
+                        self::totalPlaceholder('totalpweight', 'Total Pure Weight', fn ($t) => ReturnMath::fmt($t['totalpweight'], $wa).' g'),
+                        self::totalPlaceholder('subtotal', 'Subtotal', fn ($t, $cur) => ReturnMath::fmt($t['subtotal'], $aa).' '.$cur),
+                        self::totalPlaceholder('vat', 'VAT', fn ($t, $cur) => ReturnMath::fmt($t['vat'], $aa).' '.$cur),
+                        TextInput::make('roundoff')
+                            ->label('Rounding')
+                            ->numeric()
+                            ->step(1 / (10 ** $aa))
+                            ->default(0)
+                            ->live(onBlur: true)
+                            ->suffix(fn (Get $get) => fetchcurrencyabb($get('currency'))),
+                        self::totalPlaceholder('total', 'Total', fn ($t, $cur) => new HtmlString('<b>'.ReturnMath::fmt($t['total'], $aa).' '.e((string) $cur).'</b>')),
+                    ]),
+            ]);
+    }
+
+    // ---- lines --------------------------------------------------------------
+
+    protected static function linesRepeater(): Repeater
+    {
+        $wa = ReturnMath::weightAccuracy();
+        $aa = ReturnMath::amountAccuracy();
+
+        return Repeater::make('details')
+            ->label('Items')
+            // legacy clicked "add" once on load and disabled Save while the table was empty
+            ->defaultItems(1)
+            ->minItems(1)
+            ->reorderable(false)
+            ->itemLabel(fn (array $state) => ($label = ReturnItemPicker::optionLabel($state['item_details'] ?? null)) ? $label.' - '.($state['description'] ?? '') : 'New item')
+            ->columns(['default' => 2, 'lg' => 6])
+            ->components([
+                Select::make('item_details')
+                    ->label('Item')
+                    ->searchable()
+                    ->getSearchResultsUsing(fn (string $search, Get $get, $livewire) => ReturnItemPicker::searchAvailable(
+                        $search,
+                        $get('../../branch'),
+                        $livewire instanceof EditRecord ? (int) $livewire->getRecord()->getKey() : null,
+                    ))
+                    ->getOptionLabelUsing(fn ($value) => ReturnItemPicker::optionLabel($value))
+                    ->required()
+                    ->live()
+                    ->columnSpan(2)
+                    ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) {
+                        self::fillLineFromPick($state, $get, $set);
+                        self::recomputeLine($get, $set, $operation);
+                    }),
+
+                Hidden::make('item_id')->dehydrated(),
+
+                TextInput::make('description')
+                    ->label('Description')
+                    ->required()
+                    ->maxLength(1000)
+                    ->columnSpan(2),
+
+                TextInput::make('purity')
+                    ->label('Purity')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeLine($get, $set, $operation)),
+
+                TextInput::make('quantity')
+                    ->label('Quantity')
+                    ->numeric()
+                    ->integer()
+                    ->minValue(0)
+                    ->required()
+                    // legacy: a barcode line is always 1 piece (readonly after the pick)
+                    ->readOnly(fn (Get $get) => (int) $get('barcodeable') === 1)
+                    ->live(onBlur: true),
+
+                TextInput::make('gweight')
+                    ->label('Gross Weight')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->suffix('g')
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(function (Get $get, Set $set, string $operation) {
+                        // legacy .pgweight handler: totalmaking = unitmaking * gweight
+                        $set('totalmaking', ReturnMath::purchaseTotalMaking($get('unitmaking'), $get('gweight')));
+                        self::recomputeLine($get, $set, $operation);
+                    }),
+
+                TextInput::make('pweight')
+                    ->label('Pure Weight')
+                    ->numeric()
+                    ->suffix('g')
+                    ->readOnly()
+                    ->dehydrated(),
+
+                TextInput::make('unitmaking')
+                    ->label('Unit Making')
+                    ->numeric()
+                    ->step(1 / (10 ** $aa))
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) {
+                        $set('totalmaking', ReturnMath::purchaseTotalMaking($state, $get('gweight')));
+                        self::recomputeLine($get, $set, $operation);
+                    }),
+
+                TextInput::make('totalmaking')
+                    ->label('Subtotal Making')
+                    ->numeric()
+                    ->step(1 / (10 ** $aa))
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) {
+                        // legacy .ptotalmaking handler: unitmaking = totalmaking / gweight
+                        $set('unitmaking', ReturnMath::purchaseUnitMaking($state, $get('gweight')));
+                        self::recomputeLine($get, $set, $operation);
+                    }),
+
+                TextInput::make('subtotal')
+                    ->label('Subtotal')
+                    ->numeric()
+                    ->readOnly()
+                    ->dehydrated(),
+
+                TextInput::make('vat')
+                    ->label('VAT')
+                    ->numeric()
+                    ->readOnly()
+                    ->dehydrated(),
+
+                TextInput::make('total')
+                    ->label('Total')
+                    ->numeric()
+                    ->readOnly()
+                    ->dehydrated(),
+
+                Hidden::make('taxable')->dehydrated(),
+                Hidden::make('barcodeable')->dehydrated(),
+            ]);
+    }
+
+    // ---- reactive helpers ---------------------------------------------------
+
+    /** Legacy "Purchase Return #": the table's next AUTO_INCREMENT value. */
+    public static function nextNumber(): ?int
+    {
+        $row = DB::selectOne("SHOW TABLE STATUS LIKE 'tbl_purchase_return'");
+
+        return $row ? (int) $row->Auto_increment : null;
+    }
+
+    /**
+     * The legacy .pid change handler: reject a barcode already used by another line,
+     * then fill the row from the barcode (ajaxedit type 8) or the item (type 7).
+     */
+    public static function fillLineFromPick(mixed $state, Get $get, Set $set): void
+    {
+        $decoded = ReturnItemPicker::decode($state);
+
+        if ($decoded['kind'] === 'barcode') {
+            $uses = 0;
+            foreach ((array) $get('../../details') as $line) {
+                if (is_array($line) && (string) ($line['item_details'] ?? '') === (string) $state) {
+                    $uses++;
+                }
+            }
+            if ($uses > 1) {
+                $set('item_details', null);
+                $set('item_id', null);
+                $set('barcodeable', null);
+                Notification::make()->danger()->title('Please try again !')->body('Item Already Selected')->send();
+
+                return;
+            }
+
+            $barcode = ReturnItemPicker::barcode($decoded['id']);
+            if ($barcode) {
+                $set('description', (string) $barcode->description);
+                $set('purity', (float) $barcode->purity);
+                $set('quantity', 1);
+                $set('gweight', (float) $barcode->gweight);
+                $set('pweight', (float) $barcode->pweight);
+                $set('unitmaking', (float) $barcode->unitmaking);
+                $set('item_id', (int) $barcode->item_id);
+                // legacy: tbl_item_barcode has no taxable column, so the row's taxable flag stayed empty (VAT applies)
+                $set('taxable', 0);
+                $set('barcodeable', 1);
+                $set('totalmaking', ReturnMath::purchaseTotalMaking($barcode->unitmaking, $barcode->gweight));
+            }
+
+            return;
+        }
+
+        if ($decoded['kind'] === 'nonbarcode') {
+            $item = ReturnItemPicker::item($decoded['id']);
+            if ($item) {
+                $set('description', (string) $item->description);
+                $set('purity', (float) $item->actual_purity);
+                $set('taxable', (int) $item->taxable);
+                $set('item_id', (int) $item->id);
+                $set('barcodeable', 2);
+            }
+
+            return;
+        }
+
+        $set('item_id', null);
+        $set('taxable', null);
+        $set('barcodeable', null);
+    }
+
+    /** editpurchasereturn.php taxed the making only; enterpurchasereturn.php the subtotal. */
+    public static function vatOnMaking(string $operation): bool
+    {
+        return $operation === 'edit';
+    }
+
+    /** @return array<string, mixed> tax, metalozrate, exchangerate as ReturnMath expects them */
+    public static function header(Get $get, string $prefix): array
+    {
+        return [
+            'tax' => $get($prefix.'purchasereturntax'),
+            'metalozrate' => $get($prefix.'metalozrate'),
+            'exchangerate' => $get($prefix.'exchangerate'),
+        ];
+    }
+
+    /**
+     * Recompute the derived columns of the current line (called from inside the item,
+     * so plain names address the line and "../../name" the header: item -> details -> form).
+     */
+    public static function recomputeLine(Get $get, Set $set, string $operation): void
+    {
+        $line = ReturnMath::recomputePurchaseLine([
+            'purity' => $get('purity'),
+            'quantity' => $get('quantity'),
+            'gweight' => $get('gweight'),
+            'totalmaking' => $get('totalmaking'),
+            'taxable' => $get('taxable'),
+        ], self::header($get, '../../'), self::vatOnMaking($operation));
+
+        foreach (['pweight', 'unitmaking', 'subtotal', 'vat', 'total'] as $key) {
+            $set($key, $line[$key]);
+        }
+    }
+
+    /** Header change (rates, tax, party): recompute every line from the root. */
+    public static function recomputeAllLines(Get $get, Set $set, string $operation): void
+    {
+        $header = self::header($get, '');
+        $vatOnMaking = self::vatOnMaking($operation);
+
+        foreach ((array) $get('details') as $key => $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+            $line = ReturnMath::recomputePurchaseLine($line, $header, $vatOnMaking);
+            foreach (['pweight', 'unitmaking', 'subtotal', 'vat', 'total'] as $field) {
+                $set("details.{$key}.{$field}", $line[$field]);
+            }
+        }
+    }
+
+    protected static function totalPlaceholder(string $name, string $label, Closure $format): Placeholder
+    {
+        return Placeholder::make($name)
+            ->label($label)
+            ->content(function (Get $get) use ($format) {
+                $totals = ReturnMath::totals((array) ($get('details') ?? []), $get('roundoff'), $get('purchasereturntax'));
+
+                return $format($totals, fetchcurrencyabb($get('currency')) ?? '');
+            });
+    }
+}

@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Http\Controllers\Modals;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of the POST handler (saveaddaccount) in modals/modaladdaccount.php */
+class ModaladdaccountController extends Controller
+{
+    public function store(Request $request)
+    {
+        $typeaddaccount = (string) $request->input('typeaddaccount');
+
+        // "type-subaccountid" selects a sub account, a plain number a main category.
+        if (substr_count($typeaddaccount, '-') > 0) {
+            $type = explode('-', $typeaddaccount)[0];
+            $parentcategory = explode('-', $typeaddaccount)[1];
+        } else {
+            $type = $typeaddaccount;
+            $parentcategory = $typeaddaccount;
+        }
+
+        try {
+            DB::table('tbl_account')->insert([
+                'name' => (string) $request->input('nameaddaccount'),
+                'type' => $type,
+                'description' => (string) $request->input('descriptionaddaccount'),
+                'currency' => (string) $request->input('currencyaddaccount'),
+                'branch' => (string) $request->input('branchaddaccount'),
+                'parentcategory' => $parentcategory,
+            ]);
+        } catch (QueryException) {
+            return swal_redirect('Please try again !', 'Duplicate Account ');
+        }
+
+        return back();
+    }
+}

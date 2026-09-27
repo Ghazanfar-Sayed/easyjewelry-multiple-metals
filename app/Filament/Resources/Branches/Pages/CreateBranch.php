@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Filament\Resources\Branches\Pages;
+
+use App\Filament\Resources\Branches\BranchResource;
+use App\Filament\Resources\Branches\Schemas\BranchForm;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\CreateRecord;
+
+class CreateBranch extends CreateRecord
+{
+    protected static string $resource = BranchResource::class;
+
+    public function mount(): void
+    {
+        if (BranchResource::limitReached()) {
+            $this->notifyLimit();
+            $this->redirect($this->getResource()::getUrl('index'));
+
+            return;
+        }
+
+        parent::mount();
+    }
+
+    /** Re-checked at save time in case another user filled the last slot meanwhile. */
+    protected function beforeCreate(): void
+    {
+        if (BranchResource::limitReached()) {
+            $this->notifyLimit();
+            $this->halt();
+        }
+    }
+
+    protected function notifyLimit(): void
+    {
+        Notification::make()
+            ->danger()
+            ->title('Branch limit reached')
+            ->body('Your licence allows '.BranchResource::branchLimit().' branch(es).')
+            ->send();
+    }
+
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        return BranchForm::normalize($data);
+    }
+
+    /** The legacy modals reloaded the list after saving. */
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+}

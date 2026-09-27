@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of entersalesreturn.php — "Enter Sales Return" (subtotal-driven making). */
+class EntersalesreturnController extends PageController
+{
+    public function index(Request $request)
+    {
+        DB::statement("SET time_zone = '+04:00'");
+
+        $branch = $this->branchFromRequest();
+
+        $entersubdetailstype = 7;
+        $id = ''; // modals/modalentersubdetails.php echoed $id (undefined on the enter pages)
+
+        $rowsalesreturnid = DB::select("SHOW TABLE STATUS LIKE 'tbl_sales_return'")[0] ?? null;
+
+        return view('pages.entersalesreturn', compact('branch', 'entersubdetailstype', 'id', 'rowsalesreturnid'));
+    }
+
+    /** isset($_POST['saveentersalesreturn']) */
+    public function store(Request $request)
+    {
+        DB::statement("SET time_zone = '+04:00'");
+
+        $this->branchFromRequest();
+
+        if (! $request->has('saveentersalesreturn')) {
+            return back();
+        }
+
+        $vat_rate = (float) cfg('vat_rate');
+        $url = '/viewsalesreturns';
+
+        try {
+            DB::transaction(function () use ($request, $vat_rate, &$url) {
+                $item_id = (array) $request->input('item_id', []);
+                $productdesc = (array) $request->input('productdesc', []);
+                $productpurity = (array) $request->input('productpurity', []);
+                $productqty = (array) $request->input('productqty', []);
+                $productgweight = (array) $request->input('productgweight', []);
+                $productpweight = (array) $request->input('productpweight', []);
+                $productunitmaking = (array) $request->input('productunitmaking', []);
+                $producttotalmaking = (array) $request->input('producttotalmaking', []);
+                $productsubtotal = (array) $request->input('productsubtotal', []);
+                $productvat = (array) $request->input('productvat', []);
+                $producttotal = (array) $request->input('producttotal', []);
+                $productbarcodeable = (array) $request->input('productbarcodeable', []);
+
+                $dproductid = (array) $request->input('dproductid', []);
+                $countrowtypes = (array) $request->input('countrowtypes', []);
+                $dgweight = (array) $request->input('dgweight', []);
+                $dgweighttag = (array) $request->input('dgweighttag', []);
+                $dremarks = (array) $request->input('dremarks', []);
+                $dlocation = (array) $request->input('dlocation', []);
+
+                $entersalesreturnbranch = (int) $request->input('entersalesreturnbranch');
+
+                $subtotalmaking = array_sum(array_map('floatval', $producttotalmaking));
+                $totalmaking = $subtotalmaking;
+                if ((int) $request->input('salesreturntax') == 1) {
+                    $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
+                }
+
+                $salesreturn_id = DB::table('tbl_sales_return')->insertGetId([
+                    'salesreturntype' => (int) $request->input('salesreturntype'),
+                    'salesreturntax' => (int) $request->input('salesreturntax'),
+                    'salesreturnrefnumber' => (string) $request->input('salesreturnrefnumber', ''),
+                    'metalozrate' => (float) $request->input('metalozrate', 0),
+                    'metalgrate' => (float) $request->input('metalgrate', 0),
+                    'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                    'date' => todbdate($request->input('date'), '1970-01-01'),
+                    'party' => (int) $request->input('party'),
+                    'currency' => (int) $request->input('currency'),
+                    'exchangerate' => (float) $request->input('exchangerateentersalesreturn', 0),
+                    'totalquantity' => (float) $request->input('totalquantityshow', 0),
+                    'totalgweight' => (float) $request->input('totalgweightshow', 0),
+                    'totalpweight' => (float) $request->input('totalpweightshow', 0),
+                    'subtotalmaking' => $subtotalmaking,
+                    'totalmaking' => $totalmaking,
+                    'subtotal' => (float) $request->input('subtotalamountshow', 0),
+                    'vat' => (float) $request->input('vatamountshow', 0),
+                    'roundoff' => (float) $request->input('roundingamount', 0),
+                    'total' => (float) $request->input('totalamountshow', 0),
+                    'creator' => Legacy::userId(),
+                    'branch' => $entersalesreturnbranch,
+                ]);
+
+                for ($i = 0; $i < count($item_id); $i++) {
+                    $salesreturn_id_details = DB::table('tbl_sales_return_details')->insertGetId([
+                        'salesreturn_id' => $salesreturn_id,
+                        'item_id' => (int) $item_id[$i],
+                        'description' => (string) ($productdesc[$i] ?? ''),
+                        'purity' => (float) ($productpurity[$i] ?? 0),
+                        'quantity' => (float) ($productqty[$i] ?? 0),
+                        'gweight' => (float) ($productgweight[$i] ?? 0),
+                        'pweight' => (float) ($productpweight[$i] ?? 0),
+                        'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
+                        'totalmaking' => (float) ($producttotalmaking[$i] ?? 0),
+                        'subtotal' => (float) ($productsubtotal[$i] ?? 0),
+                        'vat' => (float) ($productvat[$i] ?? 0),
+                        'total' => (float) ($producttotal[$i] ?? 0),
+                        'branch' => $entersalesreturnbranch,
+                    ]);
+
+                    if (($productbarcodeable[$i] ?? null) == 1) {
+                        foreach (array_keys($dproductid, $item_id[$i]) as $x) {
+                            if ($i != ($countrowtypes[$x] ?? null)) {
+                                continue;
+                            }
+
+                            $in_type = 7;
+                            $pweight = (float) ($dgweight[$x] ?? 0) * (float) ($productpurity[$i] ?? 0);
+
+                            $barcodeid = DB::table('tbl_item_barcode')->insertGetId([
+                                'in_type' => $in_type,
+                                'in_ref_id' => $salesreturn_id,
+                                'in_ref_details_id' => $salesreturn_id_details,
+                                'item_id' => (int) $item_id[$i],
+                                'description' => (string) ($productdesc[$i] ?? ''),
+                                'purity' => (float) ($productpurity[$i] ?? 0),
+                                'gweight' => (float) ($dgweight[$x] ?? 0),
+                                'gweighttag' => (float) ($dgweighttag[$x] ?? 0),
+                                'remarks' => (string) ($dremarks[$x] ?? ''),
+                                'location' => (int) ($dlocation[$x] ?? 0),
+                                'pweight' => $pweight,
+                                'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
+                                'branch' => $entersalesreturnbranch,
+                            ]);
+
+                            DB::table('tbl_item_barcode')->where('id', $barcodeid)->update([
+                                'barcode' => generatebarcode($barcodeid),
+                            ]);
+                        }
+                    } elseif (($productbarcodeable[$i] ?? null) == 2) {
+                        $count = DB::table('tbl_item_nonbarcode')
+                            ->where('item_id', (int) $item_id[$i])
+                            ->where('branch', $entersalesreturnbranch)
+                            ->count();
+
+                        if ($count == 1) {
+                            DB::update(
+                                'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
+                                [(float) ($productqty[$i] ?? 0), (float) ($productgweight[$i] ?? 0), (float) ($productpweight[$i] ?? 0), (int) $item_id[$i], $entersalesreturnbranch]
+                            );
+                        } else {
+                            DB::table('tbl_item_nonbarcode')->insert([
+                                'item_id' => (int) $item_id[$i],
+                                'rem_qty' => (float) ($productqty[$i] ?? 0),
+                                'rem_gweight' => (float) ($productgweight[$i] ?? 0),
+                                'rem_pweight' => (float) ($productpweight[$i] ?? 0),
+                                'branch' => $entersalesreturnbranch,
+                            ]);
+                        }
+                    }
+                }
+
+                if (count($dproductid) > 0) {
+                    $type = 7;
+                    $url = '/barcodeitemsshow?type='.$type.'&id='.$salesreturn_id;
+                } else {
+                    $url = '/viewsalesreturns';
+                }
+            });
+        } catch (QueryException) {
+            // Legacy: a failed insert simply re-rendered the page.
+            return back();
+        }
+
+        return redirect($url);
+    }
+}

@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Filament\Resources\Accounts\Pages;
+
+use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
+use App\Filament\Resources\Accounts\AccountResource;
+use App\Filament\Resources\Accounts\Tables\AccountsTable;
+use App\Models\Account;
+use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Icons\Heroicon;
+
+class EditAccount extends EditRecord
+{
+    protected static string $resource = AccountResource::class;
+
+    /** The legacy modal reloaded the list after saving. */
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
+    /** Legacy ajaxedit type 13: select "type" or "type-parentcategory" when a sub account is set. */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $data['subaccount'] = (int) ($data['type'] ?? 0) !== (int) ($data['parentcategory'] ?? 0)
+            ? (int) $data['parentcategory']
+            : null;
+
+        return $data;
+    }
+
+    /** Legacy update: parentcategory = sub account id or the type itself. */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        return AccountResource::applyParentCategory($data);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('statement')
+                ->label('Statement')
+                ->icon(Heroicon::OutlinedDocumentText)
+                ->color('info')
+                ->url(fn (Account $record) => \App\Filament\Pages\Reports\AccountStatement::getUrl(['account' => $record->id])),
+            AccountOpeningAction::make(),
+            DeleteAction::make()
+                ->disabled(fn (Account $record) => AccountsTable::inUse($record))
+                ->tooltip(fn (Account $record) => AccountsTable::inUse($record) ? 'Account is in use and cannot be deleted' : null),
+        ];
+    }
+}

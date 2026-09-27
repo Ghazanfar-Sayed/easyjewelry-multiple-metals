@@ -1,0 +1,184 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of edittransactionm.php — edit a metal (pay/receive) transaction. */
+class EdittransactionmController extends PageController
+{
+    public function index(Request $request)
+    {
+        DB::statement("SET time_zone = '+04:00'");
+
+        $sessionbranch = Legacy::sessionBranch();
+        $id = (int) $request->query('id');
+
+        $rowedittransactionm = DB::table('tbl_transaction_metal_main')->where('id', $id)->first();
+        abort_if($rowedittransactionm === null, 404);
+
+        $branch = $rowedittransactionm->branch;
+
+        validatepermission($sessionbranch, $branch);
+
+        $details = DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->get();
+
+        // Legacy referenced $rowtransactionid->Auto_increment without ever defining it (empty value).
+        $nexttransactionid = '';
+
+        $availableitems = $this->getavailableitemsfortransaction();
+
+        return view('pages.edittransactionm', compact('id', 'rowedittransactionm', 'branch', 'details', 'nexttransactionid', 'availableitems'));
+    }
+
+    /** Legacy getavailableitemsfortransaction($pdo): every non-barcodeable item as <option>s (value prefixed with "0"). */
+    private function getavailableitemsfortransaction(): string
+    {
+        $output = '';
+
+        foreach (DB::table('tbl_item')->where('barcodeable', 2)->get() as $rownonbarcode) {
+            $output .= '<option  value="0'.$rownonbarcode->id.'">*'.$rownonbarcode->item_code.'*</option>';
+        }
+
+        return $output;
+    }
+
+    public function store(Request $request)
+    {
+        DB::statement("SET time_zone = '+04:00'");
+
+        $id = (int) $request->query('id');
+
+        if (! $request->has('saveedittransaction')) {
+            return back();
+        }
+
+        $userid = Legacy::userId();
+        $date = todbdate($request->input('date'), '1970-01-01');
+        $branch = (int) $request->input('edittransactionmbranch');
+        $type = (int) $request->input('type');
+        $toparty = (int) $request->input('toparty', 0);
+        $item_ids = (array) $request->input('item_id', []);
+        $purities = (array) $request->input('productpurity', []);
+        $qtys = (array) $request->input('productqty', []);
+        $gweights = (array) $request->input('productgweight', []);
+        $pweights = (array) $request->input('productpweight', []);
+
+        DB::transaction(function () use ($request, $id, $userid, $date, $branch, $type, $toparty, $item_ids, $purities, $qtys, $gweights, $pweights) {
+            // Legacy reverted the stock of the FIRST detail row only (single fetch) before deleting all rows.
+            $rowtransaction = DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->first();
+
+            if ($rowtransaction) {
+                if ((int) $rowtransaction->type == 1) {
+                    DB::table('tbl_item_nonbarcode')
+                        ->where('item_id', $rowtransaction->item_id)->where('branch', $rowtransaction->branch)
+                        ->update([
+                            'rem_qty' => DB::raw('rem_qty + '.(float) $rowtransaction->quantity),
+                            'rem_gweight' => DB::raw('rem_gweight + '.(float) $rowtransaction->gweight),
+                            'rem_pweight' => DB::raw('rem_pweight + '.(float) $rowtransaction->pweight),
+                        ]);
+                } elseif ((int) $rowtransaction->type == 2) {
+                    DB::table('tbl_item_nonbarcode')
+                        ->where('item_id', $rowtransaction->item_id)->where('branch', $rowtransaction->branch)
+                        ->update([
+                            'rem_qty' => DB::raw('rem_qty - '.(float) $rowtransaction->quantity),
+                            'rem_gweight' => DB::raw('rem_gweight - '.(float) $rowtransaction->gweight),
+                            'rem_pweight' => DB::raw('rem_pweight - '.(float) $rowtransaction->pweight),
+                        ]);
+                }
+            }
+
+            DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->delete();
+
+            DB::table('tbl_transaction_metal_main')->where('id', $id)->update([
+                'transactionrefnumber' => (string) $request->input('transactionrefnumber'),
+                'type' => $type,
+                'date' => $date,
+                'party' => (int) $request->input('party'),
+                'to_party' => $toparty,
+                'memo' => (string) $request->input('memo'),
+                'metalozrate' => (float) $request->input('metalozrate', 0),
+                'metalgrate' => (float) $request->input('metalgrate', 0),
+                'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                'branch' => $branch,
+            ]);
+
+            $voucher_id = $id;
+
+            for ($i = 0; $i < count($item_ids); $i++) {
+                $item_id = (int) $item_ids[$i];
+                $productqty = (float) ($qtys[$i] ?? 0);
+                $productgweight = (float) ($gweights[$i] ?? 0);
+                $productpweight = (float) ($pweights[$i] ?? 0);
+
+                DB::table('tbl_transaction_metal')->insert([
+                    'transaction_metal_id' => $voucher_id,
+                    'transactionrefnumber' => (string) $request->input('transactionrefnumber'),
+                    'type' => $type,
+                    'metalozrate' => (float) $request->input('metalozrate', 0),
+                    'metalgrate' => (float) $request->input('metalgrate', 0),
+                    'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                    'date' => $date,
+                    'party' => (int) $request->input('party'),
+                    'to_party' => $toparty,
+                    'memo' => (string) $request->input('memo'),
+                    'item_id' => $item_id,
+                    'purity' => (float) ($purities[$i] ?? 0),
+                    'quantity' => $productqty,
+                    'gweight' => $productgweight,
+                    'pweight' => $productpweight,
+                    'branch' => $branch,
+                    'creator' => $userid,
+                ]);
+
+                $checkcount = DB::table('tbl_item_nonbarcode')->where('item_id', $item_id)->where('branch', $branch)->count();
+
+                if ($type == 1) {
+                    if ($checkcount == 1) {
+                        DB::table('tbl_item_nonbarcode')
+                            ->where('item_id', $item_id)->where('branch', $branch)
+                            ->update([
+                                'rem_qty' => DB::raw('rem_qty - '.$productqty),
+                                'rem_gweight' => DB::raw('rem_gweight - '.$productgweight),
+                                'rem_pweight' => DB::raw('rem_pweight - '.$productpweight),
+                            ]);
+                    } else {
+                        DB::table('tbl_item_nonbarcode')->insert([
+                            'item_id' => $item_id,
+                            'rem_qty' => -1 * $productqty,
+                            'rem_gweight' => -1 * $productgweight,
+                            'rem_pweight' => -1 * $productpweight,
+                            'branch' => $branch,
+                        ]);
+                    }
+                } elseif ($type == 2) {
+                    if ($checkcount == 1) {
+                        DB::table('tbl_item_nonbarcode')
+                            ->where('item_id', $item_id)->where('branch', $branch)
+                            ->update([
+                                'rem_qty' => DB::raw('rem_qty + '.$productqty),
+                                'rem_gweight' => DB::raw('rem_gweight + '.$productgweight),
+                                'rem_pweight' => DB::raw('rem_pweight + '.$productpweight),
+                            ]);
+                    } else {
+                        DB::table('tbl_item_nonbarcode')->insert([
+                            'item_id' => $item_id,
+                            'rem_qty' => $productqty,
+                            'rem_gweight' => $productgweight,
+                            'rem_pweight' => $productpweight,
+                            'branch' => $branch,
+                        ]);
+                    }
+                }
+            }
+        });
+
+        if ($toparty == 0) {
+            return redirect('/voucherm?id='.$id);
+        }
+
+        return redirect('/viewtransactionsm');
+    }
+}

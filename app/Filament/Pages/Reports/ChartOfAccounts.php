@@ -1,0 +1,274 @@
+<?php
+
+namespace App\Filament\Pages\Reports;
+
+use App\Support\LegacyAccess;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Toggle;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Table;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Filament replacement for chartofaccounts.php ("Reports > Chart of Accounts"):
+ * the party balance block, every account grouped by type with a subtotal per
+ * type, the Federal Tax Authority (VAT) block and the GRAND TOTAL.
+ *
+ * Legacy rules reproduced 1:1 from ChartofaccountsController, including its
+ * quirks:
+ *  - "showzero" is inverted here: 1 lists *only* the zero-balance rows, the
+ *    default (0 / absent) lists only the non-zero ones;
+ *  - the party balances are fetched with fetchpartbal($id, $fromdate) — the
+ *    legacy call passed the *from* date where the helper expects a to-date;
+ *  - the account balances use fetchaccountbal($id, $fromdate, $todate);
+ *  - accounts of type 10 (Opening Balance Equities) are skipped;
+ *  - four of the VAT queries select "exchange_rate" from tables that only have
+ *    "exchangerate"; they failed silently in the legacy app and contribute 0;
+ *  - every figure is cached per party / account / currency for one request.
+ */
+class ChartOfAccounts extends ReportPage
+{
+    protected static ?string $navigationLabel = 'Chart of Accounts';
+
+    protected static ?string $title = 'Chart of Accounts';
+
+    protected static ?int $navigationSort = 3;
+
+    protected static ?string $slug = 'chart-of-accounts';
+
+    /** Per-request caches, exactly the maps the legacy page kept. */
+    private array $exRateCache = [];
+
+    private array $currAbbCache = [];
+
+    private array $subAccCache = [];
+
+    private array $partyBalCache = [];
+
+    private array $accountBalCache = [];
+
+    public static function canAccess(): bool
+    {
+        return LegacyAccess::allows('chartofaccounts');
+    }
+
+    protected function filterComponents(): array
+    {
+        return [
+            self::fromDatePicker(),
+            self::toDatePicker(),
+            Toggle::make('showzero')
+                ->label('Show only zero balances')
+                ->helperText('Legacy "Show Zero": lists the rows whose balance is exactly zero instead of the others.')
+                ->default(false),
+        ];
+    }
+
+    private function cachedExchangeRate($currencyId): float
+    {
+        return $this->exRateCache[$currencyId] ??= (float) fetchcurrencyexchangerate($currencyId);
+    }
+
+    private function cachedCurrencyAbb($currencyId): ?string
+    {
+        return $this->currAbbCache[$currencyId] ??= fetchcurrencyabb($currencyId);
+    }
+
+    private function cachedSubAccountName($parentId): ?string
+    {
+        return $this->subAccCache[$parentId] ??= fetchsubaccountname($parentId);
+    }
+
+    /** sum() over a date range; a query on a non-existent column failed silently in the legacy app (0). */
+    private function sumOrZero(string $sql, array $bindings): float
+    {
+        try {
+            $row = DB::selectOne($sql, $bindings);
+
+            return (float) ($row->stotal ?? 0);
+        } catch (QueryException) {
+            return 0.0;
+        }
+    }
+
+    /** @return array<array<string, mixed>> */
+    public function rows(?string $getfromdate, ?string $gettodate, bool $showZero): array
+    {
+        $amountAccuracy = self::amountAccuracy();
+
+        $fromdate = todbdate($getfromdate, '1970-01-01');
+        $todate = todbdate($gettodate, date('Y-m-d'));
+
+        $rows = [];
+        $grandtotal = 0;
+        $totalcurrencybalance = 0;
+
+        // ---------------- Party balances ----------------
+        foreach (DB::table('tbl_party')->get() as $rowparty) {
+            // legacy: fetchpartbal($pdo, $id, $fromdate, $todate) — the helper only
+            // takes a to-date, so the from-date acted as the to-date.
+            $currencybalance = $this->partyBalCache[$rowparty->id] ??= (float) fetchpartbal($rowparty->id, $fromdate)[2];
+
+            if ($showZero && (float) $currencybalance != 0) {
+                continue;
+            }
+            if (! $showZero && (float) $currencybalance == 0) {
+                continue;
+            }
+
+            $totalcurrencybalance += ($currencybalance * $this->cachedExchangeRate($rowparty->currency));
+        }
+
+        $showPartySection = $showZero ? ((float) $totalcurrencybalance == 0) : ((float) $totalcurrencybalance != 0);
+        if ($showPartySection) {
+            $grandtotal += $totalcurrencybalance;
+            $baseAbb = $this->cachedCurrencyAbb(1);
+
+            $rows[] = [
+                '_url' => PartyBalances::getUrl(),
+                'type' => self::bold('Party Balance'),
+                'subtype' => '-',
+                'account' => self::bold('-'),
+                'name' => 'Party Balance (AED)',
+                'balance' => self::amount($totalcurrencybalance, $amountAccuracy, $baseAbb),
+                'balance_negative' => $totalcurrencybalance < 0,
+            ];
+            $rows[] = self::subtotalRow('Party Balance', 'Total Party Balance', $totalcurrencybalance, $amountAccuracy, $baseAbb);
+        }
+
+        // ---------------- Accounts ----------------
+        $currenttype = null;
+        $typeTotal = 0;
+        $type = null; // legacy: an unknown type keeps the previous row's label
+
+        foreach (DB::table('tbl_account')->orderBy('type', 'asc')->get() as $rowaccount) {
+            if ((int) $rowaccount->type == 10) {
+                continue;
+            }
+            if (accounttypename($rowaccount->type) !== '') {
+                $type = accounttypename($rowaccount->type);
+            }
+
+            $balance = $this->accountBalCache[$rowaccount->id] ??= (float) fetchaccountbal($rowaccount->id, $fromdate, $todate)[1];
+
+            if ($showZero && (float) $balance != 0) {
+                continue;
+            }
+            if (! $showZero && (float) $balance == 0) {
+                continue;
+            }
+
+            $convertedBalance = $balance * $this->cachedExchangeRate($rowaccount->currency);
+
+            if ($currenttype !== null && $currenttype !== $type && ($showZero || $typeTotal != 0)) {
+                $rows[] = self::subtotalRow($currenttype, 'Total '.$currenttype, $typeTotal, $amountAccuracy, $this->cachedCurrencyAbb(1));
+                $typeTotal = 0;
+            }
+
+            $currenttype = $type;
+            $typeTotal += $convertedBalance;
+            $grandtotal += $convertedBalance;
+
+            $accAbb = $this->cachedCurrencyAbb($rowaccount->currency);
+            $issub = $rowaccount->type != $rowaccount->parentcategory;
+
+            $rows[] = [
+                '_id' => (int) $rowaccount->id,
+                'type' => self::bold(e($type)),
+                'subtype' => $issub ? self::bold(e((string) $this->cachedSubAccountName($rowaccount->parentcategory))) : '-',
+                'account' => self::bold((string) $rowaccount->id),
+                'name' => e((string) $rowaccount->name).' ('.e((string) $accAbb).')',
+                'balance' => self::amount($balance, $amountAccuracy, $accAbb),
+                'balance_negative' => $balance < 0,
+            ];
+        }
+
+        if ($currenttype !== null) {
+            $rows[] = self::subtotalRow($currenttype, 'Total '.$currenttype, $typeTotal, $amountAccuracy, $this->cachedCurrencyAbb(1));
+        }
+
+        // ---------------- Federal Tax Authority (VAT) ----------------
+        $vatbalance = 0;
+        $range = [$fromdate, $todate];
+
+        // NOTE: the legacy queries below use "exchange_rate" but tbl_invoice / tbl_sales_return /
+        // tbl_bill / tbl_purchase_return only have "exchangerate"; those queries failed silently.
+        $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_invoice where (date between ? and ?)', $range);
+        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_sales_return where (date between ? and ?)', $range);
+        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_bill where (date between ? and ?)', $range);
+        $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_purchase_return where (date between ? and ?)', $range);
+        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense where (date between ? and ?)', $range);
+        $vatbalance += $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1', $range);
+        $vatbalance -= $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1', $range);
+
+        $showVatSection = $showZero ? ((float) $vatbalance == 0) : ((float) $vatbalance != 0);
+        if ($showVatSection) {
+            $grandtotal += $vatbalance;
+            $baseAbb = $this->cachedCurrencyAbb(1);
+
+            $rows[] = [
+                '_url' => url('/vatreport'),
+                'type' => self::bold('Federal Tax Authority'),
+                'subtype' => '-',
+                'account' => self::bold('-'),
+                'name' => 'VAT Balance (AED)',
+                'balance' => self::amount($vatbalance, $amountAccuracy, $baseAbb),
+                'balance_negative' => $vatbalance < 0,
+            ];
+            $rows[] = self::subtotalRow('Federal Tax Authority', 'Total VAT Balance', $vatbalance, $amountAccuracy, $baseAbb);
+        }
+
+        // ---------------- Grand total ----------------
+        $rows[] = [
+            'type' => self::bold('Grand Total'),
+            'subtype' => '-',
+            'account' => '-',
+            'name' => self::bold('GRAND TOTAL'),
+            'balance' => self::bold(number_format($grandtotal, $amountAccuracy).' '.e((string) $this->cachedCurrencyAbb(1))),
+            'balance_negative' => $grandtotal < 0,
+        ];
+
+        return $rows;
+    }
+
+    /** @return array<string, mixed> */
+    protected static function subtotalRow(string $type, string $label, float $total, int $amountAccuracy, ?string $baseAbb): array
+    {
+        return [
+            'type' => self::bold(e($type)),
+            'subtype' => '-',
+            'account' => '-',
+            'name' => self::bold(e($label)),
+            'balance' => self::bold(number_format($total, $amountAccuracy).' '.e((string) $baseAbb)),
+            'balance_negative' => $total < 0,
+        ];
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->records(fn (): array => $this->rows(
+                is_string($this->filter('fromdate')) ? $this->filter('fromdate') : null,
+                is_string($this->filter('todate')) ? $this->filter('todate') : null,
+                (bool) $this->filter('showzero'),
+            ))
+            ->paginated(false)
+            ->striped()
+            ->columns([
+                self::cell('type', 'Type'),
+                self::cell('subtype', 'Subtype'),
+                self::cell('account', 'ID'),
+                self::cell('name', 'Name')->wrap(),
+                self::signedCell('balance', 'Balance'),
+            ])
+            ->recordActions([
+                Action::make('view')
+                    ->label('View')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->color('info')
+                    ->url(fn (array $record) => $record['_url'] ?? url('/accountstatement?id='.$record['_id']))
+                    ->visible(fn (array $record) => ($record['_id'] ?? null) !== null || ($record['_url'] ?? null) !== null),
+            ]);
+    }
+}

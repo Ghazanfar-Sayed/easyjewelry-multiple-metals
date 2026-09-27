@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of bill.php — stand-alone printable purchase bill / purchase return voucher (?id=&type=). */
+class BillController extends PageController
+{
+    public function index(Request $request)
+    {
+        $vars = $this->billContext($request);
+
+        return view('pages.bill', $vars);
+    }
+
+    /**
+     * The top-of-file legacy logic of bill.php (also reused by billremovedpart.php, which was a
+     * fragment of this page). Returns every variable the templates print.
+     */
+    protected function billContext(Request $request): array
+    {
+        $id = $request->query('id');
+        $type = $request->query('type');
+
+        if ($id === null) {
+            throw new HttpResponseException(redirect('/'));
+        }
+
+        $sessionbranch = Legacy::sessionBranch();
+
+        if ($type == 2) {
+            $rowbill = DB::table('tbl_purchase_return')->where('id', $id)->first();
+        } else {
+            $rowbill = DB::table('tbl_bill')->where('id', $id)->first();
+        }
+
+        if (! $rowbill) {
+            abort(404);
+        }
+
+        $branch = $rowbill->branch;
+
+        validatepermission($sessionbranch, $branch);
+
+        if (Legacy::role() != 1) {
+            $rowrole = DB::table('tbl_role')->where('id', Legacy::role())->first();
+            $allowedurls = explode(',', (string) ($rowrole->allowedurls ?? ''));
+
+            // legacy compared against $rowbill->salesman, a column tbl_bill does not have (null)
+            if (! in_array('bill.php', $allowedurls) || Legacy::userId() != ($rowbill->salesman ?? null)) {
+                throw new HttpResponseException(redirect('/'));
+            }
+        }
+
+        $duedatecalc = date('d/M/Y', strtotime($rowbill->date));
+        $billterm = $rowbill->billterm ?? null; // not a column of tbl_bill in the legacy schema either
+
+        if ($billterm == 2) {
+            $duedatecalc = date('d/M/Y', strtotime($rowbill->date.' + 3 days'));
+        } elseif ($billterm == 3) {
+            $duedatecalc = date('d/M/Y', strtotime($rowbill->date.' + 7 days'));
+        } elseif ($billterm == 4) {
+            $duedatecalc = date('d/M/Y', strtotime($rowbill->date.' + 15 days'));
+        } elseif ($billterm == 5) {
+            $duedatecalc = date('d/M/Y', strtotime($rowbill->date.' + 21 days'));
+        } elseif ($billterm == 6) {
+            $duedatecalc = date('d/M/Y', strtotime($rowbill->date.' + 30 days'));
+        }
+
+        // legacy: numfmt_create($locale, NumberFormatter::SPELLOUT) with $locale undefined (default locale)
+        $fmt = new \NumberFormatter('en', \NumberFormatter::SPELLOUT);
+
+        $rowparty = DB::table('tbl_party')->where('id', $rowbill->party)->first();
+        $rowbranch = DB::table('tbl_branch')->where('id', $rowbill->branch)->first();
+
+        if ($type == 2) {
+            $billdetails = DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->get();
+        } else {
+            $billdetails = DB::table('tbl_bill_details')->where('bill_id', $id)->get();
+        }
+
+        if ($type == 2) {
+            $title = 'Purchase Return';
+            $title1 = 'Purchase Return';
+            $typeuf = 'Purchase Return Voucher Unfix';
+            $shortcut = 'MPR';
+            if (($rowbill->billtype ?? null) == 2) {
+                $typeuf = 'Purchase Return Voucher Fix';
+                $shortcut = 'MPR';
+            }
+        } else {
+            $title = 'Purchase Bill';
+            $title1 = 'Bill';
+            $typeuf = 'Purchase Voucher Unfix';
+            $shortcut = 'MPU';
+            if (($rowbill->billtype ?? null) == 2) {
+                $typeuf = 'Purchase Voucher Fix';
+                $shortcut = 'MPF';
+            }
+        }
+
+        return compact(
+            'id', 'type', 'sessionbranch', 'rowbill', 'branch', 'duedatecalc', 'fmt', 'rowparty', 'rowbranch',
+            'billdetails', 'title', 'title1', 'typeuf', 'shortcut'
+        );
+    }
+}

@@ -1,0 +1,274 @@
+<?php
+
+namespace App\Filament\Resources\SalesReturns;
+
+use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
+use App\Filament\Support\ReturnItemPicker;
+use App\Filament\Support\ReturnMath;
+use App\Models\SalesReturn;
+use App\Support\Legacy;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The database writes of the ported EntersalesreturnController::store() and
+ * EditsalesreturnController::store() (legacy entersalesreturn.php /
+ * editsalesreturn.php), driven by the Filament form state instead of $_POST.
+ *
+ * Call inside DB::transaction().
+ */
+final class SalesReturnWriter
+{
+    /** Server-side recompute of every line (mutateFormDataBeforeCreate / Save). */
+    public static function recompute(array $data): array
+    {
+        $header = [
+            'tax' => $data['salesreturntax'] ?? 1,
+            'metalozrate' => $data['metalozrate'] ?? 0,
+            'exchangerate' => $data['exchangerate'] ?? 1,
+        ];
+
+        foreach ((array) ($data['details'] ?? []) as $key => $line) {
+            if (is_array($line)) {
+                $data['details'][$key] = ReturnMath::recomputeSalesLine($line, $header);
+            }
+        }
+
+        return $data;
+    }
+
+    /** The tbl_sales_return columns store() took from $_POST (creator / branch added by the caller). */
+    public static function headerColumns(array $data): array
+    {
+        $totals = ReturnMath::totals((array) ($data['details'] ?? []), $data['roundoff'] ?? 0, $data['salesreturntax'] ?? 1);
+
+        return [
+            'salesreturntype' => (int) ($data['salesreturntype'] ?? 0),
+            'salesreturntax' => (int) ($data['salesreturntax'] ?? 0),
+            'salesreturnrefnumber' => (string) ($data['salesreturnrefnumber'] ?? ''),
+            'metalozrate' => ReturnMath::n($data['metalozrate'] ?? 0),
+            'metalgrate' => ReturnMath::n($data['metalgrate'] ?? 0),
+            'metalexchangerate' => ReturnMath::n($data['metalexchangerate'] ?? 0),
+            'date' => todbdate($data['date'] ?? null, '1970-01-01'),
+            'party' => (int) ($data['party'] ?? 0),
+            'currency' => (int) ($data['currency'] ?? 0),
+            'exchangerate' => ReturnMath::n($data['exchangerate'] ?? 0),
+            'totalquantity' => $totals['totalquantity'],
+            'totalgweight' => $totals['totalgweight'],
+            'totalpweight' => $totals['totalpweight'],
+            'subtotalmaking' => $totals['subtotalmaking'],
+            'totalmaking' => $totals['totalmaking'],
+            'subtotal' => $totals['subtotal'],
+            'vat' => $totals['vat'],
+            'roundoff' => ReturnMath::n($data['roundoff'] ?? 0),
+            'total' => $totals['total'],
+        ];
+    }
+
+    /**
+     * entersalesreturn.php: header + details + barcodes / non-barcode stock.
+     *
+     * @return array{0: SalesReturn, 1: int} the record and the number of barcodes created
+     */
+    public static function create(array $data): array
+    {
+        $branch = (int) ($data['branch'] ?? 0);
+
+        $id = DB::table('tbl_sales_return')->insertGetId(self::headerColumns($data) + [
+            'creator' => Legacy::userId(),
+            'branch' => $branch,
+        ]);
+
+        $created = self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
+
+        return [SalesReturn::query()->findOrFail($id), $created];
+    }
+
+    /**
+     * editsalesreturn.php: undo the stock effect of the old details, delete them,
+     * update the header and insert the new details (new barcodes are generated).
+     *
+     * @return array{0: SalesReturn, 1: int}
+     */
+    public static function update(SalesReturn $record, array $data): array
+    {
+        $id = (int) $record->getKey();
+        $branch = (int) ($data['branch'] ?? $record->branch);
+
+        self::reverseDetails($id);
+
+        DB::table('tbl_sales_return')->where('id', $id)->update(self::headerColumns($data));
+
+        $created = self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
+
+        return [$record->refresh(), $created];
+    }
+
+    /** The per-line loop of store(): details row, then barcodes (in_type 7) or tbl_item_nonbarcode. */
+    public static function insertDetails(int $salesreturnId, array $details, int $branch): int
+    {
+        $created = 0;
+
+        foreach ($details as $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+
+            $itemId = (int) ($line['item_id'] ?? 0);
+            $purity = ReturnMath::n($line['purity'] ?? 0);
+            $quantity = ReturnMath::n($line['quantity'] ?? 0);
+            $gweight = ReturnMath::n($line['gweight'] ?? 0);
+            $pweight = ReturnMath::n($line['pweight'] ?? 0);
+            $unitmaking = ReturnMath::n($line['unitmaking'] ?? 0);
+
+            $detailsId = DB::table('tbl_sales_return_details')->insertGetId([
+                'salesreturn_id' => $salesreturnId,
+                'item_id' => $itemId,
+                'description' => (string) ($line['description'] ?? ''),
+                'purity' => $purity,
+                'quantity' => $quantity,
+                'gweight' => $gweight,
+                'pweight' => $pweight,
+                'unitmaking' => $unitmaking,
+                'totalmaking' => ReturnMath::n($line['totalmaking'] ?? 0),
+                'subtotal' => ReturnMath::n($line['subtotal'] ?? 0),
+                'vat' => ReturnMath::n($line['vat'] ?? 0),
+                'total' => ReturnMath::n($line['total'] ?? 0),
+                'branch' => $branch,
+            ]);
+
+            $barcodeable = (int) ($line['barcodeable'] ?? 0);
+
+            if ($barcodeable === 1) {
+                foreach ((array) ($line['pieces'] ?? []) as $piece) {
+                    if (! is_array($piece)) {
+                        continue;
+                    }
+
+                    $dgweight = ReturnMath::n($piece['dgweight'] ?? 0);
+
+                    $barcodeId = DB::table('tbl_item_barcode')->insertGetId([
+                        'in_type' => SalesReturnForm::IN_TYPE,
+                        'in_ref_id' => $salesreturnId,
+                        'in_ref_details_id' => $detailsId,
+                        'item_id' => $itemId,
+                        'description' => (string) ($line['description'] ?? ''),
+                        'purity' => $purity,
+                        'gweight' => $dgweight,
+                        'gweighttag' => ReturnMath::n($piece['dgweighttag'] ?? 0),
+                        'remarks' => (string) ($piece['dremarks'] ?? ''),
+                        'location' => (int) ($piece['dlocation'] ?? 0),
+                        'pweight' => $dgweight * $purity,
+                        'unitmaking' => $unitmaking,
+                        'branch' => $branch,
+                    ]);
+
+                    DB::table('tbl_item_barcode')->where('id', $barcodeId)->update([
+                        'barcode' => generatebarcode($barcodeId),
+                    ]);
+
+                    $created++;
+                }
+            } elseif ($barcodeable === 2) {
+                $count = DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->count();
+
+                if ($count == 1) {
+                    DB::update(
+                        'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
+                        [$quantity, $gweight, $pweight, $itemId, $branch]
+                    );
+                } else {
+                    DB::table('tbl_item_nonbarcode')->insert([
+                        'item_id' => $itemId,
+                        'rem_qty' => $quantity,
+                        'rem_gweight' => $gweight,
+                        'rem_pweight' => $pweight,
+                        'branch' => $branch,
+                    ]);
+                }
+            }
+        }
+
+        return $created;
+    }
+
+    /** The "undo" loop of editsalesreturn.php, then the details are deleted. */
+    public static function reverseDetails(int $salesreturnId): void
+    {
+        foreach (DB::table('tbl_sales_return_details')->where('salesreturn_id', $salesreturnId)->get() as $detail) {
+            $item = DB::table('tbl_item')->where('id', (int) $detail->item_id)->first();
+
+            if ($item && (int) $item->barcodeable === 1) {
+                DB::table('tbl_item_barcode')->where('in_type', SalesReturnForm::IN_TYPE)->where('in_ref_details_id', $detail->id)->delete();
+            } elseif ($item && (int) $item->barcodeable === 2) {
+                DB::update(
+                    'update tbl_item_nonbarcode set rem_qty = rem_qty - ?, rem_gweight = rem_gweight - ?, rem_pweight = rem_pweight - ? where item_id = ? and branch = ?',
+                    [(float) $detail->quantity, (float) $detail->gweight, (float) $detail->pweight, (int) $detail->item_id, (int) $detail->branch]
+                );
+            }
+        }
+
+        DB::table('tbl_sales_return_details')->where('salesreturn_id', $salesreturnId)->delete();
+    }
+
+    /**
+     * The edit page's prefill: details with their item flags and the barcodes each
+     * detail created (the legacy modal fetched them with ajaxfetchbarcodedetails).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function loadDetails(int $salesreturnId): array
+    {
+        $lines = [];
+
+        foreach (DB::table('tbl_sales_return_details')->where('salesreturn_id', $salesreturnId)->orderBy('id')->get() as $row) {
+            $item = ReturnItemPicker::item($row->item_id);
+            $barcodeable = (int) ($item->barcodeable ?? 0);
+
+            $pieces = [];
+            if ($barcodeable === 1) {
+                $barcodes = DB::table('tbl_item_barcode')
+                    ->where('in_type', SalesReturnForm::IN_TYPE)
+                    ->where('in_ref_id', $salesreturnId)
+                    ->where('in_ref_details_id', $row->id)
+                    ->orderBy('id')->get();
+
+                foreach ($barcodes as $b) {
+                    $pieces[] = [
+                        'did' => (int) $b->id,
+                        'dbarcode' => (string) $b->barcode,
+                        'dgweight' => (float) $b->gweight,
+                        'dgweighttag' => (float) $b->gweighttag,
+                        'dremarks' => (string) $b->remarks,
+                        'dlocation' => (int) $b->location,
+                        'dnotavailable' => ((int) $b->available === 0 && (int) $b->layaway === 0 && (int) $b->soldtoshopify === 0) ? '' : 'readonly',
+                    ];
+                }
+
+                // legacy showed max(existing, quantity) rows
+                while (count($pieces) < (int) $row->quantity) {
+                    $pieces[] = SalesReturnForm::blankPiece();
+                }
+            }
+
+            $lines[] = [
+                'indetailsid' => (int) $row->id,
+                'item_id' => (int) $row->item_id,
+                'description' => (string) $row->description,
+                'purity' => (float) $row->purity,
+                'quantity' => (int) $row->quantity,
+                'gweight' => (float) $row->gweight,
+                'pweight' => (float) $row->pweight,
+                'unitmaking' => (float) $row->unitmaking,
+                'totalmaking' => (float) $row->totalmaking,
+                'subtotal' => (float) $row->subtotal,
+                'vat' => (float) $row->vat,
+                'total' => (float) $row->total,
+                'taxable' => (int) ($item->taxable ?? 0),
+                'barcodeable' => $barcodeable,
+                'pieces' => $pieces,
+            ];
+        }
+
+        return $lines;
+    }
+}

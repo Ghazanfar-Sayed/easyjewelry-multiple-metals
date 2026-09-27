@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Filament\Resources\SubAccounts\Schemas;
+
+use App\Filament\Resources\SubAccounts\SubAccountResource;
+use App\Models\SubAccount;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Illuminate\Validation\Rules\Unique;
+
+/**
+ * Add Sub Account form (legacy modals/modaladdsubaccount.php).
+ * Unique key (name, type) -> "Duplicate Sub Account".
+ */
+class SubAccountForm
+{
+    public static function configure(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(2)
+            ->components([
+                TextInput::make('name')
+                    ->label('Name')
+                    ->required()
+                    ->maxLength(200)
+                    ->unique(
+                        ignoreRecord: true,
+                        modifyRuleUsing: fn (Unique $rule, Get $get) => $rule->where('type', (int) $get('type')),
+                    )
+                    ->validationMessages(['unique' => 'Duplicate Sub Account']),
+
+                Select::make('type')
+                    ->label('Type')
+                    ->options(fn (?SubAccount $record) => SubAccountResource::typeOptions($record ? (int) $record->type : null))
+                    ->required()
+                    ->live(),
+            ]);
+    }
+}

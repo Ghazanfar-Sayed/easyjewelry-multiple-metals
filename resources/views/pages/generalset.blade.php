@@ -1,0 +1,302 @@
+{{-- Port of generalset.php --}}
+@extends('layouts.app')
+
+@section('content')
+  <!-- Content Wrapper. Contains page content -->
+  <div class="content-wrapper">
+    <!-- Content Header (Page header) -->
+    <section class="content-header">
+      <div class="container-fluid">
+        <div class="row mb-2">
+          <div class="col-sm-6">
+            <h1>Settings</h1>
+          </div>
+        </div>
+      </div><!-- /.container-fluid -->
+    </section>
+
+    <!-- Main content -->
+    <section class="content">
+    <form method="post" action="{{ url('/generalset') }}" enctype="multipart/form-data">
+    @csrf
+      <!-- Default box -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">General</h3>
+
+        </div>
+        <div class="card-body">
+
+
+        <div class="row">
+
+          <div class="col-md-4">
+
+                <label>Company Name</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control" name="company_name" value="{{ $company_name }}"  autocomplete="off" required>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-building" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+
+          <div class="col-md-4">
+
+                        <label>Website</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                      <div class="input-group">
+                        <input type="text" class="form-control" name="website"  value="{{ $website }}" autocomplete="off" >
+
+                        <div class="input-group-append">
+                          <span class="input-group-text"><i class="fas fa-globe" style="color:black"></i></span>
+                        </div>
+                      </div>
+
+
+          </div>
+
+
+        <div class="col-md-4">
+
+                        <label>TRN</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                        <div class="input-group">
+                          <input type="text" class="form-control trngeneralset" name="trn" value="{{ $trn }}" autocomplete="off" >
+                          <div class="input-group-append">
+                            <span class="input-group-text"><i class="fas fa-file-signature" style="color:black"></i></span>
+                          </div>
+                        </div>
+
+        </div>
+
+
+
+
+    </div>
+    <br>
+
+
+
+
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="form-group">
+                            <label for="exampleInputFile">Logo</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                            <div class="input-group">
+                            <div class="custom-file">
+                                <input type="file" class="custom-file-input generalsettings" name="logo" id="1">
+                                <label class="custom-file-label" >Choose file (.png)</label>
+                            </div>
+                            </div>
+                            <div style="text-align:center;color:red" class="labelforfileinput1">
+                            No File Chosen.
+                          </div>
+                        </div>
+
+                    </div>
+
+
+                <div class="col-md-3">
+                  <div class="form-group">
+                    <label for="exampleInputFile">Wide Logo</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                    <div class="input-group">
+                      <div class="custom-file">
+                        <input type="file" class="custom-file-input generalsettings" name="widelogo" id="2">
+                        <label class="custom-file-label" >Choose file (.png)</label>
+                      </div>
+                    </div>
+                    <div style="text-align:center;color:red" class="labelforfileinput2">
+                            No File Chosen.
+                          </div>
+                  </div>
+                </div>
+
+                <div class="col-md-3">
+                  <div class="form-group">
+                    <label for="exampleInputFile">Wide Logo (Arabic)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                    <div class="input-group">
+                      <div class="custom-file">
+                        <input type="file" class="custom-file-input generalsettings" name="arwidelogo" id="4">
+                        <label class="custom-file-label" >Choose file (.png)</label>
+                      </div>
+                    </div>
+                    <div style="text-align:center;color:red" class="labelforfileinput4">
+                            No File Chosen.
+                          </div>
+                  </div>
+                </div>
+
+                <div class="col-md-3">
+                  <div class="form-group">
+                    <label for="exampleInputFile">Favicon</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                    <div class="input-group">
+                      <div class="custom-file">
+                        <input type="file" class="custom-file-input generalsettings" name="favicon" id="3">
+                        <label class="custom-file-label" >Choose file (.ico)</label>
+                      </div>
+                    </div>
+                    <div style="text-align:center;color:red" class="labelforfileinput3">
+                            No File Chosen.
+                          </div>
+                  </div>
+                </div>
+
+                </div>
+
+
+
+                <div class="row">
+
+                              <div class="col-md-4">
+                                          <label>Exchange Rate Accuracy</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                                      <div class="input-group">
+                                        <input type="number" class="form-control" name="exchange_rate_accuracy" value="{{ $exchange_rate_accuracy }}" autocomplete="off" required>
+
+                                        <div class="input-group-append">
+                                          <span class="input-group-text"><i class="fas fa-sort-numeric-up-alt" style="color:black"></i></span>
+                                        </div>
+                                      </div>
+                              </div>
+
+                              <div class="col-md-4">
+                                          <label>Weight Accuracy</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                                      <div class="input-group">
+                                        <input type="number" class="form-control" name="weight_accuracy" value="{{ $weight_accuracy }}" autocomplete="off" required>
+
+                                        <div class="input-group-append">
+                                          <span class="input-group-text"><i class="fas fa-sort-numeric-up-alt" style="color:black"></i></span>
+                                        </div>
+                                      </div>
+                              </div>
+
+                              <div class="col-md-4">
+                                          <label>Amount Accuracy</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                                      <div class="input-group">
+                                        <input type="number" class="form-control" name="amount_accuracy" value="{{ $amount_accuracy }}" autocomplete="off" required>
+
+                                        <div class="input-group-append">
+                                          <span class="input-group-text"><i class="fas fa-sort-numeric-up-alt" style="color:black"></i></span>
+                                        </div>
+                                      </div>
+                              </div>
+
+
+                </div>
+
+
+                <div class="row">
+
+                              <div class="col-md-4">
+                                          <label>VAT Rate (%)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                                      <div class="input-group">
+                                        <input type="number" step="0.000001" class="form-control" name="vat_rate" value="{{ $vat_rate }}" autocomplete="off" required readonly>
+
+                                        <div class="input-group-append">
+                                          <span class="input-group-text"><i class="fas fa-sort-numeric-up-alt" style="color:black"></i></span>
+                                        </div>
+                                      </div>
+                              </div>
+
+                              <div class="col-md-4">
+                                          <label>Ounce To Grams Rate</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                                      <div class="input-group">
+                                        <input type="number" step="0.000001" class="form-control" name="grams_per_ounce_rate" value="{{ $grams_per_ounce_rate / 0.27218291 }}" autocomplete="off" required readonly>
+
+                                        <div class="input-group-append">
+                                          <span class="input-group-text"><i class="fas fa-sort-numeric-up-alt" style="color:black"></i></span>
+                                        </div>
+                                      </div>
+                              </div>
+
+                              <div class="col-md-4">
+                                          <label>USD/AED Rate</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                                      <div class="input-group">
+                                        <input type="number" class="form-control" step="0.000001" name="usd_aed_rate" value="{{ $usd_aed_rate }}" autocomplete="off" required readonly>
+
+                                        <div class="input-group-append">
+                                          <span class="input-group-text"><i class="fas fa-sort-numeric-up-alt" style="color:black"></i></span>
+                                        </div>
+                                      </div>
+                              </div>
+
+                </div>
+
+
+                <label>Timeout (Hours)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="range">
+                  <div class="row">
+                    <div class="col-md-2" style="text-align:center">
+                      <b>1 Hour</b>
+                    </div>
+                    <div class="col-md-8">
+                    <input type="range" class="form-range" min="1" max="24" id="cookie-lifetime" name="cookie_lifetime" style="width:100%" value="{{ $cookie_lifetime }}" autocomplete="off" required>
+                    </div>
+                    <div class="col-md-2" style="text-align:center">
+                      <b>24 Hours</b>
+                    </div>
+                  </div>
+                </div>
+
+
+
+        </div>
+        <!-- /.card-body -->
+        <div class="card-footer">
+        <button class="btn btn-success btn-flat" style="float:right"  type="submit" name="save" value="save">
+         Save
+        </button>
+        </div>
+        <!-- /.card-footer-->
+      </div>
+      </form>
+      <!-- /.card -->
+
+    </section>
+    <!-- /.content -->
+  </div>
+  <!-- /.content-wrapper -->
+@endsection
+
+@push('scripts')
+<script>
+$(document).ready(function() {
+
+  $('.trngeneralset').mask('999999999999999');
+
+
+  $('.generalsettings').on('change', function() {
+
+    var filename = $(this).val();
+    var extension = filename.substr(filename.indexOf('.'));
+
+
+    if($(this).attr("id") != 3){
+
+      if ($(this).val != "" && extension == ".png"){
+      $(".labelforfileinput"+$(this).attr("id")).css("color","green");
+      $(".labelforfileinput"+$(this).attr("id") ).text("File Chosen.");
+    }else if ($(this).val != "" && extension != ".png"){
+      $(".labelforfileinput"+$(this).attr("id")).css("color","red");
+      $(".labelforfileinput"+$(this).attr("id") ).text("Wrong File Extension.");
+      $(this).val("");
+    }
+
+    }else{
+
+      if ($(this).val != "" && extension == ".ico"){
+      $(".labelforfileinput"+$(this).attr("id")).css("color","green");
+      $(".labelforfileinput"+$(this).attr("id") ).text("File Chosen.");
+    }else if ($(this).val != "" && extension != ".ico"){
+      $(".labelforfileinput"+$(this).attr("id")).css("color","red");
+      $(".labelforfileinput"+$(this).attr("id") ).text("Wrong File Extension.");
+      $(this).val("");
+    }
+
+    }
+
+
+  });
+
+});
+</script>
+@endpush

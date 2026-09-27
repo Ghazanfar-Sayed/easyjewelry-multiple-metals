@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of editexpense.php — "Edit Cheque" (tbl_expense_main + tbl_expense lines). */
+class EditexpenseController extends PageController
+{
+    public function index(Request $request)
+    {
+        $id = (int) $request->query('id');
+
+        $roweditexpense = DB::table('tbl_expense_main')->where('id', $id)->first();
+        $currency = $roweditexpense->currency ?? null;
+
+        $expensedetails = DB::table('tbl_expense')->where('expense_id', $id)->get();
+
+        // Legacy never defined $branch on this page (all branches).
+        $branch = null;
+
+        return view('pages.editexpense', compact('id', 'roweditexpense', 'currency', 'expensedetails', 'branch'));
+    }
+
+    public function store(Request $request)
+    {
+        $id = (int) $request->query('id');
+
+        if ($request->has('saveeditexpense')) {
+            $vat_rate = (float) cfg('vat_rate');
+            $edited_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
+            $date = todbdate($request->input('date'));
+
+            DB::transaction(function () use ($request, $id, $vat_rate, $edited_at, $date) {
+                DB::table('tbl_expense')->where('expense_id', $id)->delete();
+
+                DB::table('tbl_expense_main')->where('id', $id)->update([
+                    'date' => $date,
+                    'taxtype' => (int) $request->input('taxtype'),
+                    'expense_account' => (int) $request->input('expense_account'),
+                    'party' => (int) $request->input('party', 0),
+                    'currency' => (int) $request->input('currency'),
+                    'exchangerate' => (float) $request->input('exchangerateeditexpense', 0),
+                    'memo' => (string) $request->input('memo', ''),
+                    'subtotal' => (float) $request->input('subtotal', 0),
+                    'vat' => (float) $request->input('vat', 0),
+                    'total' => (float) $request->input('total', 0),
+                    'editor' => Legacy::userId(),
+                    'edited_at' => $edited_at,
+                ]);
+
+                $expense_id = $id;
+
+                $bank_accounts = (array) $request->input('bank_account', []);
+                $memos = (array) $request->input('memoi', []);
+                $amounts = (array) $request->input('amount', []);
+
+                for ($i = 0; $i < count($bank_accounts); $i++) {
+                    $subtotal = (float) ($amounts[$i] ?? 0);
+                    if ((int) $request->input('taxtype') == 1) {
+                        $vat = $subtotal * ($vat_rate / 100);
+                        $total = $subtotal + ($subtotal * ($vat_rate / 100));
+                    } else {
+                        $vat = 0;
+                        $total = $subtotal;
+                    }
+
+                    DB::table('tbl_expense')->insert([
+                        'expense_id' => $expense_id,
+                        'date' => $date,
+                        'memo' => (string) ($memos[$i] ?? ''),
+                        'taxtype' => (int) $request->input('taxtype'),
+                        'expense_account' => (int) $request->input('expense_account'),
+                        'party' => (int) $request->input('party', 0),
+                        'currency' => (int) $request->input('currency'),
+                        'exchangerate' => (float) $request->input('exchangerateeditexpense', 0),
+                        'bank_account' => (int) $bank_accounts[$i],
+                        'subtotal' => $subtotal,
+                        'vat' => $vat,
+                        'total' => $total,
+                    ]);
+                }
+            });
+
+            return redirect('/viewexpenses');
+        }
+
+        return back();
+    }
+}

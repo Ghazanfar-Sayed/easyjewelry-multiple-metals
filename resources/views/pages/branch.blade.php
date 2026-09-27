@@ -1,0 +1,198 @@
+{{-- Port of branch.php --}}
+@extends('layouts.app')
+
+@php
+  $branchname = $rowbranch->name ?? '';
+@endphp
+
+@section('content')
+  <!-- Content Wrapper. Contains page content -->
+  <div class="content-wrapper">
+    <!-- Content Header (Page header) -->
+    <section class="content-header">
+      <div class="container-fluid">
+        <div class="row mb-2">
+          <div class="col-sm-6">
+            <h1>Branches</h1>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main content -->
+    <section class="content">
+
+      <!-- Default box -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">{{ $branchname }}</h3>
+        </div>
+        <div class="card-body">
+
+        <!-- Colorful, bold, bigger button taking 1/4 (25%) of the page width -->
+        <div class="mb-4 text-center">
+            @if ($show_zero)
+                <a href="{{ url('/branch?branch='.$branch) }}" class="btn btn-lg shadow-lg text-white" style="width: 25%; font-size: 1.25rem; font-weight: 900; background: linear-gradient(135deg, #ff416c, #ff4b2b); border: none; border-radius: 8px; padding: 12px;">
+                    <i class="fas fa-eye-slash"></i> HIDE ZERO ITEMS
+                </a>
+            @else
+                <a href="{{ url('/branch?branch='.$branch.'&show_zero=1') }}" class="btn btn-lg shadow-lg text-white" style="width: 25%; font-size: 1.25rem; font-weight: 900; background: linear-gradient(135deg, #11998e, #38ef7d); border: none; border-radius: 8px; padding: 12px;">
+                    <i class="fas fa-eye"></i> SHOW ZERO ITEMS
+                </a>
+            @endif
+        </div>
+
+        <table class="table table-bordered" id="table" width="100%">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Karat</th>
+                    <th>Item Code</th>
+                    <th>Description</th>
+                    <th>Total Quantity</th>
+                    <th>Total G.Weight</th>
+                    <th>Total P.Weight</th>
+                    <th>Barcoding Status</th>
+                    <th>View</th>
+                </tr>
+            </thead>
+
+            <tbody>
+            @php
+              $tquantity = 0;
+              $tgweight = 0;
+              $tpweight = 0;
+            @endphp
+
+            @foreach ($grouped_items as $karat => $items)
+              @php
+                  $k_qty = 0;
+                  $k_gweight = 0;
+                  $k_pweight = 0;
+              @endphp
+
+              <!-- Header partition row for each Karat group -->
+              <tr class="bg-light font-weight-bold">
+              <td colspan="9" class="text-primary" style="font-size: 1.1rem; font-weight: 800;"><i class="fas fa-gem"></i> <b>Karat: {{ $karat }}</b></td>
+              </tr>
+
+              @foreach ($items as $item)
+                  @php
+                      $tquantity += $item->calc_qty;
+                      $tgweight  += $item->calc_gweight;
+                      $tpweight  += $item->calc_pweight;
+
+                      $k_qty     += $item->calc_qty;
+                      $k_gweight += $item->calc_gweight;
+                      $k_pweight += $item->calc_pweight;
+                  @endphp
+
+                  <tr>
+                  <td><b>{{ $item->id }}</b></td>
+                  <td>{{ $item->karat }}</td>
+                  <td>{{ $item->item_code }}</td>
+                  <td>{{ $item->description }}</td>
+                  <td>{{ number_format((float) $item->calc_qty, 0) }} <b>Pc(s)</b></td>
+                  <td>{{ number_format((float) $item->calc_gweight, $weight_accuracy) }} <b>g</b></td>
+                  <td>{{ number_format((float) $item->calc_pweight, $weight_accuracy) }} <b>g</b></td>
+                  <td>{!! $item->barcoding_status !!}</td>
+                  {!! $item->view_td !!}
+                  </tr>
+              @endforeach
+
+              <!-- Subtotal row per Karat partitioned group (Extra Bold, Large Red Text) -->
+              <tr style="color: #d9534f; font-weight: 900; font-size: 1.25rem; background-color: #fce8e6; border-top: 2px solid #dc3545; border-bottom: 2px solid #dc3545;">
+              <td colspan="4" align="right" style="font-weight: 900;">Total for Karat {{ $karat }}:</td>
+              <td style="font-weight: 900;">{{ number_format((float) $k_qty, 0) }} Pc(s)</td>
+              <td style="font-weight: 900;">{{ number_format((float) $k_gweight, $weight_accuracy) }} g</td>
+              <td style="font-weight: 900;">{{ number_format((float) $k_pweight, $weight_accuracy) }} g</td>
+              <td colspan="2"></td>
+              </tr>
+            @endforeach
+            </tbody>
+
+            <tfoot>
+              <!-- Grand Total Row (Extra Large & Maximum Weight) -->
+              <tr class="table-dark" style="font-weight: 900; font-size: 1.35rem; background-color: #1a252f; color: #ffffff;">
+                  <th colspan="4" style="text-align: right; font-weight: 900; font-size: 1.35rem; padding: 12px;">Grand Total:</th>
+                  <th style="font-weight: 900; font-size: 1.35rem; padding: 12px;">{{ number_format((float) $tquantity, 0) }} Pc(s)</th>
+                  <th style="font-weight: 900; font-size: 1.35rem; padding: 12px;">{{ number_format((float) $tgweight, $weight_accuracy) }} g</th>
+                  <th style="font-weight: 900; font-size: 1.35rem; padding: 12px;">{{ number_format((float) $tpweight, $weight_accuracy) }} g</th>
+                  <th></th>
+                  <th></th>
+              </tr>
+            </tfoot>
+        </table>
+
+        </div>
+      </div>
+    </section>
+  </div>
+@endsection
+
+@push('scripts')
+<script>
+$(document).ready(function () {
+    var table = $('#table').DataTable({
+        "scrollX": true,
+        "paging": false,       // Shows all partitions on a single page
+        "ordering": false,     // Keeps the PHP-built group ordering intact
+        dom: 'Bfrtip',
+        buttons: [
+            { extend: 'copy', className: 'btn btn-primary', title: '{{ $branchname }}', footer: true },
+            { extend: 'csv', className: 'btn btn-primary', title: '{{ $branchname }}', footer: true },
+            { extend: 'excel', className: 'btn btn-primary', title: '{{ $branchname }}', footer: true },
+            { extend: 'pdf', className: 'btn btn-primary', title: '{{ $branchname }}', footer: true },
+            { extend: 'print', className: 'btn btn-primary', title: '{{ $branchname }}', footer: true }
+        ]
+    });
+
+    $('.bteneditviewitem').on('click', function() {
+        var ptype = 7;
+        var pid = $(this).attr("id");
+
+        $.ajax({
+            url: "{{ url('/ajax/ajaxedit') }}",
+            method: "get",
+            data: { id: pid, type: ptype },
+            success: function(data) {
+                $('#edititemid').val(data['id']);
+                $('#itemcodeedititem').val(data['item_code']);
+                AutoNumeric.getAutoNumericElement('#standard_purityedititem').set(data['standard_purity']);
+                AutoNumeric.getAutoNumericElement('#actual_purityedititem').set(data['actual_purity']);
+                $('#taxableedititem').val(data['taxable']);
+                $('#barcodeableedititem').val(data['barcodeable']);
+                $('#descriptionedititem').val(data['description']);
+            }
+        });
+
+        $('#edititemmodal').modal('show');
+    });
+
+    $('.btndeleteviewitem').on('click', function() {
+        var ptype = 7;
+        var ptdh = $(this);
+        var pid = $(this).attr("id");
+
+        swal({
+            title: "Are you sure?",
+            text: "Once deleted, you will not be able to recover the item !",
+            icon: "warning",
+            buttons: true,
+            dangerMode: true,
+        }).then((willDelete) => {
+            if (willDelete) {
+                $.ajax({
+                    url: '{{ url('/ajax/ajaxdelete') }}',
+                    type: 'post',
+                    data: { id: pid, type: ptype },
+                    success: function(data) {
+                        ptdh.parents('tr').hide();
+                    }
+                });
+            }
+        });
+    });
+});
+</script>
+@endpush

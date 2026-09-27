@@ -1,0 +1,387 @@
+<?php
+
+namespace App\Filament\Resources\Bills\Support;
+
+use App\Filament\Resources\Bills\Schemas\BillForm;
+use App\Filament\Support\BillMath;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The database writes of the ported EnterbillController / EnterbillwholesaleController /
+ * EditbillController / EditbillwholesaleController store() methods, fed from the
+ * Filament form state instead of $_POST. Call inside a transaction.
+ *
+ * Form state → legacy names:
+ *   branch              enterbillbranch / editbillbranch
+ *   purchaser           billpurchaser
+ *   exchangerate        exchangerateenterbill / exchangerateeditbill
+ *   details[]           item_id[] productdesc[] productpurity[] productqty[] productgweight[] productpweight[]
+ *                       productunitmaking[] producttotalmaking[] productsubtotal[] productvat[] producttotal[]
+ *                       productbarcodeable[] productindetailsid[]
+ *   details[].pieces[]  dproductid[] countrowtypes[] dgweight[] dgweighttag[] dremarks[] dlocation[] did[] dbarcode[] dnotavailable[]
+ *   payments[]          paymentmethod[] paymentbank[] paymentamount[]
+ */
+final class BillWriter
+{
+    public const IN_TYPE = 1;
+
+    /**
+     * Server-side recomputation of every stored figure (the legacy page trusted the
+     * browser; the brief asks the totals never to depend on it).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function normalize(array $data, string $variant, string $operation): array
+    {
+        $header = [
+            'billtax' => (int) ($data['billtax'] ?? 2),
+            'metalozrate' => BillMath::n($data['metalozrate'] ?? 0),
+            'exchangerate' => BillMath::n($data['exchangerate'] ?? 1),
+        ];
+        $divide = BillForm::dividesMetalByExchangeRate($variant, $operation);
+
+        $details = [];
+        foreach ((array) ($data['details'] ?? []) as $key => $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+            $line = BillMath::recomputeLine($line, $header, $variant, $divide);
+            $line['pieces'] = (int) ($line['barcodeable'] ?? 0) === 1 ? array_values(array_filter((array) ($line['pieces'] ?? []), 'is_array')) : [];
+            $details[$key] = $line;
+        }
+        $data['details'] = $details;
+        $data['payments'] = array_values(array_filter((array) ($data['payments'] ?? []), 'is_array'));
+
+        $totals = BillMath::totals($details, $data['roundoff'] ?? 0, $data['payments']);
+        $data['totalquantity'] = $totals['totalquantity'];
+        $data['totalgweight'] = $totals['totalgweight'];
+        $data['totalpweight'] = $totals['totalpweight'];
+        $data['subtotalmaking'] = $totals['subtotalmaking'];
+        $data['totalmaking'] = BillMath::headerTotalMaking($totals['subtotalmaking'], $header['billtax']);
+        $data['subtotal'] = $totals['subtotal'];
+        $data['vat'] = $totals['vat'];
+        $data['roundoff'] = BillMath::n($data['roundoff'] ?? 0);
+        $data['total'] = $totals['total'];
+        $data['metalozrate'] = $header['metalozrate'];
+        $data['metalgrate'] = BillMath::n($data['metalgrate'] ?? 0);
+        $data['metalexchangerate'] = BillMath::n($data['metalexchangerate'] ?? 0);
+        $data['exchangerate'] = $header['exchangerate'];
+        $data['date'] = todbdate((string) ($data['date'] ?? ''), date('Y-m-d'));
+
+        return $data;
+    }
+
+    /** tbl_bill columns shared by the insert and the update. */
+    private static function billColumns(array $data): array
+    {
+        return [
+            'billtype' => (int) $data['billtype'],
+            'billhedgetype' => (int) $data['billhedgetype'],
+            'billtax' => (int) $data['billtax'],
+            'billrefnumber' => (string) ($data['billrefnumber'] ?? ''),
+            'metalozrate' => (float) $data['metalozrate'],
+            'metalgrate' => (float) $data['metalgrate'],
+            'metalexchangerate' => (float) $data['metalexchangerate'],
+            'date' => $data['date'],
+            'party' => (int) $data['party'],
+            'currency' => (int) ($data['currency'] ?? 0),
+            'exchangerate' => (float) $data['exchangerate'],
+            'totalquantity' => (float) $data['totalquantity'],
+            'totalgweight' => (float) $data['totalgweight'],
+            'totalpweight' => (float) $data['totalpweight'],
+            'subtotalmaking' => (float) $data['subtotalmaking'],
+            'totalmaking' => (float) $data['totalmaking'],
+            'subtotal' => (float) $data['subtotal'],
+            'vat' => (float) $data['vat'],
+            'roundoff' => (float) $data['roundoff'],
+            'total' => (float) $data['total'],
+            'purchaser' => (int) $data['purchaser'],
+        ];
+    }
+
+    /**
+     * Enter Bill / Enter Bill Wholesale: insert tbl_bill with the next branch number,
+     * bump tbl_bill_number, then the details / barcodes / stock / hedge / payments.
+     *
+     * @return array{id: int, barcodes: int}
+     */
+    public static function create(array $data, int $userId): array
+    {
+        $branch = (int) $data['branch'];
+        $column = BillForm::billNumberColumn($branch);
+
+        // legacy posted the number shown at page load and failed on a duplicate; taking it under lock avoids that
+        $billId = $column
+            ? (int) DB::table('tbl_bill_number')->where('id', 1)->lockForUpdate()->value($column)
+            : (int) $data['id'];
+
+        DB::table('tbl_bill')->insert(['id' => $billId, 'creator' => $userId, 'branch' => $branch] + self::billColumns($data));
+
+        if ($column !== null) {
+            DB::table('tbl_bill_number')->where('id', 1)->increment($column);
+        }
+
+        $barcodes = self::insertBody($billId, $data, $userId, $branch);
+
+        return ['id' => $billId, 'barcodes' => $barcodes];
+    }
+
+    /**
+     * Edit Bill / Edit Bill Wholesale: reverse the stock effects of the existing details,
+     * delete details / VAT payments / hedge rows / payments, update the head row and
+     * re-insert everything — in the legacy order.
+     *
+     * @return array{id: int, barcodes: int}
+     */
+    public static function update(int $billId, array $data, int $userId): array
+    {
+        $branch = (int) $data['branch'];
+
+        foreach (DB::table('tbl_bill_details')->where('bill_id', $billId)->get() as $rowbilldetail) {
+            $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
+
+            if (($rowitemtype->barcodeable ?? null) == 1) {
+                // pieces already sold / on layaway / on Shopify stay (validateeditanddeletein guard)
+                DB::table('tbl_item_barcode')
+                    ->where('in_type', self::IN_TYPE)
+                    ->where('in_ref_details_id', $rowbilldetail->id)
+                    ->where('layaway', 0)
+                    ->where('available', 0)
+                    ->where('soldtoshopify', 0)
+                    ->delete();
+            } elseif (($rowitemtype->barcodeable ?? null) == 2) {
+                DB::table('tbl_item_nonbarcode')
+                    ->where('item_id', $rowbilldetail->item_id)
+                    ->where('branch', $rowbilldetail->branch)
+                    ->update([
+                        'rem_qty' => DB::raw('rem_qty - '.(float) $rowbilldetail->quantity),
+                        'rem_gweight' => DB::raw('rem_gweight - '.(float) $rowbilldetail->gweight),
+                        'rem_pweight' => DB::raw('rem_pweight - '.(float) $rowbilldetail->pweight),
+                    ]);
+            }
+        }
+
+        DB::table('tbl_bill_details')->where('bill_id', $billId)->delete();
+        DB::table('tbl_transaction_currency')->where('billidpaidvat', $billId)->delete();
+        DB::table('tbl_fix_metal')->where('bill_id', $billId)->delete();
+        DB::table('tbl_transaction_currency')->where('billidpaid', $billId)->delete();
+
+        DB::table('tbl_bill')->where('id', $billId)->update(self::billColumns($data));
+
+        $barcodes = self::insertBody($billId, $data, $userId, $branch);
+
+        return ['id' => $billId, 'barcodes' => $barcodes];
+    }
+
+    /** Details, barcodes, non-barcode stock, hedge row and payments. Returns the number of piece rows handled. */
+    private static function insertBody(int $billId, array $data, int $userId, int $branch): int
+    {
+        $pieceRows = 0;
+
+        foreach ((array) $data['details'] as $line) {
+            $itemId = (int) ($line['item_id'] ?? 0);
+
+            $detailrow = [
+                'bill_id' => $billId,
+                'item_id' => $itemId,
+                'description' => (string) ($line['description'] ?? ''),
+                'purity' => (float) ($line['purity'] ?? 0),
+                'quantity' => (float) ($line['quantity'] ?? 0),
+                'gweight' => (float) ($line['gweight'] ?? 0),
+                'pweight' => (float) ($line['pweight'] ?? 0),
+                'unitmaking' => (float) ($line['unitmaking'] ?? 0),
+                'totalmaking' => (float) ($line['totalmaking'] ?? 0),
+                'subtotal' => (float) ($line['subtotal'] ?? 0),
+                'vat' => (float) ($line['vat'] ?? 0),
+                'total' => (float) ($line['total'] ?? 0),
+                'branch' => $branch,
+            ];
+
+            try {
+                if (filled($line['indetailsid'] ?? null)) {
+                    // legacy edit wholesale re-inserted the row with its previous id (kept barcodes point at it)
+                    $detailId = (int) $line['indetailsid'];
+                    DB::table('tbl_bill_details')->insert(['id' => $detailId] + $detailrow);
+                } else {
+                    $detailId = DB::table('tbl_bill_details')->insertGetId($detailrow);
+                }
+            } catch (QueryException) {
+                // legacy: a failed detail insert silently skipped the row and its stock
+                continue;
+            }
+
+            if ((int) ($line['barcodeable'] ?? 0) === 1) {
+                foreach ((array) ($line['pieces'] ?? []) as $piece) {
+                    $pieceRows++;
+
+                    if (($piece['dnotavailable'] ?? '') === 'readonly') {
+                        continue; // sold piece: still in tbl_item_barcode, never touched
+                    }
+
+                    $barcoderow = [
+                        'in_type' => self::IN_TYPE,
+                        'in_ref_id' => $billId,
+                        'in_ref_details_id' => $detailId,
+                        'item_id' => $itemId,
+                        'description' => (string) ($line['description'] ?? ''),
+                        'purity' => (float) ($line['purity'] ?? 0),
+                        'gweight' => BillMath::n($piece['dgweight'] ?? 0),
+                        'gweighttag' => BillMath::n($piece['dgweighttag'] ?? 0),
+                        'remarks' => (string) ($piece['dremarks'] ?? ''),
+                        'location' => (int) ($piece['dlocation'] ?? 0),
+                        'pweight' => BillMath::n($piece['dgweight'] ?? 0) * (float) ($line['purity'] ?? 0),
+                        'unitmaking' => (float) ($line['unitmaking'] ?? 0),
+                        'branch' => $branch,
+                    ];
+
+                    try {
+                        if (($piece['dbarcode'] ?? 'NEW') !== 'NEW' && filled($piece['did'] ?? null)) {
+                            // existing piece keeps its id and barcode
+                            DB::table('tbl_item_barcode')->insert(['id' => (int) $piece['did'], 'barcode' => (string) $piece['dbarcode']] + $barcoderow);
+                        } else {
+                            $barcodeId = DB::table('tbl_item_barcode')->insertGetId($barcoderow);
+                            DB::table('tbl_item_barcode')->where('id', $barcodeId)->update(['barcode' => generatebarcode($barcodeId)]);
+                        }
+                    } catch (QueryException) {
+                        // legacy: duplicate id / barcode failed silently
+                        continue;
+                    }
+                }
+            } elseif ((int) ($line['barcodeable'] ?? 0) === 2) {
+                $count = DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->count();
+
+                if ($count == 1) {
+                    DB::table('tbl_item_nonbarcode')
+                        ->where('item_id', $itemId)
+                        ->where('branch', $branch)
+                        ->update([
+                            'rem_qty' => DB::raw('rem_qty + '.(float) ($line['quantity'] ?? 0)),
+                            'rem_gweight' => DB::raw('rem_gweight + '.(float) ($line['gweight'] ?? 0)),
+                            'rem_pweight' => DB::raw('rem_pweight + '.(float) ($line['pweight'] ?? 0)),
+                        ]);
+                } else {
+                    DB::table('tbl_item_nonbarcode')->insert([
+                        'item_id' => $itemId,
+                        'rem_qty' => (float) ($line['quantity'] ?? 0),
+                        'rem_gweight' => (float) ($line['gweight'] ?? 0),
+                        'rem_pweight' => (float) ($line['pweight'] ?? 0),
+                        'branch' => $branch,
+                    ]);
+                }
+            }
+        }
+
+        if ((int) $data['billhedgetype'] === 1) {
+            $memo = 'Bill #'.$billId;
+
+            DB::table('tbl_fix_metal')->insert([
+                'type' => 1,
+                'fixingrefnumber' => $memo,
+                'metalozrate' => (float) $data['metalozrate'],
+                'metalgrate' => (float) $data['metalgrate'],
+                'metalexchangerate' => (float) $data['metalexchangerate'],
+                'date' => $data['date'],
+                'party' => (int) $data['party'],
+                'currency' => (int) ($data['currency'] ?? 0),
+                'exchangerate' => (float) $data['exchangerate'],
+                'memo' => $memo,
+                'pweight' => (float) $data['totalpweight'],
+                'amount' => (float) $data['subtotal'] - (float) $data['subtotalmaking'],
+                'branch' => $branch,
+                'creator' => $userId,
+                'bill_id' => $billId,
+            ]);
+        }
+
+        foreach ((array) $data['payments'] as $payment) {
+            $memo = 'Paid Bill #'.$billId;
+
+            DB::table('tbl_transaction_currency')->insert([
+                'type' => 1,
+                'method' => (int) ($payment['method'] ?? 0),
+                'date' => $data['date'],
+                'party' => (int) $data['party'],
+                'currency' => (int) ($data['currency'] ?? 0),
+                'memo' => $memo,
+                'transactionrefnumber' => $memo,
+                'bank_account' => (int) ($payment['bank_account'] ?? 0),
+                'amount' => BillMath::n($payment['amount'] ?? 0),
+                'billidpaid' => $billId,
+                'creator' => $userId,
+                'branch' => $branch,
+            ]);
+        }
+
+        return $pieceRows;
+    }
+
+    /**
+     * Edit page prefill: lines with their item flags, existing pieces and payments
+     * (the ported edit controllers' index() + the modal's ajaxfetchbarcodedetails).
+     *
+     * @return array{details: array<int, array<string, mixed>>, payments: array<int, array<string, mixed>>}
+     */
+    public static function load(int $billId): array
+    {
+        $details = [];
+        foreach (DB::table('tbl_bill_details')->where('bill_id', $billId)->orderBy('id')->get() as $row) {
+            $item = DB::table('tbl_item')->where('id', $row->item_id)->first();
+
+            $pieces = [];
+            $tid = 0;
+            if (($item->barcodeable ?? null) == 1) {
+                $barcodes = DB::table('tbl_item_barcode')
+                    ->where('in_type', self::IN_TYPE)
+                    ->where('in_ref_id', $billId)
+                    ->where('in_ref_details_id', $row->id)
+                    ->orderBy('id')
+                    ->get();
+
+                foreach ($barcodes as $b) {
+                    $sold = ! ((int) $b->available === 0 && (int) $b->layaway === 0 && (int) $b->soldtoshopify === 0);
+                    $tid += $sold ? 1 : 0;
+                    $pieces[] = [
+                        'did' => (int) $b->id,
+                        'dbarcode' => (string) $b->barcode,
+                        'dgweight' => (float) $b->gweight,
+                        'dgweighttag' => (float) $b->gweighttag,
+                        'dremarks' => (string) $b->remarks,
+                        'dlocation' => (int) $b->location,
+                        'dnotavailable' => $sold ? 'readonly' : '',
+                    ];
+                }
+                // legacy modal: max(existing, quantity) rows
+                while (count($pieces) < (int) $row->quantity) {
+                    $pieces[] = BillForm::blankPiece();
+                }
+            }
+
+            $details[] = [
+                'item_id' => (int) $row->item_id,
+                'description' => (string) $row->description,
+                'purity' => (float) $row->purity,
+                'quantity' => (int) $row->quantity,
+                'gweight' => (float) $row->gweight,
+                'pweight' => (float) $row->pweight,
+                'unitmaking' => (float) $row->unitmaking,
+                'totalmaking' => (float) $row->totalmaking,
+                'subtotal' => (float) $row->subtotal,
+                'vat' => (float) $row->vat,
+                'total' => (float) $row->total,
+                'taxable' => (int) ($item->taxable ?? 0),
+                'barcodeable' => (int) ($item->barcodeable ?? 0),
+                'indetailsid' => (int) $row->id,
+                'tid' => $tid,
+                'pieces' => $pieces,
+            ];
+        }
+
+        $payments = DB::table('tbl_transaction_currency')->where('billidpaid', $billId)->orderBy('id')->get()
+            ->map(fn ($p) => ['method' => (int) $p->method, 'bank_account' => (int) $p->bank_account, 'amount' => (float) $p->amount])
+            ->all();
+
+        return ['details' => $details, 'payments' => $payments];
+    }
+}

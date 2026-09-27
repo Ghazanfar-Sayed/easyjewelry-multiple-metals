@@ -1,0 +1,148 @@
+<?php
+
+namespace App\Filament\Resources\TransactionMetals\Pages;
+
+use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
+use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
+use App\Filament\Support\TransactionMath;
+use App\Support\Legacy;
+use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Enter Metal Transaction (legacy entertransactionm.php, EntertransactionmController::store()).
+ */
+class CreateTransactionMetal extends CreateRecord
+{
+    protected static string $resource = TransactionMetalResource::class;
+
+    protected static ?string $title = 'Enter Metal Transaction';
+
+    /** The legacy page went straight to the printable voucher (or the list for party-to-party transfers). */
+    public function canCreateAnother(): bool
+    {
+        return false;
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        if ((int) $this->getRecord()->to_party === 0) {
+            return url('/voucherm?id='.$this->getRecord()->getKey());
+        }
+
+        return $this->getResource()::getUrl('index');
+    }
+
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        $data['items'] = TransactionMetalForm::normaliseLines((array) ($data['items'] ?? []));
+
+        return $data;
+    }
+
+    /** @return array<string, mixed> Header columns of tbl_transaction_metal_main (legacy $_POST mapping). */
+    public static function headerColumns(array $data): array
+    {
+        return [
+            'transactionrefnumber' => (string) ($data['transactionrefnumber'] ?? ''),
+            'type' => (int) ($data['type'] ?? 0),
+            'metalozrate' => TransactionMath::num($data['metalozrate'] ?? 0),
+            'metalgrate' => TransactionMath::num($data['metalgrate'] ?? 0),
+            'metalexchangerate' => TransactionMath::num($data['metalexchangerate'] ?? 0),
+            'date' => todbdate($data['date'] ?? null, '1970-01-01'),
+            'party' => (int) ($data['party'] ?? 0),
+            'to_party' => (int) ($data['to_party'] ?? 0),
+            'memo' => (string) ($data['memo'] ?? ''),
+        ];
+    }
+
+    /**
+     * Insert the tbl_transaction_metal lines of a voucher and adjust the non-barcode stock of the
+     * branch exactly like the legacy loop (pay = stock out, receive = stock in; a missing
+     * tbl_item_nonbarcode row is created with the signed quantities).
+     */
+    public static function insertLines(int $voucherId, array $header, array $lines, int $branch, int $userId): void
+    {
+        $type = (int) $header['type'];
+
+        foreach ($lines as $line) {
+            $item_id = (int) $line['item_id'];
+            $productqty = (float) $line['quantity'];
+            $productgweight = (float) $line['gweight'];
+            $productpweight = (float) $line['pweight'];
+
+            DB::table('tbl_transaction_metal')->insert($header + [
+                'transaction_metal_id' => $voucherId,
+                'item_id' => $item_id,
+                'purity' => (float) $line['purity'],
+                'quantity' => $productqty,
+                'gweight' => $productgweight,
+                'pweight' => $productpweight,
+                'branch' => $branch,
+                'creator' => $userId,
+            ]);
+
+            $checkcount = DB::table('tbl_item_nonbarcode')->where('item_id', $item_id)->where('branch', $branch)->count();
+
+            if ($type == 1) {
+                if ($checkcount == 1) {
+                    DB::table('tbl_item_nonbarcode')
+                        ->where('item_id', $item_id)->where('branch', $branch)
+                        ->update([
+                            'rem_qty' => DB::raw('rem_qty - '.$productqty),
+                            'rem_gweight' => DB::raw('rem_gweight - '.$productgweight),
+                            'rem_pweight' => DB::raw('rem_pweight - '.$productpweight),
+                        ]);
+                } else {
+                    DB::table('tbl_item_nonbarcode')->insert([
+                        'item_id' => $item_id,
+                        'rem_qty' => -1 * $productqty,
+                        'rem_gweight' => -1 * $productgweight,
+                        'rem_pweight' => -1 * $productpweight,
+                        'branch' => $branch,
+                    ]);
+                }
+            } elseif ($type == 2) {
+                if ($checkcount == 1) {
+                    DB::table('tbl_item_nonbarcode')
+                        ->where('item_id', $item_id)->where('branch', $branch)
+                        ->update([
+                            'rem_qty' => DB::raw('rem_qty + '.$productqty),
+                            'rem_gweight' => DB::raw('rem_gweight + '.$productgweight),
+                            'rem_pweight' => DB::raw('rem_pweight + '.$productpweight),
+                        ]);
+                } else {
+                    DB::table('tbl_item_nonbarcode')->insert([
+                        'item_id' => $item_id,
+                        'rem_qty' => $productqty,
+                        'rem_gweight' => $productgweight,
+                        'rem_pweight' => $productpweight,
+                        'branch' => $branch,
+                    ]);
+                }
+            }
+        }
+    }
+
+    protected function handleRecordCreation(array $data): Model
+    {
+        abort_unless(TransactionMath::branchAllowed($data['branch'] ?? null), 403);
+
+        $userid = Legacy::userId();
+        $branch = (int) $data['branch'];
+        $header = self::headerColumns($data);
+        $lines = (array) ($data['items'] ?? []);
+
+        return DB::transaction(function () use ($header, $lines, $branch, $userid) {
+            DB::statement("SET time_zone = '+04:00'");
+
+            $record = new ($this->getModel())($header + ['branch' => $branch, 'creator' => $userid]);
+            $record->save();
+
+            self::insertLines((int) $record->getKey(), $header, $lines, $branch, $userid);
+
+            return $record;
+        });
+    }
+}

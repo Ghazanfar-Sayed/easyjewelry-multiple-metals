@@ -1,0 +1,865 @@
+{{-- Port of editbill.php --}}
+@extends('layouts.app')
+{{-- the '*' view composer overwrites $branch with the session branch; restore the bill's branch --}}
+@php($branch = $pagebranch)
+
+{{-- The legacy <form> wrapped both modals/modalentersubdetails.php (its submit button #saveeditbill) and the
+     content-wrapper; the layout renders @stack('modals') right before @yield('content'), so the form opens here
+     and is closed at the end of the content section. --}}
+@push('modals')
+<form type="action" method="post" action="{{ url('/editbill?id='.$id) }}">
+@csrf
+@include('modals.modalentersubdetails')
+@endpush
+
+@section('content')
+  <!-- Content Wrapper. Contains page content -->
+  <div class="content-wrapper">
+    <!-- Content Header (Page header) -->
+    <section class="content-header">
+      <div class="container-fluid">
+        <div class="row mb-2">
+          <div class="col-sm-6">
+            <h1>Metal Purchases</h1>
+          </div>
+        </div>
+      </div><!-- /.container-fluid -->
+    </section>
+
+    <!-- Main content -->
+    <section class="content">
+
+      <!-- Default box -->
+      <div class="card">
+        <div class="card-header">
+          <div class="row">
+          <div class="col-md-2">
+            <h3 class="card-title">Edit Bill</h3>
+          </div>
+
+
+          <div class="col-md-2">
+            <select class="form-control" name="billtype" id="billtype" style="float:right;margin-left:1%" required>
+                  <option value="" disabled selected>Select Type</option>
+                  <option value="1" >Unfix</option>
+                  <option value="2" >Fix</option>
+              </select>
+          </div>
+
+          <div class="col-md-2">
+                <select class="form-control" name="billhedgetype" id="billhedgetype" style="width:100%;float:right;margin-left:1%" required>
+                      <option value="" disabled  selected>Select Type</option>
+                      <option value="1" >Hedge</option>
+                      <option value="2">W/O Hedge</option>
+                  </select>
+
+            </div>
+
+          <div class="col-md-2">
+              <select class="form-control" name="billtax" id="billtax"  style="float:right"  required>
+                      <option value="" disabled selected>Select Taxation</option>
+                      <option value="1" >Tax</option>
+                      <option value="2" >Tax-Free</option>
+              </select>
+          </div>
+          <div class="col-md-2">
+
+                <select class="form-control" name="billpurchaser" id="billpurchaser"  style="width:100%;float:right"  required>
+                          <option value="" disabled selected>Select Purchaser</option>
+                          {!! fetchselectuser($sessionbranch) !!}
+                  </select>
+
+        </div>
+
+
+          <div class="col-md-2">
+            <h3 class="card-title" style="float:right"><b><span class="branchnameeditbill">{{ fetchbranchname($branch) }}</span></b></h3>
+            <input style="display:none" name="editbillbranch" value="{{ $branch }}"/>
+          </div>
+
+
+
+
+
+
+
+          </div>
+        </div>
+        <div class="card-body">
+
+        <div class="row">
+
+          <div class="col-md-2">
+            <label>Bill #</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                    <div class="input-group">
+                      <input type="text" class="form-control" name="billnumber" id="billnumber"    autocomplete="off" readonly>
+                        <div class="input-group-append">
+                        <span class="input-group-text"><i class="fas fa-list-ol" style="color:black"></i></span>
+                      </div>
+              </div>
+          </div>
+
+          <div class="col-md-2">
+          <label>Bill Ref </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                    <div class="input-group">
+                      <input type="text" class="form-control" name="billrefnumber" id="billrefnumber"  value="" autocomplete="off" >
+                        <div class="input-group-append">
+                        <span class="input-group-text"><i class="fas fa-print" style="color:black"></i></span>
+                      </div>
+              </div>
+          </div>
+
+          <div class="col-md-2">
+          </div>
+
+
+
+
+
+
+          <div class="col-md-2" style="visibility:hidden">
+
+              <label>Rate (g)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" required>
+
+                  <div class="input-group-append">
+                    <span class="input-group-text"><b>AED</b></span>
+                  </div>
+                </div>
+
+        </div>
+
+
+
+
+          <div class="col-md-2" style="visibility:hidden">
+          <label>Exchanage Rate</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                <input type="text" class="form-control autonumericexchangerate" name="metalexchangerate" id="metalexchangerate"  placeholder="Exchange Rate ($/AED)" value="{{ number_format((float) $usd_aed_rate, (int) $exchange_rate_accuracy) }}"  autocomplete="off" required>
+
+                  <div class="input-group-append">
+                    <span class="input-group-text"><b>$/AED</b></span>
+                  </div>
+
+          </div>
+
+          </div>
+
+          <div class="col-md-2" >
+
+<label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+      <div class="input-group">
+        <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" required>
+
+        <div class="input-group-append">
+          <span class="input-group-text"><b>$</b></span>
+        </div>
+      </div>
+
+</div>
+
+          </div>
+
+
+        <br>
+
+        <div class="row">
+
+        <div class="col-md-3">
+          <label>Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control" name="date" id="date"  autocomplete="off" placeholder="dd/mm/yyyy" required>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-calendar" style="color:black"></i></span>
+                  </div>
+          </div>
+          </div>
+
+            <div class="col-md-3">
+            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group" >
+                  <select  class="form-control party" name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}</select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+                  </div>
+
+          </div>
+            </div>
+
+            <div class="col-md-3">
+            <label>Currency </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                <input  class="form-control" name="currencyabb" id="currencyabb" value="{{ fetchcurrencyabb($roweditbill->currency) }}" required disabled>
+
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-money-check-alt" style="color:black"></i></span>
+                  </div>
+
+                  <input style="display:none" name="currency" id="currency" value="{{ $roweditbill->currency }}">
+          </div>
+            </div>
+            <div class="col-md-3">
+            <label>Exchange Rate </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input  class="form-control autonumericexchangerate" name="exchangerateeditbill" id="exchangerateeditbill" value="{{ $roweditbill->exchangerate }}"  type="text" autocomplete="off" value="1"   required>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-chart-line" style="color:black"></i></span>
+                  </div>
+          </div>
+            </div>
+
+
+
+
+
+
+        </div>
+
+
+        <br>
+        <br>
+        <table id="table" class="table table-bordered tablemain" >
+          <thead>
+            <th>Item</th>
+            <th>Description</th>
+            <th>Purity</th>
+            <th>Quantity</th>
+            <th>Gross Weight</th>
+            <th>Pure Weight</th>
+            <th>Subtotal Making</th>
+            <th>Subtotal</th>
+            <th>VAT</th>
+            <th>Total</th>
+
+            <th>
+                <a  class="btn btn-success btnadd" name="add" role="button" style="width:100%"><i   class="fas fa-plus"></i></a>
+            </th>
+          </thead>
+
+        </table>
+
+
+        <br>
+
+        <div class="row">
+        <div class="col-md-3">
+          <label>Total Quantity</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumeric" name="totalquantityshow" id="totalquantityshow"    autocomplete="off" readonly>
+                  <div class="input-group-append">
+                  <span class="input-group-text"><b>Pcs</b></span>
+                  </div>
+          </div>
+          </div>
+
+        <div class="col-md-3">
+          <label>Total Gross Weight</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumericweight" name="totalgweightshow" id="totalgweightshow"    autocomplete="off" readonly>
+                  <div class="input-group-append">
+                  <span class="input-group-text"><b>g</b></span>
+                  </div>
+          </div>
+          </div>
+          <div class="col-md-3">
+          <label>Total Pure Weight</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumericweight" name="totalpweightshow" id="totalpweightshow"    autocomplete="off" readonly>
+                  <div class="input-group-append">
+                  <span class="input-group-text"><b>g</b></span>
+                  </div>
+          </div>
+          </div>
+
+
+
+          <div class="col-md-3">
+          <label>Subtotal </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumericamount" name="subtotalamountshow" id="subtotalamountshow"   autocomplete="off" readonly>
+                  <div class="input-group-append">
+                    <span class="input-group-text currency_abbchange"><b>{{ fetchcurrencyabb($roweditbill->currency) }}</b></span>
+                  </div>
+          </div>
+          <label>VAT</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumericamount" name="vatamountshow" id="vatamountshow"   autocomplete="off" readonly>
+                  <div class="input-group-append">
+                    <span class="input-group-text currency_abbchange"><b>{{ fetchcurrencyabb($roweditbill->currency) }}</b></span>
+                  </div>
+          </div>
+
+          <label>Rounding</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumericamount" name="roundingamount" id="roundingamount"   autocomplete="off">
+                  <div class="input-group-append">
+                    <span class="input-group-text currency_abbchange"><b>{{ fetchcurrencyabb($roweditbill->currency) }}</b></span>
+                  </div>
+          </div>
+
+
+          <label>Total </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumericamount" name="totalamountshow" id="totalamountshow"   autocomplete="off" readonly>
+                  <div class="input-group-append">
+                    <span class="input-group-text currency_abbchange"><b>{{ fetchcurrencyabb($roweditbill->currency) }}</b></span>
+                  </div>
+          </div>
+          </div>
+        </div>
+
+        <label>Payment</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+        <br>
+        <br>
+        <div >
+        <table id="tablepayment" class="table table-bordered">
+          <thead>
+          <th>Method</th>
+            <th>Bank</th>
+            <th>Amount</th>
+            <th>
+                <a  class="btn btn-success btnaddpayment" name="addpayment" role="button" style="width:100%"><i   class="fas fa-plus"></i></a>
+            </th>
+          </thead>
+
+        </table>
+        </div>
+
+        <div class="row">
+        <div class="col-md-3">
+                    </div>
+        <div class="col-md-3">
+                    </div>
+        <div class="col-md-3">
+                    </div>
+        <div class="col-md-3">
+          <label>Total Payment</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumericamount" name="totalpaymentshow" id="totalpaymentshow"     autocomplete="off" readonly>
+                  <div class="input-group-append">
+                  <span class="input-group-text currency_abbchange"><b>{{ fetchcurrencyabb($roweditbill->currency) }}</b></span>
+                  </div>
+          </div>
+          </div>
+
+
+                    </br>
+                    </br>
+                    </br>
+
+
+        </div>
+        <!-- /.card-body -->
+
+        <div class="card-footer">
+        <button type="button" class="btn btn-success btn-flat" id="nextopenentersubdetails" name="nextopenentersubdetails" style="float:right">Next</button>
+
+        </div>
+        <!-- /.card-footer-->
+
+      </div>
+      <!-- /.card -->
+
+    </section>
+    <!-- /.content -->
+  </div>
+  <!-- /.content-wrapper -->
+</form>
+@endsection
+
+@push('scripts')
+<script>
+$(document).ready (function (){
+
+  var role  = 1;
+
+
+
+    $('#nextopenentersubdetails').on('click', function() {
+
+        var barcodeablecount = 0;
+
+         $('.pbarcodeable').each(function () {
+            if ($(this).val() == 1){
+                barcodeablecount++;
+            }
+        });
+
+
+        if(barcodeablecount > 0){
+            $('#entersubdetailsmodal').modal({
+            backdrop: 'static',
+            keyboard: false
+            });
+        }else{
+            $("#saveeditbill").click();
+        }
+
+
+  });
+
+
+  $(".party").selectize();
+
+  $('.party').on('change', function() {
+
+var pid = $(this).val();
+
+
+$.ajax({
+
+          url:"{{ url('/ajax/ajaxgetpartybal') }}",
+          method:"get",
+          data:{id:pid},
+          success:function(data){
+            $("#partynamepartybalance").html("<h4><b>"+data[0]+"</b></h4>");
+            $(".currency_abbpartybalance").html("<b>"+data[4]+"</b>");
+
+            AutoNumeric.getAutoNumericElement('#metalbalancepartybalance').set(data[1]);
+            AutoNumeric.getAutoNumericElement('#currencybalancepartybalance').set(data[2]);
+
+
+
+            $('#currency').val(data[3]);
+            $('#currencyabb').val(data[4]);
+            $(".currency_abbchange").html("<b>"+data[4]+"</b>");
+            AutoNumeric.getAutoNumericElement('#exchangerateeditbill').set(data[5]);
+            $("#exchangerateeditbill").change();
+
+          },dataType:"json"
+
+    })
+
+
+
+
+});
+
+  $('#date').datepicker({
+       todayBtn: "linked",
+       autoclose: true,
+       todayHighlight: true,
+       format: 'dd/mm/yyyy',
+
+   })
+
+
+  var exchange_rate_accuracy = {{ (int) $exchange_rate_accuracy }};
+  var weight_accuracy = {{ (int) $weight_accuracy }};
+  var amount_accuracy = {{ (int) $amount_accuracy }};
+
+
+
+
+
+  const autonumeric= {
+       modifyValueOnWheel: false,
+      unformatOnSubmit : true,
+      minimumValue: 0,
+      decimalPlaces : 0
+     };
+
+  AutoNumeric.multiple(".autonumeric",null, autonumeric);
+
+
+
+  const autonumericexchangerate = {
+       modifyValueOnWheel: false,
+      unformatOnSubmit : true,
+      minimumValue: 0,
+      decimalPlaces : exchange_rate_accuracy,
+     };
+
+  AutoNumeric.multiple(".autonumericexchangerate",null, autonumericexchangerate);
+
+
+
+  const autonumericweight = {
+       modifyValueOnWheel: false,
+      unformatOnSubmit : true,
+      minimumValue: 0,
+      decimalPlaces : weight_accuracy,
+     };
+
+  AutoNumeric.multiple(".autonumericweight",null, autonumericweight);
+
+
+
+  const autonumericamount = {
+       modifyValueOnWheel: false,
+      unformatOnSubmit : true,
+      decimalPlaces : amount_accuracy,
+     };
+
+  AutoNumeric.multiple(".autonumericamount",null, autonumericamount);
+
+  var countpayment  = 0
+  $(document).on('click','.btnaddpayment', function(){
+
+    countpayment ++;
+
+            var html='';
+            html+='<tbody>';
+
+            html+='<tr style="border-bottom:2px solid green">';
+            html+='<td><select class="form-control paymentmethod'+countpayment+'" name="paymentmethod[]" required><option value="" disabled selected>Select Method</option> <option value="1">Cash</option><option value="2">Credit/Debit Card</option><option value="3">Zelle</option><option value="4">Cheque</option><option value="5">Bank Wire</option> </select></td>';
+            html+='<td><select class="form-control paymentbank'+countpayment+'" name="paymentbank[]" required><option value="" disabled selected>Select Bank</option>{!! fetchselectaccount($branch, 1) !!}</select></td>';
+            html+='<td ><input type="text"   class="form-control  paymentamount autonumericamountrowpayment'+countpayment+'" name="paymentamount[]" autocomplete="off" placeholder="Amount"    required/></td>';
+            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a></td>';
+
+            html+='</tr>';
+
+            html+='</tbody>';
+
+
+            $('#tablepayment').append(html);
+
+
+            AutoNumeric.multiple(".autonumericamountrowpayment"+countpayment,null, autonumericamount);
+            $('.paymentmethod'+countpayment).selectize({ maxItems: '1' });
+            $('.paymentbank'+countpayment).selectize({ maxItems: '1' });
+
+
+
+
+
+  });
+
+
+
+
+  var count  = 0
+  $(document).on('click','.btnadd', function(){
+
+            count ++;
+
+            var html='';
+            html+='<tbody>';
+
+            html+='<tr style="border-bottom:2px solid green">';
+            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectoption('tbl_item', 'id', 'item_code') !!}</select></td>';
+            html+='<td><input type="text" class="form-control  pdesc pdesc'+count+'  " name="productdesc[]" autocomplete="off" placeholder="Description" required ></td>';
+            html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required ></td>';
+            html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity"  required ></td>';
+            html+='<td><input type="text"   class="form-control  pgweight autonumericweightrow'+count+'" name="productgweight[]" autocomplete="off" placeholder="Gross Weight"  required ></td>';
+            html+='<td><input type="text"   class="form-control ppweight autonumericweightrow'+count+'" name="productpweight[]" autocomplete="off" placeholder="Pure Weight"   readonly></td>';
+            html+='<td><input type="text"   class="form-control  punitmaking autonumericamountrow'+count+'" name="productunitmaking[]" autocomplete="off" placeholder="Unit Making"  required style="display:none"> <input type="text"   class="form-control  ptotalmaking autonumericamountrow'+count+'" name="producttotalmaking[]" autocomplete="off" placeholder="Subtotal Making"   required readonly></td>';
+            html+='<td><input type="text"   class="form-control psubtotal autonumericamountrow'+count+'" name="productsubtotal[]" autocomplete="off" placeholder="Subtotal"  ></td>';
+            html+='<td><input type="text"   class="form-control pvat autonumericamountrow'+count+'" name="productvat[]" autocomplete="off" placeholder="VAT"   readonly></td>';
+            html+='<td><input type="text"   class="form-control ptotal autonumericamountrow'+count+'" name="producttotal[]" autocomplete="off" placeholder="Total"  ></td>';
+            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" name="producttaxable"   class="ptaxable ptaxable'+count+'"><input style="display:none"   class="pbarcodeable pbarcodeable'+count+'" name="productbarcodeable[]"></td>';
+
+            html+='</tr>';
+
+            html+='</tbody>';
+
+            $('#table').append(html);
+
+            $('.pid'+count).selectize();
+
+            AutoNumeric.multiple(".autonumericrow"+count,null, autonumeric);
+            AutoNumeric.multiple(".autonumericweightrow"+count,null, autonumericweight);
+            AutoNumeric.multiple(".autonumericamountrow"+count,null, autonumericamount);
+
+            $(".pid").on('change' , function(e){
+
+
+
+
+              var pid = $(this).val();
+              var tbody=$(this).parent().parent().parent();
+              var rowcount = tbody.find(".pid").attr("id");
+
+
+
+
+
+              $('.pid'+rowcount).data('selectize').lock();
+
+              var ptype = 7;
+
+           $.ajax({
+
+
+                          url:"{{ url('/ajax/ajaxedit') }}",
+                          method:"get",
+                          data:{id:pid,type:ptype},
+                          success:function(data){
+
+                            tbody.find('.pdesc').val(data['description']);
+                            AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['actual_purity']);
+                            tbody.find('.ppurity').trigger("change");
+                            tbody.find('.ptaxable').val(data['taxable']);
+                            tbody.find('.pbarcodeable').val(data['barcodeable'])
+                            if(data['barcodeable'] == 1){
+                              AutoNumeric.getAutoNumericElement('.autonumericrow'+rowcount+'.pqty').update({minimumValue: 1});
+                            }else{
+                              AutoNumeric.getAutoNumericElement('.autonumericrow'+rowcount+'.pqty').update({minimumValue: 0});
+
+                            }
+
+
+                          }
+
+               })
+
+             });
+
+             $(".pgweight,.ppurity").on('change keyup' , function(e){
+
+
+                var tbody = $(this).parent().parent().parent();
+                var rowcount = tbody.find(".pid").attr("id");
+
+                var val = tbody.find('.pgweight').val().replace(/,/g,'') * tbody.find('.ppurity').val().replace(/,/g,'');
+
+                AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppweight').set(val);
+
+                });
+
+
+
+                $(".psubtotal").on('change keyup' , function(e){
+
+                var tbody = $(this).parent().parent().parent();
+                var rowcount = tbody.find(".pid").attr("id");
+
+
+                var vat_rate = {{ $vat_rate }};
+                if($('#billtax').val() == 2 || tbody.find(".ptaxable").val() == 2 ){
+                          vat_rate = 0;
+                }
+
+                var vat =  $(this).val().replace(/,/g,'') * (vat_rate / 100);
+                var total = Number(vat) + Number($(this).val().replace(/,/g,''))
+
+
+                AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.pvat').set(vat);
+                AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.ptotal').set(total);
+
+                });
+
+                $(".ptotal").on('change keyup' , function(e){
+
+                    var tbody = $(this).parent().parent().parent();
+                    var rowcount = tbody.find(".pid").attr("id");
+
+
+                    var vat_rate = {{ $vat_rate }};
+                    if($('#billtax').val() == 2 || tbody.find(".ptaxable").val() == 2 ){
+                            vat_rate = 0;
+                    }
+
+                    var subtotal =  $(this).val().replace(/,/g,'') / ( 1+ (vat_rate / 100) );
+                    var vat = Number($(this).val().replace(/,/g,'')) -  Number(subtotal);
+
+                    AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.psubtotal').set(subtotal);
+                    AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.pvat').set(vat);
+
+                });
+
+
+  });
+
+          $(document).on('change keyup','.psubtotal,.ptotal,.pgweight,.ppurity,#metalgrate,#metalozrate,#metalexchangerate,#billtax,#currency,#exchangerateeditbill', function(){
+
+                  var vat_rate = {{ $vat_rate }};
+                  var grams_per_ounce_rate = {{ $grams_per_ounce_rate }};
+
+
+                  if( $(this).attr("id") == "metalgrate" ){
+
+                    var metalozrate = ( $(this).val().replace(/,/g,'') * grams_per_ounce_rate )   /  $('#metalexchangerate').val().replace(/,/g,'');
+                    AutoNumeric.getAutoNumericElement('#metalozrate').set(metalozrate);
+
+                  }else if( $(this).attr("id") == "metalozrate"){
+                    var metalgrate = ( $(this).val().replace(/,/g,'') / grams_per_ounce_rate )   * $('#metalexchangerate').val().replace(/,/g,'');
+                    AutoNumeric.getAutoNumericElement('#metalgrate').set(metalgrate);
+                  }
+
+                  $(".tablemain").find('tbody').each(function () {
+
+
+                    var tbody = $(this);
+
+                    var rowcount  = tbody.find(".pid").attr("id");
+
+                    var metalvalue = ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  )
+
+                    var totalmaking = Number(tbody.find(".psubtotal").val().replace(/,/g,'')) - Number(metalvalue);
+                    var unitmaking = totalmaking/ tbody.find(".pgweight").val().replace(/,/g,'') ;
+
+                    AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.punitmaking').set(unitmaking);
+                    AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.ptotalmaking').set(totalmaking);
+
+
+
+                      });
+
+          });
+
+          $(document).on('click','.btnremove', function(){
+
+                $(this).closest('tbody').remove();
+
+          })
+
+
+          function totalcalc() {
+
+                      var tqty = 0;
+
+                      $(".pqty").each(function () {
+                          tqty = Number(tqty) + Number($(this).val().replace(/,/g,''));
+                      });
+
+                      var tgweight = 0;
+
+                      $(".pgweight").each(function () {
+                        tgweight = Number(tgweight) + Number($(this).val().replace(/,/g,''));
+                        });
+
+                      var tpweight = 0;
+
+                      $(".ppweight").each(function () {
+                        tpweight = Number(tpweight) + Number($(this).val().replace(/,/g,''));
+                        });
+
+                      var tsubtotal = 0;
+
+                      $(".psubtotal").each(function () {
+                        tsubtotal =  Number(tsubtotal) + Number($(this).val().replace(/,/g,''));
+                        });
+
+                      var tvat = 0;
+
+                      $(".pvat").each(function () {
+                        tvat = Number(tvat) + Number($(this).val().replace(/,/g,''));
+                        });
+
+                      var ttotal = 0;
+
+                      $(".ptotal").each(function () {
+                        ttotal = Number(ttotal) + Number($(this).val().replace(/,/g,''));
+                        });
+
+                        ttotal = Number(ttotal) - Number ( $('#roundingamount').val().replace(/,/g,'') )
+
+                        var ttotalpayment = 0;
+                        $(".paymentamount").each(function () {
+                        ttotalpayment = Number(ttotalpayment) + Number($(this).val().replace(/,/g,''));
+                        });
+
+
+
+                        AutoNumeric.getAutoNumericElement('#totalquantityshow').set(tqty);
+                        AutoNumeric.getAutoNumericElement('#totalgweightshow').set(tgweight);
+                        AutoNumeric.getAutoNumericElement('#totalpweightshow').set(tpweight);
+
+
+                        AutoNumeric.getAutoNumericElement('#subtotalamountshow').set(tsubtotal);
+                        AutoNumeric.getAutoNumericElement('#vatamountshow').set(tvat);
+                        AutoNumeric.getAutoNumericElement('#totalamountshow').set(ttotal);
+
+                        AutoNumeric.getAutoNumericElement('#totalpaymentshow').set(ttotalpayment);
+
+
+              setTimeout(totalcalc, 500);
+            }
+
+      totalcalc();
+
+      function validatebutton(){
+              if($('#table>tbody').length <= 0){
+                  $('#nextopenentersubdetails').attr("disabled","disabled");
+              }else{
+                if(role == 2){
+                  if(Number($('#totalpaymentshow').val().replace(/,/g,'')) == Number($('#totalamountshow').val().replace(/,/g,''))){
+                    $('#nextopenentersubdetails').attr("disabled",false);
+                  }else{
+                    $('#nextopenentersubdetails').attr("disabled","disabled");
+                  }
+                }else{
+                  $('#nextopenentersubdetails').attr("disabled",false);
+                }
+              }
+              setTimeout(validatebutton, 500);
+            }
+
+      validatebutton();
+
+
+
+      $('#billnumber').val({{ $roweditbill->id }});
+      $('#billrefnumber').val("{{ $roweditbill->billrefnumber }}");
+
+     $('#billtype').val({{ (int) $roweditbill->billtype }} );
+     $('#billhedgetype').val({{ (int) $roweditbill->billhedgetype }} );
+     $('#billtax').val({{ (int) $roweditbill->billtax }} );
+     $('#billpurchaser').val({{ (int) $roweditbill->purchaser }} );
+
+
+     AutoNumeric.getAutoNumericElement('#metalozrate').set({{ (float) $roweditbill->metalozrate }} );
+    AutoNumeric.getAutoNumericElement('#metalgrate').set({{ (float) $roweditbill->metalgrate }} );
+    AutoNumeric.getAutoNumericElement('#metalexchangerate').set({{ (float) $roweditbill->metalexchangerate }} );
+
+    $('#date').val("{{ date('d/m/Y', strtotime($roweditbill->date)) }} ");
+    $('.party').data('selectize').setValue({{ (int) $roweditbill->party }},1);
+
+    AutoNumeric.getAutoNumericElement('#roundingamount').set({{ (float) $roweditbill->roundoff }} );
+
+
+    var editcount = 0;
+@foreach ($editbilldetails as $d)
+@php($roweditbilldetails = $d['row'])
+@php($rowitembarcodeable = $d['item'])
+                $('.btnadd').click();
+                editcount++;
+
+                $('.pid'+editcount).data('selectize').setValue("{{ $roweditbilldetails->item_id }}" ,1);
+                $('.pdesc'+editcount).val("{{ $roweditbilldetails->description }}");
+                AutoNumeric.getAutoNumericElement('.autonumericweightrow'+editcount+'.ppurity').set({{ (float) $roweditbilldetails->purity }});
+                AutoNumeric.getAutoNumericElement('.autonumericrow'+editcount+'.pqty').set({{ (float) $roweditbilldetails->quantity }});
+                AutoNumeric.getAutoNumericElement('.autonumericweightrow'+editcount+'.pgweight').set({{ (float) $roweditbilldetails->gweight }});
+                AutoNumeric.getAutoNumericElement('.autonumericweightrow'+editcount+'.ppweight').set({{ (float) $roweditbilldetails->pweight }});
+
+
+
+
+
+                AutoNumeric.getAutoNumericElement('.autonumericamountrow'+editcount+'.punitmaking').set({{ (float) $roweditbilldetails->unitmaking }});
+                AutoNumeric.getAutoNumericElement('.autonumericamountrow'+editcount+'.ptotalmaking').set({{ (float) $roweditbilldetails->totalmaking }});
+                AutoNumeric.getAutoNumericElement('.autonumericamountrow'+editcount+'.psubtotal').set({{ (float) $roweditbilldetails->subtotal }});
+                AutoNumeric.getAutoNumericElement('.autonumericamountrow'+editcount+'.pvat').set({{ (float) $roweditbilldetails->vat }});
+                AutoNumeric.getAutoNumericElement('.autonumericamountrow'+editcount+'.ptotal').set({{ (float) $roweditbilldetails->total }});
+
+                $('.pbarcodeable'+editcount).val({{ (int) ($rowitembarcodeable->barcodeable ?? 0) }});
+                $('.ptaxable'+editcount).val({{ (int) ($rowitembarcodeable->taxable ?? 0) }});
+
+                $('.pid'+editcount).data('selectize').lock();
+
+
+@endforeach
+
+var editcountpayment = 0;
+@foreach ($editpaymentdetails as $roweditpaymentdetails)
+                $('.btnaddpayment').click();
+                editcountpayment++;
+
+
+                AutoNumeric.getAutoNumericElement('.autonumericamountrowpayment'+editcountpayment+'.paymentamount').set({{ (float) $roweditpaymentdetails->amount }});
+                $('.paymentmethod'+editcountpayment).data('selectize').setValue("{{ $roweditpaymentdetails->method }}" ,1);
+                $('.paymentbank'+editcountpayment).data('selectize').setValue("{{ $roweditpaymentdetails->bank_account }}" ,1);
+
+
+
+@endforeach
+
+
+
+
+
+});
+</script>
+@endpush

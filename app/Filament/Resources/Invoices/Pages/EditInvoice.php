@@ -1,0 +1,184 @@
+<?php
+
+namespace App\Filament\Resources\Invoices\Pages;
+
+use App\Filament\Resources\Invoices\InvoiceResource;
+use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
+use App\Filament\Resources\Invoices\Support\InvoiceSaver;
+use App\Filament\Support\InvoiceMath;
+use App\Filament\Support\ItemPicker;
+use App\Support\Legacy;
+use App\Support\LegacyAccess;
+use Filament\Actions\Action;
+use Filament\Resources\Pages\EditRecord;
+use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Metal Sales > Edit Invoice (legacy editinvoice.php).
+ *
+ * Loads the lines and payment rows like the old page's JavaScript prefill, and on save
+ * reverses the old stock effects before re-applying the new lines (InvoiceSaver::update),
+ * recording an "Edited" audit entry with the before/after state.
+ */
+class EditInvoice extends EditRecord
+{
+    protected static string $resource = InvoiceResource::class;
+
+    /** Keep Save/Cancel visible while scrolling long item lists. */
+    public static bool $formActionsAreSticky = true;
+
+    /** "Save and close" returns to the list instead of the print page. */
+    public bool $closeAfterSave = false;
+
+    protected ?array $ownBarcodeIds = null;
+
+    public static function canAccess(array $parameters = []): bool
+    {
+        return LegacyAccess::allows('editinvoice');
+    }
+
+    public function mount(int|string $record): void
+    {
+        $invoice = $this->resolveRecord($record);
+
+        // validatepermission(): a branch user may not edit another branch's invoice.
+        if (Legacy::branch() !== 0 && Legacy::branch() !== (int) $invoice->branch) {
+            $this->redirect(url('/'));
+
+            return;
+        }
+
+        parent::mount($record);
+    }
+
+    public function getTitle(): string|Htmlable
+    {
+        return 'Edit Invoice #'.$this->getRecord()->id;
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return InvoiceForm::configure($schema, InvoiceForm::EDIT);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [];
+    }
+
+    /** Barcodes already on this invoice stay selectable although they are no longer "available". */
+    public function ownBarcodeIds(): array
+    {
+        return $this->ownBarcodeIds ??= DB::table('tbl_invoice_details as d')
+            ->join('tbl_item as i', 'i.id', '=', 'd.item_id')
+            ->where('d.invoice_id', $this->getRecord()->id)
+            ->where('i.barcodeable', 1)
+            ->pluck('d.item_details_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** The legacy page's JavaScript prefill: header values, the lines and the payment rows. */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $id = (int) $data['id'];
+
+        $data['roundingamount'] = InvoiceMath::fmtAmount($data['roundoff'] ?? 0);
+        $data['credit'] = InvoiceMath::fmtAmount($data['credit'] ?? 0);
+        $data['metalozrate'] = InvoiceMath::fmtRate($data['metalozrate'] ?? 0);
+        $data['metalgrate'] = InvoiceMath::fmtRate($data['metalgrate'] ?? 0);
+        $data['metalexchangerate'] = InvoiceMath::fmtRate($data['metalexchangerate'] ?? 0);
+        $data['exchangerate'] = InvoiceMath::fmtRate($data['exchangerate'] ?? 1);
+        if (str_starts_with((string) ($data['date'] ?? ''), '0000-00-00')) {
+            $data['date'] = null;
+        }
+
+        $items = [];
+        foreach (DB::table('tbl_invoice_details')->where('invoice_id', $id)->orderBy('id')->get() as $row) {
+            $item = DB::table('tbl_item')->where('id', $row->item_id)->first();
+            $barcodeable = (int) ($item->barcodeable ?? 0);
+            $detailsId = (int) $row->item_details_id ?: (int) $row->item_id;
+
+            $items[] = [
+                'pid' => $barcodeable === 1
+                    ? ItemPicker::encode(ItemPicker::BARCODE, $detailsId)
+                    : ItemPicker::encode(ItemPicker::NONBARCODE, $detailsId),
+                'item_id' => (int) $row->item_id,
+                'item_details_id' => $detailsId,
+                'barcodeable' => $barcodeable,
+                'taxable' => (int) ($item->taxable ?? 1),
+                'description' => (string) $row->description,
+                'purity' => InvoiceMath::fmtWeight($row->purity),
+                'quantity' => (int) $row->quantity,
+                'gweight' => InvoiceMath::fmtWeight($row->gweight),
+                'pweight' => InvoiceMath::fmtWeight($row->pweight),
+                'unitmaking' => InvoiceMath::fmtAmount($row->unitmaking),
+                'totalmaking' => InvoiceMath::fmtAmount($row->totalmaking),
+                'subtotal' => InvoiceMath::fmtAmount($row->subtotal),
+                'vat' => InvoiceMath::fmtAmount($row->vat),
+                'total' => InvoiceMath::fmtAmount($row->total),
+            ];
+        }
+        $data['items'] = $items;
+
+        $payments = [];
+        foreach (DB::table('tbl_transaction_currency')->where('invoiceidpaid', $id)->orderBy('id')->get() as $row) {
+            $payments[] = [
+                'method' => (int) $row->method,
+                'bank_account' => (int) $row->bank_account,
+                'amount' => InvoiceMath::fmtAmount($row->amount),
+            ];
+        }
+        $data['payments'] = $payments;
+
+        return $data;
+    }
+
+    /** Recompute every line and the totals on the server (the browser only previews them). */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        return InvoiceMath::recompute($data, InvoiceMath::RETAIL);
+    }
+
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        InvoiceSaver::update($record, $data);
+
+        return $record->refresh();
+    }
+
+    protected function getSavedNotificationTitle(): ?string
+    {
+        return 'Invoice #'.$this->getRecord()->id.' saved';
+    }
+
+    /** Legacy: header("Location: invoice.php?id=…") — the print page. */
+    /** QuickBooks-style footer: Save and print · Save and close · Cancel. */
+    protected function getFormActions(): array
+    {
+        return [
+            $this->getSaveFormAction()->label('Save and print'),
+            Action::make('saveAndClose')
+                ->label('Save and close')
+                ->color('gray')
+                ->keyBindings(['mod+shift+s'])
+                ->action(function () {
+                    $this->closeAfterSave = true;
+                    $this->save();
+                }),
+            $this->getCancelFormAction(),
+        ];
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        if ($this->closeAfterSave) {
+            return $this->getResource()::getUrl('index');
+        }
+
+        return url('/admin/print/invoice/'.$this->getRecord()->id);
+    }
+}

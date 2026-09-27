@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Port of invoice.php — stand-alone printable sales invoice (+ KYC page).
+ * The legacy file never used includes/header.php: it did its own auth
+ * (now the `auth` middleware), its own role/salesman check and recorded a
+ * "Printed" audit event. ?type=2 prints a sales return, ?to=1 is the "T" flag.
+ */
+class InvoiceController extends PageController
+{
+    public function index(Request $request)
+    {
+        $id = $request->query('id');
+        $type = $request->query('type');
+
+        if ($request->query('to') == 1) {
+            $to = 1;
+        } else {
+            $to = 0;
+        }
+
+        if (! isset($id)) {
+            return redirect('/');
+        }
+
+        $sessionbranch = Legacy::sessionBranch();
+        $role = Legacy::role();
+        $userId = Legacy::userId();
+
+        if ($type == 2) {
+            $rowinvoice = DB::table('tbl_sales_return')->where('id', $id)->first();
+        } else {
+            $rowinvoice = DB::table('tbl_invoice')->where('id', $id)->first();
+        }
+
+        if (! $rowinvoice) {
+            abort(404);
+        }
+
+        $branch = $rowinvoice->branch;
+
+        validatepermission($sessionbranch, $branch);
+
+        $allowedurls = null;
+        if ($role != 1) {
+            $rowrole = DB::table('tbl_role')->where('id', $role)->first();
+
+            $allowedurls = explode(',', (string) ($rowrole->allowedurls ?? ''));
+            $allowedurls = array_map('trim', $allowedurls);
+
+            if (! in_array('invoice.php', $allowedurls) || $userId != ($rowinvoice->salesman ?? null)) {
+                return redirect('/');
+            }
+        }
+
+        if ($role == 1 || (isset($allowedurls) && in_array('invoice.php', $allowedurls) && $userId == ($rowinvoice->salesman ?? null))) {
+            if (! isset($type) || $type != 2) {
+                recordInvoiceAudit($rowinvoice->id, 'Printed', $userId);
+            }
+        }
+
+        $method = 'Cash';
+
+        if (($rowinvoice->invoiceterm ?? null) == 2) {
+            $method = 'Credit/Debit Card';
+        } elseif (($rowinvoice->invoiceterm ?? null) == 3) {
+            $method = 'Zelle';
+        } elseif (($rowinvoice->invoiceterm ?? null) == 4) {
+            $method = 'Cheque';
+        } elseif (($rowinvoice->invoiceterm ?? null) == 5) {
+            $method = 'Bank Wire';
+        }
+
+        $rowparty = DB::table('tbl_party')->where('id', $rowinvoice->party)->first();
+        $rowbranch = DB::table('tbl_branch')->where('id', $branch)->first();
+
+        if ($type == 2) {
+            $selectinvoicedetails = DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->get();
+        } else {
+            $selectinvoicedetails = DB::table('tbl_invoice_details')->where('invoice_id', $id)->get();
+        }
+
+        // Legacy: $fmt = numfmt_create($locale, NumberFormatter::SPELLOUT); — $locale was never
+        // defined and $fmt never used, so it is not reproduced.
+
+        // tbl_sales_return has no invoicetype/salesman columns (legacy read them anyway).
+        if ($type == 2) {
+            $typeuf = 'Sales Return Voucher Unfix';
+            $shortcut = 'MSR';
+            if (($rowinvoice->invoicetype ?? null) == 2) {
+                $typeuf = 'Sales Return Voucher Fix';
+                $shortcut = 'MSR';
+            }
+        } else {
+            $typeuf = 'Sales Voucher Unfix';
+            $shortcut = 'MSU';
+            if (($rowinvoice->invoicetype ?? null) == 2) {
+                $typeuf = 'Sales Voucher Fix';
+                $shortcut = 'MSF';
+            }
+        }
+
+        $stamppath = '';
+        if ($branch == 1) {
+            $stamppath = 'logo';
+        } elseif ($branch == 2 or $branch == 3 or $branch == 4) {
+            $stamppath = 'logo1';
+        }
+
+        $widelogopicid = cfg('widelogopicid');
+        $widelogoarpicid = cfg('widelogoarpicid');
+        $arlogoexists = file_exists(public_path('assets/logo/'.$widelogoarpicid.'.png'));
+
+        // Item rows (the legacy while() loop) computed once; $totalgweight as in legacy.
+        $rows = [];
+        $count = 0;
+        $totalrow = 0;
+        $totalgweight = 0;
+
+        foreach ($selectinvoicedetails as $rowinvoicedetails) {
+            $count++;
+
+            if ((float) $rowinvoicedetails->gweight == 0) {
+                if ((float) $rowinvoicedetails->quantity == 0) {
+                    $quantity = '-';
+                } else {
+                    $quantity = $rowinvoicedetails->quantity;
+                }
+
+                $rows[] = [
+                    'noweight' => true,
+                    'quantity' => $quantity,
+                    'description' => $rowinvoicedetails->description,
+                    'total' => $rowinvoicedetails->total,
+                ];
+            } else {
+                $rowitem = DB::table('tbl_item')->where('id', $rowinvoicedetails->item_id)->first();
+
+                if (($rowitem->barcodeable ?? null) == 1) {
+                    $rowbarcode = DB::table('tbl_item_barcode')->where('id', $rowinvoicedetails->item_details_id ?? null)->first();
+
+                    $gweight = (float) ($rowbarcode->gweighttag ?? 0);
+                } else {
+                    $gweight = (float) $rowinvoicedetails->gweight;
+                }
+
+                $totalgweight += $gweight;
+
+                $rows[] = [
+                    'noweight' => false,
+                    'quantity' => $rowinvoicedetails->quantity,
+                    'description' => $rowinvoicedetails->description,
+                    'karat' => $rowitem->karat ?? '',
+                    'gweight' => $gweight,
+                    'total' => $rowinvoicedetails->total,
+                ];
+            }
+        }
+
+        $fillerrows = 0;
+        while ($count <= $totalrow) {
+            $count++;
+            $fillerrows++;
+        }
+
+        return view('pages.invoice', compact(
+            'id', 'type', 'to', 'rowinvoice', 'branch', 'method', 'rowparty', 'rowbranch',
+            'typeuf', 'shortcut', 'stamppath', 'widelogopicid', 'widelogoarpicid', 'arlogoexists',
+            'rows', 'fillerrows', 'totalgweight'
+        ));
+    }
+}

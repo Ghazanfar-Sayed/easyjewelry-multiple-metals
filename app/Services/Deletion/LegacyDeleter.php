@@ -1,0 +1,381 @@
+<?php
+
+namespace App\Services\Deletion;
+
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The transactional-document branches of ajax/ajaxdelete.php (ported in
+ * App\Http\Controllers\Ajax\AjaxController::ajaxdelete), copied verbatim so
+ * the Filament panel's Delete actions reverse inventory exactly like the
+ * legacy list pages did. Type codes are the legacy `ptype` values.
+ */
+class LegacyDeleter
+{
+    public const INVOICE = 9;
+
+    public const TRANSACTION_CURRENCY = 10;
+
+    public const TRANSACTION_METAL = 11;
+
+    public const EXPENSE = 15;
+
+    public const BILL = 16;
+
+    public const EXCHANGE_METAL = 17;
+
+    public const BANK_TRANSFER = 18;
+
+    public const FIX_METAL = 19;
+
+    public const SALES_RETURN = 21;
+
+    public const PURCHASE_RETURN = 22;
+
+    public const ORDER = 23;
+
+    public const JOURNAL = 37;
+
+    public const OPENING = 14;
+
+    public const METAL_STOCKTAKING = 20;
+
+    /** Run the legacy delete for a (type, id) pair inside one transaction. */
+    public function delete(int $type, int $id, int $userId = 0): void
+    {
+        DB::transaction(function () use ($type, $id, $userId) {
+            match ($type) {
+                self::INVOICE => $this->deleteInvoice($id, $userId),
+                self::TRANSACTION_CURRENCY => $this->deleteTransactionCurrency($id),
+                self::TRANSACTION_METAL => $this->deleteTransactionMetal($id),
+                self::EXPENSE => $this->deleteExpense($id),
+                self::BILL => $this->deleteBill($id),
+                self::EXCHANGE_METAL => $this->deleteExchangeMetal($id),
+                self::BANK_TRANSFER => $this->deleteBankTransfer($id),
+                self::FIX_METAL => $this->deleteFixMetal($id),
+                self::SALES_RETURN => $this->deleteSalesReturn($id),
+                self::PURCHASE_RETURN => $this->deletePurchaseReturn($id),
+                self::ORDER => $this->deleteOrder($id),
+                self::JOURNAL => $this->deleteJournal($id),
+                self::OPENING => $this->deleteOpening($id),
+                self::METAL_STOCKTAKING => $this->deleteStocktaking($id),
+                default => throw new \InvalidArgumentException('Unsupported legacy delete type '.$type),
+            };
+        });
+    }
+
+    /** ajaxdelete type 9 */
+    public function deleteInvoice(int $id, int $userId): void
+    {
+        $before = captureInvoiceState($id);
+        foreach (DB::table('tbl_invoice_details')->where('invoice_id', $id)->get() as $detail) {
+            $this->releaseOutDetail($detail, $detail->item_details_id);
+        }
+        DB::table('tbl_invoice')->where('id', $id)->delete();
+        recordInvoiceAudit($id, 'Deleted', $userId, $before);
+        DB::table('tbl_invoice_details')->where('invoice_id', $id)->delete();
+        DB::table('tbl_transaction_currency')->where('invoiceidpaid', $id)->delete();
+        DB::table('tbl_transaction_currency')->where('invoiceidpaidvat', $id)->delete();
+        DB::table('tbl_fix_metal')->where('invoice_id', $id)->delete();
+    }
+
+    /** ajaxdelete type 10 (and 24) */
+    public function deleteTransactionCurrency(int $id): void
+    {
+        DB::table('tbl_transaction_currency')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 11 */
+    public function deleteTransactionMetal(int $id): void
+    {
+        foreach (DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->get() as $t) {
+            if ((int) $t->type === 1) {
+                $this->adjustNonBarcode($t->item_id, $t->branch, +$t->quantity, +$t->gweight, +$t->pweight);
+            } elseif ((int) $t->type === 2) {
+                $this->adjustNonBarcode($t->item_id, $t->branch, -$t->quantity, -$t->gweight, -$t->pweight);
+            }
+        }
+        DB::table('tbl_transaction_metal_main')->where('id', $id)->delete();
+        DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->delete();
+    }
+
+    /** ajaxdelete type 15 */
+    public function deleteExpense(int $id): void
+    {
+        DB::table('tbl_expense_main')->where('id', $id)->delete();
+        DB::table('tbl_expense')->where('expense_id', $id)->delete();
+    }
+
+    /** ajaxdelete type 16 */
+    public function deleteBill(int $id): void
+    {
+        foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $d) {
+            $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
+            if ($barcodeable === 1) {
+                DB::table('tbl_item_barcode')->where('in_type', 1)->where('in_ref_id', $id)->delete();
+            } elseif ($barcodeable === 2) {
+                $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+            }
+        }
+        DB::table('tbl_bill')->where('id', $id)->delete();
+        DB::table('tbl_bill_details')->where('bill_id', $id)->delete();
+        DB::table('tbl_transaction_currency')->where('billidpaidvat', $id)->delete();
+        DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
+        DB::table('tbl_transaction_currency')->where('billidpaid', $id)->delete();
+    }
+
+    /** ajaxdelete type 17 */
+    public function deleteExchangeMetal(int $id): void
+    {
+        foreach (DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->get() as $d) {
+            $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
+            if ($barcodeable === 1) {
+                if ((int) $d->type === 1) {
+                    $this->releaseBarcode($d->item_details_id);
+                } elseif ((int) $d->type === 2) {
+                    DB::table('tbl_item_barcode')->where('in_type', 3)->where('in_ref_id', $id)->delete();
+                }
+            } elseif ($barcodeable === 2) {
+                if ((int) $d->type === 1) {
+                    $this->adjustNonBarcode($d->item_id, $d->branch, +$d->quantity, +$d->gweight, +$d->pweight);
+                } elseif ((int) $d->type === 2) {
+                    $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+                }
+            }
+        }
+        DB::table('tbl_exchange_metal')->where('id', $id)->delete();
+        DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->delete();
+    }
+
+    /** ajaxdelete type 18 */
+    public function deleteBankTransfer(int $id): void
+    {
+        DB::table('tbl_bank_transfer')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 19 */
+    public function deleteFixMetal(int $id): void
+    {
+        DB::table('tbl_fix_metal')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 21 */
+    public function deleteSalesReturn(int $id): void
+    {
+        foreach (DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->get() as $d) {
+            $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
+            if ($barcodeable === 1) {
+                DB::table('tbl_item_barcode')->where('in_type', 7)->where('in_ref_id', $id)->delete();
+            } elseif ($barcodeable === 2) {
+                $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+            }
+        }
+        DB::table('tbl_sales_return')->where('id', $id)->delete();
+        DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->delete();
+    }
+
+    /** ajaxdelete type 22 */
+    public function deletePurchaseReturn(int $id): void
+    {
+        foreach (DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->get() as $d) {
+            $this->releaseOutDetail($d, $d->item_details_id);
+        }
+        DB::table('tbl_purchase_return')->where('id', $id)->delete();
+        DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->delete();
+    }
+
+    /** ajaxdelete type 23 */
+    public function deleteOrder(int $id): void
+    {
+        DB::table('tbl_order')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 37 */
+    public function deleteJournal(int $id): void
+    {
+        DB::table('tbl_journal')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 14 (metal opening: drop created barcodes, reverse non-barcode stock). */
+    public function deleteOpening(int $id): void
+    {
+        foreach (DB::table('tbl_opening_details')->where('opening_id', $id)->get() as $d) {
+            $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
+            if ($barcodeable === 1) {
+                DB::table('tbl_item_barcode')->where('in_type', 4)->where('in_ref_id', $id)->delete();
+            } elseif ($barcodeable === 2) {
+                $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+            }
+        }
+        DB::table('tbl_opening')->where('id', $id)->delete();
+        DB::table('tbl_opening_details')->where('opening_id', $id)->delete();
+    }
+
+    /** ajaxdelete type 20 (metal stocktaking) */
+    public function deleteStocktaking(int $id): void
+    {
+        DB::table('tbl_metal_stocktaking')->where('id', $id)->delete();
+    }
+
+    /** Reset a barcode that was consumed by an "out" document so it is available again. */
+    protected function releaseBarcode(int|string $itemDetailsId): void
+    {
+        DB::table('tbl_item_barcode')->where('id', (int) $itemDetailsId)->update([
+            'out_type' => 0,
+            'out_ref_id' => 0,
+            'out_ref_details_id' => 0,
+            'available' => 0,
+        ]);
+    }
+
+    /** Reverse an out-line (invoice / purchase return detail) for barcode or non-barcode items. */
+    protected function releaseOutDetail(object $detail, int|string $itemDetailsId): void
+    {
+        $barcodeable = (int) DB::table('tbl_item')->where('id', $detail->item_id)->value('barcodeable');
+        if ($barcodeable === 1) {
+            $this->releaseBarcode($itemDetailsId);
+        } elseif ($barcodeable === 2) {
+            $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, +$detail->pweight);
+        }
+    }
+
+    /** rem_qty/rem_gweight/rem_pweight += deltas for a non-barcode item in a branch. */
+    protected function adjustNonBarcode($itemId, $branch, $qty, $gweight, $pweight): void
+    {
+        DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->update([
+            'rem_qty' => DB::raw('rem_qty + ('.(float) $qty.')'),
+            'rem_gweight' => DB::raw('rem_gweight + ('.(float) $gweight.')'),
+            'rem_pweight' => DB::raw('rem_pweight + ('.(float) $pweight.')'),
+        ]);
+    }
+
+    // ------------------------------------------------------------------
+    // Appended: loan / scheme / layaway / trading / transfer / sales-fixing
+    // branches of ajaxdelete.php (types 12, 25-30, 32, 33, 36).
+    // ------------------------------------------------------------------
+
+    public const TRANSFER_METAL = 12;
+
+    public const SCHEME_PARTICIPANT_REOPEN = 25;
+
+    public const SCHEME = 26;
+
+    public const SCHEME_PARTICIPANT = 27;
+
+    public const LAYAWAY = 28;
+
+    public const LOAN = 29;
+
+    public const LOAN_REPAYMENT = 30;
+
+    public const POSITION = 32;
+
+    public const CLOSED_POSITION = 33;
+
+    public const SOLD_METAL_FIXING = 36;
+
+    /**
+     * Same as delete() but also knows the appended types; unknown types fall
+     * back to delete() so existing callers keep working.
+     */
+    public function deleteByType(int $type, int $id, int $userId = 0): void
+    {
+        $handler = match ($type) {
+            self::TRANSFER_METAL => fn () => $this->deleteTransferMetal($id),
+            self::SCHEME_PARTICIPANT_REOPEN => fn () => $this->reopenSchemeParticipant($id),
+            self::SCHEME => fn () => $this->deleteScheme($id),
+            self::SCHEME_PARTICIPANT => fn () => $this->deleteSchemeParticipant($id),
+            self::LAYAWAY => fn () => $this->deleteLayaway($id),
+            self::LOAN => fn () => $this->deleteLoan($id),
+            self::LOAN_REPAYMENT => fn () => $this->deleteLoanRepayment($id),
+            self::POSITION => fn () => $this->deletePosition($id),
+            self::CLOSED_POSITION => fn () => $this->deleteClosedPosition($id),
+            self::SOLD_METAL_FIXING => fn () => $this->deleteSoldMetalFixing($id),
+            default => null,
+        };
+
+        if ($handler === null) {
+            $this->delete($type, $id, $userId);
+
+            return;
+        }
+
+        DB::transaction($handler);
+    }
+
+    /** ajaxdelete type 12: reverse a metal transfer (barcode copy or non-barcode stock). */
+    public function deleteTransferMetal(int $id): void
+    {
+        $transfer = DB::table('tbl_transfer_metal')->where('id', $id)->first();
+        if ($transfer) {
+            if ((int) $transfer->type === 1) {
+                $this->releaseBarcode($transfer->item_details_id);
+                DB::table('tbl_item_barcode')->where('in_type', 5)->where('in_ref_id', $id)->delete();
+            } elseif ((int) $transfer->type === 2) {
+                $this->adjustNonBarcode($transfer->item_id, $transfer->from_branch, +$transfer->quantity, +$transfer->gweight, +$transfer->pweight);
+                $this->adjustNonBarcode($transfer->item_id, $transfer->to_branch, -$transfer->quantity, -$transfer->gweight, -$transfer->pweight);
+            }
+        }
+        DB::table('tbl_transfer_metal')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 25: reopen a closed scheme participant (drops its bonus payment + expense). */
+    public function reopenSchemeParticipant(int $id): void
+    {
+        DB::table('tbl_transaction_currency')->where('closeschemedetailsidpaid', $id)->delete();
+        DB::table('tbl_expense')->where('closeschemedetailsidpaid', $id)->delete();
+        DB::table('tbl_scheme_details')->where('id', $id)->update(['status' => 0]);
+    }
+
+    /** ajaxdelete type 26 */
+    public function deleteScheme(int $id): void
+    {
+        DB::table('tbl_scheme')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 27 */
+    public function deleteSchemeParticipant(int $id): void
+    {
+        DB::table('tbl_scheme_details')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 28: release the barcode's layaway flag, then drop the layaway. */
+    public function deleteLayaway(int $id): void
+    {
+        $layaway = DB::table('tbl_layaway')->where('id', $id)->first();
+        if ($layaway) {
+            DB::table('tbl_item_barcode')->where('id', $layaway->item_details_id)->update(['layaway' => 0]);
+            DB::table('tbl_layaway')->where('id', $id)->delete();
+        }
+    }
+
+    /** ajaxdelete type 29 */
+    public function deleteLoan(int $id): void
+    {
+        DB::table('tbl_loan')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 30 */
+    public function deleteLoanRepayment(int $id): void
+    {
+        DB::table('tbl_loan_repayment')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 32 */
+    public function deletePosition(int $id): void
+    {
+        DB::table('tbl_position')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 33 */
+    public function deleteClosedPosition(int $id): void
+    {
+        DB::table('tbl_closed_position')->where('id', $id)->delete();
+    }
+
+    /** ajaxdelete type 36 */
+    public function deleteSoldMetalFixing(int $id): void
+    {
+        DB::table('tbl_sold_metal_fixing')->where('id', $id)->delete();
+    }
+}

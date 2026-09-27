@@ -1,0 +1,377 @@
+<?php
+
+namespace App\Filament\Resources\Invoices\Support;
+
+use App\Filament\Support\InvoiceMath;
+use App\Models\Invoice;
+use App\Support\Legacy;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+/**
+ * The database writes of the legacy invoice pages, copied from the ported
+ * CreateinvoiceController::store(), CreateinvoicewholesaleController::store() and
+ * EditinvoiceController::store():
+ *
+ *  - tbl_invoice row with the manual id from tbl_invoice_number.branch_N (+ increment);
+ *  - tbl_invoice_details rows; barcode lines mark tbl_item_barcode out_type = 2 /
+ *    out_ref_id / out_ref_details_id and available = 1, non-barcode lines reduce
+ *    tbl_item_nonbarcode (rem_qty / rem_gweight / rem_pweight, inserting a negative row
+ *    when the item has no stock row in the branch);
+ *  - a tbl_fix_metal row for hedged invoices (amount = subtotal − Σ line making);
+ *  - tbl_transaction_currency receipts (type 2) for each payment row (retail only);
+ *  - tbl_invoice_audit via recordInvoiceAudit().
+ *
+ * $data uses the form field names (legacy $_POST names where they existed): items[] with
+ * item_id, item_details_id, barcodeable, description, purity, quantity, gweight, pweight,
+ * unitmaking, totalmaking, subtotal, vat, total; payments[] with method, bank_account,
+ * amount; roundingamount → roundoff; salesman; branch.
+ */
+class InvoiceSaver
+{
+    /** tbl_invoice_number has one counter column per branch (branch_1 … branch_4). */
+    public static function branchColumn(int|string|null $branch): ?string
+    {
+        $branch = (int) $branch;
+
+        return ($branch >= 1 && $branch <= 4) ? 'branch_'.$branch : null;
+    }
+
+    /** The next invoice id of a branch (what the legacy page showed in "Invoice #"). */
+    public static function nextNumber(int|string|null $branch): ?int
+    {
+        $column = self::branchColumn($branch);
+        if ($column === null) {
+            return null;
+        }
+
+        $row = DB::table('tbl_invoice_number')->where('id', 1)->first();
+
+        return $row ? (int) $row->{$column} : null;
+    }
+
+    /**
+     * Create an invoice (retail or wholesale). Returns the new invoice id.
+     *
+     * @throws DuplicateInvoiceNumberException when the number was used meanwhile
+     */
+    public static function create(array $data, string $mode): int
+    {
+        $branch = (int) ($data['branch'] ?? 0);
+        $invoiceId = self::nextNumber($branch);
+        if ($invoiceId === null) {
+            throw new RuntimeException('No invoice number counter exists for branch '.$branch.'.');
+        }
+
+        $wholesale = $mode === InvoiceMath::WHOLESALE;
+        $userId = Legacy::userId();
+        $date = todbdate($data['date'] ?? null, date('Y-m-d'));
+        $items = self::lines($data);
+        $payments = $wholesale ? [] : self::payments($data);
+        $currency = self::currency($data);
+
+        [$subtotalmaking, $totalmaking] = self::making($items, $data);
+
+        try {
+            DB::transaction(function () use ($data, $mode, $wholesale, $branch, $invoiceId, $userId, $date, $items, $payments, $currency, $subtotalmaking, $totalmaking) {
+                DB::table('tbl_invoice')->insert([
+                    'id' => $invoiceId,
+                    'invoicetype' => (int) ($data['invoicetype'] ?? 0),
+                    'invoicehedgetype' => (int) ($data['invoicehedgetype'] ?? 0),
+                    'invoicetax' => (int) ($data['invoicetax'] ?? 0),
+                    'invoicerefnumber' => (string) ($data['invoicerefnumber'] ?? ''),
+                'memo' => (string) ($data['memo'] ?? ''),
+                    'memo' => (string) ($data['memo'] ?? ''),
+                    'invoiceterm' => (int) ($data['invoiceterm'] ?? 1),
+                    'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),
+                    'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),
+                    'metalexchangerate' => InvoiceMath::num($data['metalexchangerate'] ?? 0),
+                    'date' => $date,
+                    'party' => (int) ($data['party'] ?? 0),
+                    'currency' => $currency,
+                    'exchangerate' => InvoiceMath::num($data['exchangerate'] ?? 1),
+                    'totalquantity' => InvoiceMath::num($data['totalquantity'] ?? 0),
+                    'totalgweight' => InvoiceMath::num($data['totalgweight'] ?? 0),
+                    'totalpweight' => InvoiceMath::num($data['totalpweight'] ?? 0),
+                    'subtotalmaking' => $subtotalmaking,
+                    'totalmaking' => $totalmaking,
+                    'subtotal' => InvoiceMath::num($data['subtotal'] ?? 0),
+                    'vat' => InvoiceMath::num($data['vat'] ?? 0),
+                    'roundoff' => InvoiceMath::num($data['roundingamount'] ?? 0),
+                    'total' => InvoiceMath::num($data['total'] ?? 0),
+                    'credit' => $wholesale ? 0 : InvoiceMath::num($data['credit'] ?? 0),
+                    'salesman' => (int) ($data['salesman'] ?? 0),
+                    'creator' => $userId,
+                    'branch' => $branch,
+                ]);
+
+                DB::table('tbl_invoice_number')->where('id', 1)->increment(self::branchColumn($branch));
+
+                self::insertLines($invoiceId, $items, $branch);
+                self::insertFixMetal($invoiceId, $data, $items, $date, $currency, $branch, $userId);
+                self::insertPayments($invoiceId, $payments, $data, $date, $currency, $branch, $userId);
+
+                recordInvoiceAudit($invoiceId, 'Added', $userId);
+            });
+        } catch (QueryException $e) {
+            if ((string) $e->getCode() === '23000') {
+                throw new DuplicateInvoiceNumberException($invoiceId, $e);
+            }
+            throw $e;
+        }
+
+        return $invoiceId;
+    }
+
+    /**
+     * Edit an invoice: put the old lines back in stock, drop the old details / fixings /
+     * payments, update the header and re-insert everything (legacy editinvoice.php order).
+     */
+    public static function update(Invoice $record, array $data): void
+    {
+        $id = (int) $record->id;
+        $branch = (int) $record->branch;
+        $userId = Legacy::userId();
+        $date = todbdate($data['date'] ?? null, date('Y-m-d'));
+        $items = self::lines($data);
+        $payments = self::payments($data);
+        $currency = (int) ($data['currency'] ?? 0) ?: (int) $record->currency;
+
+        [$subtotalmaking, $totalmaking] = self::making($items, $data);
+
+        DB::transaction(function () use ($record, $data, $id, $branch, $userId, $date, $items, $payments, $currency, $subtotalmaking, $totalmaking) {
+            $before = captureInvoiceState($id);
+
+            // Put the previously sold items back in stock.
+            foreach (DB::table('tbl_invoice_details')->where('invoice_id', $id)->get() as $old) {
+                $item = DB::table('tbl_item')->where('id', $old->item_id)->first();
+
+                if ((int) ($item->barcodeable ?? 0) === 1) {
+                    DB::table('tbl_item_barcode')->where('id', $old->item_details_id)->update([
+                        'out_type' => 0,
+                        'out_ref_id' => 0,
+                        'out_ref_details_id' => 0,
+                        'available' => 0,
+                    ]);
+                } elseif ((int) ($item->barcodeable ?? 0) === 2) {
+                    DB::update(
+                        'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
+                        [(float) $old->quantity, (float) $old->gweight, (float) $old->pweight, $old->item_id, $old->branch]
+                    );
+                }
+            }
+
+            DB::table('tbl_invoice_details')->where('invoice_id', $id)->delete();
+            DB::table('tbl_transaction_currency')->where('invoiceidpaidvat', $id)->delete();
+            DB::table('tbl_fix_metal')->where('invoice_id', $id)->delete();
+            DB::table('tbl_transaction_currency')->where('invoiceidpaid', $id)->delete();
+
+            DB::table('tbl_invoice')->where('id', $id)->update([
+                'invoicetype' => (int) ($data['invoicetype'] ?? 0),
+                'invoicehedgetype' => (int) ($data['invoicehedgetype'] ?? 0),
+                'invoicetax' => (int) ($data['invoicetax'] ?? 0),
+                'invoicerefnumber' => (string) ($data['invoicerefnumber'] ?? ''),
+                'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),
+                'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),
+                'metalexchangerate' => InvoiceMath::num($data['metalexchangerate'] ?? 0),
+                'date' => $date,
+                'party' => (int) ($data['party'] ?? 0),
+                'currency' => $currency,
+                'exchangerate' => InvoiceMath::num($data['exchangerate'] ?? 1),
+                'totalquantity' => InvoiceMath::num($data['totalquantity'] ?? 0),
+                'totalgweight' => InvoiceMath::num($data['totalgweight'] ?? 0),
+                'totalpweight' => InvoiceMath::num($data['totalpweight'] ?? 0),
+                'subtotalmaking' => $subtotalmaking,
+                'totalmaking' => $totalmaking,
+                'subtotal' => InvoiceMath::num($data['subtotal'] ?? 0),
+                'vat' => InvoiceMath::num($data['vat'] ?? 0),
+                'roundoff' => InvoiceMath::num($data['roundingamount'] ?? 0),
+                'total' => InvoiceMath::num($data['total'] ?? 0),
+                'credit' => InvoiceMath::num($data['credit'] ?? 0),
+                'salesman' => (int) ($data['salesman'] ?? 0),
+            ]);
+
+            self::insertLines($id, $items, $branch);
+            self::insertFixMetal($id, $data, $items, $date, $currency, $branch, $userId);
+            self::insertPayments($id, $payments, $data, $date, $currency, $branch, $userId);
+
+            recordInvoiceAudit($id, 'Edited', $userId, $before);
+        });
+    }
+
+    // ---------------------------------------------------------------- pieces
+
+    /** Normalised line rows (list) from the form state. */
+    public static function lines(array $data): array
+    {
+        $lines = [];
+        foreach (($data['items'] ?? []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $barcodeable = (int) ($row['barcodeable'] ?? 0);
+            $itemId = (int) ($row['item_id'] ?? 0);
+            $detailsId = (int) ($row['item_details_id'] ?? 0);
+            if ($barcodeable === 2 && $detailsId === 0) {
+                $detailsId = $itemId; // legacy "00<item id>" cast to int
+            }
+
+            $lines[] = [
+                'item_id' => $itemId,
+                'item_details_id' => $detailsId,
+                'barcodeable' => $barcodeable,
+                'description' => (string) ($row['description'] ?? ''),
+                'purity' => InvoiceMath::num($row['purity'] ?? 0),
+                'quantity' => InvoiceMath::num($row['quantity'] ?? 0),
+                'gweight' => InvoiceMath::num($row['gweight'] ?? 0),
+                'pweight' => InvoiceMath::num($row['pweight'] ?? 0),
+                'unitmaking' => InvoiceMath::num($row['unitmaking'] ?? 0),
+                'totalmaking' => InvoiceMath::num($row['totalmaking'] ?? 0),
+                'subtotal' => InvoiceMath::num($row['subtotal'] ?? 0),
+                'vat' => InvoiceMath::num($row['vat'] ?? 0),
+                'total' => InvoiceMath::num($row['total'] ?? 0),
+            ];
+        }
+
+        return $lines;
+    }
+
+    /** Normalised payment rows (list) from the form state. */
+    public static function payments(array $data): array
+    {
+        $rows = [];
+        foreach (($data['payments'] ?? []) as $row) {
+            if (! is_array($row) || blank($row['method'] ?? null)) {
+                continue;
+            }
+            $rows[] = [
+                'method' => (int) $row['method'],
+                'bank_account' => (int) ($row['bank_account'] ?? 0),
+                'amount' => InvoiceMath::num($row['amount'] ?? 0),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /** Legacy: an empty currency falls back to the party's currency. */
+    protected static function currency(array $data): int
+    {
+        $currency = (int) ($data['currency'] ?? 0);
+        if ($currency === 0 && ! empty($data['party'])) {
+            $currency = (int) (DB::table('tbl_party')->where('id', (int) $data['party'])->value('currency') ?? 0);
+        }
+
+        return $currency;
+    }
+
+    /** [subtotalmaking, totalmaking] — Σ line making, plus VAT when the invoice is taxed. */
+    protected static function making(array $items, array $data): array
+    {
+        $subtotalmaking = array_sum(array_column($items, 'totalmaking'));
+
+        return [$subtotalmaking, InvoiceMath::invoiceTotalMaking($subtotalmaking, $data['invoicetax'] ?? 1)];
+    }
+
+    protected static function insertLines(int $invoiceId, array $items, int $branch): void
+    {
+        foreach ($items as $row) {
+            $detailsId = DB::table('tbl_invoice_details')->insertGetId([
+                'invoice_id' => $invoiceId,
+                'item_id' => $row['item_id'],
+                'item_details_id' => $row['item_details_id'],
+                'description' => $row['description'],
+                'purity' => $row['purity'],
+                'quantity' => $row['quantity'],
+                'gweight' => $row['gweight'],
+                'pweight' => $row['pweight'],
+                'unitmaking' => $row['unitmaking'],
+                'totalmaking' => $row['totalmaking'],
+                'subtotal' => $row['subtotal'],
+                'vat' => $row['vat'],
+                'total' => $row['total'],
+                'branch' => $branch,
+            ]);
+
+            if ($row['barcodeable'] === 1) {
+                DB::table('tbl_item_barcode')->where('id', $row['item_details_id'])->update([
+                    'out_type' => 2,
+                    'out_ref_id' => $invoiceId,
+                    'out_ref_details_id' => $detailsId,
+                ]);
+
+                DB::table('tbl_item_barcode')->where('id', $row['item_details_id'])->update(['available' => 1]);
+            } elseif ($row['barcodeable'] === 2) {
+                $count = DB::table('tbl_item_nonbarcode')
+                    ->where('item_id', $row['item_id'])
+                    ->where('branch', $branch)
+                    ->count();
+
+                if ($count == 1) {
+                    DB::update(
+                        'update tbl_item_nonbarcode set rem_qty = rem_qty - ?, rem_gweight = rem_gweight - ?, rem_pweight = rem_pweight - ? where item_id = ? and branch = ?',
+                        [$row['quantity'], $row['gweight'], $row['pweight'], $row['item_id'], $branch]
+                    );
+                } else {
+                    DB::table('tbl_item_nonbarcode')->insert([
+                        'item_id' => $row['item_id'],
+                        'rem_qty' => -1 * $row['quantity'],
+                        'rem_gweight' => -1 * $row['gweight'],
+                        'rem_pweight' => -1 * $row['pweight'],
+                        'branch' => $branch,
+                    ]);
+                }
+            }
+        }
+    }
+
+    protected static function insertFixMetal(int $invoiceId, array $data, array $items, string $date, int $currency, int $branch, int $userId): void
+    {
+        if ((int) ($data['invoicehedgetype'] ?? 0) !== 1) {
+            return;
+        }
+
+        $amount = InvoiceMath::num($data['subtotal'] ?? 0) - array_sum(array_column($items, 'totalmaking'));
+        $memo = 'Invoice #'.$invoiceId;
+
+        DB::table('tbl_fix_metal')->insert([
+            'fixingrefnumber' => $memo,
+            'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),
+            'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),
+            'metalexchangerate' => InvoiceMath::num($data['metalexchangerate'] ?? 0),
+            'date' => $date,
+            'party' => (int) ($data['party'] ?? 0),
+            'currency' => $currency,
+            'exchangerate' => InvoiceMath::num($data['exchangerate'] ?? 1),
+            'memo' => $memo,
+            'pweight' => InvoiceMath::num($data['totalpweight'] ?? 0),
+            'amount' => $amount,
+            'branch' => $branch,
+            'creator' => $userId,
+            'invoice_id' => $invoiceId,
+        ]);
+    }
+
+    protected static function insertPayments(int $invoiceId, array $payments, array $data, string $date, int $currency, int $branch, int $userId): void
+    {
+        foreach ($payments as $payment) {
+            $memo = 'Paid Invoice #'.$invoiceId;
+
+            DB::table('tbl_transaction_currency')->insert([
+                'type' => 2,
+                'method' => $payment['method'],
+                'date' => $date,
+                'party' => (int) ($data['party'] ?? 0),
+                'currency' => $currency,
+                'memo' => $memo,
+                'transactionrefnumber' => $memo,
+                'bank_account' => $payment['bank_account'],
+                'amount' => $payment['amount'],
+                'invoiceidpaid' => $invoiceId,
+                'creator' => $userId,
+                'branch' => $branch,
+            ]);
+        }
+    }
+}

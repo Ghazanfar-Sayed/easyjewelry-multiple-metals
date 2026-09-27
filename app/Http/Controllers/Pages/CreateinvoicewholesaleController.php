@@ -1,0 +1,210 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of createinvoicewholesale.php — "Metal Sales" wholesale invoice entry. */
+class CreateinvoicewholesaleController extends PageController
+{
+    public function index(Request $request)
+    {
+        $sessionbranch = Legacy::sessionBranch();
+
+        DB::statement("SET time_zone = '+04:00'");
+
+        $branch = $request->query('branch');
+
+        validatepermission($sessionbranch, $branch);
+
+        $rowinvoiceid = DB::table('tbl_invoice_number')->where('id', 1)->first();
+
+        $entersubdetailstype = 0;
+
+        return view('pages.createinvoicewholesale', compact('branch', 'rowinvoiceid', 'sessionbranch', 'entersubdetailstype') + ['pagebranch' => $branch]);
+    }
+
+    /** Legacy isset($_POST['savecreateinvoice']) block. */
+    public function store(Request $request)
+    {
+        $sessionbranch = Legacy::sessionBranch();
+
+        DB::statement("SET time_zone = '+04:00'");
+
+        $branch = $request->query('branch');
+
+        validatepermission($sessionbranch, $branch);
+
+        if (! $request->has('savecreateinvoice')) {
+            return back();
+        }
+
+        $vat_rate = (float) cfg('vat_rate');
+        $userid = Legacy::userId();
+
+        $producttotalmaking = (array) $request->input('producttotalmaking', []);
+        $item_ids = (array) $request->input('item_id', []);
+        $productdetailsid = (array) $request->input('productdetailsid', []);
+        $productdesc = (array) $request->input('productdesc', []);
+        $productpurity = (array) $request->input('productpurity', []);
+        $productqty = (array) $request->input('productqty', []);
+        $productgweight = (array) $request->input('productgweight', []);
+        $productpweight = (array) $request->input('productpweight', []);
+        $productunitmaking = (array) $request->input('productunitmaking', []);
+        $productsubtotal = (array) $request->input('productsubtotal', []);
+        $productvat = (array) $request->input('productvat', []);
+        $producttotal = (array) $request->input('producttotal', []);
+        $productbarcodeable = (array) $request->input('productbarcodeable', []);
+
+        $date = todbdate($request->input('date'), date('Y-m-d'));
+        $createinvoicebranch = (int) $request->input('createinvoicebranch');
+        $invoice_id = (int) $request->input('invoicenumber');
+
+        $subtotalmaking = array_sum($producttotalmaking);
+        $totalmaking = array_sum($producttotalmaking);
+        if ((int) $request->input('invoicetax') == 1) {
+            $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
+        }
+
+        try {
+            DB::transaction(function () use (
+                $request, $userid, $date, $createinvoicebranch, $invoice_id, $subtotalmaking, $totalmaking,
+                $producttotalmaking, $item_ids, $productdetailsid, $productdesc, $productpurity, $productqty,
+                $productgweight, $productpweight, $productunitmaking, $productsubtotal, $productvat, $producttotal,
+                $productbarcodeable
+            ) {
+                DB::table('tbl_invoice')->insert([
+                    'id' => $invoice_id,
+                    'invoicetype' => (int) $request->input('invoicetype'),
+                    'invoicehedgetype' => (int) $request->input('invoicehedgetype'),
+                    'invoicetax' => (int) $request->input('invoicetax'),
+                    'invoicerefnumber' => (string) $request->input('invoicerefnumber'),
+                    'invoiceterm' => (int) $request->input('invoiceterm'),
+                    'metalozrate' => (float) $request->input('metalozrate', 0),
+                    'metalgrate' => (float) $request->input('metalgrate', 0),
+                    'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                    'date' => $date,
+                    'party' => (int) $request->input('party'),
+                    'currency' => (int) $request->input('currency'),
+                    'exchangerate' => (float) $request->input('exchangeratecreateinvoice', 0),
+                    'totalquantity' => (float) $request->input('totalquantityshow', 0),
+                    'totalgweight' => (float) $request->input('totalgweightshow', 0),
+                    'totalpweight' => (float) $request->input('totalpweightshow', 0),
+                    'subtotalmaking' => $subtotalmaking,
+                    'totalmaking' => $totalmaking,
+                    'subtotal' => (float) $request->input('subtotalamountshow', 0),
+                    'vat' => (float) $request->input('vatamountshow', 0),
+                    'roundoff' => (float) $request->input('roundingamount', 0),
+                    'total' => (float) $request->input('totalamountshow', 0),
+                    'salesman' => (int) $request->input('invoicesalesman'),
+                    'creator' => $userid,
+                    'branch' => $createinvoicebranch,
+                ]);
+
+                $branch_name = null;
+                if ($createinvoicebranch == 1) {
+                    $branch_name = 'branch_1';
+                } elseif ($createinvoicebranch == 2) {
+                    $branch_name = 'branch_2';
+                } elseif ($createinvoicebranch == 3) {
+                    $branch_name = 'branch_3';
+                } elseif ($createinvoicebranch == 4) {
+                    $branch_name = 'branch_4';
+                }
+
+                if ($branch_name !== null) {
+                    DB::table('tbl_invoice_number')->where('id', 1)->increment($branch_name);
+                }
+
+                for ($i = 0; $i < count($item_ids); $i++) {
+                    $invoice_details_id = DB::table('tbl_invoice_details')->insertGetId([
+                        'invoice_id' => $invoice_id,
+                        'item_id' => (int) ($item_ids[$i] ?? 0),
+                        'item_details_id' => (int) ($productdetailsid[$i] ?? 0),
+                        'description' => (string) ($productdesc[$i] ?? ''),
+                        'purity' => (float) ($productpurity[$i] ?? 0),
+                        'quantity' => (float) ($productqty[$i] ?? 0),
+                        'gweight' => (float) ($productgweight[$i] ?? 0),
+                        'pweight' => (float) ($productpweight[$i] ?? 0),
+                        'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
+                        'totalmaking' => (float) ($producttotalmaking[$i] ?? 0),
+                        'subtotal' => (float) ($productsubtotal[$i] ?? 0),
+                        'vat' => (float) ($productvat[$i] ?? 0),
+                        'total' => (float) ($producttotal[$i] ?? 0),
+                        'branch' => $createinvoicebranch,
+                    ]);
+
+                    if (($productbarcodeable[$i] ?? null) == 1) {
+                        $out_type = 2;
+
+                        DB::table('tbl_item_barcode')->where('id', (int) ($productdetailsid[$i] ?? 0))->update([
+                            'out_type' => $out_type,
+                            'out_ref_id' => $invoice_id,
+                            'out_ref_details_id' => $invoice_details_id,
+                        ]);
+
+                        DB::table('tbl_item_barcode')->where('id', (int) ($productdetailsid[$i] ?? 0))->update([
+                            'available' => 1,
+                        ]);
+                    } elseif (($productbarcodeable[$i] ?? null) == 2) {
+                        $count = DB::table('tbl_item_nonbarcode')
+                            ->where('item_id', (int) ($item_ids[$i] ?? 0))
+                            ->where('branch', $createinvoicebranch)
+                            ->count();
+
+                        if ($count == 1) {
+                            DB::table('tbl_item_nonbarcode')
+                                ->where('item_id', (int) ($item_ids[$i] ?? 0))
+                                ->where('branch', $createinvoicebranch)
+                                ->update([
+                                    'rem_qty' => DB::raw('rem_qty - '.(float) ($productqty[$i] ?? 0)),
+                                    'rem_gweight' => DB::raw('rem_gweight - '.(float) ($productgweight[$i] ?? 0)),
+                                    'rem_pweight' => DB::raw('rem_pweight - '.(float) ($productpweight[$i] ?? 0)),
+                                ]);
+                        } else {
+                            DB::table('tbl_item_nonbarcode')->insert([
+                                'item_id' => (int) ($item_ids[$i] ?? 0),
+                                'rem_qty' => -1 * (float) ($productqty[$i] ?? 0),
+                                'rem_gweight' => -1 * (float) ($productgweight[$i] ?? 0),
+                                'rem_pweight' => -1 * (float) ($productpweight[$i] ?? 0),
+                                'branch' => $createinvoicebranch,
+                            ]);
+                        }
+                    }
+                }
+
+                if ((int) $request->input('invoicehedgetype') == 1) {
+                    $amount = (float) $request->input('subtotalamountshow', 0) - array_sum($producttotalmaking);
+                    $memo = 'Invoice #'.$invoice_id;
+
+                    DB::table('tbl_fix_metal')->insert([
+                        'fixingrefnumber' => $memo,
+                        'metalozrate' => (float) $request->input('metalozrate', 0),
+                        'metalgrate' => (float) $request->input('metalgrate', 0),
+                        'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                        'date' => $date,
+                        'party' => (int) $request->input('party'),
+                        'currency' => (int) $request->input('currency'),
+                        'exchangerate' => (float) $request->input('exchangeratecreateinvoice', 0),
+                        'memo' => $memo,
+                        'pweight' => (float) $request->input('totalpweightshow', 0),
+                        'amount' => $amount,
+                        'branch' => $createinvoicebranch,
+                        'creator' => $userid,
+                        'invoice_id' => $invoice_id,
+                    ]);
+                }
+
+                recordInvoiceAudit($invoice_id, 'Added', $userid);
+            });
+        } catch (QueryException) {
+            // Legacy: $insert->execute() returned false (duplicate invoice id) and the page was simply re-rendered.
+            return back();
+        }
+
+        return redirect('/invoice?id='.$invoice_id);
+    }
+}

@@ -1,0 +1,160 @@
+<?php
+
+namespace App\Filament\Pages\Auth;
+
+use Closure;
+use Filament\Auth\Pages\EditProfile as BaseEditProfile;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Image;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Hash;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use SensitiveParameter;
+
+/**
+ * Panel profile page replacing modals/modalchangepassword.php and
+ * modals/modalchangedisplaypicture.php: change the own password (after
+ * verifying the old one) and upload a new .jpeg display picture to
+ * public/assets/userdp/<random 9 digits>.jpeg (tbl_user.dppicid).
+ *
+ * Register it in AdminPanelProvider with ->profile(EditProfile::class).
+ */
+class EditProfile extends BaseEditProfile
+{
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                TextInput::make('username')
+                    ->label('Name')
+                    ->readOnly()
+                    ->dehydrated(false),
+
+                TextInput::make('useremail')
+                    ->label('Email')
+                    ->readOnly()
+                    ->dehydrated(false),
+
+                Section::make('Change Password')
+                    ->description('Leave the fields empty to keep the current password.')
+                    ->schema([
+                        $this->getCurrentPasswordFormComponent(),
+                        $this->getPasswordFormComponent(),
+                        $this->getPasswordConfirmationFormComponent(),
+                    ]),
+
+                Section::make('Display Picture')
+                    ->schema([
+                        Image::make(fn (): string => fetchdp($this->getUser()->userid), 'Current display picture')
+                            ->imageHeight('6rem'),
+                        FileUpload::make('displaypicture')
+                            ->label('New display picture')
+                            ->helperText('Choose file (.jpeg)')
+                            ->acceptedFileTypes(['image/jpeg'])
+                            ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeDisplayPicture($file)),
+                    ]),
+            ]);
+    }
+
+    /** Legacy modalchangepassword.php: password_verify(old, stored hash) must pass. */
+    protected function getCurrentPasswordFormComponent(): \Filament\Schemas\Components\Component
+    {
+        return TextInput::make('currentPassword')
+            ->label('Old Password')
+            ->password()
+            ->revealable(filament()->arePasswordsRevealable())
+            ->autocomplete('current-password')
+            ->required(fn (Get $get): bool => filled($get('password')))
+            ->rules([
+                fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                    if (filled($value) && ! Hash::check((string) $value, (string) $this->getUser()->getAttributeValue('password'))) {
+                        $fail('Failed To Update: the old password is wrong.');
+                    }
+                },
+            ])
+            ->dehydrated(false);
+    }
+
+    /** New password: stored as bcrypt (password_hash PASSWORD_DEFAULT), no extra complexity rule as in the legacy modal. */
+    protected function getPasswordFormComponent(): \Filament\Schemas\Components\Component
+    {
+        return TextInput::make('password')
+            ->label('New Password')
+            ->password()
+            ->revealable(filament()->arePasswordsRevealable())
+            ->autocomplete('new-password')
+            ->live(debounce: 500)
+            ->same('passwordConfirmation')
+            ->validationMessages(['same' => 'Failed To Update: the new passwords do not match.'])
+            ->dehydrated(fn (#[SensitiveParameter] $state): bool => filled($state))
+            ->dehydrateStateUsing(fn (#[SensitiveParameter] $state): string => Hash::make((string) $state));
+    }
+
+    protected function getPasswordConfirmationFormComponent(): \Filament\Schemas\Components\Component
+    {
+        return TextInput::make('passwordConfirmation')
+            ->label('Confirm New Password')
+            ->password()
+            ->revealable(filament()->arePasswordsRevealable())
+            ->autocomplete('new-password')
+            ->required(fn (Get $get): bool => filled($get('password')))
+            ->dehydrated(false);
+    }
+
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        unset($data['password'], $data['remember_token']);
+        $data['displaypicture'] = null;
+
+        return $data;
+    }
+
+    /**
+     * modalchangedisplaypicture.php: unlink the old <dppicid>.jpeg and store the new id;
+     * modalchangepassword.php: update the password hash.
+     */
+    protected function handleRecordUpdate(Model $record, #[SensitiveParameter] array $data): Model
+    {
+        $newPicture = $data['displaypicture'] ?? null;
+        unset($data['displaypicture']);
+
+        if (filled($newPicture)) {
+            $old = (string) ($record->dppicid ?? '');
+            $oldPath = public_path('assets/userdp/'.$old.'.jpeg');
+            if ($old !== '' && is_file($oldPath)) {
+                @unlink($oldPath);
+            }
+
+            $data['dppicid'] = (int) $newPicture;
+        }
+
+        if ($data !== []) {
+            $record->update($data);
+        }
+
+        return $record;
+    }
+
+    protected function afterSave(): void
+    {
+        $this->data['currentPassword'] = null;
+        $this->data['displaypicture'] = null;
+    }
+
+    /** Legacy: move_uploaded_file(..., "assets/userdp/<random 9 digits>.jpeg"); returns the new id. */
+    public static function storeDisplayPicture(TemporaryUploadedFile $file): ?string
+    {
+        $random = generaterandomnumber(9);
+
+        $dir = public_path('assets/userdp');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+
+        return @copy($file->getRealPath(), $dir.DIRECTORY_SEPARATOR.$random.'.jpeg') ? (string) $random : null;
+    }
+}

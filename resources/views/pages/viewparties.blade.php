@@ -1,0 +1,213 @@
+{{-- Port of viewparties.php --}}
+@extends('layouts.app')
+
+@section('content')
+<script>
+    function modalshow(id){
+
+    $('#attachmentmodal').modal('show');
+    $('#attachmentitemid').val(id);
+    $('#attachmenttype').val(4);
+    pid = id
+
+        $.ajax({
+
+            url:'{{ url('/ajax/ajaxgetattachmentpath') }}',
+            type:'post',
+            data:{id:pid,type:4},
+            success:function(data){
+                $('.filepaths').html(data);
+            }
+
+            });
+
+  }
+</script>
+
+  <!-- Content Wrapper. Contains page content -->
+  <div class="content-wrapper">
+    <!-- Content Header (Page header) -->
+    <section class="content-header">
+      <div class="container-fluid">
+        <div class="row mb-2">
+          <div class="col-sm-6">
+            <h1>Parties</h1>
+          </div>
+        </div>
+      </div><!-- /.container-fluid -->
+    </section>
+
+    <!-- Main content -->
+    <section class="content">
+
+      <!-- Default box -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">View Parties</h3>
+          <button type="button" class="btn btn-warning btn-flat" style="float:right" data-toggle="modal" data-target="#addpartymodal" data-backdrop="static" data-keyboard="false">Add Party</button>
+        </div>
+        <div class="card-body">
+
+        <table class="table table-bordered" id="table" width="100%" >
+
+            <thead>
+                <tr>
+                <th>Type</th>
+
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Description</th>
+                    <th>Contact Number</th>
+                    <th>Email</th>
+                    <th>TRN</th>
+                    <th>Currency</th>
+                    <th>Branch</th>
+                    <th>Attachment(s)</th>
+                    <th>Edit</th>
+                    <th>Delete</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+            @foreach ($rows as $row)
+                @php($rowparty = $row['party'])
+                <tr>
+                <td><b>{{ $row['type'] }}</b></td>
+
+
+                    <td><b>{{ $rowparty->id }}<b></td>
+                    <td>{{ fetchpartyname($rowparty->id) }}</td>
+                    <td>{!! $rowparty->description !!}</td>
+                    <td>{{ $rowparty->contact_number }}</td>
+                    <td>{{ $rowparty->email }}</td>
+                    <td>{{ $rowparty->trn }}</td>
+                    <td>{{ fetchcurrencyabb($rowparty->currency) }}</td>
+                    <td><b>{{ fetchbranchname($rowparty->branch) }}</b></td>
+                    <td>
+                    <button type="button" class="btn btn-{{ $row['attachmentbtncolor'] }}" onclick="modalshow({{ $rowparty->id }});"><i class="fas fa-paperclip"></i>  {{ $row['attachmentcount'] }}</button>
+                    </td>
+                    <td>
+                    <button type="button" id="{{ $rowparty->id }}"   class="btn btn-warning btneditviewparty" style="width:100%" {{ $row['disabledsalesman'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></button>
+                    </td>
+                    <td>
+                    <button type="button" id="{{ $rowparty->id }}"  class="btn btn-danger btndeleteviewparty" style="width:100%" {{ $row['disabled'] }} {{ $row['disabledsalesman'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
+                    </td>
+                </tr>
+            @endforeach
+
+            </tbody>
+
+        </table>
+
+
+
+
+        </div>
+        <!-- /.card-body -->
+
+      </div>
+      <!-- /.card -->
+
+    </section>
+    <!-- /.content -->
+  </div>
+  <!-- /.content-wrapper -->
+@endsection
+
+@push('scripts')
+<script>
+$(document).ready (function (){
+    var table = $('#table').DataTable( {
+        "scrollX": true,
+        "paging": false,
+        dom: 'Bfrtip',
+        rowGroup: {
+        dataSrc:[0]
+    },
+        buttons: [
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties'  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]},title: 'Parties'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties'  }
+]
+    });
+
+    table.column(0).visible(false)
+
+
+    $('#table').on('click','.btneditviewparty', function() {
+
+                var ptype = 5;
+                var pid = $(this).attr("id");
+
+
+                $.ajax({
+
+                          url:"{{ url('/ajax/ajaxedit') }}",
+                          method:"get",
+                          data:{id:pid,type:ptype},
+                          success:function(data){
+                            $('#editpartyid').val(data['id']);
+                            $('#partynameeditparty').val(data['party_name']);
+                            $('#typeeditparty').val(data['type']);
+                            $('#typeeditparty').change();
+                            $('#descriptioneditparty').val(data['description']);
+                            $('#contact_numbereditparty').val(data['contact_number']);
+                            $('#emailneditparty').val(data['email']);
+                            $('#trneditparty').mask('999999999999999').val(data['trn']);
+                            $('#currencyeditparty').val(data['currency']);
+                            $('#brancheditparty').val(data['branch']);
+
+                            var numberformattereditparty = document.querySelector("#numberformattereditparty");
+                            var itieditparty = window.intlTelInputGlobals.getInstance(numberformattereditparty);
+                            itieditparty.setNumber(data['contact_number'])
+                          }
+
+                    })
+
+                    $('#editpartymodal').modal({
+                backdrop: 'static',
+                keyboard: false
+            });
+    });
+
+
+    $('#table').on('click','.btndeleteviewparty', function() {
+
+
+                    var ptype = 5;
+                    var ptdh = $(this);
+                    var pid = $(this).attr("id");
+
+                                swal({
+                            title: "Are you sure?",
+                            text: "Once deleted, you will not be able to recover the party !",
+                            icon: "warning",
+                            buttons: true,
+                            dangerMode: true,
+                          })
+                          .then((willDelete) => {
+                            if (willDelete) {
+
+                                      $.ajax({
+
+                                url:'{{ url('/ajax/ajaxdelete') }}',
+                                type:'post',
+                                data:{id:pid,type:ptype},
+                                success:function(data){
+
+                                  location.reload();
+                                }
+
+                                });
+                    }
+                    });
+
+});
+
+
+});
+</script>
+@endpush

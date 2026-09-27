@@ -1,0 +1,864 @@
+<?php
+
+namespace App\Filament\Resources\Invoices\Schemas;
+
+use App\Filament\Resources\Invoices\Pages\EditInvoice;
+use App\Filament\Resources\Invoices\Support\InvoiceSaver;
+use App\Filament\Support\InvoiceMath;
+use App\Filament\Support\ItemPicker;
+use App\Support\Legacy;
+use Closure;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Actions;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Alignment;
+use Filament\Support\Enums\FontWeight;
+use Filament\Support\Enums\TextSize;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * The invoice entry form in its three legacy flavours:
+ *
+ *   retail     createinvoice.php          (Metal Sales > Create Invoice)
+ *   wholesale  createinvoicewholesale.php (Metal Sales > Create Invoice Wholesale)
+ *   edit       editinvoice.php
+ *
+ * Layout follows the legacy page top to bottom: header selects (type, hedge, tax, salesman,
+ * branch), invoice number / ref / metal rate, date / party / currency (+ the party balance
+ * strip from includes/partybalance.php), the line-item table, the totals block and — retail
+ * and edit only — the payment rows with "Apply Credit" and "Total Payment".
+ *
+ * Every JavaScript formula of the old pages lives in App\Filament\Support\InvoiceMath and is
+ * wired here through live() + afterStateUpdated(). Field names keep the legacy $_POST names
+ * where they existed (invoicetype, invoicehedgetype, invoicetax, invoicerefnumber,
+ * metalozrate, metalgrate, metalexchangerate, party, currency, roundingamount, credit …).
+ */
+class InvoiceForm
+{
+    public const RETAIL = 'retail';
+
+    public const WHOLESALE = 'wholesale';
+
+    public const EDIT = 'edit';
+
+    public const PAYMENT_METHODS = [1 => 'Cash', 2 => 'Credit/Debit Card', 3 => 'Zelle', 4 => 'Cheque', 5 => 'Bank Wire'];
+
+    /** Retail/edit "invoiceterm" (hidden, always 1 = Cash). */
+    public const RETAIL_TERMS = [1 => 'Cash', 2 => 'Credit/Debit Card', 3 => 'Zelle', 4 => 'Cheque', 5 => 'Bank Wire'];
+
+    /** Wholesale "invoiceterm" (hidden, always 1 = Cash). */
+    public const WHOLESALE_TERMS = [1 => 'Cash', 2 => '3 Days', 3 => '7 Days', 4 => '15 Days', 5 => '21 Days', 6 => '30 Days'];
+
+    /** Legacy: in branch 1 picking "Cash" preselects bank account 10, any other method 11. */
+    public const BRANCH1_CASH_BANK = 10;
+
+    public const BRANCH1_OTHER_BANK = 11;
+
+    /**
+     * QuickBooks-style layout:
+     *   customer + balance due  |  dates & terms  |  line table  |  message + totals stack  |  footer actions
+     */
+    public static function configure(Schema $schema, string $mode): Schema
+    {
+        $wholesale = $mode === self::WHOLESALE;
+        $f = self::invoiceComponents($mode);
+
+        $top = Grid::make(['default' => 1, 'lg' => 3])->components([
+            Group::make([
+                $f['party'],
+                Grid::make(['default' => 1, 'md' => 2, 'xl' => 4])->components([
+                    $f['branch'], $f['date'], $f['salesman'], $f['invoicerefnumber'],
+                ]),
+                Grid::make(['default' => 1, 'md' => 2, 'xl' => 4])->components(array_values(array_filter([
+                    $f['invoicetype'], $f['invoicehedgetype'], $f['invoicetax'], $f['metalozrate'], $wholesale ? $f['exchangerate'] : null,
+                ]))),
+            ])->columnSpan(['default' => 1, 'lg' => 2]),
+
+            Group::make(self::asideComponents($mode))->columnSpan(['default' => 1, 'lg' => 1]),
+        ]);
+
+        $lines = Group::make([
+            self::itemsRepeater($mode),
+            Actions::make([
+                Action::make('clearLines')
+                    ->label('Clear all lines')
+                    ->color('gray')
+                    ->link()
+                    ->requiresConfirmation()
+                    ->modalHeading('Clear all lines?')
+                    ->action(fn (Set $set) => $set('items', self::defaultItems(null, $mode))),
+            ])->alignment(Alignment::Start),
+        ]);
+
+        $bottomLeft = [
+            Textarea::make('memo')
+                ->label('Message on invoice')
+                ->placeholder('Optional note printed on the invoice')
+                ->rows(3)
+                ->maxLength(1000)
+                ->default(''),
+        ];
+        if (! $wholesale) {
+            $bottomLeft[] = Section::make('Payments received')
+                ->description('Cash, card, cheque or bank wire received against this invoice.')
+                ->compact()
+                ->components([self::paymentsRepeater($mode)]);
+        }
+
+        $bottom = Grid::make(['default' => 1, 'lg' => 3])->components([
+            Group::make($bottomLeft)->columnSpan(['default' => 1, 'lg' => 2]),
+            Group::make(self::totalsComponents($mode))->columnSpan(['default' => 1, 'lg' => 1]),
+        ]);
+
+        return $schema
+            ->columns(1)
+            ->components([
+                Section::make()->compact()->components([$top]),
+                Section::make()->compact()->components([$lines]),
+                Section::make()->compact()->components([$bottom]),
+                // hidden legacy inputs
+                $f['invoiceterm'], $f['metalgrate'], $f['metalexchangerate'], $f['currency'],
+                $wholesale ? Hidden::make('_')->dehydrated(false) : $f['exchangerate'],
+            ]);
+    }
+
+    // ---------------------------------------------------------------- fields
+
+    /** All header fields keyed by name so the layout can place them freely. */
+    protected static function invoiceComponents(string $mode): array
+    {
+        $wholesale = $mode === self::WHOLESALE;
+        $edit = $mode === self::EDIT;
+        $math = self::math($mode);
+        $weightAccuracy = InvoiceMath::weightAccuracy();
+        $amountAccuracy = InvoiceMath::amountAccuracy();
+
+        return [
+            'party' => Select::make('party')
+                ->label('Customer')
+                ->placeholder('Select a customer')
+                ->options(fn (Get $get, $record) => self::partyOptions($get('branch'), $record?->party))
+                ->searchable()
+                ->required()
+                ->live()
+                ->default(fn ($livewire) => self::pageProperty($livewire, 'presetParty'))
+                ->afterStateUpdated(fn ($state, Get $get, Set $set, $record) => self::applyParty($state, $get, $set, $mode, $record))
+                // includes/partybalance.php: the party's metal and currency balances.
+                ->helperText(function (Get $get) use ($weightAccuracy, $amountAccuracy) {
+                    if (! $get('party')) {
+                        return 'Balances appear after choosing a customer.';
+                    }
+                    $balance = self::partyBalance((int) $get('party'));
+
+                    return 'Metal balance '.number_format($balance[1], $weightAccuracy).' g  ·  Currency balance '
+                        .number_format($balance[2], $amountAccuracy).' '.$balance[4];
+                }),
+
+            'branch' => Select::make('branch')
+                ->label('Branch')
+                ->options(fn () => Legacy::visibleBranches()->pluck('name', 'id')->all())
+                ->required()
+                ->live()
+                // Branch users (and the edit page) cannot change the branch; the value is still saved.
+                ->disabled(fn () => $edit || Legacy::branch() !== 0)
+                ->dehydrated()
+                ->default(fn ($livewire) => self::pageBranch($livewire))
+                ->afterStateUpdated(fn ($state, Get $get, Set $set) => self::applyBranch($state, $get, $set, $mode)),
+
+            'date' => DatePicker::make('date')
+                ->label('Invoice date')
+                ->native(false)
+                ->displayFormat('d/m/Y')
+                ->required()
+                ->default(fn () => date('Y-m-d')),
+
+            'salesman' => Select::make('salesman')
+                ->label('Salesman')
+                ->options(fn ($record) => self::salesmanOptions($record?->salesman))
+                ->required()
+                ->default(fn () => Legacy::userId())
+                // Role 2 (salesman) only ever sees themself.
+                ->disabled(fn () => Legacy::role() === 2)
+                ->dehydrated(),
+
+            'invoicerefnumber' => TextInput::make('invoicerefnumber')
+                ->label('Reference')
+                ->placeholder('Optional')
+                ->maxLength(200)
+                ->default(''),
+
+            'invoicetype' => Select::make('invoicetype')
+                ->label('Type')
+                ->options([1 => 'Unfix', 2 => 'Fix'])
+                ->required()
+                ->helperText('Fix = priced now · Unfix = metal weight owed')
+                ->default(fn ($livewire) => $wholesale ? self::wholesaleType(self::pageBranch($livewire)) : 2),
+
+            'invoicehedgetype' => Select::make('invoicehedgetype')
+                ->label('Hedge')
+                ->options([1 => 'Hedge', 2 => 'W/O Hedge'])
+                ->required()
+                ->helperText('Hedge also books a metal fixing')
+                ->default(fn ($livewire) => $wholesale ? self::wholesaleFlag(self::pageBranch($livewire)) : 2),
+
+            'invoicetax' => Select::make('invoicetax')
+                ->label('Taxation')
+                ->options([1 => 'Tax', 2 => 'Tax-Free'])
+                ->required()
+                ->live()
+                ->helperText(fn () => 'VAT '.rtrim(rtrim(number_format((float) cfg('vat_rate', 0), 2), '0'), '.').'% on taxable items')
+                ->default(fn ($livewire) => $wholesale ? self::wholesaleFlag(self::pageBranch($livewire)) : 1)
+                ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
+
+            'metalozrate' => TextInput::make('metalozrate')
+                ->label('Rate (Ounce)')
+                ->numeric()
+                ->prefix('$')
+                ->required()
+                // Retail: read-only, preset from the 22K metal rate (fetchgoldrate()).
+                ->readOnly($mode === self::RETAIL)
+                ->helperText(fn (Get $get) => 'Rate (g) '.number_format((float) $get('metalgrate'), InvoiceMath::rateAccuracy()).' · $/AED '.number_format((float) $get('metalexchangerate'), InvoiceMath::rateAccuracy()))
+                ->default(fn () => InvoiceMath::fmtRate(fetchgoldrate()))
+                ->live(onBlur: true)
+                ->afterStateUpdated(function ($state, Get $get, Set $set) use ($math) {
+                    $set('metalgrate', InvoiceMath::fmtRate(InvoiceMath::ounceRateToGramRate($state, $get('metalexchangerate'))));
+                    self::recomputeAll($get, $set, $math);
+                }),
+
+            'exchangerate' => $wholesale
+                ? TextInput::make('exchangerate')
+                    ->label('Exchange Rate')
+                    ->numeric()
+                    ->required()
+                    ->default('1')
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math))
+                // Retail/edit kept the exchange rate in a hidden input fed by the party's currency.
+                : Hidden::make('exchangerate')->default('1')->dehydrated(),
+
+            // -- hidden legacy inputs
+            'invoiceterm' => Hidden::make('invoiceterm')->default(1)->dehydrated(),
+            // "Rate (g)" and "Exchange Rate ($/AED)" were invisible inputs on the legacy page.
+            'metalgrate' => Hidden::make('metalgrate')
+                // Derived from the *displayed* (rounded) rates, like the legacy JS did on load.
+                ->default(fn () => InvoiceMath::fmtRate(InvoiceMath::ounceRateToGramRate(InvoiceMath::fmtRate(fetchgoldrate()), InvoiceMath::fmtRate(InvoiceMath::usdAedRate()))))
+                ->dehydrated(),
+            'metalexchangerate' => Hidden::make('metalexchangerate')
+                ->default(fn () => InvoiceMath::fmtRate(InvoiceMath::usdAedRate()))
+                ->dehydrated(),
+            'currency' => Hidden::make('currency')
+                ->default(fn ($livewire) => ($party = self::pageProperty($livewire, 'presetParty')) ? self::partyBalance((int) $party)[3] : null)
+                ->dehydrated(),
+        ];
+    }
+
+    // ---------------------------------------------------------------- items
+
+    protected static function itemsRepeater(string $mode): Repeater
+    {
+        $wholesale = $mode === self::WHOLESALE;
+        $edit = $mode === self::EDIT;
+        $math = self::math($mode);
+
+        $columns = [TableColumn::make('Product / Service')->width('18%'), TableColumn::make('Description')->width('16%'), TableColumn::make('Purity')];
+        if (! $wholesale) {
+            $columns[] = TableColumn::make('Quantity');
+        }
+        $columns[] = TableColumn::make('Gross Weight');
+        $columns[] = TableColumn::make('Pure Weight');
+        if (! $edit) {
+            $columns[] = TableColumn::make('Unit Making');
+        }
+        $columns[] = TableColumn::make($mode === self::RETAIL ? 'Total Making' : 'Subtotal Making');
+        $columns[] = TableColumn::make('Subtotal');
+        $columns[] = TableColumn::make('VAT');
+        $columns[] = TableColumn::make('Total');
+
+        $recompute = fn (?string $trigger) => fn (Get $get, Set $set) => self::recomputeRow($get, $set, $math, $trigger);
+
+        $schema = [
+            ItemPicker::make('pid')
+                ->getSearchResultsUsing(fn (string $search, Get $get, $livewire) => ItemPicker::search(
+                    $search,
+                    $get('../../branch'),
+                    ItemPicker::TYPE_DEFAULT,
+                    exclude: ItemPicker::values($get('../../items') ?? []),
+                    includeBarcodeIds: $livewire instanceof EditInvoice ? $livewire->ownBarcodeIds() : [],
+                ))
+                ->afterStateUpdated(fn ($state, Get $get, Set $set) => self::applyItem($state, $get, $set, $mode))
+                ->rules([
+                    fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                        if (ItemPicker::isDuplicate($get('../../items') ?? [], $value)) {
+                            $fail('Item Already Selected');
+                        }
+                    },
+                ]),
+
+            Hidden::make('item_id')->dehydrated(),
+            Hidden::make('item_details_id')->dehydrated(),
+            Hidden::make('barcodeable')->dehydrated(),
+            Hidden::make('taxable')->dehydrated(),
+
+            TextInput::make('description')
+                ->label('Description')
+                ->required()
+                ->maxLength(1000),
+
+            TextInput::make('purity')
+                ->label('Purity')
+                ->numeric()
+                ->required()
+                ->readOnly(! $wholesale)
+                ->live(onBlur: true)
+                ->afterStateUpdated($recompute('purity')),
+        ];
+
+        if ($wholesale) {
+            // The wholesale page kept quantity in a hidden input (0, or 1 for a barcode).
+            $schema[] = Hidden::make('quantity')->default(0)->dehydrated();
+        } else {
+            $schema[] = TextInput::make('quantity')
+                ->label('Quantity')
+                ->numeric()
+                ->minValue(0)
+                ->step(1)
+                ->required()
+                ->readOnly(fn (Get $get) => (int) $get('barcodeable') === 1)
+                ->live(onBlur: true);
+        }
+
+        $schema[] = TextInput::make('gweight')
+            ->label('Gross Weight')
+            ->numeric()
+            ->minValue(0)
+            ->required()
+            ->readOnly(fn (Get $get) => ! $wholesale && (int) $get('barcodeable') === 1)
+            ->live(onBlur: true)
+            ->afterStateUpdated($recompute('gweight'));
+
+        $schema[] = TextInput::make('pweight')
+            ->label('Pure Weight')
+            ->numeric()
+            ->readOnly();
+
+        $schema[] = $edit
+            ? Hidden::make('unitmaking')->dehydrated()
+            : TextInput::make('unitmaking')
+                ->label('Unit Making')
+                ->numeric()
+                ->readOnly(! $wholesale)
+                ->required($wholesale)
+                ->live(onBlur: true)
+                ->afterStateUpdated($recompute('unitmaking'));
+
+        $schema[] = TextInput::make('totalmaking')
+            ->label($mode === self::RETAIL ? 'Total Making' : 'Subtotal Making')
+            ->numeric()
+            ->readOnly(! $wholesale)
+            ->required($wholesale)
+            ->live(onBlur: true)
+            ->afterStateUpdated($recompute('totalmaking'));
+
+        $schema[] = TextInput::make('subtotal')
+            ->label('Subtotal')
+            ->numeric()
+            ->readOnly($wholesale)
+            ->required(! $wholesale)
+            ->live(onBlur: true)
+            ->afterStateUpdated($recompute('subtotal'));
+
+        $schema[] = TextInput::make('vat')
+            ->label('VAT')
+            ->numeric()
+            ->readOnly();
+
+        $schema[] = TextInput::make('total')
+            ->label('Total')
+            ->numeric()
+            ->readOnly($wholesale)
+            ->required(! $wholesale)
+            ->live(onBlur: true)
+            ->afterStateUpdated($recompute('total'));
+
+        return Repeater::make('items')
+            ->hiddenLabel()
+            ->table($columns)
+            ->schema($schema)
+            ->default(fn ($livewire) => self::defaultItems($livewire, $mode))
+            ->minItems(1)
+            ->reorderable(false)
+            ->addActionLabel('Add lines')
+            ->addActionAlignment(Alignment::Start)
+            ->columnSpanFull();
+    }
+
+    // ---------------------------------------------------------------- aside & totals
+
+    protected static function money(): Closure
+    {
+        $amountAccuracy = InvoiceMath::amountAccuracy();
+
+        return fn (float $value, Get $get): string => number_format($value, $amountAccuracy).' '.(fetchcurrencyabb($get('currency')) ?: fetchcurrencyabb(1));
+    }
+
+    protected static function due(string $mode): Closure
+    {
+        $math = self::math($mode);
+
+        return function (Get $get) use ($math, $mode): float {
+            $total = InvoiceMath::totals($get('items') ?? [], $get('roundingamount'), $math)['total'];
+            if ($mode === self::WHOLESALE) {
+                return $total;
+            }
+
+            return $total - InvoiceMath::paymentsTotal($get('payments') ?? [], $get('credit'));
+        };
+    }
+
+    /** Top-right block: BALANCE DUE (like QuickBooks), invoice number, currency. */
+    protected static function asideComponents(string $mode): array
+    {
+        $money = self::money();
+        $due = self::due($mode);
+        $tolerance = 0.5 / (10 ** InvoiceMath::amountAccuracy());
+
+        return [
+            TextEntry::make('balanceduetop')
+                ->label($mode === self::WHOLESALE ? 'TOTAL' : 'BALANCE DUE')
+                ->alignEnd()
+                ->size(TextSize::Large)
+                ->weight(FontWeight::Bold)
+                ->color(fn (Get $get) => $mode === self::WHOLESALE ? 'primary' : (abs($due($get)) <= $tolerance ? 'success' : ($due($get) < 0 ? 'warning' : 'danger')))
+                ->state(fn (Get $get) => $money($due($get), $get)),
+
+            Grid::make(2)->components([
+                TextEntry::make('invoicenumber')
+                    ->label('Invoice no.')
+                    ->alignEnd()
+                    ->weight(FontWeight::SemiBold)
+                    ->state(fn (Get $get, $record) => (string) ($record?->id ?? InvoiceSaver::nextNumber($get('branch')) ?? '—')),
+                TextEntry::make('currencyabb')
+                    ->label('Currency')
+                    ->alignEnd()
+                    ->badge()
+                    ->state(fn (Get $get) => (string) (fetchcurrencyabb($get('currency')) ?: '—')),
+            ]),
+        ];
+    }
+
+    /** Bottom-right stack: subtotal … total … balance due, right aligned like QuickBooks. */
+    protected static function totalsComponents(string $mode): array
+    {
+        $wholesale = $mode === self::WHOLESALE;
+        $math = self::math($mode);
+        $weightAccuracy = InvoiceMath::weightAccuracy();
+        $amountAccuracy = InvoiceMath::amountAccuracy();
+        $money = self::money();
+        $due = self::due($mode);
+        $totals = fn (Get $get): array => InvoiceMath::totals($get('items') ?? [], $get('roundingamount'), $math);
+        $tolerance = 0.5 / (10 ** $amountAccuracy);
+
+        $row = fn (string $name, string $label, Closure $state, bool $bold = false, ?string $color = null) => TextEntry::make($name)
+            ->label($label)
+            ->inlineLabel()
+            ->alignEnd()
+            ->weight($bold ? FontWeight::Bold : FontWeight::Normal)
+            ->color($color)
+            ->state($state);
+
+        $components = [
+            $row('totalquantityshow', 'Quantity', fn (Get $get) => number_format($totals($get)['quantity']).' Pcs'),
+            $row('totalgweightshow', 'Gross weight', fn (Get $get) => number_format($totals($get)['gweight'], $weightAccuracy).' g'),
+            $row('totalpweightshow', 'Pure weight', fn (Get $get) => number_format($totals($get)['pweight'], $weightAccuracy).' g'),
+            $row('subtotalamountshow', 'Subtotal', fn (Get $get) => $money($totals($get)['subtotal'], $get)),
+            $row('vatamountshow', 'VAT', fn (Get $get) => $money($totals($get)['vat'], $get)),
+
+            TextInput::make('roundingamount')
+                ->label('Rounding')
+                ->inlineLabel()
+                ->numeric()
+                ->default('0.00')
+                ->extraInputAttributes(['class' => 'text-end'])
+                ->suffix(fn (Get $get) => (string) (fetchcurrencyabb($get('currency')) ?: fetchcurrencyabb(1)))
+                ->live(onBlur: true)
+                ->helperText($wholesale ? 'Added to the total' : 'Subtracted from the total'),
+
+            $row('totalamountshow', 'Total', fn (Get $get) => $money($totals($get)['total'], $get), true, 'primary'),
+        ];
+
+        if ($wholesale) {
+            return $components;
+        }
+
+        $components[] = $row('totalpaymentshow', 'Payments', fn (Get $get) => $money(InvoiceMath::paymentsTotal($get('payments') ?? [], 0), $get));
+
+        $components[] = TextInput::make('credit')
+            ->label('Apply credit')
+            ->inlineLabel()
+            ->numeric()
+            ->minValue(0)
+            ->default('0.00')
+            ->extraInputAttributes(['class' => 'text-end'])
+            // Only a party with a negative currency balance may apply credit, up to that balance.
+            ->readOnly(fn (Get $get, $record) => self::creditAvailable($get, $record) <= 0)
+            ->maxValue(fn (Get $get, $record) => self::creditAvailable($get, $record))
+            ->suffix(fn (Get $get) => (string) (fetchcurrencyabb($get('currency')) ?: fetchcurrencyabb(1)))
+            ->helperText(function (Get $get, $record) use ($amountAccuracy) {
+                $available = self::creditAvailable($get, $record);
+
+                return $available > 0 ? 'Customer credit available: '.number_format($available, $amountAccuracy) : 'No customer credit available';
+            })
+            ->live(onBlur: true);
+
+        $components[] = $row('balancedueshow', 'Balance due', fn (Get $get) => $money($due($get), $get), true)
+            ->size(TextSize::Large)
+            ->color(fn (Get $get) => abs($due($get)) <= $tolerance ? 'success' : ($due($get) < 0 ? 'warning' : 'danger'));
+
+        return $components;
+    }
+
+    // ---------------------------------------------------------------- payments
+
+    protected static function paymentsRepeater(string $mode): Repeater
+    {
+        return Repeater::make('payments')
+            ->hiddenLabel()
+            ->table([
+                TableColumn::make('Method')->width('25%'),
+                TableColumn::make('Bank')->width('50%'),
+                TableColumn::make('Amount'),
+            ])
+            ->schema([
+                Select::make('method')
+                    ->label('Method')
+                    ->options(self::PAYMENT_METHODS)
+                    ->placeholder('Select Method')
+                    ->required()
+                    ->live()
+                    ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                        // Legacy: branch 1 preselects account 10 for cash, 11 otherwise.
+                        if ((int) $get('../../branch') !== 1 || blank($state)) {
+                            return;
+                        }
+                        $bank = (int) $state === 1 ? self::BRANCH1_CASH_BANK : self::BRANCH1_OTHER_BANK;
+                        if (array_key_exists($bank, self::bankOptions($get('../../branch')))) {
+                            $set('bank_account', $bank);
+                        }
+                    }),
+
+                Select::make('bank_account')
+                    ->label('Bank')
+                    ->options(fn (Get $get) => self::bankOptions($get('../../branch')))
+                    ->placeholder('Select Bank')
+                    ->searchable()
+                    ->required(),
+
+                TextInput::make('amount')
+                    ->label('Amount')
+                    ->numeric()
+                    ->required()
+                    ->suffix(fn (Get $get) => (string) (fetchcurrencyabb($get('../../currency')) ?: ''))
+                    ->live(onBlur: true),
+            ])
+            ->defaultItems($mode === self::EDIT ? 0 : 1)
+            ->reorderable(false)
+            ->addActionLabel('Add payment')
+            ->addActionAlignment(Alignment::Start)
+            ->columnSpanFull();
+    }
+
+    // ---------------------------------------------------------------- reactions
+
+    /** Branch changed (create pages): party, items and payments belong to the branch. */
+    protected static function applyBranch(mixed $branch, Get $get, Set $set, string $mode): void
+    {
+        $branch = (int) $branch;
+
+        $set('party', null);
+        $set('currency', null);
+        $set('exchangerate', '1');
+        $set('items', self::defaultItems(null, $mode));
+
+        if ($mode === self::WHOLESALE) {
+            // The wholesale page derived type / hedge / tax from the branch on load.
+            $set('invoicetype', self::wholesaleType($branch));
+            $set('invoicehedgetype', self::wholesaleFlag($branch));
+            $set('invoicetax', self::wholesaleFlag($branch));
+        } else {
+            $set('credit', '0.00');
+            $set('payments', [(string) Str::uuid() => []]);
+        }
+    }
+
+    /** Party changed: currency, exchange rate, credit allowance (legacy ajaxgetpartybal). */
+    protected static function applyParty(mixed $party, Get $get, Set $set, string $mode, $record = null): void
+    {
+        if (blank($party)) {
+            return;
+        }
+
+        $balance = self::partyBalance((int) $party);
+
+        $set('currency', $balance[3]);
+        $set('exchangerate', InvoiceMath::fmtRate($balance[5]));
+
+        if ($mode !== self::WHOLESALE && self::creditAvailable($get, $record) <= 0) {
+            $set('credit', '0.00');
+        }
+
+        self::recomputeAll($get, $set, self::math($mode));
+    }
+
+    /** Item picked on a line: reject duplicates, fill the line from the barcode / item. */
+    protected static function applyItem(mixed $value, Get $get, Set $set, string $mode): void
+    {
+        if (blank($value)) {
+            return;
+        }
+
+        if (ItemPicker::isDuplicate($get('../../items') ?? [], $value)) {
+            $set('pid', null);
+            Notification::make()->danger()->title('Please try again !')->body('Item Already Selected')->send();
+
+            return;
+        }
+
+        $info = ItemPicker::describe($value);
+        if (! $info) {
+            return;
+        }
+
+        $set('item_id', $info['item_id']);
+        $set('item_details_id', $info['item_details_id']);
+        $set('barcodeable', $info['barcodeable']);
+        $set('taxable', $info['taxable']);
+        $set('description', $info['description']);
+        $set('purity', InvoiceMath::fmtWeight($info['purity']));
+
+        if ($info['barcodeable'] === 1) {
+            $set('quantity', 1);
+            $set('gweight', InvoiceMath::fmtWeight($info['gweight']));
+            $set('pweight', InvoiceMath::fmtWeight($info['pweight']));
+            if ($mode === self::WHOLESALE) {
+                $set('unitmaking', InvoiceMath::fmtAmount($info['unitmaking']));
+            }
+        }
+
+        self::recomputeRow($get, $set, self::math($mode));
+    }
+
+    /** Recompute the derived fields of the current repeater row. */
+    public static function recomputeRow(Get $get, Set $set, string $math, ?string $trigger = null): void
+    {
+        $row = [];
+        foreach (['pid', 'item_id', 'barcodeable', 'taxable', 'description', 'purity', 'quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
+            $row[$field] = $get($field);
+        }
+
+        $row = InvoiceMath::recomputeLine($row, self::headerFromRow($get), $math, $trigger);
+
+        foreach (InvoiceMath::COMPUTED_LINE_FIELDS as $field) {
+            $set($field, $row[$field]);
+        }
+    }
+
+    /** Recompute every row after a header change (rate, tax, exchange rate, party). */
+    public static function recomputeAll(Get $get, Set $set, string $math): void
+    {
+        $header = InvoiceMath::header([
+            'metalozrate' => $get('metalozrate'),
+            'metalexchangerate' => $get('metalexchangerate'),
+            'exchangerate' => $get('exchangerate'),
+            'invoicetax' => $get('invoicetax'),
+        ]);
+
+        $set('items', InvoiceMath::recomputeLines($get('items') ?? [], $header, $math));
+    }
+
+    protected static function headerFromRow(Get $get): array
+    {
+        return InvoiceMath::header([
+            'metalozrate' => $get('../../metalozrate'),
+            'metalexchangerate' => $get('../../metalexchangerate'),
+            'exchangerate' => $get('../../exchangerate'),
+            'invoicetax' => $get('../../invoicetax'),
+        ]);
+    }
+
+    // ---------------------------------------------------------------- defaults
+
+    /** The first line the legacy page added on load (prefilled when ?barcode= was given). */
+    public static function defaultItems($livewire, string $mode): array
+    {
+        $row = [];
+
+        $barcode = (int) self::pageProperty($livewire, 'presetBarcode');
+        if ($barcode > 0 && ($info = ItemPicker::describe(ItemPicker::encode(ItemPicker::BARCODE, $barcode)))) {
+            $row = [
+                'pid' => ItemPicker::encode(ItemPicker::BARCODE, $barcode),
+                'item_id' => $info['item_id'],
+                'item_details_id' => $info['item_details_id'],
+                'barcodeable' => 1,
+                'taxable' => $info['taxable'],
+                'description' => $info['description'],
+                'purity' => InvoiceMath::fmtWeight($info['purity']),
+                'quantity' => 1,
+                'gweight' => InvoiceMath::fmtWeight($info['gweight']),
+                'pweight' => InvoiceMath::fmtWeight($info['pweight']),
+                'unitmaking' => $mode === self::WHOLESALE ? InvoiceMath::fmtAmount($info['unitmaking']) : null,
+            ];
+        }
+
+        if ($mode === self::WHOLESALE) {
+            $row['quantity'] = $row['quantity'] ?? 0;
+        }
+
+        return [(string) Str::uuid() => $row];
+    }
+
+    public static function wholesaleType(int|string|null $branch): int
+    {
+        return match ((int) $branch) {
+            1 => 2,
+            2 => 1,
+            default => 2,
+        };
+    }
+
+    /** Wholesale set hedge and tax selects to the branch id (only 1 and 2 are valid options). */
+    public static function wholesaleFlag(int|string|null $branch): ?int
+    {
+        return in_array((int) $branch, [1, 2], true) ? (int) $branch : null;
+    }
+
+    protected static function math(string $mode): string
+    {
+        return $mode === self::WHOLESALE ? InvoiceMath::WHOLESALE : InvoiceMath::RETAIL;
+    }
+
+    protected static function pageBranch($livewire): ?int
+    {
+        $branch = self::pageProperty($livewire, 'pageBranch');
+
+        return $branch === null ? null : (int) $branch;
+    }
+
+    protected static function pageProperty($livewire, string $property): mixed
+    {
+        return ($livewire && property_exists($livewire, $property)) ? $livewire->{$property} : null;
+    }
+
+    // ---------------------------------------------------------------- options
+
+    /** @return array{0: string, 1: float, 2: float, 3: int, 4: string, 5: float, 6: float} fetchpartbal(), cached per request */
+    public static function partyBalance(int $party): array
+    {
+        static $cache = [];
+
+        return $cache[$party] ??= fetchpartbal($party);
+    }
+
+    /**
+     * Legacy: credit may be applied when the party's currency balance is negative, up to
+     * |balance| (edit page: when balance + current credit < 0, up to |balance| + credit).
+     */
+    public static function creditAvailable(Get $get, $record = null): float
+    {
+        $party = (int) $get('party');
+        if ($party <= 0) {
+            return 0.0;
+        }
+
+        $balance = (float) self::partyBalance($party)[2];
+        $current = $record ? (float) $record->credit : 0.0;
+
+        if ($balance + $current < 0) {
+            return abs($balance) + $current;
+        }
+
+        return 0.0;
+    }
+
+    /** fetchselectparty($branch): "party_name contact_number (CUR)". */
+    public static function partyOptions(int|string|null $branch, int|string|null $current = null): array
+    {
+        static $cache = [];
+        $key = (string) $branch;
+
+        if (! isset($cache[$key])) {
+            $query = DB::table('tbl_party');
+            Legacy::scope($query, 'branch', $branch);
+
+            $options = [];
+            foreach ($query->orderBy('party_name')->get(['id', 'party_name', 'contact_number', 'currency']) as $row) {
+                $options[$row->id] = trim($row->party_name.' '.$row->contact_number).' ('.fetchcurrencyabb($row->currency).')';
+            }
+            $cache[$key] = $options;
+        }
+
+        $options = $cache[$key];
+        if ($current && ! isset($options[(int) $current])) {
+            $options[(int) $current] = fetchpartyname($current);
+        }
+
+        return $options;
+    }
+
+    /** fetchselectuser($sessionbranch) for admins, the user themself for role 2. */
+    public static function salesmanOptions(int|string|null $current = null): array
+    {
+        if (Legacy::role() === 2) {
+            $options = [Legacy::userId() => (string) fetchusername(Legacy::userId())];
+        } else {
+            $query = DB::table('tbl_user')->where('deleted', 0);
+            Legacy::scope($query, 'branch', Legacy::sessionBranch());
+            $options = $query->orderBy('username')->pluck('username', 'userid')->all();
+        }
+
+        if ($current && ! isset($options[(int) $current])) {
+            $options[(int) $current] = (string) (fetchusername($current) ?? 'User #'.$current);
+        }
+
+        return $options;
+    }
+
+    /** fetchselectaccount($branch, 1): bank-type accounts of the branch with their balance. */
+    public static function bankOptions(int|string|null $branch): array
+    {
+        static $cache = [];
+        $key = (string) $branch;
+
+        if (isset($cache[$key])) {
+            return $cache[$key];
+        }
+
+        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4]);
+        Legacy::scope($query, 'branch', $branch);
+
+        $options = [];
+        foreach ($query->orderBy('name')->get() as $row) {
+            $path = ($row->type == $row->parentcategory)
+                ? accounttypename($row->type).' > '.$row->name
+                : accounttypename($row->type).' > '.fetchsubaccountname($row->parentcategory).' > '.$row->name;
+
+            $options[$row->id] = $path.' ('.number_format((float) fetchaccountbal($row->id)[1], 2).' '.fetchcurrencyabb($row->currency).')';
+        }
+
+        return $cache[$key] = $options;
+    }
+}

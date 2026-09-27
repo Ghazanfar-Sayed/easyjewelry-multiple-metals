@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Http\Controllers\Modals;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of the POST handler (saveaddbranch) in modals/modaladdbranch.php */
+class ModaladdbranchController extends Controller
+{
+    public function store(Request $request)
+    {
+        try {
+            DB::table('tbl_branch')->insert([
+                'name' => (string) $request->input('nameaddbranch'),
+                'email' => (string) $request->input('emailaddbranch'),
+                'landline_number' => (string) $request->input('landlinenumberaddbranch'),
+                'mobile_number' => (string) $request->input('mobilenumberaddbranch'),
+                'address' => (string) $request->input('addressaddbranch'),
+            ]);
+        } catch (QueryException) {
+            return swal_redirect('Please try again !', 'Duplicate Branch');
+        }
+
+        return back();
+    }
+}

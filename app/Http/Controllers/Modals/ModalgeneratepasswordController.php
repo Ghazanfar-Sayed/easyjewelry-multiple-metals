@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Http\Controllers\Modals;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+/** Port of the POST handler (savegeneratedpassword) in modals/modalgeneratepassword.php */
+class ModalgeneratepasswordController extends Controller
+{
+    public function store(Request $request)
+    {
+        // password_hash(..., PASSWORD_DEFAULT) -> bcrypt, same as Hash::make()
+        DB::table('tbl_user')
+            ->where('userid', (int) $request->input('useridforpassword'))
+            ->update(['password' => Hash::make((string) $request->input('password'))]);
+
+        return back();
+    }
+}

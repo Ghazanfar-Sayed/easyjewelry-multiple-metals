@@ -1,0 +1,280 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Services\SiteConfig;
+use App\Support\LegacyAccess;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Slider;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Pages\Concerns\InteractsWithFormActions;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Image;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use UnitEnum;
+
+/**
+ * Filament replacement for generalset.php ("Settings > General"): the single
+ * tbl_config row plus the logo / wide logo / Arabic wide logo / favicon
+ * uploads, saved exactly like the ported GeneralsetController::store().
+ *
+ * @property-read Schema $form
+ */
+class GeneralSettings extends Page
+{
+    use InteractsWithFormActions;
+
+    protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
+
+    protected static string|UnitEnum|null $navigationGroup = 'Settings';
+
+    protected static ?string $navigationLabel = 'General';
+
+    protected static ?string $title = 'General Settings';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $slug = 'general-settings';
+
+    protected string $view = 'filament.pages.general-settings';
+
+    /** logo field => tbl_config column holding the picture id */
+    public const LOGO_COLUMNS = [
+        'logo' => 'logopicid',
+        'widelogo' => 'widelogopicid',
+        'arwidelogo' => 'widelogoarpicid',
+    ];
+
+    /**
+     * @var array<string, mixed> | null
+     */
+    public ?array $data = [];
+
+    public static function canAccess(): bool
+    {
+        return LegacyAccess::allows('generalset');
+    }
+
+    public function mount(): void
+    {
+        $this->fillForm();
+    }
+
+    protected function fillForm(): void
+    {
+        $r = app(SiteConfig::class)->refresh();
+
+        $this->form->fill([
+            'company_name' => $r->company_name ?? '',
+            'website' => $r->website ?? '',
+            'trn' => $r->trn ?? '',
+            'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
+            'exchange_rate_accuracy' => (int) ($r->exchange_rate_accuracy ?? 4),
+            'weight_accuracy' => (int) ($r->weight_accuracy ?? 3),
+            'amount_accuracy' => (int) ($r->amount_accuracy ?? 2),
+            'vat_rate' => $r->vat_rate ?? 0,
+            // The legacy form displayed the stored value divided by 0.27218291 (not saved).
+            'grams_per_ounce_rate' => $r->grams_per_ounce_rate ?? 0,
+            'usd_aed_rate' => $r->usd_aed_rate ?? 3.674,
+            'logo' => null,
+            'widelogo' => null,
+            'arwidelogo' => null,
+            'favicon' => null,
+        ]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Form::make([
+                    Section::make('Company')
+                        ->columns(3)
+                        ->schema([
+                            TextInput::make('company_name')->label('Company Name')->required()->maxLength(255),
+                            TextInput::make('website')->label('Website')->maxLength(255),
+                            TextInput::make('trn')->label('TRN')->maxLength(255),
+                        ]),
+
+                    Section::make('Logos')
+                        ->description('Current pictures are shown next to each upload; a new upload replaces the old file.')
+                        ->columns(2)
+                        ->schema([
+                            Grid::make(1)->schema([
+                                Image::make(fn () => self::logoUrl('logopicid'), 'Logo')->imageHeight('4rem'),
+                                FileUpload::make('logo')
+                                    ->label('Logo')
+                                    ->helperText('Choose file (.png)')
+                                    ->acceptedFileTypes(['image/png'])
+                                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
+                            ]),
+                            Grid::make(1)->schema([
+                                Image::make(fn () => self::logoUrl('widelogopicid'), 'Wide Logo')->imageHeight('4rem'),
+                                FileUpload::make('widelogo')
+                                    ->label('Wide Logo')
+                                    ->helperText('Choose file (.png)')
+                                    ->acceptedFileTypes(['image/png'])
+                                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
+                            ]),
+                            Grid::make(1)->schema([
+                                Image::make(fn () => self::logoUrl('widelogoarpicid'), 'Wide Logo (Arabic)')->imageHeight('4rem'),
+                                FileUpload::make('arwidelogo')
+                                    ->label('Wide Logo (Arabic)')
+                                    ->helperText('Choose file (.png)')
+                                    ->acceptedFileTypes(['image/png'])
+                                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
+                            ]),
+                            Grid::make(1)->schema([
+                                Image::make(fn () => asset('favicon.ico').'?v='.(is_file(public_path('favicon.ico')) ? filemtime(public_path('favicon.ico')) : 0), 'Favicon')->imageHeight('2rem'),
+                                FileUpload::make('favicon')
+                                    ->label('Favicon')
+                                    ->helperText('Choose file (.ico)')
+                                    ->acceptedFileTypes(['image/x-icon', 'image/vnd.microsoft.icon'])
+                                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeFavicon($file)),
+                            ]),
+                        ]),
+
+                    Section::make('Accuracy')
+                        ->columns(3)
+                        ->schema([
+                            TextInput::make('exchange_rate_accuracy')->label('Exchange Rate Accuracy')->numeric()->integer()->minValue(0)->required(),
+                            TextInput::make('weight_accuracy')->label('Weight Accuracy')->numeric()->integer()->minValue(0)->required(),
+                            TextInput::make('amount_accuracy')->label('Amount Accuracy')->numeric()->integer()->minValue(0)->required(),
+                        ]),
+
+                    Section::make('Rates')
+                        ->description('These values were read-only on the legacy page.')
+                        ->columns(3)
+                        ->schema([
+                            TextInput::make('vat_rate')->label('VAT Rate (%)')->numeric()->step(0.000001)->readOnly()->required(),
+                            TextInput::make('grams_per_ounce_rate')->label('Ounce To Grams Rate')->numeric()->readOnly()->dehydrated(false),
+                            TextInput::make('usd_aed_rate')->label('USD/AED Rate')->numeric()->step(0.000001)->readOnly()->required(),
+                        ]),
+
+                    Section::make('Session')
+                        ->schema([
+                            Slider::make('cookie_lifetime')
+                                ->label('Timeout (Hours)')
+                                ->range(1, 24)
+                                ->step(1)
+                                ->tooltips()
+                                ->required(),
+                        ]),
+                ])
+                    ->id('form')
+                    ->livewireSubmitHandler('save')
+                    ->footer([
+                        Actions::make($this->getFormActions())->key('form-actions'),
+                    ]),
+            ])
+            ->statePath('data');
+    }
+
+    /** Same order of operations as GeneralsetController::store(). */
+    public function save(): void
+    {
+        $data = $this->form->getState();
+
+        $old = app(SiteConfig::class)->row();
+
+        DB::table('tbl_config')->where('id', 1)->update([
+            'company_name' => (string) ($data['company_name'] ?? ''),
+            'website' => (string) ($data['website'] ?? ''),
+            'trn' => (string) ($data['trn'] ?? ''),
+            'cookie_lifetime' => (int) ($data['cookie_lifetime'] ?? 24),
+            'exchange_rate_accuracy' => (int) ($data['exchange_rate_accuracy'] ?? 0),
+            'weight_accuracy' => (int) ($data['weight_accuracy'] ?? 0),
+            'amount_accuracy' => (int) ($data['amount_accuracy'] ?? 0),
+            'vat_rate' => (float) ($data['vat_rate'] ?? 0),
+            'usd_aed_rate' => (float) ($data['usd_aed_rate'] ?? 0),
+        ]);
+
+        // Logos: the upload already landed in public/assets/logo/<random>.png (storeLogo);
+        // now drop the previous file and point the config at the new id.
+        foreach (self::LOGO_COLUMNS as $field => $column) {
+            $newId = $data[$field] ?? null;
+            if (blank($newId)) {
+                continue;
+            }
+
+            self::deleteLogo($old->{$column} ?? null);
+
+            DB::table('tbl_config')->where('id', 1)->update([$column => (int) $newId]);
+        }
+
+        // Favicon: storeFavicon() already replaced public/favicon.ico.
+
+        app(SiteConfig::class)->refresh();
+
+        Notification::make()->success()->title('Settings saved')->send();
+
+        $this->fillForm();
+    }
+
+    /**
+     * @return array<Action>
+     */
+    public function getFormActions(): array
+    {
+        return [
+            Action::make('save')
+                ->label('Save')
+                ->submit('save')
+                ->keyBindings(['mod+s']),
+        ];
+    }
+
+    /** Legacy: move_uploaded_file(..., "assets/logo/<random 9 digits>.png"); returns the new id. */
+    public static function storeLogo(TemporaryUploadedFile $file): ?string
+    {
+        $random = generaterandomnumber(9);
+
+        $dir = public_path('assets/logo');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+
+        return @copy($file->getRealPath(), $dir.DIRECTORY_SEPARATOR.$random.'.png') ? (string) $random : null;
+    }
+
+    /** Legacy: unlink("favicon.ico") then move_uploaded_file(..., "favicon.ico"). */
+    public static function storeFavicon(TemporaryUploadedFile $file): ?string
+    {
+        $target = public_path('favicon.ico');
+        if (is_file($target)) {
+            @unlink($target);
+        }
+
+        return @copy($file->getRealPath(), $target) ? 'favicon.ico' : null;
+    }
+
+    /** Legacy: unlink("assets/logo/".$picid.".png") */
+    public static function deleteLogo(mixed $picid): void
+    {
+        if ($picid === null || $picid === '') {
+            return;
+        }
+
+        $path = public_path('assets/logo/'.$picid.'.png');
+        if (is_file($path)) {
+            @unlink($path);
+        }
+    }
+
+    public static function logoUrl(string $column): string
+    {
+        $id = app(SiteConfig::class)->get($column);
+
+        return asset('assets/logo/'.$id.'.png');
+    }
+}

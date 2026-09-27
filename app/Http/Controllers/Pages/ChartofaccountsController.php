@@ -1,0 +1,298 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of chartofaccounts.php — Chart of Accounts with per-type subtotals, VAT balance and grand total. */
+class ChartofaccountsController extends PageController
+{
+    // Performance caching arrays (port of the legacy local cache maps)
+    private array $ex_rate_cache = [];
+
+    private array $curr_abb_cache = [];
+
+    private array $sub_acc_cache = [];
+
+    private array $party_bal_cache = [];
+
+    private array $account_bal_cache = [];
+
+    private function getCachedExchangeRate($currency_id): float
+    {
+        if (! isset($this->ex_rate_cache[$currency_id])) {
+            $this->ex_rate_cache[$currency_id] = floatval(fetchcurrencyexchangerate($currency_id));
+        }
+
+        return $this->ex_rate_cache[$currency_id];
+    }
+
+    private function getCachedCurrencyAbb($currency_id): ?string
+    {
+        if (! isset($this->curr_abb_cache[$currency_id])) {
+            $this->curr_abb_cache[$currency_id] = fetchcurrencyabb($currency_id);
+        }
+
+        return $this->curr_abb_cache[$currency_id];
+    }
+
+    private function getCachedSubAccountName($parent_id): ?string
+    {
+        if (! isset($this->sub_acc_cache[$parent_id])) {
+            $this->sub_acc_cache[$parent_id] = fetchsubaccountname($parent_id);
+        }
+
+        return $this->sub_acc_cache[$parent_id];
+    }
+
+    /** sum() over a date range; a query on a non-existent column failed silently in the legacy app (0). */
+    private function sumOrZero(string $sql, array $bindings): float
+    {
+        try {
+            $row = DB::selectOne($sql, $bindings);
+
+            return (float) ($row->stotal ?? 0);
+        } catch (QueryException) {
+            return 0.0;
+        }
+    }
+
+    public function index(Request $request)
+    {
+        $amount_accuracy = (int) cfg('amount_accuracy');
+
+        $id = $request->query('id', '');
+
+        // Check if showzero parameter is active (1 = showing zero accounts only, default = hiding zero balances)
+        $show_zero = $request->query('showzero') !== null && $request->query('showzero') == 1 ? true : false;
+
+        $getfromdate = $request->query('fromdate');
+        $gettodate = $request->query('todate');
+
+        $fromdate = todbdate($getfromdate, '1970-01-01');
+        $todate = todbdate($gettodate, date('Y-m-d'));
+
+        // Build query params to preserve date filters on toggle
+        $queryParams = [];
+        if ($getfromdate !== null && $getfromdate !== '') {
+            $queryParams['fromdate'] = $getfromdate;
+        }
+        if ($gettodate !== null && $gettodate !== '') {
+            $queryParams['todate'] = $gettodate;
+        }
+
+        if ($show_zero) {
+            $queryParams['showzero'] = 0;
+        } else {
+            $queryParams['showzero'] = 1;
+        }
+        $targetUrl = url('/chartofaccounts').'?'.http_build_query($queryParams);
+
+        $rows = [];
+        $grandtotal = 0;
+        $totalcurrencybalance = 0;
+
+        foreach (DB::table('tbl_party')->get() as $rowparty) {
+            if (! isset($this->party_bal_cache[$rowparty->id])) {
+                // Legacy called fetchpartbal($pdo,$id,$fromdate,$todate); the helper only takes a to-date,
+                // so the from-date acted as the to-date.
+                $this->party_bal_cache[$rowparty->id] = (float) fetchpartbal($rowparty->id, $fromdate)[2];
+            }
+            $currencybalance = $this->party_bal_cache[$rowparty->id];
+
+            if ($show_zero && floatval($currencybalance) != 0) {
+                continue;
+            }
+            if (! $show_zero && floatval($currencybalance) == 0) {
+                continue;
+            }
+
+            $totalcurrencybalance += ($currencybalance * $this->getCachedExchangeRate($rowparty->currency));
+        }
+
+        // Party Balance Section Output
+        $show_party_section = $show_zero ? (floatval($totalcurrencybalance) == 0) : (floatval($totalcurrencybalance) != 0);
+        if ($show_party_section) {
+            $grandtotal += $totalcurrencybalance;
+            $party_red = ($totalcurrencybalance < 0) ? 'text-red' : '';
+            $base_curr_abb = $this->getCachedCurrencyAbb(1);
+            $rows[] = '<tr>
+                    <td><b>Party Balance</b></td>
+                    <td>-</td>
+                    <td><b>-</b></td>
+                    <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Party Balance (AED)</td>
+                    <td class="'.$party_red.'">'.number_format($totalcurrencybalance, $amount_accuracy).' <b>'.$base_curr_abb.'</b></td>
+                    <td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/partybalances').'"><i class="fas fa-eye"></i></a></td>
+                  </tr>';
+            $rows[] = '<tr class="subtotal-row">
+                    <td><b>Party Balance</b></td>
+                    <td>-</td>
+                    <td>-</td>
+                    <td><i class="fas fa-calculator mr-2"></i>Total Party Balance</td>
+                    <td class="subtotal-balance '.$party_red.'">'.number_format($totalcurrencybalance, $amount_accuracy).' '.$base_curr_abb.'</td>
+                    <td></td>
+                  </tr>';
+        }
+
+        $currenttype = null;
+        $type_total = 0;
+        $type = null;
+
+        foreach (DB::table('tbl_account')->orderBy('type', 'asc')->get() as $rowaccount) {
+            if ($rowaccount->type == 1) {
+                $type = 'Bank';
+            } elseif ($rowaccount->type == 2) {
+                $type = 'Expense';
+            } elseif ($rowaccount->type == 3) {
+                $type = 'Sales Income';
+            } elseif ($rowaccount->type == 4) {
+                $type = 'Other Income';
+            } elseif ($rowaccount->type == 5) {
+                $type = 'Liability';
+            } elseif ($rowaccount->type == 6) {
+                $type = 'Current Asset';
+            } elseif ($rowaccount->type == 7) {
+                $type = 'Fix/Deposit Asset';
+            } elseif ($rowaccount->type == 8) {
+                $type = 'Long Term Liability';
+            } elseif ($rowaccount->type == 9) {
+                $type = 'Loan';
+            } elseif ($rowaccount->type == 10) {
+                continue;
+            }
+
+            if (! isset($this->account_bal_cache[$rowaccount->id])) {
+                $this->account_bal_cache[$rowaccount->id] = (float) fetchaccountbal($rowaccount->id, $fromdate, $todate)[1];
+            }
+            $balance = $this->account_bal_cache[$rowaccount->id];
+
+            if ($show_zero && floatval($balance) != 0) {
+                continue;
+            }
+            if (! $show_zero && floatval($balance) == 0) {
+                continue;
+            }
+
+            $converted_balance = $balance * $this->getCachedExchangeRate($rowaccount->currency);
+
+            // Output section total when account type changes
+            if ($currenttype !== null && $currenttype !== $type && ($show_zero || $type_total != 0)) {
+                $subtotal_red = ($type_total < 0) ? 'text-red' : '';
+                $base_curr_abb = $this->getCachedCurrencyAbb(1);
+                $rows[] = '<tr class="subtotal-row">
+                      <td><b>'.$currenttype.'</b></td>
+                      <td>-</td>
+                      <td>-</td>
+                      <td><i class="fas fa-calculator mr-2"></i>Total '.$currenttype.'</td>
+                      <td class="subtotal-balance '.$subtotal_red.'">'.number_format($type_total, $amount_accuracy).' '.$base_curr_abb.'</td>
+                      <td></td>
+                    </tr>';
+                $type_total = 0;
+            }
+
+            $currenttype = $type;
+            $type_total += $converted_balance;
+            $grandtotal += $converted_balance;
+
+            $balance_red = ($balance < 0) ? 'text-red' : '';
+            $acc_curr_abb = $this->getCachedCurrencyAbb($rowaccount->currency);
+
+            $html = '<tr>
+                    <td><b>'.$type.'</b></td>';
+
+            if ($rowaccount->type == $rowaccount->parentcategory) {
+                $html .= '<td>-</td>';
+                $html .= '<td><b>'.$rowaccount->id.'</b></td>';
+                $html .= '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$rowaccount->name.' ('.$acc_curr_abb.') </td>';
+            } else {
+                $parent_name = $this->getCachedSubAccountName($rowaccount->parentcategory);
+                $html .= '<td><b>'.$parent_name.'</b></td>';
+                $html .= '<td><b>'.$rowaccount->id.'</b></td>';
+                $html .= '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$rowaccount->name.' ('.$acc_curr_abb.') </td>';
+            }
+
+            $html .= '<td class="'.$balance_red.'">'.number_format($balance, $amount_accuracy).' <b>'.$acc_curr_abb.'</b></td>
+                    <td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/accountstatement?id='.$rowaccount->id).'"><i class="fas fa-eye"></i></a></td>
+                  </tr>';
+
+            $rows[] = $html;
+        }
+
+        // Output final account section total
+        if ($currenttype !== null) {
+            $subtotal_red = ($type_total < 0) ? 'text-red' : '';
+            $base_curr_abb = $this->getCachedCurrencyAbb(1);
+            $rows[] = '<tr class="subtotal-row">
+                    <td><b>'.$currenttype.'</b></td>
+                    <td>-</td>
+                    <td>-</td>
+                    <td><i class="fas fa-calculator mr-2"></i>Total '.$currenttype.'</td>
+                    <td class="subtotal-balance '.$subtotal_red.'">'.number_format($type_total, $amount_accuracy).' '.$base_curr_abb.'</td>
+                    <td></td>
+                  </tr>';
+        }
+
+        $vatbalance = 0;
+        $range = [$fromdate, $todate];
+
+        // NOTE: the legacy queries below use "exchange_rate" but tbl_invoice / tbl_sales_return / tbl_bill /
+        // tbl_purchase_return only have "exchangerate"; those queries failed silently and contributed 0.
+        $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_invoice where (date between ? and ?)', $range);
+
+        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_sales_return where (date between ? and ?)', $range);
+
+        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_bill where (date between ? and ?)', $range);
+
+        $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_purchase_return where (date between ? and ?)', $range);
+
+        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense where (date between ? and ?)', $range);
+
+        $vatbalance += $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1', $range);
+
+        $vatbalance -= $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1', $range);
+
+        // Federal Tax Authority Section Output
+        $show_vat_section = $show_zero ? (floatval($vatbalance) == 0) : (floatval($vatbalance) != 0);
+        if ($show_vat_section) {
+            $grandtotal += $vatbalance;
+            $vat_red = ($vatbalance < 0) ? 'text-red' : '';
+            $base_curr_abb = $this->getCachedCurrencyAbb(1);
+            $rows[] = '<tr>
+                    <td><b>Federal Tax Authority</b></td>
+                    <td>-</td>
+                    <td><b>-</b></td>
+                    <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VAT Balance (AED)</td>
+                    <td class="'.$vat_red.'">'.number_format($vatbalance, $amount_accuracy).' <b>'.$base_curr_abb.'</b></td>
+                    <td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/vatreport').'"><i class="fas fa-eye"></i></a></td>
+                  </tr>';
+            $rows[] = '<tr class="subtotal-row">
+                    <td><b>Federal Tax Authority</b></td>
+                    <td>-</td>
+                    <td>-</td>
+                    <td><i class="fas fa-calculator mr-2"></i>Total VAT Balance</td>
+                    <td class="subtotal-balance '.$vat_red.'">'.number_format($vatbalance, $amount_accuracy).' '.$base_curr_abb.'</td>
+                    <td></td>
+                  </tr>';
+        }
+
+        // Grand Total Output
+        $grandtotal_red = ($grandtotal < 0) ? 'text-red' : '';
+        $base_curr_abb = $this->getCachedCurrencyAbb(1);
+        $rows[] = '<tr class="grandtotal-row">
+                  <td><b>Grand Total</b></td>
+                  <td>-</td>
+                  <td>-</td>
+                  <td><i class="fas fa-coins mr-2"></i>GRAND TOTAL</td>
+                  <td class="grandtotal-balance '.$grandtotal_red.'">'.number_format($grandtotal, $amount_accuracy).' '.$base_curr_abb.'</td>
+                  <td></td>
+                </tr>';
+
+        $showzeroVal = $request->query('showzero') !== null ? $request->query('showzero') : '';
+
+        return view('pages.chartofaccounts', compact(
+            'amount_accuracy', 'getfromdate', 'gettodate', 'show_zero', 'targetUrl', 'rows', 'showzeroVal'
+        ));
+    }
+}

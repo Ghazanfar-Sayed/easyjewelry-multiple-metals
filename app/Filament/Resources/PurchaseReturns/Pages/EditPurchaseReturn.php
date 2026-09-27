@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Filament\Resources\PurchaseReturns\Pages;
+
+use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
+use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
+use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
+use App\Support\Legacy;
+use Filament\Actions\Action;
+use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * "Edit Purchase Return" (legacy editpurchasereturn.php).
+ */
+class EditPurchaseReturn extends EditRecord
+{
+    protected static string $resource = PurchaseReturnResource::class;
+
+    protected static ?string $title = 'Edit Purchase Return';
+
+    protected function authorizeAccess(): void
+    {
+        parent::authorizeAccess();
+
+        // the legacy list never offered Edit to salesmen (role 2)
+        abort_if(Legacy::role() === 2, 403);
+
+        // legacy validatepermission($sessionbranch, $roweditpurchasereturn->branch)
+        validatepermission(Legacy::sessionBranch(), (int) $this->getRecord()->branch);
+    }
+
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $date = (string) ($data['date'] ?? '');
+        $data['date'] = ($date === '' || str_starts_with($date, '0000-00-00')) ? null : $date;
+
+        $data['details'] = PurchaseReturnWriter::loadDetails((int) $data['id']);
+
+        return $data;
+    }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        return PurchaseReturnWriter::recompute($data, PurchaseReturnForm::vatOnMaking('edit'));
+    }
+
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        return DB::transaction(fn () => PurchaseReturnWriter::update($record, $data));
+    }
+
+    protected function getSavedNotificationTitle(): ?string
+    {
+        return 'Purchase return saved';
+    }
+
+    /** Legacy: bill.php?type=2&id= (print) for Unfix returns, else the list. */
+    protected function getRedirectUrl(): ?string
+    {
+        $record = $this->getRecord();
+
+        if ((int) $record->purchasereturntype === 1) {
+            return url('/bill?type=2&id='.$record->getKey());
+        }
+
+        return $this->getResource()::getUrl('index');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('view')->label('View')->icon(Heroicon::OutlinedEye)->color('info')
+                ->url(fn () => \App\Filament\Resources\PurchaseReturns\PurchaseReturnResource::getUrl('view', ['record' => $this->getRecord()])),
+            Action::make('print')->label('Print')->icon(Heroicon::OutlinedPrinter)->color('success')
+                ->url(fn () => url('/bill?type=2&id='.$this->getRecord()->getKey()))->openUrlInNewTab()
+                ->disabled(fn () => (int) $this->getRecord()->purchasereturntax === 2)
+                ->tooltip(fn () => (int) $this->getRecord()->purchasereturntax === 2 ? 'Tax-free returns cannot be printed' : null),
+        ];
+    }
+}

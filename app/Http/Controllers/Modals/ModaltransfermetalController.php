@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Http\Controllers\Modals;
+
+use App\Http\Controllers\Controller;
+use App\Support\Legacy;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of the POST handler (savetransfermetal) in modals/modaltransfermetal.php */
+class ModaltransfermetalController extends Controller
+{
+    public function store(Request $request)
+    {
+        if (! $request->has('savetransfermetal')) {
+            return back();
+        }
+
+        DB::transaction(function () use ($request) {
+            $type = (int) $request->input('typetransfermetal');
+            $itemid = (int) $request->input('itemidtransfermetal');
+            $itemdetailsid = (int) $request->input('itemdetailsidtransfermetal');
+            $frombranch = (int) $request->input('frombranchtransfermetal');
+            $tobranch = (int) $request->input('tobranchtransfermetal');
+            $quantity = (float) $request->input('quantitytransfermetal', 0);
+            $gweight = (float) $request->input('gweighttransfermetal', 0);
+            $purity = (float) $request->input('puritytransfermetal', 0);
+            $pweight = (float) $request->input('pweighttransfermetal', 0);
+
+            $transfer_id = DB::table('tbl_transfer_metal')->insertGetId([
+                'type' => $type,
+                'date' => todbdate($request->input('transfermetaldate'), '1970-01-01'),
+                'item_id' => $itemid,
+                'item_details_id' => $itemdetailsid,
+                'from_branch' => $frombranch,
+                'to_branch' => $tobranch,
+                'quantity' => $quantity,
+                'gweight' => $gweight,
+                'purity' => $purity,
+                'pweight' => $pweight,
+                'creator' => Legacy::userId(),
+            ]);
+
+            if ($type == 1) {
+                $out_type = 5;
+                DB::table('tbl_item_barcode')->where('id', $itemdetailsid)->update([
+                    'out_type' => $out_type,
+                    'out_ref_id' => $transfer_id,
+                    'out_ref_details_id' => $transfer_id,
+                ]);
+
+                DB::table('tbl_item_barcode')->where('id', $itemdetailsid)->update(['available' => 1]);
+
+                $rowitembarcode = DB::table('tbl_item_barcode')->where('id', $itemdetailsid)->first();
+
+                $in_type = 5;
+                DB::table('tbl_item_barcode')->insert([
+                    'in_type' => $in_type,
+                    'in_ref_id' => $transfer_id,
+                    'in_ref_details_id' => $transfer_id,
+                    'item_id' => $rowitembarcode->item_id ?? null,
+                    'description' => $rowitembarcode->description ?? null,
+                    'purity' => $rowitembarcode->purity ?? null,
+                    'gweight' => $rowitembarcode->gweight ?? null,
+                    'gweighttag' => $rowitembarcode->gweighttag ?? null,
+                    'remarks' => $rowitembarcode->remarks ?? null,
+                    'location' => $rowitembarcode->location ?? null,
+                    'pweight' => $rowitembarcode->pweight ?? null,
+                    'unitmaking' => $rowitembarcode->unitmaking ?? null,
+                    'branch' => $tobranch,
+                    'barcode' => $rowitembarcode->barcode ?? null,
+                ]);
+            } elseif ($type == 2) {
+                $check1 = DB::table('tbl_item_nonbarcode')->where('item_id', $itemid)->where('branch', $tobranch)->count();
+                $check2 = DB::table('tbl_item_nonbarcode')->where('item_id', $itemid)->where('branch', $frombranch)->count();
+
+                if ($check1 == 1 && $check2 == 1) {
+                    DB::update(
+                        'update tbl_item_nonbarcode set rem_qty = rem_qty - ?, rem_gweight = rem_gweight - ?, rem_pweight = rem_pweight - ? where item_id = ? and branch = ?',
+                        [$quantity, $gweight, $pweight, $itemid, $frombranch]
+                    );
+
+                    DB::update(
+                        'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
+                        [$quantity, $gweight, $pweight, $itemid, $tobranch]
+                    );
+                } else {
+                    if ($check1 == 1) {
+                        DB::table('tbl_item_nonbarcode')->insert([
+                            'item_id' => $itemid,
+                            'rem_qty' => -1 * $quantity,
+                            'rem_gweight' => -1 * $gweight,
+                            'rem_pweight' => -1 * $pweight,
+                            'branch' => $frombranch,
+                        ]);
+                    } elseif ($check2 == 1) {
+                        DB::table('tbl_item_nonbarcode')->insert([
+                            'item_id' => $itemid,
+                            'rem_qty' => $quantity,
+                            'rem_gweight' => $gweight,
+                            'rem_pweight' => $pweight,
+                            'branch' => $tobranch,
+                        ]);
+                    }
+                }
+            }
+        });
+
+        return back();
+    }
+}

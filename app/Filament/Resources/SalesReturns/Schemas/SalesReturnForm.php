@@ -1,0 +1,507 @@
+<?php
+
+namespace App\Filament\Resources\SalesReturns\Schemas;
+
+use App\Filament\Support\LegacyOptions;
+use App\Filament\Support\ReturnItemPicker;
+use App\Filament\Support\ReturnMath;
+use App\Support\Legacy;
+use Closure;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
+
+/**
+ * Enter / Edit Sales Return (legacy entersalesreturn.php, editsalesreturn.php +
+ * the modals/modalentersubdetails.php piece rows, entersubdetailstype 7 / 77).
+ *
+ * State names follow the tbl_sales_return columns (so EditRecord's default fill
+ * works) and the legacy input names for the line / piece arrays:
+ *   details[]  item_id description purity quantity gweight pweight unitmaking totalmaking subtotal vat total
+ *              taxable barcodeable indetailsid pieces[]
+ *   pieces[]   did dbarcode dgweight dgweighttag dremarks dlocation dnotavailable
+ *
+ * Every JavaScript formula lives in App\Filament\Support\ReturnMath.
+ */
+class SalesReturnForm
+{
+    /** tbl_item_barcode.in_type of barcodes created by a sales return. */
+    public const IN_TYPE = 7;
+
+    public static function configure(Schema $schema): Schema
+    {
+        $wa = ReturnMath::weightAccuracy();
+        $aa = ReturnMath::amountAccuracy();
+        $ra = ReturnMath::rateAccuracy();
+
+        return $schema
+            ->columns(1)
+            ->components([
+                Section::make(fn (string $operation) => $operation === 'create' ? 'Enter Sales Return' : 'Edit Sales Return')
+                    ->description(fn (Get $get) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-'))
+                    ->columns(['default' => 2, 'lg' => 6])
+                    ->components([
+                        Select::make('branch')
+                            ->label('Branch')
+                            ->options(fn () => ReturnItemPicker::branchOptions())
+                            ->default(fn (string $operation) => $operation === 'create' ? (((int) request()->query('branch', Legacy::branch())) ?: null) : null)
+                            ->required()
+                            ->live()
+                            // legacy: a branch user cannot pick another branch; the return's branch cannot change on edit
+                            ->disabled(fn (string $operation) => $operation === 'edit' || Legacy::branch() !== 0)
+                            ->dehydrated()
+                            ->afterStateUpdated(function (Set $set) {
+                                $set('party', null);
+                                $set('currency', null);
+                            }),
+
+                        TextInput::make('id')
+                            ->label('Sales Return #')
+                            ->default(fn (string $operation) => $operation === 'create' ? self::nextNumber() : null)
+                            ->disabled()
+                            ->dehydrated(false),
+
+                        Select::make('salesreturntype')
+                            ->label('Type')
+                            ->options([1 => 'Unfix', 2 => 'Fix'])
+                            ->default(1)
+                            ->required(),
+
+                        Select::make('salesreturntax')
+                            ->label('Taxation')
+                            ->options([1 => 'Tax', 2 => 'Tax-Free'])
+                            ->default(1)
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAllLines($get, $set)),
+
+                        TextInput::make('salesreturnrefnumber')
+                            ->label('Sales Return Ref')
+                            ->maxLength(200),
+
+                        TextInput::make('metalozrate')
+                            ->label('Rate (Ounce)')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $ra))
+                            ->suffix('$')
+                            ->required()
+                            ->default(function (string $operation) {
+                                $goldrate = $operation === 'create' ? fetchgoldrate() : 0;
+
+                                return $goldrate != 0 ? ReturnMath::r($goldrate) : null;
+                            })
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                                $set('metalgrate', ReturnMath::gramRateFromOzRate($state, $get('metalexchangerate')));
+                                self::recomputeAllLines($get, $set);
+                            }),
+
+                        // legacy: Rate (g) and Exchange Rate ($/AED) were visibility:hidden but posted
+                        Hidden::make('metalgrate')
+                            ->default(function (string $operation) {
+                                $goldrate = $operation === 'create' ? fetchgoldrate() : 0;
+
+                                return $goldrate != 0 ? ReturnMath::gramRateFromOzRate($goldrate, cfg('usd_aed_rate')) : null;
+                            })
+                            ->dehydrated(),
+
+                        Hidden::make('metalexchangerate')
+                            ->default(fn () => ReturnMath::r((float) cfg('usd_aed_rate')))
+                            ->dehydrated(),
+
+                        DatePicker::make('date')
+                            ->label('Date')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->default(fn (string $operation) => $operation === 'create' ? now()->format('Y-m-d') : null)
+                            ->required(),
+
+                        Select::make('party')
+                            ->label('Party')
+                            ->options(fn (Get $get) => LegacyOptions::parties($get('branch')))
+                            ->searchable()
+                            ->required()
+                            ->live()
+                            ->columnSpan(2)
+                            ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                                // legacy ajaxgetpartybal: currency + exchange rate follow the party
+                                $bal = ReturnItemPicker::partyBalance($state);
+                                $set('currency', $bal[3] ?? null);
+                                $set('exchangerate', $bal ? ReturnMath::r((float) $bal[5]) : 1);
+                                self::recomputeAllLines($get, $set);
+                            }),
+
+                        Hidden::make('currency')->dehydrated(),
+
+                        Placeholder::make('currency_display')
+                            ->label('Currency')
+                            ->content(fn (Get $get) => fetchcurrencyabb($get('currency')) ?? '-'),
+
+                        TextInput::make('exchangerate')
+                            ->label('Exchange Rate')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $ra))
+                            ->default(1)
+                            ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAllLines($get, $set)),
+
+                        // includes/partybalance.php
+                        Placeholder::make('party_metal_balance')
+                            ->label('Party Metal Balance')
+                            ->content(fn (Get $get) => ($b = ReturnItemPicker::partyBalance($get('party'))) ? ReturnMath::fmt((float) $b[1], $wa).' g' : '-'),
+
+                        Placeholder::make('party_currency_balance')
+                            ->label('Party Currency Balance')
+                            ->content(fn (Get $get) => ($b = ReturnItemPicker::partyBalance($get('party'))) ? ReturnMath::fmt((float) $b[2], $aa).' '.$b[4] : '-'),
+                    ]),
+
+                self::linesRepeater(),
+
+                Section::make('Totals')
+                    ->columns(['default' => 2, 'lg' => 4])
+                    ->components([
+                        self::totalPlaceholder('totalquantity', 'Total Quantity', fn ($t) => number_format($t['totalquantity']).' Pcs'),
+                        self::totalPlaceholder('totalgweight', 'Total Gross Weight', fn ($t) => ReturnMath::fmt($t['totalgweight'], $wa).' g'),
+                        self::totalPlaceholder('totalpweight', 'Total Pure Weight', fn ($t) => ReturnMath::fmt($t['totalpweight'], $wa).' g'),
+                        self::totalPlaceholder('subtotal', 'Subtotal', fn ($t, $cur) => ReturnMath::fmt($t['subtotal'], $aa).' '.$cur),
+                        self::totalPlaceholder('vat', 'VAT', fn ($t, $cur) => ReturnMath::fmt($t['vat'], $aa).' '.$cur),
+                        TextInput::make('roundoff')
+                            ->label('Rounding')
+                            ->numeric()
+                            ->step(1 / (10 ** $aa))
+                            ->default(0)
+                            ->live(onBlur: true)
+                            ->suffix(fn (Get $get) => fetchcurrencyabb($get('currency'))),
+                        self::totalPlaceholder('total', 'Total', fn ($t, $cur) => new HtmlString('<b>'.ReturnMath::fmt($t['total'], $aa).' '.e((string) $cur).'</b>')),
+                    ]),
+            ]);
+    }
+
+    // ---- lines --------------------------------------------------------------
+
+    protected static function linesRepeater(): Repeater
+    {
+        $wa = ReturnMath::weightAccuracy();
+        $aa = ReturnMath::amountAccuracy();
+
+        return Repeater::make('details')
+            ->label('Items')
+            // legacy clicked "add" once on load and disabled Next while the table was empty
+            ->defaultItems(1)
+            ->minItems(1)
+            ->reorderable(false)
+            ->itemLabel(fn (array $state) => ($code = fetchitemcode($state['item_id'] ?? null)) ? $code.' - '.($state['description'] ?? '') : 'New item')
+            ->columns(['default' => 2, 'lg' => 6])
+            ->components([
+                Select::make('item_id')
+                    ->label('Item')
+                    ->options(fn () => ReturnItemPicker::itemOptions())
+                    ->searchable()
+                    ->required()
+                    ->live()
+                    ->columnSpan(2)
+                    ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                        // legacy ajaxedit type 7
+                        $item = ReturnItemPicker::item($state);
+                        if ($item) {
+                            $set('description', (string) $item->description);
+                            $set('purity', (float) $item->actual_purity);
+                            $set('taxable', (int) $item->taxable);
+                            $set('barcodeable', (int) $item->barcodeable);
+                        } else {
+                            $set('taxable', null);
+                            $set('barcodeable', null);
+                        }
+                        self::recomputeLine($get, $set);
+                        self::syncPieces($get, $set);
+                    }),
+
+                TextInput::make('description')
+                    ->label('Description')
+                    ->required()
+                    ->maxLength(1000)
+                    ->columnSpan(2),
+
+                TextInput::make('purity')
+                    ->label('Purity')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set)),
+
+                TextInput::make('quantity')
+                    ->label('Quantity')
+                    ->numeric()
+                    ->integer()
+                    ->required()
+                    // legacy: AutoNumeric minimumValue 1 for barcodeable items, else 0
+                    ->minValue(fn (Get $get) => (int) $get('barcodeable') === 1 ? 1 : 0)
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::syncPieces($get, $set)),
+
+                TextInput::make('gweight')
+                    ->label('Gross Weight')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->suffix('g')
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set)),
+
+                TextInput::make('pweight')
+                    ->label('Pure Weight')
+                    ->numeric()
+                    ->suffix('g')
+                    ->readOnly()
+                    ->dehydrated(),
+
+                TextInput::make('unitmaking')
+                    ->label('Unit Making')
+                    ->numeric()
+                    ->readOnly()
+                    ->dehydrated(),
+
+                TextInput::make('totalmaking')
+                    ->label('Total Making')
+                    ->numeric()
+                    ->readOnly()
+                    ->dehydrated(),
+
+                TextInput::make('subtotal')
+                    ->label('Subtotal')
+                    ->numeric()
+                    ->step(1 / (10 ** $aa))
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set)),
+
+                TextInput::make('vat')
+                    ->label('VAT')
+                    ->numeric()
+                    ->readOnly()
+                    ->dehydrated(),
+
+                TextInput::make('total')
+                    ->label('Total')
+                    ->numeric()
+                    ->step(1 / (10 ** $aa))
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set, 'total')),
+
+                Hidden::make('taxable')->dehydrated(),
+                Hidden::make('barcodeable')->dehydrated(),
+                Hidden::make('indetailsid')->dehydrated(),
+
+                self::piecesRepeater(),
+            ]);
+    }
+
+    /** modals/modalentersubdetails.php (type 7 / 77): one row per piece of a barcodeable line. */
+    protected static function piecesRepeater(): Repeater
+    {
+        $wa = ReturnMath::weightAccuracy();
+        $locked = fn (Get $get) => ($get('dnotavailable') ?? '') === 'readonly';
+
+        return Repeater::make('pieces')
+            ->label('Pieces (barcodes)')
+            ->helperText(fn (Get $get) => 'Line gross weight '.ReturnMath::fmt(ReturnMath::n($get('gweight')), $wa).' g, pieces total '
+                .ReturnMath::fmt(array_reduce($get('pieces') ?? [], fn ($c, $p) => $c + ReturnMath::n($p['dgweight'] ?? 0), 0.0), $wa).' g')
+            ->visible(fn (Get $get) => (int) $get('barcodeable') === 1)
+            ->columnSpanFull()
+            ->defaultItems(0)
+            ->addable(false)
+            ->reorderable(false)
+            // legacy: pieces could only be removed while the row count exceeds the quantity; sold ones never
+            ->deletable(fn (Get $get) => count($get('pieces') ?? []) > (int) ReturnMath::n($get('quantity')))
+            ->deleteAction(fn (Action $action) => $action
+                ->disabled(fn (array $arguments, Repeater $component) => ($component->getRawItemState($arguments['item'])['dnotavailable'] ?? '') === 'readonly'))
+            ->rule(fn (Get $get) => function (string $attribute, $value, Closure $fail) use ($get) {
+                if ((int) $get('barcodeable') === 1 && count((array) $value) !== (int) ReturnMath::n($get('quantity'))) {
+                    $fail('The number of pieces must match the quantity ('.(int) ReturnMath::n($get('quantity')).').');
+                }
+            })
+            ->table([
+                TableColumn::make('Barcode'),
+                TableColumn::make('G.Weight (g)'),
+                TableColumn::make('G.Weight Tag (g)'),
+                TableColumn::make('Remarks'),
+                TableColumn::make('Location'),
+            ])
+            ->components([
+                TextInput::make('dbarcode')
+                    ->default('NEW')
+                    ->readOnly()
+                    ->dehydrated(),
+                TextInput::make('dgweight')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->required()
+                    ->disabled($locked)
+                    ->dehydrated()
+                    ->live(onBlur: true)
+                    // legacy: the tag weight followed the gross weight
+                    ->afterStateUpdated(fn ($state, Set $set) => $set('dgweighttag', $state)),
+                TextInput::make('dgweighttag')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->disabled($locked)
+                    ->dehydrated(),
+                TextInput::make('dremarks')
+                    ->maxLength(200)
+                    ->disabled($locked)
+                    ->dehydrated(),
+                Select::make('dlocation')
+                    ->options(fn () => ReturnItemPicker::locationOptions())
+                    ->default(0)
+                    ->selectablePlaceholder(false)
+                    ->disabled($locked)
+                    ->dehydrated(),
+                Hidden::make('did')->dehydrated(),
+                Hidden::make('dnotavailable')->dehydrated(),
+            ]);
+    }
+
+    // ---- reactive helpers ---------------------------------------------------
+
+    /** Legacy "Sales Return #": the table's next AUTO_INCREMENT value. */
+    public static function nextNumber(): ?int
+    {
+        $row = DB::selectOne("SHOW TABLE STATUS LIKE 'tbl_sales_return'");
+
+        return $row ? (int) $row->Auto_increment : null;
+    }
+
+    /** @return array<string, mixed> tax, metalozrate, exchangerate as ReturnMath expects them */
+    public static function header(Get $get, string $prefix): array
+    {
+        return [
+            'tax' => $get($prefix.'salesreturntax'),
+            'metalozrate' => $get($prefix.'metalozrate'),
+            'exchangerate' => $get($prefix.'exchangerate'),
+        ];
+    }
+
+    /**
+     * Recompute the derived columns of the current line (called from inside the item,
+     * so plain names address the line and "../../name" the header: item -> details -> form).
+     * $driver = 'total' reproduces the legacy .ptotal handler: subtotal and VAT derive
+     * from the typed total.
+     */
+    public static function recomputeLine(Get $get, Set $set, string $driver = 'subtotal'): void
+    {
+        $header = self::header($get, '../../');
+
+        if ($driver === 'total') {
+            $rate = ReturnMath::effectiveVatRate($header['tax'], $get('taxable'));
+            $fromTotal = ReturnMath::salesFromTotal($get('total'), $rate);
+            $set('subtotal', $fromTotal['subtotal']);
+            $set('vat', $fromTotal['vat']);
+
+            $pweight = ReturnMath::pureWeight($get('gweight'), $get('purity'));
+            $set('pweight', $pweight);
+            $making = ReturnMath::salesMaking($fromTotal['subtotal'], ReturnMath::salesMetalValue($pweight, $header['metalozrate'], $header['exchangerate']), $get('gweight'));
+            $set('unitmaking', $making['unitmaking']);
+            $set('totalmaking', $making['totalmaking']);
+
+            return;
+        }
+
+        $line = ReturnMath::recomputeSalesLine([
+            'purity' => $get('purity'),
+            'quantity' => $get('quantity'),
+            'gweight' => $get('gweight'),
+            'subtotal' => $get('subtotal'),
+            'taxable' => $get('taxable'),
+        ], $header);
+
+        foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {
+            $set($key, $line[$key]);
+        }
+    }
+
+    /** Header change (rates, tax, party): recompute every line from the root. */
+    public static function recomputeAllLines(Get $get, Set $set): void
+    {
+        $header = self::header($get, '');
+
+        foreach ((array) $get('details') as $key => $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+            $line = ReturnMath::recomputeSalesLine($line, $header);
+            foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
+                $set("details.{$key}.{$field}", $line[$field]);
+            }
+        }
+    }
+
+    /**
+     * Keep the piece rows in step with the quantity (the legacy modal built one row per
+     * piece; on edit it showed max(existing, quantity) rows and let extra ones be deleted).
+     * The type 7 / 77 modal did not pre-fill piece weights.
+     */
+    public static function syncPieces(Get $get, Set $set): void
+    {
+        if ((int) $get('barcodeable') !== 1) {
+            $set('pieces', []);
+
+            return;
+        }
+
+        $quantity = max(0, (int) ReturnMath::n($get('quantity')));
+        $pieces = (array) ($get('pieces') ?? []);
+
+        // drop trailing NEW rows above the quantity; existing barcodes stay until deleted by hand (legacy)
+        while (count($pieces) > $quantity) {
+            $lastKey = array_key_last($pieces);
+            if (filled($pieces[$lastKey]['did'] ?? null)) {
+                break;
+            }
+            unset($pieces[$lastKey]);
+        }
+
+        while (count($pieces) < $quantity) {
+            $pieces[(string) Str::uuid()] = self::blankPiece();
+        }
+
+        $set('pieces', $pieces);
+    }
+
+    /** @return array<string, mixed> */
+    public static function blankPiece(): array
+    {
+        return ['did' => null, 'dbarcode' => 'NEW', 'dgweight' => null, 'dgweighttag' => null, 'dremarks' => null, 'dlocation' => 0, 'dnotavailable' => ''];
+    }
+
+    protected static function totalPlaceholder(string $name, string $label, Closure $format): Placeholder
+    {
+        return Placeholder::make($name)
+            ->label($label)
+            ->content(function (Get $get) use ($format) {
+                $totals = ReturnMath::totals((array) ($get('details') ?? []), $get('roundoff'), $get('salesreturntax'));
+
+                return $format($totals, fetchcurrencyabb($get('currency')) ?? '');
+            });
+    }
+}

@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Filament\Resources\Branches\Tables;
+
+use App\Models\Branch;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+
+/**
+ * "View Branches" list (legacy viewbranches.php).
+ */
+class BranchesTable
+{
+    /** Legacy: validatedelete($pdo, "branch", id) - any table with a `branch` column referencing the row. */
+    public static function inUse(Branch $branch): bool
+    {
+        static $cache = [];
+
+        return $cache[$branch->id] ??= validatedelete('branch', $branch->id);
+    }
+
+    public static function configure(Table $table): Table
+    {
+        return $table
+            ->defaultSort('id')
+            ->striped()
+            ->columns([
+                TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
+                TextColumn::make('name')->label('Name')->sortable()->searchable(),
+                TextColumn::make('email')->label('Email')->searchable(),
+                TextColumn::make('landline_number')->label('Landline Number')->searchable(),
+                TextColumn::make('mobile_number')->label('Mobile Number')->searchable(),
+                TextColumn::make('address')->label('Address')->searchable()->wrap()->limit(80),
+            ])
+            ->recordActions([
+                EditAction::make(),
+                DeleteAction::make()
+                    ->disabled(fn (Branch $record) => self::inUse($record))
+                    ->tooltip(fn (Branch $record) => self::inUse($record) ? 'Branch is in use and cannot be deleted' : null)
+                    ->modalDescription('Once deleted, you will not be able to recover the branch !')
+                    ->successNotification(Notification::make()->success()->title('Branch deleted')),
+            ]);
+    }
+}

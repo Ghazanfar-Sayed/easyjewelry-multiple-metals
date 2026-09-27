@@ -1,0 +1,437 @@
+<?php
+
+namespace App\Filament\Support;
+
+/**
+ * The arithmetic of the legacy invoice entry pages (createinvoice.php,
+ * createinvoicewholesale.php, editinvoice.php — their inline JavaScript), as pure static
+ * functions. The Filament pages call them from `afterStateUpdated` hooks so the form reacts
+ * like the old page did, and again in `mutateFormDataBeforeCreate/Save` so the stored
+ * figures never depend on the browser.
+ *
+ * Rounding: every legacy input was an AutoNumeric field that displayed (and submitted) the
+ * value rounded to the configured accuracy, and each JS formula read the *displayed* value
+ * of the previous field. The helpers therefore round every intermediate result exactly
+ * where the old page did (weights → weight_accuracy, money → amount_accuracy, rates →
+ * exchange_rate_accuracy).
+ *
+ * Retail (createinvoice / editinvoice) — the salesman types the line subtotal or total:
+ *   pweight      = gweight × purity
+ *   vat          = subtotal × vat% ; total = subtotal + vat            (typing subtotal)
+ *   subtotal     = total / (1 + vat%) ; vat = total − subtotal        (typing total)
+ *   metalvalue   = ((pweight / grams_per_ounce_rate) × metalozrate) / exchangerate
+ *   totalmaking  = subtotal − metalvalue ; unitmaking = totalmaking / gweight
+ *   invoice total = Σtotal − rounding
+ *
+ * Wholesale (createinvoicewholesale) — the salesman types the making:
+ *   totalmaking  = unitmaking × gweight        (typing unit making / gross weight)
+ *   unitmaking   = totalmaking / gweight       (typing total making)
+ *   metalvalue   = (pweight / grams_per_ounce_rate) × (metalexchangerate × metalozrate)
+ *   subtotal     = (totalmaking + metalvalue) / exchangerate
+ *   vat          = totalmaking × vat% ; total = subtotal + vat
+ *   invoice total = Σtotal + rounding
+ *
+ * vat% is 0 when the invoice is tax-free (invoicetax = 2) or the item is non-taxable
+ * (tbl_item.taxable = 2), otherwise cfg('vat_rate').
+ *
+ * Metal rate conversion (both pages): metalgrate = (metalozrate / grams_per_ounce_rate) ×
+ * metalexchangerate and the reverse.
+ */
+class InvoiceMath
+{
+    public const RETAIL = 'retail';
+
+    public const WHOLESALE = 'wholesale';
+
+    /** Line fields the formulas derive (everything else on a line is user/picker input). */
+    public const COMPUTED_LINE_FIELDS = ['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'];
+
+    // ---------------------------------------------------------------- config
+
+    public static function weightAccuracy(): int
+    {
+        return (int) cfg('weight_accuracy', 3);
+    }
+
+    public static function amountAccuracy(): int
+    {
+        return (int) cfg('amount_accuracy', 2);
+    }
+
+    public static function rateAccuracy(): int
+    {
+        return (int) cfg('exchange_rate_accuracy', 4);
+    }
+
+    /** Legacy $grams_per_ounce_rate (tbl_config value × 0.27218291, see SiteConfig). */
+    public static function gramsPerOunceRate(): float
+    {
+        return (float) cfg('grams_per_ounce_rate', 0);
+    }
+
+    public static function vatRate(): float
+    {
+        return (float) cfg('vat_rate', 0);
+    }
+
+    public static function usdAedRate(): float
+    {
+        return (float) cfg('usd_aed_rate', 3.674);
+    }
+
+    // ---------------------------------------------------------------- numbers
+
+    /** Legacy `Number($el.val().replace(/,/g,''))`: blanks and junk count as 0. */
+    public static function num(mixed $value): float
+    {
+        if ($value === null || $value === '' || $value === false) {
+            return 0.0;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+        $value = str_replace(',', '', trim((string) $value));
+
+        return is_numeric($value) ? (float) $value : 0.0;
+    }
+
+    public static function weight(mixed $value): float
+    {
+        return round(self::num($value), self::weightAccuracy());
+    }
+
+    public static function amount(mixed $value): float
+    {
+        return round(self::num($value), self::amountAccuracy());
+    }
+
+    public static function rate(mixed $value): float
+    {
+        return round(self::num($value), self::rateAccuracy());
+    }
+
+    /** Fixed-decimal string, the way AutoNumeric displayed the value (no thousands separator). */
+    public static function fmtWeight(mixed $value): string
+    {
+        return number_format(self::weight($value), self::weightAccuracy(), '.', '');
+    }
+
+    public static function fmtAmount(mixed $value): string
+    {
+        return number_format(self::amount($value), self::amountAccuracy(), '.', '');
+    }
+
+    public static function fmtRate(mixed $value): string
+    {
+        return number_format(self::rate($value), self::rateAccuracy(), '.', '');
+    }
+
+    protected static function div(float $a, float $b): float
+    {
+        // JS produced Infinity/NaN here and AutoNumeric refused it; treat as 0.
+        return $b == 0.0 ? 0.0 : $a / $b;
+    }
+
+    // ---------------------------------------------------------------- formulas
+
+    /** VAT percentage of a line: 0 for tax-free invoices and non-taxable items. */
+    public static function lineVatRate(mixed $invoiceTax, mixed $itemTaxable): float
+    {
+        if ((int) $invoiceTax === 2 || (int) $itemTaxable === 2) {
+            return 0.0;
+        }
+
+        return self::vatRate();
+    }
+
+    /** #metalozrate change → metalgrate = (oz / grams_per_ounce_rate) × metalexchangerate */
+    public static function ounceRateToGramRate(mixed $metalozrate, mixed $metalexchangerate): float
+    {
+        return self::rate(self::div(self::num($metalozrate), self::gramsPerOunceRate()) * self::num($metalexchangerate));
+    }
+
+    /** #metalgrate change → metalozrate = (g × grams_per_ounce_rate) / metalexchangerate */
+    public static function gramRateToOunceRate(mixed $metalgrate, mixed $metalexchangerate): float
+    {
+        return self::rate(self::div(self::num($metalgrate) * self::gramsPerOunceRate(), self::num($metalexchangerate)));
+    }
+
+    /** purity × gross weight = pure weight */
+    public static function pureWeight(mixed $gweight, mixed $purity): float
+    {
+        return self::weight(self::num($gweight) * self::num($purity));
+    }
+
+    /** Retail: ((pweight / grams_per_ounce_rate) × metalozrate) / exchangerate */
+    public static function retailMetalValue(mixed $pweight, mixed $metalozrate, mixed $exchangerate): float
+    {
+        $value = self::div(self::num($pweight), self::gramsPerOunceRate()) * self::num($metalozrate);
+
+        return self::div($value, self::num($exchangerate));
+    }
+
+    /** Retail: [unitmaking, totalmaking] from the subtotal and the metal value. */
+    public static function retailMaking(mixed $subtotal, mixed $pweight, mixed $gweight, mixed $metalozrate, mixed $exchangerate): array
+    {
+        $totalmaking = self::amount(self::num($subtotal) - self::retailMetalValue($pweight, $metalozrate, $exchangerate));
+        $unitmaking = self::amount(self::div($totalmaking, self::num($gweight)));
+
+        return [$unitmaking, $totalmaking];
+    }
+
+    /** [subtotal, vat, total] when the subtotal was typed. */
+    public static function amountsFromSubtotal(mixed $subtotal, float $vatPercent): array
+    {
+        $subtotal = self::amount($subtotal);
+        $vat = self::amount($subtotal * ($vatPercent / 100));
+        $total = self::amount($vat + $subtotal);
+
+        return [$subtotal, $vat, $total];
+    }
+
+    /** [subtotal, vat, total] when the total was typed. */
+    public static function amountsFromTotal(mixed $total, float $vatPercent): array
+    {
+        $total = self::amount($total);
+        $subtotal = self::amount($total / (1 + ($vatPercent / 100)));
+        $vat = self::amount($total - $subtotal);
+
+        return [$subtotal, $vat, $total];
+    }
+
+    /** Wholesale: (pweight / grams_per_ounce_rate) × (metalexchangerate × metalozrate) */
+    public static function wholesaleMetalValue(mixed $pweight, mixed $metalozrate, mixed $metalexchangerate): float
+    {
+        return self::div(self::num($pweight), self::gramsPerOunceRate()) * (self::num($metalexchangerate) * self::num($metalozrate));
+    }
+
+    public static function wholesaleTotalMaking(mixed $unitmaking, mixed $gweight): float
+    {
+        return self::amount(self::num($unitmaking) * self::num($gweight));
+    }
+
+    public static function wholesaleUnitMaking(mixed $totalmaking, mixed $gweight): float
+    {
+        return self::amount(self::div(self::num($totalmaking), self::num($gweight)));
+    }
+
+    /** Wholesale: [subtotal, vat, total] from the total making. */
+    public static function wholesaleAmounts(mixed $totalmaking, mixed $pweight, mixed $metalozrate, mixed $metalexchangerate, mixed $exchangerate, float $vatPercent): array
+    {
+        $totalmaking = self::num($totalmaking);
+        $metalvalue = self::wholesaleMetalValue($pweight, $metalozrate, $metalexchangerate);
+        $subtotal = self::amount(self::div($totalmaking + $metalvalue, self::num($exchangerate)));
+        $vat = self::amount($totalmaking * ($vatPercent / 100));
+        $total = self::amount($subtotal + $vat);
+
+        return [$subtotal, $vat, $total];
+    }
+
+    /** tbl_invoice.totalmaking: the making incl. VAT for taxed invoices. */
+    public static function invoiceTotalMaking(float $subtotalmaking, mixed $invoiceTax): float
+    {
+        if ((int) $invoiceTax === 1) {
+            return $subtotalmaking * (1 + (self::vatRate() / 100));
+        }
+
+        return $subtotalmaking;
+    }
+
+    // ---------------------------------------------------------------- lines
+
+    /** The header values the line formulas need, picked from the form state. */
+    public static function header(array $data): array
+    {
+        return [
+            'metalozrate' => $data['metalozrate'] ?? 0,
+            'metalexchangerate' => $data['metalexchangerate'] ?? 0,
+            'exchangerate' => $data['exchangerate'] ?? 1,
+            'invoicetax' => $data['invoicetax'] ?? 1,
+        ];
+    }
+
+    /**
+     * Recompute the derived fields of one line.
+     *
+     * $trigger names the field the user just changed ('total' / 'subtotal' on retail lines,
+     * 'totalmaking' / 'unitmaking' on wholesale lines); null means "from the primary input"
+     * (subtotal on retail, unit making on wholesale).
+     * The returned values are fixed-decimal strings (as the old inputs displayed them).
+     */
+    public static function recomputeLine(array $row, array $header, string $mode, ?string $trigger = null): array
+    {
+        $vatPercent = self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null);
+
+        // A barcode line starts with the barcode's stored pure weight; the legacy page only
+        // replaced it by gweight × purity when one of those two inputs was edited.
+        $keepStoredPweight = (int) ($row['barcodeable'] ?? 0) === 1
+            && ! in_array($trigger, ['gweight', 'purity'], true)
+            && ($row['pweight'] ?? '') !== '' && ($row['pweight'] ?? null) !== null;
+
+        $pweight = $keepStoredPweight
+            ? self::weight($row['pweight'])
+            : self::pureWeight($row['gweight'] ?? 0, $row['purity'] ?? 0);
+
+        if ($mode === self::WHOLESALE) {
+            if ($trigger === 'totalmaking') {
+                $totalmaking = self::amount($row['totalmaking'] ?? 0);
+                $unitmaking = self::wholesaleUnitMaking($totalmaking, $row['gweight'] ?? 0);
+            } else {
+                $unitmaking = self::amount($row['unitmaking'] ?? 0);
+                $totalmaking = self::wholesaleTotalMaking($unitmaking, $row['gweight'] ?? 0);
+            }
+
+            [$subtotal, $vat, $total] = self::wholesaleAmounts(
+                $totalmaking, $pweight, $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1, $vatPercent
+            );
+        } else {
+            [$subtotal, $vat, $total] = $trigger === 'total'
+                ? self::amountsFromTotal($row['total'] ?? 0, $vatPercent)
+                : self::amountsFromSubtotal($row['subtotal'] ?? 0, $vatPercent);
+
+            [$unitmaking, $totalmaking] = self::retailMaking(
+                $subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1
+            );
+        }
+
+        $row['pweight'] = self::fmtWeight($pweight);
+        $row['unitmaking'] = self::fmtAmount($unitmaking);
+        $row['totalmaking'] = self::fmtAmount($totalmaking);
+        $row['subtotal'] = self::fmtAmount($subtotal);
+        $row['vat'] = self::fmtAmount($vat);
+        $row['total'] = self::fmtAmount($total);
+
+        return $row;
+    }
+
+    /** Recompute every line (header rate / tax / exchange-rate changes). Keys are preserved. */
+    public static function recomputeLines(array $items, array $header, string $mode): array
+    {
+        foreach ($items as $key => $row) {
+            $items[$key] = self::recomputeLine(is_array($row) ? $row : [], $header, $mode);
+        }
+
+        return $items;
+    }
+
+    /**
+     * Server-side recompute of one line before saving. Same formulas, but values the user
+     * typed (retail total, wholesale total making) are kept when they only differ from the
+     * recomputed figure by a rounding artefact, exactly as the browser would have submitted them.
+     */
+    public static function normalizeLine(array $row, array $header, string $mode): array
+    {
+        $tolerance = 1.5 / (10 ** self::amountAccuracy());
+        $computed = self::recomputeLine($row, $header, $mode);
+
+        if ($mode === self::WHOLESALE) {
+            if (abs(self::num($row['totalmaking'] ?? 0) - self::num($computed['totalmaking'])) <= $tolerance) {
+                $computed['totalmaking'] = self::fmtAmount($row['totalmaking'] ?? 0);
+                [$subtotal, $vat, $total] = self::wholesaleAmounts(
+                    $computed['totalmaking'], $computed['pweight'], $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1,
+                    self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null)
+                );
+                $computed['subtotal'] = self::fmtAmount($subtotal);
+                $computed['vat'] = self::fmtAmount($vat);
+                $computed['total'] = self::fmtAmount($total);
+            }
+        } elseif (abs(self::num($row['total'] ?? 0) - self::num($computed['total'])) <= $tolerance
+            && abs(self::num($row['vat'] ?? 0) - self::num($computed['vat'])) <= $tolerance) {
+            $computed['vat'] = self::fmtAmount($row['vat'] ?? 0);
+            $computed['total'] = self::fmtAmount($row['total'] ?? 0);
+        }
+
+        return $computed;
+    }
+
+    // ---------------------------------------------------------------- totals
+
+    /**
+     * The totals block (legacy totalcalc()).
+     *
+     * @return array{quantity: float, gweight: float, pweight: float, subtotalmaking: float, subtotal: float, vat: float, total: float}
+     */
+    public static function totals(array $items, mixed $rounding, string $mode): array
+    {
+        $quantity = $gweight = $pweight = $subtotalmaking = $subtotal = $vat = $total = 0.0;
+
+        foreach ($items as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $quantity += self::num($row['quantity'] ?? 0);
+            $gweight += self::num($row['gweight'] ?? 0);
+            $pweight += self::num($row['pweight'] ?? 0);
+            $subtotalmaking += self::num($row['totalmaking'] ?? 0);
+            $subtotal += self::num($row['subtotal'] ?? 0);
+            $vat += self::num($row['vat'] ?? 0);
+            $total += self::num($row['total'] ?? 0);
+        }
+
+        // Retail subtracted the rounding, the wholesale page added it.
+        $total = $mode === self::WHOLESALE
+            ? $total + self::num($rounding)
+            : $total - self::num($rounding);
+
+        return [
+            'quantity' => round($quantity),
+            'gweight' => self::weight($gweight),
+            'pweight' => self::weight($pweight),
+            'subtotalmaking' => self::amount($subtotalmaking),
+            'subtotal' => self::amount($subtotal),
+            'vat' => self::amount($vat),
+            'total' => self::amount($total),
+        ];
+    }
+
+    /** Σ payment amounts + applied credit. */
+    public static function paymentsTotal(array $payments, mixed $credit): float
+    {
+        $sum = 0.0;
+        foreach ($payments as $row) {
+            if (is_array($row)) {
+                $sum += self::num($row['amount'] ?? 0);
+            }
+        }
+
+        return self::amount($sum + self::num($credit));
+    }
+
+    /**
+     * Server-side recompute of a whole form submission: every line, the totals and the
+     * making figures tbl_invoice stores. The result carries the legacy column names.
+     */
+    public static function recompute(array $data, string $mode): array
+    {
+        $header = self::header($data);
+
+        $items = [];
+        foreach (($data['items'] ?? []) as $key => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $items[$key] = self::normalizeLine($row, $header, $mode);
+        }
+        $data['items'] = $items;
+
+        $totals = self::totals($items, $data['roundingamount'] ?? 0, $mode);
+
+        $data['metalgrate'] = self::fmtRate(self::ounceRateToGramRate($data['metalozrate'] ?? 0, $data['metalexchangerate'] ?? 0));
+        $data['roundingamount'] = self::amount($data['roundingamount'] ?? 0);
+        $data['totalquantity'] = $totals['quantity'];
+        $data['totalgweight'] = $totals['gweight'];
+        $data['totalpweight'] = $totals['pweight'];
+        $data['subtotal'] = $totals['subtotal'];
+        $data['vat'] = $totals['vat'];
+        $data['total'] = $totals['total'];
+        $data['subtotalmaking'] = $totals['subtotalmaking'];
+        $data['totalmaking'] = self::invoiceTotalMaking($totals['subtotalmaking'], $data['invoicetax'] ?? 1);
+
+        if ($mode !== self::WHOLESALE) {
+            $data['credit'] = self::amount($data['credit'] ?? 0);
+            $data['totalpayment'] = self::paymentsTotal($data['payments'] ?? [], $data['credit']);
+        }
+
+        return $data;
+    }
+}

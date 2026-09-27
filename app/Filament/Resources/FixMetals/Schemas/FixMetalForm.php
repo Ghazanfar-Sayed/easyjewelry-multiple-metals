@@ -1,0 +1,200 @@
+<?php
+
+namespace App\Filament\Resources\FixMetals\Schemas;
+
+use App\Filament\Support\TransactionMath;
+use App\Support\Legacy;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Illuminate\Validation\Rule;
+
+/**
+ * Fix Metal / Edit Fixing (legacy fixmetal.php / editfixing.php).
+ *
+ * Legacy behaviours reproduced:
+ *  - branch from ?branch= (or the user's branch), chosen first by all-branch users, fixed on edit;
+ *  - type 0 = Buy (Currency to Metal, the default), 1 = Sell (Metal to Currency);
+ *  - Rate (Ounce) preset with fetchgoldrate(); the hidden Rate (g) and $/AED exchange rate are still
+ *    stored (metalgrate = ozToG(metalozrate, metalexchangerate), metalexchangerate = $usd_aed_rate);
+ *  - the party sets the currency and the party-currency exchange rate (ajaxgetpartybal[3..5]);
+ *  - amount = ((pweight / grams_per_ounce_rate) * metalozrate) / exchangerate, recomputed whenever
+ *    pweight, ounce rate or exchange rate change; editable on entry (the legacy input was not
+ *    read-only there, an override is kept), read-only on edit exactly like editfixing.php;
+ *  - party balance box (includes/partybalance.php).
+ */
+class FixMetalForm
+{
+    public const TYPES = [0 => 'Buy (Currency to Metal)', 1 => 'Sell (Metal to Currency)'];
+
+    public static function configure(Schema $schema): Schema
+    {
+        $exchangeAccuracy = TransactionMath::exchangeRateAccuracy();
+        $weightAccuracy = TransactionMath::weightAccuracy();
+        $amountAccuracy = TransactionMath::amountAccuracy();
+
+        $recomputeAmount = fn (Get $get, Set $set) => $set('amount', TransactionMath::fixMetalAmount($get('pweight'), $get('metalozrate'), $get('exchangerate')));
+
+        return $schema
+            ->columns(1)
+            ->components([
+                Section::make(fn (string $operation) => $operation === 'edit' ? 'Edit Fixing' : 'Fix Metal')
+                    ->columns(6)
+                    ->components([
+                        Select::make('branch')
+                            ->label('Branch')
+                            ->options(fn () => TransactionMath::branchOptions())
+                            ->default(fn () => TransactionMath::defaultBranch())
+                            ->required()
+                            ->live()
+                            ->rule(fn () => Rule::in(array_keys(TransactionMath::branchOptions())))
+                            ->disabled(fn (string $operation): bool => $operation === 'edit' || Legacy::branch() !== 0)
+                            ->dehydrated()
+                            ->afterStateUpdated(function (Set $set) {
+                                $set('party', null);
+                                $set('currency', null);
+                            })
+                            ->columnSpan(2),
+
+                        Select::make('type')
+                            ->label('Type')
+                            ->options(self::TYPES)
+                            ->placeholder('Select Type')
+                            ->default(0)
+                            ->required()
+                            ->columnSpan(2),
+
+                        TextInput::make('id')
+                            ->label('Fixing #')
+                            ->default(fn () => TransactionMath::nextId('tbl_fix_metal'))
+                            ->readOnly()
+                            ->dehydrated(false)
+                            ->columnSpan(2),
+
+                        TextInput::make('fixingrefnumber')
+                            ->label('Fixing Ref')
+                            ->maxLength(200)
+                            ->columnSpan(2),
+
+                        TextInput::make('metalozrate')
+                            ->label('Rate (Ounce)')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $exchangeAccuracy))
+                            ->suffix('$')
+                            ->default(fn () => TransactionMath::defaultOzRate())
+                            ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function ($state, Get $get, Set $set) use ($recomputeAmount) {
+                                $set('metalgrate', TransactionMath::ozToG($state, $get('metalexchangerate')));
+                                $recomputeAmount($get, $set);
+                            })
+                            ->columnSpan(2),
+
+                        // visibility:hidden on the legacy page, still submitted.
+                        Hidden::make('metalgrate')
+                            ->default(fn () => TransactionMath::defaultGRate() ?? 0),
+                        Hidden::make('metalexchangerate')
+                            ->default(fn () => TransactionMath::roundExchange(TransactionMath::usdAedRate())),
+
+                        DatePicker::make('date')
+                            ->label('Date')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->default(fn () => date('Y-m-d'))
+                            ->required()
+                            ->columnSpan(2),
+
+                        Select::make('party')
+                            ->label('Party')
+                            ->options(fn (Get $get) => TransactionMath::partyOptions($get('branch')))
+                            ->placeholder('Select Party')
+                            ->searchable()
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function ($state, Get $get, Set $set) use ($recomputeAmount) {
+                                if ($state === null || $state === '') {
+                                    $set('currency', null);
+
+                                    return;
+                                }
+                                $bal = TransactionMath::partyBalance($state);
+                                $set('currency', $bal[3]);
+                                $set('exchangerate', TransactionMath::roundExchange($bal[5]));
+                                $recomputeAmount($get, $set);
+                            })
+                            ->columnSpan(2),
+
+                        Select::make('currency')
+                            ->label('Currency')
+                            ->options(fn () => TransactionMath::currencyAbbreviations())
+                            ->disabled()
+                            ->dehydrated()
+                            ->required()
+                            ->columnSpan(1),
+
+                        TextInput::make('exchangerate')
+                            ->label('Exchange Rate')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $exchangeAccuracy))
+                            ->default(1)
+                            ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated($recomputeAmount)
+                            ->columnSpan(1),
+
+                        TextInput::make('memo')
+                            ->label('Memo')
+                            ->maxLength(500)
+                            ->columnSpanFull(),
+
+                        TextInput::make('pweight')
+                            ->label('Pure Weight')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $weightAccuracy))
+                            ->suffix('g')
+                            ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated($recomputeAmount)
+                            ->columnSpan(3),
+
+                        TextInput::make('amount')
+                            ->label('Amount')
+                            ->numeric()
+                            ->step(1 / (10 ** $amountAccuracy))
+                            ->suffix(fn (Get $get) => fetchcurrencyabb($get('currency') ?: 1))
+                            ->readOnly(fn (string $operation): bool => $operation === 'edit')
+                            ->dehydrated()
+                            ->columnSpan(3),
+                    ]),
+
+                TransactionMath::partyBalanceSection(),
+            ]);
+    }
+
+    /** @return array<string, mixed> Legacy $_POST -> column mapping shared by create and edit. */
+    public static function columns(array $data): array
+    {
+        return [
+            'fixingrefnumber' => (string) ($data['fixingrefnumber'] ?? ''),
+            'type' => (int) ($data['type'] ?? 0),
+            'metalozrate' => TransactionMath::num($data['metalozrate'] ?? 0),
+            'metalgrate' => TransactionMath::num($data['metalgrate'] ?? 0),
+            'metalexchangerate' => TransactionMath::num($data['metalexchangerate'] ?? 0),
+            'date' => todbdate($data['date'] ?? null),
+            'party' => (int) ($data['party'] ?? 0),
+            'currency' => (int) ($data['currency'] ?? 0),
+            'exchangerate' => TransactionMath::num($data['exchangerate'] ?? 0),
+            'memo' => (string) ($data['memo'] ?? ''),
+            'pweight' => TransactionMath::roundWeight($data['pweight'] ?? 0),
+            'amount' => TransactionMath::roundAmount($data['amount'] ?? 0),
+        ];
+    }
+}

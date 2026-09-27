@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Filament\Resources\Openings\Tables;
+
+use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\ExchangeMath;
+use App\Models\Opening;
+use App\Services\Deletion\LegacyDeleter;
+use App\Support\Legacy;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Tables\Columns\Summarizers\Sum;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\HtmlString;
+
+/**
+ * "Openings > View Openings" (legacy viewopeningsm.php).
+ *
+ * Legacy rules reproduced:
+ *  - rows scoped by branch, newest date / id first;
+ *  - totals of quantity, gross, pure weight and making in the footer;
+ *  - barcoding status badge + eye link (checkbarcodingstatusbyinid(4, id));
+ *  - Edit / Delete disabled once created barcodes are sold / on layaway / on Shopify
+ *    (validateeditanddeletein(4, id));
+ *  - delete = ajaxdelete type 14.
+ * The per-karat totals table is the OpeningKaratTotals footer widget.
+ */
+class OpeningsTable
+{
+    public const IN_TYPE = ExchangeMath::OPENING_IN_TYPE;
+
+    public static function locked(Opening $record): bool
+    {
+        static $cache = [];
+
+        return $cache[$record->id] ??= validateeditanddeletein(self::IN_TYPE, $record->id);
+    }
+
+    public static function configure(Table $table): Table
+    {
+        $weightAccuracy = (int) cfg('weight_accuracy');
+        $amountAccuracy = (int) cfg('amount_accuracy');
+        $lockedTip = fn (Opening $record) => self::locked($record) ? 'Opened items have been sold, put on layaway or listed on Shopify' : null;
+
+        return $table
+            ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
+            ->defaultSort('id', 'desc')
+            ->striped()
+            ->columns([
+                LegacyList::dateColumn(),
+                TextColumn::make('id')->label('Opening ID')->sortable()->searchable()->weight('bold'),
+                LegacyList::quantityColumn('totalquantity', 'Total Quantity')
+                    ->summarize(Sum::make()->label('')->formatStateUsing(fn ($state) => new HtmlString((int) $state.' <b>PC(s)</b>'))),
+                LegacyList::weightColumn('totalgweight', 'Total G.Weight')
+                    ->summarize(Sum::make()->label('')->formatStateUsing(fn ($state) => LegacyList::amount($state, $weightAccuracy, 'g'))),
+                LegacyList::weightColumn('totalpweight', 'Total P.Weight')
+                    ->summarize(Sum::make()->label('')->formatStateUsing(fn ($state) => LegacyList::amount($state, $weightAccuracy, 'g'))),
+                TextColumn::make('totalmaking')->label('Total Making')->sortable()->html()
+                    ->formatStateUsing(fn ($state) => LegacyList::amount($state, $amountAccuracy, fetchcurrencyabb(1)))
+                    ->summarize(Sum::make()->label('')->formatStateUsing(fn ($state) => LegacyList::amount($state, $amountAccuracy, fetchcurrencyabb(1)))),
+                LegacyList::barcodingStatusColumn(self::IN_TYPE),
+                LegacyList::userColumn('creator', 'Creator'),
+                LegacyList::branchColumn(),
+            ])
+            ->filters([
+                LegacyList::branchFilter(),
+                LegacyList::dateRangeFilter(),
+            ])
+            ->recordActions([
+                ViewAction::make()->color('info'),
+                EditAction::make()->color('warning')
+                    ->disabled(fn (Opening $record) => self::locked($record))
+                    ->tooltip($lockedTip),
+                LegacyList::deleteAction(LegacyDeleter::OPENING, 'opening')
+                    ->disabled(fn (Opening $record) => self::locked($record))
+                    ->tooltip($lockedTip),
+            ]);
+    }
+}

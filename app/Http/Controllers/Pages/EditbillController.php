@@ -1,0 +1,276 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Port of editbill.php — "Metal Purchases > Edit Bill". */
+class EditbillController extends PageController
+{
+    /** Shared top-of-file legacy queries (bill row, details, payments). */
+    private function loadBill(Request $request): array
+    {
+        $sessionbranch = Legacy::sessionBranch();
+        $id = $request->query('id');
+
+        $roweditbill = DB::table('tbl_bill')->where('id', $id)->first();
+        if (! $roweditbill) {
+            abort(404);
+        }
+
+        $branch = $roweditbill->branch;
+        validatepermission($sessionbranch, $branch);
+
+        return [$sessionbranch, $id, $roweditbill, $branch];
+    }
+
+    public function index(Request $request)
+    {
+        [$sessionbranch, $id, $roweditbill, $branch] = $this->loadBill($request);
+
+        $entersubdetailstype = 11;
+
+        $editbilldetails = [];
+        foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $roweditbilldetails) {
+            $rowitembarcodeable = DB::table('tbl_item')->where('id', $roweditbilldetails->item_id)->first();
+            $editbilldetails[] = ['row' => $roweditbilldetails, 'item' => $rowitembarcodeable];
+        }
+
+        $editpaymentdetails = DB::table('tbl_transaction_currency')->where('billidpaid', $id)->get();
+
+        // 'branch' is clobbered by the global view composer (Legacy::vars()), so the bill branch travels as $pagebranch too
+        return view('pages.editbill', compact('sessionbranch', 'id', 'roweditbill', 'branch', 'entersubdetailstype', 'editbilldetails', 'editpaymentdetails') + ['pagebranch' => $branch]);
+    }
+
+    public function store(Request $request)
+    {
+        [$sessionbranch, $id, $roweditbill, $branch] = $this->loadBill($request);
+
+        if (! $request->has('saveeditbill')) {
+            return back();
+        }
+
+        $userid = Legacy::userId();
+        $vat_rate = (float) cfg('vat_rate');
+
+        $editbillbranch = $request->input('editbillbranch');
+        $date = todbdate($request->input('date'));
+        $producttotalmaking = (array) $request->input('producttotalmaking', []);
+        $item_id = (array) $request->input('item_id', []);
+        $productdesc = (array) $request->input('productdesc', []);
+        $productpurity = (array) $request->input('productpurity', []);
+        $productqty = (array) $request->input('productqty', []);
+        $productgweight = (array) $request->input('productgweight', []);
+        $productpweight = (array) $request->input('productpweight', []);
+        $productunitmaking = (array) $request->input('productunitmaking', []);
+        $productsubtotal = (array) $request->input('productsubtotal', []);
+        $productvat = (array) $request->input('productvat', []);
+        $producttotal = (array) $request->input('producttotal', []);
+        $productbarcodeable = (array) $request->input('productbarcodeable', []);
+        $dproductid = (array) $request->input('dproductid', []);
+        $countrowtypes = (array) $request->input('countrowtypes', []);
+        $dgweight = (array) $request->input('dgweight', []);
+        $dgweighttag = (array) $request->input('dgweighttag', []);
+        $dremarks = (array) $request->input('dremarks', []);
+        $dlocation = (array) $request->input('dlocation', []);
+        $paymentmethod = (array) $request->input('paymentmethod', []);
+        $paymentbank = (array) $request->input('paymentbank', []);
+        $paymentamount = (array) $request->input('paymentamount', []);
+
+        $totalmaking = array_sum($producttotalmaking);
+        if ($request->input('billtax') == 1) {
+            $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
+        }
+
+        $bill_id = $id;
+
+        try {
+            DB::transaction(function () use (
+                $request, $id, $branch, $userid, $editbillbranch, $date, $producttotalmaking, $totalmaking, $bill_id,
+                $item_id, $productdesc, $productpurity, $productqty, $productgweight, $productpweight, $productunitmaking,
+                $productsubtotal, $productvat, $producttotal, $productbarcodeable, $dproductid, $countrowtypes,
+                $dgweight, $dgweighttag, $dremarks, $dlocation, $paymentmethod, $paymentbank, $paymentamount
+            ) {
+                // revert the stock movements of the existing details
+                foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $rowbilldetail) {
+                    $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
+
+                    if (($rowitemtype->barcodeable ?? null) == 1) {
+                        DB::table('tbl_item_barcode')->where('in_type', 1)->where('in_ref_details_id', $rowbilldetail->id)->delete();
+                    } elseif (($rowitemtype->barcodeable ?? null) == 2) {
+                        DB::table('tbl_item_nonbarcode')
+                            ->where('item_id', $rowbilldetail->item_id)
+                            ->where('branch', $rowbilldetail->branch)
+                            ->update([
+                                'rem_qty' => DB::raw('rem_qty - '.(float) $rowbilldetail->quantity),
+                                'rem_gweight' => DB::raw('rem_gweight - '.(float) $rowbilldetail->gweight),
+                                'rem_pweight' => DB::raw('rem_pweight - '.(float) $rowbilldetail->pweight),
+                            ]);
+                    }
+                }
+
+                DB::table('tbl_bill_details')->where('bill_id', $id)->delete();
+                DB::table('tbl_transaction_currency')->where('billidpaidvat', $id)->delete();
+                DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
+                DB::table('tbl_transaction_currency')->where('billidpaid', $id)->delete();
+
+                DB::table('tbl_bill')->where('id', $id)->update([
+                    'billtype' => $request->input('billtype'),
+                    'billhedgetype' => $request->input('billhedgetype'),
+                    'billtax' => $request->input('billtax'),
+                    'billrefnumber' => (string) $request->input('billrefnumber'),
+                    'metalozrate' => (float) $request->input('metalozrate', 0),
+                    'metalgrate' => (float) $request->input('metalgrate', 0),
+                    'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                    'date' => $date,
+                    'party' => $request->input('party'),
+                    'currency' => $request->input('currency'),
+                    'exchangerate' => (float) $request->input('exchangerateeditbill', 0),
+                    'totalquantity' => (float) $request->input('totalquantityshow', 0),
+                    'totalgweight' => (float) $request->input('totalgweightshow', 0),
+                    'totalpweight' => (float) $request->input('totalpweightshow', 0),
+                    'subtotalmaking' => array_sum($producttotalmaking),
+                    'totalmaking' => $totalmaking,
+                    'subtotal' => (float) $request->input('subtotalamountshow', 0),
+                    'vat' => (float) $request->input('vatamountshow', 0),
+                    'roundoff' => (float) $request->input('roundingamount', 0),
+                    'total' => (float) $request->input('totalamountshow', 0),
+                    'purchaser' => $request->input('billpurchaser'),
+                ]);
+
+                for ($i = 0; $i < count($item_id); $i++) {
+                    $bill_id_details = DB::table('tbl_bill_details')->insertGetId([
+                        'bill_id' => $bill_id,
+                        'item_id' => $item_id[$i],
+                        'description' => (string) ($productdesc[$i] ?? ''),
+                        'purity' => (float) ($productpurity[$i] ?? 0),
+                        'quantity' => (float) ($productqty[$i] ?? 0),
+                        'gweight' => (float) ($productgweight[$i] ?? 0),
+                        'pweight' => (float) ($productpweight[$i] ?? 0),
+                        'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
+                        'totalmaking' => (float) ($producttotalmaking[$i] ?? 0),
+                        'subtotal' => (float) ($productsubtotal[$i] ?? 0),
+                        'vat' => (float) ($productvat[$i] ?? 0),
+                        'total' => (float) ($producttotal[$i] ?? 0),
+                        'branch' => $editbillbranch,
+                    ]);
+
+                    if (($productbarcodeable[$i] ?? null) == 1) {
+                        foreach (array_keys($dproductid, $item_id[$i]) as $x) {
+                            if ($i != ($countrowtypes[$x] ?? null)) {
+                                continue;
+                            }
+
+                            $in_type = 1;
+                            $pweight = (float) ($dgweight[$x] ?? 0) * (float) ($productpurity[$i] ?? 0);
+
+                            $barcodeid = DB::table('tbl_item_barcode')->insertGetId([
+                                'in_type' => $in_type,
+                                'in_ref_id' => $bill_id,
+                                'in_ref_details_id' => $bill_id_details,
+                                'item_id' => $item_id[$i],
+                                'description' => (string) ($productdesc[$i] ?? ''),
+                                'purity' => (float) ($productpurity[$i] ?? 0),
+                                'gweight' => (float) ($dgweight[$x] ?? 0),
+                                'gweighttag' => (float) ($dgweighttag[$x] ?? 0),
+                                'remarks' => (string) ($dremarks[$x] ?? ''),
+                                'location' => (int) ($dlocation[$x] ?? 0),
+                                'pweight' => $pweight,
+                                'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
+                                'branch' => $editbillbranch,
+                            ]);
+
+                            $barcode = generatebarcode($barcodeid);
+
+                            DB::table('tbl_item_barcode')->where('id', $barcodeid)->update(['barcode' => $barcode]);
+                        }
+                    } elseif (($productbarcodeable[$i] ?? null) == 2) {
+                        $selectcheck = DB::table('tbl_item_nonbarcode')
+                            ->where('item_id', $item_id[$i])
+                            ->where('branch', $editbillbranch)
+                            ->count();
+
+                        if ($selectcheck == 1) {
+                            DB::table('tbl_item_nonbarcode')
+                                ->where('item_id', $item_id[$i])
+                                ->where('branch', $editbillbranch)
+                                ->update([
+                                    'rem_qty' => DB::raw('rem_qty + '.(float) ($productqty[$i] ?? 0)),
+                                    'rem_gweight' => DB::raw('rem_gweight + '.(float) ($productgweight[$i] ?? 0)),
+                                    'rem_pweight' => DB::raw('rem_pweight + '.(float) ($productpweight[$i] ?? 0)),
+                                ]);
+                        } else {
+                            DB::table('tbl_item_nonbarcode')->insert([
+                                'item_id' => $item_id[$i],
+                                'rem_qty' => (float) ($productqty[$i] ?? 0),
+                                'rem_gweight' => (float) ($productgweight[$i] ?? 0),
+                                'rem_pweight' => (float) ($productpweight[$i] ?? 0),
+                                'branch' => $editbillbranch,
+                            ]);
+                        }
+                    }
+                }
+
+                if ($request->input('billhedgetype') == 1) {
+                    $amount = (float) $request->input('subtotalamountshow', 0) - array_sum($producttotalmaking);
+                    $memo = 'Bill #'.$bill_id;
+                    $type = 1;
+
+                    DB::table('tbl_fix_metal')->insert([
+                        'type' => $type,
+                        'fixingrefnumber' => $memo,
+                        'metalozrate' => (float) $request->input('metalozrate', 0),
+                        'metalgrate' => (float) $request->input('metalgrate', 0),
+                        'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                        'date' => $date,
+                        'party' => $request->input('party'),
+                        'currency' => $request->input('currency'),
+                        'exchangerate' => (float) $request->input('exchangerateeditbill', 0),
+                        'memo' => $memo,
+                        'pweight' => (float) $request->input('totalpweightshow', 0),
+                        'amount' => $amount,
+                        'branch' => $editbillbranch,
+                        'creator' => $userid,
+                        'bill_id' => $bill_id,
+                    ]);
+                }
+
+                if (count($paymentmethod) > 0) {
+                    for ($i = 0; $i < count($paymentmethod); $i++) {
+                        $one = 1;
+                        $memo = 'Paid Bill #'.$bill_id;
+
+                        DB::table('tbl_transaction_currency')->insert([
+                            'type' => $one,
+                            'method' => $paymentmethod[$i],
+                            'date' => $date,
+                            'party' => $request->input('party'),
+                            'currency' => $request->input('currency'),
+                            'memo' => $memo,
+                            'transactionrefnumber' => $memo,
+                            'bank_account' => $paymentbank[$i] ?? null,
+                            'amount' => (float) ($paymentamount[$i] ?? 0),
+                            'billidpaid' => $bill_id,
+                            'creator' => $userid,
+                            'branch' => $branch,
+                        ]);
+                    }
+                }
+            });
+        } catch (QueryException) {
+            // legacy: a failed update skipped the rest and re-rendered the page
+            return back();
+        }
+
+        if (count($dproductid) > 0) {
+            $type = 1;
+
+            return redirect('/barcodeitemsshow?type='.$type.'&id='.$bill_id);
+        }
+
+        return redirect('/viewbills');
+    }
+}

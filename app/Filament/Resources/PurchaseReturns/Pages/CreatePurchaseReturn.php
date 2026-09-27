@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Filament\Resources\PurchaseReturns\Pages;
+
+use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
+use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
+use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
+use App\Support\Legacy;
+use App\Support\LegacyAccess;
+use Filament\Actions\Action;
+use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * "Enter Purchase Return" (legacy enterpurchasereturn.php).
+ * Takes the branch from ?branch= like the legacy page (a branch-0 user picks it
+ * in the form, which replaces the "choose branch" modal).
+ */
+class CreatePurchaseReturn extends CreateRecord
+{
+    protected static string $resource = PurchaseReturnResource::class;
+
+    protected static ?string $title = 'Enter Purchase Return';
+
+    protected static bool $canCreateAnother = false;
+
+    public static function canAccess(array $parameters = []): bool
+    {
+        return LegacyAccess::allows('enterpurchasereturn');
+    }
+
+    public function mount(): void
+    {
+        // legacy validatepermission($sessionbranch, $_GET['branch'])
+        validatepermission(Legacy::sessionBranch(), (int) request()->query('branch', Legacy::branch()));
+
+        parent::mount();
+    }
+
+    protected function authorizeAccess(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        parent::authorizeAccess();
+    }
+
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        return PurchaseReturnWriter::recompute($data, PurchaseReturnForm::vatOnMaking('create'));
+    }
+
+    protected function handleRecordCreation(array $data): Model
+    {
+        return DB::transaction(fn () => PurchaseReturnWriter::create($data));
+    }
+
+    protected function getCreatedNotificationTitle(): ?string
+    {
+        return 'Purchase return saved';
+    }
+
+    /** Legacy: bill.php?type=2&id= (print) for Unfix returns, else the list. */
+    protected function getRedirectUrl(): string
+    {
+        $record = $this->getRecord();
+
+        if ((int) $record->purchasereturntype === 1) {
+            return url('/bill?type=2&id='.$record->getKey());
+        }
+
+        return $this->getResource()::getUrl('index');
+    }
+
+    protected function getCreateFormAction(): Action
+    {
+        return parent::getCreateFormAction()->label('Save');
+    }
+}

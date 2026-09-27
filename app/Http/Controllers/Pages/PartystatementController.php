@@ -1,0 +1,339 @@
+<?php
+
+namespace App\Http\Controllers\Pages;
+
+use App\Support\Legacy;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Port of partystatement.php — party statement (gross + pure metal and currency ledger).
+ * Partystatement1Controller (partystatement1.php) reuses the same ledger rows with a different layout.
+ */
+class PartystatementController extends PageController
+{
+    public function index(Request $request)
+    {
+        $data = $this->statement($request);
+
+        return view('pages.partystatement', $data);
+    }
+
+    /** Everything both statement pages need. */
+    protected function statement(Request $request): array
+    {
+        $sessionbranch = Legacy::sessionBranch();
+        $weight_accuracy = (int) cfg('weight_accuracy');
+        $amount_accuracy = (int) cfg('amount_accuracy');
+        $rowconfig = cfg('rowconfig');
+        $grams_per_ounce_rate_raw = (float) ($rowconfig->grams_per_ounce_rate ?? 0); // legacy used $rowconfig->grams_per_ounce_rate (un-multiplied)
+
+        $id = (int) $request->query('id', 0);
+
+        $rowparty = DB::table('tbl_party')->where('id', $id)->first();
+        if (! $rowparty) {
+            abort(404);
+        }
+
+        $branch = $rowparty->branch;
+        validatepermission($sessionbranch, $branch);
+
+        $getfromdate = $request->query('fromdate');
+        $gettodate = $request->query('todate');
+
+        if ($getfromdate === null || $getfromdate === '') {
+            $fromdate = '1970-01-01';
+        } else {
+            $fromdate = todbdate($getfromdate, '1970-01-01');
+        }
+
+        if ($gettodate === null || $gettodate === '') {
+            $todate = date('Y-m-d');
+        } else {
+            $todate = todbdate($gettodate, date('Y-m-d'));
+        }
+
+        $range = [$fromdate, $todate];
+        $currencyabb = fetchcurrencyabb($rowparty->currency);
+        $partyname = fetchpartyname($rowparty->id);
+        $branchname = fetchbranchname($rowparty->branch);
+        $title = $branchname.' : '.$partyname.' ('.$currencyabb.')';
+
+        // ---- opening balance ----
+        if ($getfromdate === null || $getfromdate === '') {
+            $fetchbal = fetchpartbal($id, '01/01/1970');
+        } else {
+            $fetchbal = fetchpartbal($id, date('d/m/Y', strtotime('-1 day', strtotime(str_replace('/', '-', $getfromdate)))));
+        }
+
+        $metal_debit = 0;
+        $g_metal_debit = 0;
+        $metal_credit = 0;
+        $g_metal_credit = 0;
+        $currency_debit = 0;
+        $currency_credit = 0;
+
+        if ($fetchbal[1] < 0) {
+            $metal_credit = abs($fetchbal[1]);
+            $g_metal_credit = abs($fetchbal[1]);
+        } else {
+            $metal_debit = abs($fetchbal[1]);
+            $g_metal_debit = abs($fetchbal[1]);
+        }
+        $metal_balance = $fetchbal[1];
+
+        if ($fetchbal[2] < 0) {
+            $currency_credit = abs($fetchbal[2]);
+        } else {
+            $currency_debit = abs($fetchbal[2]);
+        }
+        $currency_balance = $fetchbal[2];
+
+        $opening = compact('metal_debit', 'g_metal_debit', 'metal_credit', 'g_metal_credit', 'currency_debit', 'currency_credit', 'metal_balance', 'currency_balance');
+
+        $rows = $this->ledgerRows($id, $range, $grams_per_ounce_rate_raw, $amount_accuracy);
+
+        // ---- closing balance (tfoot) ----
+        $balance = fetchpartbal($id, $gettodate);
+
+        return compact(
+            'id', 'rowparty', 'branch', 'fromdate', 'todate', 'getfromdate', 'gettodate',
+            'weight_accuracy', 'amount_accuracy', 'currencyabb', 'partyname', 'branchname', 'title',
+            'opening', 'rows', 'balance'
+        );
+    }
+
+    /**
+     * The ledger rows, in the exact order the legacy page emitted them.
+     * Each row: date, type, id, reference, g_metal_debit, metal_debit, g_metal_credit, metal_credit,
+     * currency_debit, currency_credit, edit (HTML for the Edit cell, '' for none).
+     */
+    protected function ledgerRows(int $id, array $range, float $grams_per_ounce_rate_raw, int $amount_accuracy): array
+    {
+        $rows = [];
+
+        $editbtn = function (string $page, $rid): string {
+            return '<a type="button" href="'.url('/'.$page.'?id='.$rid).'"   class="btn btn-warning" target="_blank" style="width:100%"><i  style="color:#ffffff" class="fas fa-edit"></i></a>';
+        };
+        $editbtnjournal = function ($rid): string {
+            return '<a href="'.url('/editjournal?id='.$rid).'"  class="btn btn-warning" target="_blank" style="width:100%"><i  style="color:#ffffff" class="fas fa-edit"></i></a>';
+        };
+        $add = function (array $r) use (&$rows) {
+            $rows[] = array_merge([
+                'g_metal_debit' => 0, 'metal_debit' => 0, 'g_metal_credit' => 0, 'metal_credit' => 0,
+                'currency_debit' => 0, 'currency_credit' => 0, 'edit' => '',
+            ], $r);
+        };
+
+        // Metal Sales
+        foreach (DB::table('tbl_invoice')->whereBetween('date', $range)->where('party', $id)->get() as $rowinvoice) {
+            $r = ['date' => $rowinvoice->date, 'type' => 'Metal Sales', 'id' => $rowinvoice->id, 'reference' => $rowinvoice->invoicerefnumber, 'edit' => $editbtn('editinvoice', $rowinvoice->id)];
+            if ((int) $rowinvoice->invoicetype == 1) {
+                $r['metal_debit'] = (float) $rowinvoice->totalpweight;
+                $r['g_metal_debit'] = (float) $rowinvoice->totalgweight;
+                $r['currency_debit'] = (float) $rowinvoice->totalmaking;
+            } elseif ((int) $rowinvoice->invoicetype == 2) {
+                $r['currency_debit'] = (float) $rowinvoice->total;
+            }
+            $add($r);
+        }
+
+        // Metal Purchase
+        foreach (DB::table('tbl_bill')->whereBetween('date', $range)->where('party', $id)->get() as $rowbill) {
+            $r = ['date' => $rowbill->date, 'type' => 'Metal Purchase', 'id' => $rowbill->id, 'reference' => $rowbill->billrefnumber, 'edit' => $editbtn('editbillwholesale', $rowbill->id)];
+            if ((int) $rowbill->billtype == 1) {
+                $r['metal_credit'] = (float) $rowbill->totalpweight;
+                $r['g_metal_credit'] = (float) $rowbill->totalgweight;
+                $r['currency_credit'] = (float) $rowbill->totalmaking;
+            } elseif ((int) $rowbill->billtype == 2) {
+                $r['currency_credit'] = (float) $rowbill->total;
+            }
+            $add($r);
+        }
+
+        // Metal Sales Return
+        foreach (DB::table('tbl_sales_return')->whereBetween('date', $range)->where('party', $id)->get() as $rowsalesreturn) {
+            $r = ['date' => $rowsalesreturn->date, 'type' => 'Metal Sales Return', 'id' => $rowsalesreturn->id, 'reference' => $rowsalesreturn->salesreturnrefnumber, 'edit' => $editbtn('editsalesreturn', $rowsalesreturn->id)];
+            if ((int) $rowsalesreturn->salesreturntype == 1) {
+                $r['metal_credit'] = (float) $rowsalesreturn->totalpweight;
+                $r['g_metal_credit'] = (float) $rowsalesreturn->totalgweight;
+                $r['currency_credit'] = (float) $rowsalesreturn->totalmaking;
+            } elseif ((int) $rowsalesreturn->salesreturntype == 2) {
+                $r['currency_credit'] = (float) $rowsalesreturn->total;
+            }
+            $add($r);
+        }
+
+        // Metal Purchase Return
+        foreach (DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('party', $id)->get() as $rowpurchasereturn) {
+            $r = ['date' => $rowpurchasereturn->date, 'type' => ' Metal Purchase Return', 'id' => $rowpurchasereturn->id, 'reference' => $rowpurchasereturn->purchasereturnrefnumber, 'edit' => $editbtn('editpurchasereturn', $rowpurchasereturn->id)];
+            if ((int) $rowpurchasereturn->purchasereturntype == 1) {
+                $r['metal_debit'] = (float) $rowpurchasereturn->totalpweight;
+                $r['g_metal_debit'] = (float) $rowpurchasereturn->totalgweight;
+                $r['currency_debit'] = (float) $rowpurchasereturn->totalmaking;
+            } elseif ((int) $rowpurchasereturn->purchasereturntype == 2) {
+                $r['currency_debit'] = (float) $rowpurchasereturn->total;
+            }
+            $add($r);
+        }
+
+        // Currency Transaction
+        foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('party', $id)->get() as $rowcurrencytransaction) {
+            $r = ['date' => $rowcurrencytransaction->date, 'id' => $rowcurrencytransaction->id, 'reference' => $rowcurrencytransaction->transactionrefnumber, 'edit' => $editbtn('edittransactionc', $rowcurrencytransaction->id)];
+            $type = '';
+            if ((int) $rowcurrencytransaction->type == 1) {
+                $r['currency_debit'] = (float) $rowcurrencytransaction->amount;
+                $type = 'Pay';
+            } elseif ((int) $rowcurrencytransaction->type == 2) {
+                $r['currency_credit'] = (float) $rowcurrencytransaction->amount;
+                $type = 'Receive';
+            }
+            $r['type'] = 'Currency Transaction ('.$type.')';
+            $r['type1'] = 'Currency ('.$type.')'; // partystatement1 wording
+            $add($r);
+        }
+
+        // Metal Transaction (party)
+        foreach (DB::table('tbl_transaction_metal_main')->whereBetween('date', $range)->where('party', $id)->get() as $rowmetaltransaction) {
+            $detail = DB::table('tbl_transaction_metal')->whereBetween('date', $range)->where('transaction_metal_id', $rowmetaltransaction->id)
+                ->selectRaw('sum(gweight) as tgweight, sum(pweight) as tpweight')->first();
+
+            $p2p = '';
+            if ((int) $rowmetaltransaction->to_party != 0) {
+                $p2p = 'P2P';
+            }
+
+            $r = ['date' => $rowmetaltransaction->date, 'id' => $rowmetaltransaction->id, 'reference' => $rowmetaltransaction->transactionrefnumber, 'edit' => $editbtn('edittransactionm', $rowmetaltransaction->id)];
+            $type = '';
+            if ((int) $rowmetaltransaction->type == 1) {
+                $r['metal_debit'] = (float) ($detail->tpweight ?? 0);
+                $r['g_metal_debit'] = (float) ($detail->tgweight ?? 0);
+                $type = 'Pay';
+            } elseif ((int) $rowmetaltransaction->type == 2) {
+                $r['metal_credit'] = (float) ($detail->tpweight ?? 0);
+                $r['g_metal_credit'] = (float) ($detail->tgweight ?? 0);
+                $type = 'Receive';
+            }
+            $r['type'] = $p2p.' Metal Transaction ('.$type.')';
+            $add($r);
+        }
+
+        // P2P Metal Transaction (to_party)
+        foreach (DB::table('tbl_transaction_metal_main')->whereBetween('date', $range)->where('to_party', $id)->get() as $rowmetaltransaction) {
+            $detail = DB::table('tbl_transaction_metal')->whereBetween('date', $range)->where('transaction_metal_id', $rowmetaltransaction->id)
+                ->selectRaw('sum(gweight) as tgweight, sum(pweight) as tpweight')->first();
+
+            $r = ['date' => $rowmetaltransaction->date, 'id' => $rowmetaltransaction->id, 'reference' => $rowmetaltransaction->transactionrefnumber, 'edit' => $editbtn('edittransactionm', $rowmetaltransaction->id)];
+            $type = '';
+            if ((int) $rowmetaltransaction->type == 1) {
+                $r['metal_credit'] = (float) ($detail->tpweight ?? 0);
+                $r['g_metal_credit'] = (float) ($detail->tgweight ?? 0);
+                $type = 'Receive';
+            } elseif ((int) $rowmetaltransaction->type == 2) {
+                $r['metal_debit'] = (float) ($detail->tpweight ?? 0);
+                $r['g_metal_debit'] = (float) ($detail->tgweight ?? 0);
+                $type = 'Pay';
+            }
+            $r['type'] = 'P2P Metal Transaction ('.$type.')';
+            $add($r);
+        }
+
+        // Metal Fixing type 0 (buy: metal debit, currency credit)
+        foreach (DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', 0)->where('party', $id)->get() as $rowfixmetal) {
+            $add([
+                'date' => $rowfixmetal->date, 'type' => 'Metal Fixing', 'id' => $rowfixmetal->id, 'reference' => $rowfixmetal->transactionrefnumber ?? '', // column does not exist in tbl_fix_metal (legacy notice -> blank)
+                'metal_debit' => (float) $rowfixmetal->pweight,
+                'g_metal_debit' => (float) ($rowfixmetal->gweight ?? 0),
+                'currency_credit' => (float) $rowfixmetal->amount,
+                'edit' => $editbtn('editfixing', $rowfixmetal->id),
+            ]);
+        }
+
+        // Metal Fixing type 1 (sell: metal credit, currency debit)
+        foreach (DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', 1)->where('party', $id)->get() as $rowfixmetal) {
+            $add([
+                'date' => $rowfixmetal->date, 'type' => 'Metal Fixing', 'id' => $rowfixmetal->id, 'reference' => $rowfixmetal->transactionrefnumber ?? '', // column does not exist in tbl_fix_metal (legacy notice -> blank)
+                'metal_credit' => (float) $rowfixmetal->pweight,
+                'g_metal_credit' => (float) ($rowfixmetal->gweight ?? 0),
+                'currency_debit' => (float) $rowfixmetal->amount,
+                'edit' => $editbtn('editfixing', $rowfixmetal->id),
+            ]);
+        }
+
+        // Trading Buy (open position type 1)
+        foreach (DB::table('tbl_position')->whereBetween('date', $range)->where('type', 1)->where('party', $id)->get() as $rowposition) {
+            $add([
+                'date' => $rowposition->date,
+                'type' => 'Trading Buy '.$rowposition->quantity.' Ounce(s) @'.number_format((float) $rowposition->metalozrate, $amount_accuracy),
+                'id' => $rowposition->id, 'reference' => $rowposition->reference,
+                'metal_debit' => (float) $rowposition->quantity * $grams_per_ounce_rate_raw,
+                'g_metal_debit' => 0,
+                'currency_credit' => (float) $rowposition->quantity * (float) $rowposition->metalozrate * 3.674,
+            ]);
+        }
+
+        // Trading Sell (closed position of a type-1 position)
+        $closed1 = DB::table('tbl_closed_position as t1')
+            ->join('tbl_position as t2', 't2.id', '=', 't1.positionid')
+            ->whereBetween('t1.date', $range)->where('t2.type', 1)->where('t2.party', $id)
+            ->select('t1.id', 't1.date', 't1.metalozrate', 't1.reference', 't1.quantity')->get();
+        foreach ($closed1 as $rowposition) {
+            $add([
+                'date' => $rowposition->date,
+                'type' => 'Trading Sell '.$rowposition->quantity.' Ounce(s) @'.number_format((float) $rowposition->metalozrate, $amount_accuracy),
+                'id' => $rowposition->id, 'reference' => $rowposition->reference,
+                'metal_credit' => (float) $rowposition->quantity * $grams_per_ounce_rate_raw,
+                'g_metal_credit' => 0,
+                'currency_debit' => (float) $rowposition->quantity * (float) $rowposition->metalozrate * 3.674,
+            ]);
+        }
+
+        // Trading Sell (open position type 2)
+        foreach (DB::table('tbl_position')->whereBetween('date', $range)->where('type', 2)->where('party', $id)->get() as $rowposition) {
+            $add([
+                'date' => $rowposition->date,
+                'type' => 'Trading Sell '.$rowposition->quantity.' Ounce(s) @'.number_format((float) $rowposition->metalozrate, $amount_accuracy),
+                'id' => $rowposition->id, 'reference' => $rowposition->reference,
+                'metal_credit' => (float) $rowposition->quantity * $grams_per_ounce_rate_raw,
+                'g_metal_credit' => 0,
+                'currency_debit' => (float) $rowposition->quantity * (float) $rowposition->metalozrate * 3.674,
+            ]);
+        }
+
+        // Trading Buy (closed position of a type-2 position)
+        $closed2 = DB::table('tbl_closed_position as t1')
+            ->join('tbl_position as t2', 't2.id', '=', 't1.positionid')
+            ->whereBetween('t1.date', $range)->where('t2.type', 2)->where('t2.party', $id)
+            ->select('t1.id', 't1.date', 't1.metalozrate', 't1.reference', 't1.quantity')->get();
+        foreach ($closed2 as $rowposition) {
+            $add([
+                'date' => $rowposition->date,
+                'type' => 'Trading Buy '.$rowposition->quantity.' Ounce(s) @'.number_format((float) $rowposition->metalozrate, $amount_accuracy),
+                'id' => $rowposition->id, 'reference' => $rowposition->reference,
+                'metal_debit' => (float) $rowposition->quantity * $grams_per_ounce_rate_raw,
+                'g_metal_debit' => 0,
+                'currency_credit' => (float) $rowposition->quantity * (float) $rowposition->metalozrate * 3.674,
+            ]);
+        }
+
+        // Journal (From)
+        foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('from_account', $id)->where('from_party', 1)->get() as $rowjournal) {
+            $add([
+                'date' => $rowjournal->date, 'type' => 'Journal (From)', 'id' => $rowjournal->id, 'reference' => $rowjournal->memo,
+                'currency_credit' => (float) $rowjournal->amount,
+                'edit' => $editbtnjournal($rowjournal->id),
+            ]);
+        }
+
+        // Journal (To)
+        foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('to_account', $id)->where('to_party', 1)->get() as $rowjournal) {
+            $add([
+                'date' => $rowjournal->date, 'type' => 'Journal (To)', 'id' => $rowjournal->id, 'reference' => $rowjournal->memo,
+                'currency_debit' => (float) $rowjournal->amount,
+                'edit' => $editbtnjournal($rowjournal->id),
+            ]);
+        }
+
+        return $rows;
+    }
+}

@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Filament\Resources\TransactionCurrencies\Schemas;
+
+use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
+use App\Filament\Support\TransactionMath;
+use App\Support\Legacy;
+use Closure;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Illuminate\Validation\Rule;
+
+/**
+ * Enter / Edit Currency Transaction (legacy entertransactionc.php / edittransactionc.php).
+ *
+ * Legacy behaviours reproduced:
+ *  - branch comes from ?branch= (or the user's branch); a user who sees every branch picks it first
+ *    (the legacy "choose branch" modal) and the branch is fixed on edit;
+ *  - party list = fetchselectparty($branch) + "Federal Tax Authority" (party 0, currency 1);
+ *  - the currency follows the party (ajaxgetpartybal) and is read-only;
+ *  - bank = fetchselectaccount($branch, 1) restricted to the transaction currency
+ *    (legacy swal "Wrong Bank Selected" when the currencies differed);
+ *  - cheque date / number only for the Cheque method (cleared otherwise; the legacy JS compared
+ *    the method with 2, which is the "Credit/Debit Card" option - the label is used here);
+ *  - party balance box (includes/partybalance.php) refreshed when the party changes.
+ */
+class TransactionCurrencyForm
+{
+    public const TYPES = [1 => 'Pay', 2 => 'Receive'];
+
+    public const METHOD_CHEQUE = 4;
+
+    public static function configure(Schema $schema): Schema
+    {
+        $amountAccuracy = TransactionMath::amountAccuracy();
+
+        return $schema
+            ->columns(1)
+            ->components([
+                Section::make(fn (string $operation) => $operation === 'edit' ? 'Edit Transaction' : 'Enter Transaction')
+                    ->columns(6)
+                    ->components([
+                        Select::make('branch')
+                            ->label('Branch')
+                            ->options(fn () => TransactionMath::branchOptions())
+                            ->default(fn () => TransactionMath::defaultBranch())
+                            ->required()
+                            ->live()
+                            ->rule(fn () => Rule::in(array_keys(TransactionMath::branchOptions())))
+                            ->disabled(fn (string $operation): bool => $operation === 'edit' || Legacy::branch() !== 0)
+                            ->dehydrated()
+                            ->afterStateUpdated(function (Set $set) {
+                                $set('party', null);
+                                $set('currency', null);
+                                $set('bank_account', null);
+                            })
+                            ->columnSpan(2),
+
+                        TextInput::make('id')
+                            ->label('Transaction #')
+                            ->default(fn () => TransactionMath::nextId('tbl_transaction_currency'))
+                            ->readOnly()
+                            ->dehydrated(false)
+                            ->columnSpan(2),
+
+                        TextInput::make('transactionrefnumber')
+                            ->label('Transaction Ref')
+                            ->maxLength(200)
+                            ->columnSpan(2),
+
+                        Select::make('type')
+                            ->label('Type')
+                            ->options(self::TYPES)
+                            ->placeholder('Select Type')
+                            ->required()
+                            ->columnSpan(3),
+
+                        Select::make('method')
+                            ->label('Method')
+                            ->options(TransactionCurrenciesTable::METHODS)
+                            ->placeholder('Select Method')
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function ($state, Set $set) {
+                                if ((int) $state !== self::METHOD_CHEQUE) {
+                                    $set('chequedate', null);
+                                    $set('chequenumber', null);
+                                }
+                            })
+                            ->columnSpan(3),
+
+                        DatePicker::make('date')
+                            ->label('Date')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->default(fn () => date('Y-m-d'))
+                            ->required()
+                            ->columnSpan(2),
+
+                        Select::make('party')
+                            ->label('Party')
+                            ->options(fn (Get $get) => TransactionMath::partyOptions($get('branch')) + [0 => 'Federal Tax Authority'])
+                            ->placeholder('Select Party')
+                            ->searchable()
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function ($state, Set $set) {
+                                $set('bank_account', null);
+                                if ($state === null || $state === '') {
+                                    $set('currency', null);
+
+                                    return;
+                                }
+                                $set('currency', (int) $state === 0 ? 1 : (int) fetchpartycurrency($state));
+                            })
+                            ->columnSpan(2),
+
+                        Select::make('currency')
+                            ->label('Currency')
+                            ->options(fn () => TransactionMath::currencyAbbreviations())
+                            ->disabled()
+                            ->dehydrated()
+                            ->required()
+                            ->columnSpan(2),
+
+                        TextInput::make('memo')
+                            ->label('Memo')
+                            ->maxLength(500)
+                            ->columnSpanFull(),
+
+                        DatePicker::make('chequedate')
+                            ->label('Cheque Date')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->disabled(fn (Get $get): bool => (int) $get('method') !== self::METHOD_CHEQUE)
+                            ->dehydrated()
+                            ->columnSpan(3),
+
+                        TextInput::make('chequenumber')
+                            ->label('Cheque #')
+                            ->maxLength(200)
+                            ->disabled(fn (Get $get): bool => (int) $get('method') !== self::METHOD_CHEQUE)
+                            ->dehydrated()
+                            ->columnSpan(3),
+
+                        Select::make('bank_account')
+                            ->label('Bank')
+                            ->options(fn (Get $get) => TransactionMath::accountOptions($get('branch'), $get('currency')))
+                            ->placeholder('Select Bank')
+                            ->searchable()
+                            ->required()
+                            ->rule(fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                                if ($value !== null && $value !== '' && TransactionMath::accountCurrency($value) !== (int) $get('currency')) {
+                                    $fail('Wrong Bank Selected');
+                                }
+                            })
+                            ->columnSpan(3),
+
+                        TextInput::make('amount')
+                            ->label('Amount')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $amountAccuracy))
+                            ->required()
+                            ->suffix(fn (Get $get) => fetchcurrencyabb($get('currency') ?: 1))
+                            ->columnSpan(3),
+                    ]),
+
+                TransactionMath::partyBalanceSection(),
+            ]);
+    }
+}

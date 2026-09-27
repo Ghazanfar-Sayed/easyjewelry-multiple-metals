@@ -1,0 +1,276 @@
+{{-- /admin/print/invoice/{id}?layout=1 — print view of the legacy invoice1.php
+     (A5 tax invoice with the payment breakdown). Icons dropped (no CDN); every
+     label, figure and legal paragraph is unchanged. --}}
+@extends('print.layout')
+
+@php
+    $widelogopic = asset('assets/logo/'.cfg('widelogopicid').'.png');
+    $arlogopic = asset('assets/logo/'.cfg('widelogoarpicid').'.png');
+    $arlogoexists = file_exists(public_path('assets/logo/'.cfg('widelogoarpicid').'.png'));
+    $amountaccuracy = (int) cfg('amount_accuracy');
+    $weightaccuracy = (int) cfg('weight_accuracy');
+    $currencyabb = fetchcurrencyabb($rowinvoice->currency);
+    // Legacy: $count = 0; $totalrow = 5; while ($count <= $totalrow) { ... }
+    $fillerrows = max(0, 6 - count($rows));
+    $balance = (float) $rowinvoice->total - $paidcash - $paidcard - $paidzelle - $paidcheque - $paidbank;
+@endphp
+
+@section('title', 'Portal | '.cfg('company_name'))
+
+@push('head')
+<style>
+    body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        background-color: #DBD8D6;
+        font: 12pt "Tahoma";
+    }
+    * {
+        box-sizing: border-box;
+        -moz-box-sizing: border-box;
+    }
+    .page {
+        width: 210mm;
+        min-height: 297mm;
+        padding: 10mm;
+        margin: 10mm auto;
+        border: 1px #D3D3D3 solid;
+        border-radius: 5px;
+        background: white;
+        box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
+    }
+
+    @page { size: A5; margin: 0; }
+
+    @media print {
+        html, body {
+            width: 210mm;
+            height: 297mm;
+        }
+        .page {
+            margin: 0;
+            border: initial;
+            border-radius: initial;
+            width: initial;
+            min-height: initial;
+            box-shadow: initial;
+            background: initial;
+            page-break-after: always;
+        }
+    }
+
+    .column { float: left; }
+
+    .columntype {
+        float: left;
+        width: 30%;
+        margin: 1%;
+        text-align: center;
+        color: #cecece;
+        font-size: 23px;
+        font-weight: bold;
+        margin-top: 3%;
+        font-family: Arial;
+    }
+
+    .row { display: block; }
+    .row:after {
+        content: "";
+        display: table;
+        clear: both;
+    }
+
+    hr {
+        box-sizing: border-box;
+        height: 5px;
+        border: 2px solid black;
+        border-radius: 10px;
+        background: linear-gradient(to left, gold, goldenrod);
+    }
+
+    table {
+        border: 2px solid black;
+        border-radius: 10px;
+        width: 100%;
+        border-collapse: collapse;
+    }
+    tr {
+        line-height: 40px;
+        border: 2px solid black;
+        border-radius: 20px;
+    }
+    td { border: 2px solid black; }
+</style>
+@endpush
+
+@section('content')
+    <div class="book">
+
+    <div class="page">
+
+        <div class="row">
+
+            <div class="column" style="width:32%">
+                <img src="{{ $widelogopic }}" width="80%">
+            </div>
+
+            @if ($arlogoexists)
+
+                <div class="columntype">
+                    <div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>
+                    <div>Tax Invoice</div>
+                </div>
+
+                <div class="column" style="width:32%">
+                    <img src="{{ $arlogopic }}" width="100%">
+                </div>
+
+            @else
+
+                <div class="columntype" style="width:64%">
+                    <div>Tax Invoice</div>
+                </div>
+
+            @endif
+
+        </div>
+
+        <hr>
+        <br>
+
+        <div class="row">
+
+            <div class="column" style="width:43%;border: 2px solid black;border-radius:2%;height:10%;padding:1%">
+
+                <span><b>Bill To</b></span>
+
+                <hr style="width:95%">
+                <div>
+                    <span>{{ $rowparty->party_name ?? '' }}<br></span>
+                    <span>{{ $rowparty->contact_number ?? '' }}<br></span>
+                    <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
+                    <span>@if (($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                </div>
+
+            </div>
+
+            <div class="column" style="margin-left:12%;">
+
+                <br>
+                | <b>Invoice #</b> : {{ $shortcut.'-'.$rowinvoice->id }}
+                <br>
+                <br>
+                | <b>Invoice Date</b> : {{ date('d/M/Y h:i A', strtotime((string) $rowinvoice->date)) }}
+                <br>
+                <br>
+                | <b>Salesman</b> : {{ fetchusername($rowinvoice->salesman ?? null) }}
+
+            </div>
+
+        </div>
+
+        <br>
+
+        <table>
+
+            <tr style="background-color:Gainsboro">
+                <td style="text-align:center"><strong>Quantity</strong></td>
+                <td style="text-align:center"><strong>Description</strong></td>
+                <td style="text-align:center"><strong>Karat</strong></td>
+                <td style="text-align:center"><strong>Weight</strong></td>
+                <td style="text-align:center"><strong>Total Value</strong></td>
+            </tr>
+
+            @foreach ($rows as $row)
+                <tr>
+                    <td style="text-align:center">{{ $row['details']->quantity }}</td>
+                    <td style="text-align:center">{{ $row['details']->description }}</td>
+                    <td style="text-align:center">{{ $row['item']->karat ?? '' }}K</td>
+                    <td style="text-align:center">{{ number_format((float) $row['details']->gweight, $weightaccuracy) }} g</td>
+                    <td style="text-align:center">{{ number_format((float) $row['details']->total, $amountaccuracy) }}</td>
+                </tr>
+            @endforeach
+
+            @for ($f = 0; $f < $fillerrows; $f++)
+                <tr>
+                    <td>&nbsp;</td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                </tr>
+            @endfor
+
+            <tr style="border:0px">
+                <td colspan="3" rowspan="4" style="border:0px;width:60%;padding:2%;font-size:13px;line-height: 17px;">
+                    NO CASH REFUND, ALL SALE ARE FINAL. NO EXCHANGE 22K TO 24K GOLD. WE KEEP LAWAY ONLY SIX WEEK WHAT EVER DEPOSIT GAVE HAVE TO BUY SOME THING NO CASH REFUND. DIAMOND JEWELERY SALES ARE FINAL, NO EXCHANGE NO REFUND ON DIAMOND JEWELERY. AFTER THE SALE WE SHALL NOT ACCEPT ANY CLAIM AGAINST DAMAGE OR BREAKAGE. SO PLEASE EXAMINE MERCHANDISE BEFORE LEAVING.
+                </td>
+                <td colspan="1" style="border-right:0px"><strong>Weight </strong></td>
+                <td colspan="2" style="border-left:0px">{{ number_format((float) $rowinvoice->totalgweight, $weightaccuracy) }} g</td>
+            </tr>
+
+            <tr style="border:0px">
+                <td colspan="1" style="border-right:0px"><strong>Subtotal </strong></td>
+                <td colspan="2" style="border-left:0px">{{ number_format((float) $rowinvoice->subtotal, $amountaccuracy) }} {{ $currencyabb }}</td>
+            </tr>
+
+            <tr style="border:0px">
+                <td colspan="1" style="border-right:0px"><strong>TAX </strong></td>
+                <td colspan="2" style="border-left:0px">{{ number_format((float) $rowinvoice->vat, $amountaccuracy) }} {{ $currencyabb }}</td>
+            </tr>
+
+            <tr style="border:0px">
+                <td colspan="1" style="border-right:0px"><strong>Total </strong></td>
+                <td colspan="2" style="border-left:0px">{{ number_format((float) $rowinvoice->total, $amountaccuracy) }} {{ $currencyabb }}</td>
+            </tr>
+
+        </table>
+
+        <br>
+        <br>
+
+        <table>
+            <tr style="border:0px; text-align:center;line-height:2;background-color:Gainsboro">
+                <td colspan="10" style="border-right:0px"><strong>Payment </strong></td>
+            </tr>
+            <tr style="border:0px; text-align:center;font-size:12px">
+                <td><strong>Cash </strong></td>
+                <td style="border-left:0px">{{ number_format($paidcash, $amountaccuracy) }} {{ $currencyabb }}</td>
+                <td><strong>Card </strong></td>
+                <td style="border-left:0px">{{ number_format($paidcard, $amountaccuracy) }} {{ $currencyabb }}</td>
+                <td><strong>Zelle </strong></td>
+                <td style="border-left:0px">{{ number_format($paidzelle, $amountaccuracy) }} {{ $currencyabb }}</td>
+                <td><strong>Cheque </strong></td>
+                <td style="border-left:0px">{{ number_format($paidcheque, $amountaccuracy) }} {{ $currencyabb }}</td>
+                <td><strong>Bank </strong></td>
+                <td style="border-left:0px">{{ number_format($paidbank, $amountaccuracy) }} {{ $currencyabb }}</td>
+            </tr>
+        </table>
+
+        <br>
+
+        <table>
+            <tr style="border:0px; text-align:center;line-height:2">
+                <td colspan="1" style="background-color:Gainsboro"><strong>Balance </strong></td>
+                <td style="border-left:0px">{{ number_format($balance, $amountaccuracy) }} {{ $currencyabb }}</td>
+            </tr>
+        </table>
+
+        <br>
+
+        <hr>
+
+        <div class="row" style="text-align:center">
+            @if (($rowbranch->address ?? '') != ''): {{ $rowbranch->address }}@endif
+            @if (($rowbranch->landline_number ?? '') != '')&nbsp;&nbsp;: {{ $rowbranch->landline_number }}@endif
+            @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->mobile_number }}@endif
+            @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->email }}@endif
+            @if (($rowbranch->trn ?? '') != '')&nbsp;&nbsp;: {{ $rowbranch->trn }}@endif
+        </div>
+
+    </div>
+
+    </div>
+@endsection

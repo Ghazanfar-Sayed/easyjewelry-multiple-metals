@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Filament\Resources\Bills\Pages;
+
+use App\Filament\Resources\Bills\BillResource;
+use App\Filament\Resources\Bills\Schemas\BillForm;
+use App\Filament\Resources\Bills\Support\BillWriter;
+use App\Filament\Support\BillMath;
+use App\Support\Legacy;
+use App\Support\LegacyAccess;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\EditRecord;
+use Filament\Schemas\Schema;
+use Filament\Support\Exceptions\Halt;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * "Metal Purchases > Edit Bill" (legacy editbill.php).
+ *
+ * The retail edit re-creates every barcode of the bill, so — like the legacy list,
+ * which disabled the button — it is refused once a piece has been sold, put on
+ * layaway or listed on Shopify (validateeditanddeletein(1, id)).
+ */
+class EditBill extends EditRecord
+{
+    protected static string $resource = BillResource::class;
+
+    protected static ?string $title = 'Edit Bill';
+
+    protected static string $variant = BillMath::RETAIL;
+
+    protected static string $legacyPage = 'editbill';
+
+    /** Set by handleRecordUpdate: legacy redirected to the barcode page when piece rows were posted. */
+    public int $savedBarcodes = 0;
+
+    public static function canAccess(array $parameters = []): bool
+    {
+        return LegacyAccess::allows(static::$legacyPage);
+    }
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        validatepermission(Legacy::sessionBranch(), $this->getRecord()->branch);
+
+        if ($this->isLocked()) {
+            Notification::make()->danger()->title('Bill #'.$this->getRecord()->getKey().' cannot be edited')
+                ->body('Items of this bill have been sold, put on layaway or listed on Shopify.')->send();
+
+            $this->redirect($this->getResource()::getUrl('index'));
+        }
+    }
+
+    /** validateeditanddeletein(1, id) — the retail page cannot keep sold pieces. */
+    protected function isLocked(): bool
+    {
+        return validateeditanddeletein(BillWriter::IN_TYPE, (int) $this->getRecord()->getKey());
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return BillForm::configure($schema, static::$variant);
+    }
+
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        return $data + BillWriter::load((int) $data['id']);
+    }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $data['branch'] = (int) $this->getRecord()->branch;
+        $data['id'] = (int) $this->getRecord()->getKey();
+
+        return BillWriter::normalize($data, static::$variant, 'edit');
+    }
+
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        if ($this->isLocked()) {
+            Notification::make()->danger()->title('Bill cannot be edited: items have been sold, put on layaway or listed on Shopify.')->send();
+
+            throw new Halt;
+        }
+
+        $result = DB::transaction(fn () => BillWriter::update((int) $record->getKey(), $data, Legacy::userId()));
+
+        $this->savedBarcodes = $result['barcodes'];
+
+        return $record->refresh();
+    }
+
+    protected function getSavedNotification(): ?Notification
+    {
+        return Notification::make()->success()->title('Bill #'.$this->getRecord()->getKey().' saved');
+    }
+
+    /** Legacy: barcodeitemsshow when piece rows were posted, otherwise the bills list. */
+    protected function getRedirectUrl(): ?string
+    {
+        if ($this->savedBarcodes > 0) {
+            return \App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => BillWriter::IN_TYPE, 'id' => $this->getRecord()->getKey()]);
+        }
+
+        return $this->getResource()::getUrl('index');
+    }
+}
