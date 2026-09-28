@@ -21,6 +21,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -164,9 +165,13 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(fn () => asset('assets/logo/'.app(SiteConfig::class)->get('widelogopicid').'.png'))
             ->brandLogoHeight('2.5rem')
             ->favicon(asset('favicon.ico'))
+            // Antique gold to match the logo; layout chrome (onyx bars, linen canvas) is in public/css/ej-filament-theme.css.
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => Color::hex('#b8892b'),
+                'gray' => Color::Stone,
             ])
+            ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): string => '<link rel="stylesheet" href="'
+                .asset('css/ej-filament-theme.css').'?v='.@filemtime(public_path('css/ej-filament-theme.css')).'">')
             ->navigationGroups(array_map(fn (string $g) => NavigationGroup::make($g)->icon(self::GROUP_ICONS[$g] ?? null)->collapsed(), self::GROUPS))
             // Legacy pages not yet rebuilt in Filament stay reachable from the panel sidebar.
             ->navigationItems(self::legacyNavigationItems())
