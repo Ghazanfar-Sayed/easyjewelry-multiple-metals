@@ -2,6 +2,7 @@
      (currency payment / receipt voucher, amount in words via NumberFormatter).
      Icons dropped (no CDN); every label and figure is unchanged. --}}
 @extends('print.layout')
+@use('App\Support\PrintLocale')
 
 @php
     $widelogopic = asset('assets/logo/'.cfg('widelogopicid').'.png');
@@ -52,10 +53,10 @@
         }
     }
 
-    .column { float: left; }
+    .column { float: inline-start; }
 
     .columntype {
-        float: left;
+        float: inline-start;
         width: 29%;
         text-align: center;
         font-size: 20px;
@@ -85,7 +86,7 @@
         text-align: center;
         line-height: 20px;
     }
-    td { border-left: 2px solid black; }
+    td { border-inline-start: 2px solid black; }
 </style>
 @endpush
 
@@ -107,13 +108,13 @@
             <div class="columntype">
                 @if ((int) $rowtransaction->type == 2)
 
-                    <div style="font-family:'XB Riyaz'">سند قبض</div>
-                    <div>Receipt Voucher</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">سند قبض</div>@endif
+                    <div>{{ pt('Receipt Voucher') }}</div>
 
                 @elseif ((int) $rowtransaction->type == 1)
 
-                    <div style="font-family:'XB Riyaz'">سند صرف</div>
-                    <div>Payment Voucher</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">سند صرف</div>@endif
+                    <div>{{ pt('Payment Voucher') }}</div>
 
                 @endif
             </div>
@@ -127,39 +128,39 @@
 
             <div class="column" style="width:49%;border: 2px solid black;border-radius:2%;height:17%;padding:1%">
 
-                <span><b>Account</b></span>
+                <span><b>{{ pt('Account') }}</b></span>
 
                 <hr style="width:95%">
                 <div>
                     @if ((int) $rowtransaction->party == 0)
-                        <span>Federal Tax Authority<br></span>
+                        <span>{{ pt(PrintLocale::vat() ? 'Federal Tax Authority' : 'Tax Authority') }}<br></span>
                     @else
                         <span>{{ $rowparty->party_name ?? '' }}<br></span>
                         <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     @endif
 
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
 
-            <div class="column" style="margin-left:12%;">
+            <div class="column" style="margin-inline-start:12%;">
 
                 <br>
-                | <b>Transaction #</b> : {{ $prefix }}{{ $rowtransaction->id }}
+                | <b>{{ pt('Transaction #') }}</b> : {{ $prefix }}{{ $rowtransaction->id }}
                 <br>
                 <br>
-                | <b>Transaction Type</b> : {{ $typetext }}
+                | <b>{{ pt('Transaction Type') }}</b> : {{ pt($typetext) }}
                 <br>
                 <br>
-                | <b>Transaction Date</b> : {{ date('d/M/Y', strtotime($rowtransaction->date)) }}
+                | <b>{{ pt('Transaction Date') }}</b> : {{ pdate($rowtransaction->date, 'd/M/Y') }}
                 <br>
                 <br>
-                | <b>Payment Method</b> :  {!! $method !!}
+                | <b>{{ pt('Payment Method') }}</b> :  {!! $method !!}
                 <br>
                 <br>
-                | <b>Creator</b> : {{ fetchusername($rowtransaction->creator) }}
+                | <b>{{ pt('Creator') }}</b> : {{ fetchusername($rowtransaction->creator) }}
 
             </div>
 
@@ -170,7 +171,7 @@
 
         <table>
             <tr style="border-bottom:2px solid black">
-                <td width="30%"><strong>Remarks</strong></td>
+                <td width="30%"><strong>{{ pt('Remarks') }}</strong></td>
                 <td>{{ $rowtransaction->memo }}</td>
             </tr>
         </table>
@@ -180,12 +181,12 @@
 
         <table>
             <tr style="border-bottom:2px solid black">
-                <td width="30%"><strong>Amount</strong></td>
+                <td width="30%"><strong>{{ pt('Amount') }}</strong></td>
                 <td>{{ number_format((float) $rowtransaction->amount, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
             <tr style="border:0px">
-                <td width="30%"><strong>Amount in Words</strong></td>
+                <td width="30%"><strong>{{ pt('Amount in Words') }}</strong></td>
                 <td>{{ $amountinwords }} {{ $currencyabb }}</td>
             </tr>
         </table>
@@ -203,16 +204,16 @@
         <br>
         <br>
 
-        <div id="stamp" style="display:none;opacity:20;margin-top:-130px;margin-bottom:-50px;margin-left:150px"><img src="{{ asset('assets/'.$stamppath.'.png') }}" style="width: 35%;"></div>
+        <div id="stamp" style="display:none;opacity:20;margin-top:-130px;margin-bottom:-50px;margin-inline-start:150px"><img src="{{ asset('assets/'.$stamppath.'.png') }}" style="width: 35%;"></div>
 
         <div class="row">
 
             <div class="column" style="width:50%">
-                <b>Customer Signature: _________________________________</b>
+                <b>{{ pt('Customer Signature: _________________________________') }}</b>
             </div>
 
             <div class="column" style="width:50%">
-                <b>Authorised Signatory: _________________________________</b>
+                <b>{{ pt('Authorised Signatory: _________________________________') }}</b>
             </div>
 
         </div>
@@ -239,7 +240,7 @@
             @if (($rowbranch->email ?? '') != '')
                 : {{ $rowbranch->email }}
             @endif
-            @if (($rowbranch->trn ?? '') != '')
+            @if (PrintLocale::vat() && ($rowbranch->trn ?? '') != '')
                 : {{ $rowbranch->trn }}
             @endif
         </div>

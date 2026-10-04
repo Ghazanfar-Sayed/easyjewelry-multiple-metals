@@ -9,11 +9,13 @@ use App\Filament\Support\TransactionMath;
 use App\Models\FixMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 
 /**
@@ -61,6 +63,12 @@ class ViewFixMetal extends ViewRecord
     {
         return [
             EditAction::make()->color('warning'),
+            Action::make('log')
+                ->label('Audit Log')
+                ->icon(Heroicon::OutlinedClock)
+                ->color('info')
+                ->url(fn () => \App\Filament\Resources\FixMetalAudits\FixMetalAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => Legacy::role() === 1),
         ];
     }
 

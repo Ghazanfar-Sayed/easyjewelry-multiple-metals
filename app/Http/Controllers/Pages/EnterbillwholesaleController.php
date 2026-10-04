@@ -250,6 +250,8 @@ class EnterbillwholesaleController extends PageController
                         ]);
                     }
                 }
+
+                recordBillAudit($bill_id, 'Added', $userid);
             });
         } catch (QueryException) {
             // Legacy: $insert->execute() returned false (duplicate bill id) and the page was simply re-rendered.

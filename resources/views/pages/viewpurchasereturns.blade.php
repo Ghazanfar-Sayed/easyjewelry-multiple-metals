@@ -43,6 +43,9 @@
                     <th>Created</th>
                     <th>Edited</th>
                     <th>Branch</th>
+                    @if ($role == 1)
+                    <th>Log</th>
+                    @endif
                     <th>Print</th>
                     <th>View</th>
                     <th>Edit</th>
@@ -85,6 +88,11 @@
                     <td>{{ ! empty($rowpurchasereturn->created_at) ? date("d/M/Y H:i", strtotime($rowpurchasereturn->created_at)) : '' }}</td>
                     <td><font color="red">{{ ! empty($rowpurchasereturn->edited_at) ? date("d/M/Y H:i", strtotime($rowpurchasereturn->edited_at)) : '' }}</font></td>
                     <td><b>{{ fetchbranchname($rowpurchasereturn->branch) }}</b></td>
+                    @if ($role == 1)
+                    <td>
+                    <a type="button" href="{{ url('/purchasereturnaudit?purchasereturn='.$rowpurchasereturn->id) }}" class="btn btn-info" style="width:100%"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                    </td>
+                    @endif
                     <td>
                     <a type="button" href="{{ url('/bill?type=2&id='.$rowpurchasereturn->id) }}"  class="btn btn-success btnprintviewpurchasereturn" style="width:100%" {{ $disabledvat }}><i  style="color:#ffffff" class="fas fa-print"></i></a>
                     </td>

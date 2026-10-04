@@ -33,6 +33,7 @@
                     <th>ID</th>
                     <th>Karat</th>
                     <th>Item Code</th>
+                    <th>Category</th>
                     <th>Description</th>
                     <th>Standard Purity</th>
                     <th>Actual Purity</th>
@@ -55,6 +56,7 @@
                     <td><b>{{ $rowitem->id }}<b></td>
                     <td>{{ $rowitem->karat }}</td>
                     <td>{{ $rowitem->item_code }}</td>
+                    <td>{{ $row['category'] }}</td>
                     <td>{{ $rowitem->description }}</td>
                     <td>{{ number_format($rowitem->standard_purity, $weight_accuracy) }}</td>
                     <td>{{ number_format($rowitem->actual_purity, $weight_accuracy) }}</td>
@@ -67,6 +69,10 @@
                     {!! $row['viewtd'] !!}
                     <td>
                     <button type="button" id="{{ $rowitem->id }}"   class="btn btn-warning bteneditviewitem" style="width:100%" ><i  style="color:#ffffff" class="fas fa-edit"></i></button>
+                    @if ($role == 1)
+                    {{-- audit log inside the Edit cell: the footer totals row hard-codes 16 columns --}}
+                    <a type="button" href="{{ url('/itemaudit?item='.$rowitem->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                    @endif
                     </td>
                     <td>
                     <button type="button" id="{{ $rowitem->id }}"  class="btn btn-danger btndeleteviewitem" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
@@ -76,6 +82,7 @@
             </tbody>
             <tfoot>
               <tr>
+                  <th></th>
                   <th></th>
                   <th></th>
                   <th></th>
@@ -115,11 +122,11 @@ $(document).ready (function (){
         "scrollX": true,
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title: 'Metal Items', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title: 'Metal Items', footer : true },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title: 'Metal Items', footer : true},
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title: 'Metal Items', footer : true},
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title: 'Metal Items', footer : true}
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true},
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true},
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true}
 ]
     });
 
@@ -141,6 +148,7 @@ $(document).ready (function (){
                             $('#taxableedititem').val(data['taxable']);
                             $('#barcodeableedititem').val(data['barcodeable']);
                             $('#descriptionedititem').val(data['description']);
+                            $('#categoryedititem').val(data['category_id'] || '');
                           }
                     })
 

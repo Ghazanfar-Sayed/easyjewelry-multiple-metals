@@ -1,0 +1,1108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UAE e-Invoicing Readiness Audit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: sticky section index on the left, one reading column on the right; registers break out to full width with their own horizontal scroll. */
+:root {
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --surface-2: #edf1f5;
+  --fg: #142030;
+  --muted: #566476;
+  --line: #d8dee6;
+  --accent: #0e5a6b;
+  --accent-soft: #e0eef1;
+  --gold: #9c7418;
+  --fail: #b42318;   --fail-bg: #fdebe9;
+  --partial: #8f5600; --partial-bg: #fff2d9;
+  --pass: #1d7444;   --pass-bg: #e3f3e9;
+  --nv: #5a4d9e;     --nv-bg: #eeebfa;
+  --na: #5d6978;     --na-bg: #eaeef2;
+  --font-display: "Archivo", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --radius: 8px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d131a; --surface: #141c26; --surface-2: #1a2430; --fg: #e5eaf0; --muted: #9ba8b7; --line: #283443;
+    --accent: #62b8ca; --accent-soft: #14303a; --gold: #d3ad55;
+    --fail: #ff8f85; --fail-bg: #3b1714; --partial: #f1b955; --partial-bg: #392a0e; --pass: #72d39c; --pass-bg: #112f1f;
+    --nv: #b6abf2; --nv-bg: #251f46; --na: #a7b2bf; --na-bg: #212a35;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d131a; --surface: #141c26; --surface-2: #1a2430; --fg: #e5eaf0; --muted: #9ba8b7; --line: #283443;
+  --accent: #62b8ca; --accent-soft: #14303a; --gold: #d3ad55;
+  --fail: #ff8f85; --fail-bg: #3b1714; --partial: #f1b955; --partial-bg: #392a0e; --pass: #72d39c; --pass-bg: #112f1f;
+  --nv: #b6abf2; --nv-bg: #251f46; --na: #a7b2bf; --na-bg: #212a35;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.6 var(--font-body);
+  padding-inline: 16px; padding-block: 0 48px;
+}
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px;
+}
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+code { background: var(--surface-2); padding: 0.08em 0.35em; border-radius: 4px; word-break: break-word; }
+h1, h2, h3, h4 { font-family: var(--font-display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h2 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; }
+h3 { font-size: 1.12rem; font-weight: 700; }
+h4 { font-size: 0.98rem; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+.muted { color: var(--muted); }
+.eyebrow { font: 600 0.72rem/1 var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- shell ---------- */
+.shell { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 40px; }
+.toc { position: sticky; top: env(safe-area-inset-top, 0px); align-self: start; padding-block: 28px; max-height: 100vh; overflow-y: auto; }
+.toc nav { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
+.toc a { color: var(--muted); text-decoration: none; padding: 5px 10px; border-radius: 6px; font-size: 0.88rem; border-left: 2px solid transparent; }
+.toc a:hover { color: var(--fg); background: var(--surface-2); }
+.toc a.active { color: var(--fg); border-left-color: var(--gold); background: var(--surface); }
+main { min-width: 0; display: flex; flex-direction: column; gap: 56px; padding-block: 28px; }
+section { display: flex; flex-direction: column; gap: 18px; scroll-margin-top: 16px; }
+.section-head { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+
+@media (max-width: 980px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 10px; max-height: none; border-bottom: 1px solid var(--line); }
+  .toc .eyebrow { display: none; }
+  .toc nav { flex-direction: row; overflow-x: auto; margin-top: 0; gap: 4px; scrollbar-width: thin; }
+  .toc a { white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; border-radius: 4px; }
+  .toc a.active { border-bottom-color: var(--gold); }
+}
+
+/* ---------- header ---------- */
+.masthead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 32px; align-items: end; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.masthead h1 { font-size: clamp(2rem, 4.6vw, 3.1rem); font-weight: 800; letter-spacing: -0.02em; margin-top: 10px; }
+.masthead h1 .gold { color: var(--gold); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; color: var(--muted); font-size: 0.86rem; }
+.meta b { color: var(--fg); font-weight: 500; }
+.verdict-badge { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 16px 20px; border: 2px solid var(--fail); border-radius: var(--radius); background: var(--fail-bg); min-width: 0; }
+.verdict-badge .label { font: 600 0.7rem/1 var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--fail); }
+.verdict-badge .value { font: 800 1.9rem/1 var(--font-display); color: var(--fail); letter-spacing: 0.01em; }
+.verdict-badge .sub { font-size: 0.82rem; color: var(--fg); max-width: 26ch; }
+@media (max-width: 700px) { .masthead { grid-template-columns: minmax(0, 1fr); } }
+
+.disclaimer { font-size: 0.84rem; color: var(--muted); max-width: 90ch; }
+
+/* ---------- chips ---------- */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font: 600 0.72rem/1.6 var(--font-body); letter-spacing: 0.04em; white-space: nowrap; border: 1px solid transparent; }
+.chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.s-fail { color: var(--fail); background: var(--fail-bg); }
+.s-partial { color: var(--partial); background: var(--partial-bg); }
+.s-pass { color: var(--pass); background: var(--pass-bg); }
+.s-nv { color: var(--nv); background: var(--nv-bg); }
+.s-na { color: var(--na); background: var(--na-bg); }
+.sev { font: 600 0.72rem/1.6 var(--font-body); padding: 1px 8px; border-radius: 4px; border: 1px solid var(--line); white-space: nowrap; }
+.sev-critical { color: var(--fail); border-color: var(--fail); }
+.sev-high { color: var(--partial); border-color: var(--partial); }
+.sev-medium { color: var(--fg); }
+.sev-low { color: var(--muted); }
+.prio { font: 700 0.72rem/1.6 var(--font-mono); padding: 1px 7px; border-radius: 4px; background: var(--surface-2); color: var(--fg); }
+.prio.p0 { background: var(--fail); color: var(--surface); }
+.prio.p1 { background: var(--partial); color: var(--surface); }
+
+/* ---------- verdict grid ---------- */
+.areas { display: grid; gap: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.area { display: grid; grid-template-columns: 230px 150px minmax(0, 1fr); gap: 16px; padding: 14px 18px; border-top: 1px solid var(--line); align-items: start; }
+.area:first-child { border-top: 0; }
+.area h3 { font-size: 1rem; }
+.area p { font-size: 0.9rem; color: var(--muted); }
+@media (max-width: 760px) { .area { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
+
+.callout { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; padding: 18px 20px; border-radius: var(--radius); border: 1px solid var(--gold); background: var(--surface); }
+.callout .big { font: 800 2.6rem/1 var(--font-display); color: var(--gold); font-variant-numeric: tabular-nums; }
+.callout .big small { display: block; font: 600 0.7rem/1.4 var(--font-body); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+.callout p { font-size: 0.95rem; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel ol, .panel ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; }
+.panel li { max-width: 72ch; }
+
+/* ---------- figures ---------- */
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 460px) { .figures { grid-template-columns: minmax(0, 1fr); } }
+.fig { padding: 16px 18px; border-top: 3px solid var(--accent); background: var(--surface); border-radius: 0 0 var(--radius) var(--radius); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fig .n { font: 700 2rem/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.fig .n small { font-size: 0.9rem; color: var(--muted); font-weight: 600; }
+.fig p { font-size: 0.85rem; color: var(--muted); }
+.fig.bad { border-top-color: var(--fail); }
+.fig.warn { border-top-color: var(--partial); }
+
+.stack { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--surface-2); }
+.stack span { display: block; height: 100%; }
+.stack .b-fail { background: var(--fail); } .stack .b-partial { background: var(--partial); } .stack .b-pass { background: var(--pass); }
+.stack .b-nv { background: var(--nv); } .stack .b-na { background: var(--na); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.8rem; color: var(--muted); }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: baseline; }
+
+/* ---------- timeline ---------- */
+.timeline { display: flex; flex-direction: column; border-left: 2px solid var(--line); margin-left: 8px; }
+.tl { position: relative; display: grid; grid-template-columns: 150px 110px minmax(0, 1fr); gap: 14px; padding: 10px 0 10px 22px; align-items: baseline; }
+.tl::before { content: ""; position: absolute; left: -7px; top: 17px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--muted); }
+.tl.past::before { background: var(--muted); }
+.tl.today::before { background: var(--gold); border-color: var(--gold); }
+.tl.hot::before { border-color: var(--fail); background: var(--fail); }
+.tl .date { font: 600 0.92rem/1.3 var(--font-mono); }
+.tl .rel { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl.hot .date, .tl.hot .rel { color: var(--fail); }
+.tl.today .date { color: var(--gold); }
+@media (max-width: 640px) { .tl { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+
+/* ---------- tables ---------- */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-top: 1px solid var(--line); }
+thead th { position: sticky; top: 0; background: var(--surface-2); border-top: 0; font: 600 0.74rem/1.3 var(--font-body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; z-index: 1; }
+tbody tr:hover { background: var(--surface-2); }
+td.id { font: 500 0.82rem/1.4 var(--font-mono); white-space: nowrap; }
+td .small { font-size: 0.8rem; color: var(--muted); }
+.reg td { min-width: 140px; }
+.reg td.id, .reg td.st { min-width: 0; }
+.reg td.wide { min-width: 260px; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.toolbar input[type="search"] { flex: 1 1 220px; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); font: inherit; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.filters button { font: 600 0.78rem/1 var(--font-body); padding: 7px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.filters button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.filters button .c { font-variant-numeric: tabular-nums; opacity: 0.7; margin-left: 4px; }
+.count-line { font-size: 0.82rem; color: var(--muted); }
+
+/* ---------- flow ---------- */
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.step { padding: 12px 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.step h4 { font-size: 0.92rem; }
+.step p { font-size: 0.8rem; color: var(--muted); }
+.step.ok { border-left: 4px solid var(--pass); }
+.step.warn { border-left: 4px solid var(--partial); }
+.step.bad { border-left: 4px solid var(--fail); }
+.step.none { border-left: 4px dashed var(--fail); background: var(--bg); }
+
+.corners { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+.corner { padding: 12px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); text-align: center; display: flex; flex-direction: column; gap: 4px; position: relative; }
+.corner b { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); }
+.corner span { font-weight: 600; font-size: 0.9rem; }
+.corner.here { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.corner.fta { grid-column: 2 / span 2; border-style: dashed; }
+.corner-note { font-size: 0.8rem; color: var(--muted); }
+@media (max-width: 640px) { .corners { grid-template-columns: repeat(2, minmax(0, 1fr)); } .corner.fta { grid-column: 1 / span 2; } }
+
+/* ---------- findings ---------- */
+.findings { display: flex; flex-direction: column; gap: 12px; }
+.tier { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; }
+details.finding { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+details.finding > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 18px; }
+details.finding > summary::-webkit-details-marker { display: none; }
+details.finding > summary .fno { font: 700 0.85rem/1 var(--font-mono); color: var(--muted); }
+details.finding > summary h3 { font-size: 1rem; }
+details.finding > summary .refs { font: 400 0.76rem/1.3 var(--font-mono); color: var(--muted); }
+details.finding[open] > summary { border-bottom: 1px solid var(--line); }
+.fbody { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px 18px; padding: 14px 18px 18px; font-size: 0.9rem; }
+.fbody dt { font: 600 0.72rem/1.6 var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.fbody dd { margin: 0; min-width: 0; max-width: 80ch; }
+.fbody ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 640px) { .fbody { grid-template-columns: minmax(0, 1fr); gap: 2px; } .fbody dd { margin-bottom: 10px; } details.finding > summary { grid-template-columns: minmax(0, 1fr) auto; } details.finding > summary .fno { display: none; } }
+
+/* ---------- plan ---------- */
+.work { display: flex; flex-direction: column; gap: 10px; }
+.work details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.work summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px 16px; }
+.work summary::-webkit-details-marker { display: none; }
+.work summary .eid { font: 700 0.9rem/1 var(--font-mono); color: var(--accent); }
+.work summary .eff { font: 500 0.8rem/1 var(--font-mono); color: var(--muted); white-space: nowrap; }
+.work .wbody { padding: 0 16px 16px 80px; display: flex; flex-direction: column; gap: 8px; font-size: 0.9rem; }
+.work .wbody ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 640px) { .work summary { grid-template-columns: 44px minmax(0, 1fr); } .work summary .eff, .work summary .prio { grid-column: 2; justify-self: start; } .work .wbody { padding-left: 16px; } }
+
+pre.seq { margin: 0; padding: 16px; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font: 0.8rem/1.55 var(--font-mono); color: var(--fg); }
+
+.cmd { display: flex; gap: 8px; align-items: stretch; }
+.cmd pre { flex: 1; min-width: 0; margin: 0; padding: 12px 14px; overflow-x: auto; background: var(--surface-2); border-radius: 6px; font: 0.8rem/1.5 var(--font-mono); }
+.cmd button { font: 600 0.78rem/1 var(--font-body); padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+
+footer { border-top: 1px solid var(--line); padding-top: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 0.84rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="toc">
+    <div class="eyebrow">Report sections</div>
+    <nav id="toc">
+      <a href="#verdict">Verdict</a>
+      <a href="#deadlines">Deadlines</a>
+      <a href="#scope">Scope</a>
+      <a href="#flow">Document flow</a>
+      <a href="#findings">Findings</a>
+      <a href="#tests">Tests</a>
+      <a href="#requirements">Requirements</a>
+      <a href="#mapping">Field mapping</a>
+      <a href="#plan">Plan</a>
+      <a href="#sources">Sources</a>
+      <a href="#questions">Open questions</a>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="masthead">
+      <div>
+        <div class="eyebrow"><a href="index.html">← Back to the simple summary</a> · Detailed report · audit date 3 October 2026</div>
+        <h1>UAE e-Invoicing Readiness Audit <span class="gold">·</span> Easy Jewelry</h1>
+        <div class="meta">
+          <span>Repository <b>ej-laravel</b></span>
+          <span>Branch <b>main</b></span>
+          <span>Commit <b class="mono">1eff3f4</b> + 334 uncommitted entries (as found)</span>
+          <span>Stack <b>Laravel 13 · Filament 5 · MySQL 8.4</b></span>
+          <span>Spec <b>PINT-AE 1.0.4</b></span>
+        </div>
+      </div>
+      <div class="verdict-badge" role="status">
+        <span class="label">Overall verdict</span>
+        <span class="value">NOT READY</span>
+        <span class="sub">Confirmed blocking gaps. No e-invoicing capability exists yet.</span>
+      </div>
+    </header>
+
+    <p class="disclaimer">This is an engineering readiness assessment of the code and data model. It is not an FTA approval, not ASP accreditation, and not a tax adviser's determination of VAT treatment. No application code, tax data or shared database was changed, and nothing was sent to an ASP or the FTA.</p>
+
+    <!-- ================= VERDICT ================= -->
+    <section id="verdict">
+      <div class="section-head">
+        <span class="eyebrow">1 · Executive verdict</span>
+        <h2>Five areas, one blocker set</h2>
+      </div>
+
+      <div class="areas">
+        <div class="area"><h3>Data and tax calculation</h3><span><span class="chip s-fail">NOT READY</span></span>
+          <p>No VAT category (S, Z, E, O, AE, N) or exemption reason. "Tax-Free" covers 336 dev invoices with no reason. Buyer address on 0 of 1,317 parties, TRN on 12. No unit codes, transaction flags or type codes. The classic UI stores VAT computed in the browser (T08). Per-line rounding breaks the PINT-AE ±0.02 tolerance on long invoices (T01, T04).</p></div>
+        <div class="area"><h3>Document lifecycle and records</h3><span><span class="chip s-fail">NOT READY</span></span>
+          <p>Issued invoices are edited in place (T10) and hard-deleted (T11). Reprints show today's customer data (T12). Sales returns have no invoice link and print as "Tax Invoice" (T13). The printed number is not stored, and a fresh install starts every branch at 1 (T15). The audit log works.</p></div>
+        <div class="area"><h3>Sending and receiving via an ASP</h3><span><span class="chip s-fail">NOT READY</span></span>
+          <p>Nothing exists: no provider client, settings, outbox, queue, status tracking, callbacks or supplier e-invoice intake (T14, static inspection).</p></div>
+        <div class="area"><h3>Security and tenant isolation</h3><span><span class="chip s-partial">PARTIAL</span></span>
+          <p>One legal entity, so tenant isolation does not apply. Role permissions and audit logs exist. A classic page lets a branch user write into another branch (T07). Backups are e-mailed as unencrypted full dumps that include customer KYC fields.</p></div>
+        <div class="area"><h3>Onboarding and operations</h3><span><span class="chip s-nv">NOT VERIFIED</span></span>
+          <p>No evidence of an ASP contract, EmaraTax onboarding or the revenue band. No monitoring or runbook for the two-business-day failure notice (MD 243 Art 12).</p></div>
+      </div>
+
+      <div class="callout" id="deadline-callout">
+        <div class="big"><span id="days-left">27</span><small id="days-label">days from audit date</small></div>
+        <div>
+          <h3>ASP appointment deadline for revenue ≥ AED 50M: 30 October 2026</h3>
+          <p>Go-live for that band is 1 January 2027. Below AED 50M the dates are 31 March 2027 (appoint) and 1 July 2027 (go live). Missing them costs AED 5,000 per month (Cabinet Decision 106/2025). The repository cannot show which band applies: the test is gross income of the most recent accounting period (MD 244 Art 1).</p>
+        </div>
+      </div>
+
+      <div class="figures">
+        <div class="fig bad"><span class="eyebrow">Requirements</span><span class="n num">31<small> fail of 60</small></span>
+          <div class="stack" aria-label="Requirement status distribution"><span class="b-fail" style="width:51.667%" title="FAIL: 31"></span><span class="b-partial" style="width:25%" title="PARTIAL: 15"></span><span class="b-nv" style="width:18.333%" title="NOT VERIFIED: 11"></span><span class="b-na" style="width:3.333%" title="NOT APPLICABLE: 2"></span><span class="b-pass" style="width:1.667%" title="PASS: 1"></span></div><p>15 partial · 11 not verified · 2 n/a · 1 pass</p></div>
+        <div class="fig bad"><span class="eyebrow">Verification tests</span><span class="n num">13<small> fail of 16</small></span>
+          <div class="stack" aria-label="Test results"><span class="b-fail" style="width:81.25%"></span><span class="b-pass" style="width:18.75%"></span></div><p>3 pass: duplicate-number rejection, line VAT rounding, totals with no float drift.</p></div>
+        <div class="fig warn"><span class="eyebrow">B2B invoices in scope</span><span class="n num">50<small> of 1,655</small></span><p>40 to "Business" parties plus 10 to parties with a TRN, Nov 2025 to Sep 2026 (dev copy). Retail B2C is deferred.</p></div>
+        <div class="fig bad"><span class="eyebrow">Buyer master data</span><span class="n num">0<small> / 1,317 addresses</small></span><p>12 parties have a TRN (all format-valid). None of the 40 invoiced business customers has one.</p></div>
+      </div>
+
+      <div class="two">
+        <div class="panel">
+          <h3>Most important blockers</h3>
+          <ol>
+            <li><b>Issued invoices are not immutable.</b> Edits rewrite header and lines; deletes remove the rows. Corrections must go through e-credit notes (MD 243 Art 6(2)).</li>
+            <li><b>No tax-classification model.</b> One Tax / Tax-Free switch cannot express zero-rated bullion, the precious-metals reverse charge (CD 127/2024), the margin scheme or out-of-scope supplies. Wholesale invoices tax only the making charge and the metal value has no category.</li>
+            <li><b>Business-customer data is missing.</b> No address, almost no TRNs, and no city, emirate, trade licence or Peppol endpoint fields.</li>
+            <li><b>Sales returns are not credit notes.</b> No link to the original invoice, no reason code, and printed as "Tax Invoice".</li>
+            <li><b>Classic create-invoice pages bypass server checks.</b> They store browser VAT, allow cross-branch writes, and silently drop invoices with an empty optional Reference.</li>
+            <li><b>No ASP integration at all.</b> No sending, status tracking, retries or supplier e-invoice intake.</li>
+          </ol>
+        </div>
+        <div class="panel">
+          <h3>Next practical step</h3>
+          <ul>
+            <li><b>Business, this week:</b> confirm the revenue band. If it is ≥ AED 50M, contract an accredited ASP before 30 October 2026 (60 are listed on the MoF register as of 2 October 2026) and get its sandbox and input specification.</li>
+            <li><b>Tax adviser:</b> send the questions in <a href="#questions">Open questions</a>.</li>
+            <li><b>Engineering, now:</b> start E1 (lock issued invoices) and E7 (close the classic write paths). Neither depends on the ASP choice.</li>
+            <li><b>Effort:</b> about 18–29 engineer-weeks for one developer before ASP sandbox testing. A 1 January 2027 go-live would need the ASP's portal to cover the low B2B volume in the meantime.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DEADLINES ================= -->
+    <section id="deadlines">
+      <div class="section-head">
+        <span class="eyebrow">2 · Legal timeline</span>
+        <h2>Implementation dates (MD 244/2025 as amended by MD 66/2026)</h2>
+      </div>
+      <div class="timeline">
+        <div class="tl past"><span class="date">1 Jul 2026</span><span class="rel">−94 days</span><span>Pilot and voluntary adoption open (MD 244 Arts 3–4).</span></div>
+        <div class="tl today"><span class="date">3 Oct 2026</span><span class="rel">audit date</span><span>This audit. No ASP evidence in the repository.</span></div>
+        <div class="tl hot"><span class="date">30 Oct 2026</span><span class="rel">+27 days</span><span><b>Revenue ≥ AED 50M: appoint an accredited ASP.</b> MD 66/2026 moved this from 31 July 2026 and the MoF calls it the final adjustment.</span></div>
+        <div class="tl hot"><span class="date">1 Jan 2027</span><span class="rel">+90 days</span><span><b>Revenue ≥ AED 50M: go live.</b> Intra-VAT-group transactions get 24 months' grace (guidance only).</span></div>
+        <div class="tl"><span class="date">31 Mar 2027</span><span class="rel">+179 days</span><span>Revenue &lt; AED 50M and government entities: appoint an ASP.</span></div>
+        <div class="tl"><span class="date">1 Jul 2027</span><span class="rel">+271 days</span><span>Revenue &lt; AED 50M: go live.</span></div>
+        <div class="tl"><span class="date">1 Oct 2027</span><span class="rel">+363 days</span><span>Government entities: go live.</span></div>
+      </div>
+      <p class="muted">Penalties (Cabinet Decision 106/2025): AED 5,000 per month for failing to implement or appoint an ASP; AED 100 per late e-invoice or e-credit note (max AED 5,000 per month); AED 1,000 per day for failing to notify a system failure or a data change.</p>
+    </section>
+
+    <!-- ================= SCOPE ================= -->
+    <section id="scope">
+      <div class="section-head">
+        <span class="eyebrow">3 · Applicability</span>
+        <h2>What is in scope for this business</h2>
+      </div>
+      <div class="two">
+        <div class="panel">
+          <h3>Entity</h3>
+          <ul>
+            <li>One legal entity: one <code>tbl_config</code> row with one 15-digit TRN that matches the PINT-AE format <code>^1\d{12}03$</code>.</li>
+            <li>Four branches share that TRN. AED is the only currency configured. Timezone Asia/Dubai.</li>
+            <li>In scope as a person conducting business in the UAE (MD 243 Art 3), regardless of VAT registration.</li>
+            <li><b>Revenue band: unknown.</b> The dev copy covers only 25 Nov 2025 to 24 Sep 2026 and is not a basis for it.</li>
+            <li><b>ASP: none identified.</b> No configuration, credentials or code reference one.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Transaction mix (dev copy)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Flow</th><th class="num">Count</th><th>E-invoicing</th></tr></thead>
+              <tbody>
+                <tr><td>Retail customers</td><td class="num">1,591</td><td><span class="chip s-na">B2C · deferred</span></td></tr>
+                <tr><td>Online (Shopify) customers</td><td class="num">24</td><td><span class="chip s-na">B2C · deferred</span></td></tr>
+                <tr><td>Business customers</td><td class="num">40</td><td><span class="chip s-fail">B2B · in scope</span></td></tr>
+                <tr><td>Purchase bills (235 suppliers, 3 with TRN)</td><td class="num">435</td><td><span class="chip s-fail">Inbound · in scope</span></td></tr>
+                <tr><td>Sales returns</td><td class="num">7</td><td><span class="chip s-partial">Credit note if B2B</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted">36 of the 40 business invoices are tax-free "Unfix" metal-account invoices. 10 invoices went to parties with a TRN on file. Buying old gold from consumers (C2B) is outside e-invoicing.</p>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Rules that shape the work</h3>
+        <ul>
+          <li><b>B2C is deferred</b> until a Ministerial decision (MD 244 Art 5(2)). Retail sales keep the VAT ER Art 59 tax invoice.</li>
+          <li><b>An accredited ASP is compulsory</b> (MD 243 Art 6(7)); there is no direct-to-FTA route. No QR code, no extra digital signature, no clearance before issue. A UUID is required.</li>
+          <li><b>Issue within 14 days</b> of the transaction (Art 6(4)–(5)); <b>corrections only by e-credit note</b> (Art 6(2)); recipients must <b>process received e-invoices</b> (Art 6(3)).</li>
+          <li><b>Records:</b> 5 years (Tax Procedures ER Art 3) vs 7 years (Corporate Tax Art 56, MoF FAQ). Storage "within the State" (MD 243 Art 11) vs guidance that stresses retrievability. Both conflicts are flagged for a business decision.</li>
+          <li><b>Precious metals:</b> reverse charge between registrants (CD 127/2024, category AE, goods type <code>DL8.48.8.1</code>, written recipient declarations kept under Art 2(3)–(4)). Investment metal of 99% purity or more is zero-rated (VAT law Art 45(8), ER Art 36). Margin scheme uses category N and transaction flag position 3.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ================= FLOW ================= -->
+    <section id="flow">
+      <div class="section-head">
+        <span class="eyebrow">4 · Architecture</span>
+        <h2>Where an invoice goes today</h2>
+      </div>
+      <div class="flow">
+        <div class="step warn"><h4>Create</h4><p>Filament: server recompute and validation. Classic pages: browser totals, no validation.</p></div>
+        <div class="step bad"><h4>Number</h4><p>Unlocked per-branch counter; printed prefix MSF/MSU recomputed from an editable field.</p></div>
+        <div class="step bad"><h4>Issue</h4><p>No issued state. Every invoice stays a draft forever.</p></div>
+        <div class="step warn"><h4>Print</h4><p>Reads the customer record live, so reprints change when master data changes.</p></div>
+        <div class="step bad"><h4>Edit</h4><p>Full rewrite of header and lines, logged in the audit trail.</p></div>
+        <div class="step bad"><h4>Delete</h4><p>Hard delete; only a JSON snapshot survives in the audit log.</p></div>
+        <div class="step bad"><h4>Return</h4><p>Separate document with no link to the invoice, printed as "Tax Invoice".</p></div>
+        <div class="step none"><h4>Transmit</h4><p>Missing.</p></div>
+        <div class="step none"><h4>Confirm / report</h4><p>Missing.</p></div>
+        <div class="step none"><h4>Archive</h4><p>Missing. Backups overwrite one SQL file.</p></div>
+      </div>
+      <p class="muted">Inbound: supplier paper or PDF invoices are keyed by hand through Enter Bill. The supplier invoice number is optional (empty on 343 of 435 bills), with no duplicate check and no e-invoice intake.</p>
+
+      <h3>The five-corner model and the app's place in it</h3>
+      <div class="corners">
+        <div class="corner here"><b>C1</b><span>Easy Jewelry (supplier)</span><span class="corner-note">Today: calculation only</span></div>
+        <div class="corner"><b>C2</b><span>Supplier's ASP</span><span class="corner-note">Validates, converts to PINT-AE, sends</span></div>
+        <div class="corner"><b>C3</b><span>Buyer's ASP</span><span class="corner-note">Validates, delivers</span></div>
+        <div class="corner"><b>C4</b><span>Business customer</span><span class="corner-note">Processes the invoice</span></div>
+        <div class="corner fta"><b>C5</b><span>FTA tax data platform</span><span class="corner-note">C2 and C3 report Tax Data in parallel; confirmations come back</span></div>
+      </div>
+      <p class="muted">Target split: the app owns calculation, tax classification, identifiers, the invoice-time snapshot, the outbox, status storage and the archive. The ASP owns PINT-AE conversion and validation (if its contract says so), Peppol AS4 exchange and corner-5 reporting.</p>
+    </section>
+
+    <!-- ================= FINDINGS ================= -->
+    <section id="findings">
+      <div class="section-head">
+        <span class="eyebrow">5 · Findings</span>
+        <h2>What fails, where, and how to fix it</h2>
+      </div>
+      <p class="muted">Each finding lists location, expected behaviour, observed behaviour, consequence and fix. Plan items (E1–E14) are in the <a href="#plan">implementation plan</a>; requirement IDs are in the <a href="#requirements">register</a>.</p>
+
+      <div class="findings">
+        <div class="tier"><span class="prio p0">P0</span><h3>Blockers</h3></div>
+
+        <details class="finding" open>
+          <summary><span class="fno">01</span><div><h3>No ASP integration</h3><div class="refs">L-02 · L-04 · L-06 · T-01 · E-08–E-11</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Where</dt><dd>Absent. No ASP, XML, UBL or Peppol code in <code>app/</code>, <code>config/</code>, <code>routes/</code> or <code>composer.lock</code>. <code>QUEUE_CONNECTION=sync</code>; the scheduler runs only backup and Shopify sync.</dd>
+            <dt>Expected</dt><dd>Every in-scope document goes through the ASP; local issue, ASP receipt, validation, delivery and FTA reporting are tracked separately; a durable outbox with idempotency, retries, dead-letter and reconciliation; supplier e-invoices are received.</dd>
+            <dt>Observed</dt><dd>None of this exists (T14: no status, UUID or submission fields).</dd>
+            <dt>Consequence</dt><dd>The business cannot meet MD 243 Art 6 from the app.</dd>
+            <dt>Fix</dt><dd>E5 and E6, after the ASP choice (B2).</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">02</span><div><h3>Issued invoices can be altered and deleted</h3><div class="refs">E-01 · E-02 · L-03</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Where</dt><dd><ul>
+              <li><code>InvoiceSaver.php:131-201</code>: update rewrites the header and all lines.</li>
+              <li>Classic <code>EditinvoiceController::store</code>: also stores browser totals (lines 145-148).</li>
+              <li><code>LegacyDeleter.php:69-80</code>: deletes the invoice, details, payments and fixings.</li>
+              <li><code>AjaxController::ajaxdelete</code> type 9 and the Filament invoices delete action.</li></ul></dd>
+            <dt>Expected</dt><dd>After issue the document is immutable; corrections and cancellations happen only through linked e-credit notes. Drafts may change.</dd>
+            <dt>Observed</dt><dd>T10: invoice 100001 moved from party 53 to 54, re-priced from 1,050.00 to 10.50 and changed from Fix to Unfix (prefix MSF→MSU) under the same number. T11: delete removed header and lines; only a JSON snapshot remains.</dd>
+            <dt>Consequence</dt><dd>Documents already sent to a buyer and the FTA would diverge from the app; VAT records can be rewritten.</dd>
+            <dt>Fix</dt><dd>E1.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">03</span><div><h3>No VAT category, reverse-charge or zero-rate model</h3><div class="refs">T-12 · L-11 · L-12 · T-04 · T-05</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Where</dt><dd><ul>
+              <li>Invoice form <code>invoicetax</code>: only Tax / Tax-Free.</li>
+              <li><code>InvoiceMath::lineVatRate</code> (<code>InvoiceMath.php:138-145</code>) zeroes VAT for tax-free invoices and items with <code>taxable = 2</code> (karat 24-995, 24-999, 24-9999).</li>
+              <li><code>InvoiceMath::wholesaleAmounts</code> (<code>:219-228</code>) charges VAT on making only while the subtotal includes metal value.</li></ul></dd>
+            <dt>Expected</dt><dd>Every line has a category (S, Z, E, O, AE, N) with reasons where required; AE lines carry buyer TRN, goods type <code>DL8.48.8.1</code> and stored recipient declarations (CD 127/2024 Art 2(3)–(4)); invoice type code (380/480) and the eight transaction-type flags.</dd>
+            <dt>Observed</dt><dd>336 tax-free invoices with no reason; 603 lines on non-taxable items; wholesale metal value uncategorised (T05: subtotal 3,361.56 of which 2,361.56 metal with no category); no type codes or flags (T14).</dd>
+            <dt>Consequence</dt><dd>No e-invoice can be built and the VAT treatment cannot be evidenced per line.</dd>
+            <dt>Fix</dt><dd>Tax adviser answers (B4), then E2. PINT-AE also requires a GTIN on every AE line (ibr-174-ae), which jewellery rarely has: raise with the ASP and MoF early.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">04</span><div><h3>Seller and buyer master data incomplete</h3><div class="refs">T-07 · T-08 · L-14 · L-16</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Where</dt><dd><code>tbl_party</code> has one free-text address and a 15-character TRN; no city, emirate, country, legal registration or endpoint. <code>tbl_config.company_name</code> is varchar(50). <code>PartyForm</code> only checks TRN digits; classic party modals store raw input; General Settings accepts 255 characters into 50- and 15-character columns with no TRN format check.</dd>
+            <dt>Expected</dt><dd>Fields F10–F29 of the <a href="#mapping">mapping</a>; Peppol endpoint 0235 + TIN, or 0235:9900000098 (buyer not on e-invoicing) and 0235:9900000099 (exports).</dd>
+            <dt>Observed</dt><dd>Address on 0 of 1,317 parties; TRN on 12; 0 of 40 invoiced business parties has one. T09: a tax-free invoice to a business party with no TRN, address or reason was accepted.</dd>
+            <dt>Consequence</dt><dd>B2B e-invoices would be rejected (ibr-144-ae, ibr-150-ae and others) or cannot be addressed.</dd>
+            <dt>Fix</dt><dd>E3 plus data collection (B6).</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">05</span><div><h3>Sales returns are not credit notes</h3><div class="refs">L-03 · T-13 · E-19</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Where</dt><dd><code>tbl_sales_return</code> has only a free-text reference; lines are picked from items, not the original invoice. <code>Print/InvoiceController::show</code> renders <code>?type=2</code> with <code>print/invoice.blade.php</code> (headings at lines 137 and 148 read "Tax Invoice").</dd>
+            <dt>Expected</dt><dd>Type 381/81, preceding invoice reference (IBT-025/026, ibr-055-ae), mandatory reason (BTAE-03), credit no larger than the original, presented as a tax credit note (VAT ER Art 60).</dd>
+            <dt>Observed</dt><dd>T13: no invoice-link column; the print says "Tax Invoice" with number <code>MSR-&lt;id&gt;</code>.</dd>
+            <dt>Consequence</dt><dd>Returns cannot be reported as credit notes.</dd>
+            <dt>Fix</dt><dd>E4. Buy-backs from consumers stay out of scope.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">06</span><div><h3>Classic create-invoice pages bypass all server checks</h3><div class="refs">E-04 · E-05 · E-18 · T-11</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Where</dt><dd><code>CreateinvoiceController.php</code>: line 57 checks <code>?branch=</code>; lines 66-77 take the number from that branch's counter; lines 91, 150 and 189 write to <code>createinvoicebranch</code> from the request body; line 171 increments that branch's counter; lines 129-150 store browser totals; lines 152-157 and 269-271 swallow the error and redirect back. Same pattern in <code>Createinvoice1/2</code>, <code>Createinvoicewholesale</code> and (totals) <code>Editinvoice*</code>.</dd>
+            <dt>Expected</dt><dd>The server recomputes or rejects totals, writes only to the authorised branch, and reports failures.</dd>
+            <dt>Observed</dt><dd><ul>
+              <li>T08: a taxed invoice with a taxable 1,000.00 line was stored with VAT 0.00 and total 999.99.</li>
+              <li>T07: a branch-2 salesman created invoice 10001 in branch 4; branch-4 counter moved to 100002 while branch 2 stayed at 10001, so the next branch-2 invoice collides.</li>
+              <li>T16: with the optional Reference empty, the invoice was silently not saved (<code>ConvertEmptyStringsToNull</code> sends NULL into a NOT NULL column).</li></ul></dd>
+            <dt>Consequence</dt><dd>Wrong VAT recorded, invoices lost without notice, numbering broken.</dd>
+            <dt>Fix</dt><dd>E7: retire these pages or route them through <code>InvoiceMath::recompute</code> and <code>InvoiceSaver</code>.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">07</span><div><h3>Invoice numbering</h3><div class="refs">T-02 · E-06</div></div><span class="chip s-partial">PARTIAL</span></summary>
+          <dl class="fbody">
+            <dt>Holds</dt><dd>Uniqueness: <code>tbl_invoice.id</code> is the primary key. T06 passed: a collision raised <code>DuplicateInvoiceNumberException</code> with no partial rows.</dd>
+            <dt>Weak</dt><dd><ul>
+              <li><code>InvoiceSaver::nextNumber</code> (<code>:42-52</code>) reads the counter without a lock; bills already use <code>lockForUpdate()</code> (<code>BillWriter.php:118</code>).</li>
+              <li>The printed number <code>MSF-/MSU-&lt;id&gt;</code> is recomputed from the editable invoice type (<code>Print/InvoiceController.php:62</code>).</li>
+              <li>A fresh install seeds all four branch counters at 1 (T15). Dev ranges were set by hand (about 1001 / 10002 / 50000 / 100001); branch 2 reaches branch 3's range at 50000.</li></ul></dd>
+            <dt>Fix</dt><dd>E8 and E1.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">08</span><div><h3>No invoice-time snapshot</h3><div class="refs">E-03</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Where</dt><dd><code>tbl_invoice</code> stores only the party id; <code>Print/InvoiceController.php:52</code> reads <code>tbl_party</code> live; the audit snapshot keeps only the party name.</dd>
+            <dt>Observed</dt><dd>T12: after renaming the party and changing its TRN, the reprint showed the new values.</dd>
+            <dt>Expected</dt><dd>Seller and buyer as they were at issue are kept and reused for reprints and resubmissions.</dd>
+            <dt>Fix</dt><dd>E3.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">09</span><div><h3>Onboarding evidence</h3><div class="refs">L-01 · L-08 · A-01–A-08</div></div><span class="chip s-nv">NOT VERIFIED</span></summary>
+          <dl class="fbody">
+            <dt>Observed</dt><dd>No evidence of ASP selection, EmaraTax e-invoicing onboarding, a participant ID or the revenue band. None can be determined from the repository.</dd>
+            <dt>Fix</dt><dd>B1–B3.</dd>
+          </dl>
+        </details>
+
+        <div class="tier"><span class="prio p1">P1</span><h3>Required before go-live</h3></div>
+
+        <details class="finding" open>
+          <summary><span class="fno">10</span><div><h3>Category VAT rounding breaks the ±0.02 tolerance on long invoices</h3><div class="refs">T-10 · T-17 · aligned-ibrp-s-09</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Where</dt><dd><code>InvoiceMath::totals</code> sums per-line rounded VAT.</dd>
+            <dt>Observed</dt><dd>T01: ten lines of 10.10 give 5.10 instead of round(101.00 × 5%) = 5.05 (gap 0.05). T04: 60 of 20,000 random invoices outside ±0.02, all with six or more lines. Real dev data: 0 of 925 taxed invoices outside (121 non-zero gaps, largest exactly 0.02).</dd>
+            <dt>Fix</dt><dd>E10: compute per category and allocate the rounding difference to one line.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">11</span><div><h3>Foreign-currency VAT (latent)</h3><div class="refs">T-14</div></div><span class="chip s-partial">PARTIAL</span></summary>
+          <dl class="fbody">
+            <dt>Observed</dt><dd>Only AED is configured today, but <code>wholesaleAmounts</code> divides the subtotal by the exchange rate and not the VAT. T05: a USD invoice gets VAT 50.00 (the AED figure) instead of 13.61. AED line and total amounts (BTAE-08/10, IBT-111, BTAE-20) are not stored.</dd>
+            <dt>Fix</dt><dd>E10.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">12</span><div><h3>No payment due date or payment means code</h3><div class="refs">T-06</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Observed</dt><dd>The payment term is a hidden field fixed at 1 (Cash) on every invoice form; no due date; payment methods (including "Zelle") have no UNCL4461 mapping; bank accounts have no IBAN.</dd>
+            <dt>Fix</dt><dd>E11.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">13</span><div><h3>No monitoring or incident runbook</h3><div class="refs">L-05 · L-07 · E-13</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Observed</dt><dd>Nothing detects failed or aged submissions, and nothing covers the two-business-day FTA notice (AED 1,000 per day if missed).</dd>
+            <dt>Fix</dt><dd>E12.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">14</span><div><h3>Records, retention and backups</h3><div class="refs">L-09 · E-15</div></div><span class="chip s-partial">PARTIAL</span></summary>
+          <dl class="fbody">
+            <dt>Observed</dt><dd>Invoices persist with no purge, but see findings 2 and 8. No structured e-invoice archive. <code>BackupService</code> overwrites one <code>storage/app/backup.sql</code> and e-mails an unencrypted full dump including passport/ID numbers, birth dates and nationality. Hosting location not stated (Hostinger per <code>DEPLOYMENT.md</code>); retention period undecided.</dd>
+            <dt>Fix</dt><dd>Decision B5, then E9.</dd>
+          </dl>
+        </details>
+
+        <details class="finding" open>
+          <summary><span class="fno">15</span><div><h3>No automated test infrastructure</h3><div class="refs">E-17</div></div><span class="chip s-fail">FAIL</span></summary>
+          <dl class="fbody">
+            <dt>Observed</dt><dd><code>phpunit.xml</code> forces in-memory SQLite, which cannot load the MySQL schema; only the two example tests exist.</dd>
+            <dt>Fix</dt><dd>E13.</dd>
+          </dl>
+        </details>
+
+        <div class="tier"><span class="prio">P2</span><h3>Improvements</h3></div>
+
+        <details class="finding">
+          <summary><span class="fno">16</span><div><h3>Money stored as DOUBLE, VAT rate as FLOAT</h3><div class="refs">E-07</div></div><span class="chip s-partial">PARTIAL</span></summary>
+          <dl class="fbody">
+            <dt>Observed</dt><dd>No drift found: T02 matched exact decimal rounding for all 100,000 values 0.01–1,000.00, and T03 found 0 drift across 5,000 random invoices. Binary floating point should still give way to DECIMAL when the schema is touched.</dd>
+            <dt>Fix</dt><dd>E10.</dd>
+          </dl>
+        </details>
+        <details class="finding">
+          <summary><span class="fno">17</span><div><h3>Permissions for the new actions</h3><div class="refs">E14</div></div><span class="chip s-na">PLANNED</span></summary>
+          <dl class="fbody">
+            <dt>Fix</dt><dd>Add issue, credit-note and resubmit permissions, plus optional maker-checker for credit notes above a threshold (E14).</dd>
+          </dl>
+        </details>
+
+        <div class="tier"><span class="chip s-pass">PASS</span><h3>Controls that already work</h3></div>
+        <div class="panel">
+          <ul>
+            <li><b>Audit trail (E-12).</b> Added, Edited, Deleted and Printed events with before/after snapshots, from both UIs, the deleter and the print route. It does not replace immutability.</li>
+            <li><b>Data integrity.</b> Header and line totals agree on every dev invoice (0 mismatches for subtotal, VAT and total).</li>
+            <li><b>TRN format.</b> Every TRN on file (company and 12 parties) matches the PINT-AE format.</li>
+            <li><b>Tenant isolation (E-16): not applicable.</b> Single legal entity and database; branch isolation is covered by finding 6.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TESTS ================= -->
+    <section id="tests">
+      <div class="section-head">
+        <span class="eyebrow">6 · Verification</span>
+        <h2>Sixteen tests on the real code paths</h2>
+      </div>
+      <p>Tests drive <code>InvoiceMath</code>, <code>InvoiceSaver</code>, <code>LegacyDeleter</code>, the classic <code>/createinvoice</code> controller over HTTP and the print route, against a disposable MySQL schema with synthetic data (fake TRN <code>100000000000003</code>, two parties, two items). The schema was created for the audit and dropped afterwards; the test class refuses to run on any other database. Each test asserts the required behaviour, so a failure is a confirmed gap.</p>
+      <div class="cmd">
+        <pre id="cmd-text">DB_DATABASE=ej_einv_audit_tmp vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php audits/uae-einvoicing-2026-10-03/tests/EinvoicingAuditTest.php</pre>
+        <button type="button" id="copy-cmd">Copy</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Test</th><th>Fixture → expected</th><th>Actual</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td class="id">T01</td><td>10 lines × 10.10 at 5% → VAT within ±0.02 of round(101.00 × 5%) = 5.05</td><td>5.10 (gap 0.05)</td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T02</td><td>Every subtotal 0.01–1,000.00 → line VAT equals exact decimal half-up</td><td>0 mismatches of 100,000</td><td><span class="chip s-pass">PASS</span></td></tr>
+            <tr><td class="id">T03</td><td>5,000 random invoices, 1–12 lines → totals equal exact decimal sums</td><td>0 drift</td><td><span class="chip s-pass">PASS</span></td></tr>
+            <tr><td class="id">T04</td><td>20,000 random invoices, net or tax-inclusive entry → all within ±0.02</td><td>60 outside (all ≥ 6 lines); 3,037 of 129,714 lines have VAT ≠ round(net × 5%)</td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T05</td><td>Wholesale USD invoice (making 1,000, rate 3.6725) → VAT 13.61 in USD</td><td>VAT 50.00</td><td><span class="chip s-fail">FAIL</span> <span class="small muted">latent</span></td></tr>
+            <tr><td class="id">T06</td><td>Number taken in the race window → duplicate rejected, no partial rows</td><td>Exception raised; 0 detail rows; counter unchanged</td><td><span class="chip s-pass">PASS</span></td></tr>
+            <tr><td class="id">T07</td><td>Branch-2 salesman posts with <code>createinvoicebranch=4</code> → stays in branch 2</td><td>Invoice 10001 stored in branch 4; branch-4 counter → 100002</td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T08</td><td>Classic POST: taxable 1,000.00 line, VAT sent as 0 → recompute or reject</td><td>Stored VAT 0, total 999.99</td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T09</td><td>Tax-free invoice to a business party with no TRN, address or reason → rejected</td><td>Accepted</td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T10</td><td>Edit party and amounts of an issued invoice → refused</td><td>Party 53→54, total 1,050→10.50, Fix→Unfix</td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T11</td><td>Delete an issued invoice → kept, or cancelled by credit note</td><td>Header and lines deleted; snapshot kept</td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T12</td><td>Rename the party and change its TRN after issue → reprint unchanged</td><td>Reprint shows new name and TRN</td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T13</td><td>Sales return → linked to an invoice, printed as a credit note</td><td>No link; prints "Tax Invoice", <code>MSR-&lt;id&gt;</code></td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T14</td><td>Schema has status, UUID, category, reason and unit-code fields</td><td>None; money columns DOUBLE</td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T15</td><td>Fresh install → distinct counters per branch, seller TRN set</td><td>All four counters = 1; TRN empty</td><td><span class="chip s-fail">FAIL</span></td></tr>
+            <tr><td class="id">T16</td><td>Classic POST with empty optional Reference → saved or error shown</td><td>Not saved, no error</td><td><span class="chip s-fail">FAIL</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="two">
+        <div class="panel"><h3>Read-only checks on the dev copy</h3><ul>
+          <li>Aggregate profile: counts and ratios only, no customer records printed.</li>
+          <li>Tolerance rule s-09 applied to 925 real taxed invoices: 0 outside ±0.02.</li></ul></div>
+        <div class="panel"><h3>Not possible yet</h3><ul>
+          <li><b>Blocked:</b> ASP contract tests, duplicate send, timeout after remote acceptance, callback authenticity and replay, out-of-order events, inbound duplicates, queue outage recovery. No adapter exists to test.</li>
+          <li><b>Not applicable:</b> cross-tenant tests (single entity); advances, self-billing and summary invoices (no such business-customer flows).</li>
+          <li><b>No ASP sandbox or production evidence.</b> Provider acceptance is untested.</li></ul></div>
+      </div>
+    </section>
+
+    <!-- ================= REQUIREMENTS ================= -->
+    <section id="requirements">
+      <div class="section-head">
+        <span class="eyebrow">7 · Requirements register</span>
+        <h2>60 requirements, each with evidence</h2>
+      </div>
+      <p class="muted">Classification: Legal obligation (L), PINT-AE technical rule (T), ASP contract/API requirement (A), recommended engineering control (E). Same data as <code>UAE_EINVOICING_REQUIREMENTS.csv</code>.</p>
+      <div class="toolbar">
+        <input type="search" id="req-search" placeholder="Search requirements, files, rule IDs" aria-label="Search requirements">
+        <div class="filters" data-target="req"><button type="button" data-status="ALL" aria-pressed="true">All<span class="c">60</span></button><button type="button" data-status="FAIL" aria-pressed="false">Fail<span class="c">31</span></button><button type="button" data-status="PARTIAL" aria-pressed="false">Partial<span class="c">15</span></button><button type="button" data-status="NOT VERIFIED" aria-pressed="false">Not verified<span class="c">11</span></button><button type="button" data-status="NOT APPLICABLE" aria-pressed="false">N/A<span class="c">2</span></button><button type="button" data-status="PASS" aria-pressed="false">Pass<span class="c">1</span></button></div>
+      </div>
+      <div class="count-line" id="req-count"></div>
+      <div class="table-wrap">
+        <table class="reg" id="req-table">
+          <thead><tr><th>ID</th><th>Status</th><th>Severity</th><th>Requirement</th><th>Source</th><th>Applicability</th><th>Owner</th><th>Code evidence</th><th>Test evidence</th><th>Gap</th><th>Remediation</th></tr></thead>
+          <tbody><tr data-status="NOT VERIFIED"><td class="id">L-01<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Appoint an Accredited Service Provider (ASP) by the phase deadline: revenue &gt;= AED 50M by 30-10-2026 (go-live 1-1-2027); &lt; AED 50M by 31-3-2027 (go-live 1-7-2027)</td><td>MD 244/2025 Art 5(1) as amended by MD 66/2026 Art 1; MoF ASP list modified 2026-10-02</td><td>Applies (single UAE legal entity; revenue band unknown)</td><td>Business</td><td class="wide">No ASP configuration, credentials, package or code anywhere in app/, config/, .env keys, composer.lock</td><td>Static inspection only</td><td class="wide">No evidence an ASP has been selected or contracted; revenue band (and therefore deadline) cannot be determined from the repository</td><td>B1 + B2 (business, immediate). If revenue &gt;= AED 50M the appointment deadline is 27 days after this audit</td></tr>
+<tr data-status="FAIL"><td class="id">L-02<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Issue an electronic invoice through the ASP for every in-scope Business Transaction (B2B/B2G)</td><td>MD 243/2025 Art 3, 6(1), 6(7); Guidelines v1.1 §6</td><td>Applies to sales to business customers (dev copy: 40 invoices to Business parties + 10 to parties with a TRN of 1655 in Nov-2025..Sep-2026)</td><td>Engineering + ASP</td><td class="wide">No transmission code path; tbl_invoice has no e-invoice status/UUID/submission columns (T14); invoice save ends at tbl_invoice_audit (InvoiceSaver.php:76-116)</td><td>T14</td><td class="wide">No outbound e-invoice capability exists in any inspected code path</td><td>E5 (P0) after E1-E4</td></tr>
+<tr data-status="FAIL"><td class="id">L-03<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Issue an electronic credit note for cancellation, reduction or return of consideration, or administrative/numerical error; no invoice cancellation</td><td>MD 243/2025 Art 6(2); MoF FAQ</td><td>Applies to B2B sales corrections</td><td>Engineering</td><td class="wide">Issued invoices are edited in place (InvoiceSaver::update InvoiceSaver.php:131-201; classic EditinvoiceController) or hard-deleted (LegacyDeleter::deleteInvoice LegacyDeleter.php:69-80); sales returns have no invoice link (schema tbl_sales_return)</td><td>T10, T11, T13</td><td class="wide">Corrections bypass credit notes; credit-note analogue (sales return) cannot reference the original invoice</td><td>E1 + E4 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">L-04<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Recipient must process electronic invoices received through the system</td><td>MD 243/2025 Art 5(1), 6(3)</td><td>Applies (purchases: 435 bills from 235 suppliers in dev copy)</td><td>Engineering + ASP</td><td class="wide">Bills are keyed manually (BillForm / BillWriter); no inbound endpoint, poller or e-invoice table; billrefnumber empty on 343/435 bills</td><td>Static inspection + aggregate query</td><td class="wide">No mechanism to receive or reconcile supplier e-invoices</td><td>E6 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">L-05<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Issue within 14 days from the Date of Business Transaction (VAT registrants: VAT ER Art 59(13) timeline)</td><td>MD 243/2025 Art 6(4)-(5); VAT ER Art 59(13)</td><td>Applies</td><td>Engineering + Business</td><td class="wide">Only tbl_invoice.date (no time, no supply date, no submission timestamp); nothing monitors issue/transmission age</td><td>Static inspection</td><td class="wide">Cannot evidence or monitor the 14-day limit once transmission exists</td><td>E5 status timestamps + E12 monitoring (P1)</td></tr>
+<tr data-status="FAIL"><td class="id">L-06<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Report Tax Data to the FTA (via ASP) within the timeline prescribed by the Minister</td><td>MD 243/2025 Art 6(6)-(7); Guidelines §5.1 (timeline not yet prescribed - UNVERIFIED)</td><td>Applies</td><td>ASP + Engineering</td><td class="wide">No integration (see L-02)</td><td>T14</td><td class="wide">No reporting or confirmation tracking; app cannot distinguish ASP receipt, delivery, FTA reporting</td><td>E5 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">L-07<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Notify the FTA within 2 business days of a system failure preventing issue/receipt</td><td>MD 243/2025 Art 12; Guidelines §15.4; CD 106/2025 penalty AED 1,000/day</td><td>Applies</td><td>Business + Engineering</td><td class="wide">No monitoring, alerting or incident runbook in repo (QUEUE_CONNECTION=sync, no jobs)</td><td>Static inspection</td><td class="wide">Failures would not be detected or evidenced</td><td>E12 (P1)</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">L-08<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Notify the ASP in writing within 5 business days after FTA confirms a change to registered data</td><td>MD 243/2025 Art 5(3); CD 106/2025 item 6</td><td>Applies</td><td>Business</td><td class="wide">Business process; not an application function</td><td>None</td><td class="wide">No evidence of a procedure</td><td>Business runbook (E12)</td></tr>
+<tr data-status="PARTIAL"><td class="id">L-09<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Retain e-invoice records (Tax Procedures ER Art 3: 5 yrs; CT Decree-Law Art 56: 7 yrs; MoF FAQ: 7 yrs) and keep them within the State / retrievable by the FTA</td><td>Cabinet Decision 74/2023 Art 3; Federal Decree-Law 47/2022 Art 56; MD 243/2025 Art 11; Guidelines §5.4 / App. 4</td><td>Applies</td><td>Business + Engineering</td><td class="wide">Invoices live in MySQL with no purge, but issued invoices can be altered/deleted (T10, T11); no structured e-invoice archive; BackupService overwrites one storage/app/backup.sql and e-mails unencrypted full dumps; DEPLOYMENT.md targets Hostinger shared hosting (server location not stated)</td><td>T10, T11</td><td class="wide">Records are mutable/deletable; no XML/status evidence; storage location and retention period not decided (sources conflict)</td><td>E1, E9 (P1); decision B5</td></tr>
+<tr data-status="PARTIAL"><td class="id">L-10<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Tax invoice particulars of VAT ER Art 59(1) still apply alongside e-invoicing (Art 59(16) disapplies some clauses for e-invoices)</td><td>VAT ER (CD 52/2017 as amended by CD 100/2025) Art 59, 60</td><td>Applies to all taxable supplies (incl. B2C retail)</td><td>Engineering</td><td class="wide">print/invoice.blade.php prints &apos;Tax Invoice&apos;, seller TRN (line 182), buyer TRN when present (line 169), invoice date and number; no buyer address on page 1 (address only on KYC page, line 384); no reverse-charge statement; sales-return print also titled &apos;Tax Invoice&apos; (T13)</td><td>T13</td><td class="wide">Credit notes printed as tax invoices; reverse-charge wording absent</td><td>E2, E4 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">L-11<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Precious metals/stones reverse charge between registrants (no VAT charged by supplier, recipient declarations kept, invoice states reverse charge; e-invoice category AE + goods type)</td><td>Cabinet Decision 127/2024 Arts 1-5 (effective 26-02-2025, primary text); Guidelines §10.5.1; PINT-AE v1.0.4 AETaxCat / AE-GoodsType</td><td>Conditional: B2B sales of gold/jewellery to registered buyers for resale/manufacture; B2B purchases</td><td>Tax adviser + Engineering</td><td class="wide">Only invoicetax 1=Tax / 2=Tax-Free (InvoiceForm.php invoicetax options); wholesale VAT = making x 5% with metal value uncategorised (InvoiceMath::wholesaleAmounts InvoiceMath.php:219-228); no declaration storage on tbl_party</td><td>T05</td><td class="wide">Cannot express AE, store goods type (BTAE-09 DL8.48.8.1), or evidence buyer declarations (CD 127/2024 Art 2(3)-(4)); PINT-AE ibr-174-ae also requires a GTIN on every AE line, which jewellery rarely has</td><td>B4 then E2 + E3 (P0)</td></tr>
+<tr data-status="PARTIAL"><td class="id">L-12<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Investment precious metals &gt;= 99% purity in tradeable form are zero-rated (category Z)</td><td>Federal Decree-Law 8/2017 Art 45(8); VAT ER Art 36</td><td>Conditional: bullion sales (items 24-995 / 24-999 / 24-9999 exist; 603 invoice lines use non-taxable items)</td><td>Tax adviser + Engineering</td><td class="wide">tbl_item.taxable=2 (ItemForm::KARAT_PRESETS) sets line VAT to 0 (InvoiceMath::lineVatRate InvoiceMath.php:138-145) but the line carries no category; indistinguishable from exempt/out-of-scope/tax-free invoice</td><td>T14</td><td class="wide">No Z category or reason stored</td><td>E2 (P0)</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">L-13<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Profit-margin scheme invoices state margin taxation and do not show VAT; e-invoice transaction-type flag position 3</td><td>VAT ER Art 29; Guidelines §10.4 scenario 3</td><td>Conditional: only if the business sells second-hand goods under the margin scheme (unknown)</td><td>Tax adviser</td><td class="wide">No margin-scheme logic anywhere in InvoiceMath/InvoiceSaver</td><td>None</td><td class="wide">Unknown whether applicable</td><td>Question B4.6</td></tr>
+<tr data-status="FAIL"><td class="id">L-14<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Participant identifier based on TIN (first 10 digits of TRN); endpoint 0235 + TIN; dummy endpoints for non-onboarded buyers / exports / deemed supplies</td><td>Mandatory Fields v1.0 §2, #11-12, #22-23; Guidelines v1.1 §9-10</td><td>Applies</td><td>Engineering + Business</td><td class="wide">tbl_config.trn and tbl_party.trn varchar(15) only; no endpoint/scheme/onboarding fields; no TRN format validation in classic party modals (ModaladdpartyController stores raw input)</td><td>T09</td><td class="wide">No endpoint data for seller or buyers</td><td>E3 (P0)</td></tr>
+<tr data-status="NOT APPLICABLE"><td class="id">L-15<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-na">NOT APPLICABLE</span></td><td><span class="sev sev-low">Low</span></td><td class="wide">Administrative penalties for e-invoicing violations</td><td>Cabinet Decision 106/2025 annex</td><td>Applies once in scope</td><td>Business</td><td class="wide">Informational (penalty exposure)</td><td>None</td><td class="wide">Not a system requirement; listed so the exposure is visible: AED 5,000/month for failing to implement or appoint an ASP; AED 100/invoice or credit note (max AED 5,000/month)</td><td>n/a</td></tr>
+<tr data-status="PARTIAL"><td class="id">L-16<div class="small">Legal obligation</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">B2C transactions are outside the e-invoicing system until a Ministerial decision says otherwise; C2B/C2G supplies by natural persons not in business are out of scope</td><td>MD 244/2025 Art 5(2); Guidelines §6.2; MoF FAQ</td><td>Applies (most sales are retail: 1591 of 1655 invoices to Retail parties)</td><td>Engineering + Tax adviser</td><td class="wide">tbl_party.type (1 Retail / 2 Business / 5 Online) exists but is not used to route documents; Business parties may have no TRN (40 of 40 invoiced Business parties have none)</td><td>T09</td><td class="wide">App cannot reliably decide per transaction whether an e-invoice is required</td><td>E2 + E3 (P0), B4.1-2</td></tr>
+<tr data-status="FAIL"><td class="id">T-01<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Convey a PINT-AE v1.0.4 compliant invoice/credit note (CustomizationID, ProfileID, UBL 2.1) - generated by the app or by the ASP from the app&apos;s input</td><td>PINT-AE v1.0.4 (PDK 1.4.4, 29-07-2026); Mandatory Fields v1.0 #7-8</td><td>Applies</td><td>ASP + Engineering</td><td class="wide">No XML/UBL/JSON export of invoices exists (no xml/ubl/peppol code; composer.lock has no UBL library)</td><td>T14</td><td class="wide">No canonical e-invoice payload</td><td>E3 snapshot payload + E5 adapter (P0); ASP decides XML generation (B2)</td></tr>
+<tr data-status="PARTIAL"><td class="id">T-02<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Invoice number unique per seller and stable</td><td>Mandatory Fields v1.0 #1; PINT-AE IBT-001</td><td>Applies</td><td>Engineering</td><td class="wide">tbl_invoice.id PRIMARY KEY enforces uniqueness (T06 pass), but printed number = prefix by mutable invoicetype + id (Print/InvoiceController.php:62); counters per branch with hand-set ranges; fresh-install seed sets all branches to 1 (migration 2026_01_01_000000 line 50); classic page allocates from ?branch= but increments createinvoicebranch counter</td><td>T06 PASS, T07 FAIL, T10, T15 FAIL</td><td class="wide">Printed number can change after issue; counters can desynchronise; fresh install collides</td><td>E1 + E8 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">T-03<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Unique identifier (UUID) per document</td><td>Mandatory Fields/Guidelines (BTAE-07 per MoF research); PINT-AE v1.0.4</td><td>Applies</td><td>Engineering or ASP</td><td class="wide">No uuid column (T14)</td><td>T14</td><td class="wide">Missing (ownership depends on ASP contract)</td><td>E1 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">T-04<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Invoice type code (tax invoice vs commercial invoice vs credit note, self-billing)</td><td>Mandatory Fields v1.0 #3; PINT-AE IBT-003</td><td>Applies</td><td>Engineering</td><td class="wide">No type code; documents distinguished only by table (tbl_invoice / tbl_sales_return) and invoicetype Fix/Unfix (pricing)</td><td>T14</td><td class="wide">Cannot state document type</td><td>E2 + E4 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">T-05<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Invoice transaction type code: 8 flags (free zone, deemed supply, margin scheme, summary, continuous, disclosed agent, e-commerce, exports)</td><td>Mandatory Fields v1.0 #5; PINT-AE BTAE-02</td><td>Applies</td><td>Engineering + Tax adviser</td><td class="wide">No such fields; exports/online (Shopify) not flagged</td><td>T14</td><td class="wide">Missing</td><td>E2 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">T-06<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Payment due date and payment means type code</td><td>Mandatory Fields v1.0 #6 and #9; PINT-AE IBT-009 / IBT-081</td><td>Applies</td><td>Engineering</td><td class="wide">invoiceterm is a hidden field fixed at 1 (InvoiceForm.php invoiceComponents &apos;invoiceterm&apos; Hidden default 1); wholesale terms (3-30 days) never set; payments in tbl_transaction_currency use app method ids 1-5 incl. &apos;Zelle&apos;</td><td>Static inspection</td><td class="wide">No due date; no UNCL4461 mapping</td><td>E11 (P1)</td></tr>
+<tr data-status="PARTIAL"><td class="id">T-07<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Seller details: legal name, TRN, tax scheme VAT, legal registration ID + type (TL/EID/PAS/CD), address line, city, subdivision (emirate), country AE, endpoint</td><td>Mandatory Fields v1.0 #10-20</td><td>Applies</td><td>Engineering + Business</td><td class="wide">tbl_config.company_name varchar(50), tbl_config.trn (15 digits present in dev); tbl_branch.address single free-text field; no city/emirate/country/legal-registration/endpoint fields; fresh install seeds trn &apos;&apos;</td><td>T15 (fresh TRN empty)</td><td class="wide">Most structured seller fields missing</td><td>E3 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">T-08<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Buyer details: name, endpoint, TRN (if registered), tax scheme, address line, city, subdivision, country (commercial invoice: legal registration ID + type)</td><td>Mandatory Fields v1.0 #21-29 (and §4.2 #21-29)</td><td>Applies to B2B</td><td>Engineering + Business</td><td class="wide">tbl_party has single &apos;address&apos; free text (0 of 1317 populated in dev), trn 12 of 1317, no city/emirate/country/endpoint/legal-registration; no conditional validation (PartyForm trn only regex digits, disabled for Retail)</td><td>T09</td><td class="wide">Buyer data incomplete for every business customer in dev copy</td><td>E3 (P0); data collection B6</td></tr>
+<tr data-status="PARTIAL"><td class="id">T-09<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Invoice line: line id, quantity, unit of measure code, line net amount, item net/gross price, price base quantity, item tax category + rate, VAT line amount in AED, line amount in AED, item name, description</td><td>Mandatory Fields v1.0 #39-51</td><td>Applies</td><td>Engineering</td><td class="wide">tbl_invoice_details has description, quantity (int pieces; 0 on wholesale lines), gweight/pweight (grams), subtotal, vat, total; no unit code, no category, no item name separate from description (item_code via tbl_item), AED amounts only implicit (currency AED in all dev data)</td><td>T14</td><td class="wide">No unit code (e.g. GRM vs C62/H87), no category, wholesale quantity 0 would give invalid price</td><td>E2 + E10 (P0/P1); decide quantity basis (pieces vs grams) with ASP</td></tr>
+<tr data-status="FAIL"><td class="id">T-10<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Tax breakdown per category: taxable amount and tax amount per category code and rate; S tax = round(taxable x 5%, 2) within +/-0.02 (aligned-ibrp-s-09)</td><td>Mandatory Fields v1.0 #35-38; PINT-AE v1.0.4 IBG-23, aligned-ibrp-s-08/s-09</td><td>Applies</td><td>Engineering</td><td class="wide">Header stores one vat total = sum of per-line rounded VAT (InvoiceMath::totals InvoiceMath.php:354-385); no category to group by</td><td>T01 FAIL (10 x 10.10: app 5.10 vs 5.05, diff 0.05 &gt; 0.02); T04 FAIL (60 of 20,000 random invoices, all with &gt;= 6 lines, beyond +/-0.02); dev data: 0 of 925 taxed invoices beyond +/-0.02 (121 non-zero within, max 0.02)</td><td class="wide">Breakdown cannot be produced; multi-line invoices (dev: 38 invoices with &gt;= 5 lines) can breach the S-category tolerance</td><td>E2 (P0) + E10 (P1)</td></tr>
+<tr data-status="PARTIAL"><td class="id">T-11<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Document totals consistent: sum of line net, total without tax, total tax, total with tax, rounding amount, amount due</td><td>Mandatory Fields v1.0 #30-34; Guidelines §12.2(5),(21)</td><td>Applies</td><td>Engineering</td><td class="wide">Filament path recomputes server-side (CreateInvoice::mutateFormDataBeforeCreate -&gt; InvoiceMath::recompute); classic controllers store browser totals verbatim (CreateinvoiceController.php:129-150; EditinvoiceController.php:145-148); retail subtracts rounding, wholesale adds it (InvoiceMath.php:371-374)</td><td>T08 FAIL (VAT 0 and total 999.99 stored for a 1000.00 taxable line); dev data: 0 header/line mismatches</td><td class="wide">Classic UI can persist inconsistent totals</td><td>E7 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">T-12<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">VAT category code per line/breakdown (S, Z, E, O, AE, N) with exemption reason code/text where required</td><td>PINT-AE v1.0.4 AETaxCat code list; Mandatory Fields v1.0 #37 #46</td><td>Applies</td><td>Engineering + Tax adviser</td><td class="wide">Single invoicetax flag (1 Tax / 2 Tax-Free) + item.taxable; 336 tax-free invoices in dev copy carry no reason</td><td>T09 / T14</td><td class="wide">Category and reason missing</td><td>E2 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">T-13<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Credit note: type code, preceding invoice reference(s) (IBT-025/026), reason; partial credits allowed</td><td>Guidelines v1.1 §12.2(3)-(4), §10; Mandatory Fields</td><td>Applies to B2B corrections</td><td>Engineering</td><td class="wide">tbl_sales_return has no invoice reference (only free-text salesreturnrefnumber); lines picked from items, not from invoice lines (SalesReturnForm item_id select)</td><td>T13</td><td class="wide">No link to original document</td><td>E4 (P0)</td></tr>
+<tr data-status="PARTIAL"><td class="id">T-14<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Non-AED invoices: tax accounting currency AED, tax total and line VAT/amount in AED at Central Bank rate</td><td>Guidelines §12.2(16)-(17); VAT law Art 69</td><td>Conditional (only AED is configured in dev; USD rates exist in metal pricing)</td><td>Engineering</td><td class="wide">Only currency AED in tbl_currency; exchange rates typed by user; wholesale VAT computed on AED making and not converted while subtotal is divided by exchangerate (InvoiceMath.php:219-228)</td><td>T05 FAIL (VAT 50.00 vs expected 13.61 on a USD invoice)</td><td class="wide">Latent currency defect; no AED amounts stored separately</td><td>E10 (P1)</td></tr>
+<tr data-status="FAIL"><td class="id">T-15<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-low">Low</span></td><td class="wide">Item type G (goods) / S (services) / B (both)</td><td>Guidelines v1.1 §12.2(6); PINT-AE GoodsType/ItemType</td><td>Applies</td><td>Engineering</td><td class="wide">No field; all current lines are goods (making charge embedded)</td><td>T14</td><td class="wide">Missing but derivable (constant G) subject to adviser view on making charges</td><td>E2 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">T-16<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Reverse-charge goods type reference (BTAE-09 AE-GoodsType) on AE invoices</td><td>Guidelines §10.5.1; PINT-AE v1.0.4 AE-GoodsType</td><td>Conditional on AE use</td><td>Engineering</td><td class="wide">No field</td><td>None</td><td class="wide">Missing</td><td>E2 (P0)</td></tr>
+<tr data-status="PARTIAL"><td class="id">T-17<div class="small">PINT-AE technical rule</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Rounding applies only at invoice-total level (optional Rounding Amount IBT-114); totals to 2 dp (IBR-121..125); line net checked after 2-dp rounding (ibr-147-ae)</td><td>Guidelines v1.1 §12.2(5) and (21); PINT-AE v1.0.4</td><td>Applies</td><td>Engineering</td><td class="wide">Line amounts and line VAT are rounded per line (InvoiceMath::amountsFromSubtotal / amountsFromTotal); roundoff stored at header with opposite signs for retail and wholesale (InvoiceMath.php:371-374)</td><td>T01 / T04; T02 PASS; T03 PASS</td><td class="wide">Per-line VAT rounding accumulates (see T-10); rounding sign must be normalised for IBT-114</td><td>E10 (P1); confirm with ASP</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">A-01<div class="small">ASP contract/API requirement</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Separate sandbox and production endpoints and credentials; secure authentication; rotation</td><td>Selected ASP documentation (none identified)</td><td>Applies once an ASP is chosen</td><td>Engineering + ASP</td><td class="wide">No ASP identified; secrets pattern exists (config/legacy.php reads .env)</td><td>None</td><td class="wide">Cannot assess without ASP</td><td>E5 after B2</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">A-02<div class="small">ASP contract/API requirement</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Contract-valid outbound request payload (JSON/CSV/UBL) per ASP input specification</td><td>Selected ASP documentation</td><td>Applies</td><td>Engineering</td><td class="wide">No payload builder</td><td>None</td><td class="wide">Unknown contract</td><td>E5 after B2</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">A-03<div class="small">ASP contract/API requirement</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Status lifecycle exposed by ASP (received, validated, delivered, reported, rejected) and how it is obtained (callback or polling)</td><td>Selected ASP documentation</td><td>Applies</td><td>ASP + Engineering</td><td class="wide">None</td><td>None</td><td class="wide">Unknown</td><td>E5 after B2</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">A-04<div class="small">ASP contract/API requirement</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Idempotency / duplicate-submission handling at the ASP (lookup by UUID or number)</td><td>Selected ASP documentation</td><td>Applies</td><td>ASP + Engineering</td><td class="wide">None</td><td>None</td><td class="wide">Unknown; required to handle timeout-after-acceptance</td><td>E5 after B2</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">A-05<div class="small">ASP contract/API requirement</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Callback authentication and replay protection (if callbacks used)</td><td>Selected ASP documentation</td><td>Conditional</td><td>ASP + Engineering</td><td class="wide">No callback routes; existing Shopify webhooks show an HMAC pattern (routes/web.php webhooks/*, WebhookController)</td><td>None</td><td class="wide">Unknown</td><td>E5 after B2</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">A-06<div class="small">ASP contract/API requirement</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Inbound document delivery (supplier invoices/credit notes) format and acknowledgement</td><td>Selected ASP documentation</td><td>Applies</td><td>ASP + Engineering</td><td class="wide">None</td><td>None</td><td class="wide">Unknown</td><td>E6 after B2</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">A-07<div class="small">ASP contract/API requirement</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Rate limits, timeouts, error taxonomy (recoverable vs permanent)</td><td>Selected ASP documentation</td><td>Applies</td><td>ASP + Engineering</td><td class="wide">None</td><td>None</td><td class="wide">Unknown</td><td>E5 after B2</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">A-08<div class="small">ASP contract/API requirement</div></td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">ASP-side archive and retrieval of XML and status evidence; export on contract end</td><td>Selected ASP contract; Guidelines App. 4 §16.2.2</td><td>Applies</td><td>Business + ASP</td><td class="wide">None</td><td>None</td><td class="wide">Unknown</td><td>B2 / E9</td></tr>
+<tr data-status="FAIL"><td class="id">E-01<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Issued state; issued documents immutable in every entry point (UI, classic pages, ajax, admin tools)</td><td>Supports L-03 / L-09 (engineering control)</td><td>Applies</td><td>Engineering</td><td class="wide">No status column; InvoiceSaver::update rewrites header + lines (InvoiceSaver.php:131-201); classic Editinvoice*Controller; AjaxController::ajaxupdateinvoicememo; ViewInvoice memo action</td><td>T10 FAIL (party 53 -&gt; 54; total 1050 -&gt; 10.50; type Fix -&gt; Unfix under the same id)</td><td class="wide">Issued invoices re-addressed and re-priced in place</td><td>E1 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">E-02<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">No physical deletion of issued documents</td><td>Supports L-03 / L-09</td><td>Applies</td><td>Engineering</td><td class="wide">LegacyDeleter::deleteInvoice deletes tbl_invoice + tbl_invoice_details + payments + fixings (LegacyDeleter.php:69-80); permission invoice.delete; ajaxdelete type 9</td><td>T11 FAIL (row gone; JSON snapshot kept in tbl_invoice_audit)</td><td class="wide">Only an audit snapshot survives</td><td>E1 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">E-03<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Preserve seller and buyer details as at issue</td><td>Supports L-10 / T-07 / T-08</td><td>Applies</td><td>Engineering</td><td class="wide">tbl_invoice stores party id only; print reads tbl_party live (Print/InvoiceController.php:52); audit snapshot keeps party_name only (InvoiceAuditService::captureInvoiceState)</td><td>T12 FAIL (reprint shows renamed party and new TRN)</td><td class="wide">Reprints/resubmissions would carry current master data</td><td>E3 (P0)</td></tr>
+<tr data-status="PARTIAL"><td class="id">E-04<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Server-side validation and recomputation on every write path</td><td>Supports T-11</td><td>Applies</td><td>Engineering</td><td class="wide">Filament: InvoiceForm rules + InvoiceMath::recompute; classic Createinvoice*/Editinvoice* controllers: no validate(), totals from request</td><td>T08 FAIL</td><td class="wide">Classic UI bypasses all checks</td><td>E7 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">E-05<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Branch authorisation applied to the branch actually written</td><td>Supports E-06 / data integrity</td><td>Applies (4 branches)</td><td>Engineering</td><td class="wide">CreateinvoiceController::store checks ?branch= via validatepermission (line 57) but allocates the number from the ?branch counter (lines 66-77), writes the row and stock to createinvoicebranch from the request body (lines 91, 150, 189) and increments that branch counter (line 171)</td><td>T07 FAIL (branch-2 salesman wrote invoice 10001 into branch 4; branch_4 counter advanced to 100002; branch_2 counter left at 10001)</td><td class="wide">Cross-branch write and number desync; next branch-2 invoice collides</td><td>E7 (P0)</td></tr>
+<tr data-status="PARTIAL"><td class="id">E-06<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Race-safe number allocation and range guard</td><td>Supports T-02</td><td>Applies</td><td>Engineering</td><td class="wide">InvoiceSaver::nextNumber reads without lock outside the transaction (InvoiceSaver.php:42-52, 62); PK rejects collisions; BillWriter uses lockForUpdate (BillWriter.php:118)</td><td>T06 PASS (collision rejected, no partial rows, counter unchanged); T15 FAIL</td><td class="wide">Concurrent users get an error instead of the next number; fresh install collides</td><td>E8 (P0)</td></tr>
+<tr data-status="PARTIAL"><td class="id">E-07<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Exact decimal arithmetic and storage for money</td><td>Supports T-10 / T-11</td><td>Applies</td><td>Engineering</td><td class="wide">Money columns are DOUBLE; tbl_config.vat_rate FLOAT; PHP float arithmetic with round()</td><td>T02 PASS (0 mismatches over 100,000 line VAT values vs bcmath half-up); T03 PASS (0 drift over 5,000 random invoices)</td><td class="wide">No drift observed at 2 dp in tested ranges; storage type still binary floating point</td><td>E10 (P1)</td></tr>
+<tr data-status="FAIL"><td class="id">E-08<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-critical">Critical</span></td><td class="wide">Durable outbox, idempotent send, retries/backoff, dead-letter, manual reprocess, reconciliation</td><td>Engineering control for L-02 / L-06</td><td>Applies</td><td>Engineering</td><td class="wide">QUEUE_CONNECTION=sync; no jobs; scheduler only runs ej:backup and ej:shopify-sync (routes/console.php)</td><td>Static inspection</td><td class="wide">Absent</td><td>E5 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">E-09<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Distinct tracking of local issue, ASP receipt, validation, delivery, FTA reporting, failures</td><td>Engineering control for L-06</td><td>Applies</td><td>Engineering</td><td class="wide">No status fields (T14)</td><td>T14</td><td class="wide">Absent</td><td>E5 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">E-10<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Callback authenticity, replay protection, out-of-order and repeated events</td><td>Engineering control</td><td>Conditional on ASP design</td><td>Engineering</td><td class="wide">No e-invoice callbacks or polling</td><td>None</td><td class="wide">Absent</td><td>E5 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">E-11<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Inbound mapping to bills with duplicate detection (supplier TIN + number) and reconciliation</td><td>Engineering control for L-04</td><td>Applies</td><td>Engineering</td><td class="wide">tbl_bill has billrefnumber (empty on 343 of 435) and no unique constraint; 1 duplicate (party, billrefnumber) pair in dev</td><td>Aggregate query</td><td class="wide">Absent</td><td>E6 (P0)</td></tr>
+<tr data-status="PASS"><td class="id">E-12<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-pass">PASS</span></td><td><span class="sev sev-low">Low</span></td><td class="wide">Audit trail of create/edit/delete/print with before/after snapshots</td><td>Engineering control supporting records</td><td>Applies</td><td>Engineering</td><td class="wide">InvoiceAuditService records Added/Edited/Deleted/Printed with snapshot_json/previous_json from both UIs (recordInvoiceAudit in InvoiceSaver, classic controllers, LegacyDeleter, print controller); admin-only viewer</td><td>T10 (Added/Edited rows); T11 (Deleted row with line snapshot)</td><td class="wide">Works; note it is not a substitute for immutability (E-01/E-02) and started recently (45 audit rows vs 1655 invoices in dev)</td><td>Keep; extend with Issued / Submitted events (E1/E5)</td></tr>
+<tr data-status="FAIL"><td class="id">E-13<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Monitoring and alerting of submission failures and backlog</td><td>Engineering control for L-07</td><td>Applies</td><td>Engineering</td><td class="wide">None</td><td>Static inspection</td><td class="wide">Absent</td><td>E12 (P1)</td></tr>
+<tr data-status="PARTIAL"><td class="id">E-14<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">ASP credentials kept out of code; per-environment configuration</td><td>Engineering control</td><td>Applies</td><td>Engineering</td><td class="wide">Existing pattern: config/legacy.php &lt;-&gt; .env for Shopify/OpenAI secrets; no ASP keys yet</td><td>Static inspection</td><td class="wide">Pattern exists; not yet applied</td><td>E5 (P0)</td></tr>
+<tr data-status="PARTIAL"><td class="id">E-15<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Backups encrypted, versioned, restore-tested</td><td>Engineering control supporting L-09</td><td>Applies</td><td>Engineering + Business</td><td class="wide">BackupService::dumpToFile writes storage/app/backup.sql (overwritten) and e-mails it unencrypted (includes KYC columns pid/birthday/nationality of tbl_party)</td><td>Static inspection</td><td class="wide">No versioning/encryption/restore evidence</td><td>E9 (P1)</td></tr>
+<tr data-status="NOT APPLICABLE"><td class="id">E-16<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-na">NOT APPLICABLE</span></td><td><span class="sev sev-low">Low</span></td><td class="wide">Tenant isolation of documents/credentials/endpoints</td><td>Engineering control</td><td>NOT APPLICABLE: single legal entity (one tbl_config row, one TRN), single database, no tenants</td><td>Engineering</td><td class="wide">One tbl_config row; branches share the TRN</td><td>Aggregate query</td><td class="wide">Branch-level isolation is covered by E-05</td><td>n/a</td></tr>
+<tr data-status="FAIL"><td class="id">E-17<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Automated tests for invoice/tax/e-invoice behaviour</td><td>Engineering control</td><td>Applies</td><td>Engineering</td><td class="wide">tests/ contains only ExampleTest x2; phpunit.xml forces sqlite :memory: which cannot load the MySQL schema</td><td>Audit tests ran only with --no-configuration against a disposable DB</td><td class="wide">No regression safety net</td><td>E13 (P1)</td></tr>
+<tr data-status="FAIL"><td class="id">E-18<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-high">High</span></td><td class="wide">Write failures must be reported to the user (no silent loss)</td><td>Engineering control</td><td>Applies (classic UI)</td><td>Engineering</td><td class="wide">CreateinvoiceController::store catches QueryException and returns back() with no message (lines 152-157, 269-271); Laravel ConvertEmptyStringsToNull turns the empty optional invoicerefnumber into NULL for a NOT NULL column</td><td>T16 FAIL (invoice not saved; no error shown)</td><td class="wide">Classic create silently drops invoices with an empty optional Reference</td><td>E7 (P0)</td></tr>
+<tr data-status="FAIL"><td class="id">E-19<div class="small">Recommended engineering control</div></td><td class="st"><span class="chip s-fail">FAIL</span></td><td><span class="sev sev-medium">Medium</span></td><td class="wide">Credit notes printed and labelled as credit notes</td><td>Supports VAT ER Art 60 / L-03</td><td>Applies</td><td>Engineering</td><td class="wide">Print/InvoiceController::show uses print/invoice.blade.php for ?type=2 (sales returns) with heading &apos;Tax Invoice&apos; (lines 137, 148) and number MSR-&lt;id&gt;</td><td>T13 (print_says_tax_invoice=true; credit note=false)</td><td class="wide">Sales returns presented as tax invoices</td><td>E4 (P0)</td></tr>
+</tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= MAPPING ================= -->
+    <section id="mapping">
+      <div class="section-head">
+        <span class="eyebrow">8 · Field mapping</span>
+        <h2>76 data elements against PINT-AE and the MoF field list</h2>
+      </div>
+      <p class="muted">F1–F51 follow the MoF Mandatory Fields v1.0 tax-invoice list; C1–C22 are conditional PINT-AE elements. Same data as <code>UAE_EINVOICING_FIELD_MAPPING.csv</code>.</p>
+      <div class="toolbar">
+        <input type="search" id="map-search" placeholder="Search fields, columns, IBT/BTAE IDs" aria-label="Search field mapping">
+        <div class="filters" data-target="map"><button type="button" data-status="ALL" aria-pressed="true">All<span class="c">76</span></button><button type="button" data-status="FAIL" aria-pressed="false">Fail<span class="c">27</span></button><button type="button" data-status="PARTIAL" aria-pressed="false">Partial<span class="c">26</span></button><button type="button" data-status="NOT VERIFIED" aria-pressed="false">Not verified<span class="c">4</span></button><button type="button" data-status="NOT APPLICABLE" aria-pressed="false">N/A<span class="c">6</span></button><button type="button" data-status="PASS" aria-pressed="false">Pass<span class="c">13</span></button></div>
+      </div>
+      <div class="count-line" id="map-count"></div>
+      <div class="table-wrap">
+        <table class="reg" id="map-table">
+          <thead><tr><th>Ref</th><th>Status</th><th>Field</th><th>Rule ID</th><th>Applicability</th><th>App table / column or calculation</th><th>Validation</th><th>PINT-AE mapping</th><th>Owner</th><th>Evidence</th><th>Gap</th></tr></thead>
+          <tbody><tr data-status="PARTIAL"><td class="id">F1</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Invoice number</b></td><td class="mono">MoF MF v1.0 #1; IBT-001; IBR-002</td><td>All e-invoices</td><td class="wide">tbl_invoice.id (manual id from tbl_invoice_number.branch_N); printed as MSF-/MSU-&lt;id&gt; by invoicetype (Print/InvoiceController.php:62)</td><td>PRIMARY KEY on id; no stored printed number; prefix recomputed from editable invoicetype</td><td class="mono">cbc:ID</td><td>App</td><td>T06 PASS (collision rejected); T07/T15 FAIL; T10 (type Fix-&gt;Unfix changes prefix)</td><td class="wide">Store an immutable printed number at issue; lock counter; distinct fresh-install ranges</td></tr>
+<tr data-status="PASS"><td class="id">F2</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Invoice issue date</b></td><td class="mono">MF #2; IBT-002; IBR-003</td><td>All</td><td class="wide">tbl_invoice.date (DATE)</td><td>Filament: required DatePicker; classic: todbdate() without validation</td><td class="mono">cbc:IssueDate (YYYY-MM-DD)</td><td>App</td><td>Schema; InvoiceForm &apos;date&apos;</td><td class="wide">Editable after issue (see E-01)</td></tr>
+<tr data-status="PASS"><td class="id">F2a</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Issue time</b></td><td class="mono">IBT-168 (0..1)</td><td>Optional</td><td class="wide">tbl_invoice.created_at (DATETIME, Asia/Dubai)</td><td>DB default CURRENT_TIMESTAMP</td><td class="mono">cbc:IssueTime (+04:00)</td><td>App</td><td>Schema</td><td class="wide"></td></tr>
+<tr data-status="FAIL"><td class="id">F3</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Invoice type code</b></td><td class="mono">MF #3; IBT-003; IBR-CL-01 (380 tax invoice / 480 out of scope; CN 381 / 81)</td><td>All</td><td class="wide">None. Only invoicetype 1=Unfix/2=Fix (pricing) and invoicetax 1=Tax/2=Tax-Free</td><td>None</td><td class="mono">cbc:InvoiceTypeCode / cbc:CreditNoteTypeCode</td><td>App</td><td>T14</td><td class="wide">Add document type (tax vs commercial) per adviser rules (B4)</td></tr>
+<tr data-status="PARTIAL"><td class="id">F4</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Invoice currency code</b></td><td class="mono">MF #4; IBT-005; IBR-CL-04</td><td>All</td><td class="wide">tbl_invoice.currency -&gt; tbl_currency.currency_abbreviation (&apos;AED&apos; only in dev)</td><td>currency_abbreviation free text varchar(100), unique, not checked against ISO 4217; 1 dev invoice has currency 0</td><td class="mono">cbc:DocumentCurrencyCode</td><td>App</td><td>Aggregate profile (invoice_by_currency)</td><td class="wide">Validate ISO 4217; reject currency 0</td></tr>
+<tr data-status="FAIL"><td class="id">F5</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Invoice transaction type code (8 flags)</b></td><td class="mono">MF #5; BTAE-02; ibr-154-ae</td><td>All</td><td class="wide">None</td><td>None</td><td class="mono">cbc:ProfileExecutionID (e.g. 00000000)</td><td>App + Tax adviser</td><td>T14</td><td class="wide">Store flags; exports/e-commerce/margin/summary need source data</td></tr>
+<tr data-status="FAIL"><td class="id">F6</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Payment due date</b></td><td class="mono">MF #6; IBT-009; ibr-127-ae (required when amount due &gt; 0; not on 381/81)</td><td>Invoices with amount due &gt; 0</td><td class="wide">None. invoiceterm is a hidden field fixed at 1 (InvoiceForm invoiceComponents); wholesale terms 3-30 days never set</td><td>None</td><td class="mono">cbc:DueDate (CN: PaymentMeans/PaymentDueDate)</td><td>App</td><td>Static (InvoiceForm.php hidden invoiceterm)</td><td class="wide">Capture terms/due date; may be not required when fully paid at sale (IBT-115 = 0)</td></tr>
+<tr data-status="PASS"><td class="id">F7</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Business process type</b></td><td class="mono">MF #7; IBT-023</td><td>All</td><td class="wide">Constant urn:peppol:bis:billing</td><td>n/a</td><td class="mono">cbc:ProfileID</td><td>Adapter/ASP</td><td>PINT-AE v1.0.4 identifiers</td><td class="wide">Constant; no payload builder exists yet (T-01)</td></tr>
+<tr data-status="PASS"><td class="id">F8</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Specification identifier</b></td><td class="mono">MF #8; IBT-024; IBR-SR-63</td><td>All</td><td class="wide">Constant urn:peppol:pint:billing-1@ae-1</td><td>n/a</td><td class="mono">cbc:CustomizationID</td><td>Adapter/ASP</td><td>PINT-AE v1.0.4 identifiers</td><td class="wide">Constant; no payload builder exists yet (T-01)</td></tr>
+<tr data-status="PARTIAL"><td class="id">F9</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Payment means type code</b></td><td class="mono">MF #9; IBT-081; ibr-191-ae (mandatory except 381/81 and deemed supply)</td><td>Invoices</td><td class="wide">tbl_transaction_currency.method for payments recorded at sale (InvoiceSaver::insertPayments): 1 Cash, 2 Credit/Debit Card, 3 Zelle, 4 Cheque, 5 Bank Wire; wholesale invoices record no payment</td><td>Method required in Filament payments repeater</td><td class="mono">cac:PaymentMeans/cbc:PaymentMeansCode (UNCL4461: 10 cash, 20 cheque, 30 credit transfer, 54/55 card, 68 online service)</td><td>App</td><td>Static</td><td class="wide">Map to UNCL4461 (Zelle mapping UNVERIFIED); code 30 needs payee account IBT-084 which tbl_account lacks; no means for unpaid invoices</td></tr>
+<tr data-status="PARTIAL"><td class="id">F10</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Seller name (legal)</b></td><td class="mono">MF #10; IBT-027</td><td>All</td><td class="wide">tbl_config.company_name varchar(50)</td><td>GeneralSettings form allows 255 chars into a 50-char column (non-strict MySQL truncates silently)</td><td class="mono">cac:AccountingSupplierParty/.../PartyLegalEntity/cbc:RegistrationName</td><td>App + Business</td><td>Static (GeneralSettings.php:106; schema)</td><td class="wide">Widen column; store licence-registered legal name</td></tr>
+<tr data-status="PARTIAL"><td class="id">F11</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Seller electronic address (TIN)</b></td><td class="mono">MF #11; IBT-034; IBR-CL-25</td><td>All</td><td class="wide">None stored; derivable as first 10 digits of tbl_config.trn</td><td>No validation; GeneralSettings TRN field maxLength 255 into varchar(15)</td><td class="mono">cbc:EndpointID</td><td>App/ASP</td><td>Aggregate: dev TRN matches ^1\d{12}03$</td><td class="wide">Store TIN/endpoint explicitly; MoF MF says TIN = first 10 digits of the Corporate Tax TRN while Guidelines/FAQ say any TRN (conflict - confirm)</td></tr>
+<tr data-status="PASS"><td class="id">F12</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Seller electronic identifier scheme</b></td><td class="mono">MF #12; IBT-034-1</td><td>All</td><td class="wide">Constant 0235</td><td>n/a</td><td class="mono">EndpointID/@schemeID</td><td>Adapter/ASP</td><td>MF v1.0</td><td class="wide">Constant</td></tr>
+<tr data-status="FAIL"><td class="id">F13</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Seller legal registration identifier</b></td><td class="mono">MF #13; IBT-030; ibr-150-ae (mandatory when endpoint scheme 0235)</td><td>All</td><td class="wide">None</td><td>None</td><td class="mono">PartyLegalEntity/cbc:CompanyID</td><td>App + Business</td><td>T14 / schema</td><td class="wide">Add trade licence number</td></tr>
+<tr data-status="FAIL"><td class="id">F14</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Seller legal registration type (+ authority)</b></td><td class="mono">MF #14; BTAE-15 (TL/EID/PAS/CD); BTAE-12 licensing authority if TL</td><td>All</td><td class="wide">None</td><td>None</td><td class="mono">CompanyID/@schemeAgencyID and @schemeAgencyName</td><td>App + Business</td><td>Schema</td><td class="wide">Add type + issuing authority</td></tr>
+<tr data-status="PARTIAL"><td class="id">F15</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Seller tax identifier (TRN)</b></td><td class="mono">MF #15; IBT-031; ibr-134-ae (15 digits, starts 1, ends 03)</td><td>Tax invoices (not 480/81)</td><td class="wide">tbl_config.trn varchar(15)</td><td>No format validation in GeneralSettings or migration seed (fresh install seeds &apos;&apos;)</td><td class="mono">PartyTaxScheme[VAT]/cbc:CompanyID</td><td>App</td><td>Dev TRN present and format-valid; T15 (fresh install empty)</td><td class="wide">Validate format; block issue when empty</td></tr>
+<tr data-status="PASS"><td class="id">F16</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Seller tax scheme code</b></td><td class="mono">MF #16; IBT-031-1</td><td>All</td><td class="wide">Constant VAT</td><td>n/a</td><td class="mono">TaxScheme/cbc:ID</td><td>Adapter</td><td>MF v1.0</td><td class="wide">Constant</td></tr>
+<tr data-status="PARTIAL"><td class="id">F17</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Seller address line 1</b></td><td class="mono">MF #17; IBT-035</td><td>All</td><td class="wide">tbl_branch.address varchar(2000) single free-text field (branch, not necessarily registered office)</td><td>None</td><td class="mono">PostalAddress/cbc:StreetName</td><td>App + Business</td><td>Aggregate: 4 of 4 branches have address text</td><td class="wide">Structure address; decide which address (registered office vs branch)</td></tr>
+<tr data-status="FAIL"><td class="id">F18</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Seller city</b></td><td class="mono">MF #18; IBT-037</td><td>All</td><td class="wide">None (may be embedded in free text)</td><td>None</td><td class="mono">PostalAddress/cbc:CityName</td><td>App</td><td>Schema</td><td class="wide">Add field</td></tr>
+<tr data-status="FAIL"><td class="id">F19</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Seller country subdivision (emirate)</b></td><td class="mono">MF #19; IBT-039; ibr-128-ae (AUH, DXB, SHJ, UAQ, FUJ, AJM, RAK)</td><td>All</td><td class="wide">None</td><td>None</td><td class="mono">PostalAddress/cbc:CountrySubentity</td><td>App</td><td>Schema</td><td class="wide">Add emirate code</td></tr>
+<tr data-status="PASS"><td class="id">F20</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Seller country code</b></td><td class="mono">MF #20; IBT-040</td><td>All</td><td class="wide">Constant AE (single UAE entity)</td><td>n/a</td><td class="mono">PostalAddress/cac:Country/cbc:IdentificationCode</td><td>Adapter</td><td>tbl_config single row</td><td class="wide">Constant for this entity</td></tr>
+<tr data-status="PARTIAL"><td class="id">F21</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Buyer name</b></td><td class="mono">MF #21; IBT-044</td><td>All</td><td class="wide">tbl_party.party_name varchar(200), read live by tbl_invoice.party</td><td>Filament required; classic modal unvalidated</td><td class="mono">PartyLegalEntity/cbc:RegistrationName</td><td>App</td><td>T12 FAIL (reprint shows renamed party)</td><td class="wide">Snapshot at issue</td></tr>
+<tr data-status="FAIL"><td class="id">F22</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Buyer electronic address</b></td><td class="mono">MF #22; IBT-049; ibr-135-ae</td><td>All</td><td class="wide">None. Derivable as 0235 + first 10 digits of tbl_party.trn only when the buyer is onboarded; otherwise predefined 9900000098 (not subject) / 9900000099 (exports) / 9900000097 (deemed supply)</td><td>None</td><td class="mono">cbc:EndpointID</td><td>App + Business</td><td>Schema</td><td class="wide">Add endpoint + onboarding status per buyer</td></tr>
+<tr data-status="PASS"><td class="id">F23</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Buyer electronic identifier scheme</b></td><td class="mono">MF #23; IBT-049-1</td><td>All</td><td class="wide">Constant 0235</td><td>n/a</td><td class="mono">EndpointID/@schemeID</td><td>Adapter</td><td>MF v1.0</td><td class="wide">Constant</td></tr>
+<tr data-status="PARTIAL"><td class="id">F24</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Buyer tax identifier (TRN)</b></td><td class="mono">MF #24; IBT-048; ibr-103-ae (mandatory if any line is AE); ibr-135-ae</td><td>Registered buyers / AE lines</td><td class="wide">tbl_party.trn varchar(15) (12 of 1317 populated; 0 of 40 invoiced Business parties)</td><td>Filament: digits-only regex, disabled for Retail type; classic modals: none</td><td class="mono">PartyTaxScheme[VAT]/cbc:CompanyID</td><td>App + Business</td><td>T09; aggregate (party_trn_nonempty=12, all format-valid)</td><td class="wide">Collect TRNs; validate ibr-134 format; require for Business + AE</td></tr>
+<tr data-status="PASS"><td class="id">F25</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Buyer tax scheme code</b></td><td class="mono">MF #25</td><td>Registered buyers</td><td class="wide">Constant VAT</td><td>n/a</td><td class="mono">TaxScheme/cbc:ID</td><td>Adapter</td><td>MF v1.0</td><td class="wide">Constant</td></tr>
+<tr data-status="FAIL"><td class="id">F26</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Buyer address line 1</b></td><td class="mono">MF #26; IBT-050; ibr-144-ae</td><td>All B2B</td><td class="wide">tbl_party.address varchar(1000) (0 of 1317 populated)</td><td>None</td><td class="mono">PostalAddress/cbc:StreetName</td><td>App + Business</td><td>Aggregate (party_address_nonempty=0); T09</td><td class="wide">Collect + structure</td></tr>
+<tr data-status="FAIL"><td class="id">F27</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Buyer city</b></td><td class="mono">MF #27; IBT-052; ibr-144-ae</td><td>All B2B</td><td class="wide">None</td><td>None</td><td class="mono">PostalAddress/cbc:CityName</td><td>App + Business</td><td>Schema</td><td class="wide">Add field</td></tr>
+<tr data-status="FAIL"><td class="id">F28</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Buyer country subdivision</b></td><td class="mono">MF #28; IBT-054; ibr-144-ae; ibr-128-ae</td><td>All B2B</td><td class="wide">None</td><td>None</td><td class="mono">PostalAddress/cbc:CountrySubentity</td><td>App + Business</td><td>Schema</td><td class="wide">Add field</td></tr>
+<tr data-status="FAIL"><td class="id">F29</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Buyer country code</b></td><td class="mono">MF #29; IBT-055</td><td>All B2B</td><td class="wide">None (tbl_party.nationality is a KYC attribute of a person)</td><td>None</td><td class="mono">PostalAddress/cac:Country/cbc:IdentificationCode</td><td>App + Business</td><td>Schema</td><td class="wide">Add field</td></tr>
+<tr data-status="PARTIAL"><td class="id">F30</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Sum of invoice line net amounts</b></td><td class="mono">MF #30; IBT-106; IBR-CO-10</td><td>All</td><td class="wide">Σ tbl_invoice_details.subtotal (= tbl_invoice.subtotal)</td><td>Filament: InvoiceMath::recompute server-side; classic: stored from request (subtotalamountshow)</td><td class="mono">LegalMonetaryTotal/cbc:LineExtensionAmount</td><td>App</td><td>Dev data: 0 header/line mismatches; T08 FAIL on classic path</td><td class="wide">Close classic write path (E7)</td></tr>
+<tr data-status="PARTIAL"><td class="id">F31</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Invoice total without tax</b></td><td class="mono">MF #31; IBT-109; IBR-CO-13</td><td>All</td><td class="wide">tbl_invoice.subtotal (no document-level allowances/charges exist)</td><td>As F30</td><td class="mono">LegalMonetaryTotal/cbc:TaxExclusiveAmount</td><td>App</td><td>As F30</td><td class="wide">As F30</td></tr>
+<tr data-status="PARTIAL"><td class="id">F32</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Invoice total tax amount</b></td><td class="mono">MF #32; IBT-110; IBR-CO-14</td><td>All</td><td class="wide">tbl_invoice.vat = Σ per-line rounded VAT (InvoiceMath::totals)</td><td>As F30</td><td class="mono">cac:TaxTotal/cbc:TaxAmount</td><td>App</td><td>T01 FAIL (10 lines: 5.10 vs 5.05); T04 FAIL (60/20000 random &gt;=6-line invoices beyond ±0.02); dev data 0/925 beyond ±0.02 (max 0.02)</td><td class="wide">Compute per category (E2/E10); confirm ASP tolerance</td></tr>
+<tr data-status="PARTIAL"><td class="id">F33</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Invoice total amount with tax</b></td><td class="mono">MF #33; IBT-112; IBR-CO-15</td><td>All</td><td class="wide">subtotal + vat (tbl_invoice.total also nets roundoff: retail total = Σ line total − roundoff; wholesale = Σ + roundoff)</td><td>As F30</td><td class="mono">LegalMonetaryTotal/cbc:TaxInclusiveAmount</td><td>App</td><td>InvoiceMath.php:371-374</td><td class="wide">Derive IBT-112 before rounding; map roundoff to IBT-114 with the correct sign</td></tr>
+<tr data-status="PARTIAL"><td class="id">F33a</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Rounding amount</b></td><td class="mono">IBT-114 (0..1); Guidelines §12.2(5),(21)</td><td>When used</td><td class="wide">tbl_invoice.roundoff (2 of 1655 non-zero in dev; sign convention differs retail vs wholesale)</td><td>None</td><td class="mono">LegalMonetaryTotal/cbc:PayableRoundingAmount</td><td>App</td><td>InvoiceMath.php:371-374</td><td class="wide">Normalise sign</td></tr>
+<tr data-status="PARTIAL"><td class="id">F33b</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Paid amount</b></td><td class="mono">IBT-113 (0..1); Guidelines §12.2(9)-(10)</td><td>When payments/credit at issue</td><td class="wide">Σ tbl_transaction_currency.amount where invoiceidpaid = id, + tbl_invoice.credit</td><td>None</td><td class="mono">LegalMonetaryTotal/cbc:PrepaidAmount</td><td>App + Tax adviser</td><td>InvoiceSaver::insertPayments</td><td class="wide">Confirm whether point-of-sale payments are reported as paid amount</td></tr>
+<tr data-status="PARTIAL"><td class="id">F34</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Amount due for payment</b></td><td class="mono">MF #34; IBT-115; IBR-CO-16</td><td>All</td><td class="wide">Derived: IBT-112 − IBT-113 + IBT-114</td><td>None</td><td class="mono">LegalMonetaryTotal/cbc:PayableAmount</td><td>App</td><td>Derived</td><td class="wide">Derivation not implemented</td></tr>
+<tr data-status="FAIL"><td class="id">F35</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Tax category taxable amount</b></td><td class="mono">MF #35; IBT-116; aligned-ibrp-s-08 (±0.02), exact for E/Z/O/AE</td><td>All</td><td class="wide">None (no category per line)</td><td>None</td><td class="mono">cac:TaxSubtotal/cbc:TaxableAmount</td><td>App</td><td>T14</td><td class="wide">Needs F46</td></tr>
+<tr data-status="FAIL"><td class="id">F36</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Tax category tax amount</b></td><td class="mono">MF #36; IBT-117; aligned-ibrp-s-09 (round(taxable×rate,2) ±0.02)</td><td>All</td><td class="wide">None</td><td>None</td><td class="mono">cac:TaxSubtotal/cbc:TaxAmount</td><td>App</td><td>T01, T04</td><td class="wide">Needs F46 and category-level computation</td></tr>
+<tr data-status="FAIL"><td class="id">F37</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Tax category code</b></td><td class="mono">MF #37; IBT-118; AETaxCat (S, Z, E, O, AE, N)</td><td>All</td><td class="wide">None (invoicetax + tbl_item.taxable only)</td><td>None</td><td class="mono">TaxSubtotal/cac:TaxCategory/cbc:ID</td><td>App + Tax adviser</td><td>T09/T14</td><td class="wide">Add category</td></tr>
+<tr data-status="PARTIAL"><td class="id">F38</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Tax category rate</b></td><td class="mono">MF #38; IBT-119 (absent for E/O)</td><td>All</td><td class="wide">cfg(&apos;vat_rate&apos;) at save time (tbl_config.vat_rate FLOAT; not stored per document)</td><td>None</td><td class="mono">TaxCategory/cbc:Percent</td><td>App</td><td>Schema</td><td class="wide">Store rate per line</td></tr>
+<tr data-status="PASS"><td class="id">F39</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Invoice line identifier</b></td><td class="mono">MF #39; IBT-126</td><td>All</td><td class="wide">tbl_invoice_details.id (or 1..n sequence)</td><td>n/a</td><td class="mono">cac:InvoiceLine/cbc:ID</td><td>Adapter</td><td>Schema</td><td class="wide"></td></tr>
+<tr data-status="PARTIAL"><td class="id">F40</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Invoiced quantity</b></td><td class="mono">MF #40; IBT-129</td><td>All</td><td class="wide">tbl_invoice_details.quantity INT pieces (wholesale form keeps quantity hidden at 0 or 1); gweight/pweight in grams</td><td>Filament minValue 0; wholesale hidden</td><td class="mono">cbc:InvoicedQuantity</td><td>App + ASP</td><td>Aggregate (2 lines with quantity 0)</td><td class="wide">Decide basis (pieces vs grams); quantity 0 cannot carry a price</td></tr>
+<tr data-status="FAIL"><td class="id">F41</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Unit of measure code</b></td><td class="mono">MF #41; IBT-130; UNECERec20</td><td>All</td><td class="wide">None</td><td>None</td><td class="mono">InvoicedQuantity/@unitCode (e.g. GRM or H87/C62)</td><td>App</td><td>Schema</td><td class="wide">Add per basis</td></tr>
+<tr data-status="PARTIAL"><td class="id">F42</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Invoice line net amount</b></td><td class="mono">MF #42; IBT-131; ibr-147-ae</td><td>All</td><td class="wide">tbl_invoice_details.subtotal (retail: typed or derived from tax-inclusive total; wholesale: (making + metal value)/exchangerate)</td><td>As F30</td><td class="mono">cac:InvoiceLine/cbc:LineExtensionAmount</td><td>App</td><td>InvoiceMath.php:183-228</td><td class="wide">Must equal quantity × net price (2 dp)</td></tr>
+<tr data-status="PARTIAL"><td class="id">F43</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Item net price</b></td><td class="mono">MF #43; IBT-146; aligned-ibrp-004</td><td>All</td><td class="wide">Derived subtotal ÷ quantity (or ÷ grams)</td><td>n/a</td><td class="mono">cac:Price/cbc:PriceAmount</td><td>Adapter</td><td>Derived</td><td class="wide">Not stored; depends on F40 basis</td></tr>
+<tr data-status="PARTIAL"><td class="id">F44</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Item gross price</b></td><td class="mono">MF #44; IBT-148; ibr-126-ae</td><td>All</td><td class="wide">Derived = net price (no line discounts in app)</td><td>n/a</td><td class="mono">Price/cac:AllowanceCharge/cbc:BaseAmount</td><td>Adapter</td><td>Derived</td><td class="wide">Not stored</td></tr>
+<tr data-status="PASS"><td class="id">F45</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Item price base quantity</b></td><td class="mono">MF #45; IBT-149</td><td>All</td><td class="wide">Constant 1</td><td>n/a</td><td class="mono">Price/cbc:BaseQuantity</td><td>Adapter</td><td>n/a</td><td class="wide">Constant</td></tr>
+<tr data-status="FAIL"><td class="id">F46</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Invoiced item tax category code</b></td><td class="mono">MF #46; IBT-151; ibr-145-ae</td><td>All</td><td class="wide">None. Derivable only partly: invoicetax=2 or tbl_item.taxable=2 =&gt; rate 0, but Z vs E vs O vs AE unknown</td><td>None</td><td class="mono">Item/cac:ClassifiedTaxCategory/cbc:ID</td><td>App + Tax adviser</td><td>T09/T14</td><td class="wide">Add category (E2)</td></tr>
+<tr data-status="PARTIAL"><td class="id">F47</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Invoiced item tax rate</b></td><td class="mono">MF #47; IBT-152; ibr-190-ae (S = 5.00)</td><td>All</td><td class="wide">Implied vat/subtotal; cfg(&apos;vat_rate&apos;) current value</td><td>None</td><td class="mono">ClassifiedTaxCategory/cbc:Percent</td><td>App</td><td>InvoiceMath::lineVatRate</td><td class="wide">Store per line</td></tr>
+<tr data-status="PARTIAL"><td class="id">F48</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>VAT line amount in AED</b></td><td class="mono">MF #48; BTAE-08; ibr-104-ae, ibr-162-ae (0 for AE), ibr-163-ae (absent for E), ibr-165-ae (0 for Z)</td><td>All</td><td class="wide">tbl_invoice_details.vat (AED only because all dev invoices are AED)</td><td>As F30</td><td class="mono">cac:ItemPriceExtension/cac:TaxTotal/cbc:TaxAmount</td><td>App</td><td>T05 FAIL (wholesale VAT not converted)</td><td class="wide">Store AED amounts explicitly; fix wholesale conversion</td></tr>
+<tr data-status="PARTIAL"><td class="id">F49</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Invoice line amount in AED</b></td><td class="mono">MF #49; BTAE-10; ibr-194-ae</td><td>All</td><td class="wide">tbl_invoice_details.total (= net + VAT; AED only because all dev invoices are AED)</td><td>As F30</td><td class="mono">cac:ItemPriceExtension/cbc:Amount</td><td>App</td><td>Schema</td><td class="wide">Store AED amount explicitly</td></tr>
+<tr data-status="PARTIAL"><td class="id">F50</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Item name</b></td><td class="mono">MF #50; IBT-153</td><td>All</td><td class="wide">tbl_item.item_code / description via tbl_invoice_details.item_id (live master data)</td><td>n/a</td><td class="mono">Item/cbc:Name</td><td>App</td><td>Schema</td><td class="wide">Snapshot at issue</td></tr>
+<tr data-status="PASS"><td class="id">F51</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Item description</b></td><td class="mono">MF #51; IBT-154; ibr-125-ae</td><td>All</td><td class="wide">tbl_invoice_details.description varchar(1000) (stored per line)</td><td>Filament required</td><td class="mono">Item/cbc:Description</td><td>App</td><td>Schema</td><td class="wide"></td></tr>
+<tr data-status="FAIL"><td class="id">C1</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Unique identifier (UUID)</b></td><td class="mono">BTAE-07; ibr-193-ae</td><td>All</td><td class="wide">None</td><td>None</td><td class="mono">cbc:UUID</td><td>App or ASP</td><td>T14</td><td class="wide">Add; confirm with ASP whether it generates</td></tr>
+<tr data-status="NOT APPLICABLE"><td class="id">C2</td><td class="st"><span class="chip s-na">NOT APPLICABLE</span></td><td><b>Tax accounting currency</b></td><td class="mono">IBT-006; ibr-140-ae (mandatory when IBT-005 ≠ AED)</td><td>Non-AED invoices</td><td class="wide">None</td><td>None</td><td class="mono">cbc:TaxCurrencyCode = AED</td><td>App</td><td>Aggregate (only AED configured)</td><td class="wide">Only AED is configured (tbl_currency has one row in dev); becomes FAIL if non-AED invoicing is enabled</td></tr>
+<tr data-status="NOT APPLICABLE"><td class="id">C3</td><td class="st"><span class="chip s-na">NOT APPLICABLE</span></td><td><b>Exchange rate</b></td><td class="mono">BTAE-04; ibr-159-ae; ibr-002-ae (max 6 dp)</td><td>Non-AED invoices</td><td class="wide">tbl_invoice.exchangerate DOUBLE (user-entered; not Central Bank source)</td><td>None</td><td class="mono">cac:TaxExchangeRate/cbc:CalculationRate</td><td>App</td><td>Aggregate (all 1.0)</td><td class="wide">Same reason as C2; T05 shows wholesale VAT ignores the rate</td></tr>
+<tr data-status="NOT APPLICABLE"><td class="id">C4</td><td class="st"><span class="chip s-na">NOT APPLICABLE</span></td><td><b>VAT total in AED and total with VAT in AED</b></td><td class="mono">IBT-111; BTAE-20; ibr-175-ae</td><td>Non-AED invoices</td><td class="wide">None</td><td>None</td><td class="mono">second cac:TaxTotal; AdditionalDocumentReference aedtotal-incl-vat</td><td>App</td><td>Aggregate</td><td class="wide">Same reason as C2</td></tr>
+<tr data-status="PASS"><td class="id">C5</td><td class="st"><span class="chip s-pass">PASS</span></td><td><b>Note</b></td><td class="mono">IBT-022 (0..1; required when BTAE-06 = OTH)</td><td>Optional</td><td class="wide">tbl_invoice.memo varchar(1000)</td><td>maxLength 1000</td><td class="mono">cbc:Note</td><td>App</td><td>Schema</td><td class="wide">Editable after issue via ViewInvoice memo action</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">C6</td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><b>VAT point date (date of supply)</b></td><td class="mono">IBT-007 (0..1; before IBT-002; not on 381/81); Guidelines §12.2(23)</td><td>When supply date ≠ issue date</td><td class="wide">None (invoice date used)</td><td>None</td><td class="mono">cbc:TaxPointDate</td><td>App + Tax adviser</td><td>Schema</td><td class="wide">Unfix (metal-account) invoices fixed later may need a distinct supply date - question B4.3</td></tr>
+<tr data-status="FAIL"><td class="id">C7</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Preceding invoice reference (credit notes)</b></td><td class="mono">IBG-03: IBT-025 (1..1), IBT-026; ibr-055-ae (required on 381/81 unless BTAE-03 = VD)</td><td>Credit notes</td><td class="wide">None. tbl_sales_return has only free-text salesreturnrefnumber</td><td>None</td><td class="mono">cac:BillingReference/cac:InvoiceDocumentReference</td><td>App</td><td>T13 FAIL</td><td class="wide">Add link (E4)</td></tr>
+<tr data-status="FAIL"><td class="id">C8</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Credit note reason</b></td><td class="mono">BTAE-03 (1..1); CreditReason DL8.61.1.A-E, VD; ibr-158-ae</td><td>Credit notes</td><td class="wide">None</td><td>None</td><td class="mono">cac:DiscrepancyResponse/cbc:ResponseCode</td><td>App</td><td>Schema</td><td class="wide">Add reason (E4)</td></tr>
+<tr data-status="FAIL"><td class="id">C9</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Credit note type code</b></td><td class="mono">IBT-003 (381 / 81)</td><td>Credit notes</td><td class="wide">None (sales return printed as &apos;Tax Invoice&apos; with MSR- prefix)</td><td>None</td><td class="mono">cbc:CreditNoteTypeCode</td><td>App</td><td>T13</td><td class="wide">Add (E4)</td></tr>
+<tr data-status="FAIL"><td class="id">C10</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Reverse-charge goods type</b></td><td class="mono">BTAE-09; AE-GoodsType DL8.48.8.1 Gold and Diamonds; ibr-166-ae</td><td>AE lines (CD 127/2024)</td><td class="wide">None</td><td>None</td><td class="mono">Item/cac:CommodityClassification/cbc:NatureCode</td><td>App + Tax adviser</td><td>Schema</td><td class="wide">Add (E2)</td></tr>
+<tr data-status="FAIL"><td class="id">C11</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Standard item identifier (GTIN) on AE lines</b></td><td class="mono">IBT-157 scheme 0160; ibr-174-ae</td><td>AE lines</td><td class="wide">None. tbl_item_barcode.barcode is an internal stock barcode, not a GTIN</td><td>None</td><td class="mono">Item/cac:StandardItemIdentification/cbc:ID@schemeID=0160</td><td>App + ASP + MoF</td><td>Schema</td><td class="wide">Jewellery rarely has GTINs - practical blocker for AE invoices; raise with ASP/MoF</td></tr>
+<tr data-status="PARTIAL"><td class="id">C12</td><td class="st"><span class="chip s-partial">PARTIAL</span></td><td><b>Item type (goods/services)</b></td><td class="mono">BTAE-13 (0..1); AE-ItemType G/S/B; Guidelines §12.2(6)</td><td>Optional</td><td class="wide">None (all current lines are goods; making charge embedded in line)</td><td>None</td><td class="mono">Item/cac:CommodityClassification/cbc:CommodityCode</td><td>App</td><td>Schema</td><td class="wide">Constant G derivable; providing G triggers IBT-158 HS requirement</td></tr>
+<tr data-status="FAIL"><td class="id">C13</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Item classification (HS)</b></td><td class="mono">IBT-158 listID=HS; ibr-188-ae (required when BTAE-13 = G or B)</td><td>When item type given</td><td class="wide">None (tbl_item has karat/purity only)</td><td>None</td><td class="mono">CommodityClassification/cbc:ItemClassificationCode</td><td>App</td><td>Schema</td><td class="wide">Add HS code per item (e.g. 7113 jewellery, 7108 gold) if item type is sent</td></tr>
+<tr data-status="NOT APPLICABLE"><td class="id">C14</td><td class="st"><span class="chip s-na">NOT APPLICABLE</span></td><td><b>Exemption reason code/text</b></td><td class="mono">IBT-186 / IBT-185 (code mandatory for E); AE-Exempt DL8.46.1-4</td><td>E lines</td><td class="wide">None</td><td>None</td><td class="mono">ClassifiedTaxCategory/cbc:TaxExemptionReasonCode</td><td>App</td><td>Schema</td><td class="wide">Exempt categories (financial services, residential, bare land, local passenger transport) are not supplied by a jewellery trader - confirm in B4</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">C15</td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><b>Margin scheme (category N + flag position 3)</b></td><td class="mono">BTAE-02 pos 3; ibr-116-ae; ibr-108-ae; VAT ER Art 29</td><td>Second-hand goods under margin scheme</td><td class="wide">None</td><td>None</td><td class="mono">ClassifiedTaxCategory/cbc:ID = N</td><td>App + Tax adviser</td><td>Schema</td><td class="wide">Unknown whether the margin scheme is used - question B4.6</td></tr>
+<tr data-status="FAIL"><td class="id">C16</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Buyer legal registration ID + type</b></td><td class="mono">IBT-047 + BTAE-16 (mandatory on 480/81 per MF §4.2 #24-25)</td><td>Commercial invoices / credit notes</td><td class="wide">None (tbl_party.pid is a KYC passport/ID number for individuals, not a registration ID)</td><td>None</td><td class="mono">PartyLegalEntity/cbc:CompanyID</td><td>App + Business</td><td>Schema</td><td class="wide">Add</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">C17</td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><b>Beneficiary TRN/TIN (free zone)</b></td><td class="mono">BTAE-01; ibr-007-ae</td><td>Free-zone flagged invoices</td><td class="wide">None</td><td>None</td><td class="mono">BuyerCustomerParty/.../PartyIdentification/cbc:ID</td><td>App</td><td>Schema</td><td class="wide">Unknown whether designated-zone supplies occur</td></tr>
+<tr data-status="NOT APPLICABLE"><td class="id">C18</td><td class="st"><span class="chip s-na">NOT APPLICABLE</span></td><td><b>Principal TRN (disclosed agent billing)</b></td><td class="mono">BTAE-14; ibr-137-ae</td><td>Agent billing</td><td class="wide">None</td><td>None</td><td class="mono">SellerSupplierParty/.../PartyIdentification/cbc:ID</td><td>App</td><td>Schema</td><td class="wide">No agent-billing flow exists in the app (sells own stock)</td></tr>
+<tr data-status="NOT APPLICABLE"><td class="id">C19</td><td class="st"><span class="chip s-na">NOT APPLICABLE</span></td><td><b>Invoicing period (summary invoice)</b></td><td class="mono">IBG-14; ibr-138-ae</td><td>Summary invoices</td><td class="wide">None</td><td>None</td><td class="mono">cac:InvoicePeriod</td><td>App</td><td>Schema</td><td class="wide">App issues one invoice per sale; no summary invoices</td></tr>
+<tr data-status="NOT VERIFIED"><td class="id">C20</td><td class="st"><span class="chip s-nv">NOT VERIFIED</span></td><td><b>Deliver-to address (e-commerce / exports)</b></td><td class="mono">IBG-15; ibr-142-ae; ibr-152-ae</td><td>E-commerce or export flagged invoices</td><td class="wide">None</td><td>None</td><td class="mono">cac:Delivery/cac:DeliveryLocation/cac:Address</td><td>App</td><td>Schema</td><td class="wide">Shopify (Online) sales are B2C; whether B2B e-commerce or exports occur is unknown</td></tr>
+<tr data-status="FAIL"><td class="id">C21</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Payee financial account</b></td><td class="mono">IBT-084; ibr-192-ae (required when payment means = 30)</td><td>Bank-transfer payments</td><td class="wide">None (tbl_account has no IBAN/account number)</td><td>None</td><td class="mono">cac:PayeeFinancialAccount/cbc:ID</td><td>App</td><td>Schema</td><td class="wide">Add IBAN to bank accounts</td></tr>
+<tr data-status="FAIL"><td class="id">C22</td><td class="st"><span class="chip s-fail">FAIL</span></td><td><b>Buyer reverse-charge declaration (evidence)</b></td><td class="mono">CD 127/2024 Art 2(3)-(4) (recipient declarations received and kept by supplier; otherwise reverse charge does not apply)</td><td>AE sales</td><td class="wide">None</td><td>None</td><td class="mono">Not in payload (record-keeping)</td><td>Business + App</td><td>Schema</td><td class="wide">Store declaration document + date</td></tr>
+</tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= PLAN ================= -->
+    <section id="plan">
+      <div class="section-head">
+        <span class="eyebrow">9 · Implementation plan</span>
+        <h2>Decisions first, then fourteen work items</h2>
+      </div>
+
+      <h3>Decisions that gate the engineering work</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Decision or action</th><th>Owner</th><th>Why it gates engineering</th></tr></thead>
+          <tbody>
+            <tr><td class="id">B1</td><td>Confirm gross income for the most recent accounting period and therefore the phase.</td><td>Finance</td><td>Sets the critical path; the ≥ AED 50M deadline is 30 Oct 2026.</td></tr>
+            <tr><td class="id">B2</td><td>Select an accredited ASP; get its sandbox, API documents and input contract (JSON, CSV or UBL; who builds the XML; status and inbound model).</td><td>Business + engineering</td><td>Decides the adapter in E5 and whether the app must produce PINT-AE XML.</td></tr>
+            <tr><td class="id">B3</td><td>Onboard on EmaraTax (E-INVOICING tile → ASP) and get the Peppol participant ID (0235 + TIN).</td><td>Business</td><td>Needed for sandbox and live exchange.</td></tr>
+            <tr><td class="id">B4</td><td>Tax adviser classification of every document flow (see <a href="#questions">questions</a>).</td><td>Tax adviser</td><td>Defines the categories, flags and goods types E2 must store.</td></tr>
+            <tr><td class="id">B5</td><td>Decide storage location and retention (recommend 7 years); confirm hosting location.</td><td>Business + adviser</td><td>Sets the archive design (E9).</td></tr>
+            <tr><td class="id">B6</td><td>Collect TRN, trade licence, address, city and emirate for every business customer and supplier.</td><td>Operations</td><td>B2B e-invoices cannot be issued without buyer data.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Work items</h3>
+      <p class="muted">Effort in engineer-weeks for one developer who knows this codebase. It assumes the Filament path becomes the only invoice write path, the ASP accepts JSON or UBL over REST and handles PINT-AE XML, and a single legal entity. Add 2–4 weeks if the app must build full PINT-AE UBL itself. These are not dates.</p>
+      <div class="work">
+        <details open><summary><span class="eid">E1</span><b>Issued-document lifecycle and immutability</b><span class="prio p0">P0</span><span class="eff">2–3 wk</span></summary>
+          <div class="wbody"><ul>
+            <li>Add status (draft / issued / cancelled), issued_at, issued_by, UUID and the immutable printed number to invoices.</li>
+            <li>Make "Issue" explicit; after issue, refuse edits in <code>InvoiceSaver::update</code>, Filament edit, classic edit pages, the ajax memo update and the view-page memo action.</li>
+            <li>Allow delete only for drafts (<code>LegacyDeleter</code>, ajax delete, Filament delete); correct issued invoices by credit note.</li>
+            <li>Accept: no entry point can change or delete an issued invoice. Verify: T10 and T11 become permanent passing tests.</li></ul></div></details>
+        <details open><summary><span class="eid">E2</span><b>Tax classification on every line</b><span class="prio p0">P0</span><span class="eff">2–3 wk</span></summary>
+          <div class="wbody"><ul>
+            <li>Per-line category (S, Z, E, O, AE, N), exemption reason, item type and reverse-charge goods type; invoice type code and the eight transaction flags.</li>
+            <li>Defaults from adviser-approved rules (e.g. 99%+ investment metal → Z, jewellery → S, registered buyer with declaration → AE for the metal portion), with override and reason.</li>
+            <li>Split wholesale lines into metal and making portions as the adviser decides.</li>
+            <li>Design for PINT-AE: AE lines need buyer TRN, goods type and a GTIN (ibr-174-ae); item type G makes an HS code mandatory; N needs flag position 3 and only N categories.</li>
+            <li>Accept: every issued line has a category; the VAT report reconciles by category. Verify: golden-file payloads per scenario reviewed by the adviser.</li></ul></div></details>
+        <details open><summary><span class="eid">E3</span><b>Seller and buyer master data, validation, snapshots</b><span class="prio p0">P0</span><span class="eff">1.5–2 wk</span></summary>
+          <div class="wbody"><ul>
+            <li>Seller: legal name, TRN and TIN, trade licence ID / type / authority, structured address, emirate code (AUH, DXB, SHJ, UAQ, FUJ, AJM, RAK), country AE, endpoint.</li>
+            <li>Buyer: business flag, TRN and TIN, legal registration, structured address, emirate, country, endpoint and onboarding status, reverse-charge declaration file and date.</li>
+            <li>Conditional server-side validation in the party forms and at issue.</li>
+            <li>At issue, store an immutable snapshot of seller, buyer and the canonical payload with a content hash; prints and resubmissions use it.</li>
+            <li>Verify: T09 and T12 become permanent passing tests.</li></ul></div></details>
+        <details open><summary><span class="eid">E4</span><b>Credit notes linked to the original invoice</b><span class="prio p0">P0</span><span class="eff">1.5–2 wk</span></summary>
+          <div class="wbody"><ul>
+            <li>Type 381/81, preceding invoice references (many allowed), mandatory reason (DL8.61.1.A–E or VD), partial and full credits capped at the original.</li>
+            <li>Own number series, E1 lifecycle, "Tax Credit Note" print; same sign as the original (no negative invoices).</li>
+            <li>Verify: T13 permanent; full, partial and over-credit tests.</li></ul></div></details>
+        <details open><summary><span class="eid">E5</span><b>ASP adapter, durable outbox, status tracking</b><span class="prio p0">P0</span><span class="eff">3–5 wk</span></summary>
+          <div class="wbody"><ul>
+            <li>Provider interface with one implementation; credentials in <code>.env</code> → <code>config/einvoicing.php</code>; separate sandbox and production.</li>
+            <li>Outbox row written in the same transaction as issue, keyed by UUID; queued job via the database queue and the existing cron.</li>
+            <li>Status machine: pending → sent → accepted or rejected → delivered → reported, with timestamps and raw payloads.</li>
+            <li>Timeout after remote acceptance resolved by lookup before resend; backoff retries; dead-letter; manual reprocess; reconciliation polling.</li>
+            <li>Callbacks: signature check, replay protection, monotonic status updates.</li>
+            <li>Verify: mocked contract tests for each failure mode, then sandbox evidence.</li></ul></div></details>
+        <details><summary><span class="eid">E6</span><b>Inbound supplier e-invoices</b><span class="prio p0">P0</span><span class="eff">2–3 wk</span></summary>
+          <div class="wbody"><ul>
+            <li>Receive supplier invoices and credit notes, store raw XML, parsed fields and status; detect duplicates on supplier TIN + number + type.</li>
+            <li>Map to a draft bill or purchase return completed through the normal Enter Bill flow; reverse-charge purchases per the adviser.</li></ul></div></details>
+        <details><summary><span class="eid">E7</span><b>Remove or route the classic invoice write paths</b><span class="prio p0">P0</span><span class="eff">1–1.5 wk</span></summary>
+          <div class="wbody"><ul>
+            <li>Redirect the classic create and edit invoice pages to Filament, or make them call <code>InvoiceMath::recompute</code> and <code>InvoiceSaver</code> using the authorised branch.</li>
+            <li>Verify: T07, T08 and T16 pass.</li></ul></div></details>
+        <details><summary><span class="eid">E8</span><b>Numbering</b><span class="prio p0">P0</span><span class="eff">0.5–1 wk</span></summary>
+          <div class="wbody"><ul>
+            <li>Allocate numbers inside the issue transaction with <code>lockForUpdate()</code>; guard each branch range; distinct fresh-install ranges; store the printed number; credit-note series.</li>
+            <li>Verify: T06 and T15 permanent; a two-connection concurrency test.</li></ul></div></details>
+        <details><summary><span class="eid">E9</span><b>Records, archive, retention</b><span class="prio p1">P1</span><span class="eff">1–1.5 wk</span></summary>
+          <div class="wbody"><ul>
+            <li>Keep issued documents, snapshots, ASP XML and status events for the chosen period; block purging; export by period.</li>
+            <li>Encrypt and version backups; document a restore test; archive stays readable if the ASP is replaced.</li></ul></div></details>
+        <details><summary><span class="eid">E10</span><b>Monetary precision and currency</b><span class="prio p1">P1</span><span class="eff">1–1.5 wk</span></summary>
+          <div class="wbody"><ul>
+            <li>DECIMAL money columns; bcmath or brick/math; category-level VAT with rounding allocated to one line (fixes T01, T04).</li>
+            <li>Fix wholesale VAT conversion (T05); store AED line and total amounts and the Central Bank rate source.</li></ul></div></details>
+        <details><summary><span class="eid">E11</span><b>Payment terms, due date, payment means</b><span class="prio p1">P1</span><span class="eff">0.5 wk</span></summary>
+          <div class="wbody"><ul><li>Capture a due date (or derive from wholesale terms) and map payment methods to UNCL4461; add IBAN to bank accounts.</li></ul></div></details>
+        <details><summary><span class="eid">E12</span><b>Monitoring, incidents, operations</b><span class="prio p1">P1</span><span class="eff">0.5–1 wk</span></summary>
+          <div class="wbody"><ul><li>Alerts for stuck submissions, dead letters and error spikes; 14-day issue dashboard; runbook for the two-business-day FTA notice.</li></ul></div></details>
+        <details><summary><span class="eid">E13</span><b>Test infrastructure</b><span class="prio p1">P1</span><span class="eff">0.5–1 wk</span></summary>
+          <div class="wbody"><ul><li>MySQL test database and <code>.env.testing</code>; move the audit tests into <code>tests/Feature</code> once they describe intended behaviour; run in CI.</li></ul></div></details>
+        <details><summary><span class="eid">E14</span><b>Permissions and approvals</b><span class="prio">P2</span><span class="eff">0.5 wk</span></summary>
+          <div class="wbody"><ul><li>Permissions for issue, credit note, resubmit and raw-payload view; optional maker-checker.</li></ul></div></details>
+      </div>
+
+      <h3>Sequence</h3>
+<pre class="seq">B1 ─┬─ B2 ── B3 ─────────────────────────┐
+    └─ B4 (adviser) ──┐                   │
+E13 (tests) ──────────┤                   │
+E7 (classic paths) ───┤                   │
+E1 lifecycle ── E8 numbering ── E2 tax model ── E3 master data/snapshots ── E4 credit notes
+                                                     │
+                                         E5 ASP adapter/outbox ── E6 inbound
+                                                     │
+                                         E10 precision · E11 terms · E9 archive · E12 monitoring
+                                                     │
+                                         ASP sandbox certification → pilot with 1–2 business customers → go-live</pre>
+
+      <div class="two">
+        <div class="panel"><h3>Verification gates</h3><ol>
+          <li><b>Local:</b> permanent tests pass on MySQL; golden-file payloads reviewed by the adviser.</li>
+          <li><b>Contract:</b> mocked tests cover every failure mode in E5.</li>
+          <li><b>ASP sandbox:</b> every scenario accepted, message IDs and validation reports archived.</li>
+          <li><b>Pilot:</b> one or two consenting business customers; daily reconciliation for two weeks.</li>
+          <li><b>Readiness review:</b> onboarding done, runbook signed off, retention confirmed, monitoring tested.</li></ol></div>
+        <div class="panel"><h3>Total</h3>
+          <p><span class="n num" style="font:700 2rem/1 var(--font-display)">18–29</span> engineer-weeks before sandbox certification.</p>
+          <p class="muted">One developer starting now cannot meet a 1 January 2027 go-live. If the business is in the ≥ AED 50M band, appoint the ASP on time and ask whether its portal or upload tool can cover the low B2B volume (about 50 business invoices in ten months) while E1–E6 are built.</p></div>
+      </div>
+    </section>
+
+    <!-- ================= SOURCES ================= -->
+    <section id="sources">
+      <div class="section-head">
+        <span class="eyebrow">10 · Sources</span>
+        <h2>Primary sources retrieved 3 October 2026</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Source</th><th>Version / date</th><th>Used for</th><th>Limitations</th></tr></thead>
+          <tbody>
+            <tr><td class="id">S1</td><td><a href="https://mof.gov.ae/en/about-us/initiatives/einvoicing/" rel="noopener" target="_blank">MoF eInvoicing page</a></td><td>last updated 02/10/2026</td><td>Five-corner model, document links</td><td>Timeline shown only as an image</td></tr>
+            <tr><td class="id">S2</td><td><a href="https://mof.gov.ae/en/about-us/initiatives/einvoicing/einvoicing-accredited-service-providers-asps/" rel="noopener" target="_blank">MoF accredited ASP register</a></td><td>modified 2026-10-02</td><td>60 accredited, 6 pre-approved</td><td>Changes often</td></tr>
+            <tr><td class="id">S3</td><td>Ministerial Decision 243/2025 (Electronic Invoicing System)</td><td>issued 29-09-2025</td><td>Arts 3–6, 11, 12</td><td>Gazette date not in the PDF</td></tr>
+            <tr><td class="id">S4</td><td>Ministerial Decision 244/2025 (Implementation)</td><td>29-09-2025</td><td>Arts 1, 3–5: revenue definition, phases, B2C deferral</td><td>As S3</td></tr>
+            <tr><td class="id">S5</td><td>Ministerial Resolution 66/2026</td><td>announced 10-05-2026</td><td>ASP deadline for ≥ AED 50M moved to 30-10-2026</td><td>Gazette date unverified</td></tr>
+            <tr><td class="id">S6</td><td>Cabinet Decision 106/2025 (e-invoicing penalties)</td><td>PDF dated 8-12-2025</td><td>Penalty table</td><td>Effective date not in the PDF</td></tr>
+            <tr><td class="id">S7</td><td>UAE Electronic Invoicing Guidelines</td><td>v1.1, 01-06-2026</td><td>§§5–12, 15, App. 4–5</td><td>Guidance; its timeline predates MR 66/2026</td></tr>
+            <tr><td class="id">S8</td><td>UAE Electronic Invoice Mandatory Fields</td><td>v1.0, 23-02-2026</td><td>51 tax-invoice and 49 commercial-invoice fields</td><td>—</td></tr>
+            <tr><td class="id">S9</td><td>MoF eInvoicing FAQ</td><td>undated</td><td>Scope, 7-year retention statement, no QR code</td><td>Non-binding</td></tr>
+            <tr><td class="id">S10</td><td>Federal Decree-Law 8/2017 (VAT), consolidated</td><td>through Decree-Law 16/2024</td><td>Arts 45(8), 55(1)(c), 65, 69</td><td>Unofficial translation; excludes Decree-Law 16/2025</td></tr>
+            <tr><td class="id">S11</td><td>Cabinet Decision 52/2017 (VAT Executive Regulation), consolidated</td><td>through CD 100/2025</td><td>Arts 29, 36, 59, 60</td><td>Unofficial</td></tr>
+            <tr><td class="id">S12</td><td>Cabinet Decision 127/2024 (reverse charge, precious metals and stones)</td><td>effective 26-02-2025 (primary text)</td><td>Art 2: scope and declarations</td><td>Secondary sources say 15-02-2025</td></tr>
+            <tr><td class="id">S13</td><td>Cabinet Decision 74/2023 (Tax Procedures ER)</td><td>2023 text</td><td>Art 3 retention</td><td>CD 17/2026 amendment not retrieved</td></tr>
+            <tr><td class="id">S14</td><td>Federal Decree-Law 47/2022 (Corporate Tax)</td><td>v13.1.26</td><td>Art 56: 7-year retention</td><td>—</td></tr>
+            <tr><td class="id">S15</td><td><a href="https://docs.peppol.eu/poac/ae/" rel="noopener" target="_blank">OpenPeppol PINT-AE Billing</a></td><td>1.0.4, released 2026-06-02 (PDK 1.4.4, 29-07-2026)</td><td>Semantic model, Schematron, code lists, rule IDs</td><td>No page ties a version to an effective date</td></tr>
+            <tr><td class="id">S16</td><td>PINT-AE Self-Billing 1.0.4; UAE Tax Data Document 1.0.4</td><td>2026-07-29</td><td>Type codes 389/261; corner-5 report</td><td>Self-billing checked partially</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= QUESTIONS ================= -->
+    <section id="questions">
+      <div class="section-head">
+        <span class="eyebrow">11 · Open questions</span>
+        <h2>What only the business, the adviser or the ASP can answer</h2>
+      </div>
+      <div class="two">
+        <div class="panel"><h3>Minimum questions</h3><ol>
+          <li><b>Finance:</b> gross income for the most recent accounting period — is it ≥ AED 50M?</li>
+          <li><b>Business:</b> is an accredited ASP chosen or contracted? Can we get its sandbox and API documents, and does it build PINT-AE XML from JSON or CSV?</li>
+          <li><b>Tax adviser:</b> treatment and document type for sales to business customers without a TRN (including the 36 tax-free Unfix invoices); wholesale metal vs making (AE, Z or S); bullion sold to registrants (Z or AE); how reverse-charge purchases are recorded.</li>
+          <li><b>Tax adviser:</b> is the profit-margin scheme used? Any exports, designated-zone or B2B e-commerce sales?</li>
+          <li><b>Business:</b> where is production hosted, and is 7-year retention the policy?</li>
+          <li><b>ASP / MoF:</b> how should reverse-charge jewellery lines meet the GTIN rule?</li></ol></div>
+        <div class="panel"><h3>Further adviser questions</h3><ol>
+          <li>Confirm retail and Shopify sales are B2C and stay outside e-invoicing for now.</li>
+          <li>Unfix invoices priced later through metal fixing: when is the e-invoice issued, with what value, and is the later fixing a credit or debit note?</li>
+          <li>Which sales returns are credit notes for e-invoiced sales, and which are consumer buy-backs (out of scope)?</li>
+          <li>Layaway and order deposits from business customers: is a tax invoice issued on receipt of an advance?</li></ol>
+          <h3>Unknowns recorded</h3><ul>
+          <li>Whether the FTA reporting timeline under MD 243 Art 6(6) has been prescribed: no instrument found.</li>
+          <li>Gazette and effective dates of MD 243, MD 244, MR 66/2026 and CD 106/2025.</li>
+          <li>TIN source: Mandatory Fields says the Corporate Tax TRN; Guidelines and FAQ say any TRN.</li></ul></div>
+      </div>
+    </section>
+
+    <footer>
+      <p>Companion files in this folder: <code>UAE_EINVOICING_AUDIT.md</code>, <code>UAE_EINVOICING_REQUIREMENTS.csv</code>, <code>UAE_EINVOICING_FIELD_MAPPING.csv</code>, <code>UAE_EINVOICING_IMPLEMENTATION_PLAN.md</code>, <code>tests/</code>.</p>
+      <p>The working tree at the end of the audit matched its starting state apart from this <code>audits/</code> folder. Generated 2026-10-03 from the CSV registers.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  // Live countdown to the 30 Oct 2026 ASP appointment deadline (static text above is the audit-date value).
+  try {
+    var deadline = new Date(2026, 9, 30);
+    var now = new Date(); now.setHours(0, 0, 0, 0);
+    var days = Math.round((deadline - now) / 86400000);
+    var el = document.getElementById('days-left'), lab = document.getElementById('days-label');
+    if (days >= 0) { el.textContent = days; lab.textContent = days === 1 ? 'day left from today' : 'days left from today'; }
+    else { el.textContent = Math.abs(days); lab.textContent = 'days past the deadline'; }
+  } catch (e) {}
+
+  // Register filters: status chips + free-text search, rows are already in the page.
+  function wire(prefix) {
+    var table = document.getElementById(prefix + '-table');
+    var search = document.getElementById(prefix + '-search');
+    var count = document.getElementById(prefix + '-count');
+    var buttons = document.querySelectorAll('.filters[data-target="' + prefix + '"] button');
+    var rows = Array.prototype.slice.call(table.tBodies[0].rows);
+    var status = 'ALL';
+    function apply() {
+      var q = (search.value || '').trim().toLowerCase();
+      var shown = 0;
+      rows.forEach(function (r) {
+        var ok = (status === 'ALL' || r.getAttribute('data-status') === status) && (!q || r.textContent.toLowerCase().indexOf(q) !== -1);
+        r.hidden = !ok; if (ok) shown++;
+      });
+      count.textContent = 'Showing ' + shown + ' of ' + rows.length;
+    }
+    buttons.forEach(function (b) {
+      b.addEventListener('click', function () {
+        status = b.getAttribute('data-status');
+        buttons.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        apply();
+      });
+    });
+    search.addEventListener('input', apply);
+    apply();
+  }
+  wire('req'); wire('map');
+
+  // Copy the test command.
+  var btn = document.getElementById('copy-cmd');
+  btn.addEventListener('click', function () {
+    var text = document.getElementById('cmd-text').textContent;
+    function selectIt() { var r = document.createRange(); r.selectNodeContents(document.getElementById('cmd-text')); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1500); }, selectIt);
+    } else { selectIt(); }
+  });
+
+  // Highlight the current section in the index.
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  if ('IntersectionObserver' in window) {
+    var map = {}; links.forEach(function (a) { map[a.getAttribute('href').slice(1)] = a; });
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting && map[en.target.id]) { links.forEach(function (a) { a.classList.remove('active'); }); map[en.target.id].classList.add('active'); }
+      });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    Object.keys(map).forEach(function (id) { var s = document.getElementById(id); if (s) io.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

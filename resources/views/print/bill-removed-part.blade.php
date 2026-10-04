@@ -6,6 +6,7 @@
      "Sale Hedge Voucher"/"SHV" and never restores them, so the 3rd page prints
      "Sale Hedge Voucher" as its Type too. Icons dropped (no CDN). --}}
 @extends('print.layout')
+@use('App\Support\PrintLocale')
 
 @php
     $widelogopic = asset('assets/logo/'.cfg('widelogopicid').'.png');
@@ -67,10 +68,10 @@
         }
     }
 
-    .column { float: left; }
+    .column { float: inline-start; }
 
     .columntype {
-        float: left;
+        float: inline-start;
         width: 41%;
         text-align: center;
         font-size: 20px;
@@ -100,7 +101,7 @@
         text-align: center;
         line-height: 20px;
     }
-    td { border-left: 1px solid black; }
+    td { border-inline-start: 1px solid black; }
 </style>
 @endpush
 
@@ -118,8 +119,8 @@
             @if ($arlogo)
 
                 <div class="columntype">
-                    <div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>
-                    <div>Tax Bill</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>@endif
+                    <div>{{ pt(PrintLocale::vat() ? 'Tax Bill' : 'Bill') }}</div>
                 </div>
 
                 <div class="column" style="width:32%">
@@ -129,8 +130,8 @@
             @else
 
                 <div class="columntype" style="width:64%">
-                    <div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>
-                    <div>Tax Bill</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>@endif
+                    <div>{{ pt(PrintLocale::vat() ? 'Tax Bill' : 'Bill') }}</div>
                 </div>
 
             @endif
@@ -144,31 +145,31 @@
 
             <div class="column" style="width:49%;border: 1px solid black;border-radius:2%;height:17%;padding:1%">
 
-                <span><b>Name</b></span>
+                <span><b>{{ pt('Name') }}</b></span>
 
                 <hr style="width:95%">
                 <div>
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
 
-            <div class="column" style="margin-left:8%;margin-top:0%">
+            <div class="column" style="margin-inline-start:8%;margin-top:0%">
 
                 <br>
-                | <b>Type</b> : {{ $typeuf }}
+                | <b>{{ pt('Type') }}</b> : {{ pt($typeuf) }}
                 <br>
                 <br>
-                | <b>Bill #</b> : {{ $shortcut.'-'.$rowbill->id }}
+                | <b>{{ pt('Bill #') }}</b> : {{ $shortcut.'-'.$rowbill->id }}
                 <br>
                 <br>
-                | <b>Bill Date</b> : {{ date('d/M/Y', strtotime($rowbill->date)) }}
+                | <b>{{ pt('Bill Date') }}</b> : {{ pdate($rowbill->date, 'd/M/Y') }}
                 <br>
                 <br>
-                | <b>Due Date</b> :  {{ $duedatecalc }}
+                | <b>{{ pt('Due Date') }}</b> :  {{ $duedatecalc }}
                 <br>
 
             </div>
@@ -177,23 +178,23 @@
 
         <br>
         <div style="text-align: center;">
-            | <span style="font-size:small"><strong> Gold Rate @ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowbill->metalozrate, $amountaccuracy) }}/Oz &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ $rowbill->metalgrate }}/g</strong></span>
+            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowbill->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ $rowbill->metalgrate }}/{{ pt('g') }}</strong></span>
         </div>
         <br>
 
         <table>
 
             <tr style="border-bottom :1px solid black;background-color:grey">
-                <td><strong>S/N</strong></td>
-                <td><strong>Desc</strong></td>
-                <td><strong>Gross Weight</strong></td>
-                <td><strong>Purity</strong></td>
-                <td><strong>Pure Weight</strong></td>
-                <td><strong>Metal Amount</strong></td>
-                <td><strong>Making Rate</strong></td>
-                <td><strong>Making Amount</strong></td>
-                <td><strong>Making Amount VAT (5%)</strong></td>
-                <td><strong>Total Making Amount</strong></td>
+                <td><strong>{{ pt('S/N') }}</strong></td>
+                <td><strong>{{ pt('Desc') }}</strong></td>
+                <td><strong>{{ pt('Gross Weight') }}</strong></td>
+                <td><strong>{{ pt('Purity') }}</strong></td>
+                <td><strong>{{ pt('Pure Weight') }}</strong></td>
+                <td><strong>{{ pt('Metal Amount') }}</strong></td>
+                <td><strong>{{ pt('Making Rate') }}</strong></td>
+                <td><strong>{{ pt('Making Amount') }}</strong></td>
+                <td><strong>{{ pt('Making Amount VAT (5%)') }}</strong></td>
+                <td><strong>{{ pt('Total Making Amount') }}</strong></td>
             </tr>
 
             @foreach ($billdetails as $rowbilldetails)
@@ -227,7 +228,7 @@
             @endfor
 
             <tr style="border-bottom :1px solid black;background-color:grey">
-                <td colspan="2"><strong>Total</strong></td>
+                <td colspan="2"><strong>{{ pt('Total') }}</strong></td>
                 <td>{{ number_format((float) $rowbill->totalgweight, $weightaccuracy) }}</td>
                 <td></td>
                 <td>{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
@@ -243,45 +244,45 @@
             </tr>
 
             <tr>
-                <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black"><strong> Making Amount </strong></td>
+                <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong> {{ pt('Making Amount') }} </strong></td>
                 <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->subtotalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
             <tr style="border:0px">
-                <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black"><strong>Making Amount VAT (5%) </strong></td>
+                <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Making Amount VAT (5%)') }} </strong></td>
                 <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking - (float) $rowbill->subtotalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
             <tr style="border:0px">
-                <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black"><strong>Total Making Amount </strong></td>
+                <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Making Amount') }} </strong></td>
                 <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
             <tr style="border:0px">
-                <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black"><strong>Total Metal Amount </strong></td>
+                <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Metal Amount') }} </strong></td>
                 <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
             <tr style="border:0px">
-                <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black"><strong>Total Party Amount </strong></td>
+                <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Party Amount') }} </strong></td>
                 <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
             <tr style="border:0px">
-                <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black"><strong>Total Bill Amount </strong></td>
+                <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Bill Amount') }} </strong></td>
                 <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->total, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
             @if (($rowbill->billtype ?? null) == 1 or ($rowbill->billreturntype ?? null) == 1)
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Credited {{ $currencyabb }} </strong></td>
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking, $amountaccuracy) }}</td>
                     <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalmaking)) }}</td>
                 </tr>
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Credited GOLD(g)</strong></td>
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited GOLD(g)') }}</strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
                     <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalpweight)) }}</td>
                 </tr>
@@ -289,7 +290,7 @@
             @else
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Credited {{ $currencyabb }} </strong></td>
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->total, $amountaccuracy) }}</td>
                     <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->total)) }}</td>
                 </tr>
@@ -306,18 +307,18 @@
 
         <div class="row">
             <div class="column" style="width:49%;text-align:center">
-                <span style="float:left">
+                <span style="float:inline-start">
                     &nbsp;--------------------------------------------------
                     <br>
-                    <strong>Customer Signature</strong>
+                    <strong>{{ pt('Customer Signature') }}</strong>
                 </span>
             </div>
 
             <div class="column" style="width:50%;text-align:center">
-                <span style="float:right">
+                <span style="float:inline-end">
                     --------------------------------------------------
                     <br>
-                    <strong>Authorized Signatory</strong>
+                    <strong>{{ pt('Authorized Signatory') }}</strong>
                 </span>
             </div>
         </div>
@@ -345,7 +346,7 @@
             @if ($arlogo)
 
                 <div class="columntype">
-                    <div>Hedge Voucher</div>
+                    <div>{{ pt('Hedge Voucher') }}</div>
                 </div>
 
                 <div class="column" style="width:32%">
@@ -355,7 +356,7 @@
             @else
 
                 <div class="columntype">
-                    <div>Hedge Voucher</div>
+                    <div>{{ pt('Hedge Voucher') }}</div>
                 </div>
 
             @endif
@@ -369,31 +370,31 @@
 
             <div class="column" style="width:49%;border: 1px solid black;border-radius:2%;height:17%;padding:1%">
 
-                <span><b>Bill To</b></span>
+                <span><b>{{ pt('Bill To') }}</b></span>
 
                 <hr style="width:95%">
                 <div>
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
 
-            <div class="column" style="margin-left:8%;margin-top:0%">
+            <div class="column" style="margin-inline-start:8%;margin-top:0%">
 
                 <br>
-                | <b>Type</b> : {{ $hedgetypeuf }}
+                | <b>{{ pt('Type') }}</b> : {{ pt($hedgetypeuf) }}
                 <br>
                 <br>
-                | <b>Hedge Voucher #</b> : {{ $hedgeshortcut.'-'.$rowbill->id }}
+                | <b>{{ pt('Hedge Voucher #') }}</b> : {{ $hedgeshortcut.'-'.$rowbill->id }}
                 <br>
                 <br>
-                | <b>Hedge Voucher Date</b> : {{ date('d/M/Y', strtotime($rowbill->date)) }}
+                | <b>{{ pt('Hedge Voucher Date') }}</b> : {{ pdate($rowbill->date, 'd/M/Y') }}
                 <br>
                 <br>
-                | <b>Due Date</b> :  {{ $duedatecalc }}
+                | <b>{{ pt('Due Date') }}</b> :  {{ $duedatecalc }}
                 <br>
 
             </div>
@@ -402,17 +403,17 @@
 
         <br>
         <div style="text-align: center;">
-            | <span style="font-size:small"><strong> Gold Rate @ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowbill->metalozrate, $amountaccuracy) }}/Oz &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ $rowbill->metalgrate }}/g</strong></span>
+            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowbill->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ $rowbill->metalgrate }}/{{ pt('g') }}</strong></span>
         </div>
         <br>
 
         <table>
 
             <tr style="border-bottom :1px solid black;background-color:grey">
-                <td><strong>S/N</strong></td>
-                <td><strong>Desc</strong></td>
-                <td><strong>Pure Weight</strong></td>
-                <td><strong>Metal Amount</strong></td>
+                <td><strong>{{ pt('S/N') }}</strong></td>
+                <td><strong>{{ pt('Desc') }}</strong></td>
+                <td><strong>{{ pt('Pure Weight') }}</strong></td>
+                <td><strong>{{ pt('Metal Amount') }}</strong></td>
             </tr>
 
             @foreach ($invoicedetails as $rowbilldetails)
@@ -434,7 +435,7 @@
             @endfor
 
             <tr style="border-bottom :1px solid black;background-color:grey">
-                <td colspan="2"><strong>Total</strong></td>
+                <td colspan="2"><strong>{{ pt('Total') }}</strong></td>
                 <td>{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
                 <td>{{ number_format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking, $amountaccuracy) }}</td>
             </tr>
@@ -446,13 +447,13 @@
             @if (($rowbill->invoicetype ?? null) == 1 or ($rowbill->salesreturntype ?? null) == 1)
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Debited {{ $currencyabb }} </strong></td>
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking, $amountaccuracy) }}</td>
                     <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalmaking)) }}</td>
                 </tr>
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Debited GOLD(g)</strong></td>
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited GOLD(g)') }}</strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
                     <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalpweight)) }}</td>
                 </tr>
@@ -460,13 +461,13 @@
             @else
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="1" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Credited GOLD(g)</strong></td>
+                    <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited GOLD(g)') }}</strong></td>
                     <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalpweight)) }}</td>
                 </tr>
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="1" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Debited {{ $currencyabb }} </strong></td>
+                    <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking, $amountaccuracy) }}</td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking)) }}</td>
                 </tr>
@@ -483,18 +484,18 @@
 
         <div class="row">
             <div class="column" style="width:49%;text-align:center">
-                <span style="float:left">
+                <span style="float:inline-start">
                     &nbsp;--------------------------------------------------
                     <br>
-                    <strong>Customer Signature</strong>
+                    <strong>{{ pt('Customer Signature') }}</strong>
                 </span>
             </div>
 
             <div class="column" style="width:50%;text-align:center">
-                <span style="float:right">
+                <span style="float:inline-end">
                     --------------------------------------------------
                     <br>
-                    <strong>Authorized Signatory</strong>
+                    <strong>{{ pt('Authorized Signatory') }}</strong>
                 </span>
             </div>
         </div>
@@ -522,7 +523,7 @@
             @if ($arlogo)
 
                 <div class="columntype">
-                    <div>Purchase Bill</div>
+                    <div>{{ pt('Purchase Bill') }}</div>
                 </div>
 
                 <div class="column" style="width:32%">
@@ -532,7 +533,7 @@
             @else
 
                 <div class="columntype">
-                    <div>Purchase Bill</div>
+                    <div>{{ pt('Purchase Bill') }}</div>
                 </div>
 
             @endif
@@ -546,31 +547,31 @@
 
             <div class="column" style="width:49%;border: 1px solid black;border-radius:2%;height:17%;padding:1%">
 
-                <span><b>Bill To</b></span>
+                <span><b>{{ pt('Bill To') }}</b></span>
 
                 <hr style="width:95%">
                 <div>
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
 
-            <div class="column" style="margin-left:8%;margin-top:0%">
+            <div class="column" style="margin-inline-start:8%;margin-top:0%">
 
                 <br>
-                | <b>Type</b> : {{ $hedgetypeuf }}
+                | <b>{{ pt('Type') }}</b> : {{ pt($hedgetypeuf) }}
                 <br>
                 <br>
-                | <b>Bill #</b> : {{ $rowbill->id }}
+                | <b>{{ pt('Bill #') }}</b> : {{ $rowbill->id }}
                 <br>
                 <br>
-                | <b>Bill Date</b> : {{ date('d/M/Y', strtotime($rowbill->date)) }}
+                | <b>{{ pt('Bill Date') }}</b> : {{ pdate($rowbill->date, 'd/M/Y') }}
                 <br>
                 <br>
-                | <b>Due Date</b> :  {{ $duedatecalc }}
+                | <b>{{ pt('Due Date') }}</b> :  {{ $duedatecalc }}
                 <br>
 
             </div>
@@ -584,10 +585,10 @@
         <table>
 
             <tr style="border-bottom :1px solid black;background-color:grey">
-                <td><strong>S/N</strong></td>
-                <td><strong>Desc</strong></td>
-                <td><strong>Pure Weight</strong></td>
-                <td><strong>Metal Amount</strong></td>
+                <td><strong>{{ pt('S/N') }}</strong></td>
+                <td><strong>{{ pt('Desc') }}</strong></td>
+                <td><strong>{{ pt('Pure Weight') }}</strong></td>
+                <td><strong>{{ pt('Metal Amount') }}</strong></td>
             </tr>
 
             @foreach ($invoicedetails3 as $rowbilldetails)
@@ -609,7 +610,7 @@
             @endfor
 
             <tr style="border-bottom :1px solid black;background-color:grey">
-                <td colspan="2"><strong>Total</strong></td>
+                <td colspan="2"><strong>{{ pt('Total') }}</strong></td>
                 <td>{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
                 <td>{{ number_format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking, $amountaccuracy) }}</td>
             </tr>
@@ -621,13 +622,13 @@
             @if (($rowbill->invoicetype ?? null) == 1 or ($rowbill->salesreturntype ?? null) == 1)
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Debited {{ $currencyabb }} </strong></td>
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking, $amountaccuracy) }}</td>
                     <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalmaking)) }}</td>
                 </tr>
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Debited GOLD(g)</strong></td>
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited GOLD(g)') }}</strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
                     <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalpweight)) }}</td>
                 </tr>
@@ -635,13 +636,13 @@
             @else
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="1" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Credited GOLD(g)</strong></td>
+                    <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited GOLD(g)') }}</strong></td>
                     <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalpweight)) }}</td>
                 </tr>
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="1" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Debited {{ $currencyabb }} </strong></td>
+                    <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking, $amountaccuracy) }}</td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking)) }}</td>
                 </tr>
@@ -658,18 +659,18 @@
 
         <div class="row">
             <div class="column" style="width:49%;text-align:center">
-                <span style="float:left">
+                <span style="float:inline-start">
                     &nbsp;--------------------------------------------------
                     <br>
-                    <strong>Customer Signature</strong>
+                    <strong>{{ pt('Customer Signature') }}</strong>
                 </span>
             </div>
 
             <div class="column" style="width:50%;text-align:center">
-                <span style="float:right">
+                <span style="float:inline-end">
                     --------------------------------------------------
                     <br>
-                    <strong>Authorized Signatory</strong>
+                    <strong>{{ pt('Authorized Signatory') }}</strong>
                 </span>
             </div>
         </div>

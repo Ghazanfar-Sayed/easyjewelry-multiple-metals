@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,11 @@ class ModaledituserController extends Controller
     {
         $edituserid = (int) $request->input('edituserid');
         $useremail = strtolower((string) $request->input('useremailedituser'));
+
+        if (! Role::mayManageUser(DB::table('tbl_user')->where('userid', $edituserid)->value('role'))
+            || ! Role::mayManageUser($request->input('roleedituser'))) {
+            return swal_redirect('Not allowed !', 'Only an admin can change an admin user or give the Admin role.');
+        }
 
         // Legacy fetched the user row before updating (the row itself was unused).
         DB::table('tbl_user')->where('userid', $edituserid)->first();

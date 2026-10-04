@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Ajax;
 
 use App\Http\Controllers\Controller;
 use App\Services\ShopifyService;
+use App\Support\Legacy;
+use App\Support\LegacyAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -20,6 +22,49 @@ use Throwable;
  */
 class AjaxController extends Controller
 {
+    /**
+     * ajaxdelete type -> the role permission(s) it needs (any of them). The legacy endpoint trusted
+     * the lists to disable their buttons; unknown types are refused for everyone but role 1.
+     */
+    public const DELETE_PERMISSIONS = [
+        1 => 'user.delete',
+        2 => 'currency.delete',
+        5 => 'party.delete',
+        6 => 'branch.delete',
+        7 => 'item.delete',
+        9 => 'invoice.delete',
+        10 => ['transaction_currency.delete', 'layaway.delete'], // currency transactions and layaway payments
+        11 => 'transaction_metal.delete',
+        12 => 'transfer_metal.delete',
+        13 => 'account.delete',
+        14 => 'opening.delete',
+        15 => 'cheque.delete',
+        16 => 'bill.delete',
+        17 => 'exchange_metal.delete',
+        18 => 'bank_transfer.delete',
+        19 => 'fix_metal.delete',
+        20 => 'metal_stocktaking.delete',
+        21 => 'sales_return.delete',
+        22 => 'purchase_return.delete',
+        23 => 'order.delete',
+        24 => 'scheme.delete', // scheme participant payment
+        25 => 'scheme.edit', // reopen a scheme participant
+        26 => 'scheme.delete',
+        27 => 'scheme.delete',
+        28 => 'layaway.delete',
+        29 => 'loan.delete',
+        30 => 'loan.delete',
+        31 => 'location.delete',
+        32 => 'position.delete',
+        33 => 'position.delete',
+        34 => 'field.delete',
+        35 => 'location.delete',
+        36 => 'sold_metal_fixing.delete',
+        37 => 'journal.delete',
+        38 => 'reminder.delete',
+        39 => 'item_category.delete',
+    ];
+
     /** ajax/ajaxedit.php — fetch one row for the edit modals. */
     public function ajaxedit(Request $request)
     {
@@ -36,6 +81,7 @@ class AjaxController extends Controller
             13 => ['tbl_account', 'id'],
             14 => ['tbl_location', 'id'],
             15 => ['tbl_field', 'id'],
+            39 => ['tbl_item_category', 'id'],
             166 => ['tbl_exchange_metal', 'id'],
         ];
 
@@ -54,6 +100,10 @@ class AjaxController extends Controller
     {
         $id = (int) $request->input('id');
         $type = (int) $request->input('type');
+
+        abort_unless(LegacyAccess::can(self::DELETE_PERMISSIONS[$type] ?? []), 403);
+        // Only an admin may delete an admin account.
+        abort_if($type === 1 && Legacy::role() !== 1 && (int) DB::table('tbl_user')->where('userid', $id)->value('role') === 1, 403);
 
         DB::transaction(function () use ($id, $type, $request) {
             switch ($type) {
@@ -84,7 +134,9 @@ class AjaxController extends Controller
                     break;
 
                 case 7:
+                    $before = captureItemState($id);
                     DB::table('tbl_item')->where('id', $id)->delete();
+                    recordItemAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     break;
 
                 case 9:
@@ -102,10 +154,13 @@ class AjaxController extends Controller
 
                 case 10:
                 case 24:
+                    $before = captureTransactionCurrencyState($id);
                     DB::table('tbl_transaction_currency')->where('id', $id)->delete();
+                    recordTransactionCurrencyAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     break;
 
                 case 11:
+                    $before = captureTransactionMetalState($id);
                     foreach (DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->get() as $t) {
                         if ((int) $t->type === 1) {
                             $this->adjustNonBarcode($t->item_id, $t->branch, +$t->quantity, +$t->gweight, +$t->pweight);
@@ -114,6 +169,7 @@ class AjaxController extends Controller
                         }
                     }
                     DB::table('tbl_transaction_metal_main')->where('id', $id)->delete();
+                    recordTransactionMetalAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->delete();
                     break;
 
@@ -136,6 +192,7 @@ class AjaxController extends Controller
                     break;
 
                 case 14:
+                    $before = captureOpeningState($id);
                     foreach (DB::table('tbl_opening_details')->where('opening_id', $id)->get() as $d) {
                         $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
                         if ($barcodeable === 1) {
@@ -145,15 +202,19 @@ class AjaxController extends Controller
                         }
                     }
                     DB::table('tbl_opening')->where('id', $id)->delete();
+                    recordOpeningAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_opening_details')->where('opening_id', $id)->delete();
                     break;
 
                 case 15:
+                    $before = captureChequeState($id);
                     DB::table('tbl_expense_main')->where('id', $id)->delete();
+                    recordChequeAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_expense')->where('expense_id', $id)->delete();
                     break;
 
                 case 16:
+                    $before = captureBillState($id);
                     foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $d) {
                         $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
                         if ($barcodeable === 1) {
@@ -163,6 +224,7 @@ class AjaxController extends Controller
                         }
                     }
                     DB::table('tbl_bill')->where('id', $id)->delete();
+                    recordBillAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_bill_details')->where('bill_id', $id)->delete();
                     DB::table('tbl_transaction_currency')->where('billidpaidvat', $id)->delete();
                     DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
@@ -170,6 +232,7 @@ class AjaxController extends Controller
                     break;
 
                 case 17:
+                    $before = captureExchangeMetalState($id);
                     foreach (DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->get() as $d) {
                         $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
                         if ($barcodeable === 1) {
@@ -187,15 +250,20 @@ class AjaxController extends Controller
                         }
                     }
                     DB::table('tbl_exchange_metal')->where('id', $id)->delete();
+                    recordExchangeMetalAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->delete();
                     break;
 
                 case 18:
+                    $before = captureBankTransferState($id);
                     DB::table('tbl_bank_transfer')->where('id', $id)->delete();
+                    recordBankTransferAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     break;
 
                 case 19:
+                    $before = captureFixMetalState($id);
                     DB::table('tbl_fix_metal')->where('id', $id)->delete();
+                    recordFixMetalAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     break;
 
                 case 20:
@@ -203,6 +271,7 @@ class AjaxController extends Controller
                     break;
 
                 case 21:
+                    $before = captureSalesReturnState($id);
                     foreach (DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->get() as $d) {
                         $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
                         if ($barcodeable === 1) {
@@ -212,14 +281,17 @@ class AjaxController extends Controller
                         }
                     }
                     DB::table('tbl_sales_return')->where('id', $id)->delete();
+                    recordSalesReturnAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->delete();
                     break;
 
                 case 22:
+                    $before = capturePurchaseReturnState($id);
                     foreach (DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->get() as $d) {
                         $this->releaseOutDetail($d, $d->item_details_id);
                     }
                     DB::table('tbl_purchase_return')->where('id', $id)->delete();
+                    recordPurchaseReturnAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->delete();
                     break;
 
@@ -282,11 +354,20 @@ class AjaxController extends Controller
                     break;
 
                 case 37:
+                    $before = captureJournalState($id);
                     DB::table('tbl_journal')->where('id', $id)->delete();
+                    recordJournalAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     break;
 
                 case 38:
                     DB::table('tbl_reminder')->where('id', $id)->delete();
+                    break;
+
+                case 39:
+                    // A category still given to an item is kept (the list disables its button too).
+                    if (! DB::table('tbl_item')->where('category_id', $id)->exists()) {
+                        DB::table('tbl_item_category')->where('id', $id)->delete();
+                    }
                     break;
             }
         });
@@ -569,7 +650,10 @@ class AjaxController extends Controller
     /** ajax/ajaxsetpartymetalexchange.php */
     public function ajaxsetpartymetalexchange(Request $request)
     {
-        DB::table('tbl_exchange_metal')->where('id', (int) $request->input('id'))->update(['party' => (int) $request->input('party')]);
+        $id = (int) $request->input('id');
+        $before = captureExchangeMetalState($id);
+        DB::table('tbl_exchange_metal')->where('id', $id)->update(['party' => (int) $request->input('party')]);
+        recordExchangeMetalAudit($id, 'Edited', $request->user()->userid ?? 0, $before);
 
         return response('');
     }

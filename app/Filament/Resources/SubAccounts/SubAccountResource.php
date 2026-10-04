@@ -7,6 +7,7 @@ use App\Filament\Resources\SubAccounts\Pages\EditSubAccount;
 use App\Filament\Resources\SubAccounts\Pages\ListSubAccounts;
 use App\Filament\Resources\SubAccounts\Schemas\SubAccountForm;
 use App\Filament\Resources\SubAccounts\Tables\SubAccountsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\SubAccount;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -23,6 +24,11 @@ use UnitEnum;
  */
 class SubAccountResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions account.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'account';
+
     protected static ?string $model = SubAccount::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

@@ -126,6 +126,20 @@ View shape (`resources/views/pages/foo.blade.php`):
   `hedgevoucher`, `voucherc`, `voucherm`, `multipletransfermetal`, `partybalances1`, `updateopening`)
   never used `includes/header.php`: they extend `layouts.print` and reproduce their own auth checks
   (already covered by the `auth` middleware) plus any role/salesman checks they had.
+* Printed documents follow Settings > General > Printing (language + country, `App\Support\PrintLocale`):
+  declare `@section('print-document', '1')`, print every label through `pt('English text')` and every
+  date through `pdate($value, 'd/M/Y')`, use logical CSS (`float: inline-start`, `margin-inline-start`,
+  `text-align: end`) and guard UAE tax content with `PrintLocale::vat()` / `showVat()` / `arabic()`.
+  See README, "Printed documents: language and country".
+
+## Roles and permissions on classic pages
+
+Access is no longer decided by role id (see README, *Roles and permissions*). For a new or changed page:
+sidebar entries go inside `@if ($page('<page>'))` / `@if ($can('<subject>.<action>'))`; record buttons
+keep the `btnedit<page>` / `btndelete<page>` / `btnprint<page>` class names (the layout disables them
+when the role lacks the action); a new modal form gets its permission in `Permissions::MODALS`; a new
+`ajaxdelete` type gets one in `AjaxController::DELETE_PERMISSIONS`. Keep the salesman-only (role 2)
+form rules of the legacy code as they are.
 
 ## Modals
 

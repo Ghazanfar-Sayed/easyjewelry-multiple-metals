@@ -43,7 +43,9 @@ class EditTransactionCurrency extends EditRecord
         return DB::transaction(function () use ($record, $data) {
             DB::statement("SET time_zone = '+04:00'");
 
+            $before = captureTransactionCurrencyState($record->getKey());
             $record->update(CreateTransactionCurrency::columns($data));
+            recordTransactionCurrencyAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
 
             return $record;
         });

@@ -8,6 +8,7 @@ use App\Filament\Resources\Expenses\Pages\ListExpenses;
 use App\Filament\Resources\Expenses\Pages\ViewExpense;
 use App\Filament\Resources\Expenses\Schemas\ExpenseForm;
 use App\Filament\Resources\Expenses\Tables\ExpensesTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\ExpenseMain;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -15,7 +16,6 @@ use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use UnitEnum;
 
@@ -29,6 +29,11 @@ use UnitEnum;
  */
 class ExpenseResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions cheque.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'cheque';
+
     protected static ?string $model = ExpenseMain::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
@@ -47,18 +52,6 @@ class ExpenseResource extends Resource
     public static function canAccess(): bool
     {
         return LegacyAccess::allows('viewexpenses');
-    }
-
-    /** The legacy "Enter Cheque" sidebar link / button required enterexpense.php. */
-    public static function canCreate(): bool
-    {
-        return LegacyAccess::allows('enterexpense');
-    }
-
-    /** The legacy list showed Edit to everyone who could open the list; the row lock is handled in the table. */
-    public static function canEdit(Model $record): bool
-    {
-        return true;
     }
 
     public static function form(Schema $schema): Schema

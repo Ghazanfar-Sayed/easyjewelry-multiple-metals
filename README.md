@@ -40,6 +40,22 @@ Serve with `php artisan serve` or a virtual host pointing at `public/`.
 | `includes/cdns.php`, `preloader.php`, `partybalance.php`, `barcodeprintingsetup.php` | `resources/views/partials/*` |
 | `includes/features.php` (helper functions) | `app/Support/helpers.php` (same names, without the `$pdo` argument) |
 | `includes/invoiceaudit.php` | `App\Services\InvoiceAuditService` (+ global `captureInvoiceState()` / `recordInvoiceAudit()`) |
+| *(new)* sales return audit | `App\Services\SalesReturnAuditService` extends the invoice audit (+ `captureSalesReturnState()` / `recordSalesReturnAudit()`), table `tbl_sales_return_audit`, pages `/salesreturnaudit` + `/salesreturnauditdetail`, Filament `SalesReturnAuditResource` |
+| *(new)* purchase return audit | `App\Services\PurchaseReturnAuditService` (+ `capturePurchaseReturnState()` / `recordPurchaseReturnAudit()`), table `tbl_purchase_return_audit`, pages `/purchasereturnaudit` + `/purchasereturnauditdetail`, Filament `PurchaseReturnAuditResource` |
+| *(new)* metal purchase (bill) audit | `App\Services\BillAuditService` (+ `captureBillState()` / `recordBillAudit()`), table `tbl_bill_audit`, pages `/billaudit` + `/billauditdetail`, Filament `BillAuditResource` |
+| *(new)* metal exchange audit | `App\Services\ExchangeMetalAuditService` (+ `captureExchangeMetalState()` / `recordExchangeMetalAudit()`), table `tbl_exchange_metal_audit`, pages `/exchangemetalaudit` + `/exchangemetalauditdetail`, Filament `ExchangeMetalAuditResource` |
+| *(new)* metal item audit | `App\Services\ItemAuditService` (+ `captureItemState()` / `recordItemAudit()`; Filament writes via `App\Models\Item` model events), table `tbl_item_audit`, pages `/itemaudit` + `/itemauditdetail`, Filament `ItemAuditResource` |
+| *(new)* item categories | table `tbl_item_category` + optional `tbl_item.category_id` (no FK; NULL or 0 = none), page `/viewitemcategories` (`ViewitemcategoriesController`), modals `modaladditemcategory` / `modaledititemcategory`, `ajaxedit` / `ajaxdelete` type 39, category select in the item modals, Filament `ItemCategoryResource` (`/admin/item-categories`), permissions `item_category.*` |
+| *(new)* metal fixing audit | `App\Services\FixMetalAuditService` (+ `captureFixMetalState()` / `recordFixMetalAudit()`), table `tbl_fix_metal_audit`, pages `/fixmetalaudit` + `/fixmetalauditdetail`, Filament `FixMetalAuditResource` |
+| *(new)* metal transaction audit | `App\Services\TransactionMetalAuditService` (+ `captureTransactionMetalState()` / `recordTransactionMetalAudit()`), table `tbl_transaction_metal_audit`, pages `/transactionmetalaudit` + `/transactionmetalauditdetail`, Filament `TransactionMetalAuditResource` |
+| *(new)* currency transaction audit | `App\Services\TransactionCurrencyAuditService` (+ `captureTransactionCurrencyState()` / `recordTransactionCurrencyAudit()`), table `tbl_transaction_currency_audit`, pages `/transactioncurrencyaudit` + `/transactioncurrencyauditdetail`, Filament `TransactionCurrencyAuditResource` |
+| *(new)* bank transfer audit | `App\Services\BankTransferAuditService` (+ `captureBankTransferState()` / `recordBankTransferAudit()`), table `tbl_bank_transfer_audit`, pages `/banktransferaudit` + `/banktransferauditdetail`, Filament `BankTransferAuditResource` |
+| *(new)* cheque audit | `App\Services\ChequeAuditService` (+ `captureChequeState()` / `recordChequeAudit()`; covers `tbl_expense_main` + `tbl_expense`, incl. the single-line editexpense1 / viewexpense1 saves), table `tbl_cheque_audit`, pages `/chequeaudit` + `/chequeauditdetail`, Filament `ChequeAuditResource` |
+| *(new)* journal audit | `App\Services\JournalAuditService` (+ `captureJournalState()` / `recordJournalAudit()`), table `tbl_journal_audit`, pages `/journalaudit` + `/journalauditdetail`, Filament `JournalAuditResource` |
+| *(new)* metal opening audit | `App\Services\OpeningAuditService` (+ `captureOpeningState()` / `recordOpeningAudit()`), table `tbl_opening_audit`, pages `/metalopeningaudit` + `/metalopeningauditdetail`, Filament `OpeningAuditResource` |
+| *(new)* party opening balance audit | `App\Services\PartyOpeningAuditService` (+ `capturePartyOpeningState()` / `recordPartyOpeningAudit()`; also logs every `/updateopening` run), table `tbl_party_opening_audit`, pages `/partyopeningaudit` + `/partyopeningauditdetail`, Filament `PartyOpeningAuditResource` |
+| *(new)* account opening balance audit | `App\Services\AccountOpeningAuditService` (+ `captureAccountOpeningState()` / `recordAccountOpeningAudit()`), table `tbl_account_opening_audit`, pages `/accountopeningaudit` + `/accountopeningauditdetail`, Filament `AccountOpeningAuditResource` |
+| *(new)* company-wide audit log (QuickBooks style) | `App\Services\AuditTrail` (one UNION over every `tbl_*_audit`, sources listed in `AuditTrail::SOURCES`), page `/auditlog` (`AuditlogController`), Filament `App\Filament\Pages\AuditLog` (`/admin/audit-log`) |
 | `includes/backup.php`, `downloadbackupnow.php`, PHPMailer | `App\Services\BackupService`, `App\Mail\BackupMail`, `php artisan ej:backup`, `/downloadbackupnow` |
 | `includes/shopifysync.php`, Shopify curl calls | `App\Services\ShopifyService`, `php artisan ej:shopify-sync` |
 | `includes/deletetokenauth.php`, `branchlimit.php` | `App\Http\Middleware\Housekeeping` (runs after each response) + scheduler (`routes/console.php`) |
@@ -64,7 +80,7 @@ sidebar, and `/admin` lands on the Daily Report like the old app did.
 
 In the panel:
 
-* **Master data** — items, parties (with opening balances), accounts and sub accounts, branches,
+* **Master data** — items (with categories), parties (with opening balances), accounts and sub accounts, branches,
   currencies, locations (with location checks), fields, reminders, users, roles, barcodes;
   general and backup settings; profile.
 * **Documents** — invoices (retail/wholesale), bills (retail/wholesale, with per-piece barcodes),
@@ -93,7 +109,29 @@ legacy show-everything behaviour.
 * Code: `app/Filament/Resources/*`, `app/Filament/Pages/*`, formulas in `app/Filament/Support/*Math.php`,
   print pages in `app/Http/Controllers/Print` + `resources/views/print`; conventions in
   `FILAMENT_GUIDE.md`, `FILAMENT_FORMS_BRIEF.md`, `FILAMENT_PAGES_BRIEF.md`.
-* Access rules: `App\Support\LegacyAccess` (admin everything, other roles `tbl_role.allowedurls`).
+* Access rules: `App\Support\LegacyAccess` (admin everything, other roles their permissions — see **Roles**).
+
+## Printed documents: language and country
+
+**Settings > General > Printing** (classic `/generalset` and the panel's General Settings) chooses
+the language and the country of every printed document — invoices (3 layouts + KYC), bills,
+removed part, hedge vouchers, currency / metal vouchers (classic pages and `/admin/print/*`) and
+the party / account statement sheets. Stored in `tbl_config.print_language` / `tbl_config.country`;
+English + United Arab Emirates (the defaults) print exactly what the legacy app printed.
+
+* **Persian (`fa`)**: right to left, bundled Vazirmatn font (`public/fonts/vazirmatn`, OFL — no
+  CDN, prints offline), Solar Hijri dates (`1405/07/11`), Latin digits, amounts in words in
+  Persian. Texts: `lang/fa/print.php` (the English text is the key; a missing key prints English).
+* **Country**: only the UAE prints the tax content — "Tax Invoice" heading, company / customer
+  TRN, the FTA reverse-charge declaration of the hedge vouchers and the Arabic captions. Elsewhere
+  (Afghanistan) a document is a plain "Invoice", and its Subtotal / VAT lines print only when the
+  document does carry VAT, so the printed lines always add up.
+* Code: `App\Support\PrintLocale`, helpers `pt()` / `pdate()`. New print views: labels through
+  `pt()`, dates through `pdate()`, logical CSS (`float: inline-start`, `margin-inline-start`,
+  `text-align: end`) so the markup mirrors itself; classic print views also declare
+  `@section('print-document', '1')`.
+* Not covered: report pages printed from the screen (their Print button / DataTables print) and
+  barcode labels stay English.
 
 ## Deploying
 
@@ -125,8 +163,45 @@ php artisan ej:shopify-sync
 php artisan ej:import-backup backup.sql --truncate
 ```
 
-## Roles
+## Roles and permissions
 
-`tbl_role.allowedurls` still holds the legacy file names (`createinvoice.php,...`); the middleware maps
-`/createinvoice` to `createinvoice.php` when checking. Role 1 = admin (everything), 2 = salesman,
-3 = Shopify user — the post-login landing page depends on the role exactly as before.
+Roles are managed by admins in either UI — classic **Users > Roles** (`/viewroles`, `/editrole`) or
+the panel's **Users > Roles** (`/admin/roles`): create a role, tick what it may do, then give it to users
+on **Users > View Users**. Both screens edit the same data and the same rules apply in both UIs.
+No package is involved (no Spatie / Shield).
+
+* **Resources** — one card per resource with the actions it has: View, Create, Edit, Delete, Print
+  (e.g. an "Invoice printer" role = Invoices: View + Print).
+* **Pages** — every other legacy page (reports, settings, Shopify ...).
+* **Special** — *Documents of all users*: without it a non-admin only lists and prints the invoices,
+  bills, layaways and transactions it is the salesman / creator of (the legacy rule).
+
+How it fits together:
+
+* `App\Support\Permissions` is the registry: `<subject>.<action>` names (`invoice.print`), the legacy
+  pages each action opens, `page.<name>` for the other pages, the special permissions and
+  `MODALS` (the permission each classic modal form needs).
+* `tbl_role_permission` (model `RolePermission`) stores one row per granted permission. Saving a role
+  (`Role::syncPermissions()`) also rewrites `tbl_role.allowedurls` from them, so everything that checks
+  pages (the `allowed.url` middleware, `LegacyAccess::allows()`, the print pages) follows.
+* Checks: `LegacyAccess::can('invoice.print')`, `$user->hasPermission(...)`, or the Gate —
+  `$user->can('invoice.print')`, `@can('invoice.print')`, `->authorize('invoice.print')`.
+* **Classic UI** (`layouts/app.blade.php`):
+  * the sidebar shows a link when the role may open its page (`$page('viewinvoices')`) and a modal
+    button when it has the form's permission (`$can('party.create')`); empty groups disappear;
+  * on a resource's list / view pages the layout disables the record buttons of the actions the role
+    lacks — by the legacy class names `btnedit*`, `btndelete*`, `btnprint*` — plus links to pages it may
+    not open and buttons of modal forms it may not submit (`LegacyAccess::classicRules()`);
+  * the server checks the same: pages via `allowed.url`, `/modals/*` via `EnsureModalPermission`,
+    `/ajax/ajaxdelete` via `AjaxController::DELETE_PERMISSIONS`, print pages via `<subject>.print`.
+* **Panel**: resources `use HasPermissions` with `protected static string $permission = 'invoice';`,
+  which maps Filament's view / create / update / delete authorization to the role's permissions; the
+  shared print / edit / delete buttons (`LegacyList`, `LegacyActions`, `DocumentViewActions`) check the
+  permission of the resource they are shown in, and `/admin/print/*` checks `<subject>.print`.
+* Role 1 = Admin can do everything and is never stored; the audit logs stay admin only. 2 = Salesman
+  and 3 = Shopify keep their landing pages and salesman-only form rules. Roles 1-3 cannot be deleted,
+  nor can a role that active users still have. Other roles start on the daily report or their first
+  list after login. Only an admin can change an admin account or give the Admin role.
+* Adding a resource: add it to `Permissions::RESOURCES` (and its modals to `Permissions::MODALS`),
+  `use HasPermissions` in the Filament resource, and wrap its classic sidebar entries in `$page(...)` /
+  `$can(...)`; name its classic record buttons `btnedit…` / `btndelete…` / `btnprint…`.

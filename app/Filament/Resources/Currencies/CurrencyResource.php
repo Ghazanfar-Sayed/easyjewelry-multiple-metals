@@ -7,6 +7,7 @@ use App\Filament\Resources\Currencies\Pages\EditCurrency;
 use App\Filament\Resources\Currencies\Pages\ListCurrencies;
 use App\Filament\Resources\Currencies\Schemas\CurrencyForm;
 use App\Filament\Resources\Currencies\Tables\CurrenciesTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Currency;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -24,6 +25,11 @@ use UnitEnum;
  */
 class CurrencyResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions currency.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'currency';
+
     protected static ?string $model = Currency::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

@@ -81,6 +81,8 @@ class EnterexpenseController extends PageController
                         'total' => $total,
                     ]);
                 }
+
+                recordChequeAudit($expense_id, 'Added', Legacy::userId());
             });
 
             return redirect('/viewexpenses');

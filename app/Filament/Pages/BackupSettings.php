@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\Support\HasReadableWidth;
 use App\Services\BackupService;
 use App\Services\SiteConfig;
 use App\Support\LegacyAccess;
@@ -31,6 +32,7 @@ use UnitEnum;
  */
 class BackupSettings extends Page
 {
+    use HasReadableWidth;
     use InteractsWithFormActions;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

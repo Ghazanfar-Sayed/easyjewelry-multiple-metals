@@ -12,14 +12,18 @@ class ModaleditaccountopeningController extends Controller
 {
     public function store(Request $request)
     {
+        $id = (int) $request->input('editaccountopeningid');
+        $before = captureAccountOpeningState($id);
+
         DB::table('tbl_account')
-            ->where('id', (int) $request->input('editaccountopeningid'))
+            ->where('id', $id)
             ->update([
                 'opening_edit_date' => date('Y-m-d'),
                 'opening_editor' => Legacy::userId(),
                 'currency_opening_balance' => (string) $request->input('currencyopeningbalance_ao'),
                 'currency' => (string) $request->input('currencyaccountopening_ao'),
             ]);
+        recordAccountOpeningAudit($id, 'Edited', Legacy::userId(), $before);
 
         return back();
     }

@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
  * EditsalesreturnController::store() (legacy entersalesreturn.php /
  * editsalesreturn.php), driven by the Filament form state instead of $_POST.
  *
+ * create() / update() also record the "Added" / "Edited" sales return audit event.
+ *
  * Call inside DB::transaction().
  */
 final class SalesReturnWriter
@@ -80,6 +82,8 @@ final class SalesReturnWriter
 
         $created = self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
 
+        recordSalesReturnAudit($id, 'Added', Legacy::userId());
+
         return [SalesReturn::query()->findOrFail($id), $created];
     }
 
@@ -93,12 +97,15 @@ final class SalesReturnWriter
     {
         $id = (int) $record->getKey();
         $branch = (int) ($data['branch'] ?? $record->branch);
+        $before = captureSalesReturnState($id);
 
         self::reverseDetails($id);
 
         DB::table('tbl_sales_return')->where('id', $id)->update(self::headerColumns($data));
 
         $created = self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
+
+        recordSalesReturnAudit($id, 'Edited', Legacy::userId(), $before);
 
         return [$record->refresh(), $created];
     }

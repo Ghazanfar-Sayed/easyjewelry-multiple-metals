@@ -74,6 +74,12 @@ class ViewOpening extends ViewRecord
                 ->icon(Heroicon::OutlinedQrCode)
                 ->color('gray')
                 ->url(\App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => ExchangeMath::OPENING_IN_TYPE, 'id' => $record->getKey()]), shouldOpenInNewTab: true),
+            Action::make('log')
+                ->label('Audit Log')
+                ->icon(Heroicon::OutlinedClock)
+                ->color('info')
+                ->url(fn () => \App\Filament\Resources\OpeningAudits\OpeningAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => Legacy::role() === 1),
         ];
     }
 

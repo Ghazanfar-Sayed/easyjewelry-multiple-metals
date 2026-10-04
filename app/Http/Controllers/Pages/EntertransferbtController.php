@@ -27,7 +27,7 @@ class EntertransferbtController extends PageController
             return back();
         }
 
-        DB::table('tbl_bank_transfer')->insert([
+        $id = DB::table('tbl_bank_transfer')->insertGetId([
             'date' => todbdate($request->input('date'), '1970-01-01'),
             'from_bank_account' => (int) $request->input('from_bank_account'),
             'amount' => (float) $request->input('amount', 0),
@@ -37,6 +37,7 @@ class EntertransferbtController extends PageController
             'memo' => (string) $request->input('memo'),
             'creator' => Legacy::userId(),
         ]);
+        recordBankTransferAudit($id, 'Added', Legacy::userId());
 
         return redirect('/viewtransfersbt');
     }

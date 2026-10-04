@@ -4,10 +4,11 @@ namespace App\Http\Controllers\Pages;
 
 use App\Services\SiteConfig;
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of generalset.php — "General" settings (POST save: tbl_config + logo/wide logo/arabic logo/favicon uploads). */
+/** Port of generalset.php — "General" settings (POST save: tbl_config + logo/wide logo/arabic logo/favicon uploads; print language and country are new). */
 class GeneralsetController extends PageController
 {
     public function index(Request $request)
@@ -36,6 +37,8 @@ class GeneralsetController extends PageController
                 'amount_accuracy' => (int) $request->input('amount_accuracy', 0),
                 'vat_rate' => (float) $request->input('vat_rate', 0),
                 'usd_aed_rate' => (float) $request->input('usd_aed_rate', 0),
+                'print_language' => array_key_exists((string) $request->input('print_language'), PrintLocale::LANGUAGES) ? (string) $request->input('print_language') : PrintLocale::language(),
+                'country' => array_key_exists((string) $request->input('country'), PrintLocale::COUNTRIES) ? (string) $request->input('country') : PrintLocale::country(),
             ]);
 
             // Logo → public/assets/logo/<random>.png

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\LegacyAccess;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
 use Filament\Models\Contracts\HasName;
@@ -49,6 +50,12 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
     public function isShopifyUser(): bool
     {
         return (int) $this->role === 3;
+    }
+
+    /** Role permission check ("invoice.print", see App\Support\Permissions); admins have them all. */
+    public function hasPermission(string|array $permissions): bool
+    {
+        return LegacyAccess::can($permissions, $this);
     }
 
     /** 0 means the user can see every branch. */

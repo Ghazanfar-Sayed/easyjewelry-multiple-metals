@@ -147,6 +147,8 @@ class EnterpurchasereturnController extends PageController
                 }
             }
 
+            recordPurchaseReturnAudit($purchasereturn_id, 'Added', Legacy::userId());
+
             return $purchasereturn_id;
         });
 

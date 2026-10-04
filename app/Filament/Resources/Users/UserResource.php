@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\Users;
 
+use App\Filament\Resources\Support\HasPermissions;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\Tables\UsersTable;
+use App\Models\Role;
 use App\Models\User;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -19,6 +21,8 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -30,6 +34,13 @@ use UnitEnum;
  */
 class UserResource extends Resource
 {
+    use HasPermissions {
+        getAuthorizationResponse as permissionAuthorizationResponse;
+    }
+
+    /** Role permissions user.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'user';
+
     protected static ?string $model = User::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
@@ -50,6 +61,25 @@ class UserResource extends Resource
     public static function canAccess(): bool
     {
         return LegacyAccess::allows('viewusers');
+    }
+
+    /**
+     * Admin accounts can only be changed by an admin; otherwise user.edit would let a role reset an
+     * admin's password or promote someone to Admin.
+     */
+    public static function canManage(Model $record): bool
+    {
+        return Role::mayManageUser($record->role);
+    }
+
+    /** user.* permissions, and admin accounts stay out of reach of non-admins (edit / delete / password). */
+    public static function getAuthorizationResponse(string|UnitEnum $action, ?Model $record = null): Response
+    {
+        if ($record !== null && ! static::canManage($record) && $action !== 'view' && $action !== 'viewAny') {
+            return Response::deny();
+        }
+
+        return static::permissionAuthorizationResponse($action, $record);
     }
 
     public static function form(Schema $schema): Schema
@@ -130,6 +160,7 @@ class UserResource extends Resource
                             ->action(fn (Set $set) => $set('password', self::randomPassword()))
                     ),
             ])
+            ->authorize(fn (User $record): bool => self::canEdit($record))
             ->disabled(fn (User $record): bool => self::isSameUser($record) || self::isDeleted($record))
             ->tooltip(fn (User $record): ?string => self::isDeleted($record)
                 ? 'User is deleted'
@@ -160,6 +191,7 @@ class UserResource extends Resource
             ->modalHeading('Are you sure?')
             ->modalDescription('Once deleted, you will not be able to recover the user !')
             ->modalSubmitActionLabel('Delete')
+            ->authorize(fn (User $record): bool => self::canDelete($record))
             ->disabled(fn (User $record): bool => self::isSameUser($record) || self::isDeleted($record))
             ->tooltip(fn (User $record): ?string => self::isDeleted($record)
                 ? 'User is already deleted'

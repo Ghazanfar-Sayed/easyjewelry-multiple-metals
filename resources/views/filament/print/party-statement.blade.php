@@ -5,18 +5,27 @@
      The figures come from App\Filament\Pages\Reports\PartyStatement::build(), so the sheet and
      the page can never drift apart. A4 landscape, plain CSS, no CDN library. --}}
 @extends('print.layout')
+@use('App\Support\PrintLocale')
 
 @php
     $widelogopic = asset('assets/logo/'.cfg('widelogopicid').'.png');
     $weight = (int) $weight_accuracy;
     $amount = (int) $amount_accuracy;
 
-    $drcr = fn (float $v) => $v < 0 ? 'CR' : 'DR';
-    $w = fn ($v) => number_format((float) $v, $weight).' g';
+    $drcr = fn (float $v) => pt($v < 0 ? 'CR' : 'DR');
+    $w = fn ($v) => number_format((float) $v, $weight).' '.pt('g');
+    // Row types of PartyStatement::build(): fixed texts plus "Trading Buy|Sell <qty> Ounce(s) @<rate>".
+    $typelabel = function (string $type): string {
+        if (preg_match('/^Trading (Buy|Sell) (.+) Ounce\(s\) @(.+)$/', $type, $m)) {
+            return pt('Trading '.$m[1].' :quantity Ounce(s) @:rate', ['quantity' => $m[2], 'rate' => $m[3]]);
+        }
+
+        return pt(trim($type));
+    };
     $a = fn ($v) => number_format((float) $v, $amount).' '.$currencyabb;
 @endphp
 
-@section('title', 'Statement - '.$partyname)
+@section('title', pt('Statement - :name', ['name' => $partyname]))
 
 @section('toolbar-title', $title)
 
@@ -62,7 +71,7 @@
     .head { width: 100%; border: 0; border-collapse: collapse; margin-bottom: 4mm; }
     .head td { border: 0; vertical-align: top; padding: 0; }
     .head img { max-height: 22mm; max-width: 70mm; }
-    .head .right { text-align: right; }
+    .head .right { text-align: end; }
     .doctitle { font-size: 15pt; font-weight: bold; letter-spacing: .06em; }
     .meta { line-height: 1.6; }
 
@@ -88,9 +97,9 @@
         text-align: center;
         font-weight: bold;
     }
-    table.statement td.num { text-align: right; white-space: nowrap; }
+    table.statement td.num { text-align: end; white-space: nowrap; }
     table.statement tbody tr.opening td { font-weight: bold; background-color: #f7f7f7; }
-    .footnote { margin-top: 4mm; font-size: 8pt; text-align: right; }
+    .footnote { margin-top: 4mm; font-size: 8pt; text-align: end; }
 </style>
 @endpush
 
@@ -103,17 +112,17 @@
                 <img src="{{ $widelogopic }}" alt="">
                 <div class="meta">
                     <b>{{ $company_name }}</b><br>
-                    @if ($trn != '')TRN : {{ $trn }}<br>@endif
+                    @if (PrintLocale::vat() && $trn != ''){{ pt('TRN') }} : {{ $trn }}<br>@endif
                     @if ($website != ''){{ $website }}@endif
                 </div>
             </td>
             <td class="right">
-                <div class="doctitle">STATEMENT OF ACCOUNT</div>
+                <div class="doctitle">{{ pt('STATEMENT OF ACCOUNT') }}</div>
                 <div class="meta">
-                    <b>Branch</b> : {{ $branchname }}<br>
-                    <b>Party</b> : {{ $partyname }} ({{ $currencyabb }})<br>
-                    <b>Period</b> : {{ date('d/M/Y', strtotime($fromdate)) }} &ndash; {{ date('d/M/Y', strtotime($todate)) }}<br>
-                    <b>Printed</b> : {{ date('d/M/Y H:i') }}
+                    <b>{{ pt('Branch') }}</b> : {{ $branchname }}<br>
+                    <b>{{ pt('Party') }}</b> : {{ $partyname }} ({{ $currencyabb }})<br>
+                    <b>{{ pt('Period') }}</b> : {{ pdate($fromdate, 'd/M/Y') }} &ndash; {{ pdate($todate, 'd/M/Y') }}<br>
+                    <b>{{ pt('Printed') }}</b> : {{ pdate(time(), 'd/M/Y H:i') }}
                 </div>
             </td>
         </tr>
@@ -122,31 +131,31 @@
     <table class="statement">
         <thead>
             <tr>
-                <th rowspan="2">Date</th>
-                <th rowspan="2">Type</th>
-                <th rowspan="2">ID</th>
-                <th rowspan="2">Reference</th>
-                <th colspan="3">Gross Weight (g)</th>
-                <th colspan="3">Pure Weight (g)</th>
-                <th colspan="3">Amount ({{ $currencyabb }})</th>
+                <th rowspan="2">{{ pt('Date') }}</th>
+                <th rowspan="2">{{ pt('Type') }}</th>
+                <th rowspan="2">{{ pt('ID') }}</th>
+                <th rowspan="2">{{ pt('Reference') }}</th>
+                <th colspan="3">{{ pt('Gross Weight (g)') }}</th>
+                <th colspan="3">{{ pt('Pure Weight (g)') }}</th>
+                <th colspan="3">{{ pt('Amount (:currency)', ['currency' => $currencyabb]) }}</th>
             </tr>
             <tr>
-                <th>Debit</th>
-                <th>Credit</th>
-                <th>Balance</th>
-                <th>Debit</th>
-                <th>Credit</th>
-                <th>Balance</th>
-                <th>Debit</th>
-                <th>Credit</th>
-                <th>Balance</th>
+                <th>{{ pt('Debit') }}</th>
+                <th>{{ pt('Credit') }}</th>
+                <th>{{ pt('Balance') }}</th>
+                <th>{{ pt('Debit') }}</th>
+                <th>{{ pt('Credit') }}</th>
+                <th>{{ pt('Balance') }}</th>
+                <th>{{ pt('Debit') }}</th>
+                <th>{{ pt('Credit') }}</th>
+                <th>{{ pt('Balance') }}</th>
             </tr>
         </thead>
         <tbody>
             @foreach ($rows as $r)
                 <tr @class(['opening' => $r['date'] === null])>
-                    <td>{{ $r['date'] === null ? '-' : date('d/M/Y', strtotime($r['date'])) }}</td>
-                    <td>{{ $r['type'] }}</td>
+                    <td>{{ $r['date'] === null ? '-' : pdate($r['date'], 'd/M/Y') }}</td>
+                    <td>{{ $typelabel((string) $r['type']) }}</td>
                     <td>{{ $r['doc_id'] }}</td>
                     <td>{{ $r['reference'] }}</td>
                     <td class="num">{{ $w($r['g_metal_debit']) }}</td>
@@ -163,7 +172,7 @@
         </tbody>
         <tfoot>
             <tr>
-                <th colspan="4">Closing Balance</th>
+                <th colspan="4">{{ pt('Closing Balance') }}</th>
                 <th colspan="3">{{ $w($balance[6] ?? 0) }} {{ $drcr((float) ($balance[6] ?? 0)) }}</th>
                 <th colspan="3">{{ $w($balance[1] ?? 0) }} {{ $drcr((float) ($balance[1] ?? 0)) }}</th>
                 <th colspan="3">{{ $a($balance[2] ?? 0) }} {{ $drcr((float) ($balance[2] ?? 0)) }}</th>

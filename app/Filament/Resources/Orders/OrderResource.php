@@ -7,13 +7,13 @@ use App\Filament\Resources\Orders\Pages\EditOrder;
 use App\Filament\Resources\Orders\Pages\ListOrders;
 use App\Filament\Resources\Orders\Schemas\OrderForm;
 use App\Filament\Resources\Orders\Tables\OrdersTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Order;
 use App\Support\LegacyAccess;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 /**
@@ -22,6 +22,11 @@ use UnitEnum;
  */
 class OrderResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions order.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'order';
+
     protected static ?string $model = Order::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
@@ -43,18 +48,6 @@ class OrderResource extends Resource
     public static function canAccess(): bool
     {
         return LegacyAccess::allows('vieworders');
-    }
-
-    /** The legacy "Enter Order" sidebar link / button required enterorder.php. */
-    public static function canCreate(): bool
-    {
-        return LegacyAccess::allows('enterorder');
-    }
-
-    /** The legacy list showed Edit to everyone who could open the list. */
-    public static function canEdit(Model $record): bool
-    {
-        return true;
     }
 
     public static function form(Schema $schema): Schema

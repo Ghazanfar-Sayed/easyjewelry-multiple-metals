@@ -58,7 +58,7 @@ class TransferMetal extends Page
 
     public static function canAccess(): bool
     {
-        return LegacyAccess::allows('viewtransfersmt');
+        return LegacyAccess::can('transfer_metal.create');
     }
 
     public function mount(): void

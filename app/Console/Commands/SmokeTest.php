@@ -25,7 +25,7 @@ class SmokeTest extends Command
 
     /** page-name fragment => table that supplies a sample ?id= */
     protected array $idSources = [
-        'invoiceaudit' => 'tbl_invoice_audit', 'invoice' => 'tbl_invoice', 'billhedge' => 'tbl_bill', 'billremoved' => 'tbl_bill', 'bill' => 'tbl_bill',
+        'invoiceaudit' => 'tbl_invoice_audit', 'salesreturnaudit' => 'tbl_sales_return_audit', 'purchasereturnaudit' => 'tbl_purchase_return_audit', 'billaudit' => 'tbl_bill_audit', 'exchangemetalaudit' => 'tbl_exchange_metal_audit', 'itemaudit' => 'tbl_item_audit', 'fixmetalaudit' => 'tbl_fix_metal_audit', 'transactionmetalaudit' => 'tbl_transaction_metal_audit', 'transactioncurrencyaudit' => 'tbl_transaction_currency_audit', 'banktransferaudit' => 'tbl_bank_transfer_audit', 'chequeaudit' => 'tbl_cheque_audit', 'journalaudit' => 'tbl_journal_audit', 'partyopeningaudit' => 'tbl_party_opening_audit', 'accountopeningaudit' => 'tbl_account_opening_audit', 'metalopeningaudit' => 'tbl_opening_audit', 'invoice' => 'tbl_invoice', 'billhedge' => 'tbl_bill', 'billremoved' => 'tbl_bill', 'bill' => 'tbl_bill',
         'partystatement' => 'tbl_party', 'partyopening' => 'tbl_party', 'party' => 'tbl_party', 'accountstatement' => 'tbl_account', 'account' => 'tbl_account',
         'expense' => 'tbl_expense_main', 'journal' => 'tbl_journal', 'transactionm' => 'tbl_transaction_metal_main', 'transactionsm' => 'tbl_transaction_metal_main',
         'transactionc' => 'tbl_transaction_currency', 'transactionsc' => 'tbl_transaction_currency', 'voucherc' => 'tbl_transaction_currency', 'voucherm' => 'tbl_transaction_metal_main',
@@ -57,7 +57,8 @@ class SmokeTest extends Command
             if (str_starts_with($uri, 'shopify') && ! $only) {
                 continue;
             }
-            if (in_array($uri, ['/', 'lockscr', 'signout', 'index', 'up', 'downloadattachment', 'downloadbackupnow', 'initiatenewinventorylocationsystem', 'updateopening'], true)) {
+            // multipletransfermetal re-runs a hard-coded batch of barcode transfers on every GET.
+            if (in_array($uri, ['/', 'lockscr', 'signout', 'index', 'up', 'downloadattachment', 'downloadbackupnow', 'initiatenewinventorylocationsystem', 'updateopening', 'multipletransfermetal'], true)) {
                 continue;
             }
             if ($only && ! in_array($uri, $only, true)) {

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\SoldMetalFixings;
 
 use App\Filament\Resources\SoldMetalFixings\Pages\ListSoldMetalFixings;
 use App\Filament\Resources\SoldMetalFixings\Tables\SoldMetalFixingsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\SoldMetalFixing;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -17,6 +18,11 @@ use UnitEnum;
  */
 class SoldMetalFixingResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions sold_metal_fixing.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'sold_metal_fixing';
+
     protected static ?string $model = SoldMetalFixing::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

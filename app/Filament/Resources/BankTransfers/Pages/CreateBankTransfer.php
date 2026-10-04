@@ -38,6 +38,7 @@ class CreateBankTransfer extends CreateRecord
                 'creator' => Legacy::userId(),
             ]);
             $record->save();
+            recordBankTransferAudit($record->getKey(), 'Added', Legacy::userId());
 
             return $record;
         });

@@ -13,6 +13,7 @@ use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Permissions;
 use Filament\Actions\Action;
 use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
@@ -113,11 +114,12 @@ class AdminPanelProvider extends PanelProvider
                 ->visible(fn () => LegacyAccess::allows($page));
         }
 
-        // Legacy sidebar: one top-level item per branch right after Daily Report (role 1 only).
+        // Legacy sidebar: one top-level item per branch after Daily Report (sort 1) and the
+        // Audit Log (sort 2) (role 1 only).
         // The branch list is read here, at panel registration, so it must survive a database
         // that has no tables yet (php artisan migrate on a fresh deployment) — hence the guard.
         // Per-user filtering happens in visible(), which Filament evaluates per request.
-        $sort = 1;
+        $sort = 2;
         foreach (self::branchRows() as $branch) {
             $items[] = NavigationItem::make($branch->name)
                 ->url(fn () => BranchStock::getUrl(['branch' => $branch->id]))
@@ -153,6 +155,33 @@ class AdminPanelProvider extends PanelProvider
         }
     }
 
+    /** <link> to a stylesheet in public/css, cache-busted by its modification time. */
+    protected static function stylesheet(string $file): string
+    {
+        return '<link rel="stylesheet" href="'.asset('css/'.$file).'?v='.@filemtime(public_path('css/'.$file)).'">';
+    }
+
+    /**
+     * The desktop sidebar starts as the icon rail. Filament persists the expanded /
+     * collapsed state per browser (localStorage "isOpenDesktop", default expanded), so
+     * collapse it once; from then on the user's own toggle is remembered. Runs in the
+     * <head>, before Alpine reads the stored value.
+     */
+    protected static function railDefaultScript(): string
+    {
+        return <<<'HTML'
+            <script>
+                try {
+                    if (localStorage.getItem('ej-sidebar-rail') === null) {
+                        localStorage.setItem('isOpenDesktop', 'false');
+                        if (window.innerWidth >= 1024) localStorage.setItem('isOpen', 'false');
+                        localStorage.setItem('ej-sidebar-rail', '1');
+                    }
+                } catch (e) {}
+            </script>
+            HTML;
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -165,23 +194,39 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(fn () => asset('assets/logo/'.app(SiteConfig::class)->get('widelogopicid').'.png'))
             ->brandLogoHeight('2.5rem')
             ->favicon(asset('favicon.ico'))
-            // Antique gold to match the logo; layout chrome (onyx bars, linen canvas) is in public/css/ej-filament-theme.css.
+            // "Navy & Pearl": corporate blue with Slate grays; layout chrome (navy topbar, pearl sidebar
+            // and canvas) is in public/css/ej-filament-theme.css. Tailwind's blue shifted one step so
+            // shade 600 — buttons, links and active states — is exactly #1D4ED8 (Color::hex() would
+            // keep only the hue and render it lighter).
             ->colors([
-                'primary' => Color::hex('#b8892b'),
-                'gray' => Color::Stone,
+                'primary' => [
+                    50 => '#eff6ff', 100 => '#dbeafe', 200 => '#bfdbfe', 300 => '#93c5fd', 400 => '#60a5fa',
+                    500 => '#2563eb', 600 => '#1d4ed8', 700 => '#1e40af', 800 => '#1e3a8a', 900 => '#172554',
+                    950 => '#0f1a3d',
+                ],
+                'gray' => Color::Slate,
             ])
-            ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): string => '<link rel="stylesheet" href="'
-                .asset('css/ej-filament-theme.css').'?v='.@filemtime(public_path('css/ej-filament-theme.css')).'">')
+            // Colors (ej-filament-theme.css), then spacing / density / icon rail (ej-filament-layout.css).
+            ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): string => self::stylesheet('ej-filament-theme.css')
+                .self::stylesheet('ej-filament-layout.css'))
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => self::railDefaultScript())
             ->navigationGroups(array_map(fn (string $g) => NavigationGroup::make($g)->icon(self::GROUP_ICONS[$g] ?? null)->collapsed(), self::GROUPS))
             // Legacy pages not yet rebuilt in Filament stay reachable from the panel sidebar.
             ->navigationItems(self::legacyNavigationItems())
             ->userMenuItems([
                 Action::make('classic-ui')
                     ->label('Classic UI')
-                    ->url(fn () => url('/dailyreport'))
+                    // The classic landing page of the role (Legacy::homeRedirect()); hidden for roles that
+                    // may open no classic page.
+                    ->url(fn () => url('/'))
+                    ->visible(fn () => in_array(Legacy::role(), [1, 2, 3], true) || Permissions::landingPage() !== null)
                     ->icon(Heroicon::OutlinedArrowUturnLeft),
             ])
+            // Collapsed = a 64px icon rail: group icons open their items in a flyout menu,
+            // every icon has a tooltip; the topbar chevron expands the full sidebar.
             ->sidebarCollapsibleOnDesktop()
+            ->sidebarWidth('17rem')
+            ->collapsedSidebarWidth('4rem')
             // Full-width content (no fi-width-7xl cap), like the old AdminLTE pages.
             ->maxContentWidth(Width::Full)
             ->unsavedChangesAlerts()

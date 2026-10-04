@@ -65,6 +65,9 @@
 
                     <td>
                             <a type="button" href="{{ url('/viewjournal?id='.$rowjournal->id) }}"   class="btn btn-primary btnviewviewjournal" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="fas fa-eye"></i></a>
+                            @if ($role == 1)
+                            <a type="button" href="{{ url('/journalaudit?journal='.$rowjournal->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                            @endif
                             </td>
                     <td>
                             <a type="button" href="{{ url('/editjournal?id='.$rowjournal->id) }}"   class="btn btn-warning btneditviewjournal" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>

@@ -62,6 +62,9 @@
                     <td><b>{{ $r['branchname'] }}</b></td>
                     <td>
                     <a type="button" href="{{ url('/viewopening?id='.$rowopening->id) }}"    class="btn btn-primary btnviewviewopening" style="width:100%" ><i  style="color:#ffffff" class="fas fa-eye"></i></a>
+                    @if ($role == 1)
+                    <a type="button" href="{{ url('/metalopeningaudit?opening='.$rowopening->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                    @endif
                     </td>
                     <td>
                     <a type="button" href="{{ url('/editopening?id='.$rowopening->id) }}"    class="btn btn-warning btneditviewopening" style="width:100%" {{ $r['disabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>

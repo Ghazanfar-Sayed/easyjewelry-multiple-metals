@@ -32,9 +32,12 @@ class UserForm
         return [Legacy::branch() => (string) fetchbranchname(Legacy::branch())];
     }
 
+    /** Only an admin may give the Admin role (1). */
     public static function roleOptions(): array
     {
-        return DB::table('tbl_role')->orderBy('id')->pluck('name', 'id')->all();
+        return DB::table('tbl_role')
+            ->when(Legacy::role() !== 1, fn ($query) => $query->where('id', '<>', 1))
+            ->orderBy('id')->pluck('name', 'id')->all();
     }
 
     public static function configure(Schema $schema): Schema

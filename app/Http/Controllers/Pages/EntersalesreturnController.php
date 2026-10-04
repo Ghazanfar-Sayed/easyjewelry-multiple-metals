@@ -161,6 +161,8 @@ class EntersalesreturnController extends PageController
                     }
                 }
 
+                recordSalesReturnAudit($salesreturn_id, 'Added', Legacy::userId());
+
                 if (count($dproductid) > 0) {
                     $type = 7;
                     $url = '/barcodeitemsshow?type='.$type.'&id='.$salesreturn_id;

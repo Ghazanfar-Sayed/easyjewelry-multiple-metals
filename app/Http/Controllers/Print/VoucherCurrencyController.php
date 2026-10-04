@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Print;
 
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use Illuminate\Support\Facades\DB;
-use NumberFormatter;
 
 /**
  * /admin/print/voucher-currency/{id} — voucherc.php (currency payment / receipt voucher).
@@ -21,24 +21,26 @@ class VoucherCurrencyController extends PrintController
 
         validatepermission(Legacy::sessionBranch(), $branch);
 
-        // Legacy quirk kept: voucherc.php guards on "invoice.php" and compares the
-        // user against a "salesman" column tbl_transaction_currency does not have,
-        // so every non-admin role is redirected.
-        $this->guard('invoice.php', $rowtransaction);
+        // Legacy voucherc.php guarded on "invoice.php" and on a "salesman" column this table does
+        // not have (no non-admin could print); now transaction_currency.print + creator / all users.
+        $this->guard('transaction_currency.print', $rowtransaction);
 
+        recordTransactionCurrencyAudit($id, 'Printed', Legacy::userId());
+
+        // Printed with {!! !!} (the card label carries legacy markup): labels in the print language, escaped.
         $method = match ((int) $rowtransaction->method) {
-            1 => 'Cash',
-            2 => "<font size='-2'>Credit/Debit Card</font>",
-            3 => 'Zelle',
-            4 => 'Cheque',
-            5 => 'Bank Wire',
+            1 => e(pt('Cash')),
+            2 => "<font size='-2'>".e(pt('Credit/Debit Card')).'</font>',
+            3 => e(pt('Zelle')),
+            4 => e(pt('Cheque')),
+            5 => e(pt('Bank Wire')),
             default => '',
         };
 
         $rowparty = DB::table('tbl_party')->where('id', $rowtransaction->party)->first();
         $rowbranch = DB::table('tbl_branch')->where('id', $branch)->first();
 
-        $numberFormatter = new NumberFormatter('en', NumberFormatter::SPELLOUT);
+        $numberFormatter = PrintLocale::spellout();
 
         $prefix = match ((int) $rowtransaction->type) {
             1 => 'CPV-',

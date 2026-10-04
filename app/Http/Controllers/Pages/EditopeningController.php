@@ -72,6 +72,8 @@ class EditopeningController extends PageController
             $productpweight, $productunitmaking, $producttotalmaking, $productbarcodeable, $dproductid,
             $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation, $editopenningbranch
         ) {
+            $before = captureOpeningState($id);
+
             // Roll back the stock effects of the existing detail rows
             foreach (DB::table('tbl_opening_details')->where('opening_id', $id)->get() as $rowopeningdetail) {
                 $rowitemtype = DB::table('tbl_item')->where('id', $rowopeningdetail->item_id)->first();
@@ -173,6 +175,8 @@ class EditopeningController extends PageController
                     }
                 }
             }
+
+            recordOpeningAudit($id, 'Edited', Legacy::userId(), $before);
         });
 
         if (count($dproductid) > 0) {

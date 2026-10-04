@@ -8,6 +8,7 @@ use App\Filament\Resources\Schemes\Pages\SchemeParticipantPayments;
 use App\Filament\Resources\Schemes\Pages\SchemeParticipants;
 use App\Filament\Resources\Schemes\Schemas\SchemeForm;
 use App\Filament\Resources\Schemes\Tables\SchemesTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Scheme;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -26,6 +27,11 @@ use function Filament\Support\original_request;
  */
 class SchemeResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions scheme.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'scheme';
+
     protected static ?string $model = Scheme::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

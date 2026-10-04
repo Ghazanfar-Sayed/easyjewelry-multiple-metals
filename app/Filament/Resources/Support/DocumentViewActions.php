@@ -19,14 +19,15 @@ use Illuminate\Support\Facades\Storage;
  */
 class DocumentViewActions
 {
-    /** "Print" header action opening a legacy print page in a new tab. */
+    /** "Print" header action opening a legacy print page in a new tab (needs the resource's print permission). */
     public static function print(string $url, string $label = 'Print'): Action
     {
         return Action::make('print')
             ->label($label)
             ->icon(Heroicon::OutlinedPrinter)
             ->color('success')
-            ->url($url, shouldOpenInNewTab: true);
+            ->url($url, shouldOpenInNewTab: true)
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
     }
 
     /**

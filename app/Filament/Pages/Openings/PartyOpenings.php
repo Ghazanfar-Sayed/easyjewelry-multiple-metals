@@ -147,6 +147,12 @@ class PartyOpenings extends ReportPage
                     ->color(fn (array $record): string => $record['metal_type'] === 'Debit' ? 'danger' : 'success'),
             ])
             ->recordActions([
+                Action::make('log')
+                    ->label('Log')
+                    ->icon(Heroicon::OutlinedClock)
+                    ->color('info')
+                    ->url(fn (array $record): string => \App\Filament\Resources\PartyOpeningAudits\PartyOpeningAuditResource::urlForDocument((int) $record['_id']))
+                    ->visible(Legacy::role() === 1),
                 Action::make('edit')
                     ->label('Edit')
                     ->icon(Heroicon::OutlinedPencilSquare)

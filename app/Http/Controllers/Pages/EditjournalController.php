@@ -38,6 +38,8 @@ class EditjournalController extends PageController
             $from_account = str_replace('P-', '', $from_account_input);
             $to_account = str_replace('P-', '', $to_account_input);
 
+            $before = captureJournalState($id);
+
             DB::table('tbl_journal')->where('id', $id)->update([
                 'date' => todbdate($request->input('date')),
                 'from_account' => (int) $from_account,
@@ -51,6 +53,7 @@ class EditjournalController extends PageController
                 'editor' => Legacy::userId(),
                 'edited_at' => $edited_at,
             ]);
+            recordJournalAudit($id, 'Edited', Legacy::userId(), $before);
 
             return redirect('/viewjournals');
         }

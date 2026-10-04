@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TransactionCurrencies;
 
+use App\Filament\Resources\Support\HasPermissions;
 use App\Filament\Resources\TransactionCurrencies\Pages\CreateTransactionCurrency;
 use App\Filament\Resources\TransactionCurrencies\Pages\EditTransactionCurrency;
 use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
@@ -22,6 +23,11 @@ use UnitEnum;
  */
 class TransactionCurrencyResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions transaction_currency.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'transaction_currency';
+
     protected static ?string $model = TransactionCurrency::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

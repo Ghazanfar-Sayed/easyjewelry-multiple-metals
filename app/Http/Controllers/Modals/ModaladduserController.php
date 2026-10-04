@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,10 @@ class ModaladduserController extends Controller
 {
     public function store(Request $request)
     {
+        if (! Role::mayManageUser($request->input('roleadduser'))) {
+            return swal_redirect('Not allowed !', 'Only an admin can create an admin user.');
+        }
+
         // password_hash(..., PASSWORD_DEFAULT) -> bcrypt, same as Hash::make()
         $password = Hash::make((string) $request->input('passwordadduser'));
         $color = '#000000';

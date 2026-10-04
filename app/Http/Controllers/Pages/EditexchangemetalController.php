@@ -120,6 +120,8 @@ class EditexchangemetalController extends PageController
             $productgweight, $productpweight, $productunitmaking, $producttotalmaking, $productbarcodeable,
             $exchangetype, $dproductid, $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation
         ) {
+            $before = captureExchangeMetalState($id);
+
             // Reverse the stock effect of the existing detail rows.
             foreach (DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->get() as $rowexchangedetail) {
                 $rowitemtype = DB::table('tbl_item')->where('id', $rowexchangedetail->item_id)->first();
@@ -274,6 +276,8 @@ class EditexchangemetalController extends PageController
                     }
                 }
             }
+
+            recordExchangeMetalAudit($id, 'Edited', Legacy::userId(), $before);
         });
 
         $exchange_metal_id = $id;

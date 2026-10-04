@@ -67,6 +67,8 @@ class EdittransactionmController extends PageController
         $pweights = (array) $request->input('productpweight', []);
 
         DB::transaction(function () use ($request, $id, $userid, $date, $branch, $type, $toparty, $item_ids, $purities, $qtys, $gweights, $pweights) {
+            $before = captureTransactionMetalState($id);
+
             // Legacy reverted the stock of the FIRST detail row only (single fetch) before deleting all rows.
             $rowtransaction = DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->first();
 
@@ -173,6 +175,8 @@ class EdittransactionmController extends PageController
                     }
                 }
             }
+
+            recordTransactionMetalAudit($id, 'Edited', $userid, $before);
         });
 
         if ($toparty == 0) {

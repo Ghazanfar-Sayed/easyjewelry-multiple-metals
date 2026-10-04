@@ -80,6 +80,7 @@ class CreateJournal extends CreateRecord
             'created_at' => $created_at,
             'branch' => (int) ($data['branch'] ?? 0),
         ]));
+        recordJournalAudit($id, 'Added', Legacy::userId());
 
         return Journal::query()->findOrFail($id);
     }

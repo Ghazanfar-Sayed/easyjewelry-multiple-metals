@@ -66,7 +66,7 @@
                           <div class="input-group">
                             <select  class="form-control roleedituser"  name="roleedituser" id="roleedituser" autocomplete="off" required>
                             <option value="" disabled selected>Select Role</option>
-                            {!! fetchselectoption('tbl_role', 'id', 'name') !!}
+                            {!! \App\Models\Role::selectOptions() !!}
 
                                 </select>
                             <div class="input-group-append">

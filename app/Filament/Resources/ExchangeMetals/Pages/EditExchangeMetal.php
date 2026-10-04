@@ -108,6 +108,8 @@ class EditExchangeMetal extends EditRecord
         DB::transaction(function () use ($id, $branch, $data) {
             DB::statement("SET time_zone = '+04:00'");
 
+            $before = captureExchangeMetalState($id);
+
             ExchangeMath::reverseExchangeDetails($id);
 
             DB::table('tbl_exchange_metal')->where('id', $id)->update([
@@ -119,6 +121,8 @@ class EditExchangeMetal extends EditRecord
             foreach ((array) ($data['lines'] ?? []) as $line) {
                 $this->createdBarcodes += ExchangeMath::applyExchangeLine($id, $branch, $line);
             }
+
+            recordExchangeMetalAudit($id, 'Edited', Legacy::userId(), $before);
         });
 
         return $record->refresh();

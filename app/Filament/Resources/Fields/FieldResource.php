@@ -7,6 +7,7 @@ use App\Filament\Resources\Fields\Pages\EditField;
 use App\Filament\Resources\Fields\Pages\ListFields;
 use App\Filament\Resources\Fields\Schemas\FieldForm;
 use App\Filament\Resources\Fields\Tables\FieldsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Field;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -22,6 +23,11 @@ use UnitEnum;
  */
 class FieldResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions field.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'field';
+
     protected static ?string $model = Field::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

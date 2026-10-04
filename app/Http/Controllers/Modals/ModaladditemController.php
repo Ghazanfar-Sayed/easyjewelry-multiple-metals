@@ -13,7 +13,7 @@ class ModaladditemController extends Controller
     public function store(Request $request)
     {
         try {
-            DB::table('tbl_item')->insert([
+            $id = DB::table('tbl_item')->insertGetId([
                 'karat' => (string) $request->input('karatadditem'),
                 'item_code' => (string) $request->input('itemcodeadditem'),
                 'standard_purity' => (float) $request->input('standard_purityadditem'),
@@ -21,7 +21,9 @@ class ModaladditemController extends Controller
                 'description' => (string) $request->input('descriptionadditem'),
                 'taxable' => (int) $request->input('taxableadditem'),
                 'barcodeable' => (int) $request->input('barcodeableadditem'),
+                'category_id' => (int) $request->input('categoryadditem') ?: null,
             ]);
+            recordItemAudit($id, 'Added', $request->user()->userid ?? 0);
         } catch (QueryException) {
             return swal_redirect('Please try again !', 'Duplicate Item ');
         }

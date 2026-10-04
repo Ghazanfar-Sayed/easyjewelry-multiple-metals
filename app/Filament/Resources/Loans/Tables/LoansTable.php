@@ -141,6 +141,7 @@ class LoansTable
                     ->url(fn (Loan $record) => LoanResource::getUrl('repayments', ['record' => $record])),
                 EditAction::make(),
                 Action::make('close')
+                    ->authorize(fn () => LoanResource::permits('edit'))
                     ->label('Close')
                     ->icon(Heroicon::OutlinedLockClosed)
                     ->color('success')
@@ -160,6 +161,7 @@ class LoansTable
                         Notification::make()->success()->title('Loan closed')->send();
                     }),
                 Action::make('reopen')
+                    ->authorize(fn () => LoanResource::permits('edit'))
                     ->label('Open')
                     ->icon(Heroicon::OutlinedLockOpen)
                     ->color('primary')

@@ -2,26 +2,40 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Services\InvoiceAuditService;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of invoiceauditdetail.php — one invoice audit event (admin only). */
+/**
+ * Port of invoiceauditdetail.php — one invoice audit event (admin only).
+ * Shows the stored change list plus the document before/after the action with
+ * every changed value highlighted (same diff as the Filament view page).
+ * SalesreturnauditdetailController reuses it for sales returns.
+ */
 class InvoiceauditdetailController extends PageController
 {
+    public static function auditConfig(): array
+    {
+        return InvoiceauditController::auditConfig();
+    }
+
     public function index(Request $request)
     {
         if (Legacy::role() != 1) {
             return redirect('/');
         }
 
-        $eventId = $request->has('id') ? (int) $request->query('id') : 0;
-        $event = DB::table('tbl_invoice_audit')->where('id', $eventId)->first();
+        $audit = static::auditConfig();
+        $service = $audit['service'];
 
-        if (! $event || (Legacy::branch() != 0 && (int) $event->branch !== Legacy::branch())) {
-            return redirect('/invoiceaudit');
+        $eventId = $request->has('id') ? (int) $request->query('id') : 0;
+        $event = DB::table($service::AUDIT_TABLE)->where('id', $eventId)->first();
+
+        if (! $event || (Legacy::branch() != 0 && $service::BRANCH_SCOPED && (int) $event->branch !== Legacy::branch())) {
+            return redirect($audit['listUrl']);
         }
+
+        $docId = (int) $event->{$service::DOC_ID_COLUMN};
 
         $changes = json_decode((string) $event->changes_json, true);
         if (! is_array($changes)) {
@@ -30,32 +44,17 @@ class InvoiceauditdetailController extends PageController
         $snapshot = json_decode((string) $event->snapshot_json, true);
         $previous = json_decode((string) $event->previous_json, true);
 
-        $snapshotTitle = 'Invoice after this action';
-        if ($event->action === 'Deleted') {
-            $snapshotTitle = 'Invoice at the time it was deleted';
-        } elseif ($event->action === 'Added') {
-            $snapshotTitle = 'Invoice when it was added';
-        } elseif ($event->action === 'Printed') {
-            $snapshotTitle = 'Invoice when it was printed';
-        }
+        $diff = $audit['diff']::build(is_array($previous) ? $previous : null, is_array($snapshot) ? $snapshot : null, (string) $event->action);
+        $twoColumn = $diff['twoColumn'];
+        $hasSnapshot = is_array($snapshot) || is_array($previous);
+        $snapshotTitle = $twoColumn ? $audit['noun'].' before and after' : $service::snapshotTitle((string) $event->action);
 
-        // Legacy rendered invoiceAuditRenderState() twice (Before / After) for an edit,
-        // otherwise once under $snapshotTitle. The view loops over these panels.
-        if ($event->action === 'Edited' && is_array($previous)) {
-            $twoColumn = true;
-            $panels = [
-                ['title' => 'Before', 'state' => $previous],
-                ['title' => 'After', 'state' => $snapshot],
-            ];
-        } else {
-            $twoColumn = false;
-            $panels = [
-                ['title' => $snapshotTitle, 'state' => $snapshot],
-            ];
-        }
+        $username = $service::userName($event->user_id);
+        $branchname = fetchbranchname($event->branch) ?? '';
+        $docExists = DB::table($audit['docTable'])->where('id', $docId)->exists();
 
-        $username = InvoiceAuditService::userName($event->user_id);
-
-        return view('pages.invoiceauditdetail', compact('event', 'changes', 'snapshot', 'previous', 'snapshotTitle', 'twoColumn', 'panels', 'username'));
+        return view('pages.invoiceauditdetail', compact(
+            'audit', 'event', 'docId', 'changes', 'diff', 'twoColumn', 'hasSnapshot', 'snapshotTitle', 'username', 'branchname', 'docExists'
+        ));
     }
 }

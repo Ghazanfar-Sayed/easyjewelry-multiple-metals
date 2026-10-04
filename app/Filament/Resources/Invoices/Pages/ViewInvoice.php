@@ -72,15 +72,12 @@ class ViewInvoice extends ViewRecord
     {
         $record = $this->getRecord();
         $taxFree = (int) $record->invoicetax === 2;
-        $salesman = Legacy::role() === 2;
 
         return [
             DocumentViewActions::print(url('/admin/print/invoice/'.$record->getKey()))
                 ->disabled($taxFree)
                 ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : null),
-            EditAction::make()->color('warning')
-                ->disabled($salesman)
-                ->tooltip($salesman ? 'Salesmen cannot edit invoices' : null),
+            EditAction::make()->color('warning'),
             $this->memoAction(),
             DocumentViewActions::attachments(7, $record->getKey(), url('/viewinvoices')),
             Action::make('log')

@@ -45,7 +45,7 @@ class PrintLabels extends Page
 
     public static function canAccess(): bool
     {
-        return LegacyAccess::allows('viewbarcodes');
+        return LegacyAccess::can('barcode.print');
     }
 
     protected function getHeaderActions(): array

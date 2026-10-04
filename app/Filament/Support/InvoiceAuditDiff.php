@@ -13,6 +13,9 @@ use App\Services\InvoiceAuditService;
  */
 class InvoiceAuditDiff
 {
+    /** The audit service whose field definitions and comparison rules apply. */
+    public const SERVICE = InvoiceAuditService::class;
+
     /** @return array{header: array, lines: array, payments: array, twoColumn: bool} */
     public static function build(?array $previous, ?array $snapshot, string $action): array
     {
@@ -20,9 +23,9 @@ class InvoiceAuditDiff
 
         return [
             'twoColumn' => $twoColumn,
-            'header' => self::headerRows($twoColumn ? $previous : null, $snapshot ?? $previous ?? []),
-            'lines' => self::lineRows($twoColumn ? $previous : null, $snapshot ?? $previous ?? [], $twoColumn),
-            'payments' => self::paymentRows($twoColumn ? $previous : null, $snapshot ?? $previous ?? [], $twoColumn),
+            'header' => static::headerRows($twoColumn ? $previous : null, $snapshot ?? $previous ?? []),
+            'lines' => static::lineRows($twoColumn ? $previous : null, $snapshot ?? $previous ?? [], $twoColumn),
+            'payments' => static::paymentRows($twoColumn ? $previous : null, $snapshot ?? $previous ?? [], $twoColumn),
         ];
     }
 
@@ -30,8 +33,8 @@ class InvoiceAuditDiff
     protected static function headerRows(?array $before, array $after): array
     {
         $rows = [
-            ['label' => 'Invoice', 'key' => 'id', 'type' => 'text'],
-            ...InvoiceAuditService::headerFields(),
+            ['label' => static::SERVICE::NOUN, 'key' => 'id', 'type' => 'text'],
+            ...static::SERVICE::headerFields(),
             ['label' => 'Branch', 'key' => 'branch_name', 'type' => 'text'],
         ];
 
@@ -41,9 +44,9 @@ class InvoiceAuditDiff
             $new = $after[$field['key']] ?? null;
             $out[] = [
                 'label' => $field['label'],
-                'before' => $before === null ? '' : InvoiceAuditService::displayValue($old ?? '', $field['type']),
-                'after' => InvoiceAuditService::displayValue($new ?? '', $field['type']),
-                'changed' => $before !== null && ! InvoiceAuditService::sameValue($old ?? '', $new ?? '', $field['type']),
+                'before' => $before === null ? '' : static::SERVICE::displayValue($old ?? '', $field['type']),
+                'after' => static::SERVICE::displayValue($new ?? '', $field['type']),
+                'changed' => $before !== null && ! static::SERVICE::sameValue($old ?? '', $new ?? '', $field['type']),
             ];
         }
 
@@ -69,15 +72,15 @@ class InvoiceAuditDiff
     {
         if (! $twoColumn) {
             return array_map(fn (array $line) => [
-                'title' => InvoiceAuditService::lineTitle($line),
+                'title' => static::SERVICE::lineTitle($line),
                 'status' => 'same',
                 'before' => null,
-                'after' => self::formatLine($line),
+                'after' => static::formatLine($line),
                 'changed' => [],
             ], (array) ($after['lines'] ?? []));
         }
 
-        $pairs = InvoiceAuditService::pairBuckets((array) ($before['lines'] ?? []), (array) ($after['lines'] ?? []), [InvoiceAuditService::class, 'lineIdentity']);
+        $pairs = static::SERVICE::pairBuckets((array) ($before['lines'] ?? []), (array) ($after['lines'] ?? []), [static::SERVICE, 'lineIdentity']);
 
         $out = [];
         foreach ($pairs as $pair) {
@@ -88,8 +91,8 @@ class InvoiceAuditDiff
             } elseif ($pair['after'] === null) {
                 $status = 'removed';
             } else {
-                foreach (self::LINE_FIELDS as $field) {
-                    if (! InvoiceAuditService::sameValue($pair['before'][$field['key']] ?? '', $pair['after'][$field['key']] ?? '', $field['type'])) {
+                foreach (static::LINE_FIELDS as $field) {
+                    if (! static::SERVICE::sameValue($pair['before'][$field['key']] ?? '', $pair['after'][$field['key']] ?? '', $field['type'])) {
                         $changed[$field['key']] = true;
                         $status = 'changed';
                     }
@@ -97,10 +100,10 @@ class InvoiceAuditDiff
             }
 
             $out[] = [
-                'title' => InvoiceAuditService::lineTitle($pair['after'] ?? $pair['before']),
+                'title' => static::SERVICE::lineTitle($pair['after'] ?? $pair['before']),
                 'status' => $status,
-                'before' => $pair['before'] === null ? null : self::formatLine($pair['before']),
-                'after' => $pair['after'] === null ? null : self::formatLine($pair['after']),
+                'before' => $pair['before'] === null ? null : static::formatLine($pair['before']),
+                'after' => $pair['after'] === null ? null : static::formatLine($pair['after']),
                 'changed' => $changed,
             ];
         }
@@ -111,9 +114,9 @@ class InvoiceAuditDiff
     /** @return array<string, string> key => display value */
     protected static function formatLine(array $line): array
     {
-        $out = ['title' => InvoiceAuditService::lineTitle($line)];
-        foreach (self::LINE_FIELDS as $field) {
-            $out[$field['key']] = InvoiceAuditService::displayValue($line[$field['key']] ?? '', $field['type']);
+        $out = ['title' => static::SERVICE::lineTitle($line)];
+        foreach (static::LINE_FIELDS as $field) {
+            $out[$field['key']] = static::SERVICE::displayValue($line[$field['key']] ?? '', $field['type']);
         }
 
         return $out;
@@ -124,15 +127,15 @@ class InvoiceAuditDiff
      */
     protected static function paymentRows(?array $before, array $after, bool $twoColumn): array
     {
-        $acc = InvoiceAuditService::accuracies();
-        $format = fn (array $p) => InvoiceAuditService::formatNumber($p['amount'] ?? 0, $acc['amount']);
+        $acc = static::SERVICE::accuracies();
+        $format = fn (array $p) => static::SERVICE::formatNumber($p['amount'] ?? 0, $acc['amount']);
         $title = fn (array $p) => ($p['kind'] ?? 'Payment').': '.($p['method_name'] ?? '').' / '.($p['account_name'] ?? '');
 
         if (! $twoColumn) {
             return array_map(fn (array $p) => ['title' => $title($p), 'status' => 'same', 'before' => null, 'after' => $format($p)], (array) ($after['payments'] ?? []));
         }
 
-        $pairs = InvoiceAuditService::pairBuckets((array) ($before['payments'] ?? []), (array) ($after['payments'] ?? []), [InvoiceAuditService::class, 'paymentIdentity']);
+        $pairs = static::SERVICE::pairBuckets((array) ($before['payments'] ?? []), (array) ($after['payments'] ?? []), [static::SERVICE, 'paymentIdentity']);
 
         $out = [];
         foreach ($pairs as $pair) {
@@ -141,7 +144,7 @@ class InvoiceAuditDiff
                 $status = 'added';
             } elseif ($pair['after'] === null) {
                 $status = 'removed';
-            } elseif (! InvoiceAuditService::sameValue($pair['before']['amount'] ?? 0, $pair['after']['amount'] ?? 0, 'amount')) {
+            } elseif (! static::SERVICE::sameValue($pair['before']['amount'] ?? 0, $pair['after']['amount'] ?? 0, 'amount')) {
                 $status = 'changed';
             }
 

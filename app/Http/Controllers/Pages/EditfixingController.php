@@ -41,6 +41,8 @@ class EditfixingController extends PageController
             return back();
         }
 
+        $before = captureFixMetalState($id);
+
         DB::table('tbl_fix_metal')->where('id', $id)->update([
             'fixingrefnumber' => (string) $request->input('fixingrefnumber', ''),
             'type' => (int) $request->input('typefixmetal', 0),
@@ -57,6 +59,7 @@ class EditfixingController extends PageController
             'branch' => (int) $request->input('fixmetalbranch', 0),
             'creator' => Legacy::userId(),
         ]);
+        recordFixMetalAudit($id, 'Edited', Legacy::userId(), $before);
 
         return redirect('/viewfixings');
     }

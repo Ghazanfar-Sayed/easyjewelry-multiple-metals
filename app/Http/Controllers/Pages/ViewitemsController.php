@@ -18,6 +18,7 @@ class ViewitemsController extends PageController
         $tquantity = 0;
         $tgweight = 0;
         $tpweight = 0;
+        $categories = DB::table('tbl_item_category')->pluck('name', 'id');
 
         foreach (DB::table('tbl_item')->get() as $rowitem) {
             $taxable = (int) $rowitem->taxable === 2 ? 'Non-Taxable' : 'Taxable';
@@ -54,6 +55,7 @@ class ViewitemsController extends PageController
 
             $rows[] = [
                 'item' => $rowitem,
+                'category' => $categories[$rowitem->category_id] ?? '',
                 'taxable' => $taxable,
                 'barcodeable' => $barcodeable,
                 'quantity' => $quantity,

@@ -103,6 +103,12 @@ class ViewBill extends ViewRecord
                 ->color('gray')
                 ->url(fn () => \App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => BillsTable::IN_TYPE, 'id' => $this->getRecord()->getKey()]), shouldOpenInNewTab: true),
             DocumentViewActions::attachments(3, $record->getKey(), url('/viewbills')),
+            Action::make('log')
+                ->label('Audit Log')
+                ->icon(Heroicon::OutlinedClock)
+                ->color('info')
+                ->url(fn () => \App\Filament\Resources\BillAudits\BillAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => Legacy::role() === 1),
         ];
     }
 

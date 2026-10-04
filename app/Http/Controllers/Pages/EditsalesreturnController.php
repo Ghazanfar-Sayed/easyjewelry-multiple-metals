@@ -60,6 +60,8 @@ class EditsalesreturnController extends PageController
 
         try {
             DB::transaction(function () use ($request, $id, $vat_rate, &$url) {
+                $salesReturnAuditBefore = captureSalesReturnState($id);
+
                 // Undo the stock effect of the existing detail rows.
                 foreach (DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->get() as $rowsalesreturndetail) {
                     $rowitemtype = DB::table('tbl_item')->where('id', (int) $rowsalesreturndetail->item_id)->first();
@@ -196,6 +198,8 @@ class EditsalesreturnController extends PageController
                         }
                     }
                 }
+
+                recordSalesReturnAudit($salesreturn_id, 'Edited', Legacy::userId(), $salesReturnAuditBefore);
 
                 if (count($dproductid) > 0) {
                     $type = 7;

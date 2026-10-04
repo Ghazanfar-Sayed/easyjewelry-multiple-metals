@@ -46,18 +46,18 @@ class LegacyDeleter
         DB::transaction(function () use ($type, $id, $userId) {
             match ($type) {
                 self::INVOICE => $this->deleteInvoice($id, $userId),
-                self::TRANSACTION_CURRENCY => $this->deleteTransactionCurrency($id),
-                self::TRANSACTION_METAL => $this->deleteTransactionMetal($id),
-                self::EXPENSE => $this->deleteExpense($id),
-                self::BILL => $this->deleteBill($id),
-                self::EXCHANGE_METAL => $this->deleteExchangeMetal($id),
-                self::BANK_TRANSFER => $this->deleteBankTransfer($id),
-                self::FIX_METAL => $this->deleteFixMetal($id),
-                self::SALES_RETURN => $this->deleteSalesReturn($id),
-                self::PURCHASE_RETURN => $this->deletePurchaseReturn($id),
+                self::TRANSACTION_CURRENCY => $this->deleteTransactionCurrency($id, $userId),
+                self::TRANSACTION_METAL => $this->deleteTransactionMetal($id, $userId),
+                self::EXPENSE => $this->deleteExpense($id, $userId),
+                self::BILL => $this->deleteBill($id, $userId),
+                self::EXCHANGE_METAL => $this->deleteExchangeMetal($id, $userId),
+                self::BANK_TRANSFER => $this->deleteBankTransfer($id, $userId),
+                self::FIX_METAL => $this->deleteFixMetal($id, $userId),
+                self::SALES_RETURN => $this->deleteSalesReturn($id, $userId),
+                self::PURCHASE_RETURN => $this->deletePurchaseReturn($id, $userId),
                 self::ORDER => $this->deleteOrder($id),
-                self::JOURNAL => $this->deleteJournal($id),
-                self::OPENING => $this->deleteOpening($id),
+                self::JOURNAL => $this->deleteJournal($id, $userId),
+                self::OPENING => $this->deleteOpening($id, $userId),
                 self::METAL_STOCKTAKING => $this->deleteStocktaking($id),
                 default => throw new \InvalidArgumentException('Unsupported legacy delete type '.$type),
             };
@@ -80,14 +80,17 @@ class LegacyDeleter
     }
 
     /** ajaxdelete type 10 (and 24) */
-    public function deleteTransactionCurrency(int $id): void
+    public function deleteTransactionCurrency(int $id, int $userId = 0): void
     {
+        $before = captureTransactionCurrencyState($id);
         DB::table('tbl_transaction_currency')->where('id', $id)->delete();
+        recordTransactionCurrencyAudit($id, 'Deleted', $userId, $before);
     }
 
     /** ajaxdelete type 11 */
-    public function deleteTransactionMetal(int $id): void
+    public function deleteTransactionMetal(int $id, int $userId = 0): void
     {
+        $before = captureTransactionMetalState($id);
         foreach (DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->get() as $t) {
             if ((int) $t->type === 1) {
                 $this->adjustNonBarcode($t->item_id, $t->branch, +$t->quantity, +$t->gweight, +$t->pweight);
@@ -96,19 +99,23 @@ class LegacyDeleter
             }
         }
         DB::table('tbl_transaction_metal_main')->where('id', $id)->delete();
+        recordTransactionMetalAudit($id, 'Deleted', $userId, $before);
         DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->delete();
     }
 
     /** ajaxdelete type 15 */
-    public function deleteExpense(int $id): void
+    public function deleteExpense(int $id, int $userId = 0): void
     {
+        $before = captureChequeState($id);
         DB::table('tbl_expense_main')->where('id', $id)->delete();
+        recordChequeAudit($id, 'Deleted', $userId, $before);
         DB::table('tbl_expense')->where('expense_id', $id)->delete();
     }
 
     /** ajaxdelete type 16 */
-    public function deleteBill(int $id): void
+    public function deleteBill(int $id, int $userId = 0): void
     {
+        $before = captureBillState($id);
         foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $d) {
             $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
             if ($barcodeable === 1) {
@@ -118,6 +125,7 @@ class LegacyDeleter
             }
         }
         DB::table('tbl_bill')->where('id', $id)->delete();
+        recordBillAudit($id, 'Deleted', $userId, $before);
         DB::table('tbl_bill_details')->where('bill_id', $id)->delete();
         DB::table('tbl_transaction_currency')->where('billidpaidvat', $id)->delete();
         DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
@@ -125,8 +133,9 @@ class LegacyDeleter
     }
 
     /** ajaxdelete type 17 */
-    public function deleteExchangeMetal(int $id): void
+    public function deleteExchangeMetal(int $id, int $userId = 0): void
     {
+        $before = captureExchangeMetalState($id);
         foreach (DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->get() as $d) {
             $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
             if ($barcodeable === 1) {
@@ -144,24 +153,30 @@ class LegacyDeleter
             }
         }
         DB::table('tbl_exchange_metal')->where('id', $id)->delete();
+        recordExchangeMetalAudit($id, 'Deleted', $userId, $before);
         DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->delete();
     }
 
     /** ajaxdelete type 18 */
-    public function deleteBankTransfer(int $id): void
+    public function deleteBankTransfer(int $id, int $userId = 0): void
     {
+        $before = captureBankTransferState($id);
         DB::table('tbl_bank_transfer')->where('id', $id)->delete();
+        recordBankTransferAudit($id, 'Deleted', $userId, $before);
     }
 
     /** ajaxdelete type 19 */
-    public function deleteFixMetal(int $id): void
+    public function deleteFixMetal(int $id, int $userId = 0): void
     {
+        $before = captureFixMetalState($id);
         DB::table('tbl_fix_metal')->where('id', $id)->delete();
+        recordFixMetalAudit($id, 'Deleted', $userId, $before);
     }
 
     /** ajaxdelete type 21 */
-    public function deleteSalesReturn(int $id): void
+    public function deleteSalesReturn(int $id, int $userId = 0): void
     {
+        $before = captureSalesReturnState($id);
         foreach (DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->get() as $d) {
             $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
             if ($barcodeable === 1) {
@@ -171,16 +186,19 @@ class LegacyDeleter
             }
         }
         DB::table('tbl_sales_return')->where('id', $id)->delete();
+        recordSalesReturnAudit($id, 'Deleted', $userId, $before);
         DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->delete();
     }
 
     /** ajaxdelete type 22 */
-    public function deletePurchaseReturn(int $id): void
+    public function deletePurchaseReturn(int $id, int $userId = 0): void
     {
+        $before = capturePurchaseReturnState($id);
         foreach (DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->get() as $d) {
             $this->releaseOutDetail($d, $d->item_details_id);
         }
         DB::table('tbl_purchase_return')->where('id', $id)->delete();
+        recordPurchaseReturnAudit($id, 'Deleted', $userId, $before);
         DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->delete();
     }
 
@@ -191,14 +209,17 @@ class LegacyDeleter
     }
 
     /** ajaxdelete type 37 */
-    public function deleteJournal(int $id): void
+    public function deleteJournal(int $id, int $userId = 0): void
     {
+        $before = captureJournalState($id);
         DB::table('tbl_journal')->where('id', $id)->delete();
+        recordJournalAudit($id, 'Deleted', $userId, $before);
     }
 
     /** ajaxdelete type 14 (metal opening: drop created barcodes, reverse non-barcode stock). */
-    public function deleteOpening(int $id): void
+    public function deleteOpening(int $id, int $userId = 0): void
     {
+        $before = captureOpeningState($id);
         foreach (DB::table('tbl_opening_details')->where('opening_id', $id)->get() as $d) {
             $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
             if ($barcodeable === 1) {
@@ -208,6 +229,7 @@ class LegacyDeleter
             }
         }
         DB::table('tbl_opening')->where('id', $id)->delete();
+        recordOpeningAudit($id, 'Deleted', $userId, $before);
         DB::table('tbl_opening_details')->where('opening_id', $id)->delete();
     }
 

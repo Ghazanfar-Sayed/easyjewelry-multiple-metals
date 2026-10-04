@@ -47,6 +47,8 @@ class CreateExchangeMetal extends CreateRecord
                 $this->createdBarcodes += ExchangeMath::applyExchangeLine($id, $branch, $line);
             }
 
+            recordExchangeMetalAudit($id, 'Added', Legacy::userId());
+
             return ExchangeMetal::query()->findOrFail($id);
         });
     }

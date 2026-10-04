@@ -58,17 +58,18 @@ class LegacyList
         return new HtmlString(number_format((float) $value, $accuracy).' <b>'.e((string) $unit).'</b>');
     }
 
+    /** End-aligned, like the quantity and money columns, so digits and units line up (tabular figures in ej-filament-layout.css). */
     public static function weightColumn(string $name, string $label): TextColumn
     {
         $accuracy = (int) cfg('weight_accuracy');
 
-        return TextColumn::make($name)->label($label)->sortable()
+        return TextColumn::make($name)->label($label)->sortable()->alignEnd()
             ->formatStateUsing(fn ($state) => self::amount($state, $accuracy, 'g'))->html();
     }
 
     public static function quantityColumn(string $name = 'totalquantity', string $label = 'Total Quantity'): TextColumn
     {
-        return TextColumn::make($name)->label($label)->sortable()
+        return TextColumn::make($name)->label($label)->sortable()->alignEnd()
             ->formatStateUsing(fn ($state) => new HtmlString(e((string) $state).' <b>Pc(s)</b>'))->html();
     }
 
@@ -77,7 +78,7 @@ class LegacyList
     {
         $accuracy = (int) cfg('amount_accuracy');
 
-        return TextColumn::make($name)->label($label)->sortable()
+        return TextColumn::make($name)->label($label)->sortable()->alignEnd()
             ->formatStateUsing(fn ($state, Model $record) => self::amount($state, $accuracy, fetchcurrencyabb($record->{$currencyAttribute})))
             ->html();
     }
@@ -212,19 +213,23 @@ class LegacyList
             ->url($url)->openUrlInNewTab($newTab);
     }
 
+    /** Print / view / edit / delete follow the role permission of the resource they are shown in (ResourcePermission). */
     public static function printLink(Closure $url): Action
     {
-        return self::link('print', 'Print', $url, 'success', Heroicon::OutlinedPrinter, true);
+        return self::link('print', 'Print', $url, 'success', Heroicon::OutlinedPrinter, true)
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
     }
 
     public static function viewLink(Closure $url): Action
     {
-        return self::link('view', 'View', $url, 'info', Heroicon::OutlinedEye);
+        return self::link('view', 'View', $url, 'info', Heroicon::OutlinedEye)
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'view'));
     }
 
     public static function editLink(Closure $url): Action
     {
-        return self::link('edit', 'Edit', $url, 'warning', Heroicon::OutlinedPencilSquare);
+        return self::link('edit', 'Edit', $url, 'warning', Heroicon::OutlinedPencilSquare)
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'edit'));
     }
 
     /**
@@ -239,6 +244,7 @@ class LegacyList
             ->modalHeading('Are you sure?')
             ->modalDescription('Once deleted, you will not be able to recover the '.$what.' !')
             ->modalSubmitActionLabel('Delete')
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
             ->action(function (Model $record) use ($type, $what) {
                 app(LegacyDeleter::class)->delete($type, (int) $record->getKey(), Legacy::userId());
                 Notification::make()->success()->title(ucfirst($what).' deleted')->send();

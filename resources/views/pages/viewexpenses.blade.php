@@ -92,6 +92,9 @@
                             </td>
                     <td>
                             <a type="button" href="{{ url('/viewexpense?id='.$rowexpense->id) }}"   class="btn btn-primary btnviewviewexpense" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="fas fa-eye"></i></a>
+                            @if ($role == 1)
+                            <a type="button" href="{{ url('/chequeaudit?cheque='.$rowexpense->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                            @endif
                             </td>
                     <td>
                             <a type="button" href="{{ url('/editexpense?id='.$rowexpense->id) }}"   class="btn btn-warning btneditviewexpense" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>

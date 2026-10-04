@@ -65,13 +65,15 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
     });
 
     // ---- Modal form handlers (modals/*.php POST blocks) ----
-    Route::prefix('modals')->name('modals.')->group(function () {
+    // Each modal form needs the role permission listed in Permissions::MODALS.
+    Route::prefix('modals')->name('modals.')->middleware('modal.permission')->group(function () {
         Route::post('/modalattachment', [AttachmentController::class, 'upload'])->name('modalattachment');
         Route::post('/modaladdaccount', [Modals\ModaladdaccountController::class, 'store'])->name('modaladdaccount');
         Route::post('/modaladdbranch', [Modals\ModaladdbranchController::class, 'store'])->name('modaladdbranch');
         Route::post('/modaladdcurrency', [Modals\ModaladdcurrencyController::class, 'store'])->name('modaladdcurrency');
         Route::post('/modaladdfield', [Modals\ModaladdfieldController::class, 'store'])->name('modaladdfield');
         Route::post('/modaladditem', [Modals\ModaladditemController::class, 'store'])->name('modaladditem');
+        Route::post('/modaladditemcategory', [Modals\ModaladditemcategoryController::class, 'store'])->name('modaladditemcategory');
         Route::post('/modaladdlocation', [Modals\ModaladdlocationController::class, 'store'])->name('modaladdlocation');
         Route::post('/modaladdparty', [Modals\ModaladdpartyController::class, 'store'])->name('modaladdparty');
         Route::post('/modaladdparty1', [Modals\Modaladdparty1Controller::class, 'store'])->name('modaladdparty1');
@@ -92,6 +94,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/modaleditcurrency', [Modals\ModaleditcurrencyController::class, 'store'])->name('modaleditcurrency');
         Route::post('/modaleditfield', [Modals\ModaleditfieldController::class, 'store'])->name('modaleditfield');
         Route::post('/modaledititem', [Modals\ModaledititemController::class, 'store'])->name('modaledititem');
+        Route::post('/modaledititemcategory', [Modals\ModaledititemcategoryController::class, 'store'])->name('modaledititemcategory');
         Route::post('/modaleditlocation', [Modals\ModaleditlocationController::class, 'store'])->name('modaleditlocation');
         Route::post('/modaleditparty', [Modals\ModaleditpartyController::class, 'store'])->name('modaleditparty');
         Route::post('/modaleditpartyopening', [Modals\ModaleditpartyopeningController::class, 'store'])->name('modaleditpartyopening');
@@ -227,8 +230,37 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/invoice', [Pages\InvoiceController::class, 'index'])->name('invoice');
         Route::get('/invoice1', [Pages\Invoice1Controller::class, 'index'])->name('invoice1');
         Route::get('/invoice2', [Pages\Invoice2Controller::class, 'index'])->name('invoice2');
+        Route::get('/auditlog', [Pages\AuditlogController::class, 'index'])->name('auditlog');
         Route::get('/invoiceaudit', [Pages\InvoiceauditController::class, 'index'])->name('invoiceaudit');
         Route::get('/invoiceauditdetail', [Pages\InvoiceauditdetailController::class, 'index'])->name('invoiceauditdetail');
+        Route::get('/salesreturnaudit', [Pages\SalesreturnauditController::class, 'index'])->name('salesreturnaudit');
+        Route::get('/salesreturnauditdetail', [Pages\SalesreturnauditdetailController::class, 'index'])->name('salesreturnauditdetail');
+        Route::get('/purchasereturnaudit', [Pages\PurchasereturnauditController::class, 'index'])->name('purchasereturnaudit');
+        Route::get('/purchasereturnauditdetail', [Pages\PurchasereturnauditdetailController::class, 'index'])->name('purchasereturnauditdetail');
+        Route::get('/billaudit', [Pages\BillauditController::class, 'index'])->name('billaudit');
+        Route::get('/billauditdetail', [Pages\BillauditdetailController::class, 'index'])->name('billauditdetail');
+        Route::get('/exchangemetalaudit', [Pages\ExchangemetalauditController::class, 'index'])->name('exchangemetalaudit');
+        Route::get('/exchangemetalauditdetail', [Pages\ExchangemetalauditdetailController::class, 'index'])->name('exchangemetalauditdetail');
+        Route::get('/itemaudit', [Pages\ItemauditController::class, 'index'])->name('itemaudit');
+        Route::get('/itemauditdetail', [Pages\ItemauditdetailController::class, 'index'])->name('itemauditdetail');
+        Route::get('/fixmetalaudit', [Pages\FixmetalauditController::class, 'index'])->name('fixmetalaudit');
+        Route::get('/fixmetalauditdetail', [Pages\FixmetalauditdetailController::class, 'index'])->name('fixmetalauditdetail');
+        Route::get('/transactionmetalaudit', [Pages\TransactionmetalauditController::class, 'index'])->name('transactionmetalaudit');
+        Route::get('/transactionmetalauditdetail', [Pages\TransactionmetalauditdetailController::class, 'index'])->name('transactionmetalauditdetail');
+        Route::get('/transactioncurrencyaudit', [Pages\TransactioncurrencyauditController::class, 'index'])->name('transactioncurrencyaudit');
+        Route::get('/transactioncurrencyauditdetail', [Pages\TransactioncurrencyauditdetailController::class, 'index'])->name('transactioncurrencyauditdetail');
+        Route::get('/banktransferaudit', [Pages\BanktransferauditController::class, 'index'])->name('banktransferaudit');
+        Route::get('/banktransferauditdetail', [Pages\BanktransferauditdetailController::class, 'index'])->name('banktransferauditdetail');
+        Route::get('/chequeaudit', [Pages\ChequeauditController::class, 'index'])->name('chequeaudit');
+        Route::get('/chequeauditdetail', [Pages\ChequeauditdetailController::class, 'index'])->name('chequeauditdetail');
+        Route::get('/journalaudit', [Pages\JournalauditController::class, 'index'])->name('journalaudit');
+        Route::get('/journalauditdetail', [Pages\JournalauditdetailController::class, 'index'])->name('journalauditdetail');
+        Route::get('/metalopeningaudit', [Pages\MetalopeningauditController::class, 'index'])->name('metalopeningaudit');
+        Route::get('/metalopeningauditdetail', [Pages\MetalopeningauditdetailController::class, 'index'])->name('metalopeningauditdetail');
+        Route::get('/partyopeningaudit', [Pages\PartyopeningauditController::class, 'index'])->name('partyopeningaudit');
+        Route::get('/partyopeningauditdetail', [Pages\PartyopeningauditdetailController::class, 'index'])->name('partyopeningauditdetail');
+        Route::get('/accountopeningaudit', [Pages\AccountopeningauditController::class, 'index'])->name('accountopeningaudit');
+        Route::get('/accountopeningauditdetail', [Pages\AccountopeningauditdetailController::class, 'index'])->name('accountopeningauditdetail');
         Route::get('/makingpnlbybarcode', [Pages\MakingpnlbybarcodeController::class, 'index'])->name('makingpnlbybarcode');
         Route::get('/multipletransfermetal', [Pages\MultipletransfermetalController::class, 'index'])->name('multipletransfermetal');
         Route::get('/newstocktaking', [Pages\NewstocktakingController::class, 'index'])->name('newstocktaking');
@@ -308,6 +340,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/viewinvoice', [Pages\ViewinvoiceController::class, 'index'])->name('viewinvoice');
         Route::get('/viewinvoice1', [Pages\Viewinvoice1Controller::class, 'index'])->name('viewinvoice1');
         Route::get('/viewinvoices', [Pages\ViewinvoicesController::class, 'index'])->name('viewinvoices');
+        Route::get('/viewitemcategories', [Pages\ViewitemcategoriesController::class, 'index'])->name('viewitemcategories');
         Route::get('/viewitems', [Pages\ViewitemsController::class, 'index'])->name('viewitems');
         Route::get('/viewitemsbylocation', [Pages\ViewitemsbylocationController::class, 'index'])->name('viewitemsbylocation');
         Route::get('/viewjournal', [Pages\ViewjournalController::class, 'index'])->name('viewjournal');
@@ -341,6 +374,11 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/viewtransfersbt', [Pages\ViewtransfersbtController::class, 'index'])->name('viewtransfersbt');
         Route::get('/viewtransfersmt', [Pages\ViewtransfersmtController::class, 'index'])->name('viewtransfersmt');
         Route::get('/viewusers', [Pages\ViewusersController::class, 'index'])->name('viewusers');
+        // Users > Roles (admin only; not offered as a page permission, see Permissions::ADMIN_ONLY_PAGES)
+        Route::get('/viewroles', [Pages\ViewrolesController::class, 'index'])->name('viewroles');
+        Route::post('/viewroles', [Pages\ViewrolesController::class, 'store']);
+        Route::get('/editrole', [Pages\EditroleController::class, 'index'])->name('editrole');
+        Route::post('/editrole', [Pages\EditroleController::class, 'store']);
         Route::get('/voucherc', [Pages\VouchercController::class, 'index'])->name('voucherc');
         Route::get('/voucherm', [Pages\VouchermController::class, 'index'])->name('voucherm');
         Route::get('/xreport', [Pages\XreportController::class, 'index'])->name('xreport');

@@ -47,6 +47,8 @@ class EditJournal extends EditRecord
     {
         $edited_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
 
+        $before = captureJournalState((int) $record->id);
+
         DB::transaction(fn () => DB::table('tbl_journal')->where('id', (int) $record->id)->update([
             'date' => todbdate($data['date']),
             'from_account' => $data['from_account'],
@@ -60,6 +62,7 @@ class EditJournal extends EditRecord
             'editor' => Legacy::userId(),
             'edited_at' => $edited_at,
         ]));
+        recordJournalAudit((int) $record->id, 'Edited', Legacy::userId(), $before);
 
         return $record->refresh();
     }

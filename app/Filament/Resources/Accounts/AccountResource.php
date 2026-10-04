@@ -7,6 +7,7 @@ use App\Filament\Resources\Accounts\Pages\EditAccount;
 use App\Filament\Resources\Accounts\Pages\ListAccounts;
 use App\Filament\Resources\Accounts\Schemas\AccountForm;
 use App\Filament\Resources\Accounts\Tables\AccountsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Account;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -24,6 +25,11 @@ use UnitEnum;
  */
 class AccountResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions account.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'account';
+
     protected static ?string $model = Account::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

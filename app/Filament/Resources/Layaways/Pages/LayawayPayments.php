@@ -68,6 +68,7 @@ class LayawayPayments extends Page implements HasTable
 
         return [
             Action::make('receive')
+                ->authorize(fn () => LayawayResource::permits('edit'))
                 ->label('Receive Payment')
                 ->icon(Heroicon::OutlinedBanknotes)
                 ->color('warning')

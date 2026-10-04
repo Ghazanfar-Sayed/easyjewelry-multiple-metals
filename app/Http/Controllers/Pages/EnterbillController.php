@@ -234,6 +234,8 @@ class EnterbillController extends PageController
                         ]);
                     }
                 }
+
+                recordBillAudit($bill_id, 'Added', $userid);
             });
         } catch (QueryException) {
             // legacy: a failed "insert into tbl_bill" (duplicate bill number) skipped everything and re-rendered the page

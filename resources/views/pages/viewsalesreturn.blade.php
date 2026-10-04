@@ -18,6 +18,11 @@
           <div class="col-sm-6">
             <h1>Metal Sales Return</h1>
           </div>
+          @if ($role == 1)
+          <div class="col-sm-6 text-right">
+            <a class="btn btn-info" href="{{ url('/salesreturnaudit') }}?salesreturn={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
+          </div>
+          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>

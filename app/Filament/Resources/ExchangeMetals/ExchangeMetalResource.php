@@ -8,6 +8,7 @@ use App\Filament\Resources\ExchangeMetals\Pages\ListExchangeMetals;
 use App\Filament\Resources\ExchangeMetals\Pages\ViewExchangeMetal;
 use App\Filament\Resources\ExchangeMetals\Schemas\ExchangeMetalForm;
 use App\Filament\Resources\ExchangeMetals\Tables\ExchangeMetalsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\ExchangeMetal;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -22,6 +23,11 @@ use UnitEnum;
  */
 class ExchangeMetalResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions exchange_metal.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'exchange_metal';
+
     protected static ?string $model = ExchangeMetal::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

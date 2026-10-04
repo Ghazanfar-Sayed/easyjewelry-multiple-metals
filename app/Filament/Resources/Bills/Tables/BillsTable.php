@@ -82,6 +82,8 @@ class BillsTable
                 SelectFilter::make('billtype')->label('Type')->options([1 => 'Unfix', 2 => 'Fix']),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (Bill $record) => \App\Filament\Resources\BillAudits\BillAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (Bill $record) => url('/admin/print/bill/'.$record->id)),
                 ViewAction::make()->color('info'),
                 LegacyList::editLink(fn (Bill $record) => BillResource::getUrl('edit', ['record' => $record]))

@@ -12,8 +12,11 @@ class ModaledititemController extends Controller
 {
     public function store(Request $request)
     {
+        $id = (int) $request->input('edititemid');
+        $before = captureItemState($id);
+
         try {
-            DB::table('tbl_item')->where('id', (int) $request->input('edititemid'))->update([
+            DB::table('tbl_item')->where('id', $id)->update([
                 'karat' => (string) $request->input('karatedititem'),
                 'item_code' => (string) $request->input('itemcodeedititem'),
                 'standard_purity' => (float) $request->input('standard_purityedititem'),
@@ -21,7 +24,9 @@ class ModaledititemController extends Controller
                 'description' => (string) $request->input('descriptionedititem'),
                 'taxable' => (int) $request->input('taxableedititem'),
                 'barcodeable' => (int) $request->input('barcodeableedititem'),
+                'category_id' => (int) $request->input('categoryedititem') ?: null,
             ]);
+            recordItemAudit($id, 'Edited', $request->user()->userid ?? 0, $before);
         } catch (QueryException) {
             return swal_redirect('Please try again !', 'Duplicate Item ');
         }

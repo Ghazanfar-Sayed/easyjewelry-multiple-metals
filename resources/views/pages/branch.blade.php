@@ -163,6 +163,7 @@ $(document).ready(function () {
                 $('#taxableedititem').val(data['taxable']);
                 $('#barcodeableedititem').val(data['barcodeable']);
                 $('#descriptionedititem').val(data['description']);
+                $('#categoryedititem').val(data['category_id'] || '');
             }
         });
 

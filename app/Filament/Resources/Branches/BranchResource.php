@@ -7,6 +7,7 @@ use App\Filament\Resources\Branches\Pages\EditBranch;
 use App\Filament\Resources\Branches\Pages\ListBranches;
 use App\Filament\Resources\Branches\Schemas\BranchForm;
 use App\Filament\Resources\Branches\Tables\BranchesTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Branch;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -21,6 +22,11 @@ use UnitEnum;
  */
 class BranchResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions branch.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'branch';
+
     protected static ?string $model = Branch::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

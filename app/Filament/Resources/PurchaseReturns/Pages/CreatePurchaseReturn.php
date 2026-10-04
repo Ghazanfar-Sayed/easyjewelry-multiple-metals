@@ -65,8 +65,8 @@ class CreatePurchaseReturn extends CreateRecord
     {
         $record = $this->getRecord();
 
-        if ((int) $record->purchasereturntype === 1) {
-            return url('/bill?type=2&id='.$record->getKey());
+        if ((int) $record->purchasereturntype === 1 && PurchaseReturnResource::canPrint()) {
+            return url('/admin/print/bill/'.$record->getKey().'?type=2');
         }
 
         return $this->getResource()::getUrl('index');

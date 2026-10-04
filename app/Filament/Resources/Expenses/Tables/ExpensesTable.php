@@ -67,6 +67,8 @@ class ExpensesTable
                 LegacyList::dateRangeFilter(),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (ExpenseMain $record) => \App\Filament\Resources\ChequeAudits\ChequeAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 ViewAction::make()->color('info')
                     ->disabled(fn (ExpenseMain $record) => self::locked($record))
                     ->tooltip(fn (ExpenseMain $record) => self::lockedTooltip($record)),

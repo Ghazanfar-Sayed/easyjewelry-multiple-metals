@@ -6,6 +6,7 @@ use App\Filament\Resources\Reminders\Pages\CreateReminder;
 use App\Filament\Resources\Reminders\Pages\ListReminders;
 use App\Filament\Resources\Reminders\Schemas\ReminderForm;
 use App\Filament\Resources\Reminders\Tables\RemindersTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Reminder;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -21,6 +22,11 @@ use UnitEnum;
  */
 class ReminderResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions reminder.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'reminder';
+
     protected static ?string $model = Reminder::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

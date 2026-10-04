@@ -56,6 +56,12 @@ class ViewJournal extends ViewRecord
     {
         return [
             EditAction::make()->color('warning'),
+            \Filament\Actions\Action::make('log')
+                ->label('Audit Log')
+                ->icon(\Filament\Support\Icons\Heroicon::OutlinedClock)
+                ->color('info')
+                ->url(fn () => \App\Filament\Resources\JournalAudits\JournalAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => \App\Support\Legacy::role() === 1),
         ];
     }
 

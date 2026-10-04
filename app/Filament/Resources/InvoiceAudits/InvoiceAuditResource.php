@@ -35,6 +35,9 @@ class InvoiceAuditResource extends Resource
 
     protected static ?int $navigationSort = 9;
 
+    /** Table class (SERVICE / DOC_URL / DOC_TABLE); SalesReturnAuditResource swaps it. */
+    public const TABLE = InvoiceAuditsTable::class;
+
     /** The legacy sidebar showed the log to role 1 only. */
     public static function canAccess(): bool
     {
@@ -49,7 +52,7 @@ class InvoiceAuditResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();
-        if (Legacy::branch() !== 0) {
+        if (Legacy::branch() !== 0 && static::TABLE::SERVICE::BRANCH_SCOPED) {
             $query->where('branch', Legacy::branch());
         }
 
@@ -58,7 +61,7 @@ class InvoiceAuditResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return InvoiceAuditsTable::configure($table);
+        return static::TABLE::configure($table);
     }
 
     public static function getPages(): array
@@ -72,6 +75,14 @@ class InvoiceAuditResource extends Resource
     /** URL of the log filtered to one invoice (used by the invoice list). */
     public static function urlForInvoice(int $invoiceId): string
     {
-        return static::getUrl('index', ['tableFilters' => ['invoice_id' => ['invoice_id' => $invoiceId]]]);
+        return static::urlForDocument($invoiceId);
+    }
+
+    /** URL of the log filtered to one document (the table's id filter is named after the id column). */
+    public static function urlForDocument(int $docId): string
+    {
+        $column = static::TABLE::SERVICE::DOC_ID_COLUMN;
+
+        return static::getUrl('index', ['tableFilters' => [$column => [$column => $docId]]]);
     }
 }

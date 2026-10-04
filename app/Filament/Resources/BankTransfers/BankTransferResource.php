@@ -8,6 +8,7 @@ use App\Filament\Resources\BankTransfers\Pages\ListBankTransfers;
 use App\Filament\Resources\BankTransfers\Pages\ViewBankTransfer;
 use App\Filament\Resources\BankTransfers\Schemas\BankTransferForm;
 use App\Filament\Resources\BankTransfers\Tables\BankTransfersTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\BankTransfer;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -22,6 +23,11 @@ use UnitEnum;
  */
 class BankTransferResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions bank_transfer.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'bank_transfer';
+
     protected static ?string $model = BankTransfer::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

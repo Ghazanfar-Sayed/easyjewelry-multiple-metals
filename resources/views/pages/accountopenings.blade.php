@@ -63,6 +63,9 @@
                     <td>{{ number_format((float) $r['currency_opening_balance'], $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
                     <td>
                     <button type="button" id="{{ $rowaccount->id }}"   class="btn btn-warning btneditaccountopening" style="width:100%" ><i  style="color:#ffffff" class="fas fa-edit"></i></button>
+                    @if ($role == 1)
+                    <a type="button" href="{{ url('/accountopeningaudit?account='.$rowaccount->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                    @endif
                     </td>
 
                 </tr>

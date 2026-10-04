@@ -68,6 +68,8 @@ class EditTransactionMetal extends EditRecord
         return DB::transaction(function () use ($record, $id, $userid, $branch, $header, $lines) {
             DB::statement("SET time_zone = '+04:00'");
 
+            $before = captureTransactionMetalState($id);
+
             // Legacy reverted the stock of the FIRST detail row only (single fetch) before deleting all rows.
             $rowtransaction = DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->first();
 
@@ -96,6 +98,8 @@ class EditTransactionMetal extends EditRecord
             $record->update($header + ['branch' => $branch]);
 
             CreateTransactionMetal::insertLines($id, $header, $lines, $branch, $userid);
+
+            recordTransactionMetalAudit($id, 'Edited', $userid, $before);
 
             return $record;
         });

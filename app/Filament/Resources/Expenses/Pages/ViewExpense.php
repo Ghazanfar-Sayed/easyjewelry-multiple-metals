@@ -65,6 +65,12 @@ class ViewExpense extends ViewRecord
                 ->disabled(fn () => ExpensesTable::locked($record))
                 ->tooltip(fn () => ExpensesTable::lockedTooltip($record)),
             DocumentViewActions::attachments(2, $record->getKey(), url('/viewexpenses')),
+            \Filament\Actions\Action::make('log')
+                ->label('Audit Log')
+                ->icon(\Filament\Support\Icons\Heroicon::OutlinedClock)
+                ->color('info')
+                ->url(fn () => \App\Filament\Resources\ChequeAudits\ChequeAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => \App\Support\Legacy::role() === 1),
         ];
     }
 

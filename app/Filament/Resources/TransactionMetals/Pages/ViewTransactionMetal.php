@@ -70,6 +70,12 @@ class ViewTransactionMetal extends ViewRecord
                 ->visible((int) $record->to_party === 0),
             EditAction::make()->color('warning'),
             DocumentViewActions::attachments(6, $record->getKey(), url('/viewtransactionsm')),
+            \Filament\Actions\Action::make('log')
+                ->label('Audit Log')
+                ->icon(\Filament\Support\Icons\Heroicon::OutlinedClock)
+                ->color('info')
+                ->url(fn () => \App\Filament\Resources\TransactionMetalAudits\TransactionMetalAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => Legacy::role() === 1),
         ];
     }
 

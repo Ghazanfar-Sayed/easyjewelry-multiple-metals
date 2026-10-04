@@ -80,6 +80,8 @@ class PartyOpeningAction
                     ->required(),
             ])
             ->action(function (array $data, Party $record): void {
+                $before = capturePartyOpeningState($record->getKey());
+
                 $record->forceFill([
                     'opening_edit_date' => date('Y-m-d'),
                     'opening_editor' => Legacy::userId(),
@@ -89,6 +91,7 @@ class PartyOpeningAction
                     'currency_opening_creditdebit' => (int) $data['currency_opening_creditdebit'],
                     'metal_opening_creditdebit' => (int) $data['metal_opening_creditdebit'],
                 ])->save();
+                recordPartyOpeningAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
 
                 Notification::make()->success()->title('Opening balances saved')->send();
             });

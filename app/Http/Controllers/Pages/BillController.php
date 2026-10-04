@@ -51,28 +51,35 @@ class BillController extends PageController
             $allowedurls = explode(',', (string) ($rowrole->allowedurls ?? ''));
 
             // legacy compared against $rowbill->salesman, a column tbl_bill does not have (null)
-            if (! in_array('bill.php', $allowedurls) || Legacy::userId() != ($rowbill->salesman ?? null)) {
+            if (! in_array('bill.php', $allowedurls) || (Legacy::userId() != ($rowbill->salesman ?? null) && ! Legacy::seesAllUsers())) {
                 throw new HttpResponseException(redirect('/'));
             }
         }
 
-        $duedatecalc = date('d/M/Y', strtotime($rowbill->date));
+        if ($type == 2) {
+            recordPurchaseReturnAudit($rowbill->id, 'Printed', Legacy::userId());
+        } else {
+            recordBillAudit($rowbill->id, 'Printed', Legacy::userId());
+        }
+
+        // printed due date, in the print calendar (pdate)
+        $duedatecalc = pdate(strtotime($rowbill->date), 'd/M/Y');
         $billterm = $rowbill->billterm ?? null; // not a column of tbl_bill in the legacy schema either
 
         if ($billterm == 2) {
-            $duedatecalc = date('d/M/Y', strtotime($rowbill->date.' + 3 days'));
+            $duedatecalc = pdate(strtotime($rowbill->date.' + 3 days'), 'd/M/Y');
         } elseif ($billterm == 3) {
-            $duedatecalc = date('d/M/Y', strtotime($rowbill->date.' + 7 days'));
+            $duedatecalc = pdate(strtotime($rowbill->date.' + 7 days'), 'd/M/Y');
         } elseif ($billterm == 4) {
-            $duedatecalc = date('d/M/Y', strtotime($rowbill->date.' + 15 days'));
+            $duedatecalc = pdate(strtotime($rowbill->date.' + 15 days'), 'd/M/Y');
         } elseif ($billterm == 5) {
-            $duedatecalc = date('d/M/Y', strtotime($rowbill->date.' + 21 days'));
+            $duedatecalc = pdate(strtotime($rowbill->date.' + 21 days'), 'd/M/Y');
         } elseif ($billterm == 6) {
-            $duedatecalc = date('d/M/Y', strtotime($rowbill->date.' + 30 days'));
+            $duedatecalc = pdate(strtotime($rowbill->date.' + 30 days'), 'd/M/Y');
         }
 
         // legacy: numfmt_create($locale, NumberFormatter::SPELLOUT) with $locale undefined (default locale)
-        $fmt = new \NumberFormatter('en', \NumberFormatter::SPELLOUT);
+        $fmt = \App\Support\PrintLocale::spellout();
 
         $rowparty = DB::table('tbl_party')->where('id', $rowbill->party)->first();
         $rowbranch = DB::table('tbl_branch')->where('id', $rowbill->branch)->first();

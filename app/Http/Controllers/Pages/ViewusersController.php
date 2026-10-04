@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Role;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,9 @@ class ViewusersController extends PageController
             }
 
             $deleteddisabled = '';
+
+            // Only an admin may change an admin account (Role::mayManageUser).
+            $admindisabled = Role::mayManageUser($rowlistuser->role) ? '' : 'disabled';
             $status = "<font color='green'><b>Active</b></font";
 
             if ($rowlistuser->deleted == 1) {
@@ -42,6 +46,7 @@ class ViewusersController extends PageController
                 'user' => $rowlistuser,
                 'sameuserdisabled' => $sameuserdisabled,
                 'deleteddisabled' => $deleteddisabled,
+                'admindisabled' => $admindisabled,
                 'status' => $status,
                 'branch' => $branch,
             ];

@@ -7,6 +7,7 @@ use App\Filament\Resources\Items\Pages\EditItem;
 use App\Filament\Resources\Items\Pages\ListItems;
 use App\Filament\Resources\Items\Schemas\ItemForm;
 use App\Filament\Resources\Items\Tables\ItemsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Item;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -21,6 +22,11 @@ use UnitEnum;
  */
 class ItemResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions item.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'item';
+
     protected static ?string $model = Item::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

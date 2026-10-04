@@ -78,6 +78,8 @@ class TransactionMetalsTable
                 SelectFilter::make('type')->label('Type')->options([1 => 'Pay', 2 => 'Receive']),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (TransactionMetalMain $record) => \App\Filament\Resources\TransactionMetalAudits\TransactionMetalAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (TransactionMetalMain $record) => url('/admin/print/voucher-metal/'.$record->id))
                     ->visible(fn (TransactionMetalMain $record) => (int) $record->to_party === 0),
                 ViewAction::make()->color('info'),

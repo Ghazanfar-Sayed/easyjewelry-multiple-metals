@@ -9,6 +9,7 @@ use App\Filament\Resources\Invoices\Pages\ListInvoices;
 use App\Filament\Resources\Invoices\Pages\ViewInvoice;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Tables\InvoicesTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Invoice;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -23,6 +24,11 @@ use UnitEnum;
  */
 class InvoiceResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions invoice.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'invoice';
+
     protected static ?string $model = Invoice::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

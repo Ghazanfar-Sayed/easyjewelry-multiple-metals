@@ -145,6 +145,27 @@
 
     </div>
 
+    <div class="col-md-6">
+
+                <label>Category</label>
+                              <div class="input-group mb-3">
+
+                <select  class="form-control" name="categoryadditem" id="categoryadditem" autocomplete="off">
+                    <option value="" selected>No Category</option>
+                    @foreach (DB::table('tbl_item_category')->orderBy('name')->get() as $itemcategory)
+                    <option value="{{ $itemcategory->id }}">{{ $itemcategory->name }}</option>
+                    @endforeach
+                </select>
+
+                <div class="input-group-append">
+                <div class="input-group-text">
+                  <span class="fas fa-folder"></span>
+                </div>
+                </div>
+                </div>
+
+    </div>
+
 </div>
 
       </div>

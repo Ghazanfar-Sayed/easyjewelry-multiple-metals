@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\InvoiceAudits\Tables;
 
-use App\Models\InvoiceAudit;
 use App\Services\InvoiceAuditService;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
@@ -14,11 +13,23 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Audit log table. SalesReturnAuditsTable reuses it by overriding the constants
+ * (service = which audit table/columns, DOC_URL = the print page of a document).
+ */
 class InvoiceAuditsTable
 {
     public const ACTIONS = ['Added' => 'Added', 'Edited' => 'Edited', 'Deleted' => 'Deleted', 'Printed' => 'Printed'];
+
+    public const SERVICE = InvoiceAuditService::class;
+
+    /** Print page of a document (id appended); null when the document has none. */
+    public const DOC_URL = '/invoice?id=';
+
+    public const DOC_TABLE = 'tbl_invoice';
 
     public static function actionColor(string $action): string
     {
@@ -32,31 +43,33 @@ class InvoiceAuditsTable
 
     public static function configure(Table $table): Table
     {
-        $amountAccuracy = (int) cfg('amount_accuracy', 2);
+        $service = static::SERVICE;
+        $noun = $service::NOUN;
+        $idColumn = $service::DOC_ID_COLUMN;
 
         return $table
             ->defaultSort('event_at', 'desc')
             ->striped()
             ->columns([
                 TextColumn::make('event_at')->label('When')->dateTime('d/M/Y H:i')->sortable(),
-                TextColumn::make('invoice_id')->label('Invoice #')->sortable()->searchable()->weight('bold'),
-                TextColumn::make('action')->label('Action')->badge()->color(fn (string $state) => self::actionColor($state)),
-                TextColumn::make('user_id')->label('User')->state(fn (InvoiceAudit $record) => InvoiceAuditService::userName($record->user_id)),
-                TextColumn::make('branch')->label('Branch')->state(fn (InvoiceAudit $record) => fetchbranchname($record->branch) ?? '-'),
-                TextColumn::make('invoice_date')->label('Invoice date')->date('d/M/Y'),
-                TextColumn::make('invoicerefnumber')->label('Reference')->searchable()->placeholder('-'),
-                TextColumn::make('party_name')->label('Customer')->searchable()->limit(30),
-                TextColumn::make('total')->label('Total')
-                    ->state(fn (InvoiceAudit $record) => number_format((float) $record->total, $amountAccuracy).' '.$record->currency_abb)
+                TextColumn::make($idColumn)->label($noun.' #')->sortable()->searchable()->weight('bold'),
+                TextColumn::make('action')->label('Action')->badge()->color(fn (string $state) => static::actionColor($state)),
+                TextColumn::make('user_id')->label('User')->state(fn (Model $record) => $service::userName($record->user_id)),
+                TextColumn::make('branch')->label('Branch')->state(fn (Model $record) => fetchbranchname($record->branch) ?? '-')->visible($service::BRANCH_SCOPED),
+                TextColumn::make($service::DOC_DATE_COLUMN)->label($noun.' date')->date('d/M/Y')->visible($service::HAS_DOC_DATE),
+                TextColumn::make($service::DOC_REF_COLUMN)->label('Reference')->searchable()->placeholder('-'),
+                TextColumn::make('party_name')->label($service::PARTY_LABEL)->searchable()->limit(30),
+                TextColumn::make('total')->label($service::TOTAL_LABEL)
+                    ->state(fn (Model $record) => $service::displayValue($record->total ?? 0, $service::TOTAL_TYPE).' '.$record->currency_abb)
                     ->alignEnd(),
-                TextColumn::make('summary')->label('Summary')->limit(70)->tooltip(fn (InvoiceAudit $record) => $record->summary)->wrap(),
+                TextColumn::make('summary')->label('Summary')->limit(70)->tooltip(fn (Model $record) => $record->summary)->wrap(),
             ])
             ->filters([
-                Filter::make('invoice_id')
-                    ->schema([TextInput::make('invoice_id')->label('Invoice #')->numeric()])
-                    ->query(fn (Builder $query, array $data) => $query->when($data['invoice_id'] ?? null, fn ($q, $id) => $q->where('invoice_id', (int) $id)))
-                    ->indicateUsing(fn (array $data) => ($data['invoice_id'] ?? null) ? 'Invoice #'.$data['invoice_id'] : null),
-                SelectFilter::make('action')->options(self::ACTIONS),
+                Filter::make($idColumn)
+                    ->schema([TextInput::make($idColumn)->label($noun.' #')->numeric()])
+                    ->query(fn (Builder $query, array $data) => $query->when($data[$idColumn] ?? null, fn ($q, $id) => $q->where($idColumn, (int) $id)))
+                    ->indicateUsing(fn (array $data) => ($data[$idColumn] ?? null) ? $noun.' #'.$data[$idColumn] : null),
+                SelectFilter::make('action')->options(array_combine($service::ACTIONS, $service::ACTIONS)),
                 SelectFilter::make('user_id')->label('User')
                     ->options(fn () => DB::table('tbl_user')->orderBy('username')->pluck('username', 'userid')->all()),
                 Filter::make('event_at')
@@ -71,12 +84,12 @@ class InvoiceAuditsTable
             ])
             ->recordActions([
                 ViewAction::make()->label('Details'),
-                Action::make('invoice')
-                    ->label('Invoice')
+                Action::make('document')
+                    ->label($noun)
                     ->icon(Heroicon::OutlinedPrinter)
                     ->color('gray')
-                    ->url(fn (InvoiceAudit $record) => url('/invoice?id='.$record->invoice_id), shouldOpenInNewTab: true)
-                    ->visible(fn (InvoiceAudit $record) => DB::table('tbl_invoice')->where('id', $record->invoice_id)->exists()),
+                    ->url(fn (Model $record) => url(static::DOC_URL.$record->{$idColumn}), shouldOpenInNewTab: true)
+                    ->visible(fn (Model $record) => static::DOC_URL !== null && DB::table(static::DOC_TABLE)->where('id', $record->{$idColumn})->exists()),
             ]);
     }
 }

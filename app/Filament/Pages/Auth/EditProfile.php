@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Auth;
 
+use App\Filament\Pages\Support\HasReadableWidth;
 use Closure;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Forms\Components\FileUpload;
@@ -25,6 +26,8 @@ use SensitiveParameter;
  */
 class EditProfile extends BaseEditProfile
 {
+    use HasReadableWidth;
+
     public function form(Schema $schema): Schema
     {
         return $schema

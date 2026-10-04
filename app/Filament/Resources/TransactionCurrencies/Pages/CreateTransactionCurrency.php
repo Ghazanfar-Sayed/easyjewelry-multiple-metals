@@ -59,6 +59,7 @@ class CreateTransactionCurrency extends CreateRecord
                 'branch' => (int) $data['branch'],
             ]);
             $record->save();
+            recordTransactionCurrencyAudit($record->getKey(), 'Added', Legacy::userId());
 
             return $record;
         });

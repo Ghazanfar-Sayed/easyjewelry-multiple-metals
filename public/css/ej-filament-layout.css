@@ -1,0 +1,533 @@
+/*
+ * Easy Jewelry — Filament panel layout & density ("compact rail").
+ *
+ * Spacing, sizing and navigation layout only. Colors come from the Filament
+ * palette (--primary-*, --gray-*) or the --ej-* tokens of ej-filament-theme.css,
+ * so the theme and its light/dark behavior stay as they are. Loaded right after
+ * the theme through the STYLES_AFTER render hook (no Vite build).
+ *
+ * The rules are unlayered on purpose: Filament's own component styles live in
+ * @layer components, so these win without !important. The flip side is that they
+ * also beat Filament's responsive variants, so every breakpoint is spelled out.
+ *
+ * Never give .fi-sidebar-nav or .fi-sidebar-group a position, transform, filter or
+ * mask: the rail flyouts are absolutely positioned against the sticky .fi-sidebar,
+ * and any of those would trap them inside the scrolling nav and clip them.
+ */
+:root {
+    /* Spacing scale: 4 · 8 · 12 · 16 · 24 · 32 */
+    --ej-space-1: 4px;
+    --ej-space-2: 8px;
+    --ej-space-3: 12px;
+    --ej-space-4: 16px;
+    --ej-space-6: 24px;
+    --ej-space-8: 32px;
+
+    --ej-page-x: var(--ej-space-4);      /* page gutter (24px from md up) */
+    --ej-box-x: var(--ej-space-4);       /* inner padding of cards, sections and tables */
+    --ej-row-h: 48px;                    /* minimum table row height */
+    --ej-readable-width: 80rem;          /* create / edit / view pages */
+    --ej-focus: var(--primary-600);
+}
+
+.dark {
+    --ej-focus: var(--primary-400);
+}
+
+@media (min-width: 768px) {
+    :root {
+        --ej-page-x: var(--ej-space-6);
+    }
+}
+
+/* Slim topbar (Filament default 4rem). The sidebar, its header and the main
+   container all size themselves from this variable. */
+.fi-body {
+    --topbar-height: 3.5rem;
+}
+
+/* =====================================================================
+   Keyboard focus — Filament marks focus on nav items, tabs and menu
+   items with a background tint only; make it unmistakable.
+   ===================================================================== */
+.fi-sidebar-item-btn:focus-visible,
+.fi-sidebar-group-dropdown-trigger-btn:focus-visible,
+.fi-sidebar-database-notifications-btn:focus-visible,
+.fi-topbar-item-btn:focus-visible,
+.fi-tabs-item:focus-visible,
+.fi-dropdown-list-item:focus-visible {
+    outline: 2px solid var(--ej-focus);
+    outline-offset: -2px;
+}
+
+/* =====================================================================
+   Topbar
+   ===================================================================== */
+.fi-topbar-end {
+    column-gap: var(--ej-space-3);
+}
+
+@media (min-width: 1024px) {
+    /* Centre the expand/collapse chevron (36px) over the 64px rail. */
+    .fi-topbar {
+        padding-inline-start: 14px;
+    }
+}
+
+/* =====================================================================
+   Sidebar — shared
+   ===================================================================== */
+.fi-sidebar-nav {
+    padding: var(--ej-space-3);
+    row-gap: var(--ej-space-3);
+}
+
+.fi-sidebar-nav-groups {
+    margin-inline: 0;
+    row-gap: var(--ej-space-2);
+}
+
+/* Expanded sidebar / mobile drawer: a slim 6px scrollbar (default 15px) with little
+   padding beside it, so labels keep their width (sidebarWidth 17rem). */
+.fi-sidebar.fi-sidebar-open .fi-sidebar-nav {
+    padding-inline-end: var(--ej-space-1);
+}
+
+.fi-sidebar-nav::-webkit-scrollbar,
+.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar {
+    width: 6px;
+}
+
+.fi-sidebar-nav::-webkit-scrollbar-track,
+.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.fi-sidebar-nav::-webkit-scrollbar-thumb,
+.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb {
+    background-color: rgb(86 101 124 / 0.35);
+    border-radius: 9999px;
+}
+
+.fi-sidebar-nav::-webkit-scrollbar-thumb:hover,
+.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(86 101 124 / 0.6);
+}
+
+.dark .fi-sidebar-nav::-webkit-scrollbar-thumb,
+.dark .fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb {
+    background-color: rgb(255 255 255 / 0.18);
+}
+
+.dark .fi-sidebar-nav::-webkit-scrollbar-thumb:hover,
+.dark .fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(255 255 255 / 0.32);
+}
+
+/* Firefox has no ::-webkit-scrollbar; its standard thin scrollbar is the closest match. */
+@supports not selector(::-webkit-scrollbar) {
+    .fi-sidebar-nav,
+    .fi-main-sidebar .fi-dropdown-panel {
+        scrollbar-width: thin;
+    }
+}
+
+.fi-sidebar-group,
+.fi-sidebar-group-items,
+.fi-sidebar-sub-group-items {
+    row-gap: var(--ej-space-1);
+}
+
+/* The ungrouped block (Daily Report, branches…) is split from the groups by a hairline. */
+.fi-sidebar-nav-groups > .fi-sidebar-group:not(:has(> .fi-sidebar-group-btn)):not(:last-child) {
+    padding-bottom: var(--ej-space-2);
+    margin-bottom: var(--ej-space-1);
+    border-bottom: 1px solid var(--ej-sidebar-line);
+}
+
+.dark .fi-sidebar-nav-groups > .fi-sidebar-group:not(:has(> .fi-sidebar-group-btn)):not(:last-child) {
+    border-bottom-color: rgb(255 255 255 / 0.08);
+}
+
+/* Long navigation labels ("Currency Transaction Audit Log") wrap onto a second line
+   instead of being cut off — in the sidebar and in the rail flyouts. */
+.fi-sidebar-item-label,
+.fi-main-sidebar .fi-dropdown-list-item,
+.fi-main-sidebar .fi-dropdown-list-item-label {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+/* Active item / group in dark mode: the same edge marker the light theme uses. */
+.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
+.dark .fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn {
+    background-color: rgb(255 255 255 / 0.06);
+    box-shadow: inset 3px 0 0 var(--primary-400);
+}
+
+/* =====================================================================
+   Sidebar — desktop
+   ===================================================================== */
+@media (min-width: 1024px) {
+    /* Expanded: denser rows (36px) — the mobile drawer keeps 40px touch targets. */
+    .fi-sidebar.fi-sidebar-open .fi-sidebar-group-btn,
+    .fi-sidebar.fi-sidebar-open .fi-sidebar-item-btn {
+        padding-block: 6px;
+        column-gap: var(--ej-space-2);
+    }
+
+    /* Collapsed: a 64px icon rail (width from AdminPanelProvider::collapsedSidebarWidth). */
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav {
+        padding-inline: var(--ej-space-3);
+        /* The rail is too narrow for a scrollbar gutter; it still scrolls by wheel,
+           touch and keyboard, and the active group is scrolled into view on load. */
+        scrollbar-gutter: auto;
+        scrollbar-width: none;
+    }
+
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav-groups,
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-group-items {
+        row-gap: var(--ej-space-2);
+    }
+
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-group-dropdown-trigger-btn,
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-item-btn {
+        width: 40px;
+        height: 40px;
+        padding: var(--ej-space-2);
+    }
+
+    /* Active group in the rail: white tile with the blue edge, like an active item. */
+    html:not(.dark) .fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn {
+        background-color: #fff;
+        box-shadow: inset 3px 0 0 var(--ej-accent), 0 1px 2px var(--ej-shadow-tint);
+    }
+
+    html:not(.dark) .fi-sidebar-group-dropdown-trigger-btn:focus-visible {
+        background-color: var(--ej-sidebar-hover);
+    }
+
+    /* Group flyouts: tall groups (Reports…) scroll inside the menu instead of running
+       off-screen. Half the viewport always fits either below the trigger or, flipped,
+       above it, so the menu is never clipped. */
+    .fi-main-sidebar .fi-sidebar-group > .fi-dropdown > .fi-dropdown-panel {
+        max-height: calc(50dvh - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+}
+
+/* =====================================================================
+   Page frame, header and content rhythm
+   ===================================================================== */
+.fi-main {
+    padding-inline: var(--ej-page-x);
+}
+
+.fi-page-header-main-ctn {
+    padding-block: var(--ej-space-4);
+    row-gap: var(--ej-space-4);
+}
+
+.fi-page-content,
+.fi-page.fi-page-has-sub-navigation .fi-page-main {
+    row-gap: var(--ej-space-4);
+}
+
+.fi-header {
+    gap: var(--ej-space-3) var(--ej-space-4);
+}
+
+.fi-header .fi-breadcrumbs {
+    margin-bottom: var(--ej-space-1);
+}
+
+.fi-header-heading {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+}
+
+.fi-header-subheading {
+    margin-top: var(--ej-space-1);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.fi-header-actions-ctn {
+    gap: var(--ej-space-2);
+    flex-wrap: wrap;
+}
+
+@media (min-width: 640px) {
+    .fi-page-header-main-ctn {
+        padding-block: var(--ej-space-6);
+    }
+
+    .fi-header-heading {
+        font-size: 1.5rem;
+        line-height: 2rem;
+    }
+
+    /* Actions sit level with the heading rather than under the breadcrumbs. */
+    .fi-header-actions-ctn {
+        align-self: center;
+    }
+}
+
+/* Pages use the full width (maxContentWidth(Width::Full)) — document create / edit / view
+   pages included, for their item grids. Only the settings-style form pages that opt in with
+   App\Filament\Pages\Support\HasReadableWidth stay in a narrower, start-aligned column. */
+@media (min-width: 1024px) {
+    .fi-page.ej-page-readable {
+        max-width: var(--ej-readable-width);
+        margin-inline-end: auto;
+    }
+}
+
+/* Widget grids (dashboard, page header/footer widgets). */
+.fi-wi {
+    gap: var(--ej-space-4);
+}
+
+/* =====================================================================
+   Tabs — page / report tab bars become compact segmented controls,
+   aligned to the content edge instead of centred.
+   ===================================================================== */
+.fi-tabs:not(.fi-contained):not(.fi-vertical) {
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: 0;
+    padding: var(--ej-space-1);
+    column-gap: var(--ej-space-1);
+    border-radius: var(--radius-lg);
+}
+
+.fi-tabs:not(.fi-contained) .fi-tabs-item {
+    padding: 6px var(--ej-space-3);
+    border-radius: var(--radius-md);
+}
+
+.fi-tabs:not(.fi-contained) .fi-tabs-item.fi-active {
+    background-color: var(--gray-100);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+}
+
+.dark .fi-tabs:not(.fi-contained) .fi-tabs-item.fi-active {
+    background-color: rgb(255 255 255 / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.fi-tabs:not(.fi-contained) .fi-tabs-item.fi-active .fi-tabs-item-label {
+    font-weight: 600;
+}
+
+.fi-tabs.fi-contained:not(.fi-vertical) {
+    padding: var(--ej-space-2) var(--ej-space-3);
+}
+
+/* =====================================================================
+   Tables
+   ===================================================================== */
+.fi-ta-ctn .fi-ta-header {
+    padding: var(--ej-space-3) var(--ej-box-x);
+}
+
+.fi-ta-ctn .fi-ta-header-toolbar {
+    padding: var(--ej-space-2) var(--ej-box-x);
+    gap: var(--ej-space-2) var(--ej-space-3);
+}
+
+.fi-ta-ctn .fi-ta-header-toolbar > * {
+    column-gap: var(--ej-space-2);
+}
+
+/* An empty header-actions slot still took a 36px line on phones (above the search). */
+.fi-ta-ctn .fi-ta-header-toolbar > .fi-ta-actions:not(:has(*)) {
+    display: none;
+}
+
+/* Phones: the search box takes the toolbar's free width next to the filter / column buttons. */
+@media (max-width: 639px) {
+    .fi-ta-ctn .fi-ta-header-toolbar > :last-child:has(> .fi-ta-search-field) {
+        flex: 1 1 auto;
+    }
+
+    .fi-ta-ctn .fi-ta-header-toolbar > :last-child > .fi-ta-search-field {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+}
+
+.fi-ta-ctn .fi-ta-filters-above-content-ctn,
+.fi-ta-ctn .fi-ta-filters.fi-ta-filters-below-content {
+    padding: var(--ej-space-3) var(--ej-box-x);
+}
+
+.fi-ta-ctn .fi-ta-header-toolbar .fi-ta-filters-dropdown .fi-ta-filters,
+.fi-ta-ctn .fi-ta-header-toolbar .fi-ta-col-manager-dropdown .fi-ta-col-manager {
+    padding: var(--ej-space-4);
+}
+
+.fi-ta-ctn .fi-ta-filter-indicators,
+.fi-ta-ctn .fi-ta-selection-indicator,
+.fi-ta-ctn .fi-ta-reorder-indicator {
+    padding-inline: var(--ej-box-x);
+}
+
+.fi-ta-ctn .fi-pagination {
+    padding: var(--ej-space-2) var(--ej-box-x);
+}
+
+/* Header cells */
+.fi-ta-header-cell,
+.fi-ta-header-group-cell {
+    padding: 10px var(--ej-space-3);
+}
+
+/* Body cells: 12px vertical padding, rows at least 48px tall. Column content carries
+   the 12px side padding; first/last cells add 4px so the text lines up with the 16px
+   inset of the toolbar, header and pagination. */
+.fi-ta-text:not(.fi-inline),
+.fi-ta-icon:not(.fi-inline),
+.fi-ta-color:not(.fi-inline),
+.fi-ta-image:not(.fi-inline),
+.fi-ta-checkbox:not(.fi-inline),
+.fi-ta-select:not(.fi-inline),
+.fi-ta-text-input:not(.fi-inline),
+.fi-ta-toggle:not(.fi-inline) {
+    padding: var(--ej-space-3);
+}
+
+.fi-ta-cell:has(.fi-ta-actions),
+.fi-ta-cell:has(.fi-ta-record-checkbox),
+.fi-ta-cell.fi-ta-selection-cell {
+    padding-block: var(--ej-space-2);
+}
+
+.fi-ta-text-summary,
+.fi-ta-icon-count-summary,
+.fi-ta-range-summary,
+.fi-ta-values-summary,
+.fi-ta-cell.fi-ta-summary-row-heading-cell {
+    padding-block: var(--ej-space-2);
+}
+
+.fi-ta-table:not(.fi-ta-table-stacked-on-mobile) > tbody > .fi-ta-row:not(.fi-ta-summary-row):not(.fi-ta-summary-header-row) > td {
+    height: var(--ej-row-h);
+}
+
+@media (min-width: 640px) {
+    .fi-ta-header-cell:first-of-type,
+    .fi-ta-header-group-cell:first-of-type,
+    .fi-ta-cell.fi-ta-summary-row-heading-cell:first-child,
+    .fi-ta-cell.fi-ta-summary-header-cell:first-child,
+    .fi-ta-row .fi-ta-group-header-cell:first-of-type {
+        padding-inline-start: var(--ej-box-x);
+    }
+
+    .fi-ta-header-cell:last-of-type,
+    .fi-ta-header-group-cell:last-of-type,
+    .fi-ta-cell.fi-ta-summary-row-heading-cell:last-child,
+    .fi-ta-row .fi-ta-group-header-cell:last-of-type {
+        padding-inline-end: var(--ej-box-x);
+    }
+
+    .fi-ta-cell:first-child {
+        padding-inline-start: var(--ej-space-1);
+    }
+
+    .fi-ta-cell:last-child {
+        padding-inline-end: var(--ej-space-1);
+    }
+
+    .fi-ta-cell:has(.fi-ta-actions):last-of-type,
+    .fi-ta-cell:has(.fi-ta-record-checkbox):last-of-type,
+    .fi-ta-cell.fi-ta-selection-cell:last-of-type {
+        padding-inline-end: var(--ej-box-x);
+    }
+
+    .fi-ta-cell:has(.fi-ta-actions):first-of-type,
+    .fi-ta-cell:has(.fi-ta-record-checkbox):first-of-type,
+    .fi-ta-cell.fi-ta-selection-cell:first-of-type {
+        padding-inline-start: var(--ej-box-x);
+    }
+
+    .fi-ta-table-stacked-on-mobile > tbody > .fi-ta-row:not(.fi-ta-summary-row):not(.fi-ta-summary-header-row) > td {
+        height: var(--ej-row-h);
+    }
+}
+
+/* Row actions: tighter rhythm, same buttons. */
+.fi-ta-row .fi-ta-actions {
+    column-gap: var(--ej-space-3);
+    row-gap: var(--ej-space-1);
+}
+
+/* Numbers line up digit for digit wherever a column is end-aligned. */
+.fi-ta-text.fi-align-end,
+.fi-ta-text.fi-align-right,
+.fi-ta-text-summary {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Secondary line under a cell's primary text. */
+.fi-ta-text > .fi-ta-text-description {
+    font-size: 0.75rem;
+    line-height: 1rem;
+}
+
+.fi-ta-empty-state {
+    padding: var(--ej-space-6) var(--ej-box-x);
+}
+
+.fi-ta-empty-state .fi-ta-empty-state-icon-bg {
+    margin-bottom: var(--ej-space-2);
+    padding: var(--ej-space-2);
+}
+
+/* =====================================================================
+   Sections, cards and schemas (forms + infolists)
+   ===================================================================== */
+.fi-section:not(.fi-section-not-contained):not(.fi-aside) > .fi-section-header {
+    padding: var(--ej-space-3) var(--ej-box-x);
+}
+
+.fi-section:not(.fi-section-not-contained):not(.fi-divided) > .fi-section-content-ctn > .fi-section-content,
+.fi-section:not(.fi-section-not-contained).fi-divided > .fi-section-content-ctn > .fi-section-content > * {
+    padding: var(--ej-box-x);
+}
+
+.fi-section:not(.fi-section-not-contained) > .fi-section-content-ctn > .fi-section-footer {
+    padding: var(--ej-space-3) var(--ej-box-x);
+}
+
+.fi-sc.fi-sc-has-gap:not(.fi-sc-dense),
+.fi-sc-form:not(.fi-dense),
+.fi-sc-flex {
+    gap: var(--ej-space-4);
+}
+
+/* Label → control → helper/error: 4px steps (labels keep their 20px line). */
+.fi-fo-field,
+.fi-fo-field .fi-fo-field-label-col,
+.fi-fo-field .fi-fo-field-content-col,
+.fi-in-entry,
+.fi-in-entry .fi-in-entry-label-col,
+.fi-in-entry .fi-in-entry-content-col {
+    row-gap: var(--ej-space-1);
+}
+
+/* Detail pages: muted labels so the values carry the weight. */
+.fi-in-entry .fi-in-entry-label {
+    color: var(--gray-500);
+}
+
+.dark .fi-in-entry .fi-in-entry-label {
+    color: var(--gray-400);
+}
+
+/* Stats cards */
+.fi-wi-stats-overview-stat {
+    padding: var(--ej-space-4);
+}

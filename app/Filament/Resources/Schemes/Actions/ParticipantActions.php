@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Schemes\Actions;
 
+use App\Filament\Resources\Schemes\SchemeResource;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\LegacyOptions;
 use App\Models\Scheme;
@@ -148,6 +149,7 @@ class ParticipantActions
         $full = fn () => fetchschemeparticipant($scheme->id) >= (int) $scheme->maxparticipants;
 
         return Action::make('addParticipant')
+            ->authorize(fn () => SchemeResource::permits('edit'))
             ->label('Add Participant')
             ->icon(Heroicon::OutlinedUserPlus)
             ->color('warning')
@@ -175,6 +177,7 @@ class ParticipantActions
     public static function addPayment(Scheme $scheme, ?SchemeDetail $fixed = null): Action
     {
         return Action::make('addPayment')
+            ->authorize(fn () => SchemeResource::permits('edit'))
             ->label('Add Payment')
             ->icon(Heroicon::OutlinedPlus)
             ->color('success')
@@ -195,6 +198,7 @@ class ParticipantActions
     public static function close(Scheme $scheme, ?SchemeDetail $fixed = null): Action
     {
         return Action::make('closeParticipant')
+            ->authorize(fn () => SchemeResource::permits('edit'))
             ->label('Close')
             ->icon(Heroicon::OutlinedLockClosed)
             ->color('success')
@@ -217,6 +221,7 @@ class ParticipantActions
     public static function reopen(?SchemeDetail $fixed = null): Action
     {
         return Action::make('reopenParticipant')
+            ->authorize(fn () => SchemeResource::permits('edit'))
             ->label('Open')
             ->icon(Heroicon::OutlinedLockOpen)
             ->color('danger')

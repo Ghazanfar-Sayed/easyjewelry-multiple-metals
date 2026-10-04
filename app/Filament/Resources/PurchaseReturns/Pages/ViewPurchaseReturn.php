@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PurchaseReturns\Pages;
 
+use App\Filament\Resources\PurchaseReturnAudits\PurchaseReturnAuditResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Resources\Support\DocumentViewActions;
@@ -9,6 +10,7 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Models\PurchaseReturn;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -17,6 +19,7 @@ use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
 
@@ -66,15 +69,18 @@ class ViewPurchaseReturn extends ViewRecord
     {
         $record = $this->getRecord();
         $taxFree = (int) $record->purchasereturntax === 2;
-        $salesman = Legacy::role() === 2;
 
         return [
-            DocumentViewActions::print(url('/bill?type=2&id='.$record->getKey()))
+            DocumentViewActions::print(url('/admin/print/bill/'.$record->getKey().'?type=2'))
                 ->disabled($taxFree)
                 ->tooltip($taxFree ? 'Tax-free returns cannot be printed' : null),
-            EditAction::make()->color('warning')
-                ->disabled($salesman)
-                ->tooltip($salesman ? 'Salesmen cannot edit purchase returns' : null),
+            EditAction::make()->color('warning'),
+            Action::make('log')
+                ->label('Audit Log')
+                ->icon(Heroicon::OutlinedClock)
+                ->color('info')
+                ->url(fn () => PurchaseReturnAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => Legacy::role() === 1),
         ];
     }
 

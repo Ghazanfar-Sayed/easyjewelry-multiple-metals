@@ -142,6 +142,8 @@ class CreateTransactionMetal extends CreateRecord
 
             self::insertLines((int) $record->getKey(), $header, $lines, $branch, $userid);
 
+            recordTransactionMetalAudit($record->getKey(), 'Added', $userid);
+
             return $record;
         });
     }

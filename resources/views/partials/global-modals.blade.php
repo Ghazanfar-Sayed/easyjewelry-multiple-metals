@@ -11,6 +11,8 @@
 @include('modals.modaledituser')
 @include('modals.modaladditem')
 @include('modals.modaledititem')
+@include('modals.modaladditemcategory')
+@include('modals.modaledititemcategory')
 @include('modals.modaladdcurrency')
 @include('modals.modaleditcurrency')
 @include('modals.modaladdbranch')

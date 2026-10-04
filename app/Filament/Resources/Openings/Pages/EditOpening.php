@@ -90,6 +90,8 @@ class EditOpening extends EditRecord
         $branch = (int) $record->branch;
 
         DB::transaction(function () use ($id, $branch, $data) {
+            $before = captureOpeningState($id);
+
             ExchangeMath::reverseOpeningDetails($id);
 
             DB::table('tbl_opening')->where('id', $id)->update(OpeningForm::headerTotals($data));
@@ -97,6 +99,8 @@ class EditOpening extends EditRecord
             foreach ((array) ($data['lines'] ?? []) as $line) {
                 $this->createdBarcodes += ExchangeMath::applyOpeningLine($id, $branch, $line);
             }
+
+            recordOpeningAudit($id, 'Edited', Legacy::userId(), $before);
         });
 
         return $record->refresh();

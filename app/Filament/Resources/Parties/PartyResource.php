@@ -7,6 +7,7 @@ use App\Filament\Resources\Parties\Pages\EditParty;
 use App\Filament\Resources\Parties\Pages\ListParties;
 use App\Filament\Resources\Parties\Schemas\PartyForm;
 use App\Filament\Resources\Parties\Tables\PartiesTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -15,7 +16,6 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use UnitEnum;
 
@@ -25,6 +25,11 @@ use UnitEnum;
  */
 class PartyResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions party.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'party';
+
     protected static ?string $model = Party::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
@@ -62,18 +67,6 @@ class PartyResource extends Resource
     public static function canAccess(): bool
     {
         return LegacyAccess::allows('viewparties');
-    }
-
-    /** viewparties.php: salesmen (role 2) saw the edit button disabled. */
-    public static function canEdit(Model $record): bool
-    {
-        return Legacy::role() !== 2 && parent::canEdit($record);
-    }
-
-    /** viewparties.php: salesmen (role 2) saw the delete button disabled. */
-    public static function canDelete(Model $record): bool
-    {
-        return Legacy::role() !== 2 && parent::canDelete($record);
     }
 
     public static function form(Schema $schema): Schema

@@ -1,33 +1,39 @@
 /*
- * Easy Jewelry — Filament panel theme ("Onyx & Linen").
- * Warm near-black topbar that matches the gold logo, a light ivory
- * sidebar, a soft linen/cream canvas for the main page, and antique-gold accents. The primary
- * palette itself is set in AdminPanelProvider::colors(); this file only restyles
- * the layout chrome. Loaded via the STYLES_AFTER render hook (no Vite build).
+ * Easy Jewelry — Filament panel theme ("Navy & Pearl", corporate).
+ * Light mode: a navy topbar, a pearl sidebar and canvas, white cards and blue
+ * accents. Dark mode keeps Filament's own dark chrome (Slate grays). The primary
+ * (blue) and gray (Slate) palettes are set in AdminPanelProvider::colors(); this
+ * file only restyles the layout chrome. Loaded via the STYLES_AFTER render hook
+ * (no Vite build). Filament panel only — the classic AdminLTE UI is untouched.
  */
 :root {
-    --ej-onyx: #14120f;          /* topbar */
-    --ej-ivory: #f3ede2;         /* sidebar */
-    --ej-ivory-line: #e6dccb;
-    --ej-ivory-hover: #ebe3d4;
-    --ej-ink: #2b2620;           /* sidebar text */
-    --ej-ink-muted: #7a6f60;
-    --ej-gold-deep: #9a7120;     /* gold text on light backgrounds */
-    --ej-onyx-line: rgb(255 255 255 / 0.08);
-    --ej-onyx-hover: rgb(255 255 255 / 0.06);
-    --ej-chrome-text: #e9e3d8;
-    --ej-chrome-muted: #a39a8b;
-    --ej-chrome-icon: #8c8374;
-    --ej-gold: #d4af37;
-    --ej-gold-soft: rgb(212 175 55 / 0.14);
-    --ej-linen: #fbf8f2;         /* main canvas */
+    --ej-bar: #14243a;                    /* topbar (navy) */
+    --ej-bar-line: rgb(96 165 250 / 0.22);
+    --ej-bar-hover: rgb(255 255 255 / 0.08);
+    --ej-bar-field: rgb(255 255 255 / 0.07);
+    --ej-bar-field-ring: rgb(255 255 255 / 0.12);
+    --ej-bar-text: #f3f6fa;
+    --ej-bar-muted: #a9b7cb;
+    --ej-bar-accent: #93c5fd;             /* icon hover on the navy bar */
+    --ej-sidebar: #f3f6fa;                /* pearl */
+    --ej-sidebar-line: #dde4ee;
+    --ej-sidebar-hover: #e6ecf4;
+    --ej-ink: #14243a;                    /* sidebar text */
+    --ej-ink-muted: #56657c;
+    --ej-accent: #1d4ed8;                 /* active edge + active text on light backgrounds */
+    --ej-shadow-tint: rgb(20 36 58 / 0.10);
+    --ej-canvas: #f3f6fa;                 /* main canvas (pearl) */
     --ej-card: #ffffff;
-    --ej-card-ring: rgb(120 94 40 / 0.12);
+    --ej-card-ring: rgb(20 36 58 / 0.10);
+
+    /* Tighter corners on sections, tables, tabs, stats, modals, notifications…
+       (everything Filament styles with rounded-xl; its default is .75rem). */
+    --radius-xl: .375rem;
 }
 
-/* ---------- Main canvas (light mode only) ---------- */
+/* ---------- Main canvas ---------- */
 html:not(.dark) .fi-body {
-    background-color: var(--ej-linen);
+    background-color: var(--ej-canvas);
 }
 
 html:not(.dark) .fi-section:not(.fi-section-not-contained),
@@ -37,62 +43,69 @@ html:not(.dark) .fi-wi-stats-overview-stat {
     --tw-ring-color: var(--ej-card-ring);
 }
 
-/* ---------- Topbar ---------- */
-.fi-topbar,
-.fi-body-has-topbar .fi-sidebar-header {
-    background-color: var(--ej-onyx);
+/* ---------- Topbar (navy) ---------- */
+html:not(.dark) .fi-topbar,
+html:not(.dark) .fi-body-has-topbar .fi-sidebar-header {
+    background-color: var(--ej-bar);
     --tw-ring-color: transparent;
-    border-bottom: 1px solid rgb(212 175 55 / 0.35);
-    box-shadow: 0 1px 12px rgb(0 0 0 / 0.25);
+    border-bottom: 1px solid var(--ej-bar-line);
+    box-shadow: 0 1px 10px rgb(20 36 58 / 0.18);
 }
 
-.fi-topbar .fi-icon-btn {
-    color: var(--ej-chrome-muted);
+html:not(.dark) .fi-topbar .fi-icon-btn,
+html:not(.dark) .fi-body-has-topbar .fi-sidebar-header .fi-icon-btn {
+    color: var(--ej-bar-muted);
 }
 
-.fi-topbar .fi-icon-btn:hover,
-.fi-topbar .fi-icon-btn:focus-visible {
-    color: var(--ej-gold);
-    background-color: var(--ej-onyx-hover);
+html:not(.dark) .fi-topbar .fi-icon-btn:hover,
+html:not(.dark) .fi-topbar .fi-icon-btn:focus-visible,
+html:not(.dark) .fi-body-has-topbar .fi-sidebar-header .fi-icon-btn:hover,
+html:not(.dark) .fi-body-has-topbar .fi-sidebar-header .fi-icon-btn:focus-visible {
+    color: var(--ej-bar-accent);
+    background-color: var(--ej-bar-hover);
 }
 
-.fi-topbar .fi-logo,
-.fi-sidebar-header .fi-logo {
-    color: var(--ej-gold);
+html:not(.dark) .fi-topbar .fi-logo,
+html:not(.dark) .fi-body-has-topbar .fi-sidebar-header .fi-logo {
+    color: var(--ej-bar-text);
 }
 
-.fi-topbar .fi-topbar-item-label {
-    color: var(--ej-chrome-text);
+html:not(.dark) .fi-topbar .fi-topbar-item-label {
+    color: var(--ej-bar-text);
 }
 
-.fi-topbar .fi-topbar-item-btn:hover {
-    background-color: var(--ej-onyx-hover);
+html:not(.dark) .fi-topbar .fi-topbar-item-btn:hover {
+    background-color: var(--ej-bar-hover);
 }
 
-/* Global search field sits on the dark bar */
-.fi-topbar .fi-global-search-field .fi-input-wrp {
-    background-color: rgb(255 255 255 / 0.06);
-    --tw-ring-color: var(--ej-onyx-line);
+/* Global search field sits on the navy bar */
+html:not(.dark) .fi-topbar .fi-global-search-field .fi-input-wrp {
+    background-color: var(--ej-bar-field);
+    --tw-ring-color: var(--ej-bar-field-ring);
 }
 
-.fi-topbar .fi-global-search-field .fi-input {
-    color: var(--ej-chrome-text);
+html:not(.dark) .fi-topbar .fi-global-search-field .fi-input {
+    color: var(--ej-bar-text);
 }
 
-.fi-topbar .fi-global-search-field .fi-input::placeholder {
-    color: var(--ej-chrome-muted);
+html:not(.dark) .fi-topbar .fi-global-search-field .fi-input::placeholder {
+    color: var(--ej-bar-muted);
 }
 
-/* ---------- Sidebar (light ivory, light mode only) ---------- */
+html:not(.dark) .fi-topbar .fi-global-search-field .fi-input-wrp .fi-icon {
+    color: var(--ej-bar-muted);
+}
+
+/* ---------- Sidebar (pearl) ---------- */
 html:not(.dark) .fi-sidebar,
 html:not(.dark) .fi-sidebar.fi-sidebar-open {
-    background-color: var(--ej-ivory);
-    border-inline-end: 1px solid var(--ej-ivory-line);
+    background-color: var(--ej-sidebar);
+    border-inline-end: 1px solid var(--ej-sidebar-line);
 }
 
 @media (min-width: 1024px) {
     html:not(.dark) .fi-sidebar {
-        background-color: var(--ej-ivory) !important;
+        background-color: var(--ej-sidebar) !important;
     }
 }
 
@@ -115,34 +128,34 @@ html:not(.dark) .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:
 html:not(.dark) .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:focus-visible,
 html:not(.dark) .fi-sidebar-group-dropdown-trigger-btn:hover,
 html:not(.dark) .fi-sidebar-database-notifications-btn:hover {
-    background-color: var(--ej-ivory-hover);
+    background-color: var(--ej-sidebar-hover);
 }
 
-/* Active item: white pill with a gold edge */
+/* Active item: white pill with a blue edge */
 html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
     background-color: #fff;
-    box-shadow: inset 3px 0 0 var(--ej-gold), 0 1px 2px rgb(120 94 40 / 0.12);
+    box-shadow: inset 3px 0 0 var(--ej-accent), 0 1px 2px var(--ej-shadow-tint);
 }
 
 html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon,
 html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label,
 html:not(.dark) .fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn .fi-icon {
-    color: var(--ej-gold-deep);
+    color: var(--ej-accent);
 }
 
 html:not(.dark) .fi-sidebar-item.fi-active
     > .fi-sidebar-item-btn
     > .fi-sidebar-item-grouped-border
     > .fi-sidebar-item-grouped-border-part {
-    background-color: var(--ej-gold-deep);
+    background-color: var(--ej-accent);
 }
 
 html:not(.dark) .fi-sidebar-item-grouped-border-part-not-first,
 html:not(.dark) .fi-sidebar-item-grouped-border-part-not-last {
-    background-color: var(--ej-ivory-line);
+    background-color: var(--ej-sidebar-line);
 }
 
 html:not(.dark) .fi-sidebar-header-controls::after,
 html:not(.dark) .fi-sidebar-footer {
-    border-color: var(--ej-ivory-line);
+    border-color: var(--ej-sidebar-line);
 }

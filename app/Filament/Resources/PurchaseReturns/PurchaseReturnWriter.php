@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Schema;
  * EditpurchasereturnController::store() (legacy enterpurchasereturn.php /
  * editpurchasereturn.php), driven by the Filament form state instead of $_POST.
  *
+ * create() / update() also record the "Added" / "Edited" purchase return audit event.
+ *
  * Call inside DB::transaction().
  */
 final class PurchaseReturnWriter
@@ -77,6 +79,8 @@ final class PurchaseReturnWriter
 
         self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
 
+        recordPurchaseReturnAudit($id, 'Added', Legacy::userId());
+
         return PurchaseReturn::query()->findOrFail($id);
     }
 
@@ -88,6 +92,7 @@ final class PurchaseReturnWriter
     {
         $id = (int) $record->getKey();
         $branch = (int) ($data['branch'] ?? $record->branch);
+        $before = capturePurchaseReturnState($id);
 
         self::reverseDetails($id);
 
@@ -101,6 +106,8 @@ final class PurchaseReturnWriter
         DB::table('tbl_purchase_return')->where('id', $id)->update(self::headerColumns($data));
 
         self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
+
+        recordPurchaseReturnAudit($id, 'Edited', Legacy::userId(), $before);
 
         return $record->refresh();
     }

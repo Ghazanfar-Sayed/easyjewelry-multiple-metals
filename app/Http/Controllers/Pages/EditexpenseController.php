@@ -34,6 +34,8 @@ class EditexpenseController extends PageController
             $date = todbdate($request->input('date'));
 
             DB::transaction(function () use ($request, $id, $vat_rate, $edited_at, $date) {
+                $before = captureChequeState($id);
+
                 DB::table('tbl_expense')->where('expense_id', $id)->delete();
 
                 DB::table('tbl_expense_main')->where('id', $id)->update([
@@ -82,6 +84,8 @@ class EditexpenseController extends PageController
                         'total' => $total,
                     ]);
                 }
+
+                recordChequeAudit($id, 'Edited', Legacy::userId(), $before);
             });
 
             return redirect('/viewexpenses');

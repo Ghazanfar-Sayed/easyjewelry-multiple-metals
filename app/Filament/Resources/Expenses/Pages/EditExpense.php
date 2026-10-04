@@ -78,6 +78,8 @@ class EditExpense extends EditRecord
         $date = todbdate($data['date']);
 
         DB::transaction(function () use ($id, $data, $vat_rate, $edited_at, $date) {
+            $before = captureChequeState($id);
+
             DB::table('tbl_expense')->where('expense_id', $id)->delete();
 
             DB::table('tbl_expense_main')->where('id', $id)->update([
@@ -96,6 +98,8 @@ class EditExpense extends EditRecord
             ]);
 
             CreateExpense::insertLines($id, $data, $date, $vat_rate);
+
+            recordChequeAudit($id, 'Edited', Legacy::userId(), $before);
         });
 
         return $record->refresh();

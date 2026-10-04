@@ -8,6 +8,7 @@ use App\Filament\Resources\Openings\Pages\ListOpenings;
 use App\Filament\Resources\Openings\Pages\ViewOpening;
 use App\Filament\Resources\Openings\Schemas\OpeningForm;
 use App\Filament\Resources\Openings\Tables\OpeningsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Opening;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -22,6 +23,11 @@ use UnitEnum;
  */
 class OpeningResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions opening.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'opening';
+
     protected static ?string $model = Opening::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

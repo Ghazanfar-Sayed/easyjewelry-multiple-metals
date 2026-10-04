@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\FixMetals\Tables;
 
+use App\Filament\Resources\FixMetalAudits\FixMetalAuditResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\FixMetal;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -66,6 +68,8 @@ class FixMetalsTable
                 SelectFilter::make('type')->label('Fixing Type')->options([1 => 'Sell (Metal to Currency)', 2 => 'Buy (Currency to Metal)']),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (FixMetal $record) => FixMetalAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning'),
                 LegacyList::deleteAction(LegacyDeleter::FIX_METAL, 'fixing')

@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Print;
 
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use Illuminate\Support\Facades\DB;
-use NumberFormatter;
 
 /**
  * /admin/print/voucher-metal/{id} — voucherm.php (metal payment / receipt voucher).
@@ -21,9 +21,10 @@ class VoucherMetalController extends PrintController
 
         validatepermission(Legacy::sessionBranch(), $branch);
 
-        // Same legacy quirk as voucherc.php: guards on "invoice.php" and on a
-        // "salesman" column the table does not have.
-        $this->guard('invoice.php', $rowtransaction);
+        // Same as voucherc.php: transaction_metal.print + creator / all users.
+        $this->guard('transaction_metal.print', $rowtransaction);
+
+        recordTransactionMetalAudit($id, 'Printed', Legacy::userId());
 
         // Legacy computed $method from a column the table does not have; never printed.
         $method = match ((int) ($rowtransaction->method ?? 0)) {
@@ -38,7 +39,7 @@ class VoucherMetalController extends PrintController
         $rowbranch = DB::table('tbl_branch')->where('id', $branch)->first();
         $rowcurrency = DB::table('tbl_currency')->where('id', $rowparty->currency ?? 0)->first();
 
-        $numberFormatter = new NumberFormatter('en', NumberFormatter::SPELLOUT);
+        $numberFormatter = PrintLocale::spellout();
 
         $prefix = match ((int) $rowtransaction->type) {
             1 => 'MPV-',

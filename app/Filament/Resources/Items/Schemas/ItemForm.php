@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Items\Schemas;
 
+use App\Models\ItemCategory;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -87,6 +88,15 @@ class ItemForm
                     // The legacy edit modal showed this read-only: stock rows depend on it.
                     ->disabled(fn (string $operation): bool => $operation === 'edit')
                     ->dehydrated(),
+
+                // Optional; 0 (a backup restore turns NULL into 0) reads and saves as none.
+                Select::make('category_id')
+                    ->label('Category')
+                    ->placeholder('No Category')
+                    ->options(fn () => ItemCategory::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->searchable()
+                    ->formatStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null)
+                    ->dehydrateStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null),
             ]);
     }
 }

@@ -16,8 +16,11 @@ class ModaleditpartyopeningController extends Controller
 {
     public function store(Request $request)
     {
+        $id = (int) $request->input('editpartyopeningid');
+        $before = capturePartyOpeningState($id);
+
         DB::table('tbl_party')
-            ->where('id', (int) $request->input('editpartyopeningid'))
+            ->where('id', $id)
             ->update([
                 'opening_edit_date' => date('Y-m-d'),
                 'opening_editor' => Legacy::userId(),
@@ -27,6 +30,7 @@ class ModaleditpartyopeningController extends Controller
                 'currency_opening_creditdebit' => (string) $request->input('currencyopeningcreditdebitpartyopening'),
                 'metal_opening_creditdebit' => (string) $request->input('metalopeningcreditdebitpartyopening'),
             ]);
+        recordPartyOpeningAudit($id, 'Edited', Legacy::userId(), $before);
 
         return back();
     }

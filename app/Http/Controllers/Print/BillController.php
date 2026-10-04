@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Print;
 
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use NumberFormatter;
@@ -35,7 +36,7 @@ class BillController extends PrintController
         return view('print.bill-removed-part', $vars);
     }
 
-    /** billhedgevoucher.php — reads tbl_bill_return for ?type=2 and guards on "invoice.php". */
+    /** billhedgevoucher.php — reads tbl_bill_return for ?type=2 (legacy guarded on "invoice.php"; now bill.print). */
     public function hedgeVoucher(Request $request, int $id)
     {
         $type = $request->query('type');
@@ -54,7 +55,7 @@ class BillController extends PrintController
 
         validatepermission(Legacy::sessionBranch(), $branch);
 
-        $this->guard('invoice.php', $rowinvoice);
+        $this->guard($type == 2 ? 'purchase_return.print' : 'bill.print', $rowinvoice);
 
         $duedatecalc = $this->dueDate($rowinvoice->date, $rowinvoice->invoiceterm ?? null);
         $rowparty = DB::table('tbl_party')->where('id', $rowinvoice->party)->first();
@@ -81,7 +82,7 @@ class BillController extends PrintController
             'rowparty' => $rowparty,
             'rowbranch' => $rowbranch,
             'rows' => $rows,
-            'fmt' => new NumberFormatter('en', NumberFormatter::SPELLOUT),
+            'fmt' => PrintLocale::spellout(),
             'typeuf' => 'Sale Hedge Voucher',
             'shortcut' => 'SHV',
             'backUrl' => $this->backUrl($type),
@@ -107,7 +108,13 @@ class BillController extends PrintController
 
         validatepermission(Legacy::sessionBranch(), $branch);
 
-        $this->guard('bill.php', $rowbill);
+        $this->guard($type == 2 ? 'purchase_return.print' : 'bill.print', $rowbill);
+
+        if ($type == 2) {
+            recordPurchaseReturnAudit($rowbill->id, 'Printed', Legacy::userId());
+        } else {
+            recordBillAudit($rowbill->id, 'Printed', Legacy::userId());
+        }
 
         // Legacy read $rowbill->billterm, a column tbl_bill does not have (always null).
         $duedatecalc = $this->dueDate($rowbill->date, $rowbill->billterm ?? null);
@@ -131,7 +138,7 @@ class BillController extends PrintController
             $shortcut = ($rowbill->billtype ?? null) == 2 ? 'MPF' : 'MPU';
         }
 
-        $fmt = new NumberFormatter('en', NumberFormatter::SPELLOUT);
+        $fmt = PrintLocale::spellout();
         $backUrl = $this->backUrl($type);
 
         return compact('id', 'type', 'rowbill', 'branch', 'duedatecalc', 'fmt', 'rowparty', 'rowbranch',

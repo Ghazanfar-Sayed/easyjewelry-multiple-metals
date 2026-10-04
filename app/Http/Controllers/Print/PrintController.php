@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Print;
 
 use App\Http\Controllers\Controller;
 use App\Support\Legacy;
+use App\Support\LegacyAccess;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Base class of the stand-alone print pages served under /admin/print/*.
@@ -20,40 +20,28 @@ use Illuminate\Support\Facades\DB;
 abstract class PrintController extends Controller
 {
     /**
-     * tbl_role.allowedurls of the current role as a trimmed array, or null for
-     * the admin role (legacy: the whole block was skipped when $role == 1).
-     */
-    protected function allowedUrls(): ?array
-    {
-        if (Legacy::role() == 1) {
-            return null;
-        }
-
-        $rowrole = DB::table('tbl_role')->where('id', Legacy::role())->first();
-
-        return array_map('trim', explode(',', (string) ($rowrole->allowedurls ?? '')));
-    }
-
-    /**
-     * The legacy guard of every print file:
+     * Who may open a print sheet. The legacy guard of every print file was
      *
      *   if ($role != 1) {
-     *       if (!in_array('<page>.php', $allowedurls) || $userid != $row->salesman) { header('location: /'); }
+     *       if (!in_array('invoice.php', $allowedurls) || $userid != $row->salesman) { header('location: /'); }
      *   }
      *
-     * Returns the allowed url list (null for admin) so the caller can repeat
-     * the legacy audit condition verbatim.
+     * (only tbl_invoice has a salesman column, so non-admins could print nothing else). Now: role 1,
+     * or a role with the print permission of the document type ("invoice.print", "bill.print" ...)
+     * that is the document's salesman (or creator when there is no salesman column) - any document
+     * with the "documents of all users" permission.
      */
-    protected function guard(string $legacyPage, ?object $row): ?array
+    protected function guard(string $permission, ?object $row): void
     {
-        $allowedurls = $this->allowedUrls();
-
-        if ($allowedurls !== null
-            && (! in_array($legacyPage, $allowedurls) || Legacy::userId() != ($row->salesman ?? null))) {
-            throw new HttpResponseException(redirect('/'));
+        if (Legacy::role() == 1) {
+            return;
         }
 
-        return $allowedurls;
+        $owner = $row->salesman ?? $row->creator ?? null;
+
+        if (! LegacyAccess::can($permission) || (Legacy::userId() != $owner && ! Legacy::seesAllUsers())) {
+            throw new HttpResponseException(redirect('/'));
+        }
     }
 
     /** Legacy invoiceterm -> payment method label (invoice.php / invoice1.php / invoice2.php). */
@@ -68,16 +56,16 @@ abstract class PrintController extends Controller
         };
     }
 
-    /** Legacy billterm/invoiceterm -> due date (bill.php, hedgevoucher.php, billhedgevoucher.php). */
+    /** Legacy billterm/invoiceterm -> printed due date (bill.php, hedgevoucher.php, billhedgevoucher.php), in the print calendar. */
     protected function dueDate(string $date, int|string|null $term): string
     {
         return match ((int) $term) {
-            2 => date('d/M/Y', strtotime($date.' + 3 days')),
-            3 => date('d/M/Y', strtotime($date.' + 7 days')),
-            4 => date('d/M/Y', strtotime($date.' + 15 days')),
-            5 => date('d/M/Y', strtotime($date.' + 21 days')),
-            6 => date('d/M/Y', strtotime($date.' + 30 days')),
-            default => date('d/M/Y', strtotime($date)),
+            2 => pdate(strtotime($date.' + 3 days'), 'd/M/Y'),
+            3 => pdate(strtotime($date.' + 7 days'), 'd/M/Y'),
+            4 => pdate(strtotime($date.' + 15 days'), 'd/M/Y'),
+            5 => pdate(strtotime($date.' + 21 days'), 'd/M/Y'),
+            6 => pdate(strtotime($date.' + 30 days'), 'd/M/Y'),
+            default => pdate(strtotime($date), 'd/M/Y'),
         };
     }
 

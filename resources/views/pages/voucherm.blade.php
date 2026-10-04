@@ -1,5 +1,7 @@
 {{-- Port of voucherm.php (stand-alone print page) --}}
 @extends('layouts.print')
+@use('App\Support\PrintLocale')
+@section('print-document', '1')
 
 @section('title', $prefix.$rowtransaction->id)
 @section('body-class', '')
@@ -53,11 +55,11 @@
     }
 
     .column {
-        float: left;
+        float: inline-start;
     }
 
     .columntype {
-        float: left;
+        float: inline-start;
         width: 29%;
         text-align:center;
     	font-size:20px;
@@ -86,7 +88,7 @@
         line-height:20px;
     }
     td{
-        border-left : 2px solid black;
+        border-inline-start : 2px solid black;
     }
 
 
@@ -106,9 +108,9 @@
     <div class="page">
 
     <div class="controls no-print">
-        <button  style="float:left;background-color:#DBD8D6" onclick=location.href='{{ url('/viewtransactionsm') }}' ><i class="fas fa-arrow-circle-left fa-2x"></i></button>
-        <button style="float:right;background-color:#DBD8D6" onclick=window.print()><i class="fas fa-print fa-2x"></i></button>
-        <button type="button" id="stampbtn" style="height:35px;float:right;margin-right:20px"><b>STAMP</b></button>
+        <button  style="float:inline-start;background-color:#DBD8D6" onclick=location.href='{{ url('/viewtransactionsm') }}' ><i class="fas fa-arrow-circle-left fa-2x"></i></button>
+        <button style="float:inline-end;background-color:#DBD8D6" onclick=window.print()><i class="fas fa-print fa-2x"></i></button>
+        <button type="button" id="stampbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>STAMP</b></button>
 
         <br><br>
     </div>
@@ -125,21 +127,25 @@
 
                 @if ((int) $rowtransaction->type == 2)
 
+                    @if (PrintLocale::arabic())
                     <div style="font-family:'XB Riyaz'">
                     سند قبض
                     </div>
+                    @endif
 
-		            <div>Receipt Voucher</div>
+		            <div>{{ pt('Receipt Voucher') }}</div>
 
 
                 @elseif ((int) $rowtransaction->type == 1)
 
 
+                    @if (PrintLocale::arabic())
                     <div style="font-family:'XB Riyaz'">
                     سند صرف
                     </div>
+                    @endif
 
-		            <div>Payment Voucher</div>
+		            <div>{{ pt('Payment Voucher') }}</div>
 
 
                 @endif
@@ -158,7 +164,7 @@
             <div class="column" style="width:49%;border: 2px solid black;border-radius:2%;height:13%;padding:1%" cellpadding="5%">
 
             <span >
-                <b>Account</b>
+                <b>{{ pt('Account') }}</b>
             </span>
 
             <hr style="width:95%">
@@ -168,28 +174,28 @@
 
                 <span >@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
 
-                <span >@if (($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                <span >@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
             </div>
 
 
             </div>
 
-            <div class="column" style="margin-left:12%;">
+            <div class="column" style="margin-inline-start:12%;">
 
 
-                <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>Transaction #</b> : {{ $prefix }}{{ $rowtransaction->id }}
+                <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>{{ pt('Transaction #') }}</b> : {{ $prefix }}{{ $rowtransaction->id }}
                 <br>
                 <br>
                 <br>
-                   <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>Transaction Type</b> : {{ $typetext }}
+                   <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>{{ pt('Transaction Type') }}</b> : {{ pt($typetext) }}
                 <br>
                 <br>
                 <br>
-                <i class="fa fa-calendar" aria-hidden="true"></i> | <b>Transaction Date</b> : {{ date('d/M/Y', strtotime($rowtransaction->date)) }}
+                <i class="fa fa-calendar" aria-hidden="true"></i> | <b>{{ pt('Transaction Date') }}</b> : {{ pdate($rowtransaction->date, 'd/M/Y') }}
                 <br>
                 <br>
                 <br>
-                <i class="fa fa-user" aria-hidden="true"></i> | <b>Creator</b> : {{ fetchusername($rowtransaction->creator) }}
+                <i class="fa fa-user" aria-hidden="true"></i> | <b>{{ pt('Creator') }}</b> : {{ fetchusername($rowtransaction->creator) }}
 
 
             </div>
@@ -198,7 +204,7 @@
 
         <br>
          <div style="text-align: center;">
-            <i class="fa fa-graph" aria-hidden="true"></i> | <span ><font size="-1"> <strong> Gold Rate @ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowtransaction->metalozrate, (int) $amount_accuracy) }}/Oz &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format((float) $rowtransaction->metalgrate / (float) $usd_aed_rate, (int) $amount_accuracy) }}/g</font> </strong></span>
+            <i class="fa fa-graph" aria-hidden="true"></i> | <span ><font size="-1"> <strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowtransaction->metalozrate, (int) $amount_accuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format((float) $rowtransaction->metalgrate / (float) $usd_aed_rate, (int) $amount_accuracy) }}/{{ pt('g') }}</font> </strong></span>
         </div>
         <br>
 
@@ -206,10 +212,10 @@
 
         <thead>
             <tr>
-            <th>Description</td>
-            <th>Gross Weight</td>
-            <th>Pure Weight</td>
-            <th>Value</td>
+            <th>{{ pt('Description') }}</td>
+            <th>{{ pt('Gross Weight') }}</td>
+            <th>{{ pt('Pure Weight') }}</td>
+            <th>{{ pt('Value') }}</td>
 
 
             </tr>
@@ -223,12 +229,12 @@
                         <tr style="border: 1px solid black" >
                         <td>{{ $row['description'] }} </td>
 
-                        <td>{{ number_format((float) $rowtransactiondetail1->gweight, (int) $weight_accuracy) }} g</td>
+                        <td>{{ number_format((float) $rowtransactiondetail1->gweight, (int) $weight_accuracy) }} {{ pt('g') }}</td>
 
 
 
 
-                        <td>{{ number_format((float) $rowtransactiondetail1->pweight, (int) $weight_accuracy) }} g</td>
+                        <td>{{ number_format((float) $rowtransactiondetail1->pweight, (int) $weight_accuracy) }} {{ pt('g') }}</td>
 
 
 
@@ -266,37 +272,37 @@
 
 
                         <tr style="border-bottom: 1px solid black" >
-                        <td width="30%"><strong >Gross Amount</strong></td>
-                        <td>{{ number_format($tgweight, (int) $weight_accuracy) }} g</td>
+                        <td width="30%"><strong >{{ pt('Gross Amount') }}</strong></td>
+                        <td>{{ number_format($tgweight, (int) $weight_accuracy) }} {{ pt('g') }}</td>
 
                         </tr>
 
                         <tr style="border-bottom: 1px solid black">
-                        <td width="30%"><strong>Gross Amount in Words</strong></td>
-                        <td>{{ $tgweightinwords }} g</td>
+                        <td width="30%"><strong>{{ pt('Gross Amount in Words') }}</strong></td>
+                        <td>{{ $tgweightinwords }} {{ pt('g') }}</td>
 
                         </tr>
 
                         <tr style="border-bottom: 1px solid black">
-                        <td width="30%"><strong >Pure Amount</strong></td>
-                        <td>{{ number_format($tpweight, (int) $weight_accuracy) }} g</td>
+                        <td width="30%"><strong >{{ pt('Pure Amount') }}</strong></td>
+                        <td>{{ number_format($tpweight, (int) $weight_accuracy) }} {{ pt('g') }}</td>
 
                         </tr>
 
                          <tr style="border-bottom: 1px solid black">
-                        <td width="30%"><strong>Pure Amount in Words</strong></td>
-                        <td>{{ $tpweightinwords }} g</td>
+                        <td width="30%"><strong>{{ pt('Pure Amount in Words') }}</strong></td>
+                        <td>{{ $tpweightinwords }} {{ pt('g') }}</td>
 
                         </tr>
 
                          <tr style="border-bottom: 1px solid black">
-                        <td width="30%"><strong >Value</strong></td>
+                        <td width="30%"><strong >{{ pt('Value') }}</strong></td>
                         <td>{{ number_format($tpweight * (float) $rowtransaction->metalgrate, (int) $amount_accuracy) }} AED</td>
 
                         </tr>
 
                         <tr style="border:0px">
-                        <td width="30%"><strong>Value in Words</strong></td>
+                        <td width="30%"><strong>{{ pt('Value in Words') }}</strong></td>
                         <td>{{ $valueinwords }} AED</td>
 
                         </tr>
@@ -314,7 +320,7 @@
         <br>
         <br>
 
-                    <div id="stamp" style="opacity:20;margin-top:-50px;margin-bottom:-50px;margin-left:150px"><img src="{{ asset('assets/'.$stamppath.'.png') }}" style="width: 35%;"></div>
+                    <div id="stamp" style="opacity:20;margin-top:-50px;margin-bottom:-50px;margin-inline-start:150px"><img src="{{ asset('assets/'.$stamppath.'.png') }}" style="width: 35%;"></div>
 
 
 
@@ -327,11 +333,11 @@
 
 
           <div class="column" style="width:50%">
-                <b>Customer Signature: _________________________________</b>
+                <b>{{ pt('Customer Signature: _________________________________') }}</b>
             </div>
 
             <div class="column" style="width:50%">
-                <b>Authorised Signatory: _________________________________</b>
+                <b>{{ pt('Authorised Signatory: _________________________________') }}</b>
             </div>
 
         </div>
@@ -358,7 +364,7 @@
     @if (($rowbranch->email ?? '') != '')
       <i class='fas fa-envelope'></i>  : {{ $rowbranch->email }}
     @endif
-    @if (($rowbranch->trn ?? '') != '')
+    @if (PrintLocale::vat() && ($rowbranch->trn ?? '') != '')
       <i class='fas fa-file-signature'></i>  : {{ $rowbranch->trn }}
     @endif
 </div>

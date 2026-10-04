@@ -3,7 +3,12 @@
 namespace App\Filament\Resources\Roles\Pages;
 
 use App\Filament\Resources\Roles\RoleResource;
+use App\Models\Role;
+use App\Support\Permissions;
+use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class EditRole extends EditRecord
 {
@@ -14,26 +19,30 @@ class EditRole extends EditRecord
         return $this->getResource()::getUrl('index');
     }
 
-    /** "a.php,b.php" -> checkbox list; the special value "all" -> the All pages toggle. */
-    protected function mutateFormDataBeforeFill(array $data): array
+    protected function getHeaderActions(): array
     {
-        $raw = trim((string) ($data['allowedurls'] ?? ''));
-
-        $data['all_pages'] = $raw === RoleResource::ALL;
-        $data['allowedurls'] = $data['all_pages'] ? [] : RoleResource::explodeUrls($raw);
-
-        return $data;
+        return [
+            DeleteAction::make()
+                ->disabled(fn (Role $record) => RoleResource::deleteBlockedReason($record) !== null)
+                ->tooltip(fn (Role $record) => RoleResource::deleteBlockedReason($record)),
+        ];
     }
 
-    /** Store the comma-separated string the legacy code and LegacyAccess read. */
-    protected function mutateFormDataBeforeSave(array $data): array
+    /** tbl_role_permission rows -> the Resources / Pages / Special checkboxes. */
+    protected function mutateFormDataBeforeFill(array $data): array
     {
-        $all = (bool) ($this->data['all_pages'] ?? false);
+        return [...$data, ...Permissions::toForm($this->getRecord()->permissionNames())];
+    }
 
-        return [
-            'allowedurls' => $all
-                ? RoleResource::ALL
-                : implode(',', array_values(array_unique(array_filter((array) ($data['allowedurls'] ?? []))))),
-        ];
+    /** Name, then the permissions (which also rewrite allowedurls). The Admin role keeps "all". */
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        /** @var Role $record */
+        return DB::transaction(function () use ($record, $data) {
+            $record->update(['name' => trim((string) $data['name'])]);
+            $record->syncPermissions(Permissions::fromForm($data));
+
+            return $record;
+        });
     }
 }

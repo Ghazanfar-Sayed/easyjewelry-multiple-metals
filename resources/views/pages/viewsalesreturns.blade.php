@@ -44,6 +44,9 @@
                     <th>Created</th>
                     <th>Edited</th>
                     <th>Branch</th>
+                    @if ($role == 1)
+                    <th>Log</th>
+                    @endif
                     <!--<th>Print</th>-->
                     <th>View</th>
                     <th>Edit</th>
@@ -71,6 +74,11 @@
                     <td>{{ $rowsalesreturn->created_at }}</td>
                     <td><font color="red">{{ $rowsalesreturn->edited_at }}</font></td>
                     <td><b>{{ fetchbranchname($rowsalesreturn->branch) }}</b></td>
+                    @if ($role == 1)
+                    <td>
+                    <a type="button" href="{{ url('/salesreturnaudit?salesreturn='.$rowsalesreturn->id) }}" class="btn btn-info" style="width:100%"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                    </td>
+                    @endif
                     {{-- <td>
                     <a type="button" href="invoice?type=2&id={{ $rowsalesreturn->id }}"    class="btn btn-success btnprintviewsalesreturn" style="width:100%" {{ $entry['disabledvat'] }}><i  style="color:#ffffff" class="fas fa-print"></i></a>
                     </td> --}}

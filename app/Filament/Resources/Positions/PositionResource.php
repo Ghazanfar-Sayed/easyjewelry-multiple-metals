@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Positions;
 use App\Filament\Resources\Positions\Pages\ClosedPositions;
 use App\Filament\Resources\Positions\Pages\ListPositions;
 use App\Filament\Resources\Positions\Tables\PositionsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Position;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -21,6 +22,11 @@ use function Filament\Support\original_request;
  */
 class PositionResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions position.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'position';
+
     protected static ?string $model = Position::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

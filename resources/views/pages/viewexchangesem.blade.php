@@ -94,6 +94,9 @@
                     <td data-sort="{{ $r['has_edited'] ? strtotime($r['edited_at']) : 0 }}">@if ($r['has_edited']){{ date("d/M/Y h:i A", strtotime($r['edited_at'])) }}@endif</td>
                     <td>
                     <a type="button" href="{{ url('/viewexchangemetal?id='.$rowexchange->id) }}" class="btn btn-primary btnviewviewexchange" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                    @if ($role == 1)
+                    <a type="button" href="{{ url('/exchangemetalaudit?exchange='.$rowexchange->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                    @endif
                     </td>
                     <td>
                     <a type="button" href="{{ url('/editexchangemetal?id='.$rowexchange->id) }}" class="btn btn-warning btneditviewexchange" style="width:100%" {{ $r['disabled'] }}><i style="color:#ffffff" class="fas fa-edit"></i></a>

@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\SalesReturns\Tables;
 
+use App\Filament\Resources\SalesReturnAudits\SalesReturnAuditResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\SalesReturn;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -64,6 +66,8 @@ class SalesReturnsTable
                 SelectFilter::make('salesreturntype')->label('Type')->options([1 => 'Unfix', 2 => 'Fix']),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (SalesReturn $record) => SalesReturnAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (SalesReturn $record) => url('/admin/print/invoice/'.$record->id.'?type=2')),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning')

@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Print;
 
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use NumberFormatter;
 
 /**
  * /admin/print/invoice/{id}/hedge-voucher — hedgevoucher.php ("Purchase Hedge Voucher").
@@ -31,7 +31,7 @@ class HedgeVoucherController extends PrintController
 
         validatepermission(Legacy::sessionBranch(), $branch);
 
-        $this->guard('invoice.php', $rowinvoice);
+        $this->guard($type == 2 ? 'sales_return.print' : 'invoice.print', $rowinvoice);
 
         $duedatecalc = $this->dueDate($rowinvoice->date, $rowinvoice->invoiceterm ?? null);
         $rowparty = DB::table('tbl_party')->where('id', $rowinvoice->party)->first();
@@ -58,7 +58,7 @@ class HedgeVoucherController extends PrintController
             'rowparty' => $rowparty,
             'rowbranch' => $rowbranch,
             'rows' => $rows,
-            'fmt' => new NumberFormatter('en', NumberFormatter::SPELLOUT),
+            'fmt' => PrintLocale::spellout(),
             'typeuf' => 'Purchase Hedge Voucher',
             'shortcut' => 'PHV',
             'backUrl' => $type == 2

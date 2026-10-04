@@ -8,6 +8,7 @@ use App\Filament\Resources\MetalStocktakings\Pages\ListMetalStocktakings;
 use App\Filament\Resources\MetalStocktakings\Pages\ViewMetalStocktaking;
 use App\Filament\Resources\MetalStocktakings\Schemas\MetalStocktakingForm;
 use App\Filament\Resources\MetalStocktakings\Tables\MetalStocktakingsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\MetalStocktaking;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -22,6 +23,11 @@ use UnitEnum;
  */
 class MetalStocktakingResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions metal_stocktaking.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'metal_stocktaking';
+
     protected static ?string $model = MetalStocktaking::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

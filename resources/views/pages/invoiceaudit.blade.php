@@ -1,4 +1,4 @@
-{{-- Port of invoiceaudit.php --}}
+{{-- Port of invoiceaudit.php; also the sales return audit log (see $audit = *auditController::auditConfig()) --}}
 @extends('layouts.app')
 
 @section('content')
@@ -7,11 +7,11 @@
     <div class="container-fluid">
       <div class="row mb-2">
         <div class="col-sm-8">
-          <h1>{{ $invoiceFilter > 0 ? 'Invoice #'.(int) $invoiceFilter.' history' : 'Invoice Audit Log' }}</h1>
+          <h1>{{ $docFilter > 0 ? $audit['noun'].' #'.(int) $docFilter.' history' : $audit['title'] }}</h1>
         </div>
         <div class="col-sm-4 text-right">
-          @if ($invoiceFilter > 0)
-            <a class="btn btn-default" href="{{ url('/invoiceaudit') }}">All invoices</a>
+          @if ($docFilter > 0)
+            <a class="btn btn-default" href="{{ url($audit['listUrl']) }}">All {{ $audit['plural'] }}</a>
           @endif
         </div>
       </div>
@@ -21,10 +21,10 @@
   <section class="content">
     <div class="card">
       <div class="card-header">
-        <h3 class="card-title">Who changed an invoice, what changed, and which invoices were deleted</h3>
+        <h3 class="card-title">{{ $audit['subtitle'] }}</h3>
       </div>
       <div class="card-body">
-        <p class="text-muted">History starts from the day this log was turned on. Older invoices appear here after the next edit, print, or delete.</p>
+        <p class="text-muted">History starts from the day this log was turned on. Older {{ $audit['plural'] }} appear here after the next edit, print, or delete.</p>
 
         <form method="get" class="mb-3">
           <div class="form-row">
@@ -55,14 +55,14 @@
               </select>
             </div>
             <div class="form-group col-md-2">
-              <label>Invoice ID</label>
-              <input type="number" class="form-control" name="invoice" value="{{ $invoiceFilter > 0 ? (int) $invoiceFilter : '' }}">
+              <label>{{ $audit['noun'] }} ID</label>
+              <input type="number" class="form-control" name="{{ $audit['param'] }}" value="{{ $docFilter > 0 ? (int) $docFilter : '' }}">
             </div>
             <div class="form-group col-md-2">
               <label>&nbsp;</label>
               <div>
                 <button type="submit" class="btn btn-primary">Filter</button>
-                <a class="btn btn-default" href="{{ url('/invoiceaudit') }}">Reset</a>
+                <a class="btn btn-default" href="{{ url($audit['listUrl']) }}">Reset</a>
               </div>
             </div>
           </div>
@@ -74,10 +74,10 @@
               <th>Date changed</th>
               <th>User</th>
               <th>Action</th>
-              <th>Invoice</th>
+              <th>{{ $audit['noun'] }}</th>
               <th>Reference</th>
-              <th>Customer</th>
-              <th>Total</th>
+              <th>{{ $audit['service']::PARTY_LABEL }}</th>
+              <th>{{ $audit['service']::TOTAL_LABEL }}</th>
               <th>Branch</th>
               <th>What changed</th>
               <th>History</th>
@@ -90,16 +90,16 @@
                 <td data-sort="{{ strtotime($row->event_at) }}">{{ date('d/M/Y H:i', strtotime($row->event_at)) }}</td>
                 <td>{{ $r['username'] }}</td>
                 <td>{!! $r['badge'] !!}</td>
-                <td><b>{{ (int) $row->invoice_id }}</b></td>
-                <td>{{ $row->invoicerefnumber }}</td>
+                <td><b>{{ $r['docId'] }}</b></td>
+                <td>{{ $r['ref'] }}</td>
                 <td>{{ $row->party_name }}</td>
-                <td>{{ number_format((float) $row->total, $amount_accuracy).' '.$row->currency_abb }}</td>
+                <td>{{ $audit['service']::displayValue($row->total ?? 0, $audit['service']::TOTAL_TYPE).' '.$row->currency_abb }}</td>
                 <td>{{ $r['branchname'] }}</td>
                 <td>{{ $row->summary }}</td>
                 <td>
-                  <a class="btn btn-primary btn-sm" href="{{ url('/invoiceauditdetail') }}?id={{ (int) $row->id }}"><i class="fas fa-history"></i></a>
-                  @if ($row->action !== 'Deleted')
-                    <a class="btn btn-success btn-sm" href="{{ url('/invoice') }}?id={{ (int) $row->invoice_id }}"><i class="fas fa-print"></i></a>
+                  <a class="btn btn-primary btn-sm" href="{{ url($audit['detailUrl']) }}?id={{ (int) $row->id }}"><i class="fas fa-history"></i></a>
+                  @if ($row->action !== 'Deleted' && $audit['printUrl'])
+                    <a class="btn btn-success btn-sm" href="{{ url($audit['printUrl'].$r['docId']) }}"><i class="fas fa-print"></i></a>
                   @endif
                 </td>
               </tr>
@@ -115,16 +115,17 @@
 @push('scripts')
 <script>
 $(document).ready(function(){
+    var exportTitle = @json($audit['title']);
     $('#table').DataTable({
         "scrollX": true,
         "order": [[0, 'desc']],
         dom: 'Bfrtip',
         buttons: [
-            { extend: 'copy', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Invoice Audit Log' },
-            { extend: 'csv', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Invoice Audit Log' },
-            { extend: 'excel', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Invoice Audit Log' },
-            { extend: 'pdf', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Invoice Audit Log', orientation: 'landscape' },
-            { extend: 'print', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Invoice Audit Log' }
+            { extend: 'copy', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: exportTitle },
+            { extend: 'csv', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: exportTitle },
+            { extend: 'excel', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: exportTitle },
+            { extend: 'pdf', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: exportTitle, orientation: 'landscape' },
+            { extend: 'print', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: exportTitle }
         ]
     });
 });

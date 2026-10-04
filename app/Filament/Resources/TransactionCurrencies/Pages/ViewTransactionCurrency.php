@@ -70,6 +70,12 @@ class ViewTransactionCurrency extends ViewRecord
                 ->disabled($locked)
                 ->tooltip(TransactionCurrenciesTable::lockedTooltip($record)),
             DocumentViewActions::attachments(5, $record->getKey(), url('/viewtransactionsc')),
+            \Filament\Actions\Action::make('log')
+                ->label('Audit Log')
+                ->icon(\Filament\Support\Icons\Heroicon::OutlinedClock)
+                ->color('info')
+                ->url(fn () => \App\Filament\Resources\TransactionCurrencyAudits\TransactionCurrencyAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => Legacy::role() === 1),
         ];
     }
 

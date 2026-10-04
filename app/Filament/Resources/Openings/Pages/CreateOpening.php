@@ -43,6 +43,8 @@ class CreateOpening extends CreateRecord
                 $this->createdBarcodes += ExchangeMath::applyOpeningLine($id, $branch, $line);
             }
 
+            recordOpeningAudit($id, 'Added', Legacy::userId());
+
             return Opening::query()->findOrFail($id);
         });
     }

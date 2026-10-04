@@ -3,11 +3,14 @@
 namespace App\Filament\Resources\Roles\Tables;
 
 use App\Filament\Resources\Roles\RoleResource;
+use App\Models\Role;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
-/** Read-only list of tbl_role (id, name, allowedurls) with an Edit action. */
+/** Roles with their active users and a summary of what they may do. */
 class RolesTable
 {
     public static function configure(Table $table): Table
@@ -18,18 +21,21 @@ class RolesTable
             ->paginated(false)
             ->columns([
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
-                TextColumn::make('name')->label('Role')->sortable()->searchable(),
-                TextColumn::make('allowedurls')->label('Allowed pages')
+                TextColumn::make('name')->label('Role')->sortable()->searchable()->weight('bold'),
+                TextColumn::make('users_count')->label('Users')
+                    ->counts(['users' => fn (Builder $query) => $query->where('deleted', 0)])
+                    ->sortable(),
+                TextColumn::make('summary')->label('Permissions')
                     ->badge()
-                    ->separator(',')
-                    ->formatStateUsing(fn ($state) => (string) $state === RoleResource::ALL
-                        ? 'All pages'
-                        : preg_replace('/\.php$/', '', trim((string) $state)))
-                    ->color(fn ($state) => (string) $state === RoleResource::ALL ? 'success' : 'gray')
+                    ->state(fn (Role $record) => $record->summary())
+                    ->color(fn (Role $record) => $record->isAdmin() ? 'success' : 'gray')
                     ->wrap(),
             ])
             ->recordActions([
                 EditAction::make(),
+                DeleteAction::make()
+                    ->disabled(fn (Role $record) => RoleResource::deleteBlockedReason($record) !== null)
+                    ->tooltip(fn (Role $record) => RoleResource::deleteBlockedReason($record)),
             ]);
     }
 }

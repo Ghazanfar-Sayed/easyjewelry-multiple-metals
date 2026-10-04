@@ -85,6 +85,8 @@ class CreateExpense extends CreateRecord
 
             self::insertLines($expense_id, $data, $date, $vat_rate);
 
+            recordChequeAudit($expense_id, 'Added', Legacy::userId());
+
             return $expense_id;
         });
 

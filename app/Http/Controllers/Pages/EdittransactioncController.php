@@ -38,6 +38,8 @@ class EdittransactioncController extends PageController
             return back();
         }
 
+        $before = captureTransactionCurrencyState($id);
+
         DB::table('tbl_transaction_currency')->where('id', $id)->update([
             'transactionrefnumber' => (string) $request->input('transactionrefnumber'),
             'type' => (int) $request->input('type'),
@@ -51,6 +53,7 @@ class EdittransactioncController extends PageController
             'bank_account' => (int) $request->input('bank_account'),
             'amount' => (float) $request->input('amount', 0),
         ]);
+        recordTransactionCurrencyAudit($id, 'Edited', Legacy::userId(), $before);
 
         return redirect('/voucherc?id='.$id);
     }

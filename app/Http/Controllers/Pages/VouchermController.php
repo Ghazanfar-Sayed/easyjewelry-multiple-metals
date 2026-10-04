@@ -38,10 +38,12 @@ class VouchermController extends PageController
 
             // tbl_transaction_metal_main has no "salesman" column: exactly like the legacy page this check
             // therefore fails for every non-admin user (null never equals the user id).
-            if (! in_array('invoice.php', $allowedurls) || Legacy::userId() != ($rowtransaction->salesman ?? null)) {
+            if (! in_array('invoice.php', $allowedurls) || (Legacy::userId() != ($rowtransaction->salesman ?? null) && ! Legacy::seesAllUsers())) {
                 throw new HttpResponseException(redirect('/'));
             }
         }
+
+        recordTransactionMetalAudit($id, 'Printed', Legacy::userId());
 
         // Legacy computed $method from a "method" column the table does not have; it is never printed.
         $method = '';
@@ -60,7 +62,7 @@ class VouchermController extends PageController
         $rowbranch = DB::table('tbl_branch')->where('id', $rowtransaction->branch)->first();
         $rowcurrency = DB::table('tbl_currency')->where('id', $rowparty->currency ?? 0)->first();
 
-        $number_formatter = new \NumberFormatter('en', \NumberFormatter::SPELLOUT);
+        $number_formatter = \App\Support\PrintLocale::spellout();
 
         $stamppath = '';
         if ($branch == 1) {

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Positions\Tables;
 
+use App\Filament\Resources\Positions\PositionResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\PositionMath;
@@ -126,6 +127,7 @@ class PositionsTable
             ])
             ->recordActions([
                 Action::make('close')
+                    ->authorize(fn () => PositionResource::permits('edit'))
                     ->label('Close')
                     ->icon(Heroicon::OutlinedPencil)
                     ->color('warning')

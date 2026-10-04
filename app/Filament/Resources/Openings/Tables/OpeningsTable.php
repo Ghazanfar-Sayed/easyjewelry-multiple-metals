@@ -69,6 +69,8 @@ class OpeningsTable
                 LegacyList::dateRangeFilter(),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (Opening $record) => \App\Filament\Resources\OpeningAudits\OpeningAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning')
                     ->disabled(fn (Opening $record) => self::locked($record))

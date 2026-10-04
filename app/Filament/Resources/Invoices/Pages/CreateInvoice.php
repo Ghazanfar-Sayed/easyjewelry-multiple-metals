@@ -87,8 +87,9 @@ class CreateInvoice extends CreateRecord
     protected function getFormActions(): array
     {
         return [
-            $this->getCreateFormAction()->label('Save and print'),
+            $this->getCreateFormAction()->label(InvoiceResource::canPrint() ? 'Save and print' : 'Save'),
             Action::make('saveAndClose')
+                ->visible(fn () => InvoiceResource::canPrint())
                 ->label('Save and close')
                 ->color('gray')
                 ->keyBindings(['mod+shift+s'])
@@ -157,7 +158,7 @@ class CreateInvoice extends CreateRecord
     /** Legacy: header("Location: invoice.php?id=…") — the print page. */
     protected function getRedirectUrl(): string
     {
-        if ($this->closeAfterSave) {
+        if ($this->closeAfterSave || ! InvoiceResource::canPrint()) {
             return $this->getResource()::getUrl('index');
         }
 

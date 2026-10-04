@@ -2,6 +2,7 @@
      (metal payment / receipt voucher; gross/pure weight and value in words via
      NumberFormatter). Icons dropped (no CDN); labels and figures unchanged. --}}
 @extends('print.layout')
+@use('App\Support\PrintLocale')
 
 @php
     $widelogopic = asset('assets/logo/'.cfg('widelogopicid').'.png');
@@ -53,10 +54,10 @@
         }
     }
 
-    .column { float: left; }
+    .column { float: inline-start; }
 
     .columntype {
-        float: left;
+        float: inline-start;
         width: 29%;
         text-align: center;
         font-size: 20px;
@@ -86,7 +87,7 @@
         text-align: center;
         line-height: 20px;
     }
-    td { border-left: 2px solid black; }
+    td { border-inline-start: 2px solid black; }
 </style>
 @endpush
 
@@ -109,13 +110,13 @@
 
                 @if ((int) $rowtransaction->type == 2)
 
-                    <div style="font-family:'XB Riyaz'">سند قبض</div>
-                    <div>Receipt Voucher</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">سند قبض</div>@endif
+                    <div>{{ pt('Receipt Voucher') }}</div>
 
                 @elseif ((int) $rowtransaction->type == 1)
 
-                    <div style="font-family:'XB Riyaz'">سند صرف</div>
-                    <div>Payment Voucher</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">سند صرف</div>@endif
+                    <div>{{ pt('Payment Voucher') }}</div>
 
                 @endif
 
@@ -130,33 +131,33 @@
 
             <div class="column" style="width:49%;border: 2px solid black;border-radius:2%;height:13%;padding:1%">
 
-                <span><b>Account</b></span>
+                <span><b>{{ pt('Account') }}</b></span>
 
                 <hr style="width:95%">
                 <div>
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
 
-            <div class="column" style="margin-left:12%;">
+            <div class="column" style="margin-inline-start:12%;">
 
-                | <b>Transaction #</b> : {{ $prefix }}{{ $rowtransaction->id }}
+                | <b>{{ pt('Transaction #') }}</b> : {{ $prefix }}{{ $rowtransaction->id }}
                 <br>
                 <br>
                 <br>
-                | <b>Transaction Type</b> : {{ $typetext }}
+                | <b>{{ pt('Transaction Type') }}</b> : {{ pt($typetext) }}
                 <br>
                 <br>
                 <br>
-                | <b>Transaction Date</b> : {{ date('d/M/Y', strtotime($rowtransaction->date)) }}
+                | <b>{{ pt('Transaction Date') }}</b> : {{ pdate($rowtransaction->date, 'd/M/Y') }}
                 <br>
                 <br>
                 <br>
-                | <b>Creator</b> : {{ fetchusername($rowtransaction->creator) }}
+                | <b>{{ pt('Creator') }}</b> : {{ fetchusername($rowtransaction->creator) }}
 
             </div>
 
@@ -164,7 +165,7 @@
 
         <br>
         <div style="text-align: center;">
-            | <span style="font-size:small"><strong> Gold Rate @ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowtransaction->metalozrate, $amountaccuracy) }}/Oz &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format((float) $rowtransaction->metalgrate / $usdaedrate, $amountaccuracy) }}/g</strong></span>
+            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowtransaction->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format((float) $rowtransaction->metalgrate / $usdaedrate, $amountaccuracy) }}/{{ pt('g') }}</strong></span>
         </div>
         <br>
 
@@ -172,10 +173,10 @@
 
             <thead>
                 <tr>
-                    <th>Description</th>
-                    <th>Gross Weight</th>
-                    <th>Pure Weight</th>
-                    <th>Value</th>
+                    <th>{{ pt('Description') }}</th>
+                    <th>{{ pt('Gross Weight') }}</th>
+                    <th>{{ pt('Pure Weight') }}</th>
+                    <th>{{ pt('Value') }}</th>
                 </tr>
             </thead>
 
@@ -184,8 +185,8 @@
             @foreach ($details as $row)
                 <tr style="border: 1px solid black">
                     <td>{{ $row['description'] }} </td>
-                    <td>{{ number_format((float) $row['detail']->gweight, $weightaccuracy) }} g</td>
-                    <td>{{ number_format((float) $row['detail']->pweight, $weightaccuracy) }} g</td>
+                    <td>{{ number_format((float) $row['detail']->gweight, $weightaccuracy) }} {{ pt('g') }}</td>
+                    <td>{{ number_format((float) $row['detail']->pweight, $weightaccuracy) }} {{ pt('g') }}</td>
                     <td>{{ number_format((float) $row['detail']->pweight * (float) $rowtransaction->metalgrate, $amountaccuracy) }} AED</td>
                 </tr>
             @endforeach
@@ -204,32 +205,32 @@
         <table>
 
             <tr style="border-bottom: 1px solid black">
-                <td width="30%"><strong>Gross Amount</strong></td>
-                <td>{{ number_format($tgweight, $weightaccuracy) }} g</td>
+                <td width="30%"><strong>{{ pt('Gross Amount') }}</strong></td>
+                <td>{{ number_format($tgweight, $weightaccuracy) }} {{ pt('g') }}</td>
             </tr>
 
             <tr style="border-bottom: 1px solid black">
-                <td width="30%"><strong>Gross Amount in Words</strong></td>
-                <td>{{ $tgweightinwords }} g</td>
+                <td width="30%"><strong>{{ pt('Gross Amount in Words') }}</strong></td>
+                <td>{{ $tgweightinwords }} {{ pt('g') }}</td>
             </tr>
 
             <tr style="border-bottom: 1px solid black">
-                <td width="30%"><strong>Pure Amount</strong></td>
-                <td>{{ number_format($tpweight, $weightaccuracy) }} g</td>
+                <td width="30%"><strong>{{ pt('Pure Amount') }}</strong></td>
+                <td>{{ number_format($tpweight, $weightaccuracy) }} {{ pt('g') }}</td>
             </tr>
 
             <tr style="border-bottom: 1px solid black">
-                <td width="30%"><strong>Pure Amount in Words</strong></td>
-                <td>{{ $tpweightinwords }} g</td>
+                <td width="30%"><strong>{{ pt('Pure Amount in Words') }}</strong></td>
+                <td>{{ $tpweightinwords }} {{ pt('g') }}</td>
             </tr>
 
             <tr style="border-bottom: 1px solid black">
-                <td width="30%"><strong>Value</strong></td>
+                <td width="30%"><strong>{{ pt('Value') }}</strong></td>
                 <td>{{ number_format($tpweight * (float) $rowtransaction->metalgrate, $amountaccuracy) }} AED</td>
             </tr>
 
             <tr style="border:0px">
-                <td width="30%"><strong>Value in Words</strong></td>
+                <td width="30%"><strong>{{ pt('Value in Words') }}</strong></td>
                 <td>{{ $valueinwords }} AED</td>
             </tr>
 
@@ -239,16 +240,16 @@
         <br>
         <br>
 
-        <div id="stamp" style="display:none;opacity:20;margin-top:-50px;margin-bottom:-50px;margin-left:150px"><img src="{{ asset('assets/'.$stamppath.'.png') }}" style="width: 35%;"></div>
+        <div id="stamp" style="display:none;opacity:20;margin-top:-50px;margin-bottom:-50px;margin-inline-start:150px"><img src="{{ asset('assets/'.$stamppath.'.png') }}" style="width: 35%;"></div>
 
         <div class="row">
 
             <div class="column" style="width:50%">
-                <b>Customer Signature: _________________________________</b>
+                <b>{{ pt('Customer Signature: _________________________________') }}</b>
             </div>
 
             <div class="column" style="width:50%">
-                <b>Authorised Signatory: _________________________________</b>
+                <b>{{ pt('Authorised Signatory: _________________________________') }}</b>
             </div>
 
         </div>
@@ -275,7 +276,7 @@
             @if (($rowbranch->email ?? '') != '')
                 : {{ $rowbranch->email }}
             @endif
-            @if (($rowbranch->trn ?? '') != '')
+            @if (PrintLocale::vat() && ($rowbranch->trn ?? '') != '')
                 : {{ $rowbranch->trn }}
             @endif
         </div>

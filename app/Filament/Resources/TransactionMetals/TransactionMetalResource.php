@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TransactionMetals;
 
+use App\Filament\Resources\Support\HasPermissions;
 use App\Filament\Resources\TransactionMetals\Pages\CreateTransactionMetal;
 use App\Filament\Resources\TransactionMetals\Pages\EditTransactionMetal;
 use App\Filament\Resources\TransactionMetals\Pages\ListTransactionMetals;
@@ -22,6 +23,11 @@ use UnitEnum;
  */
 class TransactionMetalResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions transaction_metal.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'transaction_metal';
+
     protected static ?string $model = TransactionMetalMain::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

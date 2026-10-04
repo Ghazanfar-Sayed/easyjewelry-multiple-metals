@@ -42,6 +42,7 @@ class CreateFixMetal extends CreateRecord
                 'creator' => Legacy::userId(),
             ]);
             $record->save();
+            recordFixMetalAudit($record->getKey(), 'Added', Legacy::userId());
 
             return $record;
         });

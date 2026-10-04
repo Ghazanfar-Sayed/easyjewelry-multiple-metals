@@ -103,6 +103,9 @@
 
                             <td>
                             <a type="button" href="{{ url('/viewtransactionm?id='.$rowtransaction->id) }}"  class="btn btn-primary btnviewviewtransactionm" style="width:100%" ><i  style="color:#ffffff" class="fas fa-eye"></i></a>
+                            @if ($role == 1)
+                            <a type="button" href="{{ url('/transactionmetalaudit?transaction='.$rowtransaction->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                            @endif
                             </td>
                             <td>
                             <a type="button" href="{{ url('/edittransactionm?id='.$rowtransaction->id) }}"  class="btn btn-warning btneditviewtransactionm" style="width:100%" ><i  style="color:#ffffff" class="fas fa-edit"></i></a>

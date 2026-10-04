@@ -139,6 +139,8 @@ class EntertransactionmController extends PageController
                 }
             }
 
+            recordTransactionMetalAudit($voucher_id, 'Added', $userid);
+
             return $voucher_id;
         });
 

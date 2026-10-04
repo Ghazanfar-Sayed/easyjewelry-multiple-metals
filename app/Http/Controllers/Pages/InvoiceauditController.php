@@ -7,31 +7,55 @@ use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of invoiceaudit.php — invoice audit log (admin only). */
+/**
+ * Port of invoiceaudit.php — invoice audit log (admin only).
+ * SalesreturnauditController reuses it for tbl_sales_return_audit via auditConfig().
+ */
 class InvoiceauditController extends PageController
 {
+    /** What this log audits: service, URLs and labels shared by the list and detail pages. */
+    public static function auditConfig(): array
+    {
+        return [
+            'service' => InvoiceAuditService::class,
+            'diff' => \App\Filament\Support\InvoiceAuditDiff::class,
+            'noun' => 'Invoice',
+            'plural' => 'invoices',
+            'title' => 'Invoice Audit Log',
+            'subtitle' => 'Who changed an invoice, what changed, and which invoices were deleted',
+            'param' => 'invoice',
+            'listUrl' => '/invoiceaudit',
+            'detailUrl' => '/invoiceauditdetail',
+            'printUrl' => '/invoice?id=',
+            'docTable' => 'tbl_invoice',
+        ];
+    }
+
     public function index(Request $request)
     {
         if (Legacy::role() != 1) {
             return redirect('/');
         }
 
+        $audit = static::auditConfig();
+        $service = $audit['service'];
+
         $amount_accuracy = (int) cfg('amount_accuracy');
 
-        $actions = ['Added', 'Edited', 'Deleted', 'Printed'];
-        $invoiceFilter = $request->has('invoice') ? (int) $request->query('invoice') : 0;
+        $actions = $service::ACTIONS;
+        $docFilter = $request->has($audit['param']) ? (int) $request->query($audit['param']) : 0;
         $actionFilter = ($request->has('action') && in_array($request->query('action'), $actions, true)) ? $request->query('action') : '';
         $userFilter = $request->has('user') ? (int) $request->query('user') : 0;
         $fromFilter = ($request->has('from') && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('from'))) ? $request->query('from') : '';
         $toFilter = ($request->has('to') && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('to'))) ? $request->query('to') : '';
 
-        $query = DB::table('tbl_invoice_audit');
+        $query = DB::table($service::AUDIT_TABLE);
 
-        if (Legacy::branch() != 0) {
+        if (Legacy::branch() != 0 && $service::BRANCH_SCOPED) {
             $query->where('branch', Legacy::branch());
         }
-        if ($invoiceFilter > 0) {
-            $query->where('invoice_id', $invoiceFilter);
+        if ($docFilter > 0) {
+            $query->where($service::DOC_ID_COLUMN, $docFilter);
         }
         if ($actionFilter !== '') {
             $query->where('action', $actionFilter);
@@ -54,14 +78,16 @@ class InvoiceauditController extends PageController
         foreach ($logs as $row) {
             $rows[] = [
                 'row' => $row,
-                'username' => InvoiceAuditService::userName($row->user_id),
+                'docId' => (int) $row->{$service::DOC_ID_COLUMN},
+                'ref' => (string) $row->{$service::DOC_REF_COLUMN},
+                'username' => $service::userName($row->user_id),
                 'badge' => $this->invoiceAuditBadge($row->action),
                 'branchname' => $this->invoiceAuditLookup('tbl_branch', 'id', $row->branch, 'name'),
             ];
         }
 
         return view('pages.invoiceaudit', compact(
-            'actions', 'invoiceFilter', 'actionFilter', 'userFilter', 'fromFilter', 'toFilter',
+            'audit', 'actions', 'docFilter', 'actionFilter', 'userFilter', 'fromFilter', 'toFilter',
             'users', 'rows', 'amount_accuracy'
         ));
     }

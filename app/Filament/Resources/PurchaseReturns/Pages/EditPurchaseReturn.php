@@ -23,10 +23,8 @@ class EditPurchaseReturn extends EditRecord
 
     protected function authorizeAccess(): void
     {
+        // purchase_return.edit (the legacy list never offered Edit to salesmen, role 2)
         parent::authorizeAccess();
-
-        // the legacy list never offered Edit to salesmen (role 2)
-        abort_if(Legacy::role() === 2, 403);
 
         // legacy validatepermission($sessionbranch, $roweditpurchasereturn->branch)
         validatepermission(Legacy::sessionBranch(), (int) $this->getRecord()->branch);
@@ -62,8 +60,8 @@ class EditPurchaseReturn extends EditRecord
     {
         $record = $this->getRecord();
 
-        if ((int) $record->purchasereturntype === 1) {
-            return url('/bill?type=2&id='.$record->getKey());
+        if ((int) $record->purchasereturntype === 1 && PurchaseReturnResource::canPrint()) {
+            return url('/admin/print/bill/'.$record->getKey().'?type=2');
         }
 
         return $this->getResource()::getUrl('index');
@@ -75,7 +73,8 @@ class EditPurchaseReturn extends EditRecord
             Action::make('view')->label('View')->icon(Heroicon::OutlinedEye)->color('info')
                 ->url(fn () => \App\Filament\Resources\PurchaseReturns\PurchaseReturnResource::getUrl('view', ['record' => $this->getRecord()])),
             Action::make('print')->label('Print')->icon(Heroicon::OutlinedPrinter)->color('success')
-                ->url(fn () => url('/bill?type=2&id='.$this->getRecord()->getKey()))->openUrlInNewTab()
+                ->authorize(fn () => PurchaseReturnResource::canPrint())
+                ->url(fn () => url('/admin/print/bill/'.$this->getRecord()->getKey().'?type=2'))->openUrlInNewTab()
                 ->disabled(fn () => (int) $this->getRecord()->purchasereturntax === 2)
                 ->tooltip(fn () => (int) $this->getRecord()->purchasereturntax === 2 ? 'Tax-free returns cannot be printed' : null),
         ];

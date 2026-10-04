@@ -60,6 +60,8 @@ class BankTransfersTable
                 LegacyList::dateRangeFilter(),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (BankTransfer $record) => \App\Filament\Resources\BankTransferAudits\BankTransferAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning'),
                 LegacyList::deleteAction(LegacyDeleter::BANK_TRANSFER, 'transfer'),

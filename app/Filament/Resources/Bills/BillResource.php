@@ -10,6 +10,7 @@ use App\Filament\Resources\Bills\Pages\ListBills;
 use App\Filament\Resources\Bills\Pages\ViewBill;
 use App\Filament\Resources\Bills\Pages\ViewBillWholesale;
 use App\Filament\Resources\Bills\Tables\BillsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Bill;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -26,6 +27,11 @@ use UnitEnum;
  */
 class BillResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions bill.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'bill';
+
     protected static ?string $model = Bill::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\PurchaseReturns\Tables;
 
+use App\Filament\Resources\PurchaseReturnAudits\PurchaseReturnAuditResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\PurchaseReturn;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -26,8 +28,6 @@ class PurchaseReturnsTable
 {
     public static function configure(Table $table): Table
     {
-        $roleDisabled = fn () => Legacy::role() === 2;
-
         return $table
             ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
             ->defaultSort('date', 'asc')
@@ -53,16 +53,14 @@ class PurchaseReturnsTable
                 SelectFilter::make('purchasereturntype')->label('Type')->options([1 => 'Unfix', 2 => 'Fix']),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (PurchaseReturn $record) => PurchaseReturnAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (PurchaseReturn $record) => url('/admin/print/bill/'.$record->id.'?type=2'))
                     ->disabled(fn (PurchaseReturn $record) => (int) $record->purchasereturntax === 2)
                     ->tooltip(fn (PurchaseReturn $record) => (int) $record->purchasereturntax === 2 ? 'Tax-free returns cannot be printed' : null),
                 ViewAction::make()->color('info'),
-                EditAction::make()->color('warning')
-                    ->disabled($roleDisabled)
-                    ->tooltip(fn () => Legacy::role() === 2 ? 'Salesmen cannot edit purchase returns' : null),
-                LegacyList::deleteAction(LegacyDeleter::PURCHASE_RETURN, 'purchase return')
-                    ->disabled($roleDisabled)
-                    ->tooltip(fn () => Legacy::role() === 2 ? 'Salesmen cannot delete purchase returns' : null),
+                EditAction::make()->color('warning'),
+                LegacyList::deleteAction(LegacyDeleter::PURCHASE_RETURN, 'purchase return'),
             ]);
     }
 }

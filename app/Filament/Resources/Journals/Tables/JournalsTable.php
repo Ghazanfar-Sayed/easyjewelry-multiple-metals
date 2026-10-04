@@ -70,6 +70,8 @@ class JournalsTable
                 LegacyList::dateRangeFilter(),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (Journal $record) => \App\Filament\Resources\JournalAudits\JournalAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning'),
                 LegacyList::deleteAction(LegacyDeleter::JOURNAL, 'journal'),

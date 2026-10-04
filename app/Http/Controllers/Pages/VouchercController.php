@@ -38,28 +38,31 @@ class VouchercController extends PageController
 
             // tbl_transaction_currency has no "salesman" column: exactly like the legacy page this check
             // therefore fails for every non-admin user (null never equals the user id).
-            if (! in_array('invoice.php', $allowedurls) || Legacy::userId() != ($rowtransaction->salesman ?? null)) {
+            if (! in_array('invoice.php', $allowedurls) || (Legacy::userId() != ($rowtransaction->salesman ?? null) && ! Legacy::seesAllUsers())) {
                 throw new HttpResponseException(redirect('/'));
             }
         }
 
+        recordTransactionCurrencyAudit($id, 'Printed', Legacy::userId());
+
+        // Printed with {!! !!} (the card label carries legacy markup): labels in the print language, escaped.
         $method = '';
         if ((int) $rowtransaction->method == 1) {
-            $method = 'Cash';
+            $method = e(pt('Cash'));
         } elseif ((int) $rowtransaction->method == 2) {
-            $method = "<font size='-2'>Credit/Debit Card</font>";
+            $method = "<font size='-2'>".e(pt('Credit/Debit Card')).'</font>';
         } elseif ((int) $rowtransaction->method == 3) {
-            $method = 'Zelle';
+            $method = e(pt('Zelle'));
         } elseif ((int) $rowtransaction->method == 4) {
-            $method = 'Cheque';
+            $method = e(pt('Cheque'));
         } elseif ((int) $rowtransaction->method == 5) {
-            $method = 'Bank Wire';
+            $method = e(pt('Bank Wire'));
         }
 
         $rowparty = DB::table('tbl_party')->where('id', $rowtransaction->party)->first();
         $rowbranch = DB::table('tbl_branch')->where('id', $rowtransaction->branch)->first();
 
-        $number_formatter = new \NumberFormatter('en', \NumberFormatter::SPELLOUT);
+        $number_formatter = \App\Support\PrintLocale::spellout();
 
         $stamppath = '';
         if ($branch == 1) {

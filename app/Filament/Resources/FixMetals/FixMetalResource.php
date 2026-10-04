@@ -8,6 +8,7 @@ use App\Filament\Resources\FixMetals\Pages\ListFixMetals;
 use App\Filament\Resources\FixMetals\Pages\ViewFixMetal;
 use App\Filament\Resources\FixMetals\Schemas\FixMetalForm;
 use App\Filament\Resources\FixMetals\Tables\FixMetalsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\FixMetal;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -22,6 +23,11 @@ use UnitEnum;
  */
 class FixMetalResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions fix_metal.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'fix_metal';
+
     protected static ?string $model = FixMetal::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

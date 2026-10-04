@@ -64,6 +64,7 @@ class LoanRepayments extends Page implements HasTable
     {
         return [
             Action::make('receive')
+                ->authorize(fn () => LoanResource::permits('edit'))
                 ->label('Receive Loan Repayment')
                 ->icon(Heroicon::OutlinedBanknotes)
                 ->color('warning')

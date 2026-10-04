@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Barcodes;
 
 use App\Filament\Resources\Barcodes\Pages\ListBarcodes;
 use App\Filament\Resources\Barcodes\Tables\BarcodesTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\ItemBarcode;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -20,6 +21,11 @@ use UnitEnum;
  */
 class BarcodeResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions barcode.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'barcode';
+
     protected static ?string $model = ItemBarcode::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

@@ -39,14 +39,13 @@ class InvoiceController extends PrintController
 
         validatepermission(Legacy::sessionBranch(), $branch);
 
-        // invoice.php / invoice1.php / invoice2.php all guard on "invoice.php".
-        $allowedurls = $this->guard('invoice.php', $rowinvoice);
+        // invoice.php / invoice1.php / invoice2.php (sales returns: ?type=2)
+        $this->guard($type == 2 ? 'sales_return.print' : 'invoice.print', $rowinvoice);
 
-        if ($allowedurls === null
-            || (in_array('invoice.php', $allowedurls) && Legacy::userId() == ($rowinvoice->salesman ?? null))) {
-            if (! isset($type) || $type != 2) {
-                recordInvoiceAudit($rowinvoice->id, 'Printed', Legacy::userId());
-            }
+        if (! isset($type) || $type != 2) {
+            recordInvoiceAudit($rowinvoice->id, 'Printed', Legacy::userId());
+        } else {
+            recordSalesReturnAudit($rowinvoice->id, 'Printed', Legacy::userId());
         }
 
         $method = $this->invoiceMethod($rowinvoice);

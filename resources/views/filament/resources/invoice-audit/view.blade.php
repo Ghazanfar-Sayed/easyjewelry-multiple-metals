@@ -4,7 +4,10 @@
         $changes = $this->getChanges();
         $diff = $this->getDiff();
         $twoColumn = $diff['twoColumn'];
-        $lineFields = \App\Filament\Support\InvoiceAuditDiff::LINE_FIELDS;
+        $lineFields = $this->getLineFields();
+        $noun = $this->getService()::NOUN;
+        $hasPayments = $this->getService()::HAS_PAYMENTS;
+        $hasLines = $this->getService()::HAS_LINES;
     @endphp
 
     <style>
@@ -55,9 +58,9 @@
         @endif
     </x-filament::section>
 
-    {{-- ------------------------------------------------ invoice state(s) --}}
+    {{-- ------------------------------------------------ document state(s) --}}
     <x-filament::section>
-        <x-slot name="heading">{{ $twoColumn ? 'Invoice before and after' : $this->getSnapshotTitle() }}</x-slot>
+        <x-slot name="heading">{{ $twoColumn ? $noun.' before and after' : $this->getSnapshotTitle() }}</x-slot>
 
         <table class="audit-table">
             <thead>
@@ -87,6 +90,7 @@
     </x-filament::section>
 
     {{-- ------------------------------------------------ lines --}}
+    @if ($hasLines)
     <x-filament::section>
         <x-slot name="heading">Items</x-slot>
 
@@ -142,7 +146,10 @@
         </table>
     </x-filament::section>
 
-    {{-- ------------------------------------------------ payments --}}
+    @endif
+
+    {{-- ------------------------------------------------ payments (invoices only) --}}
+    @if ($hasPayments)
     <x-filament::section>
         <x-slot name="heading">Payments</x-slot>
 
@@ -178,4 +185,5 @@
             </tbody>
         </table>
     </x-filament::section>
+    @endif
 </x-filament-panels::page>

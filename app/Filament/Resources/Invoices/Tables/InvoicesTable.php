@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Legacy rules reproduced:
  *  - rows scoped by branch and by salesman (role 1 sees everyone);
- *  - Edit / Delete disabled for role 2 (salesman);
+ *  - Edit / Delete need invoice.edit / invoice.delete (the legacy list disabled them for role 2,
+ *    which the converted Salesman role does not have);
  *  - Print disabled for tax-free invoices (invoicetax = 2);
  *  - Log link only for role 1;
  *  - delete = ajaxdelete type 9 (+ invoice audit "Deleted").
@@ -41,7 +42,6 @@ class InvoicesTable
     public static function configure(Table $table): Table
     {
         $role = Legacy::role();
-        $editDisabled = fn () => Legacy::role() === 2;
 
         return $table
             ->modifyQueryUsing(function (Builder $query) {
@@ -92,12 +92,8 @@ class InvoicesTable
                     ->disabled(fn (Invoice $record) => (int) $record->invoicetax === 2)
                     ->tooltip(fn (Invoice $record) => (int) $record->invoicetax === 2 ? 'Tax-free invoices cannot be printed' : null),
                 ViewAction::make()->color('info'),
-                EditAction::make()
-                    ->disabled($editDisabled)
-                    ->tooltip(fn () => Legacy::role() === 2 ? 'Salesmen cannot edit invoices' : null),
-                LegacyList::deleteAction(LegacyDeleter::INVOICE, 'invoice')
-                    ->disabled($editDisabled)
-                    ->tooltip(fn () => Legacy::role() === 2 ? 'Salesmen cannot delete invoices' : null),
+                EditAction::make(),
+                LegacyList::deleteAction(LegacyDeleter::INVOICE, 'invoice'),
             ]);
     }
 }

@@ -8,6 +8,7 @@ use App\Filament\Resources\Loans\Pages\ListLoans;
 use App\Filament\Resources\Loans\Pages\LoanRepayments;
 use App\Filament\Resources\Loans\Schemas\LoanForm;
 use App\Filament\Resources\Loans\Tables\LoansTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Loan;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -26,6 +27,11 @@ use function Filament\Support\original_request;
  */
 class LoanResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions loan.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'loan';
+
     protected static ?string $model = Loan::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

@@ -73,6 +73,9 @@
                     {{-- Action Buttons --}}
                     <td>
                     <a type="button" href="{{ url('/viewfixing?id='.$rowfixmetal->id) }}" class="btn btn-primary btnviewviewfixing" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                    @if ($role == 1)
+                    <a type="button" href="{{ url('/fixmetalaudit?fixing='.$rowfixmetal->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                    @endif
                     </td>
                     <td>
                     <a type="button" href="{{ url('/editfixing?id='.$rowfixmetal->id) }}" class="btn btn-warning btneditviewfixing" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>

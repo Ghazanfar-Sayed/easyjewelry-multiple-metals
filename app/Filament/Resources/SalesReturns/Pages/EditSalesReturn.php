@@ -90,7 +90,8 @@ class EditSalesReturn extends EditRecord
             Action::make('view')->label('View')->icon(Heroicon::OutlinedEye)->color('info')
                 ->url(fn () => \App\Filament\Resources\SalesReturns\SalesReturnResource::getUrl('view', ['record' => $this->getRecord()])),
             Action::make('print')->label('Print')->icon(Heroicon::OutlinedPrinter)->color('success')
-                ->url(fn () => url('/invoice?type=2&id='.$this->getRecord()->getKey()))->openUrlInNewTab(),
+                ->authorize(fn () => \App\Filament\Resources\SalesReturns\SalesReturnResource::canPrint())
+                ->url(fn () => url('/admin/print/invoice/'.$this->getRecord()->getKey().'?type=2'))->openUrlInNewTab(),
         ];
     }
 }

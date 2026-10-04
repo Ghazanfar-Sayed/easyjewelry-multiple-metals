@@ -57,12 +57,15 @@ class AccountOpeningAction
                     ->required(),
             ])
             ->action(function (array $data, Account $record): void {
+                $before = captureAccountOpeningState($record->getKey());
+
                 $record->forceFill([
                     'opening_edit_date' => date('Y-m-d'),
                     'opening_editor' => Legacy::userId(),
                     'currency_opening_balance' => (float) $data['currency_opening_balance'],
                     'currency' => (int) ($data['currency'] ?? $record->currency),
                 ])->save();
+                recordAccountOpeningAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
 
                 Notification::make()->success()->title('Opening balance saved')->send();
             });

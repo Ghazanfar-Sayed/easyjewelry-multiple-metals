@@ -30,6 +30,8 @@ class EdittransferbtController extends PageController
             return back();
         }
 
+        $before = captureBankTransferState($id);
+
         DB::table('tbl_bank_transfer')->where('id', $id)->update([
             'date' => todbdate($request->input('date'), '1970-01-01'),
             'from_bank_account' => (int) $request->input('from_bank_account'),
@@ -39,6 +41,7 @@ class EdittransferbtController extends PageController
             'to_amount' => (float) $request->input('to_amount', 0),
             'memo' => (string) $request->input('memo'),
         ]);
+        recordBankTransferAudit($id, 'Edited', $request->user()->userid ?? 0, $before);
 
         return redirect('/viewtransfersbt');
     }

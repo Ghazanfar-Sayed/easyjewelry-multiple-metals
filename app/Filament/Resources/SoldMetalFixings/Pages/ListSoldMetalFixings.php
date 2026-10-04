@@ -29,6 +29,7 @@ class ListSoldMetalFixings extends ListRecords
 
         return [
             Action::make('enter')
+                ->authorize(fn () => SoldMetalFixingResource::permits('create'))
                 ->label('Enter Fixing')
                 ->icon(Heroicon::OutlinedPlus)
                 ->color('warning')

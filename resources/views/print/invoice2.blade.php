@@ -2,6 +2,7 @@
      Branch 2 printed a reduced layout (no logo, no TRN/salesman, no VAT rows);
      that condition is reproduced. Icons dropped (no CDN). --}}
 @extends('print.layout')
+@use('App\Support\PrintLocale')
 
 @php
     $widelogopic = asset('assets/logo/'.cfg('widelogopicid').'.png');
@@ -13,9 +14,10 @@
     $currencyabb = fetchcurrencyabb($rowinvoice->currency);
     // Legacy: $count = 0; $totalrow = 0; while ($count <= $totalrow) { ... }
     $fillerrows = max(0, 1 - count($rows));
+    $showvat = PrintLocale::showVat($rowinvoice->vat);
 @endphp
 
-@section('title'){{ $rowparty->party_name ?? '' }}@if ($rowinvoice->branch != 2) Invoice #{{ $rowinvoice->id }}@endif @endsection
+@section('title'){{ $rowparty->party_name ?? '' }}@if ($rowinvoice->branch != 2) {{ pt('Invoice #:id', ['id' => $rowinvoice->id]) }}@endif @endsection
 
 @push('head')
 <style>
@@ -68,10 +70,10 @@
         }
     }
 
-    .column { float: left; }
+    .column { float: inline-start; }
 
     .columntype {
-        float: left;
+        float: inline-start;
         width: 30%;
         margin: 1%;
         text-align: center;
@@ -128,8 +130,8 @@
             @if ($arlogoexists)
 
                 <div class="columntype">
-                    <div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>
-                    <div>Tax Invoice</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>@endif
+                    <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
                 </div>
 
                 <div class="column" style="width:32%">
@@ -139,8 +141,8 @@
             @else
 
                 <div class="columntype" style="width:64%;">
-                    <div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>
-                    <div>Tax Invoice</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>@endif
+                    <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
                 </div>
 
             @endif
@@ -154,30 +156,32 @@
 
             <div class="column" style="width:43%;border: 2px solid black;border-radius:2%;height:10%;padding:1%">
 
-                <span><b>Bill To</b></span>
+                <span><b>{{ pt('Bill To') }}</b></span>
 
                 <hr style="width:95%">
                 <div>
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
 
-            <div class="column" style="margin-left:12%;">
+            <div class="column" style="margin-inline-start:12%;">
 
-                | <b>Invoice #</b> : {{ $shortcut.'-'.$rowinvoice->id }}
+                | <b>{{ pt('Invoice #') }}</b> : {{ $shortcut.'-'.$rowinvoice->id }}
                 <br>
                 <br>
-                | <b>Invoice Date</b> : {{ date('d/M/Y', strtotime((string) $rowinvoice->date)) }}
+                | <b>{{ pt('Invoice Date') }}</b> : {{ pdate($rowinvoice->date, 'd/M/Y') }}
                 <br>
                 <br>
-                | <b>TRN</b> : {{ $companytrn }}
+                @if (PrintLocale::vat())
+                | <b>{{ pt('TRN') }}</b> : {{ $companytrn }}
                 <br>
                 <br>
-                | <b>Salesman</b> : {{ fetchusername($rowinvoice->salesman ?? null) }}
+                @endif
+                | <b>{{ pt('Salesman') }}</b> : {{ fetchusername($rowinvoice->salesman ?? null) }}
 
             </div>
 
@@ -188,11 +192,11 @@
         <table>
 
             <tr style="background-color:Gainsboro">
-                <td style="text-align:center"><strong>Quantity</strong></td>
-                <td style="text-align:center"><strong>Description</strong></td>
-                <td style="text-align:center"><strong>Karat</strong></td>
-                <td style="text-align:center"><strong>Weight</strong></td>
-                <td style="text-align:center"><strong>Total Value</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Quantity') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Description') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Karat') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Weight') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Total Value') }}</strong></td>
             </tr>
 
             @foreach ($rows as $r)
@@ -208,8 +212,8 @@
                     <tr>
                         <td style="text-align:center">{{ $r['quantity'] }}</td>
                         <td style="text-align:center">{{ $r['description'] }}</td>
-                        <td style="text-align:center">{{ $r['karat'] }}K</td>
-                        <td style="text-align:center">{{ number_format((float) $r['gweight'], $weightaccuracy) }} g</td>
+                        <td style="text-align:center">{{ $r['karat'] }}{{ pt('K') }}</td>
+                        <td style="text-align:center">{{ number_format((float) $r['gweight'], $weightaccuracy) }} {{ pt('g') }}</td>
                         <td style="text-align:center">{{ number_format((float) $r['total'], $amountaccuracy) }}</td>
                     </tr>
                 @endif
@@ -226,31 +230,33 @@
             @endfor
 
             <tr style="border:0px">
-                <td colspan="3" rowspan="4" style="border:0px;width:60%;padding:2%;font-size:14px;line-height: 15px;">
-                    <li>The original sale invoice is required for any exchange/refund.</li>
-                    <li>Jewelery can be exchanged within 7 days of purchase if in good condition and without signs of use.</li>
-                    <li>Within 7 days, a refund can be given if the jewelery has an evident manufacturing defect and is not repairable.</li>
-                    <li>Customized jewelery cannot be returned or exchanged.</li>
-                    <li>Nose pins and tops are non-exchangeable due to hygiene reasons.</li>
+                <td colspan="3" rowspan="{{ $showvat ? 4 : 2 }}" style="border:0px;width:60%;padding:2%;font-size:14px;line-height: 15px;">
+                    <li>{{ pt('The original sale invoice is required for any exchange/refund.') }}</li>
+                    <li>{{ pt('Jewelery can be exchanged within 7 days of purchase if in good condition and without signs of use.') }}</li>
+                    <li>{{ pt('Within 7 days, a refund can be given if the jewelery has an evident manufacturing defect and is not repairable.') }}</li>
+                    <li>{{ pt('Customized jewelery cannot be returned or exchanged.') }}</li>
+                    <li>{{ pt('Nose pins and tops are non-exchangeable due to hygiene reasons.') }}</li>
                 </td>
 
-                <td colspan="1" style="border-right:0px;text-align:center"><strong>Weight </strong></td>
-                <td colspan="2" style="border-left:0px">{{ number_format((float) $totalgweight, $weightaccuracy) }} g</td>
+                <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Weight') }} </strong></td>
+                <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $totalgweight, $weightaccuracy) }} {{ pt('g') }}</td>
+            </tr>
+
+            @if ($showvat)
+            <tr style="border:0px">
+                <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Subtotal') }} </strong></td>
+                <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $rowinvoice->subtotal, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
             <tr style="border:0px">
-                <td colspan="1" style="border-right:0px;text-align:center"><strong>Subtotal </strong></td>
-                <td colspan="2" style="border-left:0px">{{ number_format((float) $rowinvoice->subtotal, $amountaccuracy) }} {{ $currencyabb }}</td>
+                <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('TAX') }} </strong></td>
+                <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $rowinvoice->vat, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
+            @endif
 
             <tr style="border:0px">
-                <td colspan="1" style="border-right:0px;text-align:center"><strong>TAX </strong></td>
-                <td colspan="2" style="border-left:0px">{{ number_format((float) $rowinvoice->vat, $amountaccuracy) }} {{ $currencyabb }}</td>
-            </tr>
-
-            <tr style="border:0px">
-                <td colspan="1" style="border-right:0px;text-align:center"><strong>Total </strong></td>
-                <td colspan="2" style="border-left:0px">{{ number_format((float) $rowinvoice->total, $amountaccuracy) }} {{ $currencyabb }}</td>
+                <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Total') }} </strong></td>
+                <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $rowinvoice->total, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
         </table>
@@ -259,8 +265,8 @@
 
         <table>
             <tr style="border:0px; text-align:center;line-height:2">
-                <td style="background-color:Gainsboro;width:16%"><strong>Memo </strong></td>
-                <td style="border-left:0px"><input style="width:98%" id="{{ $rowinvoice->id }}" class="memoinvoice" value="{{ $rowinvoice->memo ?? '' }}" /></td>
+                <td style="background-color:Gainsboro;width:16%"><strong>{{ pt('Memo') }} </strong></td>
+                <td style="border-inline-start:0px"><input style="width:98%" id="{{ $rowinvoice->id }}" class="memoinvoice" value="{{ $rowinvoice->memo ?? '' }}" /></td>
             </tr>
         </table>
 
@@ -297,24 +303,24 @@
 
             <div class="column" style="width:43%;border: 2px solid black;border-radius:2%;height:10%;padding:1%">
 
-                <span><b>Bill To</b></span>
+                <span><b>{{ pt('Bill To') }}</b></span>
 
                 <hr style="width:95%">
                 <div>
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
 
-            <div class="column" style="margin-left:12%;">
+            <div class="column" style="margin-inline-start:12%;">
 
                 | <b> #</b> : {{ $rowinvoice->id }}
                 <br>
                 <br>
-                | <b> Date</b> : {{ date('d/M/Y', strtotime((string) $rowinvoice->date)) }}
+                | <b> {{ pt('Date') }}</b> : {{ pdate($rowinvoice->date, 'd/M/Y') }}
                 <br>
                 <br>
 
@@ -327,11 +333,11 @@
         <table>
 
             <tr style="background-color:Gainsboro">
-                <td style="text-align:center"><strong>Quantity</strong></td>
-                <td style="text-align:center"><strong>Description</strong></td>
-                <td style="text-align:center"><strong>Karat</strong></td>
-                <td style="text-align:center"><strong>Weight</strong></td>
-                <td style="text-align:center"><strong>Total Value</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Quantity') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Description') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Karat') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Weight') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Total Value') }}</strong></td>
             </tr>
 
             @foreach ($rows as $r)
@@ -347,8 +353,8 @@
                     <tr>
                         <td style="text-align:center">{{ $r['quantity'] }}</td>
                         <td style="text-align:center">{{ $r['description'] }}</td>
-                        <td style="text-align:center">{{ $r['karat'] }}K</td>
-                        <td style="text-align:center">{{ number_format((float) $r['gweight'], $weightaccuracy) }} g</td>
+                        <td style="text-align:center">{{ $r['karat'] }}{{ pt('K') }}</td>
+                        <td style="text-align:center">{{ number_format((float) $r['gweight'], $weightaccuracy) }} {{ pt('g') }}</td>
                         <td style="text-align:center">{{ number_format((float) $r['total'], $amountaccuracy) }}</td>
                     </tr>
                 @endif
@@ -367,13 +373,13 @@
             <tr style="border:0px">
                 <td colspan="3" rowspan="4" style="border:0px;width:60%;padding:2%;font-size:14px;line-height: 15px;"></td>
 
-                <td colspan="1" style="border-right:0px;text-align:center"><strong>Weight </strong></td>
-                <td colspan="2" style="border-left:0px">{{ number_format((float) $totalgweight, $weightaccuracy) }} g</td>
+                <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Weight') }} </strong></td>
+                <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $totalgweight, $weightaccuracy) }} {{ pt('g') }}</td>
             </tr>
 
             <tr style="border:0px">
-                <td colspan="1" style="border-right:0px;text-align:center"><strong>Total </strong></td>
-                <td colspan="2" style="border-left:0px">{{ number_format((float) $rowinvoice->total, $amountaccuracy) }} {{ $currencyabb }}</td>
+                <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Total') }} </strong></td>
+                <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $rowinvoice->total, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
         </table>
@@ -382,8 +388,8 @@
 
         <table>
             <tr style="border:0px; text-align:center;line-height:2">
-                <td style="background-color:Gainsboro;width:16%"><strong>Memo </strong></td>
-                <td style="border-left:0px"><input style="width:98%" id="{{ $rowinvoice->id }}" class="memoinvoice" value="{{ $rowinvoice->memo ?? '' }}" /></td>
+                <td style="background-color:Gainsboro;width:16%"><strong>{{ pt('Memo') }} </strong></td>
+                <td style="border-inline-start:0px"><input style="width:98%" id="{{ $rowinvoice->id }}" class="memoinvoice" value="{{ $rowinvoice->memo ?? '' }}" /></td>
             </tr>
         </table>
 

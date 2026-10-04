@@ -79,6 +79,8 @@ class TransactionCurrenciesTable
                 SelectFilter::make('method')->label('Method')->options(self::METHODS),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (TransactionCurrency $record) => \App\Filament\Resources\TransactionCurrencyAudits\TransactionCurrencyAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (TransactionCurrency $record) => url('/admin/print/voucher-currency/'.$record->id))
                     ->disabled(fn (TransactionCurrency $record) => self::linked($record))
                     ->tooltip(fn (TransactionCurrency $record) => self::lockedTooltip($record)),

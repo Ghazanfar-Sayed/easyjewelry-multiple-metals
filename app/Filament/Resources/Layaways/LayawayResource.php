@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Layaways;
 use App\Filament\Resources\Layaways\Pages\LayawayPayments;
 use App\Filament\Resources\Layaways\Pages\ListLayaways;
 use App\Filament\Resources\Layaways\Tables\LayawaysTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\LegacyOptions;
 use App\Models\Layaway;
@@ -26,6 +27,11 @@ use UnitEnum;
  */
 class LayawayResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions layaway.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'layaway';
+
     protected static ?string $model = Layaway::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

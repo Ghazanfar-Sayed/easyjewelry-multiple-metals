@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
  * The database writes of the ported EnterbillController / EnterbillwholesaleController /
  * EditbillController / EditbillwholesaleController store() methods, fed from the
  * Filament form state instead of $_POST. Call inside a transaction.
+ * create() / update() also record the "Added" / "Edited" bill audit event.
  *
  * Form state → legacy names:
  *   branch              enterbillbranch / editbillbranch
@@ -125,6 +126,8 @@ final class BillWriter
 
         $barcodes = self::insertBody($billId, $data, $userId, $branch);
 
+        recordBillAudit($billId, 'Added', $userId);
+
         return ['id' => $billId, 'barcodes' => $barcodes];
     }
 
@@ -138,6 +141,7 @@ final class BillWriter
     public static function update(int $billId, array $data, int $userId): array
     {
         $branch = (int) $data['branch'];
+        $before = captureBillState($billId);
 
         foreach (DB::table('tbl_bill_details')->where('bill_id', $billId)->get() as $rowbilldetail) {
             $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
@@ -171,6 +175,8 @@ final class BillWriter
         DB::table('tbl_bill')->where('id', $billId)->update(self::billColumns($data));
 
         $barcodes = self::insertBody($billId, $data, $userId, $branch);
+
+        recordBillAudit($billId, 'Edited', $userId, $before);
 
         return ['id' => $billId, 'barcodes' => $barcodes];
     }

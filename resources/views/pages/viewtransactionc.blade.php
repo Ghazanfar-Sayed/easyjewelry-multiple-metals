@@ -14,6 +14,11 @@
           <div class="col-sm-6">
             <h1>Currency Transactions</h1>
           </div>
+          @if ($role == 1)
+          <div class="col-sm-6 text-right">
+            <a class="btn btn-info" href="{{ url('/transactioncurrencyaudit') }}?transaction={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
+          </div>
+          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>

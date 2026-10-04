@@ -10,6 +10,13 @@
     $rowuser = auth()->user();
     $role = (int) $rowuser->role;
     $visibleBranches = \App\Support\Legacy::visibleBranches();
+
+    // Role permissions (App\Support\Permissions): $page = may open the legacy page(s),
+    // $can = has the permission(s). Role 1 passes both.
+    $isAdmin = $role == 1;
+    $page = fn (string|array $pages): bool => \App\Support\LegacyAccess::allows($pages);
+    $can = fn (string|array $permissions): bool => \App\Support\LegacyAccess::can($permissions);
+    $classicRules = \App\Support\LegacyAccess::classicRules(request()->route()?->getName());
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -180,15 +187,28 @@
       <nav class="mt-2">
         <ul class="nav nav-pills nav-sidebar flex-column nav-child-indent" data-widget="treeview" role="menu" data-accordion="false">
 
-        @if ($role == 1 || $role == 2)
-          @if ($role == 1)
+        {{--
+          Every link shows when the role may open its page ($page, tbl_role.allowedurls) and every modal
+          button when the role has the permission its form needs ($can, Permissions::MODALS); a group
+          shows when one of its items does. Role 1 (admin) sees everything, the audit logs stay admin only.
+        --}}
+        @if ($page('dailyreport'))
               <li class="nav-item">
                 <a  class="nav-link" href="{{ url('/dailyreport') }}">
                   <i class="nav-icon fas fa-tachometer-alt"></i>
                   <p>Daily Report</p>
                 </a>
               </li>
-
+        @endif
+        @if ($isAdmin)
+              <li class="nav-item">
+                <a  class="nav-link" href="{{ url('/auditlog') }}">
+                  <i class="nav-icon fas fa-history"></i>
+                  <p>Audit Log</p>
+                </a>
+              </li>
+        @endif
+        @if ($page('branch'))
               @foreach ($visibleBranches as $i => $branchRow)
               <li class="nav-item" >
                 <a href="{{ url('/branch?branch='.$branchRow->id) }}" class="nav-link">
@@ -197,27 +217,32 @@
                 </a>
               </li>
               @endforeach
-          @endif
+        @endif
 
-          @if ($role == 1)
+        @if ($can('position.create') || $page(['viewpositions', 'closedpositions']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-chart-line"></i>
                   <p>Trading<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($can('position.create'))
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#openpositionmodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Open Position</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewpositions'))
                   <li class="nav-item">
                     <a href="{{ url('/viewpositions') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Positions</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('closedpositions'))
                   <li class="nav-item">
                     <a  class="nav-link">
                       <i class="nav-icon fas fa-clipboard-check"></i>
@@ -232,54 +257,70 @@
                       </li>
                     </ul>
                   </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($page(['createscheme', 'viewschemes']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-money-check"></i>
                   <p>Scheme<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('createscheme'))
                   <li class="nav-item">
                     <a href="{{ url('/createscheme'.$branchgetid) }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Create Scheme</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewschemes'))
                   <li class="nav-item">
                     <a href="{{ url('/viewschemes') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Schemes</p>
                     </a>
                   </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($page(['dashboardloan', 'enterloan', 'viewloans', 'closedloans']))
               <li class="nav-item"  >
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-file-invoice-dollar"></i>
                   <p>Loan<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('dashboardloan'))
                   <li class="nav-item">
                     <a href="{{ url('/dashboardloan') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Dashboard</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('enterloan'))
                   <li class="nav-item">
                     <a href="{{ url('/enterloan') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Enter Loan </p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewloans'))
                   <li class="nav-item">
                     <a href="{{ url('/viewloans') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Loans</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('closedloans'))
                   <li class="nav-item">
                     <a  class="nav-link">
                       <i class="nav-icon fas fa-clipboard-check"></i>
@@ -294,35 +335,43 @@
                       </li>
                     </ul>
                   </li>
+                  @endif
                 </ul>
               </li>
-          @endif
+        @endif
 
+        @if ($page(['createinvoice', 'createinvoicewholesale', 'viewinvoices']))
           <li class="nav-item">
             <a  class="nav-link">
               <i class="nav-icon fas fa-cash-register"></i>
               <p>Metal Sales<i class="right fas fa-angle-left"></i></p>
             </a>
             <ul class="nav nav-treeview">
+              @if ($page('createinvoice'))
               <li class="nav-item">
                 <a href="{{ url('/createinvoice'.$branchgetid) }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Create Invoice</p>
                 </a>
               </li>
+              @endif
+              @if ($page('createinvoicewholesale'))
               <li class="nav-item">
                 <a href="{{ url('/createinvoicewholesale'.$branchgetid) }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p><font size="-1">Create Invoice Wholesale</font></p>
                 </a>
               </li>
+              @endif
+              @if ($page('viewinvoices'))
               <li class="nav-item">
                 <a href="{{ url('/viewinvoices') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>View Invoices</p>
                 </a>
               </li>
-              @if ($role == 1)
+              @endif
+              @if ($isAdmin)
               <li class="nav-item">
                 <a href="{{ url('/invoiceaudit') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
@@ -332,104 +381,156 @@
               @endif
             </ul>
           </li>
+        @endif
 
+        @if ($page(['entersalesreturn', 'viewsalesreturns']))
           <li class="nav-item">
             <a  class="nav-link">
               <i class="nav-icon fas fa-arrow-left"></i>
               <p>Metal Sales Return<i class="right fas fa-angle-left"></i></p>
             </a>
             <ul class="nav nav-treeview">
+              @if ($page('entersalesreturn'))
               <li class="nav-item">
                 <a href="{{ url('/entersalesreturn'.$branchgetid) }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Enter Sales Return</p>
                 </a>
               </li>
+              @endif
+              @if ($page('viewsalesreturns'))
               <li class="nav-item">
                 <a href="{{ url('/viewsalesreturns') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>View Sales Returns</p>
                 </a>
               </li>
+              @endif
+              @if ($isAdmin)
+              <li class="nav-item">
+                <a href="{{ url('/salesreturnaudit') }}" class="nav-link">
+                  <i class="far fa-circle nav-icon"></i>
+                  <p>Sales Return Audit Log</p>
+                </a>
+              </li>
+              @endif
             </ul>
           </li>
+        @endif
 
+        @if ($page(['enterbill', 'enterbillwholesale', 'viewbills']))
           <li class="nav-item">
             <a  class="nav-link">
               <i class="nav-icon fas fa-shopping-basket"></i>
               <p>Metal Purchases<i class="right fas fa-angle-left"></i></p>
             </a>
             <ul class="nav nav-treeview">
+              @if ($page('enterbill'))
               <li class="nav-item">
                 <a href="{{ url('/enterbill'.$branchgetid) }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Enter Bill</p>
                 </a>
               </li>
+              @endif
+              @if ($page('enterbillwholesale'))
               <li class="nav-item">
                 <a href="{{ url('/enterbillwholesale'.$branchgetid) }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Enter Bill Wholesale</p>
                 </a>
               </li>
+              @endif
+              @if ($page('viewbills'))
               <li class="nav-item">
                 <a href="{{ url('/viewbills') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>View Bills</p>
                 </a>
               </li>
+              @endif
+              @if ($isAdmin)
+              <li class="nav-item">
+                <a href="{{ url('/billaudit') }}" class="nav-link">
+                  <i class="far fa-circle nav-icon"></i>
+                  <p>Bill Audit Log</p>
+                </a>
+              </li>
+              @endif
             </ul>
           </li>
+        @endif
 
-          @if ($role == 1)
+        @if ($can('layaway.create') || $page('viewlayaways'))
               <li class="nav-item" >
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-bookmark"></i>
                   <p>Metal Layaway<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($can('layaway.create'))
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#enterlayawaymodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Enter Layaway </p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewlayaways'))
                   <li class="nav-item">
                     <a href="{{ url('/viewlayaways') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Layaways</p>
                     </a>
                   </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($page(['enterpurchasereturn', 'viewpurchasereturns']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-arrow-left"></i>
                   <p>Metal Purchase Return<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('enterpurchasereturn'))
                   <li class="nav-item">
                     <a href="{{ url('/enterpurchasereturn'.$branchgetid) }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Enter Purchase Return</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewpurchasereturns'))
                   <li class="nav-item">
                     <a href="{{ url('/viewpurchasereturns') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Purchase Returns</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/purchasereturnaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Purchase Return Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($can('transfer_metal.create') || $page('viewtransfersmt'))
               <li class="nav-item" >
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-exchange-alt"></i>
                   <p>Metal Transfers<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($can('transfer_metal.create'))
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#transfermetlamodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
@@ -442,259 +543,401 @@
                       <p>Multiple Transfer Metal</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewtransfersmt'))
                   <li class="nav-item">
                     <a href="{{ url('/viewtransfersmt') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Transfers</p>
                     </a>
                   </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($page(['exchangemetal', 'viewexchangesem']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-random"></i>
                   <p>Metal Exchanges<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('exchangemetal'))
                   <li class="nav-item">
                     <a href="{{ url('/exchangemetal'.$branchgetid) }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Exchange Metal</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewexchangesem'))
                   <li class="nav-item">
                     <a href="{{ url('/viewexchangesem') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View  Exchanges</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/exchangemetalaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Exchange Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($can(['location.edit', 'location.create']) || $page('viewlocations'))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-map-pin"></i>
                   <p>Inventory Locations<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($can('location.edit'))
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#changelocationmodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Change Location</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($can('location.create'))
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#addlocationmodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Add Location</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewlocations'))
                   <li class="nav-item">
                     <a href="{{ url('/viewlocations') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View  Locations</p>
                     </a>
                   </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($can('item.create') || $page('viewitems') || $can('item_category.create') || $page('viewitemcategories'))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-gem"></i>
                   <p>Metal Items<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($can('item.create'))
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#additemmodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Add Item</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewitems'))
                   <li class="nav-item">
                     <a href="{{ url('/viewitems') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View  Items</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($can('item_category.create'))
+                  <li class="nav-item">
+                    <a data-toggle="modal" data-target="#additemcategorymodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Add Category</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('viewitemcategories'))
+                  <li class="nav-item">
+                    <a href="{{ url('/viewitemcategories') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>View  Categories</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/itemaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Item Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($page(['fixmetal', 'viewfixings']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-toolbox"></i>
                   <p>Metal Fixings<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('fixmetal'))
                   <li class="nav-item">
                     <a href="{{ url('/fixmetal'.$branchgetid) }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Fix Metal</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewfixings'))
                   <li class="nav-item">
                     <a href="{{ url('/viewfixings') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Fixings</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/fixmetalaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Fixing Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($page('salesfixings'))
               <li class="nav-item">
                 <a  class="nav-link" href="{{ url('/salesfixings') }}">
                   <i class="nav-icon fas fa-info"></i>
                   <p>Sales Fixings<i class="right fas fa-angle-left"></i></p>
                 </a>
               </li>
+        @endif
 
+        @if ($page('salesfixings3'))
               <li class="nav-item">
                 <a  class="nav-link" href="{{ url('/salesfixings3') }}">
                   <i class="nav-icon fas fa-info"></i>
                   <p>Sales Fixings 1<i class="right fas fa-angle-left"></i></p>
                 </a>
               </li>
+        @endif
 
+        @if ($page('viewbarcodes'))
               <li class="nav-item">
                 <a  class="nav-link" href="{{ url('/viewbarcodes') }}">
                   <i class="nav-icon fas fa-barcode"></i>
                   <p>Metal Barcodes<i class="right fas fa-angle-left"></i></p>
                 </a>
               </li>
+        @endif
 
+        @if ($page(['newstocktaking', 'viewstocktakings']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-clipboard-check"></i>
                   <p>Metal Stocktakings<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('newstocktaking'))
                   <li class="nav-item">
                     <a href="{{ url('/newstocktaking'.$branchgetid) }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>New Stocktaking</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewstocktakings'))
                   <li class="nav-item">
                     <a href="{{ url('/viewstocktakings') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Stocktakings</p>
                     </a>
                   </li>
+                  @endif
                 </ul>
               </li>
-          @endif
+        @endif
 
+        @if ($page(['entertransactionm', 'viewtransactionsm']))
           <li class="nav-item" >
             <a  class="nav-link">
               <i class="nav-icon fas fa-coins"></i>
               <p>Metal Transactions<i class="right fas fa-angle-left"></i></p>
             </a>
             <ul class="nav nav-treeview">
+              @if ($page('entertransactionm'))
               <li class="nav-item">
                 <a href="{{ url('/entertransactionm'.$branchgetid) }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Enter Transaction</p>
                 </a>
               </li>
+              @endif
+              @if ($page('viewtransactionsm'))
               <li class="nav-item">
                 <a href="{{ url('/viewtransactionsm') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>View Transactions</p>
                 </a>
               </li>
+              @endif
+              @if ($isAdmin)
+              <li class="nav-item">
+                <a href="{{ url('/transactionmetalaudit') }}" class="nav-link">
+                  <i class="far fa-circle nav-icon"></i>
+                  <p>Metal Transaction Audit Log</p>
+                </a>
+              </li>
+              @endif
             </ul>
           </li>
+        @endif
 
+        @if ($page(['entertransactionc', 'viewtransactionsc']))
           <li class="nav-item" >
             <a  class="nav-link">
               <i class="nav-icon fas fa-money-bill-wave"></i>
               <p>Currency Transactions<i class="right fas fa-angle-left"></i></p>
             </a>
             <ul class="nav nav-treeview">
+              @if ($page('entertransactionc'))
               <li class="nav-item">
                 <a href="{{ url('/entertransactionc'.$branchgetid) }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Enter Transaction</p>
                 </a>
               </li>
+              @endif
+              @if ($page('viewtransactionsc'))
               <li class="nav-item">
                 <a href="{{ url('/viewtransactionsc') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>View Transactions</p>
                 </a>
               </li>
+              @endif
+              @if ($isAdmin)
+              <li class="nav-item">
+                <a href="{{ url('/transactioncurrencyaudit') }}" class="nav-link">
+                  <i class="far fa-circle nav-icon"></i>
+                  <p>Currency Transaction Audit Log</p>
+                </a>
+              </li>
+              @endif
             </ul>
           </li>
+        @endif
 
-          @if ($role == 1)
+        @if ($page(['enterorder', 'vieworders']))
               <li class="nav-item" >
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-clipboard-list"></i>
                   <p>Orders<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('enterorder'))
                   <li class="nav-item">
                     <a href="{{ url('/enterorder'.$branchgetid) }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Enter Orders</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('vieworders'))
                   <li class="nav-item">
                     <a href="{{ url('/vieworders') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Orders</p>
                     </a>
                   </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($page(['entertransferbt', 'viewtransfersbt']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-exchange-alt"></i>
                   <p>Bank Transfers<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('entertransferbt'))
                   <li class="nav-item">
                     <a href="{{ url('/entertransferbt'.$branchgetid) }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Enter Transfer</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewtransfersbt'))
                   <li class="nav-item">
                     <a href="{{ url('/viewtransfersbt') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View  Transfers</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/banktransferaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Bank Transfer Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($can('reminder.create') || $page('viewreminders'))
               <li class="nav-item" >
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-clock"></i>
                   <p>Reminders<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($can('reminder.create'))
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#addremindermodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Add Reminder</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewreminders'))
                   <li class="nav-item">
                     <a href="{{ url('/viewreminders') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Reminders</p>
                     </a>
                   </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @php
+            $salesReports = ['salesreportbybranch', 'salesreportbyitem', 'salesreportbyparty', 'salesreportbysalesman'];
+            $purchaseReports = ['purchasereportbybranch', 'purchasereportbyitem', 'purchasereportbyparty', 'purchasereportbypurchaser'];
+            $allBranches = (int) $rowuser->branch == 0;
+        @endphp
+        @if ($page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'vatreport', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode'])
+            || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-clipboard-check"></i>
                   <p>Reports<i class="right fas fa-angle-left"></i></p>
                 </a>
+                @if ($page('dailyreport'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/dailyreport') }}"  class="nav-link">
@@ -703,6 +946,8 @@
                     </a>
                   </li>
                 </ul>
+                @endif
+                @if ($page('partybalances'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/partybalances') }}"  class="nav-link">
@@ -711,6 +956,8 @@
                     </a>
                   </li>
                 </ul>
+                @endif
+                @if ($page('chartofaccounts'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/chartofaccounts') }}"  class="nav-link">
@@ -719,6 +966,8 @@
                     </a>
                   </li>
                 </ul>
+                @endif
+                @if ($page($salesReports))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#choosesalesreportmodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
@@ -727,6 +976,8 @@
                     </a>
                   </li>
                 </ul>
+                @endif
+                @if ($page($purchaseReports))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  data-toggle="modal" data-target="#choosepurchasereportmodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
@@ -735,6 +986,8 @@
                     </a>
                   </li>
                 </ul>
+                @endif
+                @if ($page('fixingreport'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/fixingreport') }}" class="nav-link">
@@ -743,6 +996,8 @@
                     </a>
                   </li>
                 </ul>
+                @endif
+                @if ($page('vatreport'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/vatreport') }}"  class="nav-link">
@@ -751,6 +1006,8 @@
                     </a>
                   </li>
                 </ul>
+                @endif
+                @if ($page('stockaging'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/stockaging') }}"  class="nav-link">
@@ -759,6 +1016,8 @@
                     </a>
                   </li>
                 </ul>
+                @endif
+                @if ($page('soldoutreportbyvendor'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/soldoutreportbyvendor') }}"  class="nav-link">
@@ -767,6 +1026,8 @@
                     </a>
                   </li>
                 </ul>
+                @endif
+                @if ($page('makingpnlbybarcode'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/makingpnlbybarcode') }}"  class="nav-link">
@@ -775,7 +1036,8 @@
                     </a>
                   </li>
                 </ul>
-                @if ($role == 1 && (int) $rowuser->branch == 0)
+                @endif
+                @if ($allBranches && $page('assetsandliabilities'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/assetsandliabilities') }}"  class="nav-link">
@@ -784,6 +1046,8 @@
                     </a>
                   </li>
                 </ul>
+                @endif
+                @if ($allBranches && $page('balancesheet1'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/balancesheet1') }}"  class="nav-link">
@@ -794,262 +1058,380 @@
                 </ul>
                 @endif
               </li>
-          @endif
+        @endif
 
+        @if ($can('party.create') || $page('viewparties'))
           <li class="nav-item">
             <a  class="nav-link">
               <i class="nav-icon fas fa-people-arrows"></i>
               <p>Parties<i class="right fas fa-angle-left"></i></p>
             </a>
             <ul class="nav nav-treeview">
+              @if ($can('party.create'))
               <li class="nav-item">
                 <a  data-toggle="modal" data-target="#addpartymodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Add Party </p>
                 </a>
               </li>
+              @endif
+              @if ($page('viewparties'))
               <li class="nav-item">
                 <a  href="{{ url('/viewparties') }}"class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>View Parties</p>
                 </a>
               </li>
+              @endif
             </ul>
           </li>
+        @endif
 
-          @if ($role == 1)
+        @if ($page(['enterexpense', 'viewexpenses']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-receipt"></i>
                   <p>Cheques<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('enterexpense'))
                   <li class="nav-item">
                     <a  href="{{ url('/enterexpense'.$branchgetid) }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Enter Cheque</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewexpenses'))
                   <li class="nav-item">
                     <a  href="{{ url('/viewexpenses') }}"class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Cheques</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/chequeaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Cheque Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($page(['enterjournal', 'viewjournals']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-book"></i>
                   <p>Journals<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('enterjournal'))
                   <li class="nav-item">
                     <a  href="{{ url('/enterjournal'.$branchgetid) }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Enter Journal</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewjournals'))
                   <li class="nav-item">
                     <a  href="{{ url('/viewjournals') }}"class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Journals</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/journalaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Journal Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($page(['partyopenings', 'openmetal', 'viewopeningsm']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-folder-open"></i>
                   <p>Openings<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('partyopenings'))
                   <li class="nav-item">
                     <a href="{{ url('/partyopenings') }}" class="nav-link">
                       <i class="fas fa-people-arrows nav-icon"></i>
                       <p>Party Openings</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/partyopeningaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Party Opening Audit Log</p>
+                    </a>
+                  </li>
+                  <li class="nav-item">
+                    <a href="{{ url('/accountopeningaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Account Opening Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['openmetal', 'viewopeningsm']))
                   <li class="nav-item">
                     <a  class="nav-link">
                       <i class="nav-icon fas fa-toolbox"></i>
                       <p>Metal Openings<i class="right fas fa-angle-left"></i></p>
                     </a>
                     <ul class="nav nav-treeview">
+                      @if ($page('openmetal'))
                       <li class="nav-item">
                         <a href="{{ url('/openmetal'.$branchgetid) }}" class="nav-link">
                           <i class="far fa-circle nav-icon"></i>
                           <p>Open Metal</p>
                         </a>
                       </li>
+                      @endif
+                      @if ($page('viewopeningsm'))
                       <li class="nav-item">
                         <a href="{{ url('/viewopeningsm') }}" class="nav-link">
                           <i class="far fa-circle nav-icon"></i>
                           <p>View Openings</p>
                         </a>
                       </li>
+                      @endif
+                      @if ($isAdmin)
+                      <li class="nav-item">
+                        <a href="{{ url('/metalopeningaudit') }}" class="nav-link">
+                          <i class="far fa-circle nav-icon"></i>
+                          <p>Metal Opening Audit Log</p>
+                        </a>
+                      </li>
+                      @endif
                     </ul>
                   </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($can('account.create') || $page(['chartofaccounts', 'viewaccounts']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-university"></i>
                   <p>Accounts<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('chartofaccounts'))
                   <li class="nav-item">
                     <a href="{{ url('/chartofaccounts') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Chart of Accounts</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($can('account.create'))
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#addaccountmodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Add Account</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewaccounts'))
                   <li class="nav-item">
                     <a href="{{ url('/viewaccounts') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Accounts</p>
                     </a>
                   </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($can('user.create') || $page('viewusers') || $isAdmin)
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-users"></i>
                   <p>Users<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($can('user.create'))
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#addusermodal"  data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Add User </p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('viewusers'))
                   <li class="nav-item">
                     <a href="{{ url('/viewusers') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Users</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/viewroles') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Roles</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
+        @endif
 
+        @if ($page(['generalset', 'generalbac', 'viewbranches', 'viewcurrencies']) || $can(['branch.create', 'currency.create']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-cogs"></i>
                   <p>Settings<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  @if ($page('generalset'))
                   <li class="nav-item">
                     <a href="{{ url('/generalset') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>General </p>
                     </a>
                   </li>
+                  @endif
+                  @if ($page('generalbac'))
                   <li class="nav-item">
                     <a href="{{ url('/generalbac') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Backup</p>
                     </a>
                   </li>
+                  @endif
+                  @if ($can('branch.create') || $page('viewbranches'))
                   <li class="nav-item">
                     <a  class="nav-link">
                       <i class="nav-icon fas fa-store"></i>
                       <p>Branches<i class="right fas fa-angle-left"></i></p>
                     </a>
                     <ul class="nav nav-treeview">
+                      @if ($can('branch.create'))
                       <li class="nav-item">
                         <a data-toggle="modal" data-target="#addbranchmodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                           <i class="far fa-circle nav-icon"></i>
                           <p>Add Branch</p>
                         </a>
                       </li>
+                      @endif
+                      @if ($page('viewbranches'))
                       <li class="nav-item">
                         <a href="{{ url('/viewbranches') }}" class="nav-link">
                           <i class="far fa-circle nav-icon"></i>
                           <p>View Branches</p>
                         </a>
                       </li>
+                      @endif
                     </ul>
                   </li>
+                  @endif
+                  @if ($can('currency.create') || $page('viewcurrencies'))
                   <li class="nav-item">
                     <a  class="nav-link">
                       <i class="nav-icon fas fa-money-check-alt"></i>
                       <p>Currencies<i class="right fas fa-angle-left"></i></p>
                     </a>
                     <ul class="nav nav-treeview">
+                      @if ($can('currency.create'))
                       <li class="nav-item">
                         <a  data-toggle="modal" data-target="#addcurrencymodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                           <i class="far fa-circle nav-icon"></i>
                           <p>Add Currency </p>
                         </a>
                       </li>
+                      @endif
+                      @if ($page('viewcurrencies'))
                       <li class="nav-item">
                         <a href="{{ url('/viewcurrencies') }}" class="nav-link">
                           <i class="far fa-circle nav-icon"></i>
                           <p>View Currencies</p>
                         </a>
                       </li>
+                      @endif
                     </ul>
                   </li>
+                  @endif
                 </ul>
               </li>
-          @endif
         @endif
 
-        @if ($role == 1 || $role == 3)
+        @php
+            $priceChangePages = ['shopifypricechange', 'shopifypricechange1', 'shopifypricechange2', 'shopifypricechange3', 'shopifypricechange4'];
+        @endphp
+        @if ($page(['shopifytobeadded', 'shopifyactive', 'shopifyinvalid', ...$priceChangePages, 'shopifypricecheck', 'shopifysyncinventory', 'viewfields']))
           <li class="nav-item">
             <a  class="nav-link">
               <i class="nav-icon fas  fa-store"></i>
               <p>Shopify<i class="right fas fa-angle-left"></i></p>
             </a>
             <ul class="nav nav-treeview">
+              @if ($page('shopifytobeadded'))
               <li class="nav-item">
                 <a href="{{ url('/shopifytobeadded') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>To Be Added</p>
                 </a>
               </li>
+              @endif
+              @if ($page('shopifyactive'))
               <li class="nav-item">
                 <a href="{{ url('/shopifyactive') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Active</p>
                 </a>
               </li>
+              @endif
+              @if ($page('shopifyinvalid'))
               <li class="nav-item">
                 <a href="{{ url('/shopifyinvalid') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Invalid</p>
                 </a>
               </li>
-              @if ($role == 1)
+              @endif
+              @if ($page($priceChangePages))
               <li class="nav-item">
                 <a  data-toggle="modal" data-target="#shopifypricechangemodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Price Change</p>
                 </a>
               </li>
+              @endif
+              @if ($page('shopifypricecheck'))
               <li class="nav-item">
                 <a  data-toggle="modal" data-target="#shopifypricecheckmodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Price Check</p>
                 </a>
               </li>
+              @endif
+              @if ($page('shopifysyncinventory'))
               <li class="nav-item">
                 <a href="{{ url('/shopifysyncinventory') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>Sync Inventory</p>
                 </a>
               </li>
+              @endif
+              @if ($page('viewfields'))
               <li class="nav-item">
                 <a href="{{ url('/viewfields') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
@@ -1238,6 +1620,49 @@ $('#deleteconfirmationmodal').modal({
           });
 });
 </script>
+
+@if ($classicRules)
+<script>
+// Role permissions on classic pages (LegacyAccess::classicRules): disable the record buttons of the
+// actions the role lacks, links to pages it may not open and buttons of modal forms it may not
+// submit. Runs before the page scripts, so every server-rendered row is handled before DataTables
+// moves rows off-screen; rows drawn later are handled on draw.
+(function () {
+  var rules = @json($classicRules);
+  var title = 'Not allowed for your role';
+
+  function deny($el) {
+    $el.attr('disabled', 'disabled').prop('disabled', true).attr('title', title);
+  }
+
+  function pageOf(href) {
+    if (!href || href.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(href)) { return null; }
+    var path;
+    try { path = new URL(href, window.location.href).pathname; } catch (e) { return null; }
+    var last = path.replace(/\/+$/, '').split('/').pop();
+    return last ? last.replace(/\.php$/, '') : null;
+  }
+
+  function apply(root) {
+    var $root = $(root);
+    rules.actions.forEach(function (action) {
+      deny($root.find('[class*="btn' + action + '"]'));
+    });
+    $root.find('a[href]').each(function () {
+      var target = pageOf(this.getAttribute('href'));
+      if (target && rules.pages[target]) { deny($(this)); }
+    });
+    rules.modals.forEach(function (id) {
+      deny($root.find('[data-target="#' + id + '"]'));
+    });
+  }
+
+  // The page content is already parsed above this script (and the page scripts are not), so apply now.
+  $('.content-wrapper').each(function () { apply(this); });
+  $(document).on('draw.dt', function (e) { apply(e.target); });
+})();
+</script>
+@endif
 
 @stack('scripts')
 

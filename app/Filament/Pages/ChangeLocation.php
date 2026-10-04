@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\Support\HasReadableWidth;
 use App\Filament\Support\LegacyOptions;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -30,6 +31,8 @@ use UnitEnum;
  */
 class ChangeLocation extends Page
 {
+    use HasReadableWidth;
+
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
 
     protected static string|UnitEnum|null $navigationGroup = 'Inventory Locations';
@@ -49,7 +52,8 @@ class ChangeLocation extends Page
 
     public static function canAccess(): bool
     {
-        return LegacyAccess::allows('viewlocations');
+        // Moving items between locations = location.edit (same as the classic Change Location modal).
+        return LegacyAccess::can('location.edit');
     }
 
     public function mount(): void

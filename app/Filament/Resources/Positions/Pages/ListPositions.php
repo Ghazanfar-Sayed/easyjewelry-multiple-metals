@@ -29,6 +29,7 @@ class ListPositions extends ListRecords
 
         return [
             Action::make('open')
+                ->authorize(fn () => PositionResource::permits('create'))
                 ->label('Open Position')
                 ->icon(Heroicon::OutlinedPlus)
                 ->color('warning')

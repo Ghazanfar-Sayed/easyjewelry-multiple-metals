@@ -110,6 +110,10 @@
 
                             <td>
                             <a type="button" href="{{ url('/bill?id='.$rowbill->id) }}" class="btn btn-success btnprintviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-print"></i></a>
+                            @if ($role == 1)
+                            {{-- audit log inside the Print cell: the month subtotal rows hard-code 23 columns --}}
+                            <a type="button" href="{{ url('/billaudit?bill='.$rowbill->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                            @endif
                             </td>
 
                             <td>

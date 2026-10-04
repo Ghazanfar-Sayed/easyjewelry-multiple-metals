@@ -29,6 +29,10 @@ class Editexpense1Controller extends PageController
         $id = (int) $request->query('id');
 
         if ($request->has('saveeditexpense')) {
+            // the edited row is one line of a cheque: log the change on that cheque
+            $chequeId = (int) DB::table('tbl_expense')->where('id', $id)->value('expense_id');
+            $before = captureChequeState($chequeId);
+
             DB::table('tbl_expense')->where('id', $id)->update([
                 'date' => todbdate($request->input('date')),
                 'taxtype' => (int) $request->input('taxtype'),
@@ -42,6 +46,7 @@ class Editexpense1Controller extends PageController
                 'vat' => (float) $request->input('vat', 0),
                 'total' => (float) $request->input('total', 0),
             ]);
+            recordChequeAudit($chequeId, 'Edited', Legacy::userId(), $before);
 
             return redirect('/viewexpenses');
         }

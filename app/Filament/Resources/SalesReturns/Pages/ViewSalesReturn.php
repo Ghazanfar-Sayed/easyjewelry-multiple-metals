@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SalesReturns\Pages;
 
+use App\Filament\Resources\SalesReturnAudits\SalesReturnAuditResource;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Resources\SalesReturns\Tables\SalesReturnsTable;
@@ -10,6 +11,7 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Models\SalesReturn;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -18,6 +20,7 @@ use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
 
@@ -69,11 +72,17 @@ class ViewSalesReturn extends ViewRecord
         $tip = $locked ? 'Returned items have been sold, put on layaway or listed on Shopify' : null;
 
         return [
-            DocumentViewActions::print(url('/invoice?type=2&id='.$record->getKey())),
+            DocumentViewActions::print(url('/admin/print/invoice/'.$record->getKey().'?type=2')),
             EditAction::make()->color('warning')
                 ->disabled($locked)
                 ->tooltip($tip),
             DocumentViewActions::attachments(7, $record->getKey(), url('/viewsalesreturns')),
+            Action::make('log')
+                ->label('Audit Log')
+                ->icon(Heroicon::OutlinedClock)
+                ->color('info')
+                ->url(fn () => SalesReturnAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => Legacy::role() === 1),
         ];
     }
 

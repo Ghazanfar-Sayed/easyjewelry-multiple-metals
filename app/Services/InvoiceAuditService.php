@@ -9,9 +9,52 @@ use Throwable;
 /**
  * Port of includes/invoiceaudit.php — snapshots invoices and records
  * Added / Edited / Deleted / Printed events in tbl_invoice_audit.
+ *
+ * Every helper uses late static binding so a subclass (SalesReturnAuditService)
+ * can reuse the diff/format rules for another document by overriding the
+ * table/column names, captureState(), headerFields() and lineIdentity().
  */
 class InvoiceAuditService
 {
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed'];
+
+    /** Human name of the audited document ("Invoice added", "Invoice #12 history"). */
+    public const NOUN = 'Invoice';
+
+    /** Column label for the audit row's party_name (Customer / Supplier). */
+    public const PARTY_LABEL = 'Customer';
+
+    public const AUDIT_TABLE = 'tbl_invoice_audit';
+
+    /** Audit-table columns holding the document id / date / reference. */
+    public const DOC_ID_COLUMN = 'invoice_id';
+
+    public const DOC_DATE_COLUMN = 'invoice_date';
+
+    public const DOC_REF_COLUMN = 'invoicerefnumber';
+
+    /** Whether snapshots carry a payments list (sales returns have none). */
+    public const HAS_PAYMENTS = true;
+
+    /** Whether snapshots carry item lines (a metal transfer is a single item: header only). */
+    public const HAS_LINES = true;
+
+    /** List column showing the audit row's `total` and how it is formatted (amount|weight|qty|rate). */
+    public const TOTAL_LABEL = 'Total';
+
+    public const TOTAL_TYPE = 'amount';
+
+    /** Whether a branch user only sees their branch's events (false for shared master data such as items). */
+    public const BRANCH_SCOPED = true;
+
+    /** Whether the audited record has its own date (DOC_DATE_COLUMN); items do not. */
+    public const HAS_DOC_DATE = true;
+
+    public static function captureState($id): ?array
+    {
+        return static::captureInvoiceState($id);
+    }
+
     public static function accuracies(): array
     {
         return [
@@ -62,7 +105,7 @@ class InvoiceAuditService
 
     public static function termName($term): string
     {
-        return self::paymentMethodName($term);
+        return static::paymentMethodName($term);
     }
 
     public static function captureInvoiceState($invoiceId): ?array
@@ -80,7 +123,7 @@ class InvoiceAuditService
 
             $currency = (string) (DB::table('tbl_currency')->where('id', $row->currency)->value('currency_abbreviation') ?? '');
             $branchName = (string) (DB::table('tbl_branch')->where('id', $row->branch)->value('name') ?? '');
-            $salesman = self::userName($row->salesman);
+            $salesman = static::userName($row->salesman);
 
             $lines = [];
             foreach (DB::table('tbl_invoice_details')->where('invoice_id', $invoiceId)->orderBy('id')->get() as $line) {
@@ -106,21 +149,21 @@ class InvoiceAuditService
 
             $payments = [];
             foreach (DB::table('tbl_transaction_currency')->where('invoiceidpaid', $invoiceId)->orderBy('id')->get(['method', 'bank_account', 'amount']) as $pay) {
-                $payments[] = self::paymentRow($pay, 'Payment');
+                $payments[] = static::paymentRow($pay, 'Payment');
             }
             foreach (DB::table('tbl_transaction_currency')->where('invoiceidpaidvat', $invoiceId)->orderBy('id')->get(['method', 'bank_account', 'amount']) as $pay) {
-                $payments[] = self::paymentRow($pay, 'VAT payment');
+                $payments[] = static::paymentRow($pay, 'VAT payment');
             }
 
             return [
                 'id' => (int) $row->id,
                 'ref' => (string) $row->invoicerefnumber,
                 'date' => (string) $row->date,
-                'party_name' => self::partyName($row->party),
+                'party_name' => static::partyName($row->party),
                 'type' => ((int) $row->invoicetype === 2) ? 'Fix' : 'Unfix',
                 'hedge' => ((int) $row->invoicehedgetype === 1) ? 'Hedge' : 'W/O Hedge',
                 'tax' => ((int) $row->invoicetax === 1) ? 'Tax' : 'Tax-Free',
-                'term' => self::termName($row->invoiceterm),
+                'term' => static::termName($row->invoiceterm),
                 'currency' => $currency,
                 'exchange_rate' => $row->exchangerate,
                 'metal_oz_rate' => $row->metalozrate,
@@ -158,7 +201,7 @@ class InvoiceAuditService
 
         return [
             'kind' => $kind,
-            'method_name' => self::paymentMethodName($pay->method),
+            'method_name' => static::paymentMethodName($pay->method),
             'account_name' => $account,
             'amount' => $pay->amount,
         ];
@@ -195,7 +238,7 @@ class InvoiceAuditService
 
     public static function displayValue($value, string $type): string
     {
-        $acc = self::accuracies();
+        $acc = static::accuracies();
 
         if ($type === 'date') {
             $ts = strtotime((string) $value);
@@ -203,16 +246,16 @@ class InvoiceAuditService
             return $ts ? date('d/M/Y', $ts) : (string) $value;
         }
         if ($type === 'amount') {
-            return self::formatNumber($value, $acc['amount']);
+            return static::formatNumber($value, $acc['amount']);
         }
         if ($type === 'weight') {
-            return self::formatNumber($value, $acc['weight']);
+            return static::formatNumber($value, $acc['weight']);
         }
         if ($type === 'rate') {
-            return self::formatNumber($value, $acc['rate']);
+            return static::formatNumber($value, $acc['rate']);
         }
         if ($type === 'qty') {
-            return self::formatNumber($value, 0);
+            return static::formatNumber($value, 0);
         }
 
         return trim((string) $value);
@@ -220,13 +263,13 @@ class InvoiceAuditService
 
     public static function sameValue($before, $after, string $type): bool
     {
-        $acc = self::accuracies();
+        $acc = static::accuracies();
 
         return match ($type) {
-            'amount' => self::normNumber($before, $acc['amount']) === self::normNumber($after, $acc['amount']),
-            'weight' => self::normNumber($before, $acc['weight']) === self::normNumber($after, $acc['weight']),
-            'rate' => self::normNumber($before, $acc['rate']) === self::normNumber($after, $acc['rate']),
-            'qty' => self::normNumber($before, 0) === self::normNumber($after, 0),
+            'amount' => static::normNumber($before, $acc['amount']) === static::normNumber($after, $acc['amount']),
+            'weight' => static::normNumber($before, $acc['weight']) === static::normNumber($after, $acc['weight']),
+            'rate' => static::normNumber($before, $acc['rate']) === static::normNumber($after, $acc['rate']),
+            'qty' => static::normNumber($before, 0) === static::normNumber($after, 0),
             'date' => date('Y-m-d', (int) strtotime((string) $before)) === date('Y-m-d', (int) strtotime((string) $after)),
             default => trim((string) $before) === trim((string) $after),
         };
@@ -252,21 +295,21 @@ class InvoiceAuditService
 
     public static function lineText(array $line): string
     {
-        $acc = self::accuracies();
+        $acc = static::accuracies();
 
-        return self::lineTitle($line)
-            .' | Qty '.self::formatNumber($line['quantity'], 0)
-            .' | G '.self::formatNumber($line['gweight'], $acc['weight'])
-            .' | P '.self::formatNumber($line['pweight'], $acc['weight'])
-            .' | Making '.self::formatNumber($line['total_making'], $acc['amount'])
-            .' | Total '.self::formatNumber($line['total'], $acc['amount']);
+        return static::lineTitle($line)
+            .' | Qty '.static::formatNumber($line['quantity'], 0)
+            .' | G '.static::formatNumber($line['gweight'], $acc['weight'])
+            .' | P '.static::formatNumber($line['pweight'], $acc['weight'])
+            .' | Making '.static::formatNumber($line['total_making'], $acc['amount'])
+            .' | Total '.static::formatNumber($line['total'], $acc['amount']);
     }
 
     public static function paymentText(array $payment): string
     {
-        $acc = self::accuracies();
+        $acc = static::accuracies();
 
-        return $payment['kind'].': '.$payment['method_name'].' / '.$payment['account_name'].' / '.self::formatNumber($payment['amount'], $acc['amount']);
+        return $payment['kind'].': '.$payment['method_name'].' / '.$payment['account_name'].' / '.static::formatNumber($payment['amount'], $acc['amount']);
     }
 
     public static function paymentIdentity(array $payment): string
@@ -305,22 +348,10 @@ class InvoiceAuditService
         return $pairs;
     }
 
-    public static function diff(?array $before, ?array $after): array
+    /** Fields compared on a matched line pair (the summary text); the detail page's columns are the diff class's LINE_FIELDS. */
+    public static function lineFields(): array
     {
-        $changes = [];
-        if (! $before || ! $after) {
-            return $changes;
-        }
-
-        foreach (self::headerFields() as $field) {
-            $old = $before[$field['key']] ?? '';
-            $new = $after[$field['key']] ?? '';
-            if (! self::sameValue($old, $new, $field['type'])) {
-                $changes[] = ['field' => $field['label'], 'before' => self::displayValue($old, $field['type']), 'after' => self::displayValue($new, $field['type'])];
-            }
-        }
-
-        $lineFields = [
+        return [
             ['label' => 'Quantity', 'key' => 'quantity', 'type' => 'qty'],
             ['label' => 'Purity', 'key' => 'purity', 'type' => 'text'],
             ['label' => 'Gross weight', 'key' => 'gweight', 'type' => 'weight'],
@@ -331,41 +362,59 @@ class InvoiceAuditService
             ['label' => 'VAT', 'key' => 'vat', 'type' => 'amount'],
             ['label' => 'Total', 'key' => 'total', 'type' => 'amount'],
         ];
+    }
 
-        foreach (self::pairBuckets($before['lines'] ?? [], $after['lines'] ?? [], [self::class, 'lineIdentity']) as $pair) {
+    public static function diff(?array $before, ?array $after): array
+    {
+        $changes = [];
+        if (! $before || ! $after) {
+            return $changes;
+        }
+
+        foreach (static::headerFields() as $field) {
+            $old = $before[$field['key']] ?? '';
+            $new = $after[$field['key']] ?? '';
+            if (! static::sameValue($old, $new, $field['type'])) {
+                $changes[] = ['field' => $field['label'], 'before' => static::displayValue($old, $field['type']), 'after' => static::displayValue($new, $field['type'])];
+            }
+        }
+
+        $lineFields = static::lineFields();
+
+        foreach (static::pairBuckets(static::HAS_LINES ? ($before['lines'] ?? []) : [], static::HAS_LINES ? ($after['lines'] ?? []) : [], [static::class, 'lineIdentity']) as $pair) {
             if ($pair['before'] === null) {
-                $changes[] = ['field' => 'Line added', 'before' => '', 'after' => self::lineText($pair['after'])];
+                $changes[] = ['field' => 'Line added', 'before' => '', 'after' => static::lineText($pair['after'])];
                 continue;
             }
             if ($pair['after'] === null) {
-                $changes[] = ['field' => 'Line removed', 'before' => self::lineText($pair['before']), 'after' => ''];
+                $changes[] = ['field' => 'Line removed', 'before' => static::lineText($pair['before']), 'after' => ''];
                 continue;
             }
-            $title = self::lineTitle($pair['after']);
+            $title = static::lineTitle($pair['after']);
             foreach ($lineFields as $field) {
                 $old = $pair['before'][$field['key']];
                 $new = $pair['after'][$field['key']];
-                if (! self::sameValue($old, $new, $field['type'])) {
-                    $changes[] = ['field' => $title.' - '.$field['label'], 'before' => self::displayValue($old, $field['type']), 'after' => self::displayValue($new, $field['type'])];
+                if (! static::sameValue($old, $new, $field['type'])) {
+                    $changes[] = ['field' => $title.' - '.$field['label'], 'before' => static::displayValue($old, $field['type']), 'after' => static::displayValue($new, $field['type'])];
                 }
             }
         }
 
-        $acc = self::accuracies();
-        foreach (self::pairBuckets($before['payments'] ?? [], $after['payments'] ?? [], [self::class, 'paymentIdentity']) as $pair) {
+        $acc = static::accuracies();
+        foreach (static::pairBuckets($before['payments'] ?? [], $after['payments'] ?? [], [static::class, 'paymentIdentity']) as $pair) {
             if ($pair['before'] === null) {
-                $changes[] = ['field' => 'Payment added', 'before' => '', 'after' => self::paymentText($pair['after'])];
+                $changes[] = ['field' => 'Payment added', 'before' => '', 'after' => static::paymentText($pair['after'])];
                 continue;
             }
             if ($pair['after'] === null) {
-                $changes[] = ['field' => 'Payment removed', 'before' => self::paymentText($pair['before']), 'after' => ''];
+                $changes[] = ['field' => 'Payment removed', 'before' => static::paymentText($pair['before']), 'after' => ''];
                 continue;
             }
-            if (! self::sameValue($pair['before']['amount'], $pair['after']['amount'], 'amount')) {
+            if (! static::sameValue($pair['before']['amount'], $pair['after']['amount'], 'amount')) {
                 $changes[] = [
                     'field' => $pair['after']['kind'].' '.$pair['after']['method_name'].' / '.$pair['after']['account_name'],
-                    'before' => self::formatNumber($pair['before']['amount'], $acc['amount']),
-                    'after' => self::formatNumber($pair['after']['amount'], $acc['amount']),
+                    'before' => static::formatNumber($pair['before']['amount'], $acc['amount']),
+                    'after' => static::formatNumber($pair['after']['amount'], $acc['amount']),
                 ];
             }
         }
@@ -376,13 +425,13 @@ class InvoiceAuditService
     public static function summaryText(string $action, array $changes): string
     {
         if ($action === 'Added') {
-            return 'Invoice added';
+            return static::NOUN.' added';
         }
         if ($action === 'Deleted') {
-            return 'Invoice deleted';
+            return static::NOUN.' deleted';
         }
         if ($action === 'Printed') {
-            return 'Invoice printed';
+            return static::NOUN.' printed';
         }
 
         $parts = [];
@@ -397,15 +446,31 @@ class InvoiceAuditService
             }
         }
 
-        return count($parts) === 0 ? 'Invoice edited' : implode('; ', $parts);
+        return count($parts) === 0 ? static::NOUN.' edited' : implode('; ', $parts);
     }
 
     public static function recordInvoiceAudit($invoiceId, string $action, $userId, ?array $before = null): void
     {
+        static::record($invoiceId, $action, $userId, $before);
+    }
+
+    /** Title of the snapshot panel on the detail pages. */
+    public static function snapshotTitle(string $action): string
+    {
+        return match ($action) {
+            'Deleted' => static::NOUN.' at the time it was deleted',
+            'Added' => static::NOUN.' when it was added',
+            'Printed' => static::NOUN.' when it was printed',
+            default => static::NOUN.' after this action',
+        };
+    }
+
+    public static function record($docId, string $action, $userId, ?array $before = null): void
+    {
         try {
-            $invoiceId = (int) $invoiceId;
+            $invoiceId = (int) $docId;
             $userId = (int) $userId;
-            if (! in_array($action, ['Added', 'Edited', 'Deleted', 'Printed'], true) || $invoiceId <= 0) {
+            if (! in_array($action, static::ACTIONS, true) || $invoiceId <= 0) {
                 return;
             }
 
@@ -414,11 +479,11 @@ class InvoiceAuditService
                 $previous = null;
                 $changes = [];
             } else {
-                $state = self::captureInvoiceState($invoiceId);
+                $state = static::captureState($invoiceId);
                 $previous = $before;
                 $changes = [];
                 if ($action === 'Edited') {
-                    $changes = self::diff($before, $state);
+                    $changes = static::diff($before, $state);
                     if (count($changes) === 0) {
                         return;
                     }
@@ -429,24 +494,24 @@ class InvoiceAuditService
                 return;
             }
 
-            DB::table('tbl_invoice_audit')->insert([
-                'invoice_id' => $invoiceId,
+            DB::table(static::AUDIT_TABLE)->insert([
+                static::DOC_ID_COLUMN => $invoiceId,
                 'action' => $action,
                 'user_id' => $userId,
                 'branch' => (int) $state['branch_id'],
                 'event_at' => date('Y-m-d H:i:s'),
-                'invoice_date' => $state['date'] ?: null,
-                'invoicerefnumber' => $state['ref'],
-                'party_name' => $state['party_name'],
-                'total' => $state['total'],
-                'currency_abb' => $state['currency'],
-                'summary' => self::summaryText($action, $changes),
+                static::DOC_DATE_COLUMN => ($state['date'] ?? '') ?: null,
+                static::DOC_REF_COLUMN => $state['ref'] ?? null,
+                'party_name' => $state['party_name'] ?? null,
+                'total' => $state['total'] ?? null,
+                'currency_abb' => $state['currency'] ?? null,
+                'summary' => static::summaryText($action, $changes),
                 'changes_json' => json_encode($changes),
                 'snapshot_json' => json_encode($state),
                 'previous_json' => $previous ? json_encode($previous) : null,
             ]);
         } catch (Throwable $e) {
-            Log::error('Invoice audit log failed: '.$e->getMessage());
+            Log::error(static::NOUN.' audit log failed: '.$e->getMessage());
         }
     }
 }

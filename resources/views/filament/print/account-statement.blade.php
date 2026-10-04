@@ -5,6 +5,7 @@
      The figures come from App\Filament\Pages\Reports\AccountStatement::build(). A4 portrait,
      plain CSS, no CDN library. --}}
 @extends('print.layout')
+@use('App\Support\PrintLocale')
 
 @php
     $widelogopic = asset('assets/logo/'.cfg('widelogopicid').'.png');
@@ -13,7 +14,7 @@
     $a = fn ($v) => number_format((float) $v, $amount).' '.$currencyabb;
 @endphp
 
-@section('title', 'Statement - '.$accountname)
+@section('title', pt('Statement - :name', ['name' => $accountname]))
 
 @section('toolbar-title', $title)
 
@@ -59,7 +60,7 @@
     .head { width: 100%; border: 0; border-collapse: collapse; margin-bottom: 4mm; }
     .head td { border: 0; vertical-align: top; padding: 0; }
     .head img { max-height: 22mm; max-width: 70mm; }
-    .head .right { text-align: right; }
+    .head .right { text-align: end; }
     .doctitle { font-size: 15pt; font-weight: bold; letter-spacing: .06em; }
     .meta { line-height: 1.6; }
 
@@ -85,9 +86,9 @@
         text-align: center;
         font-weight: bold;
     }
-    table.statement td.num { text-align: right; white-space: nowrap; }
+    table.statement td.num { text-align: end; white-space: nowrap; }
     table.statement tbody tr.opening td { font-weight: bold; background-color: #f7f7f7; }
-    .footnote { margin-top: 4mm; font-size: 8pt; text-align: right; }
+    .footnote { margin-top: 4mm; font-size: 8pt; text-align: end; }
 </style>
 @endpush
 
@@ -100,17 +101,17 @@
                 <img src="{{ $widelogopic }}" alt="">
                 <div class="meta">
                     <b>{{ $company_name }}</b><br>
-                    @if ($trn != '')TRN : {{ $trn }}<br>@endif
+                    @if (PrintLocale::vat() && $trn != ''){{ pt('TRN') }} : {{ $trn }}<br>@endif
                     @if ($website != ''){{ $website }}@endif
                 </div>
             </td>
             <td class="right">
-                <div class="doctitle">ACCOUNT STATEMENT</div>
+                <div class="doctitle">{{ pt('ACCOUNT STATEMENT') }}</div>
                 <div class="meta">
-                    <b>Branch</b> : {{ $branchname }}<br>
-                    <b>Account</b> : {{ $accountname }} ({{ $currencyabb }})<br>
-                    <b>Period</b> : {{ date('d/M/Y', strtotime($fromdate)) }} &ndash; {{ date('d/M/Y', strtotime($todate)) }}<br>
-                    <b>Printed</b> : {{ date('d/M/Y H:i') }}
+                    <b>{{ pt('Branch') }}</b> : {{ $branchname }}<br>
+                    <b>{{ pt('Account') }}</b> : {{ $accountname }} ({{ $currencyabb }})<br>
+                    <b>{{ pt('Period') }}</b> : {{ pdate($fromdate, 'd/M/Y') }} &ndash; {{ pdate($todate, 'd/M/Y') }}<br>
+                    <b>{{ pt('Printed') }}</b> : {{ pdate(time(), 'd/M/Y H:i') }}
                 </div>
             </td>
         </tr>
@@ -119,20 +120,20 @@
     <table class="statement">
         <thead>
             <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>ID</th>
-                <th>Memo</th>
-                <th>Debit</th>
-                <th>Credit</th>
-                <th>Balance</th>
+                <th>{{ pt('Date') }}</th>
+                <th>{{ pt('Type') }}</th>
+                <th>{{ pt('ID') }}</th>
+                <th>{{ pt('Memo') }}</th>
+                <th>{{ pt('Debit') }}</th>
+                <th>{{ pt('Credit') }}</th>
+                <th>{{ pt('Balance') }}</th>
             </tr>
         </thead>
         <tbody>
             @foreach ($rows as $r)
                 <tr @class(['opening' => $r['date'] === null])>
-                    <td>{{ $r['date'] === null ? '-' : date('d/M/Y', strtotime($r['date'])) }}</td>
-                    <td>{{ $r['type'] }}</td>
+                    <td>{{ $r['date'] === null ? '-' : pdate($r['date'], 'd/M/Y') }}</td>
+                    <td>{{ pt(trim((string) $r['type'])) }}</td>
                     <td>{{ $r['doc_id'] }}</td>
                     <td>{{ $r['memo'] }}</td>
                     <td class="num">{{ $a($r['currency_debit']) }}</td>
@@ -143,7 +144,7 @@
         </tbody>
         <tfoot>
             <tr>
-                <th colspan="6">Closing Balance</th>
+                <th colspan="6">{{ pt('Closing Balance') }}</th>
                 <th>{{ $a($balance[1] ?? 0) }}</th>
             </tr>
         </tfoot>

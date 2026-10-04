@@ -8,6 +8,7 @@ use App\Filament\Resources\PurchaseReturns\Pages\ListPurchaseReturns;
 use App\Filament\Resources\PurchaseReturns\Pages\ViewPurchaseReturn;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Resources\PurchaseReturns\Tables\PurchaseReturnsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\PurchaseReturn;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -22,6 +23,11 @@ use UnitEnum;
  */
 class PurchaseReturnResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions purchase_return.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'purchase_return';
+
     protected static ?string $model = PurchaseReturn::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

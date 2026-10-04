@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\ExchangeMetals\Tables;
 
+use App\Filament\Resources\ExchangeMetalAudits\ExchangeMetalAuditResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\ExchangeMetal;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -107,6 +109,8 @@ class ExchangeMetalsTable
                 LegacyList::dateRangeFilter(),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (ExchangeMetal $record) => ExchangeMetalAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning')
                     ->disabled(fn (ExchangeMetal $record) => self::locked($record))

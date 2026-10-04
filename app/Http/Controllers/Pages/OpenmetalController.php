@@ -136,6 +136,8 @@ class OpenmetalController extends PageController
                     }
                 }
             }
+
+            recordOpeningAudit($opening_id, 'Added', $userid);
         });
 
         if (count($dproductid) > 0) {

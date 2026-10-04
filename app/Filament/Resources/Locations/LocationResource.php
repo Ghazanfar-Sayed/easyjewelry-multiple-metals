@@ -7,6 +7,7 @@ use App\Filament\Resources\Locations\Pages\EditLocation;
 use App\Filament\Resources\Locations\Pages\ListLocations;
 use App\Filament\Resources\Locations\Schemas\LocationForm;
 use App\Filament\Resources\Locations\Tables\LocationsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Location;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -21,6 +22,11 @@ use UnitEnum;
  */
 class LocationResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions location.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'location';
+
     protected static ?string $model = Location::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

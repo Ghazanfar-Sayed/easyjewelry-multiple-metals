@@ -6,7 +6,6 @@ use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\Parties\Tables\PartiesTable;
 use App\Models\Party;
-use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
@@ -35,17 +34,16 @@ class EditParty extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        $isSalesman = Legacy::role() === 2;
-
+        // The page itself needs party.edit; DeleteAction checks party.delete.
         return [
             Action::make('statement')
                 ->label('Statement')
                 ->icon(Heroicon::OutlinedDocumentText)
                 ->color('info')
                 ->url(fn (Party $record) => \App\Filament\Pages\Reports\PartyStatement::getUrl(['party' => $record->id])),
-            PartyOpeningAction::make()->disabled($isSalesman),
+            PartyOpeningAction::make(),
             DeleteAction::make()
-                ->disabled(fn (Party $record) => $isSalesman || PartiesTable::inUse($record))
+                ->disabled(fn (Party $record) => PartiesTable::inUse($record))
                 ->tooltip(fn (Party $record) => PartiesTable::inUse($record) ? 'Party is in use and cannot be deleted' : null),
         ];
     }

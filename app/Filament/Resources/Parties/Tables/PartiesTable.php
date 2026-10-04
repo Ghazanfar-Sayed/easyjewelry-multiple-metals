@@ -56,7 +56,6 @@ class PartiesTable
     {
         $amountAccuracy = (int) cfg('amount_accuracy', 2);
         $weightAccuracy = (int) cfg('weight_accuracy', 3);
-        $isSalesman = Legacy::role() === 2;
 
         return $table
             ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
@@ -114,12 +113,10 @@ class PartiesTable
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->color('info')
                     ->url(fn (Party $record) => \App\Filament\Pages\Reports\PartyStatement::getUrl(['party' => $record->id])),
-                EditAction::make()
-                    // legacy: salesmen (role 2) cannot edit parties
-                    ->disabled($isSalesman)
-                    ->tooltip($isSalesman ? 'Salesmen cannot edit parties' : null),
+                // party.edit / party.delete (the legacy list disabled both for salesmen, role 2)
+                EditAction::make(),
                 PartyOpeningAction::make()
-                    ->disabled($isSalesman),
+                    ->authorize(fn () => PartyResource::permits('edit')),
                 Action::make('attachments')
                     ->label(fn (Party $record) => 'Attachments ('.self::attachmentCount($record).')')
                     ->icon(Heroicon::OutlinedPaperClip)
@@ -127,10 +124,8 @@ class PartiesTable
                     // The attachment modal (ajaxgetattachmentpath / upload) is still legacy-only.
                     ->url(fn () => url('/viewparties')),
                 DeleteAction::make()
-                    ->disabled(fn (Party $record) => $isSalesman || self::inUse($record))
-                    ->tooltip(fn (Party $record) => self::inUse($record)
-                        ? 'Party is in use and cannot be deleted'
-                        : ($isSalesman ? 'Salesmen cannot delete parties' : null))
+                    ->disabled(fn (Party $record) => self::inUse($record))
+                    ->tooltip(fn (Party $record) => self::inUse($record) ? 'Party is in use and cannot be deleted' : null)
                     ->successNotification(Notification::make()->success()->title('Party deleted')),
             ]);
     }

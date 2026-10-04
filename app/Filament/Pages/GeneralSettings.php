@@ -2,11 +2,14 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\Support\HasReadableWidth;
 use App\Services\SiteConfig;
 use App\Support\LegacyAccess;
+use App\Support\PrintLocale;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Slider;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -32,6 +35,7 @@ use UnitEnum;
  */
 class GeneralSettings extends Page
 {
+    use HasReadableWidth;
     use InteractsWithFormActions;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
@@ -86,6 +90,8 @@ class GeneralSettings extends Page
             // The legacy form displayed the stored value divided by 0.27218291 (not saved).
             'grams_per_ounce_rate' => $r->grams_per_ounce_rate ?? 0,
             'usd_aed_rate' => $r->usd_aed_rate ?? 3.674,
+            'print_language' => PrintLocale::language(),
+            'country' => PrintLocale::country(),
             'logo' => null,
             'widelogo' => null,
             'arwidelogo' => null,
@@ -104,6 +110,14 @@ class GeneralSettings extends Page
                             TextInput::make('company_name')->label('Company Name')->required()->maxLength(255),
                             TextInput::make('website')->label('Website')->maxLength(255),
                             TextInput::make('trn')->label('TRN')->maxLength(255),
+                        ]),
+
+                    Section::make('Printing')
+                        ->description('Language and country of the printed invoices, bills, vouchers and statements. Persian prints right to left with Solar Hijri dates; outside the UAE the tax content (Tax Invoice heading, TRN, VAT lines) is left out.')
+                        ->columns(2)
+                        ->schema([
+                            Select::make('print_language')->label('Print Language')->options(PrintLocale::LANGUAGES)->native(false)->selectablePlaceholder(false)->required(),
+                            Select::make('country')->label('Country')->options(PrintLocale::COUNTRIES)->native(false)->selectablePlaceholder(false)->required(),
                         ]),
 
                     Section::make('Logos')
@@ -197,6 +211,8 @@ class GeneralSettings extends Page
             'amount_accuracy' => (int) ($data['amount_accuracy'] ?? 0),
             'vat_rate' => (float) ($data['vat_rate'] ?? 0),
             'usd_aed_rate' => (float) ($data['usd_aed_rate'] ?? 0),
+            'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
+            'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
         ]);
 
         // Logos: the upload already landed in public/assets/logo/<random>.png (storeLogo);

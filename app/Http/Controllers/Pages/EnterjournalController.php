@@ -42,7 +42,7 @@ class EnterjournalController extends PageController
             $from_account = str_replace('P-', '', $from_account_input);
             $to_account = str_replace('P-', '', $to_account_input);
 
-            DB::table('tbl_journal')->insert([
+            $id = DB::table('tbl_journal')->insertGetId([
                 'date' => todbdate($request->input('date')),
                 'from_account' => (int) $from_account,
                 'to_account' => (int) $to_account,
@@ -56,6 +56,7 @@ class EnterjournalController extends PageController
                 'created_at' => $created_at,
                 'branch' => (int) $request->input('enterjournalbranch', 0),
             ]);
+            recordJournalAudit($id, 'Added', Legacy::userId());
 
             return redirect('/viewjournals');
         }

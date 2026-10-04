@@ -41,11 +41,14 @@ class EditFixMetal extends EditRecord
         return DB::transaction(function () use ($record, $data) {
             DB::statement("SET time_zone = '+04:00'");
 
+            $before = captureFixMetalState($record->getKey());
+
             // Legacy re-stamped branch and creator on every edit.
             $record->update(FixMetalForm::columns($data) + [
                 'branch' => (int) $record->branch,
                 'creator' => Legacy::userId(),
             ]);
+            recordFixMetalAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
 
             return $record;
         });

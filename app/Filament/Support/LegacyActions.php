@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Filament\Resources\Support\ResourcePermission;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -30,6 +31,7 @@ class LegacyActions
             ->modalHeading('Are you sure?')
             ->modalDescription('Once deleted, you will not be able to recover the '.$what.' !')
             ->modalSubmitActionLabel('Delete')
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
             ->action(function (Model $record) use ($type, $what) {
                 app(LegacyDeleter::class)->deleteByType($type, (int) $record->getKey(), Legacy::userId());
                 Notification::make()->success()->title(ucfirst($what).' deleted')->send();

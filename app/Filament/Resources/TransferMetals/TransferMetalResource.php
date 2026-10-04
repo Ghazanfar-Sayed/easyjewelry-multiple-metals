@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TransferMetals;
 
+use App\Filament\Resources\Support\HasPermissions;
 use App\Filament\Resources\TransferMetals\Pages\ListTransferMetals;
 use App\Filament\Resources\TransferMetals\Tables\TransferMetalsTable;
 use App\Models\TransferMetal;
@@ -17,6 +18,11 @@ use UnitEnum;
  */
 class TransferMetalResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions transfer_metal.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'transfer_metal';
+
     protected static ?string $model = TransferMetal::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

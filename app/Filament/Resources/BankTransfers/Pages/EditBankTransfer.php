@@ -31,7 +31,9 @@ class EditBankTransfer extends EditRecord
         return DB::transaction(function () use ($record, $data) {
             DB::statement("SET time_zone = '+04:00'");
 
+            $before = captureBankTransferState($record->getKey());
             $record->update(BankTransferForm::columns($data));
+            recordBankTransferAudit($record->getKey(), 'Edited', \App\Support\Legacy::userId(), $before);
 
             return $record;
         });

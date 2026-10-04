@@ -61,6 +61,9 @@
                     <td><b>{{ $r['metal_type'] }}</b></td>
                     <td>
                     <button type="button" id="{{ $rowparty->id }}"   class="btn btn-warning btneditpartyopening" style="width:100%" ><i  style="color:#ffffff" class="fas fa-edit"></i></button>
+                    @if ($role == 1)
+                    <a type="button" href="{{ url('/partyopeningaudit?party='.$rowparty->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                    @endif
                     </td>
 
                 </tr>

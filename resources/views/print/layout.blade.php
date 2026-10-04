@@ -7,9 +7,14 @@
      Variables available in every view (App\Providers\AppServiceProvider shares
      App\Support\Legacy::vars(), the same values cfg() returns): $company_name,
      $trn, $website, $widelogopicid, $widelogoarpicid, $amount_accuracy,
-     $weight_accuracy, $vat_rate, $usd_aed_rate. --}}
+     $weight_accuracy, $vat_rate, $usd_aed_rate.
+
+     Language / direction come from Settings > General (App\Support\PrintLocale): every
+     printed label goes through pt(), dates through pdate(), and the views use logical
+     CSS (float: inline-start, margin-inline-start, text-align: end …) so the same markup
+     mirrors itself when the page is right to left. --}}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ \App\Support\PrintLocale::language() }}" dir="{{ \App\Support\PrintLocale::dir() }}" class="print-{{ \App\Support\PrintLocale::dir() }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -56,6 +61,7 @@
         }
     </style>
     @stack('head')
+    {!! \App\Support\PrintLocale::styles() !!}
 </head>
 <body>
 <div class="print-toolbar no-print">

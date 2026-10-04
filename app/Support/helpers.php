@@ -8,10 +8,25 @@
  * Example: fetchusername($pdo, $id)  ->  fetchusername($id)
  */
 
+use App\Services\AccountOpeningAuditService;
+use App\Services\BankTransferAuditService;
+use App\Services\BillAuditService;
+use App\Services\ChequeAuditService;
+use App\Services\ExchangeMetalAuditService;
+use App\Services\FixMetalAuditService;
 use App\Services\InvoiceAuditService;
+use App\Services\ItemAuditService;
+use App\Services\JournalAuditService;
+use App\Services\OpeningAuditService;
+use App\Services\PartyOpeningAuditService;
+use App\Services\PurchaseReturnAuditService;
+use App\Services\SalesReturnAuditService;
 use App\Services\ShopifyService;
+use App\Services\TransactionCurrencyAuditService;
+use App\Services\TransactionMetalAuditService;
 use App\Services\SiteConfig;
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 
@@ -94,6 +109,14 @@ if (! function_exists('fetchsubaccountname')) {
     function fetchsubaccountname(int|string|null $subaccountid): ?string
     {
         return DB::table('tbl_subaccount')->where('id', (int) $subaccountid)->value('name');
+    }
+}
+
+if (! function_exists('fetchitemcategoryname')) {
+    /** Item category name, null for none (category_id NULL or 0). */
+    function fetchitemcategoryname(int|string|null $categoryid): ?string
+    {
+        return (int) $categoryid > 0 ? DB::table('tbl_item_category')->where('id', (int) $categoryid)->value('name') : null;
     }
 }
 
@@ -714,10 +737,222 @@ if (! function_exists('recordInvoiceAudit')) {
     }
 }
 
+if (! function_exists('captureSalesReturnState')) {
+    function captureSalesReturnState(int|string $salesreturnId): ?array
+    {
+        return SalesReturnAuditService::captureState($salesreturnId);
+    }
+}
+
+if (! function_exists('recordSalesReturnAudit')) {
+    function recordSalesReturnAudit(int|string $salesreturnId, string $action, int|string $userId, ?array $before = null): void
+    {
+        SalesReturnAuditService::record($salesreturnId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('capturePurchaseReturnState')) {
+    function capturePurchaseReturnState(int|string $purchasereturnId): ?array
+    {
+        return PurchaseReturnAuditService::captureState($purchasereturnId);
+    }
+}
+
+if (! function_exists('recordPurchaseReturnAudit')) {
+    function recordPurchaseReturnAudit(int|string $purchasereturnId, string $action, int|string $userId, ?array $before = null): void
+    {
+        PurchaseReturnAuditService::record($purchasereturnId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureBillState')) {
+    function captureBillState(int|string $billId): ?array
+    {
+        return BillAuditService::captureState($billId);
+    }
+}
+
+if (! function_exists('recordBillAudit')) {
+    function recordBillAudit(int|string $billId, string $action, int|string $userId, ?array $before = null): void
+    {
+        BillAuditService::record($billId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureExchangeMetalState')) {
+    function captureExchangeMetalState(int|string $exchangeId): ?array
+    {
+        return ExchangeMetalAuditService::captureState($exchangeId);
+    }
+}
+
+if (! function_exists('recordExchangeMetalAudit')) {
+    function recordExchangeMetalAudit(int|string $exchangeId, string $action, int|string $userId, ?array $before = null): void
+    {
+        ExchangeMetalAuditService::record($exchangeId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureItemState')) {
+    function captureItemState(int|string $itemId): ?array
+    {
+        return ItemAuditService::captureState($itemId);
+    }
+}
+
+if (! function_exists('recordItemAudit')) {
+    function recordItemAudit(int|string $itemId, string $action, int|string $userId, ?array $before = null): void
+    {
+        ItemAuditService::record($itemId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureFixMetalState')) {
+    function captureFixMetalState(int|string $fixId): ?array
+    {
+        return FixMetalAuditService::captureState($fixId);
+    }
+}
+
+if (! function_exists('recordFixMetalAudit')) {
+    function recordFixMetalAudit(int|string $fixId, string $action, int|string $userId, ?array $before = null): void
+    {
+        FixMetalAuditService::record($fixId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureTransactionMetalState')) {
+    function captureTransactionMetalState(int|string $voucherId): ?array
+    {
+        return TransactionMetalAuditService::captureState($voucherId);
+    }
+}
+
+if (! function_exists('recordTransactionMetalAudit')) {
+    function recordTransactionMetalAudit(int|string $voucherId, string $action, int|string $userId, ?array $before = null): void
+    {
+        TransactionMetalAuditService::record($voucherId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureTransactionCurrencyState')) {
+    function captureTransactionCurrencyState(int|string $voucherId): ?array
+    {
+        return TransactionCurrencyAuditService::captureState($voucherId);
+    }
+}
+
+if (! function_exists('recordTransactionCurrencyAudit')) {
+    function recordTransactionCurrencyAudit(int|string $voucherId, string $action, int|string $userId, ?array $before = null): void
+    {
+        TransactionCurrencyAuditService::record($voucherId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureBankTransferState')) {
+    function captureBankTransferState(int|string $transferId): ?array
+    {
+        return BankTransferAuditService::captureState($transferId);
+    }
+}
+
+if (! function_exists('recordBankTransferAudit')) {
+    function recordBankTransferAudit(int|string $transferId, string $action, int|string $userId, ?array $before = null): void
+    {
+        BankTransferAuditService::record($transferId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureChequeState')) {
+    function captureChequeState(int|string $chequeId): ?array
+    {
+        return ChequeAuditService::captureState($chequeId);
+    }
+}
+
+if (! function_exists('recordChequeAudit')) {
+    function recordChequeAudit(int|string $chequeId, string $action, int|string $userId, ?array $before = null): void
+    {
+        ChequeAuditService::record($chequeId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureJournalState')) {
+    function captureJournalState(int|string $journalId): ?array
+    {
+        return JournalAuditService::captureState($journalId);
+    }
+}
+
+if (! function_exists('recordJournalAudit')) {
+    function recordJournalAudit(int|string $journalId, string $action, int|string $userId, ?array $before = null): void
+    {
+        JournalAuditService::record($journalId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureOpeningState')) {
+    function captureOpeningState(int|string $openingId): ?array
+    {
+        return OpeningAuditService::captureState($openingId);
+    }
+}
+
+if (! function_exists('recordOpeningAudit')) {
+    function recordOpeningAudit(int|string $openingId, string $action, int|string $userId, ?array $before = null): void
+    {
+        OpeningAuditService::record($openingId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('capturePartyOpeningState')) {
+    function capturePartyOpeningState(int|string $partyId): ?array
+    {
+        return PartyOpeningAuditService::captureState($partyId);
+    }
+}
+
+if (! function_exists('recordPartyOpeningAudit')) {
+    function recordPartyOpeningAudit(int|string $partyId, string $action, int|string $userId, ?array $before = null): void
+    {
+        PartyOpeningAuditService::record($partyId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureAccountOpeningState')) {
+    function captureAccountOpeningState(int|string $accountId): ?array
+    {
+        return AccountOpeningAuditService::captureState($accountId);
+    }
+}
+
+if (! function_exists('recordAccountOpeningAudit')) {
+    function recordAccountOpeningAudit(int|string $accountId, string $action, int|string $userId, ?array $before = null): void
+    {
+        AccountOpeningAuditService::record($accountId, $action, $userId, $before);
+    }
+}
+
 if (! function_exists('attachment_type_folder')) {
     /** Map the legacy attachmenttype id (1..7) to its folder name. */
     function attachment_type_folder(int|string|null $type): ?string
     {
         return config('legacy.attachment_types')[(int) $type] ?? null;
+    }
+}
+
+if (! function_exists('pt')) {
+    /** A printed label in the print language of Settings > General (App\Support\PrintLocale::text()). */
+    function pt(string $text, array $replace = []): string
+    {
+        return PrintLocale::text($text, $replace);
+    }
+}
+
+if (! function_exists('pdate')) {
+    /** A printed date: date($format, ...) in English, the Solar Hijri Y/m/d in Persian (PrintLocale::date()). */
+    function pdate(mixed $value, string $format = 'd/M/Y'): string
+    {
+        return PrintLocale::date($value, $format);
     }
 }

@@ -163,6 +163,12 @@ class AccountOpenings extends ReportPage
                 self::cell('currency_balance', 'Currency Opening Balance')->alignEnd(),
             ])
             ->recordActions([
+                Action::make('log')
+                    ->label('Log')
+                    ->icon(Heroicon::OutlinedClock)
+                    ->color('info')
+                    ->url(fn (array $record): string => \App\Filament\Resources\AccountOpeningAudits\AccountOpeningAuditResource::urlForDocument((int) $record['_id']))
+                    ->visible(Legacy::role() === 1),
                 Action::make('edit')
                     ->label('Edit')
                     ->icon(Heroicon::OutlinedPencilSquare)

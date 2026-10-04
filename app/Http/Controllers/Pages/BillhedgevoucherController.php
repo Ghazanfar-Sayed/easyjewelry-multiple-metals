@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use NumberFormatter;
 
 /** Port of billhedgevoucher.php — stand-alone "Sale Hedge Voucher" print page (never used includes/header.php). */
 class BillhedgevoucherController extends PageController
@@ -42,25 +42,26 @@ class BillhedgevoucherController extends PageController
             $allowedurls = explode(',', (string) ($rowrole->allowedurls ?? ''));
 
             // Legacy compared against $rowinvoice->salesman (tbl_bill has no such column, so non-admins were redirected).
-            if (! in_array('invoice.php', $allowedurls) || Legacy::userId() != ($rowinvoice->salesman ?? null)) {
+            if (! in_array('invoice.php', $allowedurls) || (Legacy::userId() != ($rowinvoice->salesman ?? null) && ! Legacy::seesAllUsers())) {
                 throw new HttpResponseException(redirect('/'));
             }
         }
 
-        $duedatecalc = date('d/M/Y', strtotime($rowinvoice->date));
+        // Printed due date, in the print calendar (PrintLocale::date()).
+        $duedatecalc = pdate(strtotime($rowinvoice->date), 'd/M/Y');
 
         // tbl_bill rows have no invoiceterm column; the legacy branches below are kept for parity.
         $invoiceterm = $rowinvoice->invoiceterm ?? null;
         if ($invoiceterm == 2) {
-            $duedatecalc = date('d/M/Y', strtotime($rowinvoice->date.' + 3 days'));
+            $duedatecalc = pdate(strtotime($rowinvoice->date.' + 3 days'), 'd/M/Y');
         } elseif ($invoiceterm == 3) {
-            $duedatecalc = date('d/M/Y', strtotime($rowinvoice->date.' + 7 days'));
+            $duedatecalc = pdate(strtotime($rowinvoice->date.' + 7 days'), 'd/M/Y');
         } elseif ($invoiceterm == 4) {
-            $duedatecalc = date('d/M/Y', strtotime($rowinvoice->date.' + 15 days'));
+            $duedatecalc = pdate(strtotime($rowinvoice->date.' + 15 days'), 'd/M/Y');
         } elseif ($invoiceterm == 5) {
-            $duedatecalc = date('d/M/Y', strtotime($rowinvoice->date.' + 21 days'));
+            $duedatecalc = pdate(strtotime($rowinvoice->date.' + 21 days'), 'd/M/Y');
         } elseif ($invoiceterm == 6) {
-            $duedatecalc = date('d/M/Y', strtotime($rowinvoice->date.' + 30 days'));
+            $duedatecalc = pdate(strtotime($rowinvoice->date.' + 30 days'), 'd/M/Y');
         }
 
         $rowparty = DB::table('tbl_party')->where('id', $rowinvoice->party)->first();
@@ -82,7 +83,7 @@ class BillhedgevoucherController extends PageController
         }
 
         // Legacy: numfmt_create($locale, NumberFormatter::SPELLOUT) with an undefined $locale (ICU default).
-        $fmt = numfmt_create('en', NumberFormatter::SPELLOUT);
+        $fmt = PrintLocale::spellout();
 
         $typeuf = 'Sale Hedge Voucher';
         $shortcut = 'SHV';

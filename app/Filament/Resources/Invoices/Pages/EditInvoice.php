@@ -160,8 +160,9 @@ class EditInvoice extends EditRecord
     protected function getFormActions(): array
     {
         return [
-            $this->getSaveFormAction()->label('Save and print'),
+            $this->getSaveFormAction()->label(InvoiceResource::canPrint() ? 'Save and print' : 'Save'),
             Action::make('saveAndClose')
+                ->visible(fn () => InvoiceResource::canPrint())
                 ->label('Save and close')
                 ->color('gray')
                 ->keyBindings(['mod+shift+s'])
@@ -175,7 +176,7 @@ class EditInvoice extends EditRecord
 
     protected function getRedirectUrl(): string
     {
-        if ($this->closeAfterSave) {
+        if ($this->closeAfterSave || ! InvoiceResource::canPrint()) {
             return $this->getResource()::getUrl('index');
         }
 

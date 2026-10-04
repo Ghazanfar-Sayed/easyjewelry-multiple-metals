@@ -2,6 +2,7 @@
      ("Purchase Hedge Voucher" of a sales invoice; ?type=2 for a sales return).
      Icons dropped (no CDN); every label, figure and declaration is unchanged. --}}
 @extends('print.layout')
+@use('App\Support\PrintLocale')
 
 @php
     $amountaccuracy = (int) cfg('amount_accuracy');
@@ -57,10 +58,10 @@
         }
     }
 
-    .column { float: left; }
+    .column { float: inline-start; }
 
     .columntype {
-        float: left;
+        float: inline-start;
         width: 39%;
         text-align: center;
         font-size: 20px;
@@ -90,7 +91,7 @@
         text-align: center;
         line-height: 20px;
     }
-    td { border-left: 1px solid black; }
+    td { border-inline-start: 1px solid black; }
 </style>
 @endpush
 
@@ -108,13 +109,13 @@
                     <span style="font-size:small">
                         {{ $rowbranch->address ?? '' }}<br>
                         {{ $rowbranch->mobile_number ?? '' }}<br>
-                        {{ $companytrn }}<br>
+                        @if (PrintLocale::vat()){{ $companytrn }}<br>@endif
                     </span>
                 </div>
             </div>
 
             <div class="columntype">
-                <div>Hedge Voucher</div>
+                <div>{{ pt('Hedge Voucher') }}</div>
             </div>
 
         </div>
@@ -126,31 +127,31 @@
 
             <div class="column" style="width:49%;border: 1px solid black;border-radius:2%;height:17%;padding:1%">
 
-                <span><b>Bill To</b></span>
+                <span><b>{{ pt('Bill To') }}</b></span>
 
                 <hr style="width:95%">
                 <div>
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
 
-            <div class="column" style="margin-left:8%;margin-top:0%">
+            <div class="column" style="margin-inline-start:8%;margin-top:0%">
 
                 <br>
-                | <b>Type</b> : {{ $typeuf }}
+                | <b>{{ pt('Type') }}</b> : {{ pt($typeuf) }}
                 <br>
                 <br>
-                | <b>Hedge Voucher #</b> : {{ $shortcut.'-'.$rowinvoice->id }}
+                | <b>{{ pt('Hedge Voucher #') }}</b> : {{ $shortcut.'-'.$rowinvoice->id }}
                 <br>
                 <br>
-                | <b>Hedge Voucher Date</b> : {{ date('d/M/Y', strtotime($rowinvoice->date)) }}
+                | <b>{{ pt('Hedge Voucher Date') }}</b> : {{ pdate($rowinvoice->date, 'd/M/Y') }}
                 <br>
                 <br>
-                | <b>Due Date</b> :  {{ $duedatecalc }}
+                | <b>{{ pt('Due Date') }}</b> :  {{ $duedatecalc }}
                 <br>
 
             </div>
@@ -159,17 +160,17 @@
 
         <br>
         <div style="text-align: center;">
-            | <span style="font-size:small"><strong> Gold Rate @ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowinvoice->metalozrate, $amountaccuracy) }}/Oz &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ $rowinvoice->metalgrate }}/g</strong></span>
+            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowinvoice->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ $rowinvoice->metalgrate }}/{{ pt('g') }}</strong></span>
         </div>
         <br>
 
         <table>
 
             <tr style="border-bottom :1px solid black;background-color:grey">
-                <td><strong>S/N</strong></td>
-                <td><strong>Desc</strong></td>
-                <td><strong>Pure Weight</strong></td>
-                <td><strong>Metal Amount</strong></td>
+                <td><strong>{{ pt('S/N') }}</strong></td>
+                <td><strong>{{ pt('Desc') }}</strong></td>
+                <td><strong>{{ pt('Pure Weight') }}</strong></td>
+                <td><strong>{{ pt('Metal Amount') }}</strong></td>
             </tr>
 
             @foreach ($rows as $r)
@@ -191,20 +192,20 @@
             @endfor
 
             <tr style="border-bottom :1px solid black;background-color:grey">
-                <td colspan="2"><strong>Total</strong></td>
+                <td colspan="2"><strong>{{ pt('Total') }}</strong></td>
                 <td>{{ number_format((float) $rowinvoice->totalpweight, $weightaccuracy) }}</td>
                 <td>{{ number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking, $amountaccuracy) }}</td>
             </tr>
 
             <tr style="border:0px">
                 <td colspan="7" rowspan="4" style="width:60%;padding:1%;font-size:8px;line-height: 15px;">
-                    This invoice contains the following declarations as defined in Clause 1 of Article(2) of Cabinet Decesion No.(25) of 2018 dated 22nd May,
-                    2018 issued under Federal Decree Law. This is a provisional declaration as the template of declaration still to be provided by the FTA.
-                    <br>2) The Recipient is registered on the date fo supply.
-                    3) The Recipient shall calculate Tax on the value of the Goods supplied to him.
-                    4) The Recipient of the Goods shall calculate the Tax on the value of the Goods supplied to him and shall be responsible for all applicable Tax obligations related to the supply and
-                    for calculating the Due Tax in respect of such supplies. And this invoice does not contain any VAT liability as the above conditions are satisfied and hereby accepted and
-                    acknowledged by the Recepient Registrant in the State
+                    {{-- UAE reverse-charge declaration (Cabinet Decision No. 25 of 2018): UAE only. --}}
+                    @if (PrintLocale::vat())
+                    {{ pt('This invoice contains the following declarations as defined in Clause 1 of Article(2) of Cabinet Decesion No.(25) of 2018 dated 22nd May, 2018 issued under Federal Decree Law. This is a provisional declaration as the template of declaration still to be provided by the FTA.') }}
+                    <br>{{ pt('2) The Recipient is registered on the date fo supply.') }}
+                    {{ pt('3) The Recipient shall calculate Tax on the value of the Goods supplied to him.') }}
+                    {{ pt('4) The Recipient of the Goods shall calculate the Tax on the value of the Goods supplied to him and shall be responsible for all applicable Tax obligations related to the supply and for calculating the Due Tax in respect of such supplies. And this invoice does not contain any VAT liability as the above conditions are satisfied and hereby accepted and acknowledged by the Recepient Registrant in the State') }}
+                    @endif
                 </td>
             </tr>
 
@@ -215,13 +216,13 @@
             @if (($rowinvoice->invoicetype ?? null) == 1 or ($rowinvoice->salesreturntype ?? null) == 1)
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Debited {{ $currencyabb }} </strong></td>
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalmaking, $amountaccuracy) }}</td>
                     <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalmaking)) }}</td>
                 </tr>
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Debited GOLD(g)</strong></td>
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited GOLD(g)') }}</strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalpweight, $weightaccuracy) }}</td>
                     <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalpweight)) }}</td>
                 </tr>
@@ -229,13 +230,13 @@
             @else
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="1" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Debited GOLD(g)</strong></td>
+                    <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited GOLD(g)') }}</strong></td>
                     <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalpweight, $weightaccuracy) }}</td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalpweight)) }}</td>
                 </tr>
 
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="1" style="border-bottom:1px solid black; border-left: 1px solid black; background-color:grey"><strong>Credited {{ $currencyabb }} </strong></td>
+                    <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking, $amountaccuracy) }}</td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking)) }}</td>
                 </tr>
@@ -252,18 +253,18 @@
 
         <div class="row">
             <div class="column" style="width:49%;text-align:center">
-                <span style="float:left">
+                <span style="float:inline-start">
                     &nbsp;--------------------------------------------------
                     <br>
-                    <strong>Customer Signature</strong>
+                    <strong>{{ pt('Customer Signature') }}</strong>
                 </span>
             </div>
 
             <div class="column" style="width:50%;text-align:center">
-                <span style="float:right">
+                <span style="float:inline-end">
                     --------------------------------------------------
                     <br>
-                    <strong>Authorized Signatory</strong>
+                    <strong>{{ pt('Authorized Signatory') }}</strong>
                 </span>
             </div>
         </div>

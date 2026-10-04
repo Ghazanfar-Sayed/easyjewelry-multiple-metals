@@ -9,13 +9,13 @@ use App\Filament\Resources\Journals\Pages\ListJournals;
 use App\Filament\Resources\Journals\Pages\ViewJournal;
 use App\Filament\Resources\Journals\Schemas\JournalForm;
 use App\Filament\Resources\Journals\Tables\JournalsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Journal;
 use App\Support\LegacyAccess;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 /**
@@ -24,6 +24,11 @@ use UnitEnum;
  */
 class JournalResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions journal.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'journal';
+
     protected static ?string $model = Journal::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
@@ -45,18 +50,6 @@ class JournalResource extends Resource
     public static function canAccess(): bool
     {
         return LegacyAccess::allows('viewjournals');
-    }
-
-    /** The legacy "Enter Journal" sidebar link / button required enterjournal.php. */
-    public static function canCreate(): bool
-    {
-        return LegacyAccess::allows('enterjournal');
-    }
-
-    /** The legacy list showed Edit to everyone who could open the list. */
-    public static function canEdit(Model $record): bool
-    {
-        return true;
     }
 
     public static function form(Schema $schema): Schema

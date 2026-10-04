@@ -64,6 +64,9 @@ class UpdateopeningController extends PageController
                 $metal_creditdebit = 0;
             }
 
+            // every run rewrites real opening balances: log each change under the user who opened the URL
+            $before = capturePartyOpeningState((int) ($party[0] ?? 0));
+
             DB::table('tbl_party')->where('id', (int) ($party[0] ?? 0))->update([
                 'opening_editor' => 1,
                 'opening_edit_date' => '2023-01-03',
@@ -72,6 +75,7 @@ class UpdateopeningController extends PageController
                 'currency_opening_creditdebit' => $currency_creditdebit,
                 'metal_opening_creditdebit' => $metal_creditdebit,
             ]);
+            recordPartyOpeningAudit((int) ($party[0] ?? 0), 'Edited', \App\Support\Legacy::userId(), $before);
         }
 
         // The legacy script printed nothing.

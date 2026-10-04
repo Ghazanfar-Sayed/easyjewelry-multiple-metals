@@ -8,6 +8,7 @@ use App\Filament\Resources\SalesReturns\Pages\ListSalesReturns;
 use App\Filament\Resources\SalesReturns\Pages\ViewSalesReturn;
 use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Resources\SalesReturns\Tables\SalesReturnsTable;
+use App\Filament\Resources\Support\HasPermissions;
 use App\Models\SalesReturn;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -22,6 +23,11 @@ use UnitEnum;
  */
 class SalesReturnResource extends Resource
 {
+    use HasPermissions;
+
+    /** Role permissions sales_return.view / .create / .edit / .delete (App\Support\Permissions). */
+    protected static string $permission = 'sales_return';
+
     protected static ?string $model = SalesReturn::class;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)

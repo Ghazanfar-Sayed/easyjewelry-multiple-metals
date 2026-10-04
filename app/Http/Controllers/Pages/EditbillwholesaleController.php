@@ -124,6 +124,8 @@ class EditbillwholesaleController extends PageController
             $productbarcodeable, $dproductid, $countrowtypes, $dnotavailable, $dgweight, $dgweighttag, $dremarks,
             $dlocation, $dbarcode, $did, $paymentmethod, $paymentbank, $paymentamount
         ) {
+            $billAuditBefore = captureBillState($id);
+
             foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $rowbilldetail) {
                 $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
 
@@ -328,6 +330,8 @@ class EditbillwholesaleController extends PageController
                     ]);
                 }
             }
+
+            recordBillAudit($id, 'Edited', $userid, $billAuditBefore);
         });
 
         if (count($dproductid) > 0) {

@@ -64,16 +64,22 @@ class Legacy
         return '?branch='.self::branch();
     }
 
-    /** "salesman" (admin sees everyone) or the user id. */
+    /** "salesman" (admin, or the "documents of all users" permission: sees everyone) or the user id. */
     public static function sessionRoleForSalesman(): int|string
     {
-        return self::role() === 1 ? 'salesman' : self::userId();
+        return self::seesAllUsers() ? 'salesman' : self::userId();
     }
 
-    /** "creator" (admin sees everyone) or the user id. */
+    /** "creator" (admin, or the "documents of all users" permission: sees everyone) or the user id. */
     public static function sessionRoleForCreator(): int|string
     {
-        return self::role() === 1 ? 'creator' : self::userId();
+        return self::seesAllUsers() ? 'creator' : self::userId();
+    }
+
+    /** Legacy: only role 1 saw other users' documents; other roles can now be given that permission. */
+    public static function seesAllUsers(): bool
+    {
+        return self::role() === 1 || LegacyAccess::can(Permissions::ALL_USERS);
     }
 
     /**
@@ -128,13 +134,25 @@ class Legacy
         return self::scope(DB::table('tbl_branch'), 'id', self::sessionBranchForTblBranch())->orderBy('id')->get();
     }
 
-    /** Route the user lands on after login, by role (index.php). */
+    /**
+     * Route the user lands on after login, by role (index.php). Other roles start on the daily report
+     * or the first list they may open (Permissions::landingPage()), and in the panel when they may
+     * open no classic page at all.
+     */
     public static function homeRedirect()
     {
-        return match (self::role()) {
-            2 => redirect('/createinvoice?branch='.self::branch()),
-            3 => redirect('/shopifyactive'),
-            default => redirect('/dailyreport'),
-        };
+        if (self::role() === 1) {
+            return redirect('/dailyreport');
+        }
+        if (self::role() === 2) {
+            return redirect('/createinvoice?branch='.self::branch());
+        }
+        if (self::role() === 3) {
+            return redirect('/shopifyactive');
+        }
+
+        $page = Permissions::landingPage();
+
+        return redirect($page !== null ? '/'.$page : '/admin');
     }
 }

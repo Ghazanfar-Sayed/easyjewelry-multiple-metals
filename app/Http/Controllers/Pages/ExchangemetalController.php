@@ -183,6 +183,8 @@ class ExchangemetalController extends PageController
                 }
             }
 
+            recordExchangeMetalAudit($exchange_metal_id, 'Added', Legacy::userId());
+
             return $exchange_metal_id;
         });
 

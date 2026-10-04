@@ -47,6 +47,7 @@ class EntertransactioncController extends PageController
             'creator' => Legacy::userId(),
             'branch' => (int) $request->input('entertransactioncbranch'),
         ]);
+        recordTransactionCurrencyAudit($id, 'Added', Legacy::userId());
 
         return redirect('/voucherc?id='.$id);
     }

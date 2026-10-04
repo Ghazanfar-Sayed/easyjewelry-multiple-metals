@@ -75,6 +75,48 @@
     </div>
     <br>
 
+        {{-- Language and country of the printed documents (App\Support\PrintLocale) --}}
+        <div class="row">
+
+          <div class="col-md-4">
+
+                <label>Print Language</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <select class="form-control" name="print_language" required>
+                    @foreach (\App\Support\PrintLocale::LANGUAGES as $value => $label)
+                      <option value="{{ $value }}" @selected(\App\Support\PrintLocale::language() === $value)>{{ $label }}</option>
+                    @endforeach
+                  </select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-language" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+
+          <div class="col-md-4">
+
+                <label>Country</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <select class="form-control" name="country" required>
+                    @foreach (\App\Support\PrintLocale::COUNTRIES as $value => $label)
+                      <option value="{{ $value }}" @selected(\App\Support\PrintLocale::country() === $value)>{{ $label }}</option>
+                    @endforeach
+                  </select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-flag" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+
+          <div class="col-md-4" style="padding-top:32px;color:#6c757d">
+                Persian prints right to left with Solar Hijri dates; outside the UAE the tax content (Tax Invoice heading, TRN, VAT lines) is left out.
+          </div>
+
+        </div>
+        <br>
+
 
 
 

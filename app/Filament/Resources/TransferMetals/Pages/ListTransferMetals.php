@@ -17,6 +17,7 @@ class ListTransferMetals extends ListRecords
     {
         return [
             Action::make('transfer')
+                ->authorize(fn () => TransferMetalResource::permits('create'))
                 ->label('Transfer Metal')
                 ->icon(Heroicon::OutlinedArrowsRightLeft)
                 ->color('warning')

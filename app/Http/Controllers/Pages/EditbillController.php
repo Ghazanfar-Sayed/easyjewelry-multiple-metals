@@ -94,6 +94,8 @@ class EditbillController extends PageController
                 $productsubtotal, $productvat, $producttotal, $productbarcodeable, $dproductid, $countrowtypes,
                 $dgweight, $dgweighttag, $dremarks, $dlocation, $paymentmethod, $paymentbank, $paymentamount
             ) {
+                $billAuditBefore = captureBillState($id);
+
                 // revert the stock movements of the existing details
                 foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $rowbilldetail) {
                     $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
@@ -259,6 +261,8 @@ class EditbillController extends PageController
                         ]);
                     }
                 }
+
+                recordBillAudit($id, 'Edited', $userid, $billAuditBefore);
             });
         } catch (QueryException) {
             // legacy: a failed update skipped the rest and re-rendered the page

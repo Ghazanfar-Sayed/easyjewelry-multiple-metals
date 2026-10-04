@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /** Port of editpurchasereturn.php — edit an existing "Metal Purchase Return". */
 class EditpurchasereturnController extends PageController
@@ -106,6 +107,8 @@ class EditpurchasereturnController extends PageController
             $productpurity, $productqty, $productgweight, $productpweight, $productunitmaking, $producttotalmaking,
             $productsubtotal, $productvat, $producttotal, $productbarcodeable
         ) {
+            $purchaseReturnAuditBefore = capturePurchaseReturnState($id);
+
             // Reverse the stock effect of the existing detail rows.
             foreach (DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->get() as $rowpurchasereturndetail) {
                 $rowitembarcodeable = DB::table('tbl_item')->where('id', $rowpurchasereturndetail->item_id)->first();
@@ -133,7 +136,11 @@ class EditpurchasereturnController extends PageController
 
             DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->delete();
 
-            DB::table('tbl_transaction_currency')->where('purchasereturnidpaidvat', $id)->delete();
+            // Legacy deleted the VAT payments by purchasereturnidpaidvat, a column that does not
+            // exist (the statement failed silently under PDO); skip it rather than abort the save.
+            if (Schema::hasColumn('tbl_transaction_currency', 'purchasereturnidpaidvat')) {
+                DB::table('tbl_transaction_currency')->where('purchasereturnidpaidvat', $id)->delete();
+            }
 
             DB::table('tbl_purchase_return')->where('id', $id)->update([
                 'purchasereturntype' => (int) $request->input('purchasereturntype'),
@@ -211,6 +218,8 @@ class EditpurchasereturnController extends PageController
                     }
                 }
             }
+
+            recordPurchaseReturnAudit($id, 'Edited', Legacy::userId(), $purchaseReturnAuditBefore);
         });
 
         $purchasereturn_id = $id;

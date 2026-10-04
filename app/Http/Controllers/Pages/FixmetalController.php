@@ -30,7 +30,7 @@ class FixmetalController extends PageController
             return back();
         }
 
-        DB::table('tbl_fix_metal')->insert([
+        $id = DB::table('tbl_fix_metal')->insertGetId([
             'fixingrefnumber' => (string) $request->input('fixingrefnumber', ''),
             'type' => (int) $request->input('typefixmetal', 0),
             'metalozrate' => (float) $request->input('metalozrate', 0),
@@ -46,6 +46,7 @@ class FixmetalController extends PageController
             'branch' => (int) $request->input('fixmetalbranch', 0),
             'creator' => Legacy::userId(),
         ]);
+        recordFixMetalAudit($id, 'Added', Legacy::userId());
 
         return redirect('/viewfixings');
     }

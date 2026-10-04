@@ -55,12 +55,12 @@
                     <td><b>{{ fetchrolename($rowlistuser->role) }}<b></td>
                     <td><b>{{ $row['branch'] }}<b></td>
                     <td>{!! $row['status'] !!}</td>
-                    <td><button class="btn btn-info btngeneratepassowrd"  id="{{ $rowlistuser->userid }}"  type="button" style="width:100%" data-toggle="modal" data-target="#generatepasswordmodal" data-backdrop="static" data-keyboard="false"  {{ $row['sameuserdisabled'] }} {{ $row['deleteddisabled'] }}>Generate Password</button></td>
+                    <td><button class="btn btn-info btngeneratepassowrd"  id="{{ $rowlistuser->userid }}"  type="button" style="width:100%" data-toggle="modal" data-target="#generatepasswordmodal" data-backdrop="static" data-keyboard="false"  {{ $row['sameuserdisabled'] }} {{ $row['deleteddisabled'] }} {{ $row['admindisabled'] }}>Generate Password</button></td>
                     <td>
-                    <button type="button" id="{{ $rowlistuser->userid }}"   class="btn btn-warning btneditviewuser" style="width:100%" {{ $row['deleteddisabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></button>
+                    <button type="button" id="{{ $rowlistuser->userid }}"   class="btn btn-warning btneditviewuser" style="width:100%" {{ $row['deleteddisabled'] }} {{ $row['admindisabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></button>
                     </td>
                     <td>
-                    <button type="button" id="{{ $rowlistuser->userid }}"  title="Delete" class="btn btn-danger btndeleteviewuser" style="width:100%" {{ $row['sameuserdisabled'] }} {{ $row['deleteddisabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
+                    <button type="button" id="{{ $rowlistuser->userid }}"  title="Delete" class="btn btn-danger btndeleteviewuser" style="width:100%" {{ $row['sameuserdisabled'] }} {{ $row['deleteddisabled'] }} {{ $row['admindisabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
                     </td>
                 </tr>
             @endforeach
