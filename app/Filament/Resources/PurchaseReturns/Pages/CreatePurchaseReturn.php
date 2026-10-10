@@ -60,13 +60,13 @@ class CreatePurchaseReturn extends CreateRecord
         return 'Purchase return saved';
     }
 
-    /** Legacy: bill.php?type=2&id= (print) for Unfix returns, else the list. */
+    /** Legacy: bill.php?type=2&id= (print, now the Debit Note) for Unfix returns, else the list. */
     protected function getRedirectUrl(): string
     {
         $record = $this->getRecord();
 
         if ((int) $record->purchasereturntype === 1 && PurchaseReturnResource::canPrint()) {
-            return url('/admin/print/bill/'.$record->getKey().'?type=2');
+            return url('/admin/print/debit-note/'.$record->getKey());
         }
 
         return $this->getResource()::getUrl('index');

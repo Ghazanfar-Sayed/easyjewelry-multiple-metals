@@ -930,7 +930,7 @@
             $purchaseReports = ['purchasereportbybranch', 'purchasereportbyitem', 'purchasereportbyparty', 'purchasereportbypurchaser'];
             $allBranches = (int) $rowuser->branch == 0;
         @endphp
-        @if ($page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'vatreport', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode'])
+        @if ($page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'vatreport', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'profitandlosssheet'])
             || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])))
               <li class="nav-item">
                 <a  class="nav-link">
@@ -1053,6 +1053,17 @@
                     <a  href="{{ url('/balancesheet1') }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Balance Sheet </p>
+                    </a>
+                  </li>
+                </ul>
+                @endif
+                {{-- Commented out in the legacy header.php; restored on request. --}}
+                @if ($page('profitandlosssheet'))
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a  href="{{ url('/profitandlosssheet') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Profit/Loss Sheet</p>
                     </a>
                   </li>
                 </ul>
@@ -1555,6 +1566,7 @@ $(document).ready(function(){
 
         if(AutoNumeric.getAutoNumericElement('#metalozrate')){
           AutoNumeric.getAutoNumericElement('#metalozrate').set(($(this).val().replace(/,/g,'') / 0.92 * 31.1035) / 3.674);
+          $('#metalozrate').change(); // recompute the hidden Rate (g) and the line amounts, as on page load
         }
 
         if(AutoNumeric.getAutoNumericElement('#metal_ratesuggestprice2')){

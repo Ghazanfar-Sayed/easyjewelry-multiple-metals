@@ -11,6 +11,7 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Models\SalesReturn;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\ReturnNote;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -72,7 +73,7 @@ class ViewSalesReturn extends ViewRecord
         $tip = $locked ? 'Returned items have been sold, put on layaway or listed on Shopify' : null;
 
         return [
-            DocumentViewActions::print(url('/admin/print/invoice/'.$record->getKey().'?type=2')),
+            DocumentViewActions::print(url('/admin/print/credit-note/'.$record->getKey()), 'Print Credit Note'),
             EditAction::make()->color('warning')
                 ->disabled($locked)
                 ->tooltip($tip),
@@ -180,6 +181,10 @@ class ViewSalesReturn extends ViewRecord
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' AED'),
                         TextEntry::make('metalexchangerate')->label('Exchange Rate ($/AED)')
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
+                        TextEntry::make('original_invoice_id')->label('Original Invoice')->columnSpan(2)->placeholder('-')
+                            ->formatStateUsing(fn ($state) => ReturnNote::invoiceLabel($state) ?? '#'.$state),
+                        TextEntry::make('reason')->label('Reason')->columnSpan(2)->placeholder('-')
+                            ->state(fn (SalesReturn $record) => ReturnNote::reasonText($record) ?: null),
                     ]),
 
                 Section::make('Items')

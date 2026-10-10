@@ -10,6 +10,7 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Models\PurchaseReturn;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\ReturnNote;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -68,12 +69,9 @@ class ViewPurchaseReturn extends ViewRecord
     protected function getHeaderActions(): array
     {
         $record = $this->getRecord();
-        $taxFree = (int) $record->purchasereturntax === 2;
 
         return [
-            DocumentViewActions::print(url('/admin/print/bill/'.$record->getKey().'?type=2'))
-                ->disabled($taxFree)
-                ->tooltip($taxFree ? 'Tax-free returns cannot be printed' : null),
+            DocumentViewActions::print(url('/admin/print/debit-note/'.$record->getKey()), 'Print Debit Note'),
             EditAction::make()->color('warning'),
             Action::make('log')
                 ->label('Audit Log')
@@ -165,6 +163,10 @@ class ViewPurchaseReturn extends ViewRecord
                         TextEntry::make('paid')->label('Paid')->badge()
                             ->formatStateUsing(fn ($state) => (int) $state === 1 ? 'Paid' : 'Unpaid')
                             ->color(fn ($state) => (int) $state === 1 ? 'success' : 'warning'),
+                        TextEntry::make('original_bill_id')->label('Original Bill')->columnSpan(2)->placeholder('-')
+                            ->formatStateUsing(fn ($state) => ReturnNote::billLabel($state) ?? '#'.$state),
+                        TextEntry::make('reason')->label('Reason')->columnSpan(2)->placeholder('-')
+                            ->state(fn (PurchaseReturn $record) => ReturnNote::reasonText($record) ?: null),
                     ]),
 
                 Section::make('Items')

@@ -1,0 +1,32 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Item;
+use App\Models\ItemCategory;
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+class ItemSeeder extends Seeder
+{
+    use WithoutModelEvents;
+
+    public function run(): void
+    {
+        $items = json_decode(file_get_contents(__DIR__.'/data/items.json'), true, 512, JSON_THROW_ON_ERROR);
+
+        DB::transaction(function () use ($items) {
+            foreach ($items as $item) {
+                $category = $item['category'];
+                unset($item['category']);
+                $item['category_id'] = $category === null
+                    ? null
+                    : ItemCategory::firstOrCreate(['name' => $category])->id;
+
+                // Match by business key; source database IDs are deliberately not copied.
+                Item::firstOrCreate(['item_code' => $item['item_code']], $item);
+            }
+        });
+    }
+}

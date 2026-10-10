@@ -267,6 +267,8 @@
 
         <br>
         <br>
+        @include('pages.partials.return-note-fields', ['document' => 'invoice', 'row' => null, 'readonly' => false])
+
         <table id="table" class="table table-bordered">
           <thead>
             <th>Item</th>

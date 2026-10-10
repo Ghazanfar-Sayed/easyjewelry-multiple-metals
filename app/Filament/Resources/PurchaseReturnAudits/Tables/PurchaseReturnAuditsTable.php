@@ -9,7 +9,8 @@ class PurchaseReturnAuditsTable extends InvoiceAuditsTable
 {
     public const SERVICE = PurchaseReturnAuditService::class;
 
-    public const DOC_URL = '/bill?type=2&id=';
+    /** The return's Debit Note. */
+    public const DOC_URL = '/admin/print/debit-note/';
 
     public const DOC_TABLE = 'tbl_purchase_return';
 }

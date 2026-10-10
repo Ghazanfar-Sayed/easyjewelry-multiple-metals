@@ -7,11 +7,18 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of bill.php — stand-alone printable purchase bill / purchase return voucher (?id=&type=). */
+/**
+ * Port of bill.php — stand-alone printable purchase bill (?id=). ?type=2 (a purchase return)
+ * redirects to its Debit Note, /admin/print/debit-note/{id} — the client asked for debit notes.
+ */
 class BillController extends PageController
 {
     public function index(Request $request)
     {
+        if ($request->query('type') == 2 && $request->query('id') !== null) {
+            return redirect()->route('admin.print.debit-note', ['id' => (int) $request->query('id')]);
+        }
+
         $vars = $this->billContext($request);
 
         return view('pages.bill', $vars);

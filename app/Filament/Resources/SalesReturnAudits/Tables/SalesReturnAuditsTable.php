@@ -9,7 +9,8 @@ class SalesReturnAuditsTable extends InvoiceAuditsTable
 {
     public const SERVICE = SalesReturnAuditService::class;
 
-    public const DOC_URL = '/invoice?type=2&id=';
+    /** The return's (Tax) Credit Note. */
+    public const DOC_URL = '/admin/print/credit-note/';
 
     public const DOC_TABLE = 'tbl_sales_return';
 }

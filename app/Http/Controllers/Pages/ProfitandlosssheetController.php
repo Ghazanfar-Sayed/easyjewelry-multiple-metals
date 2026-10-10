@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\FifoProfitService;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -135,9 +136,12 @@ class ProfitandlosssheetController extends PageController
             $colorcurrency = 'red';
         }
 
+        // Added after the port: FIFO gross profit of the non-barcoded items for the period and branch
+        $fifo = app(FifoProfitService::class)->summary($fromdate, $todate, $branch);
+
         return view('pages.profitandlosssheet', compact(
             'weight_accuracy', 'amount_accuracy', 'getfromdate', 'gettodate', 'branch',
-            'rows', 'totalmetalamount', 'totalcurrencyamount', 'colormetal', 'colorcurrency'
+            'rows', 'totalmetalamount', 'totalcurrencyamount', 'colormetal', 'colorcurrency', 'fifo'
         ));
     }
 }

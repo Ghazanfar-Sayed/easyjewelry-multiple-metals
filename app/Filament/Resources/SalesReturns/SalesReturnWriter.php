@@ -7,6 +7,7 @@ use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Models\SalesReturn;
 use App\Support\Legacy;
+use App\Support\ReturnNote;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -47,6 +48,7 @@ final class SalesReturnWriter
             'salesreturntype' => (int) ($data['salesreturntype'] ?? 0),
             'salesreturntax' => (int) ($data['salesreturntax'] ?? 0),
             'salesreturnrefnumber' => (string) ($data['salesreturnrefnumber'] ?? ''),
+            ...ReturnNote::noteColumns('invoice', $data, $data['party'] ?? null),
             'metalozrate' => ReturnMath::n($data['metalozrate'] ?? 0),
             'metalgrate' => ReturnMath::n($data['metalgrate'] ?? 0),
             'metalexchangerate' => ReturnMath::n($data['metalexchangerate'] ?? 0),

@@ -4,6 +4,7 @@ namespace App\Filament\Support;
 
 use App\Support\Legacy;
 use Filament\Forms\Components\Select;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -89,6 +90,9 @@ class ItemPicker
             ->native(false)
             ->live()
             ->getOptionLabelUsing(fn ($value): ?string => self::label($value))
+            // list the first matches as soon as the dropdown opens, like the legacy <select>
+            // (the caller's getSearchResultsUsing() with an empty search)
+            ->options(fn (Select $component): array => $component->getSearchResults(''))
             ->required();
     }
 
@@ -136,14 +140,18 @@ class ItemPicker
             });
         Legacy::scope($query, 'branch', $branch);
         if ($search !== '') {
-            $query->where(fn ($q) => $q->where('barcode', 'like', $like)->orWhere('description', 'like', $like));
+            $query->where(fn ($q) => $q->where('barcode', 'like', $like)
+                ->orWhere('description', 'like', $like)
+                ->orWhereIn('item_id', self::itemIdsMatching($like)));
         }
         if ($excludedBarcodes !== []) {
             $query->whereNotIn('id', $excludedBarcodes);
         }
 
-        foreach ($query->orderBy('barcode')->limit($limit)->get(['id', 'barcode', 'description']) as $row) {
-            $results[self::encode(self::BARCODE, $row->id)] = self::barcodeLabel($row);
+        $rows = $query->orderBy('barcode')->limit($limit)->get(['id', 'barcode', 'description', 'item_id']);
+        $codes = self::itemCodes($rows->pluck('item_id'));
+        foreach ($rows as $row) {
+            $results[self::encode(self::BARCODE, $row->id)] = self::barcodeLabel($row, $codes[$row->item_id] ?? null);
         }
 
         if ($type === self::TYPE_BARCODES_ONLY) {
@@ -184,9 +192,9 @@ class ItemPicker
         }
 
         if ($decoded['kind'] === self::BARCODE) {
-            $row = DB::table('tbl_item_barcode')->where('id', $decoded['id'])->first(['id', 'barcode', 'description']);
+            $row = DB::table('tbl_item_barcode')->where('id', $decoded['id'])->first(['id', 'barcode', 'description', 'item_id']);
 
-            return $row ? self::barcodeLabel($row) : null;
+            return $row ? self::barcodeLabel($row, self::itemCodes([$row->item_id])[$row->item_id] ?? null) : null;
         }
 
         $row = DB::table('tbl_item')->where('id', $decoded['id'])->first(['id', 'item_code', 'description']);
@@ -194,9 +202,27 @@ class ItemPicker
         return $row ? self::itemLabel($row, $decoded['kind']) : null;
     }
 
-    protected static function barcodeLabel(object $row): string
+    /** "000003 — 22KR — 22K Gold Ring": the item code lets a piece be found by typing its code. */
+    public static function barcodeLabel(object $row, ?string $itemCode): string
     {
-        return trim($row->barcode.' — '.$row->description);
+        return implode(' — ', array_filter([trim((string) $row->barcode), trim((string) $itemCode), trim((string) $row->description)], 'strlen'));
+    }
+
+    /** Subquery of the tbl_item ids whose item code matches (a barcode search also finds the pieces of a code). */
+    public static function itemIdsMatching(string $like): Builder
+    {
+        return DB::table('tbl_item')->select('id')->where('item_code', 'like', $like);
+    }
+
+    /**
+     * @param  iterable<int|string>  $itemIds
+     * @return array<int, string> item id => item code
+     */
+    public static function itemCodes(iterable $itemIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', [...$itemIds]))));
+
+        return $ids === [] ? [] : DB::table('tbl_item')->whereIn('id', $ids)->pluck('item_code', 'id')->all();
     }
 
     /** Legacy markers kept: ".code." = barcodeable item code, "*code*" = non-barcode item. */

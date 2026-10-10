@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\Support\LegacyMetalRates;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Support\LegacyOptions;
+use App\Services\FifoProfitService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -22,10 +23,12 @@ use Illuminate\Support\Facades\DB;
  * Metal Stock, Party Balance and Account Balance with the metal-rate block and the
  * "Profit/Loss Summary" underneath.
  *
+ * Added after the port: the "Non-barcoded items — FIFO gross profit" block underneath
+ * (App\Services\FifoProfitService, partial filament.pages.reports.partials.fifo-profit). It needs
+ * a period, so the two date pickers — `readonly` with no datepicker on the legacy page — are
+ * editable here; ?fromdate / ?todate still work.
+ *
  * Legacy rules and quirks reproduced 1:1:
- *  - the two date inputs were `readonly` with no datepicker bound, so the range could only
- *    be changed through the URL; the pickers here are disabled for the same reason and
- *    ?fromdate / ?todate still work;
  *  - the branch picker only appears for a user whose session branch is 0, 0/"All" means
  *    every branch;
  *  - the *signs* of the total are not the signs of the rows: Metal Opening is subtracted
@@ -63,6 +66,8 @@ class ProfitAndLossSheet extends ReportPage
 
     protected ?array $report = null;
 
+    protected ?array $fifo = null;
+
     public static function canAccess(): bool
     {
         return LegacyAccess::allows('profitandlosssheet');
@@ -96,12 +101,8 @@ class ProfitAndLossSheet extends ReportPage
     protected function filterComponents(): array
     {
         return [
-            self::fromDatePicker()
-                ->disabled()
-                ->helperText('Legacy quirk: this input was read-only — pass ?fromdate= to move the range.'),
-            self::toDatePicker()
-                ->disabled()
-                ->helperText('Legacy quirk: this input was read-only — pass ?todate= to move the range.'),
+            self::fromDatePicker(),
+            self::toDatePicker(),
             Select::make('branch')
                 ->label('Branch')
                 ->options(fn () => [0 => 'All'] + LegacyOptions::branches())
@@ -226,6 +227,16 @@ class ProfitAndLossSheet extends ReportPage
             'rows' => $rows,
             'totals' => CompanyBalanceSheet::totals($totalmetalamount, $totalcurrencyamount, $amount_accuracy, $base),
         ];
+    }
+
+    /** FIFO gross profit of the non-barcoded items for the period and branch (FifoProfitService::summary()). */
+    public function fifo(): array
+    {
+        return $this->fifo ??= app(FifoProfitService::class)->summary(
+            $this->filter('fromdate'),
+            $this->filter('todate'),
+            VatReport::branchOf($this->filters),
+        );
     }
 
     /** The rate block + the always-zero summary boxes of the legacy page. */

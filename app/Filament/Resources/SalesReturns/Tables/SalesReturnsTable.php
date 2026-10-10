@@ -23,8 +23,8 @@ use Illuminate\Database\Eloquent\Builder;
  *  - Edit opens the Filament edit page (legacy editsalesreturn.php);
  *  - Edit / Delete disabled once returned barcodes are sold / on layaway / on Shopify
  *    (validateeditanddeletein(7, id));
- *  - the Print button was commented out in the legacy list; it is kept here per the
- *    migration spec (/invoice?type=2&id=);
+ *  - the Print button was commented out in the legacy list; it is kept here and prints the
+ *    return as a (Tax) Credit Note (/admin/print/credit-note/{id});
  *  - delete = ajaxdelete type 21.
  */
 class SalesReturnsTable
@@ -68,7 +68,7 @@ class SalesReturnsTable
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (SalesReturn $record) => SalesReturnAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
-                LegacyList::printLink(fn (SalesReturn $record) => url('/admin/print/invoice/'.$record->id.'?type=2')),
+                LegacyList::printLink(fn (SalesReturn $record) => url('/admin/print/credit-note/'.$record->id)),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning')
                     ->disabled(fn (SalesReturn $record) => self::locked($record))

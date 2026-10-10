@@ -20,7 +20,8 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Legacy rules reproduced:
  *  - rows scoped by branch, oldest date first;
- *  - Print disabled for tax-free returns (purchasereturntax = 2);
+ *  - Print = the Debit Note (/admin/print/debit-note/{id}); unlike the legacy list, tax-free
+ *    returns print too (without the VAT columns);
  *  - Edit (the Filament edit page, legacy editpurchasereturn.php) / Delete disabled for role 2;
  *  - delete = ajaxdelete type 22.
  */
@@ -55,9 +56,7 @@ class PurchaseReturnsTable
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (PurchaseReturn $record) => PurchaseReturnAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
-                LegacyList::printLink(fn (PurchaseReturn $record) => url('/admin/print/bill/'.$record->id.'?type=2'))
-                    ->disabled(fn (PurchaseReturn $record) => (int) $record->purchasereturntax === 2)
-                    ->tooltip(fn (PurchaseReturn $record) => (int) $record->purchasereturntax === 2 ? 'Tax-free returns cannot be printed' : null),
+                LegacyList::printLink(fn (PurchaseReturn $record) => url('/admin/print/debit-note/'.$record->id)),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning'),
                 LegacyList::deleteAction(LegacyDeleter::PURCHASE_RETURN, 'purchase return'),

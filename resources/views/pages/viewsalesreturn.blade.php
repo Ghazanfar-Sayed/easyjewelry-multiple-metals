@@ -18,11 +18,14 @@
           <div class="col-sm-6">
             <h1>Metal Sales Return</h1>
           </div>
-          @if ($role == 1)
           <div class="col-sm-6 text-right">
+            @if (\App\Support\LegacyAccess::can('sales_return.print'))
+            <a class="btn btn-success" href="{{ url('/admin/print/credit-note/'.(int) request()->query('id')) }}" target="_blank"><i class="fas fa-print"></i> Print Credit Note</a>
+            @endif
+            @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/salesreturnaudit') }}?salesreturn={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
+            @endif
           </div>
-          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>
@@ -192,6 +195,8 @@
 
         <br>
         <br>
+        @include('pages.partials.return-note-fields', ['document' => 'invoice', 'row' => $roweditsalesreturn, 'readonly' => true])
+
         <table id="table" class="table table-bordered">
           <thead>
             <th>Item</th>

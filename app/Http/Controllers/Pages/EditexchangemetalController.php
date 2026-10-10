@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -26,9 +27,20 @@ class EditexchangemetalController extends PageController
 
         $details = [];
         foreach (DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->get() as $roweditexchangedetails) {
+            // Same as editbillwholesale: pieces of this line that are sold / on layaway / on Shopify
+            // cannot be removed, so the line's quantity cannot go below their count.
+            $tid = DB::table('tbl_item_barcode')
+                ->where('in_type', 3)
+                ->where('in_ref_details_id', $roweditexchangedetails->id)
+                ->where(function ($q) {
+                    $q->where('layaway', 1)->orWhere('available', 1)->orWhere('soldtoshopify', 1);
+                })
+                ->count();
+
             $details[] = [
                 'row' => $roweditexchangedetails,
                 'item' => DB::table('tbl_item')->where('id', $roweditexchangedetails->item_id)->first(),
+                'tid' => $tid,
             ];
         }
 
@@ -97,6 +109,7 @@ class EditexchangemetalController extends PageController
 
         $item_id = (array) $request->input('item_id', []);
         $productdetailsid = (array) $request->input('productdetailsid', []);
+        $productindetailsid = (array) $request->input('productindetailsid', []);
         $productdesc = (array) $request->input('productdesc', []);
         $productpurity = (array) $request->input('productpurity', []);
         $productqty = (array) $request->input('productqty', []);
@@ -114,11 +127,15 @@ class EditexchangemetalController extends PageController
         $dgweighttag = (array) $request->input('dgweighttag', []);
         $dremarks = (array) $request->input('dremarks', []);
         $dlocation = (array) $request->input('dlocation', []);
+        $dnotavailable = (array) $request->input('dnotavailable', []);
+        $dbarcode = (array) $request->input('dbarcode', []);
+        $did = (array) $request->input('did', []);
 
         DB::transaction(function () use (
-            $request, $id, $editbranch, $item_id, $productdetailsid, $productdesc, $productpurity, $productqty,
-            $productgweight, $productpweight, $productunitmaking, $producttotalmaking, $productbarcodeable,
-            $exchangetype, $dproductid, $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation
+            $request, $id, $editbranch, $item_id, $productdetailsid, $productindetailsid, $productdesc, $productpurity,
+            $productqty, $productgweight, $productpweight, $productunitmaking, $producttotalmaking, $productbarcodeable,
+            $exchangetype, $dproductid, $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation,
+            $dnotavailable, $dbarcode, $did
         ) {
             $before = captureExchangeMetalState($id);
 
@@ -137,7 +154,15 @@ class EditexchangemetalController extends PageController
                             'available' => $zero,
                         ]);
                     } elseif ($rowexchangedetail->type == 2) {
-                        DB::table('tbl_item_barcode')->where('in_type', 3)->where('in_ref_id', $id)->delete();
+                        // As editbillwholesale: drop only this line's pieces still in stock; sold / layaway /
+                        // Shopify pieces stay and keep pointing at the line, which is re-inserted with its id.
+                        DB::table('tbl_item_barcode')
+                            ->where('in_type', 3)
+                            ->where('in_ref_details_id', $rowexchangedetail->id)
+                            ->where('layaway', 0)
+                            ->where('available', 0)
+                            ->where('soldtoshopify', 0)
+                            ->delete();
                     }
                 } elseif (($rowitemtype->barcodeable ?? null) == 2) {
                     if ($rowexchangedetail->type == 1) {
@@ -172,7 +197,7 @@ class EditexchangemetalController extends PageController
             $exchange_metal_id = $id;
 
             for ($i = 0; $i < count($item_id); $i++) {
-                $exhcange_metal_details = DB::table('tbl_exchange_metal_details')->insertGetId([
+                $detailrow = [
                     'exchange_metal_id' => $exchange_metal_id,
                     'item_id' => (int) ($item_id[$i] ?? 0),
                     'item_details_id' => (int) ($productdetailsid[$i] ?? 0),
@@ -185,7 +210,20 @@ class EditexchangemetalController extends PageController
                     'totalmaking' => (float) ($producttotalmaking[$i] ?? 0),
                     'branch' => $editbranch,
                     'type' => (int) ($exchangetype[$i] ?? 0),
-                ]);
+                ];
+
+                // As editbillwholesale: an existing line is re-inserted with its previous id so the pieces
+                // kept below (and any sold ones) still point at it; a new line gets a new id.
+                try {
+                    if (($productindetailsid[$i] ?? '') != '') {
+                        $exhcange_metal_details = (int) $productindetailsid[$i];
+                        DB::table('tbl_exchange_metal_details')->insert(['id' => $exhcange_metal_details] + $detailrow);
+                    } else {
+                        $exhcange_metal_details = DB::table('tbl_exchange_metal_details')->insertGetId($detailrow);
+                    }
+                } catch (QueryException) {
+                    continue;
+                }
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     if (($exchangetype[$i] ?? null) == 1) {
@@ -200,7 +238,8 @@ class EditexchangemetalController extends PageController
                         DB::table('tbl_item_barcode')->where('id', (int) $productdetailsid[$i])->update(['available' => 1]);
                     } elseif (($exchangetype[$i] ?? null) == 2) {
                         foreach (array_keys($dproductid, $item_id[$i]) as $x) {
-                            if ($i != ($countrowtypes[$x] ?? null)) {
+                            // Sold / layaway / Shopify pieces were not deleted above and are left untouched.
+                            if ($i != ($countrowtypes[$x] ?? null) || ($dnotavailable[$x] ?? '') == 'readonly') {
                                 continue;
                             }
 
@@ -208,7 +247,7 @@ class EditexchangemetalController extends PageController
 
                             $pweight = (float) ($dgweight[$x] ?? 0) * (float) ($productpurity[$i] ?? 0);
 
-                            $barcode_id = DB::table('tbl_item_barcode')->insertGetId([
+                            $barcoderow = [
                                 'in_type' => $in_type,
                                 'in_ref_id' => $exchange_metal_id,
                                 'in_ref_details_id' => $exhcange_metal_details,
@@ -222,11 +261,20 @@ class EditexchangemetalController extends PageController
                                 'pweight' => $pweight,
                                 'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                                 'branch' => $editbranch,
-                            ]);
+                            ];
 
-                            $barcode = generatebarcode($barcode_id);
-
-                            DB::table('tbl_item_barcode')->where('id', $barcode_id)->update(['barcode' => $barcode]);
+                            // As editbillwholesale: an existing piece keeps its id and barcode number,
+                            // only a "NEW" row gets a new barcode.
+                            try {
+                                if (($dbarcode[$x] ?? '') != 'NEW' && ($did[$x] ?? '') != '') {
+                                    DB::table('tbl_item_barcode')->insert(['id' => (int) $did[$x], 'barcode' => (string) $dbarcode[$x]] + $barcoderow);
+                                } else {
+                                    $barcode_id = DB::table('tbl_item_barcode')->insertGetId($barcoderow);
+                                    DB::table('tbl_item_barcode')->where('id', $barcode_id)->update(['barcode' => generatebarcode($barcode_id)]);
+                                }
+                            } catch (QueryException) {
+                                continue;
+                            }
                         }
                     }
                 } elseif (($productbarcodeable[$i] ?? null) == 2) {

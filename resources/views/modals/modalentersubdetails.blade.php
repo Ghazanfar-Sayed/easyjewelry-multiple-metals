@@ -309,7 +309,9 @@
                         data: { intype: parseInt(entersubdetailstype.toString().charAt(0), 10)  ,inid: inid ,indetailsid: tbody.find(".pindetailsid").val() },
                         success: function(response) {
 
-                          var data = JSON.parse(response);
+                          // The legacy endpoint echoed JSON as text; the Laravel one returns application/json,
+                          // which jQuery has already parsed.
+                          var data = (typeof response === 'string') ? JSON.parse(response) : response;
                           var btndelete = "";
 
 
@@ -396,7 +398,8 @@
                                 html+='<td><input type="text"   class="form-control dremarks" name="dremarks[]" autocomplete="off" placeholder="Remarks" ></td>';
                                 html+= '<td> <select  class="form-control dlocation" name="dlocation[]"  ><option value="0" selected>Select Location</option>{!! $locationoptionssubdetails !!}</select></td>';
 
-                                html += '<td></td>';
+                                // keeps dnotavailable[] index-aligned with dproductid[]/dgweight[]... (existing rows post one each)
+                                html += '<td><input style="display:none" name="dnotavailable[]" value=""></td>';
                                 html+='</tr>';
                             }
 

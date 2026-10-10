@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
  * Port of invoice.php — stand-alone printable sales invoice (+ KYC page).
  * The legacy file never used includes/header.php: it did its own auth
  * (now the `auth` middleware), its own role/salesman check and recorded a
- * "Printed" audit event. ?type=2 prints a sales return, ?to=1 is the "T" flag.
+ * "Printed" audit event. ?to=1 is the "T" flag. ?type=2 (a sales return) redirects to its
+ * (Tax) Credit Note, /admin/print/credit-note/{id} — the client asked for credit notes.
  */
 class InvoiceController extends PageController
 {
@@ -27,6 +28,10 @@ class InvoiceController extends PageController
 
         if (! isset($id)) {
             return redirect('/');
+        }
+
+        if ($type == 2) {
+            return redirect()->route('admin.print.credit-note', ['id' => (int) $id]);
         }
 
         $sessionbranch = Legacy::sessionBranch();

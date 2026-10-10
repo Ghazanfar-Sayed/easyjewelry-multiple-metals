@@ -18,6 +18,7 @@ use App\Filament\Pages\Reports\PartyStatement;
 use App\Http\Controllers\Print\BillController;
 use App\Http\Controllers\Print\HedgeVoucherController;
 use App\Http\Controllers\Print\InvoiceController;
+use App\Http\Controllers\Print\ReturnNoteController;
 use App\Http\Controllers\Print\VoucherCurrencyController;
 use App\Http\Controllers\Print\VoucherMetalController;
 use App\Support\Legacy;
@@ -37,6 +38,13 @@ Route::middleware('auth')->prefix('admin/print')->name('admin.print.')->group(fu
         ->whereNumber('id')->name('bill.hedge-voucher');
     Route::get('/bill/{id}', [BillController::class, 'show'])
         ->whereNumber('id')->name('bill');
+
+    // ---- Metal Sales Return -> (Tax) Credit Note, Metal Purchase Return -> Debit Note ----
+    // (replace invoice/{id}?type=2 and bill/{id}?type=2, which now redirect here)
+    Route::get('/credit-note/{id}', [ReturnNoteController::class, 'creditNote'])
+        ->whereNumber('id')->name('credit-note');
+    Route::get('/debit-note/{id}', [ReturnNoteController::class, 'debitNote'])
+        ->whereNumber('id')->name('debit-note');
 
     // ---- voucherc.php, voucherm.php ----
     Route::get('/voucher-currency/{id}', [VoucherCurrencyController::class, 'show'])

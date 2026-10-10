@@ -55,13 +55,13 @@ class EditPurchaseReturn extends EditRecord
         return 'Purchase return saved';
     }
 
-    /** Legacy: bill.php?type=2&id= (print) for Unfix returns, else the list. */
+    /** Legacy: bill.php?type=2&id= (print, now the Debit Note) for Unfix returns, else the list. */
     protected function getRedirectUrl(): ?string
     {
         $record = $this->getRecord();
 
         if ((int) $record->purchasereturntype === 1 && PurchaseReturnResource::canPrint()) {
-            return url('/admin/print/bill/'.$record->getKey().'?type=2');
+            return url('/admin/print/debit-note/'.$record->getKey());
         }
 
         return $this->getResource()::getUrl('index');
@@ -72,11 +72,9 @@ class EditPurchaseReturn extends EditRecord
         return [
             Action::make('view')->label('View')->icon(Heroicon::OutlinedEye)->color('info')
                 ->url(fn () => \App\Filament\Resources\PurchaseReturns\PurchaseReturnResource::getUrl('view', ['record' => $this->getRecord()])),
-            Action::make('print')->label('Print')->icon(Heroicon::OutlinedPrinter)->color('success')
+            Action::make('print')->label('Print Debit Note')->icon(Heroicon::OutlinedPrinter)->color('success')
                 ->authorize(fn () => PurchaseReturnResource::canPrint())
-                ->url(fn () => url('/admin/print/bill/'.$this->getRecord()->getKey().'?type=2'))->openUrlInNewTab()
-                ->disabled(fn () => (int) $this->getRecord()->purchasereturntax === 2)
-                ->tooltip(fn () => (int) $this->getRecord()->purchasereturntax === 2 ? 'Tax-free returns cannot be printed' : null),
+                ->url(fn () => url('/admin/print/debit-note/'.$this->getRecord()->getKey()))->openUrlInNewTab(),
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ReturnNote;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -63,6 +64,8 @@ class SalesReturnAuditService extends InvoiceAuditService
             return [
                 'id' => (int) $row->id,
                 'ref' => (string) $row->salesreturnrefnumber,
+                'original' => ($invoice = ReturnNote::invoice($row->original_invoice_id ?? null)) ? ReturnNote::invoiceNumber($invoice) : '',
+                'reason' => ReturnNote::reasonText($row),
                 'date' => (string) $row->date,
                 'party_name' => static::partyName($row->party),
                 'type' => ((int) $row->salesreturntype === 2) ? 'Fix' : 'Unfix',
@@ -98,6 +101,8 @@ class SalesReturnAuditService extends InvoiceAuditService
         return [
             ['label' => 'Date', 'key' => 'date', 'type' => 'date'],
             ['label' => 'Reference', 'key' => 'ref', 'type' => 'text'],
+            ['label' => 'Original invoice', 'key' => 'original', 'type' => 'text'],
+            ['label' => 'Reason', 'key' => 'reason', 'type' => 'text'],
             ['label' => 'Customer', 'key' => 'party_name', 'type' => 'text'],
             ['label' => 'Type', 'key' => 'type', 'type' => 'text'],
             ['label' => 'Tax', 'key' => 'tax', 'type' => 'text'],

@@ -57,10 +57,8 @@
 
             @foreach ($purchasereturns as $rowpurchasereturn)
                 @php
+                    // Legacy disabled Print for tax-free returns; every return now prints a Debit Note.
                     $disabledvat = "";
-                    if ($rowpurchasereturn->purchasereturntax == 2) {
-                        $disabledvat = "disabled";
-                    }
 
                     $disabled = "";
                     if ((int) $rowuser->role == 1) {
@@ -94,7 +92,7 @@
                     </td>
                     @endif
                     <td>
-                    <a type="button" href="{{ url('/bill?type=2&id='.$rowpurchasereturn->id) }}"  class="btn btn-success btnprintviewpurchasereturn" style="width:100%" {{ $disabledvat }}><i  style="color:#ffffff" class="fas fa-print"></i></a>
+                    <a type="button" href="{{ url('/admin/print/debit-note/'.$rowpurchasereturn->id) }}" target="_blank" class="btn btn-success btnprintviewpurchasereturn" style="width:100%" title="Print Debit Note" {{ $disabledvat }}><i  style="color:#ffffff" class="fas fa-print"></i></a>
                     </td>
                     <td>
                     <a type="button" href="{{ url('/viewpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-primary btnviewviewpurchasereturn" style="width:100%"><i  style="color:#ffffff" class="fas fa-eye"></i></a>

@@ -100,28 +100,34 @@ final class ReturnItemPicker
         $out = [];
         $like = filled($search) ? '%'.$search.'%' : null;
 
+        // a barcode is found by its number, its description or its item code ("22KR" lists the rings)
+        $matchBarcode = fn ($q) => $q->where(fn ($q) => $q->where('barcode', 'like', $like)
+            ->orWhere('description', 'like', $like)
+            ->orWhereIn('item_id', ItemPicker::itemIdsMatching($like)));
+
+        $barcodes = collect();
         if ($purchaseReturnId) {
             // the document's own barcodes come first (legacy listed them before the stock)
-            $own = DB::table('tbl_item_barcode')->where('out_type', 6)->where('out_ref_id', $purchaseReturnId)
-                ->when($like, fn ($q) => $q->where('barcode', 'like', $like))
+            $barcodes = DB::table('tbl_item_barcode')->where('out_type', 6)->where('out_ref_id', $purchaseReturnId)
+                ->when($like, $matchBarcode)
                 ->orderBy('id')->limit($limit)->get();
-            foreach ($own as $row) {
-                $out[self::encodeBarcode($row->id)] = (string) $row->barcode;
-            }
         }
 
         $stock = $purchaseReturnId
             ? DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)
             : LegacyOptions::availableBarcodeQuery($branch);
-        foreach ($stock->when($like, fn ($q) => $q->where('barcode', 'like', $like))->orderBy('id')->limit($limit)->get() as $row) {
-            $out[self::encodeBarcode($row->id)] = (string) $row->barcode;
+        $barcodes = $barcodes->concat($stock->when($like, $matchBarcode)->orderBy('id')->limit($limit)->get());
+
+        $codes = ItemPicker::itemCodes($barcodes->pluck('item_id'));
+        foreach ($barcodes as $row) {
+            $out[self::encodeBarcode($row->id)] = ItemPicker::barcodeLabel($row, $codes[$row->item_id] ?? null);
         }
 
         $items = DB::table('tbl_item')->where('barcodeable', 2)
-            ->when($like, fn ($q) => $q->where('item_code', 'like', $like))
+            ->when($like, fn ($q) => $q->where(fn ($q) => $q->where('item_code', 'like', $like)->orWhere('description', 'like', $like)))
             ->orderBy('id')->limit($limit)->get();
         foreach ($items as $row) {
-            $out[self::encodeNonBarcode($row->id)] = '*'.$row->item_code.'*';
+            $out[self::encodeNonBarcode($row->id)] = self::nonBarcodeLabel($row);
         }
 
         return $out;
@@ -134,15 +140,21 @@ final class ReturnItemPicker
         if ($decoded['kind'] === 'barcode') {
             $row = self::barcode($decoded['id']);
 
-            return $row ? (string) $row->barcode : null;
+            return $row ? ItemPicker::barcodeLabel($row, self::item($row->item_id)?->item_code) : null;
         }
         if ($decoded['kind'] === 'nonbarcode') {
             $row = self::item($decoded['id']);
 
-            return $row ? '*'.$row->item_code.'*' : null;
+            return $row ? self::nonBarcodeLabel($row) : null;
         }
 
         return null;
+    }
+
+    /** Legacy marker kept: "*code*" = non-barcode item. */
+    private static function nonBarcodeLabel(object $item): string
+    {
+        return implode(' — ', array_filter(['*'.$item->item_code.'*', trim((string) $item->description)], 'strlen'));
     }
 
     // ---- parties / misc -----------------------------------------------------

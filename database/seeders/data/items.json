@@ -1,0 +1,852 @@
+[
+    {
+        "karat": "22",
+        "item_code": "22KR",
+        "description": "22K Gold Ring Testing mode",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KB",
+        "description": "22K Gold Bangle ",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KFS",
+        "description": "22K Gold (Necklace,Ring, Earrings)",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KNKL",
+        "description": "22K Gold Neaklace ",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KBR",
+        "description": "22K Gold Bracelet ",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KER",
+        "description": "22K Gold Earrings ",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-995",
+        "item_code": "995",
+        "description": "Pure Gold",
+        "standard_purity": 0.995,
+        "actual_purity": 0.995,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-999",
+        "item_code": "999",
+        "description": "24K Pure Gold",
+        "standard_purity": 0.999,
+        "actual_purity": 0.999,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KCH",
+        "description": "22K Gold Chain ",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KR",
+        "description": "21K Gold Ring\r\n",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KB",
+        "description": "21K Gold Bangle\r\n",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KFS",
+        "description": "21K Gold (Necklace,Ring, Earrings)\r\n",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KNKL",
+        "description": "21K Gold Neaklace\r\n",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KBR",
+        "description": "21K Gold Bracelet\r\n",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KER",
+        "description": "21K Gold Earrings\r\n",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KCh",
+        "description": "21K Gold Chain",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "Mix 21K",
+        "description": "Mix 21K",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "Mix 22K",
+        "description": "Mix 22K",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KP",
+        "description": "22K Gold Pendent ",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KP",
+        "description": "21K Gold Pendent ",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "2 Tolas",
+        "description": "4K-999.9 Gold Bar (2 Tolas = 23.328g)",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "CHAIN LOCK",
+        "description": "22K Gold Chain Lock ",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "50g",
+        "description": "24K-999.9 Gold Bar 50gm ",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "100g",
+        "description": "24K-999.9 Gold Bar 100gm ",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "20g",
+        "description": "24K-999.9 Gold Bar 20gm ",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "10g",
+        "description": "24K-999.9 Gold Bar 10gm ",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "5g",
+        "description": "24K-999.9 Gold Bar 5gm ",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "1 Ounce",
+        "description": "24K-999.9 Gold Bar 1 Ounce  (31.1035g)",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-999",
+        "item_code": "Mix21K 30NOV",
+        "description": "Mix21K 30NOV",
+        "standard_purity": 0.999,
+        "actual_purity": 0.999,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-999",
+        "item_code": "Mix22K 30NOV",
+        "description": "Mix22K 30NOV",
+        "standard_purity": 0.999,
+        "actual_purity": 0.999,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "Silver 1kg",
+        "description": "Silver 1KB Bar",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KFORSALE ",
+        "description": "21kforsale",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "USED GOLD ",
+        "description": "Old Gold ",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KPSET",
+        "description": "21K Gold Pendant Ring Earrings",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KPSET",
+        "description": "22K Gold Pendant Ring Earrings",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KFORSALE",
+        "description": "22KFORSALE",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "Back Chain",
+        "description": "22K Gold Back Chain ",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18KB",
+        "description": "18K Gold Bangle ",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18KR",
+        "description": "18K Gold Ring ",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18k TOPS",
+        "description": "18K GOLD TOPS",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KTOPS",
+        "description": "22K GOLD TOPS ",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "Mix 18K",
+        "description": "Mix 18K",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-999",
+        "item_code": "1g",
+        "description": "24K-999.9 Gold Bar 1gm ",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-999",
+        "item_code": "2.5g",
+        "description": "24K-999.9 Gold Bar 2.5gm ",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-995",
+        "item_code": "995Sold ",
+        "description": "995Sold ",
+        "standard_purity": 0.995,
+        "actual_purity": 0.995,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-995",
+        "item_code": "995physical",
+        "description": "995 Physical stock",
+        "standard_purity": 0.995,
+        "actual_purity": 0.995,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KPNJ",
+        "description": "21K Gold Finger Ring Bracelet",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KPNJ",
+        "description": "22K Gold Finger Ring Bracelet",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18KERTOP",
+        "description": "18K Gold Tops (stud) Earrings",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KTOPER",
+        "description": "22K Gold Tops (stud) Earrings",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18KPNJ",
+        "description": "18K Finger Ring Bracelet ",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18KFS",
+        "description": "18K Gold Necklace Earrings Bracelet ",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "NOSEPIN",
+        "description": "22K Gold Nose Pin (Sold in Piece)",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "2G",
+        "description": "24K-999.9 Gold Bar 2gm",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "21KCR",
+        "description": "21K Gold Crown",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KCR",
+        "description": "22K Gold Crown",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "Silver KG Bar",
+        "description": "Silver Kilogram Bar (999.9)=1000g",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "24FORSALE",
+        "description": "24K-999.9 Gold Bar 100gm ",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18KFORSALE",
+        "description": "18KForSale",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "24kFORSALE",
+        "description": "24K-999.9 Gold Bar ",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18KBR",
+        "description": "18K Gold Bracelet ",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22KT",
+        "description": "22KT Gold Maang Tika",
+        "standard_purity": 0.92,
+        "actual_purity": 0.92,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18KCH",
+        "description": "18K Gold Chain ",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18kp",
+        "description": "18K Gold Pendant ",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "24KTAX",
+        "description": "24KTAX",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "100gtax",
+        "description": "24K-Gold Bar",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-995",
+        "item_code": "STONE ",
+        "description": "STONE ",
+        "standard_purity": 0.995,
+        "actual_purity": 0.995,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-999",
+        "item_code": "half ounce",
+        "description": "24K-999.9 Gold Bar half Ounce  (15.552g)",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "8g",
+        "description": "21K Gold Coin 8g",
+        "standard_purity": 0.88,
+        "actual_purity": 0.88,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "100G PUMP",
+        "description": "24K-999.9 Gold Bar 100gm",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "50G PUMP",
+        "description": "24K-999.9 Gold Bar 50gm",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "OUNCE PUMP",
+        "description": "24K-999.9 Gold Bar 31.10 gm",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "1/2 OUNCE PUMP",
+        "description": "24K-999.9 Gold Bar 15.55 gm",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "20G PUMP",
+        "description": "24K-999.9 Gold Bar 20gm",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "10G PUMP",
+        "description": "24K-999.9 Gold Bar 10gm",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "5G PUMP",
+        "description": "24K-999.9 Gold Bar 5gm",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "2.5G PUMP",
+        "description": "24K-999.9 Gold Bar 2.5gm",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "1G PUMP",
+        "description": "24K-999.9 Gold Bar 1.00 gm",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "Scrap",
+        "description": "Metal Scrap",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18kTops ",
+        "description": "18K Gold Tops (Sold By Piece)",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "24-9999",
+        "item_code": "35g",
+        "description": "24-999.9 Gold Bar ",
+        "standard_purity": 1,
+        "actual_purity": 1,
+        "barcodeable": 1,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18ER-NO BARCODE ",
+        "description": "18K Gold Earrings",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 2,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "21",
+        "item_code": "4G COIN",
+        "description": "21K GOLD COIN 4G ",
+        "standard_purity": 0.875,
+        "actual_purity": 0.875,
+        "barcodeable": 1,
+        "taxable": 1,
+        "category": null
+    },
+    {
+        "karat": "22",
+        "item_code": "22K Test",
+        "description": "22K TEST",
+        "standard_purity": 0.916,
+        "actual_purity": 0.916,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": null
+    },
+    {
+        "karat": "18",
+        "item_code": "18K Silver ring",
+        "description": "ring for silver",
+        "standard_purity": 0.75,
+        "actual_purity": 0.75,
+        "barcodeable": 2,
+        "taxable": 2,
+        "category": "Silver"
+    }
+]

@@ -7,6 +7,7 @@ use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Models\PurchaseReturn;
 use App\Support\Legacy;
+use App\Support\ReturnNote;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -48,6 +49,7 @@ final class PurchaseReturnWriter
             'purchasereturntype' => (int) ($data['purchasereturntype'] ?? 0),
             'purchasereturntax' => (int) ($data['purchasereturntax'] ?? 0),
             'purchasereturnrefnumber' => (string) ($data['purchasereturnrefnumber'] ?? ''),
+            ...ReturnNote::noteColumns('bill', $data, $data['party'] ?? null),
             'metalozrate' => ReturnMath::n($data['metalozrate'] ?? 0),
             'metalgrate' => ReturnMath::n($data['metalgrate'] ?? 0),
             'metalexchangerate' => ReturnMath::n($data['metalexchangerate'] ?? 0),

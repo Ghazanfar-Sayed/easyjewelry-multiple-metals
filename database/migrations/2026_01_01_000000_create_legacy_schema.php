@@ -56,7 +56,7 @@ SQL);
             DB::table('tbl_config')->insert([
                 'id' => 1, 'company_name' => 'Easy Jewelry', 'website' => '', 'trn' => '', 'cookie_lifetime' => 24,
                 'backup_email' => '', 'backup_frequency' => 24, 'exchange_rate_accuracy' => 4, 'weight_accuracy' => 3,
-                'amount_accuracy' => 2, 'vat_rate' => 5, 'grams_per_ounce_rate' => 0, 'usd_aed_rate' => 3.674,
+                'amount_accuracy' => 2, 'vat_rate' => 5, 'grams_per_ounce_rate' => 31.1035, 'usd_aed_rate' => 3.674,
                 'logopicid' => 0, 'widelogopicid' => 0, 'widelogoarpicid' => 0, 'faviconid' => 0, 'metal_rate' => 0, 'actual_metal_rate' => 0,
             ]);
         }

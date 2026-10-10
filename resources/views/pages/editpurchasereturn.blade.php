@@ -203,6 +203,8 @@
 
         <br>
         <br>
+        @include('pages.partials.return-note-fields', ['document' => 'bill', 'row' => $roweditpurchasereturn, 'readonly' => false])
+
         <table id="table" class="table table-bordered">
           <thead>
             <th>Item</th>

@@ -2,10 +2,12 @@
 
 namespace App\Filament\Resources\PurchaseReturns\Schemas;
 
+use App\Filament\Resources\Bills\Support\BillWriter;
 use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Support\Legacy;
+use App\Support\ReturnNote;
 use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -64,6 +66,7 @@ class PurchaseReturnForm
                             ->afterStateUpdated(function (Set $set) {
                                 $set('party', null);
                                 $set('currency', null);
+                                $set('original_bill_id', null);
                             }),
 
                         TextInput::make('id')
@@ -140,6 +143,7 @@ class PurchaseReturnForm
                                 $bal = ReturnItemPicker::partyBalance($state);
                                 $set('currency', $bal[3] ?? null);
                                 $set('exchangerate', $bal ? ReturnMath::r((float) $bal[5]) : 1);
+                                $set('original_bill_id', null);
                                 self::recomputeAllLines($get, $set, $operation);
                             }),
 
@@ -169,6 +173,8 @@ class PurchaseReturnForm
                             ->content(fn (Get $get) => ($b = ReturnItemPicker::partyBalance($get('party'))) ? ReturnMath::fmt((float) $b[2], $aa).' '.$b[4] : '-'),
                     ]),
 
+                self::debitNoteSection(),
+
                 self::linesRepeater(),
 
                 Section::make('Totals')
@@ -191,6 +197,42 @@ class PurchaseReturnForm
             ]);
     }
 
+    /** The original bill and the reason, printed on the debit note (App\Support\ReturnNote). */
+    protected static function debitNoteSection(): Section
+    {
+        return Section::make('Debit Note')
+            ->description('Printed on the debit note sent to the supplier. Picking a barcode fills in the bill it was bought on.')
+            ->columns(['default' => 1, 'lg' => 5])
+            ->components([
+                Select::make('original_bill_id')
+                    ->label('Original Bill')
+                    ->placeholder(fn (Get $get) => blank($get('party')) ? 'Choose the party first' : 'Search by number or supplier ref')
+                    ->searchable()
+                    ->getSearchResultsUsing(fn (string $search, Get $get) => ReturnNote::billOptions($get('party'), $search))
+                    ->getOptionLabelUsing(fn ($value) => ReturnNote::billLabel($value))
+                    // list the party's latest bills as soon as the dropdown opens
+                    ->options(fn (Select $component): array => $component->getSearchResults(''))
+                    ->disabled(fn (Get $get) => blank($get('party')))
+                    ->rule(fn (Get $get) => function (string $attribute, $value, Closure $fail) use ($get) {
+                        if (filled($value) && ! ReturnNote::billBelongsTo($value, $get('party'))) {
+                            $fail('The original bill must belong to the selected party.');
+                        }
+                    })
+                    ->columnSpan(['lg' => 2]),
+
+                Select::make('reason')
+                    ->label('Reason')
+                    ->options(ReturnNote::reasonOptions(ReturnNote::PURCHASE_REASONS))
+                    ->default(fn (string $operation) => $operation === 'create' ? ReturnNote::PURCHASE_REASONS[0] : null)
+                    ->required(),
+
+                TextInput::make('reason_details')
+                    ->label('Reason Details')
+                    ->maxLength(500)
+                    ->columnSpan(['lg' => 2]),
+            ]);
+    }
+
     // ---- lines --------------------------------------------------------------
 
     protected static function linesRepeater(): Repeater
@@ -204,7 +246,7 @@ class PurchaseReturnForm
             ->defaultItems(1)
             ->minItems(1)
             ->reorderable(false)
-            ->itemLabel(fn (array $state) => ($label = ReturnItemPicker::optionLabel($state['item_details'] ?? null)) ? $label.' - '.($state['description'] ?? '') : 'New item')
+            ->itemLabel(fn (array $state) => ReturnItemPicker::optionLabel($state['item_details'] ?? null) ?? 'New item')
             ->columns(['default' => 2, 'lg' => 6])
             ->components([
                 Select::make('item_details')
@@ -216,6 +258,8 @@ class PurchaseReturnForm
                         $livewire instanceof EditRecord ? (int) $livewire->getRecord()->getKey() : null,
                     ))
                     ->getOptionLabelUsing(fn ($value) => ReturnItemPicker::optionLabel($value))
+                    // list the barcodes and non-barcode items as soon as the dropdown opens, like the legacy <select>
+                    ->options(fn (Select $component): array => $component->getSearchResults(''))
                     ->required()
                     ->live()
                     ->columnSpan(2)
@@ -365,6 +409,12 @@ class PurchaseReturnForm
                 $set('taxable', 0);
                 $set('barcodeable', 1);
                 $set('totalmaking', ReturnMath::purchaseTotalMaking($barcode->unitmaking, $barcode->gweight));
+
+                // the debit note's original bill: the bill this piece came in on, if it is the party's
+                if (blank($get('../../original_bill_id')) && (int) $barcode->in_type === BillWriter::IN_TYPE
+                    && ReturnNote::billBelongsTo($barcode->in_ref_id, $get('../../party'))) {
+                    $set('../../original_bill_id', (int) $barcode->in_ref_id);
+                }
             }
 
             return;

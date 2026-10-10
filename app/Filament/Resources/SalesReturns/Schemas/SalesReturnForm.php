@@ -6,6 +6,7 @@ use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Support\Legacy;
+use App\Support\ReturnNote;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -65,6 +66,7 @@ class SalesReturnForm
                             ->afterStateUpdated(function (Set $set) {
                                 $set('party', null);
                                 $set('currency', null);
+                                $set('original_invoice_id', null);
                             }),
 
                         TextInput::make('id')
@@ -141,6 +143,7 @@ class SalesReturnForm
                                 $bal = ReturnItemPicker::partyBalance($state);
                                 $set('currency', $bal[3] ?? null);
                                 $set('exchangerate', $bal ? ReturnMath::r((float) $bal[5]) : 1);
+                                $set('original_invoice_id', null);
                                 self::recomputeAllLines($get, $set);
                             }),
 
@@ -170,6 +173,8 @@ class SalesReturnForm
                             ->content(fn (Get $get) => ($b = ReturnItemPicker::partyBalance($get('party'))) ? ReturnMath::fmt((float) $b[2], $aa).' '.$b[4] : '-'),
                     ]),
 
+                self::creditNoteSection(),
+
                 self::linesRepeater(),
 
                 Section::make('Totals')
@@ -189,6 +194,42 @@ class SalesReturnForm
                             ->suffix(fn (Get $get) => fetchcurrencyabb($get('currency'))),
                         self::totalPlaceholder('total', 'Total', fn ($t, $cur) => new HtmlString('<b>'.ReturnMath::fmt($t['total'], $aa).' '.e((string) $cur).'</b>')),
                     ]),
+            ]);
+    }
+
+    /** The original invoice and the reason, printed on the credit note (App\Support\ReturnNote). */
+    protected static function creditNoteSection(): Section
+    {
+        return Section::make('Credit Note')
+            ->description('Printed on the credit note given to the customer.')
+            ->columns(['default' => 1, 'lg' => 5])
+            ->components([
+                Select::make('original_invoice_id')
+                    ->label('Original Invoice')
+                    ->placeholder(fn (Get $get) => blank($get('party')) ? 'Choose the party first' : 'Search by number or reference')
+                    ->searchable()
+                    ->getSearchResultsUsing(fn (string $search, Get $get) => ReturnNote::invoiceOptions($get('party'), $search))
+                    ->getOptionLabelUsing(fn ($value) => ReturnNote::invoiceLabel($value))
+                    // list the party's latest invoices as soon as the dropdown opens
+                    ->options(fn (Select $component): array => $component->getSearchResults(''))
+                    ->disabled(fn (Get $get) => blank($get('party')))
+                    ->rule(fn (Get $get) => function (string $attribute, $value, Closure $fail) use ($get) {
+                        if (filled($value) && ! ReturnNote::invoiceBelongsTo($value, $get('party'))) {
+                            $fail('The original invoice must belong to the selected party.');
+                        }
+                    })
+                    ->columnSpan(['lg' => 2]),
+
+                Select::make('reason')
+                    ->label('Reason')
+                    ->options(ReturnNote::reasonOptions(ReturnNote::SALES_REASONS))
+                    ->default(fn (string $operation) => $operation === 'create' ? ReturnNote::SALES_REASONS[0] : null)
+                    ->required(),
+
+                TextInput::make('reason_details')
+                    ->label('Reason Details')
+                    ->maxLength(500)
+                    ->columnSpan(['lg' => 2]),
             ]);
     }
 

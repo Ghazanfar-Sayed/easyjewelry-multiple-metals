@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  *   ?layout=1  -> invoice1.php (A5 variant with the payment breakdown)
  *   ?layout=2  -> invoice2.php (variant with the return conditions + memo)
  *   (default)  -> invoice.php  (tax invoice + KYC page)
- *   ?type=2    -> the same page for a sales return (tbl_sales_return)
+ *   ?type=2    -> a sales return: redirects to its (Tax) Credit Note (ReturnNoteController)
  *   ?to=1      -> the legacy "T" flag (set by invoice.php, never printed)
  *
  * Data logic copied from app/Http/Controllers/Pages/{Invoice,Invoice1,Invoice2}Controller.
@@ -25,11 +25,12 @@ class InvoiceController extends PrintController
         $layout = (string) $request->query('layout', '');
         $to = $request->query('to') == 1 ? 1 : 0;
 
+        // a sales return prints as a (Tax) Credit Note
         if ($type == 2) {
-            $rowinvoice = DB::table('tbl_sales_return')->where('id', $id)->first();
-        } else {
-            $rowinvoice = DB::table('tbl_invoice')->where('id', $id)->first();
+            return redirect()->route('admin.print.credit-note', ['id' => $id]);
         }
+
+        $rowinvoice = DB::table('tbl_invoice')->where('id', $id)->first();
 
         if (! $rowinvoice) {
             abort(404);
@@ -39,32 +40,20 @@ class InvoiceController extends PrintController
 
         validatepermission(Legacy::sessionBranch(), $branch);
 
-        // invoice.php / invoice1.php / invoice2.php (sales returns: ?type=2)
-        $this->guard($type == 2 ? 'sales_return.print' : 'invoice.print', $rowinvoice);
+        // invoice.php / invoice1.php / invoice2.php
+        $this->guard('invoice.print', $rowinvoice);
 
-        if (! isset($type) || $type != 2) {
-            recordInvoiceAudit($rowinvoice->id, 'Printed', Legacy::userId());
-        } else {
-            recordSalesReturnAudit($rowinvoice->id, 'Printed', Legacy::userId());
-        }
+        recordInvoiceAudit($rowinvoice->id, 'Printed', Legacy::userId());
 
         $method = $this->invoiceMethod($rowinvoice);
         $rowparty = DB::table('tbl_party')->where('id', $rowinvoice->party)->first();
         $rowbranch = DB::table('tbl_branch')->where('id', $branch)->first();
 
-        if ($type == 2) {
-            $invoicedetails = DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->get();
-            $typeuf = ($rowinvoice->invoicetype ?? null) == 2 ? 'Sales Return Voucher Fix' : 'Sales Return Voucher Unfix';
-            $shortcut = 'MSR';
-        } else {
-            $invoicedetails = DB::table('tbl_invoice_details')->where('invoice_id', $id)->get();
-            $typeuf = ($rowinvoice->invoicetype ?? null) == 2 ? 'Sales Voucher Fix' : 'Sales Voucher Unfix';
-            $shortcut = ($rowinvoice->invoicetype ?? null) == 2 ? 'MSF' : 'MSU';
-        }
+        $invoicedetails = DB::table('tbl_invoice_details')->where('invoice_id', $id)->get();
+        $typeuf = ($rowinvoice->invoicetype ?? null) == 2 ? 'Sales Voucher Fix' : 'Sales Voucher Unfix';
+        $shortcut = ($rowinvoice->invoicetype ?? null) == 2 ? 'MSF' : 'MSU';
 
-        $backUrl = $type == 2
-            ? route('filament.admin.resources.sales-returns.index')
-            : route('filament.admin.resources.invoices.index');
+        $backUrl = route('filament.admin.resources.invoices.index');
 
         $shared = compact('id', 'type', 'to', 'rowinvoice', 'branch', 'method', 'rowparty', 'rowbranch',
             'typeuf', 'shortcut', 'backUrl');

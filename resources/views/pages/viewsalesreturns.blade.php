@@ -47,7 +47,7 @@
                     @if ($role == 1)
                     <th>Log</th>
                     @endif
-                    <!--<th>Print</th>-->
+                    <th>Print</th>
                     <th>View</th>
                     <th>Edit</th>
                     <th>Delete</th>
@@ -79,9 +79,10 @@
                     <a type="button" href="{{ url('/salesreturnaudit?salesreturn='.$rowsalesreturn->id) }}" class="btn btn-info" style="width:100%"><i style="color:#ffffff" class="fas fa-history"></i></a>
                     </td>
                     @endif
-                    {{-- <td>
-                    <a type="button" href="invoice?type=2&id={{ $rowsalesreturn->id }}"    class="btn btn-success btnprintviewsalesreturn" style="width:100%" {{ $entry['disabledvat'] }}><i  style="color:#ffffff" class="fas fa-print"></i></a>
-                    </td> --}}
+                    {{-- Legacy had this button commented out; it now prints the (Tax) Credit Note. --}}
+                    <td>
+                    <a type="button" href="{{ url('/admin/print/credit-note/'.$rowsalesreturn->id) }}" target="_blank" class="btn btn-success btnprintviewsalesreturn" style="width:100%" title="Print Credit Note"><i  style="color:#ffffff" class="fas fa-print"></i></a>
+                    </td>
                     <td>
                     <a type="button" href="{{ url('/viewsalesreturn?id='.$rowsalesreturn->id) }}"    class="btn btn-primary btnviewviewsalesreturn" style="width:100%" ><i  style="color:#ffffff" class="fas fa-eye"></i></a>
                     </td>

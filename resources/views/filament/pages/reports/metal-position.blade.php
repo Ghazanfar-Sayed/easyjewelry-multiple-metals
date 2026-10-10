@@ -79,4 +79,9 @@
             </tbody>
         </table>
     </x-filament::section>
+
+    {{-- Profit/Loss Sheet only: FIFO gross profit of the non-barcoded items --}}
+    @if (method_exists($this, 'fifo'))
+        @include('filament.pages.reports.partials.fifo-profit', ['fifo' => $this->fifo()])
+    @endif
 </x-filament-panels::page>

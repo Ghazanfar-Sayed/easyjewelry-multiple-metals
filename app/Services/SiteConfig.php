@@ -52,8 +52,10 @@ class SiteConfig
             'weight_accuracy' => (int) ($r->weight_accuracy ?? 3),
             'amount_accuracy' => (int) ($r->amount_accuracy ?? 2),
             'vat_rate' => (float) ($r->vat_rate ?? 0),
-            // The legacy config multiplied the stored value by 0.27218291.
-            'grams_per_ounce_rate' => (float) ($r->grams_per_ounce_rate ?? 0) * 0.27218291,
+            // The legacy config multiplied the stored value by 0.27218291. The column is read-only
+            // in both settings screens, so a 0 (fresh install) falls back to the legacy 31.1035 —
+            // every metal-rate conversion divides by this value.
+            'grams_per_ounce_rate' => ((float) ($r->grams_per_ounce_rate ?? 0) > 0 ? (float) $r->grams_per_ounce_rate : 31.1035) * 0.27218291,
             'usd_aed_rate' => (float) ($r->usd_aed_rate ?? 3.674),
             'logopicid' => $r->logopicid ?? 0,
             'widelogopicid' => $r->widelogopicid ?? 0,

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\ReturnNote;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -109,7 +110,8 @@ class Entersalesreturn1Controller extends PageController
                 $salesreturn_id = DB::table('tbl_sales_return')->insertGetId([
                     'salesreturntype' => (int) $request->input('salesreturntype'),
                     'salesreturntax' => (int) $request->input('salesreturntax'),
-                    'salesreturnrefnumber' => (string) $request->input('salesreturnrefnumber', ''),
+                    'salesreturnrefnumber' => (string) $request->input('salesreturnrefnumber', ''),
+                    ...ReturnNote::noteColumns('invoice', $request->all(), $request->input('party')),
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),

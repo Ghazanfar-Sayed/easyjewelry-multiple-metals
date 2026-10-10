@@ -261,7 +261,7 @@ $(document).ready (function (){
             html+='<td><input type="text"   class="form-control ppweight autonumericweightrow'+count+'" name="productpweight[]" autocomplete="off" placeholder="Pure Weight"   readonly></td>';
             html+='<td ><input type="text"   class="form-control  punitmaking autonumericamountrow'+count+'" name="productunitmaking[]" autocomplete="off" placeholder="Unit Making"  required > </td>';
             html+='<td ><input type="text"   class="form-control  ptotalmaking autonumericamountrow'+count+'" name="producttotalmaking[]" autocomplete="off" placeholder="Total Making"   required ></td>';
-            html+='<td ><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none;" class="pbarcodeable pbarcodeable'+count+'" name="productbarcodeable[]"></td>';
+            html+='<td ><a  class="btn btn-danger btnremove btnremove'+count+'" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none;" class="pbarcodeable pbarcodeable'+count+'" name="productbarcodeable[]"><input style="display:none" class="pindetailsid pindetailsid'+count+'" name="productindetailsid[]"></td>';
             html+='</tr>';
 
 
@@ -361,6 +361,11 @@ $(document).ready (function (){
 
           $(document).on('click','.btnremove', function(){
 
+                // A line with sold / layaway / Shopify pieces is locked ("disabled" does not stop clicks on an <a>).
+                if ($(this).attr('disabled')) {
+                    return;
+                }
+
                 $(this).closest('tbody').remove();
 
           })
@@ -438,6 +443,13 @@ $(document).ready (function (){
                 $('.pbarcodeable'+editcount).val({{ (int) $d['barcodeable'] }});
                 $('.pid'+editcount).data('selectize').lock();
 
+                // As editbillwholesale: the modal loads this line's existing pieces (barcode, weights) by its id.
+                $('.pindetailsid'+editcount).val("{{ $roweditopeningdetails->id }}");
+
+@if ($d['tid'] > 0)
+                $('.btnremove'+editcount).attr("disabled","disabled");
+                AutoNumeric.getAutoNumericElement('.autonumericrow'+editcount+'.pqty').update({minimumValue: {{ $d['tid'] }} });
+@endif
 
 @endforeach
 

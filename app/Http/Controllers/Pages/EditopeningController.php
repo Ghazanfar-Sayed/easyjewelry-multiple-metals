@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -25,9 +26,20 @@ class EditopeningController extends PageController
         foreach (DB::table('tbl_opening_details')->where('opening_id', $id)->get() as $roweditopeningdetails) {
             $rowitembarcodeable = DB::table('tbl_item')->where('id', $roweditopeningdetails->item_id)->first();
 
+            // Same as editbillwholesale: pieces of this line that are sold / on layaway / on Shopify
+            // cannot be removed, so the line's quantity cannot go below their count.
+            $tid = DB::table('tbl_item_barcode')
+                ->where('in_type', 4)
+                ->where('in_ref_details_id', $roweditopeningdetails->id)
+                ->where(function ($q) {
+                    $q->where('layaway', 1)->orWhere('available', 1)->orWhere('soldtoshopify', 1);
+                })
+                ->count();
+
             $details[] = [
                 'row' => $roweditopeningdetails,
                 'barcodeable' => (int) ($rowitembarcodeable->barcodeable ?? 0),
+                'tid' => $tid,
             ];
         }
 
@@ -47,6 +59,7 @@ class EditopeningController extends PageController
         }
 
         $item_id = (array) $request->input('item_id', []);
+        $productindetailsid = (array) $request->input('productindetailsid', []);
         $productdesc = (array) $request->input('productdesc', []);
         $productpurity = (array) $request->input('productpurity', []);
         $productqty = (array) $request->input('productqty', []);
@@ -62,15 +75,19 @@ class EditopeningController extends PageController
         $dgweighttag = (array) $request->input('dgweighttag', []);
         $dremarks = (array) $request->input('dremarks', []);
         $dlocation = (array) $request->input('dlocation', []);
+        $dnotavailable = (array) $request->input('dnotavailable', []);
+        $dbarcode = (array) $request->input('dbarcode', []);
+        $did = (array) $request->input('did', []);
 
         $editopenningbranch = (int) $request->input('editopenningbranch');
 
         $opening_id = $id;
 
         DB::transaction(function () use (
-            $request, $id, $opening_id, $item_id, $productdesc, $productpurity, $productqty, $productgweight,
-            $productpweight, $productunitmaking, $producttotalmaking, $productbarcodeable, $dproductid,
-            $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation, $editopenningbranch
+            $request, $id, $opening_id, $item_id, $productindetailsid, $productdesc, $productpurity, $productqty,
+            $productgweight, $productpweight, $productunitmaking, $producttotalmaking, $productbarcodeable, $dproductid,
+            $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation, $dnotavailable, $dbarcode, $did,
+            $editopenningbranch
         ) {
             $before = captureOpeningState($id);
 
@@ -79,9 +96,14 @@ class EditopeningController extends PageController
                 $rowitemtype = DB::table('tbl_item')->where('id', $rowopeningdetail->item_id)->first();
 
                 if (($rowitemtype->barcodeable ?? null) == 1) {
+                    // As editbillwholesale: drop only the pieces still in stock; sold / layaway / Shopify
+                    // pieces stay and keep pointing at the line, which is re-inserted with its id.
                     DB::table('tbl_item_barcode')
                         ->where('in_type', 4)
                         ->where('in_ref_details_id', $rowopeningdetail->id)
+                        ->where('layaway', 0)
+                        ->where('available', 0)
+                        ->where('soldtoshopify', 0)
                         ->delete();
                 } elseif (($rowitemtype->barcodeable ?? null) == 2) {
                     DB::table('tbl_item_nonbarcode')
@@ -107,7 +129,7 @@ class EditopeningController extends PageController
             ]);
 
             for ($i = 0; $i < count($item_id); $i++) {
-                $opening_id_details = DB::table('tbl_opening_details')->insertGetId([
+                $detailrow = [
                     'opening_id' => $opening_id,
                     'item_id' => (int) $item_id[$i],
                     'description' => (string) ($productdesc[$i] ?? ''),
@@ -118,18 +140,32 @@ class EditopeningController extends PageController
                     'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                     'totalmaking' => (float) ($producttotalmaking[$i] ?? 0),
                     'branch' => $editopenningbranch,
-                ]);
+                ];
+
+                // As editbillwholesale: an existing line is re-inserted with its previous id so the pieces
+                // kept below (and any sold ones) still point at it; a new line gets a new id.
+                try {
+                    if (($productindetailsid[$i] ?? '') != '') {
+                        $opening_id_details = (int) $productindetailsid[$i];
+                        DB::table('tbl_opening_details')->insert(['id' => $opening_id_details] + $detailrow);
+                    } else {
+                        $opening_id_details = DB::table('tbl_opening_details')->insertGetId($detailrow);
+                    }
+                } catch (QueryException) {
+                    continue;
+                }
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     foreach (array_keys($dproductid, $item_id[$i]) as $x) {
-                        if ($i != ($countrowtypes[$x] ?? null)) {
+                        // Sold / layaway / Shopify pieces were not deleted above and are left untouched.
+                        if ($i != ($countrowtypes[$x] ?? null) || ($dnotavailable[$x] ?? '') == 'readonly') {
                             continue;
                         }
 
                         $in_type = 4;
                         $pweight = (float) ($dgweight[$x] ?? 0) * (float) ($productpurity[$i] ?? 0);
 
-                        $barcodeid = DB::table('tbl_item_barcode')->insertGetId([
+                        $barcoderow = [
                             'in_type' => $in_type,
                             'in_ref_id' => $opening_id,
                             'in_ref_details_id' => $opening_id_details,
@@ -143,11 +179,20 @@ class EditopeningController extends PageController
                             'pweight' => $pweight,
                             'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                             'branch' => $editopenningbranch,
-                        ]);
+                        ];
 
-                        $barcode = generatebarcode($barcodeid);
-
-                        DB::table('tbl_item_barcode')->where('id', $barcodeid)->update(['barcode' => $barcode]);
+                        // As editbillwholesale: an existing piece keeps its id and barcode number,
+                        // only a "NEW" row gets a new barcode.
+                        try {
+                            if (($dbarcode[$x] ?? '') != 'NEW' && ($did[$x] ?? '') != '') {
+                                DB::table('tbl_item_barcode')->insert(['id' => (int) $did[$x], 'barcode' => (string) $dbarcode[$x]] + $barcoderow);
+                            } else {
+                                $barcodeid = DB::table('tbl_item_barcode')->insertGetId($barcoderow);
+                                DB::table('tbl_item_barcode')->where('id', $barcodeid)->update(['barcode' => generatebarcode($barcodeid)]);
+                            }
+                        } catch (QueryException) {
+                            continue;
+                        }
                     }
                 } elseif (($productbarcodeable[$i] ?? null) == 2) {
                     $exists = DB::table('tbl_item_nonbarcode')

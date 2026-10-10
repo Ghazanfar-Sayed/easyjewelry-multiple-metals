@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ReturnNote;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -70,6 +71,8 @@ class PurchaseReturnAuditService extends InvoiceAuditService
             return [
                 'id' => (int) $row->id,
                 'ref' => (string) $row->purchasereturnrefnumber,
+                'original' => ($bill = ReturnNote::bill($row->original_bill_id ?? null)) ? ReturnNote::billNumber($bill) : '',
+                'reason' => ReturnNote::reasonText($row),
                 'date' => (string) $row->date,
                 'party_name' => static::partyName($row->party),
                 'type' => ((int) $row->purchasereturntype === 2) ? 'Fix' : 'Unfix',
@@ -100,11 +103,15 @@ class PurchaseReturnAuditService extends InvoiceAuditService
         }
     }
 
-    /** Same header as a sales return (type, tax, rates, totals, who entered it), with the party as "Supplier". */
+    /** Same header as a sales return (type, tax, rates, totals, who entered it), with the party as "Supplier" and the original document a bill. */
     public static function headerFields(): array
     {
         return array_map(
-            fn (array $f) => $f['key'] === 'party_name' ? ['label' => static::PARTY_LABEL] + $f : $f,
+            fn (array $f) => match ($f['key']) {
+                'party_name' => ['label' => static::PARTY_LABEL] + $f,
+                'original' => ['label' => 'Original bill'] + $f,
+                default => $f,
+            },
             SalesReturnAuditService::headerFields()
         );
     }

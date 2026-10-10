@@ -298,8 +298,8 @@ $(document).ready (function (){
             html+='<td><input type="text"   class="form-control ppweight autonumericweightrow'+count+'" name="productpweight[]" autocomplete="off" placeholder="Pure Weight"   readonly></td>';
             html+='<td class="border"><input type="text"   class="form-control  punitmaking autonumericamountrow'+count+'" name="productunitmaking[]" autocomplete="off" placeholder="Unit Making"  required > </td>';
             html+='<td class="border"><input type="text"   class="form-control  ptotalmaking autonumericamountrow'+count+'" name="producttotalmaking[]" autocomplete="off" placeholder="Total Making"   required ></td>';
-            html+='<td><select class="form-control exchangetype exchangetype'+count+'"  name="exchangetype[]" required><option value="" selected disabled>Select Type</option><option value="1">From</option><option value="2">To</option></select><input   class="pidreal pidreal'+count+'" style="display:none" name="item_id[]"/><input  class="pbarcodeable pbarcodeable'+count+' " style="display:none"  name="productbarcodeable[]"></td>';
-            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a></td>';
+            html+='<td><select class="form-control exchangetype exchangetype'+count+'"  name="exchangetype[]" required><option value="" selected disabled>Select Type</option><option value="1">From</option><option value="2">To</option></select><input   class="pidreal pidreal'+count+'" style="display:none" name="item_id[]"/><input  class="pbarcodeable pbarcodeable'+count+' " style="display:none"  name="productbarcodeable[]"><input style="display:none" class="pindetailsid pindetailsid'+count+'" name="productindetailsid[]"></td>';
+            html+='<td><a  class="btn btn-danger btnremove btnremove'+count+'" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a></td>';
             html+='</tr>';
 
             html+='</tbody>';
@@ -485,6 +485,11 @@ $(document).ready (function (){
 
           $(document).on('click','.btnremove', function(){
 
+                // A line with sold / layaway / Shopify pieces is locked ("disabled" does not stop clicks on an <a>).
+                if ($(this).attr('disabled')) {
+                    return;
+                }
+
                 $(this).closest('tbody').remove();
 
           })
@@ -638,6 +643,13 @@ $(document).ready (function (){
 
                 $('.pid'+editcount).data('selectize').lock();
 
+                // As editbillwholesale: the modal loads this line's existing pieces (barcode, weights) by its id.
+                $('.pindetailsid'+editcount).val("{{ $roweditexchangedetails->id }}");
+
+@if ($detail['tid'] > 0)
+                $('.btnremove'+editcount).attr("disabled","disabled");
+                AutoNumeric.getAutoNumericElement('.autonumericrow'+editcount+'.pqty').update({minimumValue: {{ $detail['tid'] }} });
+@endif
 
 @endforeach
 

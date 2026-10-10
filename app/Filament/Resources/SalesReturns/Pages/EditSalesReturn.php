@@ -89,9 +89,9 @@ class EditSalesReturn extends EditRecord
         return [
             Action::make('view')->label('View')->icon(Heroicon::OutlinedEye)->color('info')
                 ->url(fn () => \App\Filament\Resources\SalesReturns\SalesReturnResource::getUrl('view', ['record' => $this->getRecord()])),
-            Action::make('print')->label('Print')->icon(Heroicon::OutlinedPrinter)->color('success')
+            Action::make('print')->label('Print Credit Note')->icon(Heroicon::OutlinedPrinter)->color('success')
                 ->authorize(fn () => \App\Filament\Resources\SalesReturns\SalesReturnResource::canPrint())
-                ->url(fn () => url('/admin/print/invoice/'.$this->getRecord()->getKey().'?type=2'))->openUrlInNewTab(),
+                ->url(fn () => url('/admin/print/credit-note/'.$this->getRecord()->getKey()))->openUrlInNewTab(),
         ];
     }
 }

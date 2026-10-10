@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use NumberFormatter;
 
 /**
- * /admin/print/bill/{id}                — bill.php (purchase bill / ?type=2 purchase return)
+ * /admin/print/bill/{id}                — bill.php (purchase bill; ?type=2 redirects to the purchase return's Debit Note)
  * /admin/print/bill/{id}/removed-part   — billremovedpart.php (tax bill + hedge voucher + metal bill)
  * /admin/print/bill/{id}/hedge-voucher  — billhedgevoucher.php (Sale Hedge Voucher)
  *
@@ -19,6 +19,11 @@ class BillController extends PrintController
 {
     public function show(Request $request, int $id)
     {
+        // a purchase return prints as a Debit Note (ReturnNoteController)
+        if ($request->query('type') == 2) {
+            return redirect()->route('admin.print.debit-note', ['id' => $id]);
+        }
+
         return view('print.bill', $this->billContext($request, $id));
     }
 

@@ -11,4 +11,6 @@ This is a 1:1 port of the legacy procedural app in `../ej` (same `tbl_*` schema,
   per-request legacy variables come from `App\Support\Legacy` and are shared with every view.
 * Never hard-code secrets: `config/legacy.php` ↔ `.env`.
 * `php artisan ej:smoke` renders every page as an admin and reports errors (read-only).
-* Development database is `ej_laravel` (a copy of `easyjewelry`); test admin `admin.test@example.com` / `Test1234!`.
+* Development database is `ej_laravel`, filled by the seeders (`database/seeders/README.md`); test admin is the
+  seeded super admin `SEED_ADMIN_EMAIL` (default `superadmin@example.com`, password `SEED_ADMIN_PASSWORD` in `.env`),
+  so run the smoke test as `php artisan ej:smoke --user=superadmin@example.com`.

@@ -11,6 +11,12 @@
 return [
     'branch_limit' => (int) env('BRANCH_LIMIT', 4),
 
+    'seed_admin' => [
+        'name' => env('SEED_ADMIN_NAME', 'Super Admin'),
+        'email' => env('SEED_ADMIN_EMAIL', 'superadmin@example.com'),
+        'password' => env('SEED_ADMIN_PASSWORD'),
+    ],
+
     'shopify' => [
         'store_id' => env('SHOPIFY_STORE_ID', ''),
         'access_token' => env('SHOPIFY_ACCESS_TOKEN', ''),

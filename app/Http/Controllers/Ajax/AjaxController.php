@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\ShopifyService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\ReturnNote;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -599,6 +600,20 @@ class AjaxController extends Controller
     public function ajaxgetpartybal(Request $request)
     {
         return response()->json(fetchpartbal((int) $request->input('id')));
+    }
+
+    /**
+     * New (no legacy file): the party's sales invoices (?document=invoice) or purchase bills
+     * (?document=bill) for the "Original Invoice / Bill" select of the classic return pages.
+     */
+    public function ajaxreturnoriginaldocuments(Request $request)
+    {
+        $party = (int) $request->query('party');
+        $options = $request->query('document') === 'bill'
+            ? ReturnNote::billOptions($party, (string) $request->query('search', ''))
+            : ReturnNote::invoiceOptions($party, (string) $request->query('search', ''));
+
+        return response()->json(array_map(fn ($id, $label) => ['id' => $id, 'label' => $label], array_keys($options), $options));
     }
 
     /** ajax/ajaxgetpartymetalexchange.php was an empty file in the legacy app. */

@@ -36,7 +36,7 @@
                 <div class="input-group-prepend">
                       <span class="input-group-text"><b>From</b></span>
                     </div>
-                    <input type="text" class="form-control"  id="fromdate" value="{{ $getfromdate }}"  autocomplete="off" placeholder="dd/mm/yyyy" readonly>
+                    <input type="text" class="form-control"  id="fromdate" value="{{ $getfromdate }}"  autocomplete="off" placeholder="dd/mm/yyyy">
                     <div class="input-group-prepend">
                       <span class="input-group-text"><i class="fas fa-calendar" style="color:black"></i></span>
                     </div>
@@ -50,7 +50,7 @@
                     <div class="input-group-prepend">
                       <span class="input-group-text"><i class="fas fa-calendar" style="color:black"></i></span>
                     </div>
-                    <input type="text" class="form-control"  id="todate" value="{{ $gettodate }}"  autocomplete="off" placeholder="dd/mm/yyyy" readonly>
+                    <input type="text" class="form-control"  id="todate" value="{{ $gettodate }}"  autocomplete="off" placeholder="dd/mm/yyyy">
                     <div class="input-group-append">
                       <span class="input-group-text"><b>To&nbsp;&nbsp;</b></span>
                     </div>
@@ -219,6 +219,9 @@
           </div>
         </div>
 
+        {{-- Added after the port: FIFO gross profit of the non-barcoded items --}}
+        @include('pages.partials.fifo-profit')
+
 
 
 
@@ -262,6 +265,14 @@ sort : false,
     });
 
 
+
+    // legacy: the two inputs were readonly with no datepicker; the FIFO block needs a period
+    $('#fromdate,#todate').datepicker({
+       todayBtn: "linked",
+       autoclose: true,
+       todayHighlight: true,
+       format: 'dd/mm/yyyy',
+   })
 
    $("#filterbydate").on("click", function () {
 

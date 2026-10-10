@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\ReturnNote;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -146,6 +147,7 @@ class EditpurchasereturnController extends PageController
                 'purchasereturntype' => (int) $request->input('purchasereturntype'),
                 'purchasereturntax' => (int) $request->input('purchasereturntax'),
                 'purchasereturnrefnumber' => (string) $request->input('purchasereturnrefnumber', ''),
+                ...ReturnNote::noteColumns('bill', $request->all(), $request->input('party')),
                 'metalozrate' => (float) $request->input('metalozrate', 0),
                 'metalgrate' => (float) $request->input('metalgrate', 0),
                 'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
