@@ -33,9 +33,9 @@
     @elseif ($entersubdetailstype == 44)
       <h3 style="text-align:center"><b>Edit Opening</b></h3>
     @elseif ($entersubdetailstype == 7)
-      <h3 style="text-align:center"><b>Enter Sales Return</b></h3>
+      <h3 style="text-align:center"><b>Enter Sales Return Credit Note</b></h3>
     @elseif ($entersubdetailstype == 77)
-      <h3 style="text-align:center"><b>Edit Sales Return</b></h3>
+      <h3 style="text-align:center"><b>Edit Sales Return Credit Note</b></h3>
     @endif
 
       <br>

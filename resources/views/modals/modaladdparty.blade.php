@@ -46,10 +46,7 @@
                 <div class="input-group">
                   <select  class="form-control typeaddparty" name="typeaddparty" id="typeaddparty"  autocomplete="off" required>
                       <option value=""   disabled>Select Type</option>
-                      <option value="1" selected>Retail</option>
-                      <option value="2" >Business</option>
-                      <option value="5" >Online</option>
-                      <option value="3">Partners & Equities</option>
+                      @include('partials.party-type-options', ['selected' => \App\Models\PartyType::RETAIL])
 
 
 
@@ -346,7 +343,8 @@
 
               $(".typeaddparty").on("change", function () {
 
-                  if ($(this).val() == 1){
+                  // "No TRN" party types (Retail): data-notrn on the option (partials/party-type-options)
+                  if ($(this).find('option:selected').data('notrn') == 1){
                     $('.trnaddparty').val("");
                     $('.trnaddparty').attr("readonly","readonly");
                   }else{

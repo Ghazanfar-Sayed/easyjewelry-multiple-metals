@@ -18,16 +18,8 @@ class ViewpartiesController extends PageController
         $rows = [];
 
         foreach (branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->get() as $rowparty) {
-            $type = 'Retail';
-            if ($rowparty->type == 2) {
-                $type = 'Business';
-            } elseif ($rowparty->type == 3) {
-                $type = 'Partners';
-            } elseif ($rowparty->type == 4) {
-                $type = 'Equities';
-            } elseif ($rowparty->type == 5) {
-                $type = 'Online';
-            }
+            // the type name (tbl_party_type) groups the list
+            $type = fetchpartytypename($rowparty->type);
 
             $disabled = '';
             if (validatedeleteparty($rowparty->id) == 1) {

@@ -14,7 +14,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-6">
-            <h1>Metal Purchase Return</h1>
+            <h1>Purchase Return Debit Notes</h1>
           </div>
            <div class="col-sm-6">
                 @include('partials.partybalance')
@@ -34,7 +34,7 @@
 
             <div class="col-md-2">
 
-              <h3 class="card-title">Enter Purchase Return</h3>
+              <h3 class="card-title">Enter Purchase Return Debit Note</h3>
 
             </div>
 

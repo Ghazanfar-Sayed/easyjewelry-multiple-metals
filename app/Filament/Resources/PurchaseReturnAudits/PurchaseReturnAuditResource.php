@@ -17,11 +17,11 @@ class PurchaseReturnAuditResource extends InvoiceAuditResource
 {
     protected static ?string $model = PurchaseReturnAudit::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Metal Purchase Return';
+    protected static string|UnitEnum|null $navigationGroup = 'Purchase Return Debit Notes';
 
-    protected static ?string $navigationLabel = 'Purchase Return Audit Log';
+    protected static ?string $navigationLabel = 'Purchase Return Debit Note Audit Log';
 
-    protected static ?string $pluralModelLabel = 'Purchase Return Audit Log';
+    protected static ?string $pluralModelLabel = 'Purchase Return Debit Note Audit Log';
 
     protected static ?string $slug = 'purchase-return-audit';
 

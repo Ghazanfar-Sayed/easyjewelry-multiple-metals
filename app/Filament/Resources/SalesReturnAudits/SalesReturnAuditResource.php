@@ -17,11 +17,11 @@ class SalesReturnAuditResource extends InvoiceAuditResource
 {
     protected static ?string $model = SalesReturnAudit::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Metal Sales Return';
+    protected static string|UnitEnum|null $navigationGroup = 'Sales Return Credit Notes';
 
-    protected static ?string $navigationLabel = 'Sales Return Audit Log';
+    protected static ?string $navigationLabel = 'Sales Return Credit Note Audit Log';
 
-    protected static ?string $pluralModelLabel = 'Sales Return Audit Log';
+    protected static ?string $pluralModelLabel = 'Sales Return Credit Note Audit Log';
 
     protected static ?string $slug = 'sales-return-audit';
 

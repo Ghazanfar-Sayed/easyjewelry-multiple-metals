@@ -50,7 +50,7 @@ class PurchaseReturnForm
         return $schema
             ->columns(1)
             ->components([
-                Section::make(fn (string $operation) => $operation === 'create' ? 'Enter Purchase Return' : 'Edit Purchase Return')
+                Section::make(fn (string $operation) => $operation === 'create' ? 'Enter Purchase Return Debit Note' : 'Edit Purchase Return Debit Note')
                     ->description(fn (Get $get) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-'))
                     ->columns(['default' => 2, 'lg' => 6])
                     ->components([

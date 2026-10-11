@@ -9,6 +9,7 @@ use App\Filament\Resources\Parties\Schemas\PartyForm;
 use App\Filament\Resources\Parties\Tables\PartiesTable;
 use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Party;
+use App\Models\PartyType;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -45,23 +46,6 @@ class PartyResource extends Resource
     protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'party_name';
-
-    /** Legacy party type codes (tbl_party.type) as viewparties.php labels them. */
-    public const TYPES = [
-        1 => 'Retail',
-        2 => 'Business',
-        3 => 'Partners',
-        4 => 'Equities',
-        5 => 'Online',
-    ];
-
-    /** The options the legacy add/edit modals offered (no separate "Equities"). */
-    public const TYPE_OPTIONS = [
-        1 => 'Retail',
-        2 => 'Business',
-        5 => 'Online',
-        3 => 'Partners & Equities',
-    ];
 
     /** Same rule as the legacy sidebar: admins, or roles whose allowedurls include viewparties.php. */
     public static function canAccess(): bool
@@ -104,10 +88,10 @@ class PartyResource extends Resource
         return [Legacy::branch() => (string) fetchbranchname(Legacy::branch())];
     }
 
-    /** viewparties.php: the type label shown in the first (grouping) column. */
+    /** viewparties.php: the type label shown in the first (grouping) column (tbl_party_type). */
     public static function typeName(int|string|null $type): string
     {
-        return self::TYPES[(int) $type] ?? 'Retail';
+        return PartyType::name($type);
     }
 
     /**

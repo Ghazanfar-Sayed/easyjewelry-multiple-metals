@@ -46,6 +46,7 @@ Serve with `php artisan serve` or a virtual host pointing at `public/`.
 | *(new)* metal exchange audit | `App\Services\ExchangeMetalAuditService` (+ `captureExchangeMetalState()` / `recordExchangeMetalAudit()`), table `tbl_exchange_metal_audit`, pages `/exchangemetalaudit` + `/exchangemetalauditdetail`, Filament `ExchangeMetalAuditResource` |
 | *(new)* metal item audit | `App\Services\ItemAuditService` (+ `captureItemState()` / `recordItemAudit()`; Filament writes via `App\Models\Item` model events), table `tbl_item_audit`, pages `/itemaudit` + `/itemauditdetail`, Filament `ItemAuditResource` |
 | *(new)* item categories | table `tbl_item_category` + optional `tbl_item.category_id` (no FK; NULL or 0 = none), page `/viewitemcategories` (`ViewitemcategoriesController`), modals `modaladditemcategory` / `modaledititemcategory`, `ajaxedit` / `ajaxdelete` type 39, category select in the item modals, Filament `ItemCategoryResource` (`/admin/item-categories`), permissions `item_category.*` |
+| *(new)* party types | table `tbl_party_type` (`App\Models\PartyType`; ids 1 Retail, 2 Business, 3 Partners & Equities, 5 Online kept for `tbl_party.type`, new types from 6; flags `is_partner` = balance-sheet Partners & Equities block instead of Party Balances, `no_trn` = TRN cleared/locked; the 4 built-in types can be renamed only), page `/viewpartytypes` (`ViewpartytypesController`), modals `modaladdpartytype` / `modaleditpartytype`, `ajaxedit` / `ajaxdelete` type 40, type options in the party modals (`partials/party-type-options`), Filament `PartyTypeResource` (`/admin/party-types`), permissions `party_type.*` |
 | *(new)* metal fixing audit | `App\Services\FixMetalAuditService` (+ `captureFixMetalState()` / `recordFixMetalAudit()`), table `tbl_fix_metal_audit`, pages `/fixmetalaudit` + `/fixmetalauditdetail`, Filament `FixMetalAuditResource` |
 | *(new)* metal transaction audit | `App\Services\TransactionMetalAuditService` (+ `captureTransactionMetalState()` / `recordTransactionMetalAudit()`), table `tbl_transaction_metal_audit`, pages `/transactionmetalaudit` + `/transactionmetalauditdetail`, Filament `TransactionMetalAuditResource` |
 | *(new)* currency transaction audit | `App\Services\TransactionCurrencyAuditService` (+ `captureTransactionCurrencyState()` / `recordTransactionCurrencyAudit()`), table `tbl_transaction_currency_audit`, pages `/transactioncurrencyaudit` + `/transactioncurrencyauditdetail`, Filament `TransactionCurrencyAuditResource` |
@@ -81,7 +82,7 @@ sidebar, and `/admin` lands on the Daily Report like the old app did.
 
 In the panel:
 
-* **Master data** — items (with categories), parties (with opening balances), accounts and sub accounts, branches,
+* **Master data** — items (with categories), parties (with types and opening balances), accounts and sub accounts, branches,
   currencies, locations (with location checks), fields, reminders, users, roles, barcodes;
   general and backup settings; profile.
 * **Documents** — invoices (retail/wholesale), bills (retail/wholesale, with per-piece barcodes),

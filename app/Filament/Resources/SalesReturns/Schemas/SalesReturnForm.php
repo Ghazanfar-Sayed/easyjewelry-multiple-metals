@@ -50,7 +50,7 @@ class SalesReturnForm
         return $schema
             ->columns(1)
             ->components([
-                Section::make(fn (string $operation) => $operation === 'create' ? 'Enter Sales Return' : 'Edit Sales Return')
+                Section::make(fn (string $operation) => $operation === 'create' ? 'Enter Sales Return Credit Note' : 'Edit Sales Return Credit Note')
                     ->description(fn (Get $get) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-'))
                     ->columns(['default' => 2, 'lg' => 6])
                     ->components([

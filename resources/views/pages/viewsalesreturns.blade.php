@@ -9,7 +9,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-6">
-            <h1>Metal Sales Return</h1>
+            <h1>Sales Return Credit Notes</h1>
           </div>
         </div>
       </div><!-- /.container-fluid -->
@@ -21,8 +21,8 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">View Sales Returns</h3>
-          <a type="button" class="btn btn-warning btn-flat" style="float:right" href="{{ url('/entersalesreturn'.$branchgetid) }}">Enter Sales Return</a>
+          <h3 class="card-title">View Sales Return Credit Notes</h3>
+          <a type="button" class="btn btn-warning btn-flat" style="float:right" href="{{ url('/entersalesreturn'.$branchgetid) }}">Enter Sales Return Credit Note</a>
         </div>
         <div class="card-body">
 
@@ -121,11 +121,11 @@ $(document).ready (function (){
         "order": [0,'desc'],
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Metal Sales Return' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Metal Sales Return'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Metal Sales Return' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Metal Sales Return'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Metal Sales Return'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Sales Return Credit Notes' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Sales Return Credit Notes'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Sales Return Credit Notes' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Sales Return Credit Notes'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Sales Return Credit Notes'  }
 ]
     });
 

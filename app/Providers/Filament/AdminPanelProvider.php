@@ -46,7 +46,7 @@ class AdminPanelProvider extends PanelProvider
     /** Sidebar sections in the legacy order. */
     public const GROUPS = [
         'Trading', 'Scheme', 'Loan',
-        'Metal Sales', 'Metal Sales Return', 'Metal Purchases', 'Metal Layaway', 'Metal Purchase Return',
+        'Metal Sales', 'Sales Return Credit Notes', 'Metal Purchases', 'Metal Layaway', 'Purchase Return Debit Notes',
         'Metal Transfers', 'Metal Exchanges', 'Inventory Locations', 'Metal Items', 'Metal Fixings',
         'Metal Barcodes', 'Metal Stocktakings', 'Metal Transactions', 'Currency Transactions',
         'Orders', 'Bank Transfers', 'Reminders', 'Reports', 'Parties', 'Cheques', 'Journals',
@@ -69,10 +69,10 @@ class AdminPanelProvider extends PanelProvider
         'Scheme' => Heroicon::OutlinedBanknotes,                    // fa-money-check
         'Loan' => Heroicon::OutlinedDocumentCurrencyDollar,        // fa-file-invoice-dollar
         'Metal Sales' => Heroicon::OutlinedShoppingCart,            // fa-cash-register
-        'Metal Sales Return' => Heroicon::OutlinedArrowUturnLeft,   // fa-arrow-left
+        'Sales Return Credit Notes' => Heroicon::OutlinedArrowUturnLeft,   // fa-arrow-left
         'Metal Purchases' => Heroicon::OutlinedShoppingBag,         // fa-shopping-basket
         'Metal Layaway' => Heroicon::OutlinedBookmark,              // fa-bookmark
-        'Metal Purchase Return' => Heroicon::OutlinedArrowUturnLeft,
+        'Purchase Return Debit Notes' => Heroicon::OutlinedArrowUturnLeft,
         'Metal Transfers' => Heroicon::OutlinedArrowsRightLeft,     // fa-exchange-alt
         'Metal Exchanges' => Heroicon::OutlinedArrowPathRoundedSquare, // fa-random
         'Inventory Locations' => Heroicon::OutlinedMapPin,          // fa-map-pin

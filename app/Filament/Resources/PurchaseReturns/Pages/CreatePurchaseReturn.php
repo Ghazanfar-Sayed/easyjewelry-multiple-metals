@@ -21,7 +21,7 @@ class CreatePurchaseReturn extends CreateRecord
 {
     protected static string $resource = PurchaseReturnResource::class;
 
-    protected static ?string $title = 'Enter Purchase Return';
+    protected static ?string $title = 'Enter Purchase Return Debit Note';
 
     protected static bool $canCreateAnother = false;
 
@@ -57,7 +57,7 @@ class CreatePurchaseReturn extends CreateRecord
 
     protected function getCreatedNotificationTitle(): ?string
     {
-        return 'Purchase return saved';
+        return 'Purchase return debit note saved';
     }
 
     /** Legacy: bill.php?type=2&id= (print, now the Debit Note) for Unfix returns, else the list. */

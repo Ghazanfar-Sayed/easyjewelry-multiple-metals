@@ -8,6 +8,7 @@
  * Example: fetchusername($pdo, $id)  ->  fetchusername($id)
  */
 
+use App\Models\PartyType;
 use App\Services\AccountOpeningAuditService;
 use App\Services\BankTransferAuditService;
 use App\Services\BillAuditService;
@@ -117,6 +118,14 @@ if (! function_exists('fetchitemcategoryname')) {
     function fetchitemcategoryname(int|string|null $categoryid): ?string
     {
         return (int) $categoryid > 0 ? DB::table('tbl_item_category')->where('id', (int) $categoryid)->value('name') : null;
+    }
+}
+
+if (! function_exists('fetchpartytypename')) {
+    /** Party type name (tbl_party_type), "Type <id>" for a code without a row. */
+    function fetchpartytypename(int|string|null $typeid): string
+    {
+        return PartyType::name($typeid);
     }
 }
 

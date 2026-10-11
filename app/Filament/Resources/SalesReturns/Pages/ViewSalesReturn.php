@@ -58,7 +58,7 @@ class ViewSalesReturn extends ViewRecord
 
     public function getTitle(): string|Htmlable
     {
-        return 'View Sales Return #'.$this->getRecord()->getKey();
+        return 'View Sales Return Credit Note #'.$this->getRecord()->getKey();
     }
 
     public function getSubheading(): string|Htmlable|null
@@ -156,7 +156,7 @@ class ViewSalesReturn extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
-                Section::make('Sales Return')
+                Section::make('Sales Return Credit Note')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([
                         TextEntry::make('id')->label('Sales Return #')->weight('bold'),

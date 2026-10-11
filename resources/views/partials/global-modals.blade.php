@@ -19,6 +19,8 @@
 @include('modals.modaleditbranch')
 @include('modals.modaladdparty')
 @include('modals.modaleditparty')
+@include('modals.modaladdpartytype')
+@include('modals.modaleditpartytype')
 @include('modals.modaltransfermetal')
 @include('modals.modalchoosebranch')
 @include('modals.modaleditpartyopening')

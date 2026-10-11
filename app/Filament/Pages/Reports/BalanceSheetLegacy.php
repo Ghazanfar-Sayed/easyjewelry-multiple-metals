@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\PrintsReport;
+use App\Models\PartyType;
 use App\Support\Legacy;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -110,7 +111,7 @@ class BalanceSheetLegacy extends Page implements HasTable
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
 
-        $parties = branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->where('type', 3)->get();
+        $parties = branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->whereIn('type', PartyType::partnerIds())->get();
 
         foreach ($parties as $rowparty) {
             $balances = $this->partBal($rowparty->id, $gettodate);

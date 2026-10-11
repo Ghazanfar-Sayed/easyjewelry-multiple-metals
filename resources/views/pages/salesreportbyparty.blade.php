@@ -59,10 +59,7 @@
                 <div class="input-group">
                   <select  class="form-control type" name="type" id="type"  autocomplete="off" required>
                       <option value="">Select Type</option>
-                      <option value="1" >Retail</option>
-                      <option value="2" >Business</option>
-                      <option value="5" >Online</option>
-                      <option value="3">Partners & Equities</option>
+                      @include('partials.party-type-options', ['selected' => null])
 
 
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Models\PartyType;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -12,8 +13,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Filament replacement for partybalances.php ("Reports > Party Balances"):
- * the metal and currency balance of every retail (1), business (2) and online
- * (5) party of the visible branch(es), computed with fetchpartbal(), with a
+ * the metal and currency balance of every customer / supplier party (every party type that
+ * is not a Partners & Equities type — legacy: retail 1, business 2, online 5) of the visible
+ * branch(es), computed with fetchpartbal(), with a
  * TOTAL row whenever the party type changes and a grand total at the end.
  *
  * Legacy rules reproduced:
@@ -52,16 +54,10 @@ class PartyBalances extends ReportPage
         ];
     }
 
-    /** Legacy party type names (tbl_party.type). */
+    /** Party type name (tbl_party_type). */
     public static function typeName(int|string|null $type): string
     {
-        return match ((int) $type) {
-            2 => 'Business',
-            3 => 'Partners',
-            4 => 'Equities',
-            5 => 'Online',
-            default => 'Retail',
-        };
+        return PartyType::name($type);
     }
 
     /** @return array<array<string, mixed>> */
@@ -71,9 +67,8 @@ class PartyBalances extends ReportPage
         $amountAccuracy = self::amountAccuracy();
 
         $parties = branch_scope(DB::table('tbl_party'), 'branch', Legacy::sessionBranch())
-            ->where(function ($q) {
-                $q->where('type', 1)->orWhere('type', 2)->orWhere('type', 5);
-            })
+            // legacy: types 1, 2, 5 — now every type that is not a partner type
+            ->whereIn('type', PartyType::regularIds())
             ->orderBy('type', 'asc')
             ->get();
 

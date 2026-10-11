@@ -67,7 +67,7 @@ class Permissions
             'delete' => [],
             'print' => ['invoice', 'invoice1', 'invoice2', 'hedgevoucher'],
         ]],
-        'sales_return' => ['Sales Returns', 'Metal Sales Return', [
+        'sales_return' => ['Sales Return Credit Notes', 'Sales Return Credit Notes', [
             'view' => ['viewsalesreturns', 'viewsalesreturn'],
             'create' => ['entersalesreturn', 'entersalesreturn1', 'entersalesreturn2'],
             'edit' => ['editsalesreturn'],
@@ -87,7 +87,7 @@ class Permissions
             'edit' => [],
             'delete' => [],
         ]],
-        'purchase_return' => ['Purchase Returns', 'Metal Purchase Return', [
+        'purchase_return' => ['Purchase Return Debit Notes', 'Purchase Return Debit Notes', [
             'view' => ['viewpurchasereturns', 'viewpurchasereturn'],
             'create' => ['enterpurchasereturn'],
             'edit' => ['editpurchasereturn'],
@@ -181,6 +181,12 @@ class Permissions
             'edit' => [],
             'delete' => [],
         ]],
+        'party_type' => ['Party Types', 'Parties', [
+            'view' => ['viewpartytypes'],
+            'create' => [],
+            'edit' => [],
+            'delete' => [],
+        ]],
         'cheque' => ['Cheques', 'Cheques', [
             'view' => ['viewexpenses', 'viewexpenses1', 'viewexpense', 'viewexpense1'],
             'create' => ['enterexpense', 'enterexpense1'],
@@ -267,6 +273,8 @@ class Permissions
         'modaladdparty' => ['addpartymodal', 'party.create'],
         'modaladdparty1' => ['addpartymodal', 'party.create'],
         'modaleditparty' => ['editpartymodal', 'party.edit'],
+        'modaladdpartytype' => ['addpartytypemodal', 'party_type.create'],
+        'modaleditpartytype' => ['editpartytypemodal', 'party_type.edit'],
         'modaleditpartyopening' => ['editpartyopeningmodal', 'party.edit'],
         'modaladdreminder' => ['addremindermodal', 'reminder.create'],
         'modaladdschemepayment' => ['receivepaymentmodal', 'scheme.edit'],

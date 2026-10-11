@@ -17,7 +17,7 @@ class ListSalesReturns extends ListRecords
     {
         return [
             CreateAction::make()
-                ->label('Enter Sales Return')
+                ->label('Enter Sales Return Credit Note')
                 ->color('warning')
                 ->url(fn () => SalesReturnResource::getUrl('create', ['branch' => Legacy::branch()]))
                 ->visible(fn () => LegacyAccess::allows('entersalesreturn')),

@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\Parties\Schemas;
 
 use App\Filament\Resources\Parties\PartyResource;
-use App\Models\Party;
+use App\Models\PartyType;
 use App\Support\Legacy;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -18,7 +18,8 @@ use Illuminate\Validation\Rules\Unique;
 /**
  * Add / Edit Party form (legacy modaladdparty.php / modaleditparty.php).
  *
- * - Retail parties (type 1) have no TRN: the field is cleared and locked.
+ * - The type comes from tbl_party_type; parties of a "No TRN" type (Retail) have no TRN: the
+ *   field is cleared and locked.
  * - Currency and branch were read-only selects in the edit modal.
  * - The KYC block was only part of the add modal; the edit modal never
  *   touched those columns, so it is hidden on edit.
@@ -41,20 +42,13 @@ class PartyForm
 
                         Select::make('type')
                             ->label('Type')
-                            ->options(function (?Party $record): array {
-                                $options = PartyResource::TYPE_OPTIONS;
-                                // Old rows may still carry the retired "Equities" code.
-                                if ($record && (int) $record->type === 4) {
-                                    $options[4] = 'Equities';
-                                }
-
-                                return $options;
-                            })
-                            ->default(1)
+                            // tbl_party_type (Parties > Party Types)
+                            ->options(fn () => PartyType::options())
+                            ->default(PartyType::RETAIL)
                             ->required()
                             ->live()
                             ->afterStateUpdated(function ($state, Set $set) {
-                                if ((int) $state === 1) {
+                                if (PartyType::hasNoTrn($state)) {
                                     $set('trn', '');
                                 }
                             }),
@@ -98,8 +92,8 @@ class PartyForm
                             ->maxLength(15)
                             ->regex('/^[0-9]*$/')
                             ->validationMessages(['regex' => 'The TRN may only contain digits.'])
-                            // Retail parties have no TRN (legacy: cleared + readonly).
-                            ->disabled(fn (Get $get): bool => (int) $get('type') === 1)
+                            // "No TRN" types (Retail) have no TRN (legacy: cleared + readonly).
+                            ->disabled(fn (Get $get): bool => PartyType::hasNoTrn($get('type')))
                             ->dehydrated(),
 
                         Select::make('branch')

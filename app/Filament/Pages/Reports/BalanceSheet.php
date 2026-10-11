@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Reports;
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
+use App\Models\PartyType;
 use App\Support\Legacy;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -114,7 +115,7 @@ class BalanceSheet extends Page implements HasTable
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
 
-        foreach (DB::table('tbl_party')->where('type', 3)->get() as $rowparty) {
+        foreach (DB::table('tbl_party')->whereIn('type', PartyType::partnerIds())->get() as $rowparty) {
             $balances = $this->partBal($rowparty->id, $gettodate);
             $metalbalance = (float) $balances[1];
             $currencybalance = (float) $balances[2];
@@ -184,13 +185,11 @@ class BalanceSheet extends Page implements HasTable
         $rows[] = self::figureRow('Metal Stock', $weight($tpweight), $money(0), ItemResource::getUrl('index'));
         $rows[] = self::figureRow('Metal Stock Making', $weight(0), $money($tmakingcost), ItemResource::getUrl('index'));
 
-        // Party Balance (types 1, 2, 5)
+        // Party Balance (legacy types 1, 2, 5 — every type that is not a partner type)
         $partymetalbalance = 0;
         $partycurrencybalance = 0;
 
-        $parties = DB::table('tbl_party')->where(function ($q) {
-            $q->where('type', 1)->orWhere('type', 2)->orWhere('type', 5);
-        })->orderBy('type', 'asc')->get();
+        $parties = DB::table('tbl_party')->whereIn('type', PartyType::regularIds())->orderBy('type', 'asc')->get();
 
         foreach ($parties as $rowparty) {
             $balances = $this->partBal($rowparty->id, $gettodate);

@@ -58,7 +58,7 @@ class ViewPurchaseReturn extends ViewRecord
 
     public function getTitle(): string|Htmlable
     {
-        return 'View Purchase Return #'.$this->getRecord()->getKey();
+        return 'View Purchase Return Debit Note #'.$this->getRecord()->getKey();
     }
 
     public function getSubheading(): string|Htmlable|null
@@ -135,7 +135,7 @@ class ViewPurchaseReturn extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
-                Section::make('Purchase Return')
+                Section::make('Purchase Return Debit Note')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([
                         TextEntry::make('id')->label('Purchase Return #')->weight('bold'),

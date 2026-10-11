@@ -16,7 +16,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-6">
-            <h1>Metal Sales Return</h1>
+            <h1>Sales Return Credit Notes</h1>
           </div>
         </div>
       </div><!-- /.container-fluid -->
@@ -30,7 +30,7 @@
         <div class="card-header">
           <div class="row">
           <div class="col-md-2">
-            <h3 class="card-title">Edit Sales Return</h3>
+            <h3 class="card-title">Edit Sales Return Credit Note</h3>
           </div>
 
            <div class="col-md-2">

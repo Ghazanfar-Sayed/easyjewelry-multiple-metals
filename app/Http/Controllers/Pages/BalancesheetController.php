@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\PartyType;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,7 @@ class BalancesheetController extends PageController
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
 
-        $parties = branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->where('type', 3)->get();
+        $parties = branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->whereIn('type', PartyType::partnerIds())->get();
 
         foreach ($parties as $rowparty) {
             $metalbalance = (float) fetchpartbal($rowparty->id, $gettodate)[1];

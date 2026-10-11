@@ -47,8 +47,7 @@
                 <div class="input-group">
                   <select  class="form-control typeaddparty" name="typeaddparty" id="typeaddparty"  autocomplete="off" required>
                       <option value=""  selected disabled>Select Type</option>
-                      <option value="1">Retail</option>
-                      <option value="2">Business</option>
+                      @include('partials.party-type-options', ['selected' => null])
                   </select>
                   <div class="input-group-append">
                     <span class="input-group-text"><i class="fas fa-building" style="color:black"></i></span>
@@ -178,7 +177,8 @@
 
               $(".typeaddparty").on("change", function () {
 
-                  if ($(this).val() == 1){
+                  // "No TRN" party types (Retail): data-notrn on the option (partials/party-type-options)
+                  if ($(this).find('option:selected').data('notrn') == 1){
                     $('.trnaddparty').val("");
                     $('.trnaddparty').attr("readonly","readonly");
                   }else{

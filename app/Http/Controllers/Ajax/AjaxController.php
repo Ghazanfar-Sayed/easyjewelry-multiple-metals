@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Ajax;
 use App\Http\Controllers\Controller;
 use App\Services\ShopifyService;
 use App\Support\Legacy;
+use App\Models\PartyType;
 use App\Support\LegacyAccess;
 use App\Support\ReturnNote;
 use Illuminate\Http\Request;
@@ -64,6 +65,7 @@ class AjaxController extends Controller
         37 => 'journal.delete',
         38 => 'reminder.delete',
         39 => 'item_category.delete',
+        40 => 'party_type.delete',
     ];
 
     /** ajax/ajaxedit.php — fetch one row for the edit modals. */
@@ -83,6 +85,7 @@ class AjaxController extends Controller
             14 => ['tbl_location', 'id'],
             15 => ['tbl_field', 'id'],
             39 => ['tbl_item_category', 'id'],
+            40 => ['tbl_party_type', 'id'],
             166 => ['tbl_exchange_metal', 'id'],
         ];
 
@@ -368,6 +371,13 @@ class AjaxController extends Controller
                     // A category still given to an item is kept (the list disables its button too).
                     if (! DB::table('tbl_item')->where('category_id', $id)->exists()) {
                         DB::table('tbl_item_category')->where('id', $id)->delete();
+                    }
+                    break;
+
+                case 40:
+                    // Built-in party types and types still given to a party are kept (the list disables their button too).
+                    if (! in_array($id, PartyType::BUILT_IN, true) && ! DB::table('tbl_party')->where('type', $id)->exists()) {
+                        DB::table('tbl_party_type')->where('id', $id)->delete();
                     }
                     break;
             }

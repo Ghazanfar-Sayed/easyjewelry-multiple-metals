@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\PartyType;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,8 +65,8 @@ class DailyreportController extends PageController
             $partytype = DB::table('tbl_party')->where('id', $rowinvoice->party)->value('type');
 
             $online = '';
-            if ((int) $partytype == 5) {
-                $online = ' <span class="badge badge-success">Online</span> ';
+            if ((int) $partytype == PartyType::ONLINE) {
+                $online = ' <span class="badge badge-success">'.e(fetchpartytypename(PartyType::ONLINE)).'</span> ';
             }
 
             $sales[] = [

@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\DailyReport;
 
 use App\Filament\Resources\Invoices\InvoiceResource;
+use App\Models\PartyType;
 use Filament\Tables\Columns\TextColumn;
 use Illuminate\Support\Facades\DB;
 
@@ -37,7 +38,7 @@ class Sales extends ReportSection
                 'id' => self::bold((string) $rowinvoice->id),
                 'party' => self::bold(e((string) fetchpartyname($rowinvoice->party))),
                 // legacy: <span class="badge badge-success">Online</span> next to the party name
-                'online' => (int) $partytype === 5 ? 'Online' : null,
+                'online' => (int) $partytype === PartyType::ONLINE ? PartyType::name(PartyType::ONLINE) : null,
                 'gweight' => self::weight($rowinvoice->totalgweight),
                 'items' => e((string) $items),
                 'amount' => self::money($rowinvoice->total, $rowinvoice->currency),

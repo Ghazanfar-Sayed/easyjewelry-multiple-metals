@@ -32,13 +32,13 @@ class PurchaseReturnResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
 
-    protected static string|UnitEnum|null $navigationGroup = 'Metal Purchase Return';
+    protected static string|UnitEnum|null $navigationGroup = 'Purchase Return Debit Notes';
 
-    protected static ?string $modelLabel = 'purchase return';
+    protected static ?string $modelLabel = 'purchase return debit note';
 
-    protected static ?string $pluralModelLabel = 'Metal Purchase Returns';
+    protected static ?string $pluralModelLabel = 'Purchase Return Debit Notes';
 
-    protected static ?string $navigationLabel = 'View Purchase Returns';
+    protected static ?string $navigationLabel = 'View Purchase Return Debit Notes';
 
     protected static ?int $navigationSort = 1;
 

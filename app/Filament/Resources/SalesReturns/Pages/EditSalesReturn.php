@@ -21,7 +21,7 @@ class EditSalesReturn extends EditRecord
 {
     protected static string $resource = SalesReturnResource::class;
 
-    protected static ?string $title = 'Edit Sales Return';
+    protected static ?string $title = 'Edit Sales Return Credit Note';
 
     protected int $createdBarcodes = 0;
 
@@ -71,7 +71,7 @@ class EditSalesReturn extends EditRecord
 
     protected function getSavedNotificationTitle(): ?string
     {
-        return 'Sales return saved';
+        return 'Sales return credit note saved';
     }
 
     /** Legacy: barcodeitemsshow.php?type=7&id= when pieces were created, else the list. */

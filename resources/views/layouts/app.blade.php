@@ -387,14 +387,14 @@
           <li class="nav-item">
             <a  class="nav-link">
               <i class="nav-icon fas fa-arrow-left"></i>
-              <p>Metal Sales Return<i class="right fas fa-angle-left"></i></p>
+              <p>Sales Return Credit Notes<i class="right fas fa-angle-left"></i></p>
             </a>
             <ul class="nav nav-treeview">
               @if ($page('entersalesreturn'))
               <li class="nav-item">
                 <a href="{{ url('/entersalesreturn'.$branchgetid) }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
-                  <p>Enter Sales Return</p>
+                  <p>Enter Sales Return Credit Note</p>
                 </a>
               </li>
               @endif
@@ -402,7 +402,7 @@
               <li class="nav-item">
                 <a href="{{ url('/viewsalesreturns') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
-                  <p>View Sales Returns</p>
+                  <p>View Sales Return Credit Notes</p>
                 </a>
               </li>
               @endif
@@ -410,7 +410,7 @@
               <li class="nav-item">
                 <a href="{{ url('/salesreturnaudit') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
-                  <p>Sales Return Audit Log</p>
+                  <p>Sales Return Credit Note Audit Log</p>
                 </a>
               </li>
               @endif
@@ -492,14 +492,14 @@
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-arrow-left"></i>
-                  <p>Metal Purchase Return<i class="right fas fa-angle-left"></i></p>
+                  <p>Purchase Return Debit Notes<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
                   @if ($page('enterpurchasereturn'))
                   <li class="nav-item">
                     <a href="{{ url('/enterpurchasereturn'.$branchgetid) }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Enter Purchase Return</p>
+                      <p>Enter Purchase Return Debit Note</p>
                     </a>
                   </li>
                   @endif
@@ -507,7 +507,7 @@
                   <li class="nav-item">
                     <a href="{{ url('/viewpurchasereturns') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>View Purchase Returns</p>
+                      <p>View Purchase Return Debit Notes</p>
                     </a>
                   </li>
                   @endif
@@ -515,7 +515,7 @@
                   <li class="nav-item">
                     <a href="{{ url('/purchasereturnaudit') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Purchase Return Audit Log</p>
+                      <p>Purchase Return Debit Note Audit Log</p>
                     </a>
                   </li>
                   @endif
@@ -1071,7 +1071,7 @@
               </li>
         @endif
 
-        @if ($can('party.create') || $page('viewparties'))
+        @if ($can('party.create') || $page('viewparties') || $can('party_type.create') || $page('viewpartytypes'))
           <li class="nav-item">
             <a  class="nav-link">
               <i class="nav-icon fas fa-people-arrows"></i>
@@ -1091,6 +1091,22 @@
                 <a  href="{{ url('/viewparties') }}"class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
                   <p>View Parties</p>
+                </a>
+              </li>
+              @endif
+              @if ($can('party_type.create'))
+              <li class="nav-item">
+                <a data-toggle="modal" data-target="#addpartytypemodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
+                  <i class="far fa-circle nav-icon"></i>
+                  <p>Add Party Type</p>
+                </a>
+              </li>
+              @endif
+              @if ($page('viewpartytypes'))
+              <li class="nav-item">
+                <a href="{{ url('/viewpartytypes') }}" class="nav-link">
+                  <i class="far fa-circle nav-icon"></i>
+                  <p>View Party Types</p>
                 </a>
               </li>
               @endif

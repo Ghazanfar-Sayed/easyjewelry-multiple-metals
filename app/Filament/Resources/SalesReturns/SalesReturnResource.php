@@ -32,13 +32,13 @@ class SalesReturnResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
 
-    protected static string|UnitEnum|null $navigationGroup = 'Metal Sales Return';
+    protected static string|UnitEnum|null $navigationGroup = 'Sales Return Credit Notes';
 
-    protected static ?string $modelLabel = 'sales return';
+    protected static ?string $modelLabel = 'sales return credit note';
 
-    protected static ?string $pluralModelLabel = 'Metal Sales Returns';
+    protected static ?string $pluralModelLabel = 'Sales Return Credit Notes';
 
-    protected static ?string $navigationLabel = 'View Sales Returns';
+    protected static ?string $navigationLabel = 'View Sales Return Credit Notes';
 
     protected static ?int $navigationSort = 1;
 

@@ -17,7 +17,7 @@ class ListPurchaseReturns extends ListRecords
     {
         return [
             CreateAction::make()
-                ->label('Enter Purchase Return')
+                ->label('Enter Purchase Return Debit Note')
                 ->color('warning')
                 ->url(fn () => PurchaseReturnResource::getUrl('create', ['branch' => Legacy::branch()]))
                 ->visible(fn () => LegacyAccess::allows('enterpurchasereturn')),

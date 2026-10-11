@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\PartyType;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of partybalances.php — metal/currency balances of every retail, business and online party. */
+/**
+ * Port of partybalances.php — metal/currency balances of every customer / supplier party: every
+ * party type that is not a Partners & Equities type (legacy: retail 1, business 2, online 5).
+ */
 class PartybalancesController extends PageController
 {
     public function index(Request $request)
@@ -20,26 +24,11 @@ class PartybalancesController extends PageController
         $showzero = (int) $request->query('showzero', 0); // legacy: $_GET['showzero'] == 0 OR == ""
 
         $parties = branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)
-            ->where(function ($q) {
-                $q->where('type', 1)->orWhere('type', 2)->orWhere('type', 5);
-            })
+            ->whereIn('type', PartyType::regularIds())
             ->orderBy('type', 'asc')
             ->get();
 
-        $typename = function ($type): string {
-            $name = 'Retail';
-            if ((int) $type == 2) {
-                $name = 'Business';
-            } elseif ((int) $type == 3) {
-                $name = 'Partners';
-            } elseif ((int) $type == 4) {
-                $name = 'Equities';
-            } elseif ((int) $type == 5) {
-                $name = 'Online';
-            }
-
-            return $name;
-        };
+        $typename = fn ($type): string => fetchpartytypename($type);
 
         $basecurrencyabb = fetchcurrencyabb(1);
 

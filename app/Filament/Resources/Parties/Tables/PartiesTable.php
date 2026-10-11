@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Parties\Tables;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Models\Party;
+use App\Models\PartyType;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -21,7 +22,7 @@ use Illuminate\Support\HtmlString;
 
 /**
  * "View Parties" list (legacy viewparties.php): parties of the user's
- * branch grouped by type, attachment count, edit / delete (both disabled for
+ * branch grouped by type (tbl_party_type), attachment count, edit / delete (both disabled for
  * salesmen, delete also when the party is referenced anywhere).
  */
 class PartiesTable
@@ -70,10 +71,10 @@ class PartiesTable
             ->columns([
                 TextColumn::make('type')->label('Type')->badge()
                     ->formatStateUsing(fn ($state) => PartyResource::typeName($state))
-                    ->color(fn ($state) => match ((int) $state) {
-                        2 => 'info',
-                        3, 4 => 'warning',
-                        5 => 'success',
+                    ->color(fn ($state) => match (true) {
+                        PartyType::isPartner($state) => 'warning',
+                        (int) $state === PartyType::BUSINESS => 'info',
+                        (int) $state === PartyType::ONLINE => 'success',
                         default => 'gray',
                     }),
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
@@ -103,7 +104,7 @@ class PartiesTable
                     ->state(fn (Party $record) => number_format((float) self::balance($record)[2], $amountAccuracy).' '.self::balance($record)[4]),
             ])
             ->filters([
-                SelectFilter::make('type')->options(PartyResource::TYPES),
+                SelectFilter::make('type')->label('Type')->options(fn () => PartyType::options()),
                 SelectFilter::make('branch')->options(fn () => PartyResource::branchOptions()),
                 SelectFilter::make('currency')->options(fn () => PartyResource::currencyOptions()),
             ])

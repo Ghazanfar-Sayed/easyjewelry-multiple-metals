@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\PartyType;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ class Balancesheet1Controller extends PageController
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
 
-        foreach (DB::table('tbl_party')->where('type', 3)->get() as $rowparty) {
+        foreach (DB::table('tbl_party')->whereIn('type', PartyType::partnerIds())->get() as $rowparty) {
             $metalbalance = (float) fetchpartbal($rowparty->id, $gettodate)[1];
             $currencybalance = (float) fetchpartbal($rowparty->id, $gettodate)[2];
 
@@ -81,12 +82,10 @@ class Balancesheet1Controller extends PageController
 
         $ttotalcurrencybalance += $tmakingcost;
 
-        // Party Balance (types 1, 2, 5)
+        // Party Balance (legacy types 1, 2, 5 — every type that is not a partner type)
         $partymetalbalance = 0;
         $partycurrencybalance = 0;
-        $parties = DB::table('tbl_party')->where(function ($q) {
-            $q->where('type', 1)->orWhere('type', 2)->orWhere('type', 5);
-        })->orderBy('type', 'asc')->get();
+        $parties = DB::table('tbl_party')->whereIn('type', PartyType::regularIds())->orderBy('type', 'asc')->get();
 
         foreach ($parties as $rowparty) {
             $metalbalance = (float) fetchpartbal($rowparty->id, $gettodate)[1];

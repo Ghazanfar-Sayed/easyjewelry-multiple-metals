@@ -19,7 +19,7 @@ class EditPurchaseReturn extends EditRecord
 {
     protected static string $resource = PurchaseReturnResource::class;
 
-    protected static ?string $title = 'Edit Purchase Return';
+    protected static ?string $title = 'Edit Purchase Return Debit Note';
 
     protected function authorizeAccess(): void
     {
@@ -52,7 +52,7 @@ class EditPurchaseReturn extends EditRecord
 
     protected function getSavedNotificationTitle(): ?string
     {
-        return 'Purchase return saved';
+        return 'Purchase return debit note saved';
     }
 
     /** Legacy: bill.php?type=2&id= (print, now the Debit Note) for Unfix returns, else the list. */

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Models\PartyType;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -45,15 +46,6 @@ class SalesReport extends TabbedReportPage
     protected static ?int $navigationSort = 5;
 
     protected static ?string $slug = 'reports/sales';
-
-    /** The legacy party types of the By Party filter (salesreportbyparty.php). */
-    public const PARTY_TYPES = [
-        1 => 'Retail',
-        2 => 'Business',
-        5 => 'Online',
-        // legacy label — the option only filters type = 3 (Partners), never 4 (Equities)
-        3 => 'Partners & Equities',
-    ];
 
     public static function canAccess(): bool
     {
@@ -118,7 +110,7 @@ class SalesReport extends TabbedReportPage
             $components[] = Select::make('type')
                 ->label('Type')
                 ->placeholder('Select Type')
-                ->options(self::PARTY_TYPES);
+                ->options(fn () => PartyType::options());
         }
 
         return $components;

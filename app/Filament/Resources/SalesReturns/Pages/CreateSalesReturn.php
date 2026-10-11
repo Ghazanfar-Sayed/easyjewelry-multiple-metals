@@ -21,7 +21,7 @@ class CreateSalesReturn extends CreateRecord
 {
     protected static string $resource = SalesReturnResource::class;
 
-    protected static ?string $title = 'Enter Sales Return';
+    protected static ?string $title = 'Enter Sales Return Credit Note';
 
     protected static bool $canCreateAnother = false;
 
@@ -64,7 +64,7 @@ class CreateSalesReturn extends CreateRecord
 
     protected function getCreatedNotificationTitle(): ?string
     {
-        return 'Sales return saved';
+        return 'Sales return credit note saved';
     }
 
     /** Legacy: barcodeitemsshow.php?type=7&id= when pieces were created, else the list. */
