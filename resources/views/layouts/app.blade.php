@@ -30,6 +30,20 @@
     } catch (\Illuminate\Database\QueryException $e) {
         $nearestreminders = [];
     }
+
+    // Legacy wording: "Today" / "1 Day" / "N Days", "No memo"; due today is shown as urgent.
+    $reminderItems = array_map(function ($reminder) {
+        $remainingDays = (int) (new DateTime(date('Y-m-d')))->diff(new DateTime(date('Y-m-d', strtotime($reminder->date))))->format('%r%a');
+        $memo = trim((string) $reminder->memo);
+
+        return (object) [
+            'days' => $remainingDays == 0 ? 'Today' : ($remainingDays == 1 ? '1 Day' : $remainingDays.' Days'),
+            'memo' => $memo === '' ? 'No memo' : $memo,
+            'date' => date('d/m/Y', strtotime($reminder->date)),
+            'urgent' => $remainingDays == 0,
+        ];
+    }, $nearestreminders);
+    $remindersUrl = $page('viewreminders') ? url('/viewreminders') : null;
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -50,42 +64,131 @@
     border-radius: 25px;
   }
 
-  /* REMINDER BUTTONS */
+  /* TOP NAVBAR — three groups (rates, reminders, tools) on one 31px control height.
+     Wraps onto a second row on narrow screens instead of pushing icons off-screen. */
+  .main-header.navbar{
+    flex-wrap:wrap;
+    row-gap:6px;
+    min-height:57px;
+  }
+  .ej-nav-group{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin:0;
+    padding:0;
+    list-style:none;
+  }
+  .ej-nav-divider{
+    width:1px;
+    height:24px;
+    margin:0 12px;
+    background:rgba(255,255,255,.22);
+  }
+  /* Bootstrap input groups are width:100% + flex-wrap:wrap, which dropped the label under the value. */
+  .input-group.ej-rate{
+    width:auto;
+    flex:0 0 auto;
+    flex-wrap:nowrap;
+  }
+  .ej-rate .input-group-text{
+    font-weight:600;
+    color:#343a40;
+    background:#f1f3f5;
+  }
+  .input-group.ej-rate > .form-control{
+    width:84px;
+    flex:0 0 auto;
+    text-align:right;
+    font-variant-numeric:tabular-nums;
+  }
+  .input-group.ej-rate.ej-rate-karat > .form-control{
+    width:60px;
+  }
+  .main-header .ej-tools .nav-link{
+    position:relative;
+    display:flex;
+    align-items:center;
+    height:40px;
+    padding:0 .65rem;
+  }
+  .main-header .ej-tools .nav-link:focus-visible,
+  .nearest-reminder-btn:focus-visible{
+    outline:2px solid #fff;
+    outline-offset:2px;
+  }
+  .navbar-badge.ej-dot{
+    display:inline-block; /* Bootstrap hides empty badges (.badge:empty) */
+    width:9px;
+    height:9px;
+    padding:0;
+    border-radius:50%;
+  }
+  .ej-tools .user-image{
+    width:30px;
+    height:30px;
+    margin:0;
+  }
+  .ej-tools .ej-user-name{
+    margin-left:8px;
+    color:#fff;
+  }
+
+  /* REMINDERS: chips on wide screens, a bell with a count below 1880px (3 chips need ~525px) */
   .nearest-reminder-buttons{
     display:flex;
     align-items:center;
-    gap:5px;
-    margin-right:1%;
-    white-space:nowrap;
+    gap:6px;
   }
   .nearest-reminder-btn{
-    font-weight:bold;
-    min-width:170px;
-    max-width:220px;
-    height:42px;
-    padding:2px 8px;
-    overflow:hidden;
-    text-overflow:ellipsis;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    max-width:175px;
     white-space:nowrap;
-    font-size:12px;
-    line-height:16px;
   }
   .nearest-reminder-btn .reminder-days{
-    display:block;
-    font-weight:bold;
-    font-size:13px;
-    line-height:17px;
+    font-weight:700;
   }
   .nearest-reminder-btn .reminder-memo{
-    display:block;
     overflow:hidden;
     text-overflow:ellipsis;
-    white-space:nowrap;
-    font-size:11px;
-    line-height:15px;
+    font-weight:400;
   }
-  @media (max-width: 1100px){
+  .ej-reminders-compact{
+    display:none;
+  }
+  .ej-reminder-item{
+    white-space:normal;
+  }
+  .ej-reminder-soon{
+    color:#8a5a00; /* amber dark enough to read on white (Bootstrap's warning yellow is ~1.6:1) */
+  }
+  @media (max-width:1879.98px){
     .nearest-reminder-buttons{
+      display:none;
+    }
+    .ej-reminders-compact{
+      display:block;
+    }
+  }
+  /* phones: no dividers, the tools get their own full-width row */
+  @media (max-width:575.98px){
+    .ej-nav-divider{
+      display:none;
+    }
+    .main-header .ej-tools.ml-auto{
+      margin-left:0 !important;
+      width:100%;
+      justify-content:space-between;
+    }
+    .main-header .ej-tools .nav-link{
+      padding:0 .4rem;
+    }
+  }
+  /* the sidebar already shows the user's name; keep it in the bar only when there is room */
+  @media (max-width:2049.98px){
+    .ej-tools .ej-user-name{
       display:none;
     }
   }
@@ -116,140 +219,133 @@
 
   <!-- Navbar -->
   <nav class="main-header navbar navbar-expand navbar-white navbar-light">
-    <!-- Left navbar links -->
+
+    <!-- Sidebar toggle -->
     <ul class="navbar-nav">
       <li class="nav-item">
-        <a class="nav-link" data-widget="pushmenu"  role="button"><i class="fas fa-bars"></i></a>
+        <a class="nav-link" data-widget="pushmenu" role="button" title="Show / hide the menu" aria-label="Show or hide the menu"><i class="fas fa-bars"></i></a>
       </li>
     </ul>
+
+    <!-- RATES: the live rates (saved for everyone) | your own karat rates (remembered in this browser) -->
+    <ul class="ej-nav-group ml-2">
+      <li class="input-group input-group-sm ej-rate" title="Gold spot rate (USD per ounce)">
+        <div class="input-group-prepend"><span class="input-group-text">Spot $</span></div>
+        <input type="text" class="form-control autonumericexchangeratemetal_rate" name="actual_metal_rate" id="actual_metal_rate" placeholder="Rate" aria-label="Gold spot rate in USD per ounce" autocomplete="off" value="{{ fetchactualgoldrate() }}" required>
+      </li>
+      <li class="input-group input-group-sm ej-rate" title="22K rate (AED per gram)">
+        <div class="input-group-prepend"><span class="input-group-text">22K g/AED</span></div>
+        <input type="text" class="form-control autonumericexchangeratemetal_rate" name="metal_rate" id="metal_rate" placeholder="Rate" aria-label="22K rate in AED per gram" autocomplete="off" value="{{ (fetchgoldrate() / 31.1035) * 3.674 * 0.92 }}" required>
+      </li>
+    </ul>
+
+    <span class="ej-nav-divider" aria-hidden="true"></span>
 
     <!-- Gold purity rates: values are remembered in this browser -->
-    <ul class="navbar-nav">
-      <li class="nav-item d-flex align-items-center" style="margin-right:8px;">
-        <div class="input-group input-group-sm" style="width:105px;">
-          <div class="input-group-prepend"><span class="input-group-text"><b>18K</b></span></div>
-          <input type="text" class="form-control purity-rate" id="rate_18k" aria-label="18K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
-        </div>
+    <ul class="ej-nav-group">
+      <li class="input-group input-group-sm ej-rate ej-rate-karat" title="Your 18K rate (kept in this browser)">
+        <div class="input-group-prepend"><span class="input-group-text">18K</span></div>
+        <input type="text" class="form-control purity-rate" id="rate_18k" aria-label="18K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
       </li>
-      <li class="nav-item d-flex align-items-center" style="margin-right:8px;">
-        <div class="input-group input-group-sm" style="width:105px;">
-          <div class="input-group-prepend"><span class="input-group-text"><b>21K</b></span></div>
-          <input type="text" class="form-control purity-rate" id="rate_21k" aria-label="21K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
-        </div>
+      <li class="input-group input-group-sm ej-rate ej-rate-karat" title="Your 21K rate (kept in this browser)">
+        <div class="input-group-prepend"><span class="input-group-text">21K</span></div>
+        <input type="text" class="form-control purity-rate" id="rate_21k" aria-label="21K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
       </li>
-      <li class="nav-item d-flex align-items-center" style="margin-right:8px;">
-        <div class="input-group input-group-sm" style="width:105px;">
-          <div class="input-group-prepend"><span class="input-group-text"><b>24K</b></span></div>
-          <input type="text" class="form-control purity-rate" id="rate_24k" aria-label="24K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
-        </div>
+      <li class="input-group input-group-sm ej-rate ej-rate-karat" title="Your 24K rate (kept in this browser)">
+        <div class="input-group-prepend"><span class="input-group-text">24K</span></div>
+        <input type="text" class="form-control purity-rate" id="rate_24k" aria-label="24K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
       </li>
     </ul>
 
-    <!-- Right navbar links -->
-    <ul class="navbar-nav ml-auto">
+    <!-- Right side: reminders, then the tools -->
+    <ul class="navbar-nav ml-auto align-items-center ej-tools">
 
-    <div class="input-group" style="margin-right:1%">
-      <input type="text" class="form-control autonumericexchangeratemetal_rate" name="actual_metal_rate" id="actual_metal_rate" placeholder="Rate"   autocomplete="off" value="{{ fetchactualgoldrate() }}" required>
-      <div class="input-group-append">
-        <span class="input-group-text"><b>$</b></span>
-      </div>
-    </div>
+      <!-- NEAREST 3 REMINDERS (wide screens) -->
+      <li class="nearest-reminder-buttons">
+        @forelse ($reminderItems as $reminder)
+          <a @if ($remindersUrl) href="{{ $remindersUrl }}" @endif role="button" class="btn btn-sm {{ $reminder->urgent ? 'btn-danger' : 'btn-warning' }} nearest-reminder-btn" title="{{ $reminder->days.' - Due: '.$reminder->date.' - '.$reminder->memo }}">
+            <span class="reminder-days">{{ $reminder->days }}</span>
+            <span class="reminder-memo">{{ $reminder->memo }}</span>
+          </a>
+        @empty
+          <span class="btn btn-sm btn-secondary disabled nearest-reminder-btn" aria-disabled="true">No upcoming reminders</span>
+        @endforelse
+      </li>
 
-      <div class="input-group">
-        <input type="text" class="form-control autonumericexchangeratemetal_rate" name="metal_rate" id="metal_rate" placeholder="Rate"   autocomplete="off" value="{{ (fetchgoldrate() / 31.1035) * 3.674 * 0.92 }}" required>
-        <div class="input-group-append">
-          <span class="input-group-text"><b>22K g/AED</b></span>
-        </div>
-      </div>
-
-      <!-- NEAREST 3 REMINDERS -->
-      <div class="nearest-reminder-buttons">
-        @for ($reminderIndex = 0; $reminderIndex < 3; $reminderIndex++)
-          @if (isset($nearestreminders[$reminderIndex]))
-            @php
-              $reminderDate = $nearestreminders[$reminderIndex]->date;
-              $reminderMemo = trim((string) $nearestreminders[$reminderIndex]->memo);
-
-              // Remaining days between today and the due date
-              $today = new DateTime(date('Y-m-d'));
-              $dueDate = new DateTime(date('Y-m-d', strtotime($reminderDate)));
-              $remainingDays = (int) $today->diff($dueDate)->format('%r%a');
-
-              if ($remainingDays == 0) {
-                  $remainingText = 'Today';
-              } elseif ($remainingDays == 1) {
-                  $remainingText = '1 Day';
-              } else {
-                  $remainingText = $remainingDays.' Days';
-              }
-
-              if ($reminderMemo === '') {
-                  $reminderMemo = 'No memo';
-              }
-
-              $formattedReminderDate = date('d/m/Y', strtotime($reminderDate));
-            @endphp
-            <button type="button" class="btn btn-warning nearest-reminder-btn" title="{{ $remainingText.' - Due: '.$formattedReminderDate.' - '.$reminderMemo }}">
-              <span class="reminder-days">{{ $remainingText }}</span>
-              <span class="reminder-memo">{{ $reminderMemo }}</span>
-            </button>
-          @else
-            <button type="button" class="btn btn-secondary nearest-reminder-btn" disabled>
-              <span class="reminder-days">No Reminder</span>
-              <span class="reminder-memo">-</span>
-            </button>
+      <!-- Reminders folded into a bell (narrower screens) -->
+      <li class="nav-item dropdown ej-reminders-compact">
+        <a class="nav-link" data-toggle="dropdown" href="#" title="Upcoming reminders" aria-label="Upcoming reminders">
+          <i class="far fa-bell fa-lg"></i>
+          @if (count($reminderItems))
+            <span class="badge {{ $reminderItems[0]->urgent ? 'badge-danger' : 'badge-warning' }} navbar-badge">{{ count($reminderItems) }}</span>
           @endif
-        @endfor
-      </div>
-
-    <li class="nav-item">
-      <a class="nav-link" href="{{ url('/admin') }}" title="Switch to the new UI"><i class="fas fa-rocket fa-2x"></i></a>
-    </li>
-
-    <li class="nav-item">
-      <a class="nav-link" role="button"  data-toggle="modal" data-target="#suggestpricemodal2" >
-      <i class="fas fa-calculator fa-2x" >S</i>
-      </a>
-    </li>
-
-    <li class="nav-item dropdown">
-        <a class="nav-link" data-toggle="dropdown" >
-          <i style ="color:white"class="far fa-clipboard fa-2x"></i>
         </a>
-        <div  class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
-        <span class="dropdown-item dropdown-header">Notes</span>
-        <textarea class="usernotes">{{ $rowuser->notes }}</textarea>
+        <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
+          <span class="dropdown-item dropdown-header">Upcoming reminders</span>
+          @forelse ($reminderItems as $reminder)
+            <div class="dropdown-divider"></div>
+            <a @if ($remindersUrl) href="{{ $remindersUrl }}" @endif class="dropdown-item ej-reminder-item">
+              <span class="float-right text-muted text-sm">{{ $reminder->date }}</span>
+              <b class="{{ $reminder->urgent ? 'text-danger' : 'ej-reminder-soon' }}">{{ $reminder->days }}</b>
+              <div class="text-sm">{{ $reminder->memo }}</div>
+            </a>
+          @empty
+            <div class="dropdown-divider"></div>
+            <span class="dropdown-item text-muted">No upcoming reminders</span>
+          @endforelse
         </div>
       </li>
 
-    <li class="nav-item dropdown">
-        <a class="nav-link" data-toggle="dropdown" >
-          <i style ="color:white"class="far fa-user fa-2x "></i>
-          <span class="badge badge-success navbar-badge">.</span>
-        </a>
-        <div  class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
-        <span class="dropdown-item dropdown-header">Online Users</span>
-        <div class="onlineusersdiv"></div>
-        </div>
-    </li>
+      <li class="nav-item d-flex align-items-center" aria-hidden="true"><span class="ej-nav-divider"></span></li>
 
-    <li class="nav-item">
-        <a class="nav-link" role="button" >
+      <li class="nav-item">
+        <a class="nav-link" href="{{ url('/admin') }}" title="Switch to the new UI" aria-label="Switch to the new UI"><i class="fas fa-rocket fa-lg"></i></a>
+      </li>
+
+      <li class="nav-item">
+        <a class="nav-link" role="button" data-toggle="modal" data-target="#suggestpricemodal2" title="Suggest price" aria-label="Suggest price">
+          <i class="fas fa-calculator fa-lg"></i>
+          <span class="badge badge-warning navbar-badge">S</span>
+        </a>
+      </li>
+
+      <li class="nav-item dropdown">
+        <a class="nav-link" data-toggle="dropdown" href="#" title="Notes" aria-label="Notes"><i class="far fa-clipboard fa-lg"></i></a>
+        <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
+          <span class="dropdown-item dropdown-header">Notes</span>
+          <textarea class="usernotes">{{ $rowuser->notes }}</textarea>
+        </div>
+      </li>
+
+      <li class="nav-item dropdown">
+        <a class="nav-link" data-toggle="dropdown" href="#" title="Online users" aria-label="Online users">
+          <i class="far fa-user fa-lg"></i>
+          <span class="badge badge-success navbar-badge ej-dot"></span>
+        </a>
+        <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
+          <span class="dropdown-item dropdown-header">Online Users</span>
+          <div class="onlineusersdiv"></div>
+        </div>
+      </li>
+
+      <li class="nav-item">
+        {{-- the picker sits outside the link: its click must not bubble back into the link's handler --}}
         <input type="color" id="color-picker" style="display:none" value="{{ $rowuser->color }}">
-        <i class="fas fa-fill-drip fa-2x" onclick="$('#color-picker').click();"></i>
+        <a class="nav-link" role="button" href="#" title="Change the bar colour" aria-label="Change the bar colour" onclick="$('#color-picker').click(); return false;">
+          <i class="fas fa-fill-drip fa-lg"></i>
         </a>
       </li>
 
       <li class="nav-item dropdown user-menu">
-        <a  class="nav-link dropdown-toggle" data-toggle="dropdown" aria-expanded="false">
-          <img src="{{ fetchdp($rowuser->userid) }}" class="user-image img-circle elevation-2">
-          <span class="d-none d-md-inline" style="color:white">{{ $rowuser->username }}</span>
+        <a class="nav-link dropdown-toggle" data-toggle="dropdown" href="#" aria-expanded="false" title="{{ $rowuser->username }}">
+          <img src="{{ fetchdp($rowuser->userid) }}" class="user-image img-circle elevation-2" alt="">
+          <span class="ej-user-name">{{ $rowuser->username }}</span>
         </a>
         <ul class="dropdown-menu dropdown-menu-lg dropdown-menu-right" style="left: inherit; right: 0px;">
           <!-- User image -->
-          <li class="user-header" >
-            <img src="{{ fetchdp($rowuser->userid) }}" class="img-circle elevation-2" ><br>
-            <button type="button" class="btn btn-warning btn-sm" data-toggle="modal" data-target="#changedisplaypicturemodal"><i  style="color:#ffffff" class="fas fa-edit"></i></button>
+          <li class="user-header">
+            <img src="{{ fetchdp($rowuser->userid) }}" class="img-circle elevation-2" alt=""><br>
+            <button type="button" class="btn btn-warning btn-sm" data-toggle="modal" data-target="#changedisplaypicturemodal" title="Change picture"><i style="color:#ffffff" class="fas fa-edit"></i></button>
             <p style="color:white">
             {{ $rowuser->username }}
             </p>
