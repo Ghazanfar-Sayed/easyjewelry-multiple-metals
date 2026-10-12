@@ -2,19 +2,18 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Support\Legacy;
 use DateTime;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of viewreminders.php — the current user's reminders with remaining days. */
+/** Port of viewreminders.php — all reminders (same set as the navbar chips) with remaining days. */
 class ViewremindersController extends PageController
 {
     public function index(Request $request)
     {
         $rows = [];
 
-        foreach (DB::table('tbl_reminder')->where('creator', Legacy::userId())->get() as $rowreminder) {
+        foreach (DB::table('tbl_reminder')->get() as $rowreminder) {
             // Calculate remaining days
             $today = new DateTime();
             $target = new DateTime((string) $rowreminder->date);

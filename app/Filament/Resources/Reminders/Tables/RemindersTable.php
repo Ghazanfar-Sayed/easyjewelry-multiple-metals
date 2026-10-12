@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\Reminders\Tables;
 
 use App\Models\Reminder;
-use App\Support\Legacy;
 use DateTime;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
@@ -13,8 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\HtmlString;
 
 /**
- * "View Reminders" list (legacy viewreminders.php): only the current user's
- * reminders, with the signed number of remaining days.
+ * "View Reminders" list (legacy viewreminders.php): all reminders (same set
+ * as the navbar chips), with the signed number of remaining days.
  */
 class RemindersTable
 {
@@ -36,7 +35,6 @@ class RemindersTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->where('creator', Legacy::userId()))
             ->defaultSort('id')
             ->striped()
             ->columns([
