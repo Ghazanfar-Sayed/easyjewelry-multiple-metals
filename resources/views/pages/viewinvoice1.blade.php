@@ -72,7 +72,7 @@
 
                 <select class="form-control" name="invoicesalesman" id="invoicesalesman"  style="width:100%;float:right"  required>
                           <option value="" disabled>Select Salesman</option>
-                          {!! fetchselectuser($sessionbranch) !!}
+                          {!! fetchselectsalesman($sessionbranch, $roweditinvoice->salesman ?? null) !!}
                   </select>
 
                 </div>

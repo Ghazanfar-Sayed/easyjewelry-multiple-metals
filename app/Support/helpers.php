@@ -260,6 +260,45 @@ if (! function_exists('fetchselectuser')) {
     }
 }
 
+if (! function_exists('salesmanoptions')) {
+    /**
+     * Invoice "Salesman" choices (both UIs) as [userid => username]: a Salesman (role 2) only
+     * gets themself; everyone else gets the active Salesman-role users of the branch (plus the
+     * all-branch ones). $current (the saved salesman of an invoice) is always kept.
+     */
+    function salesmanoptions(int|string|null $branch, int|string|null $current = null): array
+    {
+        if (Legacy::role() === 2) {
+            $options = [Legacy::userId() => (string) fetchusername(Legacy::userId())];
+        } else {
+            $query = DB::table('tbl_user')->where('deleted', 0)->where('role', 2);
+            if (is_numeric($branch) && (int) $branch !== 0) {
+                $query->whereIn('branch', [(int) $branch, 0]);
+            }
+            $options = $query->orderBy('username')->pluck('username', 'userid')->all();
+        }
+
+        if ($current && ! isset($options[(int) $current])) {
+            $options[(int) $current] = (string) (fetchusername($current) ?? 'User #'.$current);
+        }
+
+        return $options;
+    }
+}
+
+if (! function_exists('fetchselectsalesman')) {
+    /** <option>s of salesmanoptions() for the classic invoice pages. */
+    function fetchselectsalesman(int|string|null $branch, int|string|null $current = null): string
+    {
+        $output = '';
+        foreach (salesmanoptions($branch, $current) as $id => $name) {
+            $output .= '<option value="'.(int) $id.'">'.e($name).'</option>';
+        }
+
+        return $output;
+    }
+}
+
 if (! function_exists('fetchitemcode')) {
     function fetchitemcode(int|string|null $itemid): ?string
     {

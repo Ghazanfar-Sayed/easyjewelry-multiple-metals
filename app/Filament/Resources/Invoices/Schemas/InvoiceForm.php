@@ -191,7 +191,7 @@ class InvoiceForm
                 ->label('Salesman')
                 ->options(fn ($record) => self::salesmanOptions($record?->salesman))
                 ->required()
-                ->default(fn () => Legacy::userId())
+                ->default(fn () => isset(self::salesmanOptions()[Legacy::userId()]) ? Legacy::userId() : null)
                 // Role 2 (salesman) only ever sees themself.
                 ->disabled(fn () => Legacy::role() === 2)
                 ->dehydrated(),
@@ -819,22 +819,10 @@ class InvoiceForm
         return $options;
     }
 
-    /** fetchselectuser($sessionbranch) for admins, the user themself for role 2. */
+    /** Salesman-role users of the session branch (salesmanoptions()); role 2 only sees themself. */
     public static function salesmanOptions(int|string|null $current = null): array
     {
-        if (Legacy::role() === 2) {
-            $options = [Legacy::userId() => (string) fetchusername(Legacy::userId())];
-        } else {
-            $query = DB::table('tbl_user')->where('deleted', 0);
-            Legacy::scope($query, 'branch', Legacy::sessionBranch());
-            $options = $query->orderBy('username')->pluck('username', 'userid')->all();
-        }
-
-        if ($current && ! isset($options[(int) $current])) {
-            $options[(int) $current] = (string) (fetchusername($current) ?? 'User #'.$current);
-        }
-
-        return $options;
+        return salesmanoptions(Legacy::sessionBranch(), $current);
     }
 
     /** fetchselectaccount($branch, 1): bank-type accounts of the branch with their balance. */

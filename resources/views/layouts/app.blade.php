@@ -605,7 +605,7 @@
               <li class="nav-item">
                 <a href="{{ url('/entersalesreturn'.$branchgetid) }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
-                  <p>Enter Sales Return Credit Note</p>
+                  <p>Enter Credit Note</p>
                 </a>
               </li>
               @endif
@@ -613,7 +613,7 @@
               <li class="nav-item">
                 <a href="{{ url('/viewsalesreturns') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
-                  <p>View Sales Return Credit Notes</p>
+                  <p>View Credit Notes</p>
                 </a>
               </li>
               @endif
@@ -621,7 +621,7 @@
               <li class="nav-item">
                 <a href="{{ url('/salesreturnaudit') }}" class="nav-link">
                   <i class="far fa-circle nav-icon"></i>
-                  <p>Sales Return Credit Note Audit Log</p>
+                  <p>Credit Note Audit Log</p>
                 </a>
               </li>
               @endif

@@ -38,7 +38,7 @@ class SalesReturnResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Sales Return Credit Notes';
 
-    protected static ?string $navigationLabel = 'View Sales Return Credit Notes';
+    protected static ?string $navigationLabel = 'View Credit Notes';
 
     protected static ?int $navigationSort = 1;
 

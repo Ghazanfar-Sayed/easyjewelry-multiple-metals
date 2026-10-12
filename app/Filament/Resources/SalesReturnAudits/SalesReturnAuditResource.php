@@ -19,7 +19,7 @@ class SalesReturnAuditResource extends InvoiceAuditResource
 
     protected static string|UnitEnum|null $navigationGroup = 'Sales Return Credit Notes';
 
-    protected static ?string $navigationLabel = 'Sales Return Credit Note Audit Log';
+    protected static ?string $navigationLabel = 'Credit Note Audit Log';
 
     protected static ?string $pluralModelLabel = 'Sales Return Credit Note Audit Log';
 

@@ -110,12 +110,8 @@
             <div class="col-md-2">
 
             <select class="form-control" name="invoicesalesman" id="invoicesalesman"  style="width:100%;float:right"  required>
-                      <option value="" disabled>Select Salesman</option>
-                      @if ($role == 1)
-                        {!! fetchselectuser($sessionbranch) !!}
-                      @elseif ($role == 2)
-                        <option value={{ $userid }}>{{ fetchusername($userid) }}</option>
-                      @endif
+                      <option value="" disabled selected>Select Salesman</option>
+                      {!! fetchselectsalesman($sessionbranch) !!}
               </select>
 
             </div>
@@ -454,7 +450,7 @@ $(document).ready (function (){
 
 
 
-  $('#invoicesalesman').val({{ (int) $userid }});
+  if ($('#invoicesalesman option[value="{{ (int) $userid }}"]').length) $('#invoicesalesman').val({{ (int) $userid }});
 
   $(".party").selectize();
 
