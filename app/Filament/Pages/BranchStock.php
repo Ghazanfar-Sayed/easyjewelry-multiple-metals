@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Pages\Items\NonBarcodeStock;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Barcodes\BarcodeResource;
+use App\Http\Controllers\Pages\BranchController;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -33,7 +34,11 @@ use Livewire\Attributes\Url;
  *    and has no View link;
  *  - the ?show_zero= switch INVERTS the list: off (default) hides the items whose
  *    g.weight and p.weight are both zero, on shows *only* those items;
- *  - the Barcoding Status badge is checkbarcodingstatusbyitemid().
+ *  - the Barcoding Status badge is checkbarcodingstatusbyitemid();
+ *  - Total Making = SUM(unitmaking × gweight) of the available barcodes (0 for
+ *    non-barcoded items); every karat group and the grand total show their purity
+ *    (pweight / gweight) and "Check purity accuracy" compares each group with
+ *    BranchController::EXPECTED_PURITY (newer legacy branch.php).
  */
 class BranchStock extends Page
 {
@@ -109,6 +114,17 @@ class BranchStock extends Page
                     'branch' => (int) $this->branch,
                     'show_zero' => $this->isShowZero() ? null : 1,
                 ], fn ($value) => $value !== null))),
+            // legacy #purityAccuracyModal
+            Action::make('purityAccuracy')
+                ->label('Check purity accuracy')
+                ->icon(Heroicon::OutlinedCalculator)
+                ->color('info')
+                ->modalHeading(fn (): string => 'Purity Summary & Accuracy Report - '.($this->branchRow()->name ?? ''))
+                ->modalIcon(Heroicon::OutlinedCalculator)
+                ->modalWidth('6xl')
+                ->modalContent(fn () => view('filament.pages.branch-stock-purity', ['report' => $this->report()]))
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Close'),
             $this->printAction(),
         ];
     }
@@ -132,11 +148,13 @@ class BranchStock extends Page
         $tquantity = 0.0;
         $tgweight = 0.0;
         $tpweight = 0.0;
+        $tmaking = 0.0;
 
         foreach ($items as $item) {
             $quantity = 0.0;
             $gweight = 0.0;
             $pweight = 0.0;
+            $making = 0.0;
             $viewUrl = null;
 
             if ((int) $item->barcodeable === 1) {
@@ -144,12 +162,13 @@ class BranchStock extends Page
                     ->where('available', 0)
                     ->where('branch', $branch)
                     ->where('item_id', $item->id)
-                    ->selectRaw('SUM(pweight) AS tpweight, SUM(gweight) AS tgweight, COUNT(id) AS tquantity')
+                    ->selectRaw('SUM(pweight) AS tpweight, SUM(gweight) AS tgweight, COUNT(id) AS tquantity, SUM(unitmaking * gweight) AS tmaking')
                     ->first();
 
                 $quantity = (float) ($sub->tquantity ?? 0);
                 $gweight = (float) ($sub->tgweight ?? 0);
                 $pweight = (float) ($sub->tpweight ?? 0);
+                $making = (float) ($sub->tmaking ?? 0);
 
                 $viewUrl = BarcodeResource::getUrl('index', ['filters' => ['item_id' => ['value' => $item->id]]]);
             } elseif ((int) $item->barcodeable === 2) {
@@ -178,6 +197,7 @@ class BranchStock extends Page
             $groups[$karat]['quantity'] = ($groups[$karat]['quantity'] ?? 0) + $quantity;
             $groups[$karat]['gweight'] = ($groups[$karat]['gweight'] ?? 0) + $gweight;
             $groups[$karat]['pweight'] = ($groups[$karat]['pweight'] ?? 0) + $pweight;
+            $groups[$karat]['making'] = ($groups[$karat]['making'] ?? 0) + $making;
             $groups[$karat]['rows'][] = [
                 'id' => (int) $item->id,
                 'karat' => (string) $karat,
@@ -186,6 +206,7 @@ class BranchStock extends Page
                 'quantity' => $quantity,
                 'gweight' => $gweight,
                 'pweight' => $pweight,
+                'making' => $making,
                 // checkbarcodingstatusbyitemid() returns an AdminLTE badge; keep the wording only
                 'status' => str_contains(checkbarcodingstatusbyitemid($item->id), 'In-complete') ? 'In-complete' : 'Complete',
                 'view_url' => $viewUrl,
@@ -194,6 +215,13 @@ class BranchStock extends Page
             $tquantity += $quantity;
             $tgweight += $gweight;
             $tpweight += $pweight;
+            $tmaking += $making;
+        }
+
+        foreach ($groups as $karat => $group) {
+            $purity = $group['gweight'] > 0 ? $group['pweight'] / $group['gweight'] : 0.0;
+            $groups[$karat]['purity'] = $purity;
+            $groups[$karat]['purity_ok'] = BranchController::purityMatches($karat, $purity);
         }
 
         return [
@@ -202,6 +230,8 @@ class BranchStock extends Page
                 'quantity' => $tquantity,
                 'gweight' => $tgweight,
                 'pweight' => $tpweight,
+                'making' => $tmaking,
+                'purity' => $tgweight > 0 ? $tpweight / $tgweight : 0.0,
             ],
         ];
     }

@@ -17,6 +17,19 @@
     $page = fn (string|array $pages): bool => \App\Support\LegacyAccess::allows($pages);
     $can = fn (string|array $permissions): bool => \App\Support\LegacyAccess::can($permissions);
     $classicRules = \App\Support\LegacyAccess::classicRules(request()->route()?->getName());
+
+    // Nearest 3 upcoming reminders (navbar buttons of the newer legacy header.php)
+    try {
+        $nearestreminders = \Illuminate\Support\Facades\DB::table('tbl_reminder')
+            ->select('date', 'memo')
+            ->whereRaw('`date` >= CURDATE()')
+            ->orderBy('date')
+            ->limit(3)
+            ->get()
+            ->all();
+    } catch (\Illuminate\Database\QueryException $e) {
+        $nearestreminders = [];
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -35,6 +48,46 @@
     height: 500px;
     background-color:yellow;
     border-radius: 25px;
+  }
+
+  /* REMINDER BUTTONS */
+  .nearest-reminder-buttons{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    margin-right:1%;
+    white-space:nowrap;
+  }
+  .nearest-reminder-btn{
+    font-weight:bold;
+    min-width:170px;
+    max-width:220px;
+    height:42px;
+    padding:2px 8px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    font-size:12px;
+    line-height:16px;
+  }
+  .nearest-reminder-btn .reminder-days{
+    display:block;
+    font-weight:bold;
+    font-size:13px;
+    line-height:17px;
+  }
+  .nearest-reminder-btn .reminder-memo{
+    display:block;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    font-size:11px;
+    line-height:15px;
+  }
+  @media (max-width: 1100px){
+    .nearest-reminder-buttons{
+      display:none;
+    }
   }
   a[disabled]{
      pointer-events:none;
@@ -70,6 +123,28 @@
       </li>
     </ul>
 
+    <!-- Gold purity rates: values are remembered in this browser -->
+    <ul class="navbar-nav">
+      <li class="nav-item d-flex align-items-center" style="margin-right:8px;">
+        <div class="input-group input-group-sm" style="width:105px;">
+          <div class="input-group-prepend"><span class="input-group-text"><b>18K</b></span></div>
+          <input type="text" class="form-control purity-rate" id="rate_18k" aria-label="18K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
+        </div>
+      </li>
+      <li class="nav-item d-flex align-items-center" style="margin-right:8px;">
+        <div class="input-group input-group-sm" style="width:105px;">
+          <div class="input-group-prepend"><span class="input-group-text"><b>21K</b></span></div>
+          <input type="text" class="form-control purity-rate" id="rate_21k" aria-label="21K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
+        </div>
+      </li>
+      <li class="nav-item d-flex align-items-center" style="margin-right:8px;">
+        <div class="input-group input-group-sm" style="width:105px;">
+          <div class="input-group-prepend"><span class="input-group-text"><b>24K</b></span></div>
+          <input type="text" class="form-control purity-rate" id="rate_24k" aria-label="24K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
+        </div>
+      </li>
+    </ul>
+
     <!-- Right navbar links -->
     <ul class="navbar-nav ml-auto">
 
@@ -85,6 +160,46 @@
         <div class="input-group-append">
           <span class="input-group-text"><b>22K g/AED</b></span>
         </div>
+      </div>
+
+      <!-- NEAREST 3 REMINDERS -->
+      <div class="nearest-reminder-buttons">
+        @for ($reminderIndex = 0; $reminderIndex < 3; $reminderIndex++)
+          @if (isset($nearestreminders[$reminderIndex]))
+            @php
+              $reminderDate = $nearestreminders[$reminderIndex]->date;
+              $reminderMemo = trim((string) $nearestreminders[$reminderIndex]->memo);
+
+              // Remaining days between today and the due date
+              $today = new DateTime(date('Y-m-d'));
+              $dueDate = new DateTime(date('Y-m-d', strtotime($reminderDate)));
+              $remainingDays = (int) $today->diff($dueDate)->format('%r%a');
+
+              if ($remainingDays == 0) {
+                  $remainingText = 'Today';
+              } elseif ($remainingDays == 1) {
+                  $remainingText = '1 Day';
+              } else {
+                  $remainingText = $remainingDays.' Days';
+              }
+
+              if ($reminderMemo === '') {
+                  $reminderMemo = 'No memo';
+              }
+
+              $formattedReminderDate = date('d/m/Y', strtotime($reminderDate));
+            @endphp
+            <button type="button" class="btn btn-warning nearest-reminder-btn" title="{{ $remainingText.' - Due: '.$formattedReminderDate.' - '.$reminderMemo }}">
+              <span class="reminder-days">{{ $remainingText }}</span>
+              <span class="reminder-memo">{{ $reminderMemo }}</span>
+            </button>
+          @else
+            <button type="button" class="btn btn-secondary nearest-reminder-btn" disabled>
+              <span class="reminder-days">No Reminder</span>
+              <span class="reminder-memo">-</span>
+            </button>
+          @endif
+        @endfor
       </div>
 
     <li class="nav-item">
@@ -1525,6 +1640,22 @@ $(document).ready(function(){
      };
 
   AutoNumeric.multiple(".autonumericexchangeratemetal_rate",null, autonumericexchangeratemetal_rate);
+
+  // 18K / 21K / 24K rates of the navbar: remembered in this browser only (localStorage)
+  $('.purity-rate').each(function () {
+    try {
+      var saved = window.localStorage.getItem('ej_' + this.id);
+      if (saved !== null) {
+        $(this).val(saved);
+      }
+    } catch (e) {}
+  });
+
+  $('.purity-rate').on('input change', function () {
+    try {
+      window.localStorage.setItem('ej_' + this.id, $(this).val());
+    } catch (e) {}
+  });
 
   $(window).keydown(function(event){
     if(event.keyCode == 13) {

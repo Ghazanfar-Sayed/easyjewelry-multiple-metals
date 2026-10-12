@@ -10,6 +10,8 @@ This is a 1:1 port of the legacy procedural app in `../ej` (same `tbl_*` schema,
 * Legacy helper functions keep their names (without `$pdo`) in `app/Support/helpers.php`;
   per-request legacy variables come from `App\Support\Legacy` and are shared with every view.
 * Never hard-code secrets: `config/legacy.php` ↔ `.env`.
+* Newer legacy files to bring over (pasted in chat or committed in `../ej`): follow
+  `.claude/skills/legacy-sync/SKILL.md` (Classic + Filament); what is already synced is in its `references/sync-log.md`.
 * `php artisan ej:smoke` renders every page as an admin and reports errors (read-only).
 * Development database is `ej_laravel`, filled by the seeders (`database/seeders/README.md`); test admin is the
   seeded super admin `SEED_ADMIN_EMAIL` (default `superadmin@example.com`, password `SEED_ADMIN_PASSWORD` in `.env`),

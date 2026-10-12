@@ -3,7 +3,9 @@
      The legacy file wrapped both pages in `if(true){ ... }else{ ... }`; the else
      branch is unreachable dead code and is therefore not reproduced. Icons are
      dropped (the legacy Font Awesome kit came from a CDN, which is not allowed
-     here) — every label and figure is unchanged. --}}
+     here) — every label and figure is unchanged. Newer legacy layout: QTY / Amount
+     headings, one stamp (assets/logo.png), a "Paid" stamp centred between the
+     customer messages, A4 page breaks and the KYC footer at the bottom of page 2. --}}
 @extends('print.layout')
 @use('App\Support\PrintLocale')
 
@@ -24,9 +26,9 @@
 
 @push('head')
 <style>
+    html,
     body {
         width: 100%;
-        height: 100%;
         margin: 0;
         padding: 0;
         background-color: white;
@@ -37,6 +39,7 @@
         -moz-box-sizing: border-box;
     }
     .page {
+        position: relative;
         width: 210mm;
         min-height: 297mm;
         padding: 10mm;
@@ -47,23 +50,34 @@
         box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
     }
 
-    @page { margin: 0 !important; }
+    @page { size: A4; margin: 0 !important; }
 
     @media print {
         html, body {
             width: 210mm;
             height: 297mm;
         }
+        body { background: white !important; }
         .page {
             margin: 0;
             border: initial;
             border-radius: initial;
-            width: initial;
-            min-height: initial;
+            width: 210mm;
+            min-height: 297mm;
             box-shadow: initial;
             background: white;
             page-break-after: always;
+            break-after: page;
         }
+        .book:last-child .page {
+            page-break-after: auto;
+            break-after: auto;
+        }
+        #stamp, #paidstamp {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        #paidstamp { visibility: inherit !important; }
         a[href]:after { content: none !important; }
         img[src]:after { content: none !important; }
         input, textarea {
@@ -113,12 +127,65 @@
     }
     td { border: 2px solid black; }
     .no-border { border: none !important; }
+
+    /* stamp */
+    #stamp {
+        display: none;
+        position: relative;
+        margin-top: -165px;
+        margin-bottom: 40px;
+        margin-inline-start: 150px;
+        z-index: 1000;
+    }
+    #stamp img { width: 35%; height: auto; display: block; }
+
+    /* "Paid" stamp: hidden with visibility so the customer messages never move */
+    #paidstamp {
+        position: relative;
+        width: 20%;
+        height: 58px;
+        border: 0 !important;
+        padding: 0 !important;
+        text-align: center;
+        vertical-align: middle;
+        line-height: 1;
+        visibility: hidden;
+    }
+    #paidstamp img {
+        position: absolute;
+        width: 120px;
+        max-width: 120px;
+        height: auto;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        display: block;
+    }
+
+    /* customer messages */
+    .customer-message-table { width: 100%; table-layout: fixed; border: 0 !important; margin: 0 !important; }
+    .customer-message-row { height: 58px; border: 0 !important; line-height: 1.6 !important; }
+    .customer-message-left { width: 40%; border: 0 !important; padding: 5px 8px; vertical-align: middle; text-align: start; line-height: 1.6; }
+    .customer-message-right { width: 40%; border: 0 !important; padding: 5px 8px; vertical-align: middle; text-align: {{ PrintLocale::rtl() ? 'left' : 'right' }}; line-height: 1.6; direction: rtl; }
+
+    /* KYC page: footer pinned to the bottom of the page */
+    .kyc-page { min-height: 297mm; padding-bottom: 35mm; }
+    .kyc-footer {
+        position: absolute;
+        left: 10mm;
+        right: 10mm;
+        bottom: 8mm;
+        text-align: center;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+    .kyc-footer hr { width: 100%; margin-bottom: 10px; }
 </style>
 @endpush
 
 @push('toolbar')
     <button type="button" id="stampbtn">STAMP</button>
-    <a href="{{ url('/admin/print/invoice/'.$id).'?to=1' }}">T</a>
+    <button type="button" id="paidbtn">{{ pt('Paid') }}</button>
 @endpush
 
 @section('content')
@@ -197,11 +264,11 @@
         <table>
 
             <tr style="background-color:Gainsboro">
-                <td style="text-align:center"><strong>{{ pt('Quantity') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('QTY') }}</strong></td>
                 <td style="text-align:center"><strong>{{ pt('Description') }}</strong></td>
                 <td style="text-align:center"><strong>{{ pt('Karat') }}</strong></td>
                 <td style="text-align:center"><strong>{{ pt('Weight') }}</strong></td>
-                <td style="text-align:center"><strong>{{ pt('Total Value') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Amount') }}</strong></td>
             </tr>
 
             @foreach ($rows as $r)
@@ -217,7 +284,7 @@
                     <tr>
                         <td style="text-align:center">{{ $r['quantity'] }}</td>
                         <td style="text-align:center">{{ $r['description'] }}</td>
-                        <td style="text-align:center">{{ $r['karat'] }}{{ pt('K') }}</td>
+                        <td style="text-align:center">@if ($r['karat'] !== null){{ $r['karat'] }}{{ pt('K') }}@endif</td>
                         <td style="text-align:center">{{ number_format((float) $r['gweight'], $weightaccuracy) }} {{ pt('g') }}</td>
                         <td style="text-align:center">{{ number_format((float) $r['total'], $amountaccuracy) }}</td>
                     </tr>
@@ -260,20 +327,20 @@
 
         </table>
 
-        <div id="stamp" style="display:none;opacity:20;margin-top:-165px;margin-bottom:40px;margin-inline-start:150px"><img src="{{ asset('assets/'.$stamppath.'.png') }}" style="width: 35%;"></div>
+        <div id="stamp"><img src="{{ asset('assets/'.$stamppath.'.png') }}" alt="STAMP"></div>
 
-        <table>
+        <table style="margin-bottom:0 !important;border-bottom:0 !important;">
             <tr style="border:0px; text-align:center;line-height:2">
                 <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Memo') }} </strong></td>
                 <td style="border-inline-start:0px"><input style="width:98%" id="{{ $rowinvoice->id }}" class="memoinvoice" value="{{ $rowinvoice->memo ?? '' }}" /></td>
             </tr>
         </table>
 
-        <table style="border:0px;">
-            <tr style="border:0px;">
-                <td style="border:0px;padding:5px;line-height:1.8;width:40%">{{ pt('Thank you for shopping at :company. We appreciate your trust in us and hope to see you again.', ['company' => $company_name]) }}</td>
-                <td style="border:0px;width:25%"></td>
-                <td style="border:0px;text-align:end;line-height:1.8;">@if (PrintLocale::arabic())شكرًا لتسوقكم في مجوهرات الوحدة ذ.م.م. نقدر ثقتكم بنا ونتطلع لرؤيتكم مرة أخرى@endif</td>
+        <table class="customer-message-table">
+            <tr class="customer-message-row">
+                <td class="customer-message-left">{{ pt('Thank you for shopping at :company. We appreciate your trust in us and hope to see you again.', ['company' => $company_name]) }}</td>
+                <td id="paidstamp"><img src="{{ asset('assets/paid1.png') }}" alt="PAID"></td>
+                <td class="customer-message-right">@if (PrintLocale::arabic())شكرًا لتسوقكم في مجوهرات الوحدة ذ.م.م. نقدر ثقتكم بنا ونتطلع لرؤيتكم مرة أخرى@endif</td>
             </tr>
         </table>
 
@@ -303,7 +370,7 @@
 
         <hr>
 
-        <div class="row" style="text-align:center;">
+        <div class="row" style="text-align:center;line-height:1.6;">
             @if (($rowbranch->address ?? '') != ''): {{ $rowbranch->address }}<br>@endif
             @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->mobile_number }}@endif @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->email }}@endif
             @if (($companywebsite ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $companywebsite }}@endif
@@ -317,7 +384,9 @@
 
     <div class="book">
 
-    <div class="page">
+    <div class="page kyc-page">
+
+      <div class="kyc-content">
 
         <div class="row">
 
@@ -442,12 +511,10 @@
             </div>
         </div>
 
-        <br>
-        <br>
+      </div>
 
-        <hr>
-
-        <div class="row" style="text-align:center;">
+        <div class="kyc-footer">
+            <hr>
             @if (($rowbranch->address ?? '') != ''): {{ $rowbranch->address }}<br>@endif
             @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->mobile_number }}@endif @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->email }}@endif
             @if (($companywebsite ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $companywebsite }}@endif
@@ -462,7 +529,13 @@
 <script>
     document.getElementById('stampbtn').addEventListener('click', function () {
         var stamp = document.getElementById('stamp');
-        stamp.style.display = (stamp.style.display === 'none') ? '' : 'none';
+        stamp.style.display = (getComputedStyle(stamp).display === 'none') ? 'block' : 'none';
+    });
+
+    // "Paid" stamp: toggled with visibility so the customer messages never move
+    document.getElementById('paidbtn').addEventListener('click', function () {
+        var paid = document.getElementById('paidstamp');
+        paid.style.visibility = (getComputedStyle(paid).visibility === 'visible') ? 'hidden' : 'visible';
     });
 
     // Legacy invoice.php saved the memo through ajax/ajaxupdateinvoicememo.php

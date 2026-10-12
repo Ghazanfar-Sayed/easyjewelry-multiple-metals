@@ -8,9 +8,22 @@ use App\Support\PrintLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of generalset.php — "General" settings (POST save: tbl_config + logo/wide logo/arabic logo/favicon uploads; print language and country are new). */
+/** Port of generalset.php — "General" settings (POST save: tbl_config + logo/wide logo/arabic logo/favicon uploads, POST remove_*: drop one of them; print language and country are new). */
 class GeneralsetController extends PageController
 {
+    /** Legacy remove_* submit button => tbl_config column reset to 0 after its file is deleted. */
+    public const REMOVE_LOGO_BUTTONS = [
+        'remove_logo' => 'logopicid',
+        'remove_widelogo' => 'widelogopicid',
+        'remove_arwidelogo' => 'widelogoarpicid',
+    ];
+
+    /** Legacy: !empty($picid) && file_exists("assets/logo/".$picid.".png") — enables the Remove button. */
+    public static function logoUploaded(mixed $picid): bool
+    {
+        return ! empty($picid) && is_file(public_path('assets/logo/'.$picid.'.png'));
+    }
+
     public function index(Request $request)
     {
         validatepermissionsettings(Legacy::branch());
@@ -21,6 +34,28 @@ class GeneralsetController extends PageController
     public function store(Request $request)
     {
         validatepermissionsettings(Legacy::branch());
+
+        // Remove uploaded branding files (each Remove button submits the form on its own)
+        foreach (self::REMOVE_LOGO_BUTTONS as $button => $column) {
+            if ($request->has($button)) {
+                $this->deleteLogo(cfg($column));
+
+                DB::table('tbl_config')->where('id', 1)->update([$column => 0]);
+
+                app(SiteConfig::class)->refresh();
+
+                return redirect('/generalset');
+            }
+        }
+
+        if ($request->has('remove_favicon')) {
+            $target_path = public_path('favicon.ico');
+            if (is_file($target_path)) {
+                @unlink($target_path);
+            }
+
+            return redirect('/generalset');
+        }
 
         if ($request->has('save')) {
             $logopicid = cfg('logopicid');
@@ -93,10 +128,10 @@ class GeneralsetController extends PageController
         return back();
     }
 
-    /** legacy: unlink("assets/logo/".$picid.".png") */
+    /** legacy: if(!empty($picid) && file_exists(...)) unlink("assets/logo/".$picid.".png") */
     private function deleteLogo(mixed $picid): void
     {
-        if ($picid === null || $picid === '') {
+        if (empty($picid)) {
             return;
         }
 

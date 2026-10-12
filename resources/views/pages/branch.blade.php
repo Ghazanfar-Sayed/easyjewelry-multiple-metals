@@ -3,6 +3,11 @@
 
 @php
   $branchname = $rowbranch->name ?? '';
+
+  // Legacy status badges of the Purity Accuracy modal
+  $statusBadge = fn (bool $is_match) => $is_match
+      ? '<span class="badge badge-success" style="font-size: 0.95rem; padding: 5px 10px;"><i class="fas fa-check-circle"></i> OK</span>'
+      : '<span class="badge badge-danger" style="font-size: 0.95rem; padding: 5px 10px;"><i class="fas fa-times-circle"></i> X</span>';
 @endphp
 
 @section('content')
@@ -29,17 +34,22 @@
         </div>
         <div class="card-body">
 
-        <!-- Colorful, bold, bigger button taking 1/4 (25%) of the page width -->
+        <!-- ACTION BUTTONS: colorful, bold, bigger buttons taking 1/4 (25%) of the page width -->
         <div class="mb-4 text-center">
             @if ($show_zero)
-                <a href="{{ url('/branch?branch='.$branch) }}" class="btn btn-lg shadow-lg text-white" style="width: 25%; font-size: 1.25rem; font-weight: 900; background: linear-gradient(135deg, #ff416c, #ff4b2b); border: none; border-radius: 8px; padding: 12px;">
+                <a href="{{ url('/branch?branch='.$branch) }}" class="btn btn-lg shadow-lg text-white mr-2" style="width: 25%; font-size: 1.25rem; font-weight: 900; background: linear-gradient(135deg, #ff416c, #ff4b2b); border: none; border-radius: 8px; padding: 12px;">
                     <i class="fas fa-eye-slash"></i> HIDE ZERO ITEMS
                 </a>
             @else
-                <a href="{{ url('/branch?branch='.$branch.'&show_zero=1') }}" class="btn btn-lg shadow-lg text-white" style="width: 25%; font-size: 1.25rem; font-weight: 900; background: linear-gradient(135deg, #11998e, #38ef7d); border: none; border-radius: 8px; padding: 12px;">
+                <a href="{{ url('/branch?branch='.$branch.'&show_zero=1') }}" class="btn btn-lg shadow-lg text-white mr-2" style="width: 25%; font-size: 1.25rem; font-weight: 900; background: linear-gradient(135deg, #11998e, #38ef7d); border: none; border-radius: 8px; padding: 12px;">
                     <i class="fas fa-eye"></i> SHOW ZERO ITEMS
                 </a>
             @endif
+
+            <!-- Check Purity Accuracy Button -->
+            <button type="button" class="btn btn-lg shadow-lg text-white" data-toggle="modal" data-target="#purityAccuracyModal" style="width: 25%; font-size: 1.25rem; font-weight: 900; background: linear-gradient(135deg, #3a7bd5, #3a6073); border: none; border-radius: 8px; padding: 12px;">
+                <i class="fas fa-calculator"></i> Check Purity Accuracy
+            </button>
         </div>
 
         <table class="table table-bordered" id="table" width="100%">
@@ -52,41 +62,22 @@
                     <th>Total Quantity</th>
                     <th>Total G.Weight</th>
                     <th>Total P.Weight</th>
+                    <th>Total Making</th>
                     <th>Barcoding Status</th>
                     <th>View</th>
                 </tr>
             </thead>
 
             <tbody>
-            @php
-              $tquantity = 0;
-              $tgweight = 0;
-              $tpweight = 0;
-            @endphp
-
             @foreach ($grouped_items as $karat => $items)
-              @php
-                  $k_qty = 0;
-                  $k_gweight = 0;
-                  $k_pweight = 0;
-              @endphp
+              @php($k = $karat_totals[$karat])
 
               <!-- Header partition row for each Karat group -->
               <tr class="bg-light font-weight-bold">
-              <td colspan="9" class="text-primary" style="font-size: 1.1rem; font-weight: 800;"><i class="fas fa-gem"></i> <b>Karat: {{ $karat }}</b></td>
+              <td colspan="10" class="text-primary" style="font-size: 1.1rem; font-weight: 800;"><i class="fas fa-gem"></i> <b>Karat: {{ $karat }}</b></td>
               </tr>
 
               @foreach ($items as $item)
-                  @php
-                      $tquantity += $item->calc_qty;
-                      $tgweight  += $item->calc_gweight;
-                      $tpweight  += $item->calc_pweight;
-
-                      $k_qty     += $item->calc_qty;
-                      $k_gweight += $item->calc_gweight;
-                      $k_pweight += $item->calc_pweight;
-                  @endphp
-
                   <tr>
                   <td><b>{{ $item->id }}</b></td>
                   <td>{{ $item->karat }}</td>
@@ -95,6 +86,7 @@
                   <td>{{ number_format((float) $item->calc_qty, 0) }} <b>Pc(s)</b></td>
                   <td>{{ number_format((float) $item->calc_gweight, $weight_accuracy) }} <b>g</b></td>
                   <td>{{ number_format((float) $item->calc_pweight, $weight_accuracy) }} <b>g</b></td>
+                  <td style="font-weight: 800; white-space: nowrap;">{{ number_format((float) $item->calc_totalmaking, $amount_accuracy) }}</td>
                   <td>{!! $item->barcoding_status !!}</td>
                   {!! $item->view_td !!}
                   </tr>
@@ -103,9 +95,12 @@
               <!-- Subtotal row per Karat partitioned group (Extra Bold, Large Red Text) -->
               <tr style="color: #d9534f; font-weight: 900; font-size: 1.25rem; background-color: #fce8e6; border-top: 2px solid #dc3545; border-bottom: 2px solid #dc3545;">
               <td colspan="4" align="right" style="font-weight: 900;">Total for Karat {{ $karat }}:</td>
-              <td style="font-weight: 900;">{{ number_format((float) $k_qty, 0) }} Pc(s)</td>
-              <td style="font-weight: 900;">{{ number_format((float) $k_gweight, $weight_accuracy) }} g</td>
-              <td style="font-weight: 900;">{{ number_format((float) $k_pweight, $weight_accuracy) }} g</td>
+              <td style="font-weight: 900;">{{ number_format((float) $k['qty'], 0) }} Pc(s)</td>
+              <td style="font-weight: 900;">{{ number_format((float) $k['gweight'], $weight_accuracy) }} g</td>
+              <td style="font-weight: 900;">{{ number_format((float) $k['pweight'], $weight_accuracy) }} g
+                  <span class="badge bg-white text-danger border border-danger ml-2" style="font-size: 0.9rem; padding: 4px 8px; border-radius: 4px;">Purity: {{ number_format((float) $k['purity'], 3) }}</span>
+              </td>
+              <td style="font-weight: 900; white-space: nowrap;">{{ number_format((float) $k['totalmaking'], $amount_accuracy) }}</td>
               <td colspan="2"></td>
               </tr>
             @endforeach
@@ -115,9 +110,12 @@
               <!-- Grand Total Row (Extra Large & Maximum Weight) -->
               <tr class="table-dark" style="font-weight: 900; font-size: 1.35rem; background-color: #1a252f; color: #ffffff;">
                   <th colspan="4" style="text-align: right; font-weight: 900; font-size: 1.35rem; padding: 12px;">Grand Total:</th>
-                  <th style="font-weight: 900; font-size: 1.35rem; padding: 12px;">{{ number_format((float) $tquantity, 0) }} Pc(s)</th>
-                  <th style="font-weight: 900; font-size: 1.35rem; padding: 12px;">{{ number_format((float) $tgweight, $weight_accuracy) }} g</th>
-                  <th style="font-weight: 900; font-size: 1.35rem; padding: 12px;">{{ number_format((float) $tpweight, $weight_accuracy) }} g</th>
+                  <th style="font-weight: 900; font-size: 1.35rem; padding: 12px;">{{ number_format((float) $grand['qty'], 0) }} Pc(s)</th>
+                  <th style="font-weight: 900; font-size: 1.35rem; padding: 12px;">{{ number_format((float) $grand['gweight'], $weight_accuracy) }} g</th>
+                  <th style="font-weight: 900; font-size: 1.35rem; padding: 12px;">{{ number_format((float) $grand['pweight'], $weight_accuracy) }} g
+                      <span class="badge bg-dark text-white border border-light ml-2" style="font-size: 0.9rem; padding: 4px 8px; border-radius: 4px;">Purity: {{ number_format((float) $grand['purity'], 3) }}</span>
+                  </th>
+                  <th style="font-weight: 900; font-size: 1.35rem; padding: 12px;">{{ number_format((float) $grand['totalmaking'], $amount_accuracy) }}</th>
                   <th></th>
                   <th></th>
               </tr>
@@ -129,6 +127,77 @@
     </section>
   </div>
 @endsection
+
+@push('modals')
+<!-- PURITY ACCURACY MODAL -->
+<div class="modal fade" id="purityAccuracyModal" tabindex="-1" role="dialog" aria-labelledby="purityAccuracyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+
+            <!-- Modal Header -->
+            <div class="modal-header bg-primary text-white">
+                <h4 class="modal-title font-weight-bold" id="purityAccuracyModalLabel">
+                    <i class="fas fa-calculator"></i> Purity Summary &amp; Accuracy Report - {{ $branchname }}
+                </h4>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="modal-body p-4">
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped table-hover text-center" style="font-size: 1.15rem;">
+                        <thead class="thead-dark" style="font-size: 1.2rem;">
+                            <tr>
+                                <th>Karat Group</th>
+                                <th>Total Quantity</th>
+                                <th>Total Gross Weight</th>
+                                <th>Total Pure Weight</th>
+                                <th>Total Making</th>
+                                <th>Calculated Purity</th>
+                                <th>Accuracy Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach ($karat_totals as $karat => $summary)
+                            <tr>
+                                <td class="font-weight-bold text-left"><i class="fas fa-gem text-primary"></i> Karat: {{ $karat }}</td>
+                                <td>{{ number_format((float) $summary['qty'], 0) }} Pc(s)</td>
+                                <td>{{ number_format((float) $summary['gweight'], $weight_accuracy) }} g</td>
+                                <td>{{ number_format((float) $summary['pweight'], $weight_accuracy) }} g</td>
+                                <td class="font-weight-bold">{{ number_format((float) $summary['totalmaking'], $amount_accuracy) }}</td>
+                                <td><span class="badge badge-success font-weight-bold" style="font-size: 1.1rem; padding: 6px 12px;">{{ number_format((float) $summary['purity'], 3) }}</span></td>
+                                <td>{!! $statusBadge($summary['is_match']) !!}</td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+
+                        <!-- Modal Grand Total -->
+                        <tfoot style="background-color: #1a252f; color: #ffffff; font-size: 1.25rem; font-weight: 900;">
+                            <tr>
+                                <td style="text-align: right;">Grand Total:</td>
+                                <td>{{ number_format((float) $grand['qty'], 0) }} Pc(s)</td>
+                                <td>{{ number_format((float) $grand['gweight'], $weight_accuracy) }} g</td>
+                                <td>{{ number_format((float) $grand['pweight'], $weight_accuracy) }} g</td>
+                                <td>{{ number_format((float) $grand['totalmaking'], $amount_accuracy) }}</td>
+                                <td><span class="badge badge-warning text-dark font-weight-bold" style="font-size: 1.2rem; padding: 6px 14px;">{{ number_format((float) $grand['purity'], 3) }}</span></td>
+                                <td>-</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-lg font-weight-bold px-4" data-dismiss="modal"><i class="fas fa-times"></i> Close</button>
+            </div>
+
+        </div>
+    </div>
+</div>
+@endpush
 
 @push('scripts')
 <script>

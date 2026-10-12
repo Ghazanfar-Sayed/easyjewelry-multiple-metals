@@ -384,7 +384,7 @@
         <!-- /.card-body -->
 
         <div class="card-footer">
-        <button type="button" class="btn btn-success btn-flat" id="nextopenentersubdetails" name="nextopenentersubdetails" style="float:right">Next</button>
+        <button type="button" class="btn btn-success btn-flat" id="nextopenentersubdetails" name="nextopenentersubdetails" style="float:right" disabled>Next</button>
 
         </div>
         <!-- /.card-footer-->
@@ -427,6 +427,11 @@ $(document).ready (function (){
 
 
   $('#nextopenentersubdetails').on('click', function() {
+
+        // Extra protection: Party must be selected
+        if(!$('#party').val()){
+            return false;
+        }
 
         var barcodeablecount = 0;
 
@@ -821,17 +826,22 @@ $.ajax({
       totalcalc();
 
       function validatebutton(){
-              if($('#table>tbody').length <= 0){
-                  $('#nextopenentersubdetails').attr("disabled","disabled");
+              var party = $('#party').val();
+
+              // IMPORTANT: if Party is empty, Next MUST remain disabled.
+              if(!party || party === ''){
+                  $('#nextopenentersubdetails').prop('disabled',true);
+              }else if($('#table>tbody').length <= 0){
+                  $('#nextopenentersubdetails').prop('disabled',true);
               }else{
                 if(role == 2){
                   if(Number($('#totalpaymentshow').val().replace(/,/g,'')) == Number($('#totalamountshow').val().replace(/,/g,''))){
-                    $('#nextopenentersubdetails').attr("disabled",false);
+                    $('#nextopenentersubdetails').prop('disabled',false);
                   }else{
-                    $('#nextopenentersubdetails').attr("disabled","disabled");
+                    $('#nextopenentersubdetails').prop('disabled',true);
                   }
                 }else{
-                  $('#nextopenentersubdetails').attr("disabled",false);
+                  $('#nextopenentersubdetails').prop('disabled',false);
                 }
               }
               setTimeout(validatebutton, 500);

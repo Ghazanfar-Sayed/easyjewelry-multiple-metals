@@ -9,9 +9,13 @@ use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,6 +31,7 @@ use Illuminate\Database\Eloquent\Builder;
  *    barcode); it now opens EditBill and is disabled once pieces are sold — "Edit Wholesale" opens
  *    EditBillWholesale, which keeps sold pieces like the legacy page did;
  *  - grand totals (qty / weights / making / total) as table summaries;
+ *  - the numerical filter box (column + = / >= / <= / between) of the newer legacy page;
  *  - delete = ajaxdelete type 16.
  */
 class BillsTable
@@ -38,6 +43,76 @@ class BillsTable
         static $cache = [];
 
         return $cache[$record->id] ??= validateeditanddeletein(self::IN_TYPE, $record->id);
+    }
+
+    /** Legacy viewbills.php "Filter Column" options => tbl_bill column. */
+    public const NUMERIC_FILTER_COLUMNS = [
+        'totalquantity' => 'Total Quantity',
+        'totalgweight' => 'Total G.Weight',
+        'totalpweight' => 'Total P.Weight',
+        'totalmaking' => 'Total Making',
+        'total' => 'Total Amount',
+    ];
+
+    public const NUMERIC_FILTER_OPERATORS = [
+        'eq' => 'Equal to (=)',
+        'gte' => 'Greater or Equal (≥)',
+        'lte' => 'Smaller or Equal (≤)',
+        'between' => 'Between',
+    ];
+
+    /**
+     * Legacy numerical filter box: no value = no filter; "between" without a second
+     * value means >= the first one; the two ends of "between" may be given in any order.
+     */
+    public static function numericFilter(): Filter
+    {
+        $number = fn ($value): ?float => is_numeric(str_replace(',', '', (string) $value)) ? (float) str_replace(',', '', (string) $value) : null;
+
+        return Filter::make('numeric')
+            ->label('Amount filter')
+            ->schema([
+                Select::make('column')->label('Filter Column')->options(self::NUMERIC_FILTER_COLUMNS)->default('total')->selectablePlaceholder(false)->live(),
+                Select::make('op')->label('Condition')->options(self::NUMERIC_FILTER_OPERATORS)->default('eq')->selectablePlaceholder(false)->live(),
+                TextInput::make('value')->label('Value')->placeholder('0.00'),
+                TextInput::make('to')->label('To Value')->placeholder('0.00')
+                    ->visible(fn (Get $get): bool => $get('op') === 'between'),
+            ])
+            ->columns(2)
+            ->query(function (Builder $query, array $data) use ($number): Builder {
+                $column = array_key_exists($data['column'] ?? '', self::NUMERIC_FILTER_COLUMNS) ? $data['column'] : 'total';
+                $value = $number($data['value'] ?? null);
+                $to = $number($data['to'] ?? null);
+
+                if ($value === null) {
+                    return $query;
+                }
+
+                return match ($data['op'] ?? 'eq') {
+                    'gte' => $query->where($column, '>=', $value),
+                    'lte' => $query->where($column, '<=', $value),
+                    'between' => $to === null
+                        ? $query->where($column, '>=', $value)
+                        : $query->whereBetween($column, [min($value, $to), max($value, $to)]),
+                    default => $query->where($column, '=', $value),
+                };
+            })
+            ->indicateUsing(function (array $data) use ($number): array {
+                $value = $number($data['value'] ?? null);
+                if ($value === null) {
+                    return [];
+                }
+
+                $label = self::NUMERIC_FILTER_COLUMNS[$data['column'] ?? 'total'] ?? 'Total Amount';
+                $to = $number($data['to'] ?? null);
+
+                return [match ($data['op'] ?? 'eq') {
+                    'gte' => $label.' ≥ '.$value,
+                    'lte' => $label.' ≤ '.$value,
+                    'between' => $to === null ? $label.' ≥ '.$value : $label.' between '.min($value, $to).' and '.max($value, $to),
+                    default => $label.' = '.$value,
+                }];
+            });
     }
 
     public static function configure(Table $table): Table
@@ -80,6 +155,7 @@ class BillsTable
                 LegacyList::branchFilter(),
                 LegacyList::dateRangeFilter(),
                 SelectFilter::make('billtype')->label('Type')->options([1 => 'Unfix', 2 => 'Fix']),
+                self::numericFilter(),
             ])
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (Bill $record) => \App\Filament\Resources\BillAudits\BillAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)

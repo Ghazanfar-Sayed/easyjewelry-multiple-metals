@@ -133,6 +133,11 @@
                             <div style="text-align:center;color:red" class="labelforfileinput1">
                             No File Chosen.
                           </div>
+                            <button type="submit" name="remove_logo" value="1" class="btn btn-danger btn-sm btn-block mt-2"
+                                    {{ \App\Http\Controllers\Pages\GeneralsetController::logoUploaded($logopicid) ? '' : 'disabled' }}
+                                    onclick="return confirm('Are you sure you want to remove the Logo?');">
+                            <i class="fas fa-trash"></i> Remove Logo
+                            </button>
                         </div>
 
                     </div>
@@ -150,6 +155,11 @@
                     <div style="text-align:center;color:red" class="labelforfileinput2">
                             No File Chosen.
                           </div>
+                            <button type="submit" name="remove_widelogo" value="1" class="btn btn-danger btn-sm btn-block mt-2"
+                                    {{ \App\Http\Controllers\Pages\GeneralsetController::logoUploaded($widelogopicid) ? '' : 'disabled' }}
+                                    onclick="return confirm('Are you sure you want to remove the Wide Logo?');">
+                            <i class="fas fa-trash"></i> Remove Wide Logo
+                            </button>
                   </div>
                 </div>
 
@@ -165,6 +175,11 @@
                     <div style="text-align:center;color:red" class="labelforfileinput4">
                             No File Chosen.
                           </div>
+                            <button type="submit" name="remove_arwidelogo" value="1" class="btn btn-danger btn-sm btn-block mt-2"
+                                    {{ \App\Http\Controllers\Pages\GeneralsetController::logoUploaded($widelogoarpicid) ? '' : 'disabled' }}
+                                    onclick="return confirm('Are you sure you want to remove the Arabic Wide Logo?');">
+                            <i class="fas fa-trash"></i> Remove Arabic Wide Logo
+                            </button>
                   </div>
                 </div>
 
@@ -180,6 +195,11 @@
                     <div style="text-align:center;color:red" class="labelforfileinput3">
                             No File Chosen.
                           </div>
+                            <button type="submit" name="remove_favicon" value="1" class="btn btn-danger btn-sm btn-block mt-2"
+                                    {{ is_file(public_path('favicon.ico')) ? '' : 'disabled' }}
+                                    onclick="return confirm('Are you sure you want to remove the Favicon?');">
+                            <i class="fas fa-trash"></i> Remove Favicon
+                            </button>
                   </div>
                 </div>
 
@@ -314,10 +334,10 @@ $(document).ready(function() {
 
     if($(this).attr("id") != 3){
 
-      if ($(this).val != "" && extension == ".png"){
+      if ($(this).val() != "" && extension == ".png"){
       $(".labelforfileinput"+$(this).attr("id")).css("color","green");
       $(".labelforfileinput"+$(this).attr("id") ).text("File Chosen.");
-    }else if ($(this).val != "" && extension != ".png"){
+    }else if ($(this).val() != "" && extension != ".png"){
       $(".labelforfileinput"+$(this).attr("id")).css("color","red");
       $(".labelforfileinput"+$(this).attr("id") ).text("Wrong File Extension.");
       $(this).val("");
@@ -325,10 +345,10 @@ $(document).ready(function() {
 
     }else{
 
-      if ($(this).val != "" && extension == ".ico"){
+      if ($(this).val() != "" && extension == ".ico"){
       $(".labelforfileinput"+$(this).attr("id")).css("color","green");
       $(".labelforfileinput"+$(this).attr("id") ).text("File Chosen.");
-    }else if ($(this).val != "" && extension != ".ico"){
+    }else if ($(this).val() != "" && extension != ".ico"){
       $(".labelforfileinput"+$(this).attr("id")).css("color","red");
       $(".labelforfileinput"+$(this).attr("id") ).text("Wrong File Extension.");
       $(this).val("");

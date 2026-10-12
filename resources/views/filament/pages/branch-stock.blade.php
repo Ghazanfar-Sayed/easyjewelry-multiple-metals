@@ -1,6 +1,6 @@
 {{--
   branch.php: the item list of one branch, partitioned by karat with a subtotal per
-  karat and a grand total. The legacy page was a plain bordered table with
+  karat and a grand total (with Total Making and the purity of every karat group). The legacy page was a plain bordered table with
   PHP-built group rows (DataTables ordering was off), so a plain table is the
   faithful shape here too.
 --}}
@@ -10,6 +10,7 @@
     @php
         $report = $this->report();
         $weightAccuracy = (int) cfg('weight_accuracy');
+        $amountAccuracy = (int) cfg('amount_accuracy');
     @endphp
 
     <x-filament::section>
@@ -29,6 +30,7 @@
                         <th class="num">Total Quantity</th>
                         <th class="num">Total G.Weight</th>
                         <th class="num">Total P.Weight</th>
+                        <th class="num">Total Making</th>
                         <th>Barcoding Status</th>
                         <th>View</th>
                     </tr>
@@ -36,7 +38,7 @@
                 <tbody>
                     @forelse ($report['groups'] as $karat => $group)
                         <tr class="ej-rt-section">
-                            <td colspan="9">Karat: {{ $karat }}</td>
+                            <td colspan="10">Karat: {{ $karat }}</td>
                         </tr>
 
                         @foreach ($group['rows'] as $row)
@@ -48,6 +50,7 @@
                                 <td class="num">{{ number_format($row['quantity'], 0) }} <b>Pc(s)</b></td>
                                 <td class="num">{{ number_format($row['gweight'], $weightAccuracy) }} <b>g</b></td>
                                 <td class="num">{{ number_format($row['pweight'], $weightAccuracy) }} <b>g</b></td>
+                                <td class="num" style="font-weight:800;white-space:nowrap">{{ number_format($row['making'], $amountAccuracy) }}</td>
                                 <td class="{{ $row['status'] === 'Complete' ? 'ej-rt-pos' : 'ej-rt-neg' }}">{{ $row['status'] }}</td>
                                 <td>
                                     @if ($row['view_url'])
@@ -61,12 +64,13 @@
                             <td colspan="4" class="num">Total for Karat {{ $karat }}:</td>
                             <td class="num">{{ number_format((float) $group['quantity'], 0) }} Pc(s)</td>
                             <td class="num">{{ number_format((float) $group['gweight'], $weightAccuracy) }} g</td>
-                            <td class="num">{{ number_format((float) $group['pweight'], $weightAccuracy) }} g</td>
+                            <td class="num">{{ number_format((float) $group['pweight'], $weightAccuracy) }} g · Purity: {{ number_format((float) $group['purity'], 3) }}</td>
+                            <td class="num" style="white-space:nowrap">{{ number_format((float) $group['making'], $amountAccuracy) }}</td>
                             <td colspan="2"></td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9">No items to show.</td>
+                            <td colspan="10">No items to show.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -75,7 +79,8 @@
                         <th colspan="4" class="num">Grand Total:</th>
                         <th class="num">{{ number_format((float) $report['totals']['quantity'], 0) }} Pc(s)</th>
                         <th class="num">{{ number_format((float) $report['totals']['gweight'], $weightAccuracy) }} g</th>
-                        <th class="num">{{ number_format((float) $report['totals']['pweight'], $weightAccuracy) }} g</th>
+                        <th class="num">{{ number_format((float) $report['totals']['pweight'], $weightAccuracy) }} g · Purity: {{ number_format((float) $report['totals']['purity'], 3) }}</th>
+                        <th class="num" style="white-space:nowrap">{{ number_format((float) $report['totals']['making'], $amountAccuracy) }}</th>
                         <th></th>
                         <th></th>
                     </tr>

@@ -1,19 +1,19 @@
-{{-- Port of invoice.php (stand-alone print page: extends layouts.print, no header.php) --}}
+{{-- Port of invoice.php (stand-alone print page: extends layouts.print, no header.php).
+     Newer legacy layout: QTY / Amount headings, one stamp image (assets/logo.png), a "Paid"
+     stamp centred between the customer messages, A4 page breaks and the KYC footer pinned
+     to the bottom of the second page. The legacy `if(true){…}else{…}` dead branches are gone. --}}
 @extends('layouts.print')
 @use('App\Support\PrintLocale')
 @section('print-document', '1')
 @php($showvat = PrintLocale::showVat($rowinvoice->vat))
-
 @section('title'){{ $rowparty->party_name ?? '' }}@if ($rowinvoice->branch != 2) {{ pt('Invoice #:id', ['id' => $rowinvoice->id]) }}@endif
 @endsection
-
 @section('body-class', '')
-
 @push('head')
 <style>
+    html,
     body {
         width: 100%;
-        height: 100%;
         margin: 0;
         padding: 0;
         background-color: white;
@@ -24,6 +24,7 @@
         -moz-box-sizing: border-box;
     }
     .page {
+        position: relative;
         width: 210mm;
         min-height: 297mm;
         padding: 10mm;
@@ -33,8 +34,8 @@
         background: white;
         box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
     }
-
     @page {
+        size: A4;
         margin: 0 !important;
     }
     @media print {
@@ -42,15 +43,23 @@
             width: 210mm;
             height: 297mm;
         }
+        body {
+            background: white !important;
+        }
         .page {
             margin: 0;
             border: initial;
             border-radius: initial;
-            width: initial;
-            min-height: initial;
+            width: 210mm;
+            min-height: 297mm;
             box-shadow: initial;
             background: white;
             page-break-after: always;
+            break-after: page;
+        }
+        .page:last-child {
+            page-break-after: auto;
+            break-after: auto;
         }
         .no-print, .no-print *
         {
@@ -64,12 +73,24 @@
                 box-shadow: none !important;
                 outline: none !important;
             }
+        #stamp,
+        #paidstamp {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        #stamp img,
+        #paidstamp img {
+            opacity: 1 !important;
+            filter: none !important;
+        }
+        /* Keep the paid stamp in its fixed centre position while printing. */
+        #paidstamp {
+            visibility: inherit !important;
+        }
     }
-
     .column {
         float: inline-start;
     }
-
     .columntype {
         float: inline-start;
         width: 30%;
@@ -81,28 +102,21 @@
     	margin-top:3%;
     	font-family:Arial;
     }
-
     .row:after {
         content: "";
         display: table;
         clear: both;
     }
-
     hr{
         height: 5px;
         border: 2px solid black;
         border-radius: 10px;
         background: linear-gradient(to left , gold , goldenrod );
     }
-
     table{
-
         width:100%;
         border-collapse: collapse;
-
-
     }
-
     tr{
         line-height:40px;
         border: 2px solid black;
@@ -110,11 +124,123 @@
     }
     td{
         border: 2px solid black;
-
     }
     .no-border {
   border: none !important;
 }
+
+    /* STAMP */
+    #stamp {
+        display: none;
+        position: relative;
+        margin-top: -165px;
+        margin-bottom: 40px;
+        margin-inline-start: 150px;
+        z-index: 1000;
+    }
+    #stamp img {
+        width: 35%;
+        height: auto;
+        opacity: 1 !important;
+        filter: none !important;
+        display: block;
+    }
+
+    /* PAID STAMP: always occupies the centre cell, hidden with visibility (not display)
+       so showing it never moves the customer messages. */
+    #paidstamp {
+        position: relative;
+        width: 20%;
+        height: 58px;
+        border: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        text-align: center;
+        vertical-align: middle;
+        line-height: 1;
+        visibility: hidden;
+    }
+    #paidstamp img {
+        position: absolute;
+        width: 120px;
+        max-width: 120px;
+        height: auto;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        margin: 0;
+        padding: 0;
+        opacity: 1 !important;
+        filter: none !important;
+        display: block;
+    }
+
+    /* CUSTOMER MESSAGE: fixed row height, no space between the memo and the messages */
+    .customer-message-table {
+        position: relative;
+        width: 100%;
+        table-layout: fixed;
+        border: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .customer-message-row {
+        position: relative;
+        height: 58px;
+        border: 0 !important;
+        line-height: 1.6 !important;
+    }
+    .customer-message-left {
+        position: relative;
+        width: 40%;
+        border: 0 !important;
+        padding: 5px 8px;
+        vertical-align: middle;
+        text-align: start;
+        line-height: 1.6;
+    }
+    .customer-message-center {
+        position: relative;
+        width: 20%;
+        border: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        vertical-align: middle;
+    }
+    .customer-message-right {
+        position: relative;
+        width: 40%;
+        border: 0 !important;
+        padding: 5px 8px;
+        vertical-align: middle;
+        text-align: {{ PrintLocale::rtl() ? 'left' : 'right' }};
+        line-height: 1.6;
+        direction: rtl;
+    }
+
+    /* KYC SECOND PAGE: footer pinned to the bottom of the page */
+    .kyc-page {
+        position: relative;
+        min-height: 297mm;
+        padding-bottom: 35mm;
+    }
+    .kyc-footer {
+        position: absolute;
+        left: 10mm;
+        right: 10mm;
+        bottom: 8mm;
+        width: calc(100% - 20mm);
+        text-align: center;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+    .kyc-footer hr {
+        width: 100%;
+        margin-bottom: 10px;
+    }
+    .kyc-content {
+        width: 100%;
+    }
 
     /* The legacy page loaded only Font Awesome + jQuery; layouts.print also loads
        Bootstrap/AdminLTE, whose flex ".row" and content-box "hr" would change the
@@ -123,105 +249,59 @@
     hr { box-sizing: border-box; }
 </style>
 @endpush
-
 @section('content')
+{{-- ============================== PAGE 1 - INVOICE ============================== --}}
     <div class="book">
-
     <div class="page">
-
     <div class="controls no-print">
         <button  style="float:inline-start;background-color:#DBD8D6" onclick="location.href='{{ url('/viewinvoices') }}'" ><i class="fas fa-arrow-circle-left fa-2x"></i></button>
         <button style="float:inline-end;background-color:#DBD8D6" onclick=window.print()><i class="fas fa-print fa-2x"></i></button>
         <button type="button" id="stampbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>STAMP</b></button>
-        <button type="button"  style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ url('/invoice') }}?id={{ $id }}&to=1'"><b>T</b></button>
-
-
+        <button type="button" id="paidbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>{{ pt('Paid') }}</b></button>
         <br><br>
     </div>
 
-
-    @if (true)
-
                 <div class="row">
-
                 <div class="column" style="width:32%">
-
-                <img src="{{ asset('assets/logo/'.$widelogopicid.'.png') }}" width="80%" >
-
+                <img src="{{ asset('assets/logo/'.$widelogopicid.'.png') }}" width="80%" style="opacity:1 !important;filter:none !important;">
                 </div>
-
                 @if ($arlogoexists)
-
                 <div class="columntype">
-
                     @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">
                         فاتورة ضريبية
                     </div>@endif
-
                     <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
-
                 </div>
-
                 <div class="column" style="width:32%">
-
-                    <img src="{{ asset('assets/logo/'.$widelogoarpicid.'.png') }}" width="100%" >
-
+                    <img src="{{ asset('assets/logo/'.$widelogoarpicid.'.png') }}" width="100%" style="opacity:1 !important;filter:none !important;">
                 </div>
-
-
-
                 @else
-
-                <div class="columntype" style="width:64%;">
-
+                <div class="columntype" style="width:64%">
                 @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">
                         فاتورة ضريبية
                     </div>@endif
-
                     <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
-
-
                 </div>
-
-
-
-
                 @endif
-
-
                 </div>
-
-                <hr style=";z-index:1000;">
+                <hr style="z-index:1000;">
                 <br>
 
-
-
-
-
-
+        <!-- BILL TO -->
         <div class="row">
-
-            <div class="column" style="width:43%;border: 2px solid black;border-radius:2%;height:10%;padding:1%" cellpadding="5%">
-
-            <span >
+            <div class="column" style="width:43%;border:2px solid black;border-radius:2%;height:10%;padding:1%;">
+            <span>
                 <b>{{ pt('Bill To') }}</b>
             </span>
-
             <hr style="width:95%">
-            <div >
-                <span >{{ $rowparty->party_name ?? '' }}<br></span>
-                <span >{{ $rowparty->contact_number ?? '' }}<br></span>
-
-                <span >@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-
-                <span >@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+            <div>
+                <span>{{ $rowparty->party_name ?? '' }}<br></span>
+                <span>{{ $rowparty->contact_number ?? '' }}<br></span>
+                @if (($rowparty->email ?? '') != '')<span>{{ $rowparty->email }}<br></span>@endif
+                @if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')<span>{{ $rowparty->trn }}<br></span>@endif
             </div>
-
-
             </div>
-
             <div class="column" style="margin-inline-start:12%;">
-
                 <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>{{ pt('Invoice #') }}</b> : {{ $shortcut.'-'.$rowinvoice->id }}
                 <br>
                 <br>
@@ -229,30 +309,22 @@
                 <br>
                 <br>
                 @if (PrintLocale::vat())<i class="fa fa-folder-open" aria-hidden="true"></i> | <b>{{ pt('TRN') }}</b> : {{ $trn }}
-
                 <br>
                 <br>
                 @endif<i class="fa fa-user" aria-hidden="true"></i> | <b>{{ pt('Salesman') }}</b> : {{ fetchusername($rowinvoice->salesman ?? null) }}
-
-
             </div>
-
         </div>
-
         <br>
 
-
-
-            <table >
-
+        <!-- ITEM TABLE -->
+            <table>
                 <tr style="background-color:Gainsboro">
-                <td style="text-align:center"><strong>{{ pt('Quantity') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('QTY') }}</strong></td>
                 <td style="text-align:center"><strong>{{ pt('Description') }}</strong></td>
                 <td style="text-align:center"><strong>{{ pt('Karat') }}</strong></td>
                 <td style="text-align:center"><strong>{{ pt('Weight') }}</strong></td>
-                <td style="text-align:center"><strong>{{ pt('Total Value') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Amount') }}</strong></td>
                 </tr>
-
                 @foreach ($rows as $r)
                     @if ($r['noweight'])
                             <tr>
@@ -266,109 +338,70 @@
                             <tr>
                             <td style="text-align:center">{{ $r['quantity'] }}</td>
                             <td style="text-align:center">{{ $r['description'] }}</td>
-                            <td style="text-align:center">{{ $r['karat'] }}{{ pt('K') }}</td>
+                            <td style="text-align:center">@if ($r['karat'] !== null){{ $r['karat'] }}{{ pt('K') }}@endif</td>
                             <td style="text-align:center">{{ number_format((float) $r['gweight'], (int) $weight_accuracy) }} {{ pt('g') }}</td>
                             <td style="text-align:center">{{ number_format((float) $r['total'], (int) $amount_accuracy) }}</td>
                             </tr>
                     @endif
                 @endforeach
-
                 @for ($f = 0; $f < $fillerrows; $f++)
                         <tr>
-                        <td >&nbsp;</td>
-                        <td ></td>
-                        <td ></td>
-                        <td ></td>
-                        <td ></td>
+                        <td>&nbsp;</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
                         </tr>
                 @endfor
 
+                        <!-- TOTALS -->
                         <tr style="border-inline-start:0">
-                        <td colspan="3" rowspan="{{ $showvat ? 4 : 2 }}" style="width:60%;font-size:14px;line-height: 15px; border-inline-start:0;border-bottom:0">
-                            <!--
-                        <li>The original sale invoice is required for any exchange/refund.</li>
-                        <li>Jewelery can be exchanged within 7 days of purchase if in good condition and without signs of use.</li>
-                        <li>Within 7 days, a refund can be given if the jewelery has an evident manufacturing defect and is not repairable.</li>
-                        <li>Customized jewelery cannot be returned or exchanged.</li>
-                        <li>Nose pins and tops are non-exchangeable due to hygiene reasons.</li>
-                            -->
-
-
-
-
-
-
+                        <td colspan="3" rowspan="{{ $showvat ? 4 : 2 }}" style="width:60%;font-size:14px;line-height:15px;border-inline-start:0;border-bottom:0">
                         </td>
-
-                        <td colspan="1" style="text-align:center;background-color:Gainsboro"><strong>{{ pt('Weight') }} </strong></td>
-                        <td colspan="2" style="border-inline-start:0px;padding-inline-start:10px">{{ number_format((float) $totalgweight, (int) $weight_accuracy) }} {{ pt('g') }}</td>
-
+                        <td colspan="1" style="text-align:center;background-color:Gainsboro"><strong>{{ pt('Weight') }}</strong></td>
+                        <td colspan="2" style="border-inline-start:0;padding-inline-start:10px">{{ number_format((float) $totalgweight, (int) $weight_accuracy) }} {{ pt('g') }}</td>
                         </tr>
-
                         @if ($showvat)<tr style="border:0px">
-                        <td colspan="1" style="text-align:center;background-color:Gainsboro"><strong>{{ pt('Subtotal') }} </strong></td>
-                        <td colspan="2" style="border-inline-start:0px;padding-inline-start:10px">@if (false){{ number_format((float) $rowinvoice->total / 1.05, (int) $amount_accuracy) }}@else{{ number_format((float) $rowinvoice->subtotal, (int) $amount_accuracy) }}@endif {{ fetchcurrencyabb($rowinvoice->currency) }}</td>
-
-
+                        <td colspan="1" style="text-align:center;background-color:Gainsboro"><strong>{{ pt('Subtotal') }}</strong></td>
+                        <td colspan="2" style="border-inline-start:0px;padding-inline-start:10px">{{ number_format((float) $rowinvoice->subtotal, (int) $amount_accuracy) }} {{ fetchcurrencyabb($rowinvoice->currency) }}</td>
                         </tr>
-
                         <tr style="border:0px">
-                        <td colspan="1" style="text-align:center;background-color:Gainsboro"><strong>{{ pt('VAT') }} </strong></td>
-                        <td colspan="2" style="border-inline-start:0px;padding-inline-start:10px">@if (false){{ number_format((float) $rowinvoice->total - ((float) $rowinvoice->total / 1.05), (int) $amount_accuracy) }}@else{{ number_format((float) $rowinvoice->vat, (int) $amount_accuracy) }}@endif {{ fetchcurrencyabb($rowinvoice->currency) }}</td>
-
+                        <td colspan="1" style="text-align:center;background-color:Gainsboro"><strong>{{ pt('VAT') }}</strong></td>
+                        <td colspan="2" style="border-inline-start:0px;padding-inline-start:10px">{{ number_format((float) $rowinvoice->vat, (int) $amount_accuracy) }} {{ fetchcurrencyabb($rowinvoice->currency) }}</td>
                         </tr>@endif
-
                         <tr style="border:0px">
-
-
-
-
-                        <td colspan="1" style="text-align:center;background-color:Gainsboro"><strong>{{ pt('Total') }} </strong></td>
+                        <td colspan="1" style="text-align:center;background-color:Gainsboro"><strong>{{ pt('Total') }}</strong></td>
                         <td colspan="2" style="border-inline-start:0px;padding-inline-start:10px">{{ number_format((float) $rowinvoice->total, (int) $amount_accuracy) }} {{ fetchcurrencyabb($rowinvoice->currency) }}</td>
-
                         </tr>
-
-
-
             </table>
 
+            <!-- STAMP IMAGE -->
+            <div id="stamp">
+                <img src="{{ asset('assets/logo.png') }}" alt="STAMP">
+            </div>
 
-            <div id="stamp" style="opacity:20;margin-top:-165px;margin-bottom:40px;margin-inline-start:150px"><img src="{{ asset('assets/'.$stamppath.'.png') }}" style="width: 35%;"></div>
-
-
-            <table >
-                    <tr style="border:0px; text-align:center;line-height:2">
-                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Memo') }} </strong></td>
+            <!-- MEMO -->
+            <table style="margin-bottom:0 !important;border-bottom:0 !important;">
+                    <tr style="border:0px;text-align:center;line-height:2">
+                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Memo') }}</strong></td>
                                 <td style="border-inline-start:0px"><input style="width:98%" id="{{ $rowinvoice->id }}" class="memoinvoice" value="{{ $rowinvoice->memo ?? '' }}" /></td>
-
                     </tr>
+            </table>
 
-                </table>
+            <!-- CUSTOMER MESSAGE (no extra space after the memo) -->
+            <table class="customer-message-table">
+                <tr class="customer-message-row">
+                    <td class="customer-message-left">{{ pt('Thank you for shopping at :company. We appreciate your trust in us and hope to see you again.', ['company' => $company_name]) }}</td>
+                    <td class="customer-message-center" id="paidstamp"><img src="{{ asset('assets/paid1.png') }}" alt="PAID"></td>
+                    <td class="customer-message-right">@if (PrintLocale::arabic())شكرًا لتسوقكم في مجوهرات الوحدة ذ.م.م. نقدر ثقتكم بنا ونتطلع لرؤيتكم مرة أخرى@endif</td>
+                </tr>
+            </table>
 
+            <br>
+            <br>
 
-                <table style="border:0px;">
-                    <tr style="border:0px;">
-
-
-
-
-
-                    <td style="border:0px;padding:5px;line-height:1.8;width:40%" wh>{{ pt('Thank you for shopping at :company. We appreciate your trust in us and hope to see you again.', ['company' => $company_name]) }}</td>
-                    <td style="border:0px;width:25%"></td>
-                    <td style="border:0px;text-align:end;line-height:1.8;">
-                    @if (PrintLocale::arabic())شكرًا لتسوقكم في مجوهرات الوحدة ذ.م.م. نقدر ثقتكم بنا ونتطلع لرؤيتكم مرة أخرى@endif                    </td>
-
-
-
-
-                </table>
-
-</br>
-</br>
-
-
-
-  <div class="row">
+        <!-- SIGNATURES -->
+        <div class="row">
             <div class="column" style="width:49%;text-align:center">
             <span style="float:inline-start">
                 &nbsp;--------------------------------------------------
@@ -376,385 +409,125 @@
                 <strong>{{ pt('Customer Signature') }}</strong>
                 </span>
             </div>
-
             <div class="column" style="width:50%;text-align:center">
                 <span style="float:inline-end">
                 --------------------------------------------------
                 <br>
                 <strong>{{ pt('Authorized Signatory') }}</strong>
-
                 </span>
             </div>
         </div>
 
+        <br>
+        <br>
 
-                        </table>
-
-</br>
-</br>
-
-
-        <hr >
-
-        <div class="row" style="text-align:center;">
-            @if (($rowbranch->address ?? '') != '')<i class='fas fa-map-marked-alt'></i>  : {{ $rowbranch->address }}</br>@endif
-            @if (($rowbranch->landline_number ?? '') != '')@endif
-            @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-mobile'></i>  : {{ $rowbranch->mobile_number }}@endif @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-envelope'></i>  : {{ $rowbranch->email }}@endif
-            @if (($website ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fa fa-globe'></i>  : {{ $website }}@endif
+        <!-- INVOICE FOOTER -->
+        <hr>
+        <div class="row" style="text-align:center;line-height:1.6;">
+            @if (($rowbranch->address ?? '') != '')<i class='fas fa-map-marked-alt'></i> : {{ $rowbranch->address }}<br>@endif
+            @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-mobile'></i> : {{ $rowbranch->mobile_number }}@endif
+            @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-envelope'></i> : {{ $rowbranch->email }}@endif
+            @if (($website ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fa fa-globe'></i> : {{ $website }}@endif
         </div>
-
-    @else
-
-            <style>
-                 body {
-
-        font: 15pt "Arial";
-    }
-            </style>
-
-        </br>
-        </br>
-        </br>
-        </br>
-
-        <div class="row">
-
-<div class="column" style="width:32%">
-
-
-</div>
-
-
-
-
-</div>
-
-<br>
-
-
-
-
-
-
-
-
-<div class="row">
-
-<div class="column" style="width:43%;border: 2px solid black;border-radius:2%;height:10%;padding:1%" cellpadding="5%">
-
-<span >
-<b>{{ pt('Bill To') }}</b>
-</span>
-
-<hr style="width:95%">
-<div >
-<span >{{ $rowparty->party_name ?? '' }}<br></span>
-<span >{{ $rowparty->contact_number ?? '' }}<br></span>
-
-<span >@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-
-<span >@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
-</div>
-
-
-</div>
-
-<div class="column" style="margin-inline-start:12%;">
-
-<i class="fa fa-list-ol" aria-hidden="true"></i> | <b> #</b> : {{ $rowinvoice->id }}
-<br>
-<br>
-<i class="fa fa-calendar" aria-hidden="true"></i> | <b> {{ pt('Date') }}</b> : {{ pdate($rowinvoice->date, 'd/M/Y') }}
-<br>
-<br>
-
-
-
-</div>
-
-</div>
-
-<br>
-
-
-
-<table >
-
-<tr style="background-color:Gainsboro">
-<td style="text-align:center"><strong>{{ pt('Quantity') }}</strong></td>
-<td style="text-align:center"><strong>{{ pt('Description') }}</strong></td>
-<td style="text-align:center"><strong>{{ pt('Karat') }}</strong></td>
-<td style="text-align:center"><strong>{{ pt('Weight') }}</strong></td>
-<td style="text-align:center"><strong>{{ pt('Total Value') }}</strong></td>
-</tr>
-
-@foreach ($rows as $r)
-    @if ($r['noweight'])
-            <tr>
-            <td style="text-align:center">{{ $r['quantity'] }}</td>
-            <td style="text-align:center">{{ $r['description'] }}</td>
-            <td style="text-align:center">-</td>
-            <td style="text-align:center">-</td>
-            <td style="text-align:center">{{ number_format((float) $r['total'], (int) $amount_accuracy) }}</td>
-            </tr>
-    @else
-            <tr>
-            <td style="text-align:center">{{ $r['quantity'] }}</td>
-            <td style="text-align:center">{{ $r['description'] }}</td>
-            <td style="text-align:center">{{ $r['karat'] }}{{ pt('K') }}</td>
-            <td style="text-align:center">{{ number_format((float) $r['gweight'], (int) $weight_accuracy) }} {{ pt('g') }}</td>
-            <td style="text-align:center">{{ number_format((float) $r['total'], (int) $amount_accuracy) }}</td>
-            </tr>
-    @endif
-@endforeach
-
-@for ($f = 0; $f < $fillerrows; $f++)
-        <tr>
-        <td >&nbsp;</td>
-        <td ></td>
-        <td ></td>
-        <td ></td>
-        <td ></td>
-        </tr>
-@endfor
-
-        <tr style="border:0px">
-        <td colspan="3" rowspan="4" style="border:0px;width:60%;padding:2%;font-size:14px;line-height: 15px;">
-
-
-
-
-
-        </td>
-
-        <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Weight') }} </strong></td>
-        <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $totalgweight, (int) $weight_accuracy) }} {{ pt('g') }}</td>
-
-        </tr>
-
-
-
-        <tr style="border:0px">
-
-
-
-
-        <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Total') }} </strong></td>
-        <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $rowinvoice->total, (int) $amount_accuracy) }} {{ fetchcurrencyabb($rowinvoice->currency) }}</td>
-
-        </tr>
-
-
-
-</table>
-
-</br>
-
-
-
-<table>
-    <tr style="border:0px; text-align:center;line-height:2">
-                <td style="background-color:Gainsboro;width:16%"><strong>{{ pt('Memo') }} </strong></td>
-                <td style="border-inline-start:0px"><input style="width:98%" id="{{ $rowinvoice->id }}" class="memoinvoice" value="{{ $rowinvoice->memo ?? '' }}" /></td>
-
-    </tr>
-
-</table>
-
-</br>
-
-
-
-</br>
-
-<div class="row" style="text-align:center;">
-@if (($rowbranch->address ?? '') != '')<i class='fas fa-map-marked-alt'></i>  : {{ $rowbranch->address }}</br>@endif
-@if (($rowbranch->landline_number ?? '') != '')@endif
-@if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-mobile'></i>  : {{ $rowbranch->mobile_number }}@endif
-@if (($rowbranch->email ?? '') != '')</br>&nbsp;&nbsp;<i class='fas fa-envelope'></i>  : {{ $rowbranch->email }}@endif
-</div>
-
-    @endif
-
-
-
-
-
-
+    </div>
     </div>
 
-    </div>
-
-
-
-    {{-- Legacy invoice.php opened a second <body> here (browsers merge it into the first): the KYC page. --}}
-
+{{-- ============================== PAGE 2 - KYC ============================== --}}
     <div class="book">
+    <div class="page kyc-page">
 
-    <div class="page">
-
-
-
-
-    @if (true)
+        <div class="kyc-content">
 
                 <div class="row">
-
                 <div class="column" style="width:32%">
-
-                <img src="{{ asset('assets/logo/'.$widelogopicid.'.png') }}" width="80%" >
-
+                <img src="{{ asset('assets/logo/'.$widelogopicid.'.png') }}" width="80%" style="opacity:1 !important;filter:none !important;">
                 </div>
-
                 @if ($arlogoexists)
-
                 <div class="columntype">
-
                     @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">
                         فاتورة ضريبية
                     </div>@endif
-
                     <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
-
                 </div>
-
                 <div class="column" style="width:32%">
-
-                    <img src="{{ asset('assets/logo/'.$widelogoarpicid.'.png') }}" width="100%" >
-
+                    <img src="{{ asset('assets/logo/'.$widelogoarpicid.'.png') }}" width="100%" style="opacity:1 !important;filter:none !important;">
                 </div>
-
-
-
                 @else
-
                 <div class="columntype" style="width:64%;">
-
-
-
                     <div>{{ pt('KYC') }}</div>
-
-
                 </div>
-
-
-
-
                 @endif
-
-
                 </div>
-
                 <hr style="z-index:1000;">
                 <br>
 
-
-
-
-
-
-            <table >
-                    <tr style="border:0px; text-align:center;line-height:2">
-                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Name') }} </strong></td>
+            <!-- KYC DETAILS -->
+            <table>
+                    <tr style="border:0px;text-align:center;line-height:2">
+                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Name') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ $rowparty->party_name ?? '' }}</td>
-
                     </tr>
-
-                       <tr style="border:0px; text-align:center;line-height:2">
-                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Contact') }} </strong></td>
+                    <tr style="border:0px;text-align:center;line-height:2">
+                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Contact') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ $rowparty->contact_number ?? '' }}</td>
-
                     </tr>
-
-                       <tr style="border:0px; text-align:center;line-height:2">
-                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Email') }} </strong></td>
+                    <tr style="border:0px;text-align:center;line-height:2">
+                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Email') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ $rowparty->email ?? '' }}</td>
-
                     </tr>
-
-                     <tr style="border:0px; text-align:center;line-height:2">
-                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Date of Birth') }} </strong></td>
+                    <tr style="border:0px;text-align:center;line-height:2">
+                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Date of Birth') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ PrintLocale::rtl() && ($rowparty->birthday ?? '') != '' ? pdate($rowparty->birthday) : ($rowparty->birthday ?? '') }}</td>
-
                     </tr>
-
-                      <tr style="border:0px; text-align:center;line-height:2">
-                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Place of Birth') }} </strong></td>
+                    <tr style="border:0px;text-align:center;line-height:2">
+                                <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Place of Birth') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ $rowparty->placeofbirth ?? '' }}</td>
-
                     </tr>
-
-                      <tr style="border:0px; text-align:center;line-height:2">
+                    <tr style="border:0px;text-align:center;line-height:2">
                                 <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Passport / ID #') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ $rowparty->pid ?? '' }}</td>
-
                     </tr>
-
-                      <tr style="border:0px; text-align:center;line-height:2">
+                    <tr style="border:0px;text-align:center;line-height:2">
                                 <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Resedential Status') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ pt((string) ($rowparty->resedentialstatus ?? '')) }}</td>
-
                     </tr>
-
-                     <tr style="border:0px; text-align:center;line-height:2">
+                    <tr style="border:0px;text-align:center;line-height:2">
                                 <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Address') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ $rowparty->address ?? '' }}</td>
-
                     </tr>
-
-
-                     <tr style="border:0px; text-align:center;line-height:2">
+                    <tr style="border:0px;text-align:center;line-height:2">
                                 <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Source of Fund/Wealth') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ pt((string) ($rowparty->sourceoffund ?? '')) }}</td>
-
                     </tr>
-
-                      <tr style="border:0px; text-align:center;line-height:2">
+                    <tr style="border:0px;text-align:center;line-height:2">
                                 <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Political Connection') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ pt((string) ($rowparty->politicalconnection ?? '')) }}</td>
-
                     </tr>
-
-                       <tr style="border:0px; text-align:center;line-height:2">
+                    <tr style="border:0px;text-align:center;line-height:2">
                                 <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Employment Status') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ pt((string) ($rowparty->employmentstatus ?? '')) }}</td>
-
                     </tr>
-
-                      <tr style="border:0px; text-align:center;line-height:2">
+                    <tr style="border:0px;text-align:center;line-height:2">
                                 <td style="background-color:Gainsboro;width:20%"><strong>{{ pt('Employment Details') }}</strong></td>
                                 <td style="border-inline-start:0px">{{ $rowparty->employmentdetails ?? '' }}</td>
-
                     </tr>
+            </table>
 
-                </table>
+            <br>
+            <br>
 
-            </br>
-            </br>
+            <!-- DECLARATION -->
+            <table style="border:0px;">
+                <tr style="border:0px;">
+                    <td style="border:0px;padding:5px;line-height:1.8;width:100%;text-align:center"><strong><font size="+1">{{ pt('Decleration') }}</font></strong><br>{{ pt('I hereby declare that the information given above is true and accurate and the date of writing.') }}</td>
+                </tr>
+            </table>
 
+            <br>
+            <br>
 
-            </br>
-
-                  <table style="border:0px;">
-                    <tr style="border:0px;">
-
-
-
-
-
-                    <td style="border:0px;padding:5px;line-height:1.8;width:100%; text-align:center" wh><strong><font size="+1">{{ pt('Decleration') }}</font></strong></br>{{ pt('I hereby declare that the information given above is true and accurate and the date of writing.') }}
-
-
-</td>
-</tr>
-
-
-                </table>
-
-                    </br>
-            </br>
-
-              <div class="row">
+            <!-- KYC SIGNATURES -->
+            <div class="row">
             <div class="column" style="width:49%;text-align:center">
             <span style="float:inline-start">
                 &nbsp;--------------------------------------------------
@@ -762,245 +535,62 @@
                 <strong>{{ pt('Customer Signature') }}</strong>
                 </span>
             </div>
-
             <div class="column" style="width:50%;text-align:center">
                 <span style="float:inline-end">
                 --------------------------------------------------
                 <br>
                 <strong>{{ pt('Authorized Signatory') }}</strong>
-
                 </span>
             </div>
-        </div>
-</br>
+            </div>
 
-
-            </br>
-
-
-
-
-
-
-
-        <hr >
-
-        <div class="row" style="text-align:center;">
-            @if (($rowbranch->address ?? '') != '')<i class='fas fa-map-marked-alt'></i>  : {{ $rowbranch->address }}</br>@endif
-            @if (($rowbranch->landline_number ?? '') != '')@endif
-            @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-mobile'></i>  : {{ $rowbranch->mobile_number }}@endif @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-envelope'></i>  : {{ $rowbranch->email }}@endif
-            @if (($website ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fa fa-globe'></i>  : {{ $website }}@endif
         </div>
 
-    @else
-
-            <style>
-                 body {
-
-        font: 15pt "Arial";
-    }
-            </style>
-
-        </br>
-        </br>
-        </br>
-        </br>
-
-        <div class="row">
-
-<div class="column" style="width:32%">
-
-
-</div>
-
-
-
-
-</div>
-
-<br>
-
-
-
-
-
-
-
-
-<div class="row">
-
-<div class="column" style="width:43%;border: 2px solid black;border-radius:2%;height:10%;padding:1%" cellpadding="5%">
-
-<span >
-<b>{{ pt('Bill To') }}</b>
-</span>
-
-<hr style="width:95%">
-<div >
-<span >{{ $rowparty->party_name ?? '' }}<br></span>
-<span >{{ $rowparty->contact_number ?? '' }}<br></span>
-
-<span >@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-
-<span >@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
-</div>
-
-
-</div>
-
-<div class="column" style="margin-inline-start:12%;">
-
-<i class="fa fa-list-ol" aria-hidden="true"></i> | <b> #</b> : {{ $rowinvoice->id }}
-<br>
-<br>
-<i class="fa fa-calendar" aria-hidden="true"></i> | <b> {{ pt('Date') }}</b> : {{ pdate($rowinvoice->date, 'd/M/Y') }}
-<br>
-<br>
-
-
-
-</div>
-
-</div>
-
-<br>
-
-
-
-<table >
-
-<tr style="background-color:Gainsboro">
-<td style="text-align:center"><strong>{{ pt('Quantity') }}</strong></td>
-<td style="text-align:center"><strong>{{ pt('Description') }}</strong></td>
-<td style="text-align:center"><strong>{{ pt('Karat') }}</strong></td>
-<td style="text-align:center"><strong>{{ pt('Weight') }}</strong></td>
-<td style="text-align:center"><strong>{{ pt('Total Value') }}</strong></td>
-</tr>
-
-@foreach ($rows as $r)
-    @if ($r['noweight'])
-            <tr>
-            <td style="text-align:center">{{ $r['quantity'] }}</td>
-            <td style="text-align:center">{{ $r['description'] }}</td>
-            <td style="text-align:center">-</td>
-            <td style="text-align:center">-</td>
-            <td style="text-align:center">{{ number_format((float) $r['total'], (int) $amount_accuracy) }}</td>
-            </tr>
-    @else
-            <tr>
-            <td style="text-align:center">{{ $r['quantity'] }}</td>
-            <td style="text-align:center">{{ $r['description'] }}</td>
-            <td style="text-align:center">{{ $r['karat'] }}{{ pt('K') }}</td>
-            <td style="text-align:center">{{ number_format((float) $r['gweight'], (int) $weight_accuracy) }} {{ pt('g') }}</td>
-            <td style="text-align:center">{{ number_format((float) $r['total'], (int) $amount_accuracy) }}</td>
-            </tr>
-    @endif
-@endforeach
-
-@for ($f = 0; $f < $fillerrows; $f++)
-        <tr>
-        <td >&nbsp;</td>
-        <td ></td>
-        <td ></td>
-        <td ></td>
-        <td ></td>
-        </tr>
-@endfor
-
-        <tr style="border:0px">
-        <td colspan="3" rowspan="4" style="border:0px;width:60%;padding:2%;font-size:14px;line-height: 15px;">
-
-
-
-
-
-        </td>
-
-        <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Weight') }} </strong></td>
-        <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $totalgweight, (int) $weight_accuracy) }} {{ pt('g') }}</td>
-
-        </tr>
-
-
-
-        <tr style="border:0px">
-
-
-
-
-        <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Total') }} </strong></td>
-        <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $rowinvoice->total, (int) $amount_accuracy) }} {{ fetchcurrencyabb($rowinvoice->currency) }}</td>
-
-        </tr>
-
-
-
-</table>
-
-</br>
-
-
-
-<table>
-    <tr style="border:0px; text-align:center;line-height:2">
-                <td style="background-color:Gainsboro;width:16%"><strong>{{ pt('Memo') }} </strong></td>
-                <td style="border-inline-start:0px"><input style="width:98%" id="{{ $rowinvoice->id }}" class="memoinvoice" value="{{ $rowinvoice->memo ?? '' }}" /></td>
-
-    </tr>
-
-</table>
-
-</br>
-
-
-
-</br>
-
-<div class="row" style="text-align:center;">
-@if (($rowbranch->address ?? '') != '')<i class='fas fa-map-marked-alt'></i>  : {{ $rowbranch->address }}</br>@endif
-@if (($rowbranch->landline_number ?? '') != '')  <i class='fas fa-phone-alt'></i>  : {{ $rowbranch->landline_number }}@endif
-@if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-mobile'></i>  : {{ $rowbranch->mobile_number }}@endif
-@if (($rowbranch->email ?? '') != '')</br>&nbsp;&nbsp;<i class='fas fa-envelope'></i>  : {{ $rowbranch->email }}@endif
-</div>
-
-    @endif
-
-
-
-
-
+        <!-- KYC FOOTER (bottom of the page) -->
+        <div class="kyc-footer">
+            <hr>
+            @if (($rowbranch->address ?? '') != '')<i class='fas fa-map-marked-alt'></i> : {{ $rowbranch->address }}<br>@endif
+            @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-mobile'></i> : {{ $rowbranch->mobile_number }}@endif
+            @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-envelope'></i> : {{ $rowbranch->email }}@endif
+            @if (($website ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fa fa-globe'></i> : {{ $website }}@endif
+        </div>
 
     </div>
-
     </div>
 @endsection
-
 @push('scripts')
 <script>
-$(document).ready (function (){
+$(document).ready(function () {
 
+    // INITIAL STATE — the paid stamp uses visibility (not .hide()) so its centre cell keeps its size
     $('#stamp').hide();
+    $('#paidstamp').css('visibility', 'hidden');
 
-    $("#stampbtn").click(function(){
-    $('#stamp').toggle();
-  });
+    $('#stampbtn').on('click', function () {
+        $('#stamp').toggle();
+    });
 
+    // Paid image shown/hidden with visibility: the customer messages never move
+    $('#paidbtn').on('click', function () {
+        var paidStamp = $('#paidstamp');
 
+        if (paidStamp.css('visibility') === 'visible') {
+            paidStamp.css('visibility', 'hidden');
+        } else {
+            paidStamp.css('visibility', 'visible');
+        }
+    });
 
-
-$('.memoinvoice').on('change keyup', function() {
-
-
-          $.ajax({
-          url:"{{ url('/ajax/ajaxupdateinvoicememo') }}",
-          method:"POST",
-          data:{
-              memo:$(this).val(), id:$(this).attr("id")
-          }
+    $('.memoinvoice').on('change keyup', function () {
+        $.ajax({
+            url: "{{ url('/ajax/ajaxupdateinvoicememo') }}",
+            method: "POST",
+            data: {
+                memo: $(this).val(),
+                id: $(this).attr("id")
+            }
         });
-      });
-
-
+    });
 
 });
 </script>

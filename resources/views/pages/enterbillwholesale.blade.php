@@ -866,7 +866,9 @@ $.ajax({
       totalcalc();
 
       function validatebutton(){
-              if($('#table>tbody').length <= 0){
+              if($('#party').val() == null || $('#party').val() == ''){
+                  $('#nextopenentersubdetails').attr("disabled","disabled");
+              }else if($('#table>tbody').length <= 0){
                   $('#nextopenentersubdetails').attr("disabled","disabled");
               }else{
                 if(role == 2){

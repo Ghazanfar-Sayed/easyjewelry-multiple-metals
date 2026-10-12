@@ -90,6 +90,7 @@ return [
 
     // ---- Table columns and totals ----------------------------------------------------
     'Quantity' => 'تعداد',
+    'QTY' => 'تعداد',
     'Description' => 'شرح',
     'Desc' => 'شرح',
     'Karat' => 'عیار',

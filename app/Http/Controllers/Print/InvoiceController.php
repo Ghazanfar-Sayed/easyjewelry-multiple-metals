@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  *   ?layout=2  -> invoice2.php (variant with the return conditions + memo)
  *   (default)  -> invoice.php  (tax invoice + KYC page)
  *   ?type=2    -> a sales return: redirects to its (Tax) Credit Note (ReturnNoteController)
- *   ?to=1      -> the legacy "T" flag (set by invoice.php, never printed)
+ *   ?to=1      -> the legacy "T" flag (never printed; the newer invoice.php dropped its button)
  *
  * Data logic copied from app/Http/Controllers/Pages/{Invoice,Invoice1,Invoice2}Controller.
  */
@@ -69,10 +69,14 @@ class InvoiceController extends PrintController
         return view('print.invoice', $shared + $this->defaultData($rowinvoice, $invoicedetails, $branch));
     }
 
-    /** invoice.php: item rows, the (never used) filler rows and $totalgweight. */
+    /**
+     * invoice.php: item rows, the (never used) filler rows and $totalgweight. The newer
+     * invoice.php falls back to the line weight when the barcode is gone, prints no karat
+     * when the item is gone, and always stamps with assets/logo.png.
+     */
     protected function defaultData(object $rowinvoice, $invoicedetails, int|string|null $branch): array
     {
-        $data = $this->weightedRows($invoicedetails);
+        $data = $this->weightedRows($invoicedetails, missingRowGuards: true);
 
         // Legacy: $totalrow = 0, so the filler loop only ever adds a row to an empty table.
         $count = count($invoicedetails);
@@ -85,7 +89,7 @@ class InvoiceController extends PrintController
 
         return $data + [
             'fillerrows' => $fillerrows,
-            'stamppath' => $this->stampPath($branch),
+            'stamppath' => 'logo',
         ];
     }
 
@@ -93,7 +97,7 @@ class InvoiceController extends PrintController
      * The shared invoice.php / invoice2.php loop: rows with gweight 0 print "-" for
      * karat and weight, barcode items take their weight from tbl_item_barcode.gweighttag.
      */
-    protected function weightedRows($invoicedetails): array
+    protected function weightedRows($invoicedetails, bool $missingRowGuards = false): array
     {
         $rows = [];
         $totalgweight = 0;
@@ -114,7 +118,9 @@ class InvoiceController extends PrintController
 
             if (($rowitem->barcodeable ?? null) == 1) {
                 $rowbarcode = DB::table('tbl_item_barcode')->where('id', $rowinvoicedetails->item_details_id ?? null)->first();
-                $gweight = (float) ($rowbarcode->gweighttag ?? 0);
+                $gweight = $missingRowGuards && ! $rowbarcode
+                    ? (float) $rowinvoicedetails->gweight
+                    : (float) ($rowbarcode->gweighttag ?? 0);
             } else {
                 $gweight = (float) $rowinvoicedetails->gweight;
             }
@@ -125,7 +131,7 @@ class InvoiceController extends PrintController
                 'noweight' => false,
                 'quantity' => $rowinvoicedetails->quantity,
                 'description' => $rowinvoicedetails->description,
-                'karat' => $rowitem->karat ?? '',
+                'karat' => $rowitem->karat ?? ($missingRowGuards ? null : ''),
                 'gweight' => $gweight,
                 'total' => $rowinvoicedetails->total,
             ];

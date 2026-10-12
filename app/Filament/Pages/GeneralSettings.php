@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Pages\Support\HasReadableWidth;
+use App\Http\Controllers\Pages\GeneralsetController;
 use App\Services\SiteConfig;
 use App\Support\LegacyAccess;
 use App\Support\PrintLocale;
@@ -121,7 +122,7 @@ class GeneralSettings extends Page
                         ]),
 
                     Section::make('Logos')
-                        ->description('Current pictures are shown next to each upload; a new upload replaces the old file.')
+                        ->description('Current pictures are shown next to each upload; a new upload replaces the old file, Remove deletes it.')
                         ->columns(2)
                         ->schema([
                             Grid::make(1)->schema([
@@ -131,6 +132,7 @@ class GeneralSettings extends Page
                                     ->helperText('Choose file (.png)')
                                     ->acceptedFileTypes(['image/png'])
                                     ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
+                                Actions::make([$this->removeAction('removeLogo', 'Logo', 'logopicid')])->key('removeLogo-actions'),
                             ]),
                             Grid::make(1)->schema([
                                 Image::make(fn () => self::logoUrl('widelogopicid'), 'Wide Logo')->imageHeight('4rem'),
@@ -139,6 +141,7 @@ class GeneralSettings extends Page
                                     ->helperText('Choose file (.png)')
                                     ->acceptedFileTypes(['image/png'])
                                     ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
+                                Actions::make([$this->removeAction('removeWideLogo', 'Wide Logo', 'widelogopicid')])->key('removeWideLogo-actions'),
                             ]),
                             Grid::make(1)->schema([
                                 Image::make(fn () => self::logoUrl('widelogoarpicid'), 'Wide Logo (Arabic)')->imageHeight('4rem'),
@@ -147,6 +150,7 @@ class GeneralSettings extends Page
                                     ->helperText('Choose file (.png)')
                                     ->acceptedFileTypes(['image/png'])
                                     ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
+                                Actions::make([$this->removeAction('removeArWideLogo', 'Arabic Wide Logo', 'widelogoarpicid')])->key('removeArWideLogo-actions'),
                             ]),
                             Grid::make(1)->schema([
                                 Image::make(fn () => asset('favicon.ico').'?v='.(is_file(public_path('favicon.ico')) ? filemtime(public_path('favicon.ico')) : 0), 'Favicon')->imageHeight('2rem'),
@@ -155,6 +159,7 @@ class GeneralSettings extends Page
                                     ->helperText('Choose file (.ico)')
                                     ->acceptedFileTypes(['image/x-icon', 'image/vnd.microsoft.icon'])
                                     ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeFavicon($file)),
+                                Actions::make([$this->removeAction('removeFavicon', 'Favicon', 'favicon')])->key('removeFavicon-actions'),
                             ]),
                         ]),
 
@@ -250,6 +255,44 @@ class GeneralSettings extends Page
         ];
     }
 
+    /**
+     * Legacy remove_logo / remove_widelogo / remove_arwidelogo / remove_favicon buttons
+     * (GeneralsetController::store()): delete the file, reset the picture id to 0. Disabled
+     * while nothing is uploaded.
+     */
+    protected function removeAction(string $name, string $label, string $column): Action
+    {
+        return Action::make($name)
+            ->label('Remove '.$label)
+            ->icon(Heroicon::OutlinedTrash)
+            ->color('danger')
+            ->size('sm')
+            ->requiresConfirmation()
+            ->modalHeading('Remove '.$label)
+            ->modalDescription('Are you sure you want to remove the '.$label.'?')
+            ->disabled(fn (): bool => $column === 'favicon'
+                ? ! is_file(public_path('favicon.ico'))
+                : ! GeneralsetController::logoUploaded(app(SiteConfig::class)->get($column)))
+            ->action(function () use ($label, $column): void {
+                if ($column === 'favicon') {
+                    $target = public_path('favicon.ico');
+                    if (is_file($target)) {
+                        @unlink($target);
+                    }
+                } else {
+                    self::deleteLogo(app(SiteConfig::class)->get($column));
+
+                    DB::table('tbl_config')->where('id', 1)->update([$column => 0]);
+                }
+
+                app(SiteConfig::class)->refresh();
+
+                Notification::make()->success()->title($label.' removed')->send();
+
+                $this->fillForm();
+            });
+    }
+
     /** Legacy: move_uploaded_file(..., "assets/logo/<random 9 digits>.png"); returns the new id. */
     public static function storeLogo(TemporaryUploadedFile $file): ?string
     {
@@ -274,10 +317,10 @@ class GeneralSettings extends Page
         return @copy($file->getRealPath(), $target) ? 'favicon.ico' : null;
     }
 
-    /** Legacy: unlink("assets/logo/".$picid.".png") */
+    /** Legacy: if(!empty($picid) && file_exists(...)) unlink("assets/logo/".$picid.".png") */
     public static function deleteLogo(mixed $picid): void
     {
-        if ($picid === null || $picid === '') {
+        if (empty($picid)) {
             return;
         }
 

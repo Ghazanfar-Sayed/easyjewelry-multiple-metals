@@ -47,6 +47,40 @@
         </div>
         <div class="card-body">
 
+        <!-- Numerical Filter Box -->
+        <div class="row mb-3 p-3 bg-light border rounded">
+            <div class="col-md-3">
+                <label>Filter Column:</label>
+                <select id="numFilterCol" class="form-control form-control-sm">
+                    <option value="5">Total Quantity</option>
+                    <option value="6">Total G.Weight</option>
+                    <option value="7">Total P.Weight</option>
+                    <option value="8">Total Making</option>
+                    <option value="9" selected>Total Amount</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label>Condition:</label>
+                <select id="numFilterOp" class="form-control form-control-sm">
+                    <option value="eq">Equal to (=)</option>
+                    <option value="gte">Greater or Equal (&ge;)</option>
+                    <option value="lte">Smaller or Equal (&le;)</option>
+                    <option value="between">Between</option>
+                </select>
+            </div>
+            <div class="col-md-3" id="val1Container">
+                <label id="val1Label">Value:</label>
+                <input type="text" id="numFilterVal1" class="form-control form-control-sm num-format" placeholder="0.00">
+            </div>
+            <div class="col-md-3" id="val2Container" style="display: none;">
+                <label>To Value:</label>
+                <input type="text" id="numFilterVal2" class="form-control form-control-sm num-format" placeholder="0.00">
+            </div>
+            <div class="col-md-1 d-flex align-items-end">
+                <button type="button" id="btnClearNumFilter" class="btn btn-secondary btn-sm btn-block">Reset</button>
+            </div>
+        </div>
+
         <table class="table table-bordered" id="table" width="100%" >
 
             <thead>
@@ -245,6 +279,47 @@
 @push('scripts')
 <script>
 $(document).ready (function (){
+    // Custom DataTables filtering function for numerical ranges
+    $.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
+        if (settings.nTable.id !== 'table') {
+            return true;
+        }
+
+        var colIdx = parseInt($('#numFilterCol').val(), 10);
+        var op = $('#numFilterOp').val();
+
+        // Retrieve raw value from the specific row node attributes
+        var rowNode = settings.aoData[dataIndex].nTr;
+        var cellVal = 0;
+
+        if (colIdx === 5) cellVal = parseFloat($(rowNode).find('td:eq(5)').attr('data-qty')) || 0;
+        else if (colIdx === 6) cellVal = parseFloat($(rowNode).find('td:eq(6)').attr('data-gw')) || 0;
+        else if (colIdx === 7) cellVal = parseFloat($(rowNode).find('td:eq(7)').attr('data-pw')) || 0;
+        else if (colIdx === 8) cellVal = parseFloat($(rowNode).find('td:eq(8)').attr('data-making')) || 0;
+        else if (colIdx === 9) cellVal = parseFloat($(rowNode).find('td:eq(9)').attr('data-total')) || 0;
+
+        var val1 = parseFloat($('#numFilterVal1').val().replace(/,/g, ''));
+        var val2 = parseFloat($('#numFilterVal2').val().replace(/,/g, ''));
+
+        if (isNaN(val1)) {
+            return true; // No filter applied if input is empty
+        }
+
+        if (op === 'eq') {
+            return cellVal === val1;
+        } else if (op === 'gte') {
+            return cellVal >= val1;
+        } else if (op === 'lte') {
+            return cellVal <= val1;
+        } else if (op === 'between') {
+            if (isNaN(val2)) return cellVal >= val1;
+            var min = Math.min(val1, val2);
+            var max = Math.max(val1, val2);
+            return cellVal >= min && cellVal <= max;
+        }
+        return true;
+    });
+
     var table = $('#table').DataTable( {
         "scrollX": true,
         "ordering": false,
@@ -406,6 +481,57 @@ $(document).ready (function (){
             $('#bs_making').text(grandMaking.toFixed(2));
             $('#bs_total').text(grandTotal.toFixed(2));
         }
+    });
+
+    // Handle operator changes (show/hide second input for 'between')
+    $('#numFilterOp').on('change', function() {
+        if ($(this).val() === 'between') {
+            $('#val2Container').show();
+        } else {
+            $('#val2Container').hide();
+            $('#numFilterVal2').val('');
+        }
+        table.draw();
+    });
+
+    // Format numbers with commas automatically while typing and enforce 2 decimals on blur
+    $('.num-format').on('input', function() {
+        let val = $(this).val().replace(/[^0-9.]/g, '');
+        let parts = val.split('.');
+        if (parts.length > 2) val = parts[0] + '.' + parts.slice(1).join('');
+
+        // Add commas to integer part
+        if (parts[0] !== '') {
+            parts[0] = parseInt(parts[0], 10).toLocaleString('en-US');
+        }
+        // Legacy quirk kept as is: join('') drops the decimal point while typing, so only
+        // whole numbers can be typed (the blur handler then adds the .00).
+        $(this).val(parts.join(''));
+        table.draw();
+    });
+
+    $('.num-format').on('blur', function() {
+        let val = $(this).val().replace(/,/g, '');
+        if (!isNaN(val) && val !== '') {
+            let formatted = parseFloat(val).toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+            $(this).val(formatted);
+        }
+        table.draw();
+    });
+
+    $('#numFilterCol, #numFilterVal2').on('change keyup', function() {
+        table.draw();
+    });
+
+    $('#btnClearNumFilter').on('click', function() {
+        $('#numFilterVal1').val('');
+        $('#numFilterVal2').val('');
+        $('#numFilterOp').val('eq');
+        $('#val2Container').hide();
+        table.draw();
     });
 
     $('#table').on('click','.btndeleteviewbill', function() {

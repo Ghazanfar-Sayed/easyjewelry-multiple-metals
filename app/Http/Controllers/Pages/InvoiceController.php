@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
  * Port of invoice.php — stand-alone printable sales invoice (+ KYC page).
  * The legacy file never used includes/header.php: it did its own auth
  * (now the `auth` middleware), its own role/salesman check and recorded a
- * "Printed" audit event. ?to=1 is the "T" flag. ?type=2 (a sales return) redirects to its
+ * "Printed" audit event. ?to=1 is still read but the newer legacy page dropped its "T" button
+ * (it now has a "Paid" stamp button). ?type=2 (a sales return) redirects to its
  * (Tax) Credit Note, /admin/print/credit-note/{id} — the client asked for credit notes.
  */
 class InvoiceController extends PageController
@@ -113,12 +114,7 @@ class InvoiceController extends PageController
             }
         }
 
-        $stamppath = '';
-        if ($branch == 1) {
-            $stamppath = 'logo';
-        } elseif ($branch == 2 or $branch == 3 or $branch == 4) {
-            $stamppath = 'logo1';
-        }
+        // Newer legacy: the stamp is always assets/logo.png (the per-branch logo / logo1 choice is gone).
 
         $widelogopicid = cfg('widelogopicid');
         $widelogoarpicid = cfg('widelogoarpicid');
@@ -152,7 +148,8 @@ class InvoiceController extends PageController
                 if (($rowitem->barcodeable ?? null) == 1) {
                     $rowbarcode = DB::table('tbl_item_barcode')->where('id', $rowinvoicedetails->item_details_id ?? null)->first();
 
-                    $gweight = (float) ($rowbarcode->gweighttag ?? 0);
+                    // legacy: a missing barcode falls back to the line weight
+                    $gweight = $rowbarcode ? (float) $rowbarcode->gweighttag : (float) $rowinvoicedetails->gweight;
                 } else {
                     $gweight = (float) $rowinvoicedetails->gweight;
                 }
@@ -163,7 +160,7 @@ class InvoiceController extends PageController
                     'noweight' => false,
                     'quantity' => $rowinvoicedetails->quantity,
                     'description' => $rowinvoicedetails->description,
-                    'karat' => $rowitem->karat ?? '',
+                    'karat' => $rowitem->karat ?? null, // legacy: no "K" when the item is missing
                     'gweight' => $gweight,
                     'total' => $rowinvoicedetails->total,
                 ];
@@ -178,7 +175,7 @@ class InvoiceController extends PageController
 
         return view('pages.invoice', compact(
             'id', 'type', 'to', 'rowinvoice', 'branch', 'method', 'rowparty', 'rowbranch',
-            'typeuf', 'shortcut', 'stamppath', 'widelogopicid', 'widelogoarpicid', 'arlogoexists',
+            'typeuf', 'shortcut', 'widelogopicid', 'widelogoarpicid', 'arlogoexists',
             'rows', 'fillerrows', 'totalgweight'
         ));
     }
