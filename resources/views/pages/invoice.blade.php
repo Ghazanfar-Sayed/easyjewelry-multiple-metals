@@ -57,9 +57,16 @@
             page-break-after: always;
             break-after: page;
         }
-        .page:last-child {
+        /* Legacy had ".page:last-child { page-break-after: auto }", but every .page is the only child of
+           its .book, so it switched the break off on BOTH pages and the KYC page could start on sheet 1.
+           Break explicitly before the KYC page instead (and never after it, so no blank third sheet). */
+        .page {
             page-break-after: auto;
             break-after: auto;
+        }
+        .kyc-page {
+            page-break-before: always;
+            break-before: page;
         }
         .no-print, .no-print *
         {
@@ -83,10 +90,10 @@
             opacity: 1 !important;
             filter: none !important;
         }
-        /* Keep the paid stamp in its fixed centre position while printing. */
-        #paidstamp {
-            visibility: inherit !important;
-        }
+        /* The legacy file also had "#paidstamp { visibility: inherit !important; }" here, which
+           overrode the Paid button's hidden state and printed the stamp every time. Removed at the
+           user's request: the stamp prints only when Paid is toggled on (its cell keeps its place
+           either way, because visibility never changes the layout). */
     }
     .column {
         float: inline-start;

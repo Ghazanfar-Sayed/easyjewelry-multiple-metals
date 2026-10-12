@@ -69,15 +69,21 @@
             page-break-after: always;
             break-after: page;
         }
-        .book:last-child .page {
+        /* One explicit break before the KYC page (legacy's ".page:last-child" matched both pages). */
+        .page {
             page-break-after: auto;
             break-after: auto;
+        }
+        .kyc-page {
+            page-break-before: always;
+            break-before: page;
         }
         #stamp, #paidstamp {
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
         }
-        #paidstamp { visibility: inherit !important; }
+        /* No "#paidstamp { visibility: inherit !important; }" (legacy): it printed the Paid stamp
+           even when the Paid button was off. */
         a[href]:after { content: none !important; }
         img[src]:after { content: none !important; }
         input, textarea {

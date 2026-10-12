@@ -121,7 +121,17 @@ Skip — and say why — when the panel already behaves that way (e.g. the Filam
    check needs inside the test (rolled back); back up and restore any file a POST deletes.
 4. Print pages: save the rendered HTML from the test, then screenshot and look at it —
    `"/c/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --disable-gpu --hide-scrollbars --screenshot=<scratch>/out.png --window-size=900,2500 "file:///<scratch>/page.html"`
-   (inject `<style>` to force toggled elements visible).
+   Screenshots use *screen* CSS — print-only rules (`@media print`, often with `!important`) need their
+   own check, or a bug like "the Paid stamp always prints" slips through:
+   * copy the HTML with `@media print` replaced by `@media all` and screenshot that, and/or
+     `--print-to-pdf=<scratch>/out.pdf` and measure it with `scripts/pdf_layout.py` (page count, paper
+     size, width of the gold `<hr>` ≈ 538 pt at 100 % on A4) or count `/Subtype /Image` (no PDF viewer here).
+     Classic print pages also load `adminlte.min.css`, whose Bootstrap print rules the legacy pages never had —
+     `layouts/print.blade.php` neutralises them for `print-document` pages; keep that in mind for new print CSS;
+   * test toggles the way a user does — inject a script that clicks the real button
+     `setTimeout(..., 500)` after `load`, and pass `--virtual-time-budget=4000`. jQuery 3 runs
+     `$(document).ready` asynchronously, so setting state directly at `load` gets undone by the page's
+     own init code; never force elements visible with an `!important` style (that hides exactly this kind of bug).
 5. Confirm no residue: config ids, `public/` files, rows the test inserted.
 
 ## 7. Log and report

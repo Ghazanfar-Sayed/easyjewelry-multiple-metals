@@ -14,6 +14,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>@yield('title', 'Portal | '.$company_name)</title>
   @include('partials.cdns')
+  @if ($printDocument)
+  {{-- adminlte.min.css (partials.cdns) bundles Bootstrap 4's print rules — body{min-width:992px!important}
+       and @page{size:a3} — which the legacy print pages never loaded. They made Chrome lay the A4 documents
+       out 992px wide and shrink them to ~80%, pushed to the left (and let page 2 slide up onto page 1).
+       Undone here, before the page's own styles, so a page may still set its @page size. --}}
+  <style>
+    @page { size: auto; }
+    @media print { body { min-width: 0 !important; } }
+  </style>
+  @endif
   @stack('head')
   @if ($printDocument)
   {!! \App\Support\PrintLocale::styles() !!}

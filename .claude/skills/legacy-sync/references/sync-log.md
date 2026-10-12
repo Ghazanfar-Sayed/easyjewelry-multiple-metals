@@ -25,8 +25,19 @@ Source: 8 files pasted in chat (not committed to `../ej`). Baseline: `git -C ../
 | `viewinvoices.php` | none (identical after normalisation) | — | — | — |
 
 Decisions / notes:
-* `public/assets/paid1.png` was not uploaded — a generated red "PAID" stamp is in place; replace it with
-  the legacy image when available (same file name).
+* `public/assets/paid1.png` was not uploaded at first — a generated placeholder was used, then replaced the
+  same day with the user's real image (211×103 PNG, white background).
+* **Deliberate deviation from legacy (user request):** the legacy print CSS had
+  `#paidstamp { visibility: inherit !important; }`, which printed the Paid stamp even when Paid was off.
+  Removed from `pages/invoice.blade.php` and `print/invoice.blade.php` — do not re-add it on a future sync.
+* **Second deliberate deviation (user report: "aligned left" + "KYC between two pages"):** legacy
+  `.page:last-child { page-break-after: auto }` matched both pages (each `.page` is alone in its `.book`), so
+  nothing forced the KYC onto its own sheet. Replaced in both invoice prints by `.kyc-page { break-before: page }`
+  and `.page { break-after: auto }`. Root cause of the shrink: `adminlte.min.css` (Bootstrap 4 print rules
+  `body{min-width:992px!important}`, `@page{size:a3}`) — neutralised in `layouts/print.blade.php` for every
+  `print-document` page. Measured with `scripts/pdf_layout.py`: hr 431 pt → 538 pt, 2 sheets.
+* "invoice.php for SGM" (pasted later the same day) is identical to the `invoice.php` above — nothing to port.
+  Its Arabic thank-you line is hard-coded to Al Wahdah Jewellers in both legacy and port.
 * Legacy quirk kept (documented in the view): the viewbills filter's typing formatter uses
   `parts.join('')`, which drops the decimal point while typing. The Filament filter accepts decimals.
 * `modals/modalchangedisplaypicture` and `generalbac` still have the old `$(this).val != ""` bug — they were
