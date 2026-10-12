@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,9 @@ class AccountbalancesController extends PageController
 
         $getfromdate = $request->query('fromdate');
         $gettodate = $request->query('todate');
+
+        // every party / account balance of this page in a few grouped queries
+        BalanceCache::warmAccounts($getfromdate, $gettodate);
 
         $accounts = branch_scope(DB::table('tbl_account'), 'branch', $sessionbranch)->get();
 

@@ -29,6 +29,18 @@ class ViewbarcodesController extends PageController
         branch_scope($query, 'branch', $sessionbranch);
         $query->where('available', $availables);
 
+        $barcodes = $query->get();
+
+        // legacy ran "select date from <document> where id = ..." twice per row; fetch every
+        // document date up front instead (one query per document table)
+        $dates = [];
+        foreach ($this->documentRefs($barcodes) as $table => $ids) {
+            foreach (array_chunk(array_keys($ids), 1000) as $chunk) {
+                $dates[$table] = ($dates[$table] ?? []) + DB::table($table)->whereIn('id', $chunk)->pluck('date', 'id')->all();
+            }
+        }
+        $documentdate = fn (?string $table, $id) => $table ? (($dates[$table][(int) $id] ?? null) !== null ? (object) ['date' => $dates[$table][(int) $id]] : null) : null;
+
         $rows = [];
 
         // legacy kept these across iterations (no per-row reset)
@@ -37,7 +49,7 @@ class ViewbarcodesController extends PageController
         $nameout = null;
         $idout = null;
 
-        foreach ($query->get() as $rowbarcode) {
+        foreach ($barcodes as $rowbarcode) {
             $available = "<font color='red'><b>NO</b></font>";
             $location = 'Unspecified';
 
@@ -66,9 +78,7 @@ class ViewbarcodesController extends PageController
                 $name = 'Metal Sales Return';
             }
 
-            $rowbasedontype = $tablename
-                ? DB::table($tablename)->select('date')->where('id', $rowbarcode->in_ref_id)->first()
-                : null;
+            $rowbasedontype = $documentdate($tablename, $rowbarcode->in_ref_id);
 
             if ($rowbarcode->out_type == 0) {
                 $nameout = '-';
@@ -91,9 +101,7 @@ class ViewbarcodesController extends PageController
                 $idout = $rowbarcode->out_ref_id;
             }
 
-            $rowbasedontypeout = $tablename
-                ? DB::table($tablename)->select('date')->where('id', $rowbarcode->out_ref_id)->first()
-                : null;
+            $rowbasedontypeout = $documentdate($tablename, $rowbarcode->out_ref_id);
 
             if ($rowbarcode->out_type == 0) {
                 $dateout = '-';
@@ -133,5 +141,32 @@ class ViewbarcodesController extends PageController
         $currencyabb = fetchcurrencyabb(1);
 
         return view('pages.viewbarcodes', compact('rows', 'availables', 'weight_accuracy', 'amount_accuracy', 'currencyabb'));
+    }
+
+    /**
+     * The document table => [id => true] pairs index() looks a date up in, following the
+     * same carried-over $tablename as the render loop (an unknown type reuses the previous one).
+     *
+     * @return array<string, array<int, true>>
+     */
+    protected function documentRefs(iterable $barcodes): array
+    {
+        $in = [1 => 'tbl_bill', 3 => 'tbl_exchange_metal', 4 => 'tbl_opening', 5 => 'tbl_transfer_metal', 7 => 'tbl_sales_return'];
+        $out = [2 => 'tbl_invoice', 3 => 'tbl_exchange_metal', 5 => 'tbl_transfer_metal', 6 => 'tbl_purchase_return'];
+
+        $refs = [];
+        $tablename = null;
+        foreach ($barcodes as $rowbarcode) {
+            $tablename = $in[(int) $rowbarcode->in_type] ?? $tablename;
+            if ($tablename) {
+                $refs[$tablename][(int) $rowbarcode->in_ref_id] = true;
+            }
+            $tablename = $out[(int) $rowbarcode->out_type] ?? $tablename;
+            if ($tablename) {
+                $refs[$tablename][(int) $rowbarcode->out_ref_id] = true;
+            }
+        }
+
+        return $refs;
     }
 }

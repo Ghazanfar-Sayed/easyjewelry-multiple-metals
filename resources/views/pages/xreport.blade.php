@@ -94,7 +94,7 @@
 
                        <td data-sort="{{ strtotime($rowinvoice->date) }}"><font color="red"><b>{{ date('d/M/Y', strtotime($rowinvoice->date)) }}<b></font></td>
                        <td><b>{{ $rowinvoice->id }}<b></td>
-                       <td>{{ fetchpartyname($rowinvoice->party) }}</td>
+                       <td>{{ $partynames[(int) $rowinvoice->party] ?? fetchpartyname($rowinvoice->party) }}</td>
 
                        <td>{{ number_format((float) $rowinvoice->total, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowinvoice->currency) }}</b></td>
 

@@ -397,41 +397,37 @@ class SalesReport extends TabbedReportPage
         $totalcurrencysales = 0;
         $totaltotalsales = 0;
 
+        // every party's invoice sums in one grouped query (was 7 queries per party).
+        // Legacy did not filter on invoicetype for the weights (unlike every other tab).
+        $sums = DB::table('tbl_invoice')
+            ->whereBetween('date', [$fromdate, $todate])
+            ->selectRaw('party,
+                sum(totalpweight) as spweight, sum(totalgweight) as sgweight,
+                sum(case when invoicetype = 1 then totalmaking end) as smakingfix,
+                sum(case when invoicetype = 2 then total end) as sfix,
+                sum(total) as stotal,
+                sum(case when invoicetype = 1 then totalmaking * exchangerate end) as smakingfixprimary,
+                sum(case when invoicetype = 2 then total * exchangerate end) as sfixprimary')
+            ->groupBy('party')
+            ->get()
+            ->keyBy('party');
+
         foreach ($parties as $rowparty) {
-            $base = fn () => DB::table('tbl_invoice')
-                ->whereBetween('date', [$fromdate, $todate])
-                ->where('party', $rowparty->id);
+            $sum = $sums[$rowparty->id] ?? null;
 
-            // Legacy did not filter on invoicetype here (unlike every other tab).
-            $rowsalesunfix = $base()
-                ->selectRaw('sum(totalpweight) as spweight, sum(totalgweight) as sgweight')->first();
-
-            $pweight = (float) ($rowsalesunfix->spweight ?? 0);
+            $pweight = (float) ($sum->spweight ?? 0);
             $totalpweight += $pweight;
 
-            $gweight = (float) ($rowsalesunfix->sgweight ?? 0);
+            $gweight = (float) ($sum->sgweight ?? 0);
             $totalgweight += $gweight;
 
-            $rowsalesmakingfix = $base()->where('invoicetype', 1)
-                ->selectRaw('sum(totalmaking) as stotal')->first();
-
-            $rowsalesfix = $base()->where('invoicetype', 2)
-                ->selectRaw('sum(total) as stotal')->first();
-
             // in the party's own currency
-            $currencysales = (float) ($rowsalesfix->stotal ?? 0) + (float) ($rowsalesmakingfix->stotal ?? 0);
+            $currencysales = (float) ($sum->sfix ?? 0) + (float) ($sum->smakingfix ?? 0);
             $totalcurrencysales += $currencysales;
 
-            $rowsales = $base()->selectRaw('sum(total) as stotal')->first();
-            $totaltotalsales += (float) ($rowsales->stotal ?? 0);
+            $totaltotalsales += (float) ($sum->stotal ?? 0);
 
-            $rowsalesmakingfixprimary = $base()->where('invoicetype', 1)
-                ->selectRaw('sum(totalmaking * exchangerate) as stotal')->first();
-
-            $rowsalesfixprimary = $base()->where('invoicetype', 2)
-                ->selectRaw('sum(total * exchangerate) as stotal')->first();
-
-            $currencysalesprimary = (float) ($rowsalesfixprimary->stotal ?? 0) + (float) ($rowsalesmakingfixprimary->stotal ?? 0);
+            $currencysalesprimary = (float) ($sum->sfixprimary ?? 0) + (float) ($sum->smakingfixprimary ?? 0);
 
             // Legacy skips the row only after the footer totals were already accumulated.
             if ($gweight == 0 && $pweight == 0 && $currencysalesprimary == 0) {
@@ -442,7 +438,7 @@ class SalesReport extends TabbedReportPage
                 '_detail' => (int) $rowparty->id,
                 'id' => self::bold(e((string) $rowparty->id)),
                 'name' => self::bold(e((string) fetchbranchname($rowparty->branch))).' : '
-                    .e((string) fetchpartyname($rowparty->id)).' ('.e((string) fetchcurrencyabb($rowparty->currency)).')',
+                    .e($rowparty->party_name.' '.$rowparty->contact_number).' ('.e((string) fetchcurrencyabb($rowparty->currency)).')',
                 'gweight' => self::weight($gweight),
                 'pweight' => self::weight($pweight),
                 // the row shows the base-currency figure …

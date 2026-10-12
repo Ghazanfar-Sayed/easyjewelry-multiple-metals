@@ -143,16 +143,8 @@ class SoldOutByVendor extends ReportPage
             ];
         }
 
-        $skuIndex = [];
-
-        $products = shopifyapicall('products.json');
-
-        foreach ($products->products as $product) {
-            $sku = trim((string) ($product->variants[0]->sku ?? '')); // Ensure no spaces
-            if (! empty($sku)) {
-                $skuIndex[$sku] = ['product_url' => $product->handle ?? ''];
-            }
-        }
+        // SKU => product handle, cached for 10 minutes (was the whole Shopify catalogue on every render)
+        $skuIndex = shopifyskuhandles();
 
         $names = [];
         $rows = [];
@@ -167,7 +159,7 @@ class SoldOutByVendor extends ReportPage
                     'in_type' => (string) $item['in_type'],
                     'in_ref_id' => $item['in_ref_id'],
                     'product_url' => isset($skuIndex[$item['barcode']])
-                        ? 'https://sasjewels.com/products/'.$skuIndex[$item['barcode']]['product_url']
+                        ? 'https://sasjewels.com/products/'.$skuIndex[$item['barcode']]
                         : null,
                 ];
             }

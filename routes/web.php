@@ -52,6 +52,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/ajaxreturnoriginaldocuments', [AjaxController::class, 'ajaxreturnoriginaldocuments'])->name('ajaxreturnoriginaldocuments');
         Route::match(['get', 'post'], '/ajaxmetalrate', [AjaxController::class, 'ajaxupdatemetalrate'])->name('ajaxmetalrate');
         Route::match(['get', 'post'], '/ajaxopenloan', [AjaxController::class, 'ajaxopenloan'])->name('ajaxopenloan');
+        Route::get('/ajaxsearchtransferitems', [AjaxController::class, 'ajaxsearchtransferitems'])->name('ajaxsearchtransferitems');
         Route::match(['get', 'post'], '/ajaxsetitemlocation', [AjaxController::class, 'ajaxsetitemlocation'])->name('ajaxsetitemlocation');
         Route::match(['get', 'post'], '/ajaxsetorderstatus', [AjaxController::class, 'ajaxsetorderstatus'])->name('ajaxsetorderstatus');
         Route::match(['get', 'post'], '/ajaxsetpartymetalexchange', [AjaxController::class, 'ajaxsetpartymetalexchange'])->name('ajaxsetpartymetalexchange');

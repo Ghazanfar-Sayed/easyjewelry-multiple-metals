@@ -86,13 +86,12 @@ class StockAging extends Page implements HasTable
 
         $rows = [];
 
-        // per-request cache of the inward documents (one row per table + id)
-        $documents = [];
-
         // Legacy left $tablename from the previous iteration when in_type matched none of the cases.
         $tablename = null;
+        $tablenames = [];
+        $refids = [];
 
-        foreach ($items as $rowitem) {
+        foreach ($items as $i => $rowitem) {
             if ($rowitem->in_type == 1) {
                 $tablename = 'tbl_bill';
             } elseif ($rowitem->in_type == 3) {
@@ -103,21 +102,30 @@ class StockAging extends Page implements HasTable
                 $tablename = 'tbl_transfer_metal';
             }
 
-            $rowbasedontype = null;
+            $tablenames[$i] = $tablename;
             if ($tablename !== null) {
-                $key = $tablename.'#'.$rowitem->in_ref_id;
-                if (! array_key_exists($key, $documents)) {
-                    try {
-                        $documents[$key] = DB::table($tablename)->where('id', $rowitem->in_ref_id)->first();
-                    } catch (QueryException) {
-                        $documents[$key] = null;
-                    }
-                }
-                $rowbasedontype = $documents[$key];
+                $refids[$tablename][(int) $rowitem->in_ref_id] = true;
             }
+        }
+
+        // the inward documents' dates in one query per table (was one query per document)
+        $refdates = [];
+        foreach ($refids as $table => $ids) {
+            foreach (array_chunk(array_keys($ids), 1000) as $chunk) {
+                try {
+                    $refdates[$table] = ($refdates[$table] ?? []) + DB::table($table)->whereIn('id', $chunk)->pluck('date', 'id')->all();
+                } catch (QueryException) {
+                    // legacy: a failing lookup counted as a missing source row
+                }
+            }
+        }
+
+        foreach ($items as $i => $rowitem) {
+            $tablename = $tablenames[$i];
+            $refdate = $tablename !== null ? ($refdates[$tablename][(int) $rowitem->in_ref_id] ?? null) : null;
 
             // new DateTime(null) in the legacy code meant "now" when the source row was missing.
-            $earlier = new DateTime($rowbasedontype->date ?? 'now');
+            $earlier = new DateTime($refdate ?? 'now');
             $later = new DateTime;
 
             $rows[] = [

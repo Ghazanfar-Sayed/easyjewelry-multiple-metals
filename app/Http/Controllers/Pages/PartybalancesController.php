@@ -32,6 +32,11 @@ class PartybalancesController extends PageController
 
         $basecurrencyabb = fetchcurrencyabb(1);
 
+        // one grouped query per table for every party, instead of fetchpartbal() per party
+        $allbalances = fetchpartbals($parties->pluck('id'), $gettodate);
+        $currencies = DB::table('tbl_currency')->get()->keyBy('id');
+        $branchnames = DB::table('tbl_branch')->pluck('name', 'id');
+
         // Output rows in legacy order: ['kind' => 'party'|'total', ...]
         $rows = [];
 
@@ -53,14 +58,14 @@ class PartybalancesController extends PageController
             $type = $typename($rowparty->type);
 
             // Fetch balances once
-            $balances = fetchpartbal($rowparty->id, $gettodate);
+            $balances = $allbalances[(int) $rowparty->id];
 
             $metalbalance = $balances[1];
             $currencybalance = $balances[2];
 
             // Add to grand totals
             $totalmetalbalance += $metalbalance;
-            $totalcurrencybalance += ($currencybalance * (float) number_format((float) fetchcurrencyexchangerate($rowparty->currency), $amount_accuracy));
+            $totalcurrencybalance += ($currencybalance * (float) number_format((float) ($currencies[(int) $rowparty->currency]->exchange_rate ?? 0), $amount_accuracy));
 
             // If type changes, display the totals for the previous type
             if ($totaltr) {
@@ -92,9 +97,9 @@ class PartybalancesController extends PageController
                 'kind' => 'party',
                 'row' => $rowparty,
                 'type' => $type,
-                'branchname' => fetchbranchname($rowparty->branch),
-                'partyname' => fetchpartyname($rowparty->id),
-                'currencyabb' => fetchcurrencyabb($rowparty->currency),
+                'branchname' => $branchnames[(int) $rowparty->branch] ?? null,
+                'partyname' => $rowparty->party_name.' '.$rowparty->contact_number,
+                'currencyabb' => $currencies[(int) $rowparty->currency]->currency_abbreviation ?? null,
                 'metal' => $metalbalance,
                 'currency' => $currencybalance,
             ];

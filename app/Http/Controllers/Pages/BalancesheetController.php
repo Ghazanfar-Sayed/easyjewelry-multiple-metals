@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Models\PartyType;
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,9 @@ class BalancesheetController extends PageController
         $amount_accuracy = (int) cfg('amount_accuracy');
 
         $gettodate = $request->query('todate');
+
+        // every party / account balance of this page in a few grouped queries
+        BalanceCache::warmParties($gettodate);
 
         // ---------------- Partners & Equities ----------------
         $partyrows = [];

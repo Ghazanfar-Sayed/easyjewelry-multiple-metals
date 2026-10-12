@@ -72,6 +72,11 @@ class PartyBalances extends ReportPage
             ->orderBy('type', 'asc')
             ->get();
 
+        // one grouped query per table for every party, instead of fetchpartbal() per party
+        $allbalances = fetchpartbals($parties->pluck('id'), $todate);
+        $currencies = DB::table('tbl_currency')->get()->keyBy('id');
+        $branchnames = DB::table('tbl_branch')->pluck('name', 'id');
+
         $rows = [];
 
         $totalmetalbalance = 0;
@@ -84,12 +89,12 @@ class PartyBalances extends ReportPage
         foreach ($parties as $rowparty) {
             $totaltr = ($nextpartytype != $rowparty->type && $nextpartytype !== '');
 
-            $balances = fetchpartbal($rowparty->id, $todate);
+            $balances = $allbalances[(int) $rowparty->id];
             $metalbalance = $balances[1];
             $currencybalance = $balances[2];
 
             $totalmetalbalance += $metalbalance;
-            $totalcurrencybalance += ($currencybalance * (float) number_format((float) fetchcurrencyexchangerate($rowparty->currency), $amountAccuracy));
+            $totalcurrencybalance += ($currencybalance * (float) number_format((float) ($currencies[(int) $rowparty->currency]->exchange_rate ?? 0), $amountAccuracy));
 
             if ($totaltr) {
                 $rows[] = self::totalRow(self::typeName($nextpartytype), $rowpartytotalg, $rowpartytotalc);
@@ -108,13 +113,15 @@ class PartyBalances extends ReportPage
                 continue;
             }
 
+            $currencyabb = $currencies[(int) $rowparty->currency]->currency_abbreviation ?? null;
+
             $rows[] = [
                 '_id' => (int) $rowparty->id,
                 'type' => self::bold(e(self::typeName($rowparty->type))),
-                'name' => self::bold(e((string) fetchbranchname($rowparty->branch))).' : '
-                    .e((string) fetchpartyname($rowparty->id)).' ('.e((string) fetchcurrencyabb($rowparty->currency)).')',
+                'name' => self::bold(e((string) ($branchnames[(int) $rowparty->branch] ?? ''))).' : '
+                    .e($rowparty->party_name.' '.$rowparty->contact_number).' ('.e((string) $currencyabb).')',
                 'metal' => self::weight($metalbalance),
-                'currency' => self::money($currencybalance, $rowparty->currency),
+                'currency' => self::amount($currencybalance, $amountAccuracy, $currencyabb),
             ];
         }
 

@@ -64,7 +64,7 @@
                 @foreach ($partyrows as $row)
                 @php($rowparty = $row['party'])
                         <tr>
-                        <td><b>{{ fetchbranchname($rowparty->branch) }}</b> : {{ fetchpartyname($rowparty->id) }} ({{ fetchcurrencyabb($rowparty->currency) }})</td>
+                        <td><b>{{ fetchbranchname($rowparty->branch) }}</b> : {{ $rowparty->party_name.' '.$rowparty->contact_number }} ({{ fetchcurrencyabb($rowparty->currency) }})</td>
                         <td>{{ number_format($row['metalbalance'], $weight_accuracy) }} <b>g</b></td>
                         <td>{{ number_format($row['currencybalance'], $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowparty->currency) }}</b></td>
                                              <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/partystatement?id='.$rowparty->id) }}"><i class="fas fa-eye"></i></a></td>

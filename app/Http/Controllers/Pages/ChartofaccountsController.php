@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\BalanceCache;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,10 @@ class ChartofaccountsController extends PageController
 
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
+
+        // every party / account balance of this page in a few grouped queries
+        BalanceCache::warmParties($fromdate);
+        BalanceCache::warmAccounts($fromdate, $todate);
 
         // Build query params to preserve date filters on toggle
         $queryParams = [];

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\PaginatesRowArrays;
 use App\Filament\Resources\Support\LegacyList;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -30,6 +31,7 @@ use UnitEnum;
 class XReport extends Page implements HasTable
 {
     use InteractsWithTable;
+    use PaginatesRowArrays;
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
@@ -65,11 +67,14 @@ class XReport extends Page implements HasTable
         $amount = (int) cfg('amount_accuracy');
 
         return $table
-            ->records(fn (?array $filters): array => self::build(
+            // legacy "paging: false" is the "all" option; rendering ~2,500 rows by default made a
+            // 28 MB page. See Support\PaginatesRowArrays.
+            ->records(fn (?array $filters, $page, $recordsPerPage) => $this->paginateRows(self::build(
                 self::filterValue($filters, 'fromdate'),
                 self::filterValue($filters, 'todate'),
-            ))
-            ->paginated(false)
+            ), $page, $recordsPerPage))
+            ->paginated(self::PAGE_OPTIONS)
+            ->defaultPaginationPageOption(self::DEFAULT_PAGE_OPTION)
             ->striped(false)
             ->columns([
                 TextColumn::make('ref')->label('Ref')->weight(fn (array $record) => $record['is_invoice'] ? 'bold' : null),
@@ -147,6 +152,16 @@ class XReport extends Page implements HasTable
             ->orderBy('invoicerefnumber', 'desc')
             ->get();
 
+        // the line items and party names of every listed invoice in one query each (was one per invoice)
+        $vatinvoices = $invoices->filter(fn ($i) => (float) $i->total - (float) $i->subtotal != 0);
+        $alldetails = [];
+        foreach ($vatinvoices->pluck('id')->chunk(1000) as $chunk) {
+            foreach (DB::table('tbl_invoice_details')->whereIn('invoice_id', $chunk->all())->orderBy('vat', 'desc')->orderBy('id')->get() as $detail) {
+                $alldetails[(int) $detail->invoice_id][] = $detail;
+            }
+        }
+        $partynames = fetchpartynames($vatinvoices->pluck('party'));
+
         foreach ($invoices as $rowinvoice) {
             if ((float) $rowinvoice->total - (float) $rowinvoice->subtotal == 0) {
                 continue;
@@ -160,14 +175,14 @@ class XReport extends Page implements HasTable
                 'vat' => (float) $rowinvoice->total - (float) $rowinvoice->subtotal,
                 'date' => $rowinvoice->date,
                 'doc_id' => $rowinvoice->id,
-                'party' => (string) fetchpartyname($rowinvoice->party),
+                'party' => $partynames[(int) $rowinvoice->party] ?? (string) fetchpartyname($rowinvoice->party),
                 'total' => (float) $rowinvoice->total,
                 'type' => (int) $rowinvoice->invoicetype === 1 ? 'Unfix' : ((int) $rowinvoice->invoicetype === 2 ? 'Fix' : ''),
                 'currencyabb' => $currencyabb,
                 'edit_url' => url('/editinvoice?id='.$rowinvoice->id),
             ];
 
-            foreach (DB::table('tbl_invoice_details')->where('invoice_id', $rowinvoice->id)->orderBy('vat', 'desc')->get() as $rowinvoicedetails) {
+            foreach ($alldetails[(int) $rowinvoice->id] ?? [] as $rowinvoicedetails) {
                 $rows[] = [
                     'is_invoice' => false,
                     'ref' => '',

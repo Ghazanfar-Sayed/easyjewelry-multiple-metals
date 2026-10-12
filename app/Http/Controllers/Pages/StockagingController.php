@@ -25,43 +25,52 @@ class StockagingController extends PageController
 
         // Legacy left $tablename from the previous iteration when in_type matched none of the cases.
         $tablename = null;
-        $name = null;
+        $tablenames = [];
+        $refids = [];
 
-        foreach ($items as $rowitem) {
+        foreach ($items as $i => $rowitem) {
             if ($rowitem->in_type == 1) {
                 $tablename = 'tbl_bill';
-                $name = 'Metal Purchase';
             } elseif ($rowitem->in_type == 3) {
                 $tablename = 'tbl_exchange_metal';
-                $name = 'Metal Exchange';
             } elseif ($rowitem->in_type == 4) {
                 $tablename = 'tbl_opening';
-                $name = 'Metal Opening';
             } elseif ($rowitem->in_type == 5) {
                 $tablename = 'tbl_transfer_metal';
-                $name = 'Metal Transfer';
             }
 
-            $rowbasedontype = null;
+            $tablenames[$i] = $tablename;
             if ($tablename !== null) {
+                $refids[$tablename][(int) $rowitem->in_ref_id] = true;
+            }
+        }
+
+        // the inward documents' dates in one query per table (was one query per barcode)
+        $refdates = [];
+        foreach ($refids as $table => $ids) {
+            foreach (array_chunk(array_keys($ids), 1000) as $chunk) {
                 try {
-                    $rowbasedontype = DB::table($tablename)->where('id', $rowitem->in_ref_id)->first();
+                    $refdates[$table] = ($refdates[$table] ?? []) + DB::table($table)->whereIn('id', $chunk)->pluck('date', 'id')->all();
                 } catch (QueryException) {
-                    $rowbasedontype = null;
+                    // legacy: a failing lookup counted as a missing source row
                 }
             }
+        }
+        $itemcodes = DB::table('tbl_item')->pluck('item_code', 'id')->all();
+
+        foreach ($items as $i => $rowitem) {
+            $tablename = $tablenames[$i];
+            $refdate = $tablename !== null ? ($refdates[$tablename][(int) $rowitem->in_ref_id] ?? null) : null;
 
             // new DateTime(null) in the legacy code meant "now" when the source row was missing.
-            $earlier = new DateTime($rowbasedontype->date ?? 'now');
+            $earlier = new DateTime($refdate ?? 'now');
             $later = new DateTime;
 
             $abs_diff = $later->diff($earlier)->format('%a');
 
-            $rowtitemcode = DB::table('tbl_item')->select('item_code')->where('id', $rowitem->item_id)->first();
-
             $rows[] = [
                 'item' => $rowitem,
-                'item_code' => $rowtitemcode->item_code ?? '',
+                'item_code' => $itemcodes[$rowitem->item_id] ?? '',
                 'abs_diff' => $abs_diff,
             ];
         }

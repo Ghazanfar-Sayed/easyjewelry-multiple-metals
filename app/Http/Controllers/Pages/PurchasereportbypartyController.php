@@ -23,48 +23,36 @@ class PurchasereportbypartyController extends PageController
         $totalcurrencypurchase = 0;
         $totaltotalpurchase = 0;
 
+        // every party's bill sums in one grouped query (was 7 queries per party)
+        $sums = DB::table('tbl_bill')
+            ->whereBetween('date', [$fromdate, $todate])
+            ->selectRaw('party,
+                sum(case when billtype = 1 then totalpweight end) as spweight,
+                sum(case when billtype = 1 then totalmaking end) as smakingfix,
+                sum(case when billtype = 2 then total end) as sfix,
+                sum(total) as stotal,
+                sum(case when billtype = 1 then totalmaking * exchangerate end) as smakingfixprimary,
+                sum(case when billtype = 2 then total * exchangerate end) as sfixprimary,
+                sum(total * exchangerate) as stotalprimary')
+            ->groupBy('party')
+            ->get()
+            ->keyBy('party');
+
         foreach ($parties as $rowparty) {
-            $metalpurchase = 0;
-            $currencypurchase = 0;
-            $totalpurchase = 0;
-            $currencypurchaseprimary = 0;
-            $totalpurchaseprimary = 0;
+            $sum = $sums[$rowparty->id] ?? null;
 
-            $base = fn () => DB::table('tbl_bill')
-                ->whereBetween('date', [$fromdate, $todate])
-                ->where('party', $rowparty->id);
-
-            $rowpurchaseunfix = $base()->where('billtype', 1)
-                ->selectRaw('sum(totalpweight) as spweight')->first();
-
-            $metalpurchase = (float) ($rowpurchaseunfix->spweight ?? 0);
+            $metalpurchase = (float) ($sum->spweight ?? 0);
             $totalmetalpurchase = $totalmetalpurchase + $metalpurchase;
 
-            $rowpurchasemakingfix = $base()->where('billtype', 1)
-                ->selectRaw('sum(totalmaking) as stotal')->first();
-
-            $rowpurchasefix = $base()->where('billtype', 2)
-                ->selectRaw('sum(total) as stotal')->first();
-
-            $currencypurchase = (float) ($rowpurchasefix->stotal ?? 0) + (float) ($rowpurchasemakingfix->stotal ?? 0);
+            $currencypurchase = (float) ($sum->sfix ?? 0) + (float) ($sum->smakingfix ?? 0);
             $totalcurrencypurchase = $totalcurrencypurchase + $currencypurchase;
 
-            $rowpurchase = $base()->selectRaw('sum(total) as stotal')->first();
-
-            $totalpurchase = (float) ($rowpurchase->stotal ?? 0);
+            $totalpurchase = (float) ($sum->stotal ?? 0);
             $totaltotalpurchase = $totaltotalpurchase + $totalpurchase;
 
-            $rowpurchasemakingfixprimary = $base()->where('billtype', 1)
-                ->selectRaw('sum(totalmaking * exchangerate) as stotal')->first();
+            $currencypurchaseprimary = (float) ($sum->sfixprimary ?? 0) + (float) ($sum->smakingfixprimary ?? 0);
 
-            $rowpurchasefixprimary = $base()->where('billtype', 2)
-                ->selectRaw('sum(total * exchangerate) as stotal')->first();
-
-            $currencypurchaseprimary = (float) ($rowpurchasefixprimary->stotal ?? 0) + (float) ($rowpurchasemakingfixprimary->stotal ?? 0);
-
-            $rowpurchaseprimary = $base()->selectRaw('sum(total * exchangerate) as stotal')->first();
-
-            $totalpurchaseprimary = (float) ($rowpurchaseprimary->stotal ?? 0);
+            $totalpurchaseprimary = (float) ($sum->stotalprimary ?? 0);
 
             $rows[] = compact(
                 'rowparty', 'metalpurchase', 'currencypurchase', 'currencypurchaseprimary',

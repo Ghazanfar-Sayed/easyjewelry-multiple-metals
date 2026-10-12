@@ -26,9 +26,11 @@ use App\Services\ShopifyService;
 use App\Services\TransactionCurrencyAuditService;
 use App\Services\TransactionMetalAuditService;
 use App\Services\SiteConfig;
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 if (! function_exists('cfg')) {
@@ -109,7 +111,14 @@ if (! function_exists('fetchdp')) {
 if (! function_exists('fetchsubaccountname')) {
     function fetchsubaccountname(int|string|null $subaccountid): ?string
     {
-        return DB::table('tbl_subaccount')->where('id', (int) $subaccountid)->value('name');
+        // cached per request: account pickers and reports call it once per account
+        static $cache = [];
+        $subaccountid = (int) $subaccountid;
+        if (! array_key_exists($subaccountid, $cache)) {
+            $cache[$subaccountid] = DB::table('tbl_subaccount')->where('id', $subaccountid)->value('name');
+        }
+
+        return $cache[$subaccountid];
     }
 }
 
@@ -214,10 +223,13 @@ if (! function_exists('fetchselectaccount')) {
         Legacy::scope($query, 'branch', $branch);
 
         $output = '';
-        foreach ($query->get() as $row) {
+        $rows = $query->get();
+        // every listed balance in one grouped query per table instead of ~13 queries per account
+        $balances = fetchaccountbals($rows->pluck('id'));
+        foreach ($rows as $row) {
             $typeacc = accounttypename($row->type);
             $abb = fetchcurrencyabb($row->currency);
-            $bal = number_format((float) fetchaccountbal($row->id)[1], 2);
+            $bal = number_format((float) $balances[(int) $row->id][1], 2);
             $path = ($row->type == $row->parentcategory)
                 ? $typeacc.' > '.$row->name
                 : $typeacc.' > '.fetchsubaccountname($row->parentcategory).' > '.$row->name;
@@ -277,6 +289,29 @@ if (! function_exists('fetchpartyname')) {
     }
 }
 
+if (! function_exists('fetchpartynames')) {
+    /**
+     * fetchpartyname() for many parties in one query (reports that list a party per row).
+     *
+     * @param  iterable<int|string|null>  $partyids
+     * @return array<int, string> party id => name; ids without a party map to ' ' like fetchpartyname()
+     */
+    function fetchpartynames(iterable $partyids): array
+    {
+        $names = [];
+        foreach ($partyids as $id) {
+            $names[(int) $id] = ' ';
+        }
+        foreach (array_chunk(array_keys($names), 1000) as $chunk) {
+            foreach (DB::table('tbl_party')->whereIn('id', $chunk)->get(['id', 'party_name', 'contact_number']) as $row) {
+                $names[(int) $row->id] = $row->party_name.' '.$row->contact_number;
+            }
+        }
+
+        return $names;
+    }
+}
+
 if (! function_exists('fetchpartycurrency')) {
     function fetchpartycurrency(int|string|null $partyid): ?int
     {
@@ -296,23 +331,43 @@ if (! function_exists('fetchschemename')) {
 if (! function_exists('fetchcurrencyabb')) {
     function fetchcurrencyabb(int|string|null $currencyid): ?string
     {
-        return DB::table('tbl_currency')->where('id', (int) $currencyid)->value('currency_abbreviation');
+        // cached per request: the Classic layout's modals call it once per party / barcode
+        static $cache = [];
+        $currencyid = (int) $currencyid;
+        if (! array_key_exists($currencyid, $cache)) {
+            $cache[$currencyid] = DB::table('tbl_currency')->where('id', $currencyid)->value('currency_abbreviation');
+        }
+
+        return $cache[$currencyid];
     }
 }
 
 if (! function_exists('fetchcurrencyexchangerate')) {
     function fetchcurrencyexchangerate(int|string|null $currencyid): ?float
     {
-        $v = DB::table('tbl_currency')->where('id', (int) $currencyid)->value('exchange_rate');
+        // cached per request: the balance reports call it once per party / account
+        static $cache = [];
+        $currencyid = (int) $currencyid;
+        if (! array_key_exists($currencyid, $cache)) {
+            $v = DB::table('tbl_currency')->where('id', $currencyid)->value('exchange_rate');
+            $cache[$currencyid] = $v === null ? null : (float) $v;
+        }
 
-        return $v === null ? null : (float) $v;
+        return $cache[$currencyid];
     }
 }
 
 if (! function_exists('fetchbranchname')) {
     function fetchbranchname(int|string|null $branchid): ?string
     {
-        return DB::table('tbl_branch')->where('id', (int) $branchid)->value('name');
+        // cached per request: the Classic layout's modals call it once per party / barcode
+        static $cache = [];
+        $branchid = (int) $branchid;
+        if (! array_key_exists($branchid, $cache)) {
+            $cache[$branchid] = DB::table('tbl_branch')->where('id', $branchid)->value('name');
+        }
+
+        return $cache[$branchid];
     }
 }
 
@@ -333,7 +388,14 @@ if (! function_exists('fetchrolename')) {
 if (! function_exists('fetchlocationcode')) {
     function fetchlocationcode(int|string|null $locationid): ?string
     {
-        return DB::table('tbl_location')->where('id', (int) $locationid)->value('code');
+        // cached per request: the Classic layout's modals call it once per party / barcode
+        static $cache = [];
+        $locationid = (int) $locationid;
+        if (! array_key_exists($locationid, $cache)) {
+            $cache[$locationid] = DB::table('tbl_location')->where('id', $locationid)->value('code');
+        }
+
+        return $cache[$locationid];
     }
 }
 
@@ -459,40 +521,93 @@ if (! function_exists('fetchaccountbal')) {
     /** @return array{0:string,1:float,2:int,3:string} [name, balance, currency id, currency abbreviation] */
     function fetchaccountbal(int|string $accountid, ?string $fromdate = null, ?string $todate = null): array
     {
-        $accountid = (int) $accountid;
+        return BalanceCache::account((int) $accountid, $fromdate, $todate)
+            ?? fetchaccountbals([(int) $accountid], $fromdate, $todate)[(int) $accountid];
+    }
+}
 
-        $opening = 0.0;
-        if ($fromdate === null || $fromdate === '') {
-            $opening = (float) DB::table('tbl_account')->where('id', $accountid)->sum('currency_opening_balance');
+if (! function_exists('fetchaccountbals')) {
+    /**
+     * fetchaccountbal() for many accounts at once: the same sums, but one grouped query per
+     * table instead of ~13 queries per account.
+     *
+     * @param  iterable<int|string>  $accountids
+     * @return array<int, array{0:string,1:float,2:int,3:string}> account id => fetchaccountbal() result
+     */
+    function fetchaccountbals(iterable $accountids, ?string $fromdate = null, ?string $todate = null): array
+    {
+        $ids = [];
+        foreach ($accountids as $id) {
+            $ids[(int) $id] = (int) $id;
+        }
+        $ids = array_values($ids);
+
+        // the opening balance only counts when no from-date is given
+        $withOpening = ($fromdate === null || $fromdate === '');
+        $range = [todbdate($fromdate, '1970-01-01'), todbdate($todate, date('Y-m-d'))];
+
+        // per-account sums: [account id => [alias => float]]
+        $sums = [];
+        $collect = function (string $table, string $accountColumn, array $exprs, ?callable $extra = null) use (&$sums, $ids, $range) {
+            $select = [$accountColumn.' as aid'];
+            foreach ($exprs as $alias => $expr) {
+                $select[] = 'sum('.$expr.') as '.$alias;
+            }
+            foreach (array_chunk($ids, 1000) as $chunk) {
+                $q = DB::table($table)->whereBetween('date', $range)->whereIn($accountColumn, $chunk);
+                if ($extra) {
+                    $extra($q);
+                }
+                foreach ($q->selectRaw(implode(', ', $select))->groupBy($accountColumn)->get() as $row) {
+                    foreach ($exprs as $alias => $expr) {
+                        $sums[(int) $row->aid][$alias] = (float) $row->{$alias};
+                    }
+                }
+            }
+        };
+
+        $collect('tbl_expense', 'expense_account', ['expense' => 'total']);
+        $collect('tbl_expense', 'bank_account', ['expenseout' => 'total']);
+        $collect('tbl_transaction_currency', 'bank_account', [
+            'pay' => 'case when type = 1 then amount end',
+            'receive' => 'case when type = 2 then amount end',
+        ]);
+        $collect('tbl_bank_transfer', 'from_bank_account', ['transferfrom' => 'amount']);
+        $collect('tbl_bank_transfer', 'to_bank_account', ['transferto' => 'to_amount']);
+        $collect('tbl_loan', 'bank', ['loan' => 'amount']);
+        $collect('tbl_loan_repayment', 'bank', ['loanrepayment' => 'amount']);
+        $collect('tbl_journal', 'to_account', ['journalin' => 'amount'], fn ($q) => $q->where('to_party', 0));
+        $collect('tbl_journal', 'from_account', ['journalout' => 'amount'], fn ($q) => $q->where('from_party', 0));
+
+        $accounts = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach (DB::table('tbl_account')->whereIn('id', $chunk)->get() as $account) {
+                $accounts[(int) $account->id] = $account;
+            }
+        }
+        $currencies = DB::table('tbl_currency')->get()->keyBy('id');
+
+        $result = [];
+        foreach ($ids as $accountid) {
+            $account = $accounts[$accountid] ?? null;
+            $v = fn (string $alias): float => $sums[$accountid][$alias] ?? 0.0;
+
+            $opening = $withOpening ? (float) ($account->currency_opening_balance ?? 0) : 0.0;
+
+            $balance = $opening - $v('expense') + $v('expenseout') - $v('loan') + $v('loanrepayment')
+                + ($v('receive') - $v('pay')) + ($v('transferto') - $v('transferfrom')) + ($v('journalin') - $v('journalout'));
+
+            $currency = $currencies[(int) ($account->currency ?? 0)] ?? null;
+
+            $result[$accountid] = [
+                $account->name ?? '',
+                $balance,
+                (int) ($currency->id ?? 0),
+                $currency->currency_abbreviation ?? '',
+            ];
         }
 
-        $fromdate = todbdate($fromdate, '1970-01-01');
-        $todate = todbdate($todate, date('Y-m-d'));
-        $range = [$fromdate, $todate];
-
-        $account = DB::table('tbl_account')->where('id', $accountid)->first();
-
-        $expense = (float) DB::table('tbl_expense')->whereBetween('date', $range)->where('expense_account', $accountid)->sum('total');
-        $expenseout = (float) DB::table('tbl_expense')->whereBetween('date', $range)->where('bank_account', $accountid)->sum('total');
-        $pay = (float) DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 1)->where('bank_account', $accountid)->sum('amount');
-        $receive = (float) DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 2)->where('bank_account', $accountid)->sum('amount');
-        $transferfrom = (float) DB::table('tbl_bank_transfer')->whereBetween('date', $range)->where('from_bank_account', $accountid)->sum('amount');
-        $transferto = (float) DB::table('tbl_bank_transfer')->whereBetween('date', $range)->where('to_bank_account', $accountid)->sum('to_amount');
-        $loan = (float) DB::table('tbl_loan')->whereBetween('date', $range)->where('bank', $accountid)->sum('amount');
-        $loanrepayment = (float) DB::table('tbl_loan_repayment')->whereBetween('date', $range)->where('bank', $accountid)->sum('amount');
-        $journalin = (float) DB::table('tbl_journal')->whereBetween('date', $range)->where('to_account', $accountid)->where('to_party', 0)->sum('amount');
-        $journalout = (float) DB::table('tbl_journal')->whereBetween('date', $range)->where('from_account', $accountid)->where('from_party', 0)->sum('amount');
-
-        $balance = $opening - $expense + $expenseout - $loan + $loanrepayment + ($receive - $pay) + ($transferto - $transferfrom) + ($journalin - $journalout);
-
-        $currency = DB::table('tbl_currency')->where('id', $account->currency ?? 0)->first();
-
-        return [
-            $account->name ?? '',
-            $balance,
-            (int) ($currency->id ?? 0),
-            $currency->currency_abbreviation ?? '',
-        ];
+        return $result;
     }
 }
 
@@ -502,126 +617,165 @@ if (! function_exists('fetchpartbal')) {
      */
     function fetchpartbal(int|string $partyid, ?string $todate = null): array
     {
-        $partyid = (int) $partyid;
-        $fromdate = '1970-01-01';
-        $todate = todbdate($todate, date('Y-m-d'));
-        $range = [$fromdate, $todate];
+        return BalanceCache::party((int) $partyid, $todate)
+            ?? fetchpartbals([(int) $partyid], $todate)[(int) $partyid];
+    }
+}
+
+if (! function_exists('fetchpartbals')) {
+    /**
+     * fetchpartbal() for many parties at once: the same sums, but one grouped query per table
+     * instead of ~50 queries per party (Party Balances / balance sheets loop over every party).
+     *
+     * @param  iterable<int|string>  $partyids
+     * @return array<int, array> party id => fetchpartbal() result
+     */
+    function fetchpartbals(iterable $partyids, ?string $todate = null): array
+    {
+        $ids = [];
+        foreach ($partyids as $id) {
+            $ids[(int) $id] = (int) $id;
+        }
+        $ids = array_values($ids);
+        $range = ['1970-01-01', todbdate($todate, date('Y-m-d'))];
         $OZ = 31.1035;
-        $AED = 3.674;
 
-        $party = DB::table('tbl_party')->where('id', $partyid)->first();
-
-        $unfixopening = (float) ($party->metal_opening_balance ?? 0);
-        if ((int) ($party->metal_opening_creditdebit ?? 0) === 0) {
-            $unfixopening = -1 * $unfixopening;
-        }
-        $fixopening = (float) ($party->currency_opening_balance ?? 0);
-        if ((int) ($party->currency_opening_creditdebit ?? 0) === 0) {
-            $fixopening = -1 * $fixopening;
-        }
-
-        $sum = function (string $table, string $column, array $where) use ($range) {
-            $q = DB::table($table)->whereBetween('date', $range);
-            foreach ($where as $col => $val) {
-                $q->where($col, $val);
+        // per-party sums: [party id => [alias => float]]
+        $sums = [];
+        $collect = function (string $table, string $partyColumn, array $exprs, ?callable $extra = null, string $dateColumn = 'date') use (&$sums, $ids, $range) {
+            $select = [$partyColumn.' as pid'];
+            foreach ($exprs as $alias => $expr) {
+                $select[] = 'sum('.$expr.') as '.$alias;
             }
-
-            return (float) $q->sum($column);
+            foreach (array_chunk($ids, 1000) as $chunk) {
+                $q = DB::table($table)->whereBetween($dateColumn, $range)->whereIn($partyColumn, $chunk);
+                if ($extra) {
+                    $extra($q);
+                }
+                foreach ($q->selectRaw(implode(', ', $select))->groupBy($partyColumn)->get() as $row) {
+                    foreach ($exprs as $alias => $expr) {
+                        $sums[(int) $row->pid][$alias] = (float) $row->{$alias};
+                    }
+                }
+            }
         };
 
-        $closedPositionSum = function (string $expr, int $type) use ($range, $partyid) {
-            return (float) DB::table('tbl_closed_position as t1')
-                ->join('tbl_position as t2', 't2.id', '=', 't1.positionid')
-                ->whereBetween('t1.date', $range)
-                ->where('t2.type', $type)
-                ->where('t2.party', $partyid)
-                ->selectRaw('sum('.$expr.') as s')
-                ->value('s');
-        };
+        $collect('tbl_invoice', 'party', [
+            'salesunfix' => 'case when invoicetype = 1 then totalpweight end',
+            'salesunfixg' => 'case when invoicetype = 1 then totalgweight end',
+            'salesmakingfix' => 'case when invoicetype = 1 then totalmaking end',
+            'salesfix' => 'case when invoicetype = 2 then total end',
+        ]);
+        $collect('tbl_bill', 'party', [
+            'purchaseunfix' => 'case when billtype = 1 then totalpweight end',
+            'purchaseunfixg' => 'case when billtype = 1 then totalgweight end',
+            'purchasemakingfix' => 'case when billtype = 1 then totalmaking end',
+            'purchasefix' => 'case when billtype = 2 then total end',
+        ]);
+        $collect('tbl_sales_return', 'party', [
+            'salesreturnunfix' => 'case when salesreturntype = 1 then totalpweight end',
+            'salesreturnunfixg' => 'case when salesreturntype = 1 then totalgweight end',
+            'salesreturnmakingfix' => 'case when salesreturntype = 1 then totalmaking end',
+            'salesreturnfix' => 'case when salesreturntype = 2 then total end',
+        ]);
+        $collect('tbl_purchase_return', 'party', [
+            'purchasereturnunfix' => 'case when purchasereturntype = 1 then totalpweight end',
+            'purchasereturnunfixg' => 'case when purchasereturntype = 1 then totalgweight end',
+            'purchasereturnmakingfix' => 'case when purchasereturntype = 1 then totalmaking end',
+            'purchasereturnfix' => 'case when purchasereturntype = 2 then total end',
+        ]);
+        $collect('tbl_transaction_metal', 'party', [
+            'payunfix' => 'case when type = 1 then pweight end',
+            'payunfixg' => 'case when type = 1 then gweight end',
+            'receiveunfix' => 'case when type = 2 then pweight end',
+            'receiveunfixg' => 'case when type = 2 then gweight end',
+        ]);
+        $collect('tbl_transaction_metal', 'to_party', [
+            'payunfix1' => 'case when type = 2 then pweight end',
+            'payunfix1g' => 'case when type = 2 then gweight end',
+            'receiveunfix1' => 'case when type = 1 then pweight end',
+            'receiveunfix1g' => 'case when type = 1 then gweight end',
+        ]);
+        $collect('tbl_fix_metal', 'party', [
+            'fixmetalunfix' => 'case when type = 0 then pweight end',
+            'fixmetalunfix1' => 'case when type = 1 then pweight end',
+            'fixmetalfix' => 'case when type = 0 then amount end',
+            'fixmetalfix1' => 'case when type = 1 then amount end',
+        ]);
+        $collect('tbl_position', 'party', [
+            'positionunfix' => 'case when type = 1 then quantity end',
+            'positionunfixsell' => 'case when type = 2 then quantity end',
+            'positionfix' => 'case when type = 1 then quantity * metalozrate * 3.674 end',
+            'positionfixsell' => 'case when type = 2 then quantity * metalozrate * 3.674 end',
+        ]);
+        $collect('tbl_closed_position as t1', 't2.party', [
+            'positionunfix1' => 'case when t2.type = 1 then t1.quantity end',
+            'positionunfix1sell' => 'case when t2.type = 2 then t1.quantity end',
+            'positionfix1' => 'case when t2.type = 1 then t1.quantity * t1.metalozrate * 3.674 end',
+            'positionfix1sell' => 'case when t2.type = 2 then t1.quantity * t1.metalozrate * 3.674 end',
+        ], fn ($q) => $q->join('tbl_position as t2', 't2.id', '=', 't1.positionid'), 't1.date');
+        // scheme receipts only count once their tbl_scheme_details row has status 1
+        $collect('tbl_transaction_currency as tc', 'tc.party', [
+            'payfix' => 'case when tc.type = 1 then tc.amount end',
+            'receivefix' => 'case when tc.type = 2 and tc.schemedetailsidpaid = 0 then tc.amount end',
+            'schemebalance' => 'case when tc.type = 2 and tc.schemedetailsidpaid != 0 and sd.status = 1 then tc.amount end',
+        ], fn ($q) => $q->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'tc.schemedetailsidpaid'), 'tc.date');
+        $collect('tbl_journal', 'to_account', ['journalin' => 'amount'], fn ($q) => $q->where('to_party', 1));
+        $collect('tbl_journal', 'from_account', ['journalout' => 'amount'], fn ($q) => $q->where('from_party', 1));
 
-        // ---- unfix (pure weight) balance ----
-        $salesunfix = $sum('tbl_invoice', 'totalpweight', ['invoicetype' => 1, 'party' => $partyid]);
-        $purchaseunfix = $sum('tbl_bill', 'totalpweight', ['billtype' => 1, 'party' => $partyid]);
-        $salesreturnunfix = $sum('tbl_sales_return', 'totalpweight', ['salesreturntype' => 1, 'party' => $partyid]);
-        $purchasereturnunfix = $sum('tbl_purchase_return', 'totalpweight', ['purchasereturntype' => 1, 'party' => $partyid]);
-        $payunfix = $sum('tbl_transaction_metal', 'pweight', ['type' => 1, 'party' => $partyid]);
-        $payunfix1 = $sum('tbl_transaction_metal', 'pweight', ['type' => 2, 'to_party' => $partyid]);
-        $receiveunfix = $sum('tbl_transaction_metal', 'pweight', ['type' => 2, 'party' => $partyid]);
-        $receiveunfix1 = $sum('tbl_transaction_metal', 'pweight', ['type' => 1, 'to_party' => $partyid]);
-        $fixmetalunfix = $sum('tbl_fix_metal', 'pweight', ['type' => 0, 'party' => $partyid]);
-        $positionunfix = $sum('tbl_position', 'quantity', ['type' => 1, 'party' => $partyid]);
-        $fixmetalunfix1 = $sum('tbl_fix_metal', 'pweight', ['type' => 1, 'party' => $partyid]);
-        $positionunfix1 = $closedPositionSum('t1.quantity', 1);
-        $positionunfixsell = $sum('tbl_position', 'quantity', ['type' => 2, 'party' => $partyid]);
-        $positionunfix1sell = $closedPositionSum('t1.quantity', 2);
-
-        $unfix_balance = $unfixopening
-            + ($salesunfix + $payunfix + $payunfix1 + $fixmetalunfix + $purchasereturnunfix + ($positionunfix * $OZ) + ($positionunfix1sell * $OZ))
-            - ($purchaseunfix + $receiveunfix + $receiveunfix1 + $salesreturnunfix + $fixmetalunfix1 + ($positionunfix1 * $OZ) + ($positionunfixsell * $OZ));
-
-        // ---- fix (currency) balance ----
-        $salesmakingfix = $sum('tbl_invoice', 'totalmaking', ['invoicetype' => 1, 'party' => $partyid]);
-        $salesfix = $sum('tbl_invoice', 'total', ['invoicetype' => 2, 'party' => $partyid]);
-        $purchasefix = $sum('tbl_bill', 'total', ['billtype' => 2, 'party' => $partyid]);
-        $purchasemakingfix = $sum('tbl_bill', 'totalmaking', ['billtype' => 1, 'party' => $partyid]);
-        $salesreturnfix = $sum('tbl_sales_return', 'total', ['salesreturntype' => 2, 'party' => $partyid]);
-        $salesreturnmakingfix = $sum('tbl_sales_return', 'totalmaking', ['salesreturntype' => 1, 'party' => $partyid]);
-        $purchasereturnfix = $sum('tbl_purchase_return', 'total', ['purchasereturntype' => 2, 'party' => $partyid]);
-        $purchasereturnmakingfix = $sum('tbl_purchase_return', 'totalmaking', ['purchasereturntype' => 1, 'party' => $partyid]);
-        $payfix = $sum('tbl_transaction_currency', 'amount', ['type' => 1, 'party' => $partyid]);
-        $receivefix = $sum('tbl_transaction_currency', 'amount', ['type' => 2, 'schemedetailsidpaid' => 0, 'party' => $partyid]);
-        $fixmetalfix = $sum('tbl_fix_metal', 'amount', ['type' => 0, 'party' => $partyid]);
-        $positionfix = (float) DB::table('tbl_position')->whereBetween('date', $range)->where('type', 1)->where('party', $partyid)->selectRaw('sum(quantity * metalozrate * 3.674) as s')->value('s');
-        $fixmetalfix1 = $sum('tbl_fix_metal', 'amount', ['type' => 1, 'party' => $partyid]);
-        $positionfix1 = $closedPositionSum('t1.quantity * t1.metalozrate * 3.674', 1);
-        $positionfixsell = (float) DB::table('tbl_position')->whereBetween('date', $range)->where('type', 2)->where('party', $partyid)->selectRaw('sum(quantity * metalozrate * 3.674) as s')->value('s');
-        $positionfix1sell = $closedPositionSum('t1.quantity * t1.metalozrate * 3.674', 2);
-
-        $schemebalance = 0.0;
-        $schemeReceipts = DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 2)->where('schemedetailsidpaid', '!=', 0)->where('party', $partyid)->get();
-        foreach ($schemeReceipts as $receipt) {
-            $status = DB::table('tbl_scheme_details')->where('id', $receipt->schemedetailsidpaid)->value('status');
-            if ((int) $status === 1) {
-                $schemebalance += (float) $receipt->amount;
+        $parties = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach (DB::table('tbl_party')->whereIn('id', $chunk)->get() as $party) {
+                $parties[(int) $party->id] = $party;
             }
         }
+        $currencies = DB::table('tbl_currency')->get()->keyBy('id');
 
-        $journalin = $sum('tbl_journal', 'amount', ['to_account' => $partyid, 'to_party' => 1]);
-        $journalout = $sum('tbl_journal', 'amount', ['from_account' => $partyid, 'from_party' => 1]);
+        $result = [];
+        foreach ($ids as $partyid) {
+            $party = $parties[$partyid] ?? null;
+            $v = fn (string $alias): float => $sums[$partyid][$alias] ?? 0.0;
 
-        $fix_balance = $fixopening
-            + ($salesmakingfix + $salesfix + $payfix + $purchasereturnfix + $purchasereturnmakingfix + $fixmetalfix1 + $positionfix1 + $positionfixsell + $journalin)
-            - ($purchasemakingfix + $purchasefix + $receivefix + $fixmetalfix + $positionfix + $positionfix1sell + $salesreturnfix + $salesreturnmakingfix + $schemebalance + $journalout);
+            $unfixopening = (float) ($party->metal_opening_balance ?? 0);
+            if ((int) ($party->metal_opening_creditdebit ?? 0) === 0) {
+                $unfixopening = -1 * $unfixopening;
+            }
+            $fixopening = (float) ($party->currency_opening_balance ?? 0);
+            if ((int) ($party->currency_opening_creditdebit ?? 0) === 0) {
+                $fixopening = -1 * $fixopening;
+            }
 
-        $currency = DB::table('tbl_currency')->where('id', $party->currency ?? 0)->first();
+            // ---- unfix (pure weight) balance ----
+            $unfix_balance = $unfixopening
+                + ($v('salesunfix') + $v('payunfix') + $v('payunfix1') + $v('fixmetalunfix') + $v('purchasereturnunfix') + ($v('positionunfix') * $OZ) + ($v('positionunfix1sell') * $OZ))
+                - ($v('purchaseunfix') + $v('receiveunfix') + $v('receiveunfix1') + $v('salesreturnunfix') + $v('fixmetalunfix1') + ($v('positionunfix1') * $OZ) + ($v('positionunfixsell') * $OZ));
 
-        // ---- unfix gross-weight balance ----
-        $salesunfixg = $sum('tbl_invoice', 'totalgweight', ['invoicetype' => 1, 'party' => $partyid]);
-        $purchaseunfixg = $sum('tbl_bill', 'totalgweight', ['billtype' => 1, 'party' => $partyid]);
-        $salesreturnunfixg = $sum('tbl_sales_return', 'totalgweight', ['salesreturntype' => 1, 'party' => $partyid]);
-        $purchasereturnunfixg = $sum('tbl_purchase_return', 'totalgweight', ['purchasereturntype' => 1, 'party' => $partyid]);
-        $payunfixg = $sum('tbl_transaction_metal', 'gweight', ['type' => 1, 'party' => $partyid]);
-        $payunfix1g = $sum('tbl_transaction_metal', 'gweight', ['type' => 2, 'to_party' => $partyid]);
-        $receiveunfixg = $sum('tbl_transaction_metal', 'gweight', ['type' => 2, 'party' => $partyid]);
-        $receiveunfix1g = $sum('tbl_transaction_metal', 'gweight', ['type' => 1, 'to_party' => $partyid]);
-        // tbl_fix_metal has no gweight column; the legacy query failed silently
-        // (PDO silent error mode) and contributed 0, so keep that behaviour.
-        $fixmetalunfixg = 0.0;
-        $fixmetalunfix1g = 0.0;
+            // ---- fix (currency) balance ----
+            $fix_balance = $fixopening
+                + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin'))
+                - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout'));
 
-        $unfix_balance_g = $unfixopening
-            + ($salesunfixg + $payunfixg + $payunfix1g + $fixmetalunfixg + $purchasereturnunfixg)
-            - ($purchaseunfixg + $receiveunfixg + $receiveunfix1g + $salesreturnunfixg + $fixmetalunfix1g);
+            // ---- unfix gross-weight balance ----
+            // tbl_fix_metal has no gweight column; the legacy query failed silently
+            // (PDO silent error mode) and contributed 0, so it is left out here.
+            $unfix_balance_g = $unfixopening
+                + ($v('salesunfixg') + $v('payunfixg') + $v('payunfix1g') + $v('purchasereturnunfixg'))
+                - ($v('purchaseunfixg') + $v('receiveunfixg') + $v('receiveunfix1g') + $v('salesreturnunfixg'));
 
-        return [
-            $party->party_name ?? '',
-            $unfix_balance,
-            $fix_balance,
-            (int) ($currency->id ?? 0),
-            $currency->currency_abbreviation ?? '',
-            (float) ($currency->exchange_rate ?? 0),
-            $unfix_balance_g,
-        ];
+            $currency = $currencies[(int) ($party->currency ?? 0)] ?? null;
+
+            $result[$partyid] = [
+                $party->party_name ?? '',
+                $unfix_balance,
+                $fix_balance,
+                (int) ($currency->id ?? 0),
+                $currency->currency_abbreviation ?? '',
+                (float) ($currency->exchange_rate ?? 0),
+                $unfix_balance_g,
+            ];
+        }
+
+        return $result;
     }
 }
 
@@ -654,6 +808,30 @@ if (! function_exists('shopifyapicall')) {
     function shopifyapicall(string $query): object
     {
         return app(ShopifyService::class)->getAll($query);
+    }
+}
+
+if (! function_exists('shopifyskuhandles')) {
+    /**
+     * SKU (first variant) => product handle of every Shopify product, for the "View" links of the
+     * Sold Out by Vendor report. Fetching the whole catalogue page by page took several seconds
+     * per report load, so the index is cached for 10 minutes.
+     *
+     * @return array<string, string>
+     */
+    function shopifyskuhandles(): array
+    {
+        return Cache::remember('shopify:sku-handles', 600, function (): array {
+            $skuIndex = [];
+            foreach (shopifyapicall('products.json')->products as $product) {
+                $sku = trim((string) ($product->variants[0]->sku ?? '')); // Ensure no spaces
+                if (! empty($sku)) {
+                    $skuIndex[$sku] = (string) ($product->handle ?? '');
+                }
+            }
+
+            return $skuIndex;
+        });
     }
 }
 

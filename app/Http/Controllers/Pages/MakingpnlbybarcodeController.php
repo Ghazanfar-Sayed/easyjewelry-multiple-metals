@@ -36,11 +36,20 @@ class MakingpnlbybarcodeController extends PageController
 
         $rows = [];
 
+        // every sold barcode in one query per 1,000 (was one query per invoice line)
+        $barcodes = [];
+        foreach ($items->pluck('item_details_id')->unique()->chunk(1000) as $chunk) {
+            $found = DB::table('tbl_item_barcode')
+                ->select('id', 'item_id', 'barcode', 'in_type', 'in_ref_id', 'out_ref_id', 'gweight', 'pweight', 'unitmaking')
+                ->whereIn('id', $chunk->all())
+                ->get();
+            foreach ($found as $rowbarcode) {
+                $barcodes[(int) $rowbarcode->id] = $rowbarcode;
+            }
+        }
+
         foreach ($items as $rowitem) {
-            $rowbarcode = DB::table('tbl_item_barcode')
-                ->select('item_id', 'barcode', 'in_type', 'in_ref_id', 'out_ref_id', 'gweight', 'pweight', 'unitmaking')
-                ->where('id', $rowitem->item_details_id)
-                ->first();
+            $rowbarcode = $barcodes[(int) $rowitem->item_details_id] ?? null;
             if (! $rowbarcode) {
                 continue;
             }

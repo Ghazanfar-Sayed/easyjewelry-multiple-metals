@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,10 @@ class DashboardtestController extends PageController
         $sessionbranch = Legacy::sessionBranch();
         $weight_accuracy = (int) cfg('weight_accuracy');
         $amount_accuracy = (int) cfg('amount_accuracy');
+
+        // every party / account balance of this page in a few grouped queries
+        BalanceCache::warmParties(null);
+        BalanceCache::warmAccounts(null, null);
 
         // first account of the visible branch(es)
         $rowaccount = branch_scope(DB::table('tbl_account'), 'branch', $sessionbranch)->orderBy('id', 'asc')->first();

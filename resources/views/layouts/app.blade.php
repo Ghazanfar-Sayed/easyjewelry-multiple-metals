@@ -732,10 +732,25 @@
 
         @if ($page('viewbarcodes'))
               <li class="nav-item">
-                <a  class="nav-link" href="{{ url('/viewbarcodes') }}">
+                <a  class="nav-link">
                   <i class="nav-icon fas fa-barcode"></i>
                   <p>Metal Barcodes<i class="right fas fa-angle-left"></i></p>
                 </a>
+                {{-- two separate pages: each loads only its own barcodes --}}
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a href="{{ url('/viewbarcodes') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Available Barcodes</p>
+                    </a>
+                  </li>
+                  <li class="nav-item">
+                    <a href="{{ url('/viewbarcodes?type=1') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Unavailable Barcodes</p>
+                    </a>
+                  </li>
+                </ul>
               </li>
         @endif
 

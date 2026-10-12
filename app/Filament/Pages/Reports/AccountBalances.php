@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -56,6 +57,9 @@ class AccountBalances extends ReportPage
     /** @return array<array<string, mixed>> */
     public static function rows(?string $fromdate, ?string $todate, bool $showzero): array
     {
+        // every party / account balance of this report in a few grouped queries
+        BalanceCache::warmAccounts($fromdate, $todate);
+
         $amountAccuracy = self::amountAccuracy();
 
         $accounts = branch_scope(DB::table('tbl_account'), 'branch', Legacy::sessionBranch())->get();

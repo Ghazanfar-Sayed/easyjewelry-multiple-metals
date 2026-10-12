@@ -34,6 +34,16 @@ class XreportController extends PageController
             ->orderBy('invoicerefnumber', 'desc')
             ->get();
 
+        // the line items and party names of every listed invoice in one query each (was one per invoice)
+        $vatinvoices = $invoices->filter(fn ($i) => (float) $i->total - (float) $i->subtotal != 0);
+        $alldetails = [];
+        foreach ($vatinvoices->pluck('id')->chunk(1000) as $chunk) {
+            foreach (DB::table('tbl_invoice_details')->whereIn('invoice_id', $chunk->all())->orderBy('vat', 'desc')->orderBy('id')->get() as $detail) {
+                $alldetails[(int) $detail->invoice_id][] = $detail;
+            }
+        }
+        $partynames = fetchpartynames($vatinvoices->pluck('party'));
+
         foreach ($invoices as $rowinvoice) {
             if ((float) $rowinvoice->total - (float) $rowinvoice->subtotal == 0) {
                 continue;
@@ -65,17 +75,15 @@ class XreportController extends PageController
             $totalcurrencysales = $totalcurrencysales + $currencysales;
             $totaltotalsales = $totaltotalsales + $totalsales;
 
-            $details = DB::table('tbl_invoice_details')->where('invoice_id', $rowinvoice->id)->orderBy('vat', 'desc')->get();
-
             $rows[] = [
                 'invoice' => $rowinvoice,
                 'type' => $type,
-                'details' => $details,
+                'details' => $alldetails[(int) $rowinvoice->id] ?? [],
             ];
         }
 
         return view('pages.xreport', compact(
-            'amount_accuracy', 'getid', 'getfromdate', 'gettodate', 'disabled', 'rows'
+            'amount_accuracy', 'getid', 'getfromdate', 'gettodate', 'disabled', 'rows', 'partynames'
         ));
     }
 }

@@ -32,7 +32,7 @@
         <label>Item</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group" style="flex:1">
 
-                  <select  class="form-control itemdetailsidtransfermetal" data-width="100%" name="itemdetailsidtransfermetal" id="itemdetailsidtransfermetal" autocomplete="off"   required><option value="" disabled selected>Select Barcode</option>{!! getavailableitems($branch) !!}</select>
+                  <select  class="form-control itemdetailsidtransfermetal" data-width="100%" name="itemdetailsidtransfermetal" id="itemdetailsidtransfermetal" autocomplete="off"   required><option value="" disabled selected>Select Barcode</option>@foreach (\App\Filament\Support\LegacyOptions::nonBarcodeItems() as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select>
                   <div class="input-group-append">
                     <span class="input-group-text"><i class="fas fa-gem" style="color:black"></i></span>
                   </div>
@@ -190,16 +190,37 @@
 
       AutoNumeric.multiple(".gweighttransfermetal,.puritytransfermetal,.pweighttransfermetal",null, autonumericweight);
 
-         $(".itemdetailsidtransfermetal").selectize();
+         // Like the Filament page: non-barcode items (*code*) are always listed and the available
+         // barcodes are searched on the server (first 50 matches), so neither gets cut off by
+         // selectize's option limit.
+         $(".itemdetailsidtransfermetal").selectize({
+            valueField: 'value',
+            labelField: 'text',
+            searchField: 'text',
+            preload: 'focus',
+            load: function (query, callback) {
+              $.ajax({
+                url: "{{ url('/ajax/ajaxsearchtransferitems') }}",
+                method: "get",
+                data: {q: query},
+                success: function (data) { callback(data); },
+                error: function () { callback(); }
+              });
+            }
+         });
 
 
          $('.itemdetailsidtransfermetal').on('change', function() {
 
 
             var pid = $(this).val();
-            var text = $(this).children("option:selected" ).text();
 
-              if( text[0] == '*' && text[text.length- 1]== '*'){
+              if (!pid) {
+                return;
+              }
+
+              // non-barcode items are "00<item id>"; barcode ids never start with 0
+              if (String(pid).indexOf('00') === 0) {
 
                 var ptype = 7;
                 $.ajax({

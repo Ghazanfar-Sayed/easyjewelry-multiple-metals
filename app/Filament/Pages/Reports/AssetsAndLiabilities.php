@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\PrintsReport;
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use BackedEnum;
 use Filament\Forms\Components\DatePicker;
@@ -152,6 +153,10 @@ class AssetsAndLiabilities extends Page
     /** AssetsandliabilitiesController::index(). */
     public function build(?string $getfromdate, ?string $gettodate): array
     {
+        // every party / account balance of this report in a few grouped queries
+        BalanceCache::warmParties($getfromdate);
+        BalanceCache::warmAccounts($getfromdate, $gettodate);
+
         $amount_accuracy = ReportPage::amountAccuracy();
 
         $fromdate = todbdate($getfromdate, '1970-01-01');

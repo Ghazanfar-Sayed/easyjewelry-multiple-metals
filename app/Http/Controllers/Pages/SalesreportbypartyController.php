@@ -38,52 +38,36 @@ class SalesreportbypartyController extends PageController
         $totalcurrencysales = 0;
         $totaltotalsales = 0;
 
+        // every party's invoice sums in one grouped query (was 7 queries per party)
+        $sums = DB::table('tbl_invoice')
+            ->whereBetween('date', [$fromdate, $todate])
+            ->selectRaw('party,
+                sum(totalpweight) as spweight, sum(totalgweight) as sgweight,
+                sum(case when invoicetype = 1 then totalmaking end) as smakingfix,
+                sum(case when invoicetype = 2 then total end) as sfix,
+                sum(total) as stotal,
+                sum(case when invoicetype = 1 then totalmaking * exchangerate end) as smakingfixprimary,
+                sum(case when invoicetype = 2 then total * exchangerate end) as sfixprimary')
+            ->groupBy('party')
+            ->get()
+            ->keyBy('party');
+
         foreach ($parties as $rowparty) {
-            $gweight = 0;
-            $pweight = 0;
-            $currencysales = 0;
-            $totalsales = 0;
-            $currencysalesprimary = 0;
-            $totalsalesprimary = 0;
+            $sum = $sums[$rowparty->id] ?? null;
 
-            $base = fn () => DB::table('tbl_invoice')
-                ->whereBetween('date', [$fromdate, $todate])
-                ->where('party', $rowparty->id);
-
-            $rowsalesunfix = $base()
-                ->selectRaw('sum(totalpweight) as spweight, sum(totalgweight) as sgweight')->first();
-
-            $pweight = (float) ($rowsalesunfix->spweight ?? 0);
+            $pweight = (float) ($sum->spweight ?? 0);
             $totalpweight = $totalpweight + $pweight;
 
-            $gweight = (float) ($rowsalesunfix->sgweight ?? 0);
+            $gweight = (float) ($sum->sgweight ?? 0);
             $totalgweight = $totalgweight + $gweight;
 
-            $rowsalesmakingfix = $base()->where('invoicetype', 1)
-                ->selectRaw('sum(totalmaking) as stotal')->first();
-
-            $rowsalesfix = $base()->where('invoicetype', 2)
-                ->selectRaw('sum(total) as stotal')->first();
-
-            $currencysales = (float) ($rowsalesfix->stotal ?? 0) + (float) ($rowsalesmakingfix->stotal ?? 0);
+            $currencysales = (float) ($sum->sfix ?? 0) + (float) ($sum->smakingfix ?? 0);
             $totalcurrencysales = $totalcurrencysales + $currencysales;
 
-            $rowsales = $base()->selectRaw('sum(total) as stotal')->first();
-
-            $totalsales = (float) ($rowsales->stotal ?? 0);
+            $totalsales = (float) ($sum->stotal ?? 0);
             $totaltotalsales = $totaltotalsales + $totalsales;
 
-            $rowsalesmakingfixprimary = $base()->where('invoicetype', 1)
-                ->selectRaw('sum(totalmaking * exchangerate) as stotal')->first();
-
-            $rowsalesfixprimary = $base()->where('invoicetype', 2)
-                ->selectRaw('sum(total * exchangerate) as stotal')->first();
-
-            $currencysalesprimary = (float) ($rowsalesfixprimary->stotal ?? 0) + (float) ($rowsalesmakingfixprimary->stotal ?? 0);
-
-            $rowsalesprimary = $base()->selectRaw('sum(total * exchangerate) as stotal')->first();
-
-            $totalsalesprimary = (float) ($rowsalesprimary->stotal ?? 0);
+            $currencysalesprimary = (float) ($sum->sfixprimary ?? 0) + (float) ($sum->smakingfixprimary ?? 0);
 
             // Legacy skips the row only after the footer totals were already accumulated.
             if ($gweight == 0 && $pweight == 0 && $currencysalesprimary == 0) {

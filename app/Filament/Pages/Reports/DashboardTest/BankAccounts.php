@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports\DashboardTest;
 
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
@@ -15,6 +16,8 @@ class BankAccounts extends Pane
     public static function rows(): array
     {
         $amountAccuracy = self::amountAccuracy();
+        // every balance of this pane in a few grouped queries
+        BalanceCache::warmAccounts(null, null);
 
         $rows = [];
         $totalbalance = 0;

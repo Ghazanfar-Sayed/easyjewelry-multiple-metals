@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\Support\LegacyMetalRates;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Support\LegacyOptions;
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -138,6 +139,10 @@ class CompanyBalanceSheet extends ReportPage
      */
     public function build(?string $getfromdate, ?string $gettodate, int|string $branch): array
     {
+        // every party / account balance of this report in a few grouped queries
+        BalanceCache::warmParties($getfromdate);
+        BalanceCache::warmAccounts($getfromdate, $gettodate);
+
         $weight_accuracy = ReportPage::weightAccuracy();
         $amount_accuracy = ReportPage::amountAccuracy();
 

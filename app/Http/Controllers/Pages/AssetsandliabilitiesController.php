@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -21,6 +22,10 @@ class AssetsandliabilitiesController extends PageController
 
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
+
+        // every party / account balance of this page in a few grouped queries
+        BalanceCache::warmParties($getfromdate);
+        BalanceCache::warmAccounts($getfromdate, $gettodate);
 
         if (Legacy::branch() != 0) {
             $branch = Legacy::branch();

@@ -23,7 +23,7 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">View Barcodes</h3>
+          <h3 class="card-title">{{ $availables == 1 ? 'Unavailable Barcodes' : 'Available Barcodes' }}</h3>
           <a  class="btn btn-primary availabilitybutton" style="float:right">Unavailable Items</a>
 
         </div>

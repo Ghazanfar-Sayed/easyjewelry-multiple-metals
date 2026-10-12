@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Support\BalanceCache;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Toggle;
@@ -99,6 +100,10 @@ class ChartOfAccounts extends ReportPage
 
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
+
+        // every party / account balance of this report in a few grouped queries
+        BalanceCache::warmParties($fromdate);
+        BalanceCache::warmAccounts($fromdate, $todate);
 
         $rows = [];
         $grandtotal = 0;

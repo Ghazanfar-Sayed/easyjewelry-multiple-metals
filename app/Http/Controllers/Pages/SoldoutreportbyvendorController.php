@@ -35,6 +35,9 @@ AND t1.date BETWEEN ? AND ?
         $tablename = null;
         $name = null;
 
+        // the inward documents' vendors in one query per table (was one query per sold barcode)
+        $documentparties = self::documentParties($items);
+
         foreach ($items as $rowitem) {
 
             if ($rowitem->in_type == 1) {
@@ -54,15 +57,7 @@ AND t1.date BETWEEN ? AND ?
                 $name = 'Metal Sales Return';
             }
 
-            $party = null;
-            if ($tablename !== null) {
-                try {
-                    $party = DB::table($tablename)->where('id', $rowitem->in_ref_id)->value('party');
-                } catch (QueryException $e) {
-                    // Legacy PDO silently returned false when the table had no "party" column.
-                    $party = null;
-                }
-            }
+            $party = $tablename !== null ? ($documentparties[$tablename][(int) $rowitem->in_ref_id] ?? null) : null;
 
             $sold_items[$party ?? ''][] = [
                 'barcode' => $rowitem->barcode,
@@ -71,33 +66,61 @@ AND t1.date BETWEEN ? AND ?
             ];
         }
 
-        $skuIndex = [];
+        // SKU => product handle, cached for 10 minutes (was the whole Shopify catalogue on every load)
+        $skuIndex = shopifyskuhandles();
 
-        $products = shopifyapicall('products.json');
-
-        foreach ($products->products as $product) {
-            $sku = trim((string) ($product->variants[0]->sku ?? '')); // Ensure no spaces
-            if (! empty($sku)) {
-                $skuIndex[$sku] = [
-                    'product_url' => $product->handle ?? '', // Generate product URL
-                ];
-            }
-        }
+        $vendornames = fetchpartynames(array_keys($sold_items));
 
         $rows = [];
 
         foreach ($sold_items as $vendor => $items) { // $items now contains barcode details
             foreach ($items as $item) { // $item is now an associative array
                 $rows[] = [
-                    'vendor' => fetchpartyname($vendor),
+                    'vendor' => $vendornames[(int) $vendor] ?? fetchpartyname($vendor),
                     'barcode' => $item['barcode'],
                     'in_type' => $item['in_type'],
                     'in_ref_id' => $item['in_ref_id'],
-                    'product_url' => isset($skuIndex[$item['barcode']]) ? $skuIndex[$item['barcode']]['product_url'] : null,
+                    'product_url' => $skuIndex[$item['barcode']] ?? null,
                 ];
             }
         }
 
         return view('pages.soldoutreportbyvendor', compact('rows'));
+    }
+
+    /**
+     * The "party" of every inward document the sold barcodes came from, as [table => [id => party]],
+     * with the legacy in_type => table mapping (an unknown in_type reuses the previous row's table).
+     * A table without a "party" column (tbl_opening) fails like the legacy per-row query did and
+     * yields no vendor.
+     *
+     * @param  array<int, object>  $items
+     * @return array<string, array<int, mixed>>
+     */
+    protected static function documentParties(array $items): array
+    {
+        $tables = [1 => 'tbl_bill', 3 => 'tbl_exchange_metal', 4 => 'tbl_opening', 5 => 'tbl_transfer_metal', 7 => 'tbl_sales_return'];
+
+        $tablename = null;
+        $refids = [];
+        foreach ($items as $rowitem) {
+            $tablename = $tables[(int) $rowitem->in_type] ?? $tablename;
+            if ($tablename !== null) {
+                $refids[$tablename][(int) $rowitem->in_ref_id] = true;
+            }
+        }
+
+        $parties = [];
+        foreach ($refids as $table => $ids) {
+            foreach (array_chunk(array_keys($ids), 1000) as $chunk) {
+                try {
+                    $parties[$table] = ($parties[$table] ?? []) + DB::table($table)->whereIn('id', $chunk)->pluck('party', 'id')->all();
+                } catch (QueryException) {
+                    // Legacy PDO silently returned false when the table had no "party" column.
+                }
+            }
+        }
+
+        return $parties;
     }
 }

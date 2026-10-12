@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Ajax;
 
 use App\Http\Controllers\Controller;
+use App\Filament\Support\LegacyOptions;
 use App\Services\ShopifyService;
 use App\Support\Legacy;
 use App\Models\PartyType;
@@ -467,6 +468,27 @@ class AjaxController extends Controller
             ->get(['b.id', 'b.barcode', 'b.gweight', 'b.gweighttag', 'b.remarks', 'b.location', 'b.available', 'b.layaway', 'b.soldtoshopify', 'd.code']);
 
         return response()->json($rows->map(fn ($r) => (array) $r)->all());
+    }
+
+    /**
+     * Transfer Metal "Item" search (Classic modal): the same options as the Filament page —
+     * the first 50 available barcodes matching the search plus the matching non-barcode
+     * items ("00<id>" => "*code*"), instead of rendering every barcode into the page.
+     */
+    public function ajaxsearchtransferitems(Request $request)
+    {
+        abort_unless(LegacyAccess::can('transfer_metal.create'), 403);
+
+        $search = trim((string) $request->input('q', ''));
+        $items = array_filter(LegacyOptions::nonBarcodeItems(), fn ($label) => $search === '' || stripos($label, $search) !== false);
+        $options = LegacyOptions::searchAvailableBarcodes(Legacy::branch(), $search) + $items;
+
+        $out = [];
+        foreach ($options as $value => $text) {
+            $out[] = ['value' => (string) $value, 'text' => $text];
+        }
+
+        return response()->json($out);
     }
 
     /** ajax/ajaxgetbank.php — bank accounts of a currency in a branch. */

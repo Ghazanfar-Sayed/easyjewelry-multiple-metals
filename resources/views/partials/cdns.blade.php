@@ -9,6 +9,16 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.0/dist/js/bootstrap.bundle.min.js"></script>
 <!-- AdminLTE App -->
 <script src="https://cdn.jsdelivr.net/npm/admin-lte@3.1.0/dist/js/adminlte.min.js"></script>
+<script>
+  // AdminLTE 3.1.0 passes sidebar search links through escape(), turning "https://" into "https%3A//"
+  // (a relative path) and breaking query strings, so undo it before the result link is built.
+  if ($.fn.SidebarSearch) {
+    var renderSidebarSearchItem = $.fn.SidebarSearch.Constructor.prototype._renderItem;
+    $.fn.SidebarSearch.Constructor.prototype._renderItem = function (name, link, path) {
+      return renderSidebarSearchItem.call(this, name, unescape(link), path);
+    };
+  }
+</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/admin-lte@3.1.0/dist/css/adminlte.min.css">
 <!-- Sweet Alert -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert"></script>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Services\FifoProfitService;
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,10 @@ class ProfitandlosssheetController extends PageController
 
         $getfromdate = $request->query('fromdate');
         $gettodate = $request->query('todate');
+
+        // every party / account balance of this page in a few grouped queries
+        BalanceCache::warmParties($getfromdate);
+        BalanceCache::warmAccounts($getfromdate, $gettodate);
 
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
@@ -91,13 +96,14 @@ class ProfitandlosssheetController extends PageController
         // Party Balance
         $metalamount = 0;
         $currencyamount = 0;
+        $currencies = DB::table('tbl_currency')->get()->keyBy('id');
 
         foreach (branch_scope(DB::table('tbl_party'), 'branch', $branch)->get() as $rowparty) {
             // Legacy passed ($_GET['fromdate'],$_GET['todate']) to a helper that only takes a to-date,
             // so the from-date acted as the to-date.
             $metalamount = $metalamount + (float) fetchpartbal($rowparty->id, $getfromdate)[1];
 
-            $rowcurrency = DB::table('tbl_currency')->where('id', $rowparty->currency)->first();
+            $rowcurrency = $currencies[(int) $rowparty->currency] ?? null;
 
             $currencyamount = $currencyamount + ((float) fetchpartbal($rowparty->id, $getfromdate)[2] * (float) ($rowcurrency->exchange_rate ?? 0));
         }
@@ -112,7 +118,7 @@ class ProfitandlosssheetController extends PageController
         $currencyamount = 0;
 
         foreach (branch_scope(DB::table('tbl_account')->where('type', 1), 'branch', $branch)->get() as $rowaccount) {
-            $rowcurrency = DB::table('tbl_currency')->where('id', $rowaccount->currency)->first();
+            $rowcurrency = $currencies[(int) $rowaccount->currency] ?? null;
 
             $currencyamount = $currencyamount + ((float) fetchaccountbal($rowaccount->id, $getfromdate, $gettodate)[1] * (float) ($rowcurrency->exchange_rate ?? 0));
         }

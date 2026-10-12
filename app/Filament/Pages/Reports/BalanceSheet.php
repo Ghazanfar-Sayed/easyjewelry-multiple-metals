@@ -6,6 +6,7 @@ use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
 use App\Models\PartyType;
+use App\Support\BalanceCache;
 use App\Support\Legacy;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -98,6 +99,10 @@ class BalanceSheet extends Page implements HasTable
      */
     public function build(?string $getfromdate, ?string $gettodate): array
     {
+        // every party / account balance of this report in a few grouped queries
+        BalanceCache::warmParties($gettodate);
+        BalanceCache::warmAccounts($getfromdate, $gettodate);
+
         $sessionbranch = Legacy::sessionBranch();
         $weight_accuracy = ReportPage::weightAccuracy();
         $amount_accuracy = ReportPage::amountAccuracy();
