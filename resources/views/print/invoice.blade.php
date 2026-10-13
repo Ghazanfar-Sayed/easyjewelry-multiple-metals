@@ -259,7 +259,7 @@
                 <br>
                 <br>
                 @endif
-                | <b>{{ pt('Salesman') }}</b> : {{ fetchusername($rowinvoice->salesman ?? null) }}
+                | <b>{{ pt('Salesman') }}</b> : {{ fetchsalesmanname($rowinvoice->salesman ?? null) }}
 
             </div>
 

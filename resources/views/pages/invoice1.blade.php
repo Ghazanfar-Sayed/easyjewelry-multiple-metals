@@ -197,7 +197,7 @@
                 <i class="fa fa-calendar" aria-hidden="true"></i> | <b>{{ pt('Invoice Date') }}</b> : {{ pdate($rowinvoice->date, 'd/M/Y h:i A') }}
                 <br>
                 <br>
-                <i class="fa fa-user" aria-hidden="true"></i> | <b>{{ pt('Salesman') }}</b> : {{ fetchusername($rowinvoice->salesman ?? null) }}
+                <i class="fa fa-user" aria-hidden="true"></i> | <b>{{ pt('Salesman') }}</b> : {{ fetchsalesmanname($rowinvoice->salesman ?? null) }}
 
 
             </div>

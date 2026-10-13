@@ -81,6 +81,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/modaladdparty1', [Modals\Modaladdparty1Controller::class, 'store'])->name('modaladdparty1');
         Route::post('/modaladdpartytype', [Modals\ModaladdpartytypeController::class, 'store'])->name('modaladdpartytype');
         Route::post('/modaladdreminder', [Modals\ModaladdreminderController::class, 'store'])->name('modaladdreminder');
+        Route::post('/modaladdsalesman', [Modals\ModaladdsalesmanController::class, 'store'])->name('modaladdsalesman');
         Route::post('/modaladdschemepayment', [Modals\ModaladdschemepaymentController::class, 'store'])->name('modaladdschemepayment');
         Route::post('/modaladdsubaccount', [Modals\ModaladdsubaccountController::class, 'store'])->name('modaladdsubaccount');
         Route::post('/modaladdtoshopify', [Modals\ModaladdtoshopifyController::class, 'store'])->name('modaladdtoshopify');
@@ -102,6 +103,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/modaleditparty', [Modals\ModaleditpartyController::class, 'store'])->name('modaleditparty');
         Route::post('/modaleditpartyopening', [Modals\ModaleditpartyopeningController::class, 'store'])->name('modaleditpartyopening');
         Route::post('/modaleditpartytype', [Modals\ModaleditpartytypeController::class, 'store'])->name('modaleditpartytype');
+        Route::post('/modaleditsalesman', [Modals\ModaleditsalesmanController::class, 'store'])->name('modaleditsalesman');
         Route::post('/modaledituser', [Modals\ModaledituserController::class, 'store'])->name('modaledituser');
         Route::post('/modalenterlayaway', [Modals\ModalenterlayawayController::class, 'store'])->name('modalenterlayaway');
         Route::post('/modalenterlayawaypayment', [Modals\ModalenterlayawaypaymentController::class, 'store'])->name('modalenterlayawaypayment');
@@ -366,6 +368,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/viewpurchasereturns', [Pages\ViewpurchasereturnsController::class, 'index'])->name('viewpurchasereturns');
         Route::get('/viewreminders', [Pages\ViewremindersController::class, 'index'])->name('viewreminders');
         Route::get('/viewsalesreturn', [Pages\ViewsalesreturnController::class, 'index'])->name('viewsalesreturn');
+        Route::get('/viewsalesmen', [Pages\ViewsalesmenController::class, 'index'])->name('viewsalesmen');
         Route::get('/viewsalesreturns', [Pages\ViewsalesreturnsController::class, 'index'])->name('viewsalesreturns');
         Route::get('/viewschemes', [Pages\ViewschemesController::class, 'index'])->name('viewschemes');
         Route::get('/viewstocktaking', [Pages\ViewstocktakingController::class, 'index'])->name('viewstocktaking');

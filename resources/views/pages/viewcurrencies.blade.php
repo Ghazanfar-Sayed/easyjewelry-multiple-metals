@@ -93,7 +93,7 @@
                     <td>{{ number_format((float) $rowinvoice->totalpweight, $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) $rowinvoice->totalmaking, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowinvoice->currency) }}</b></td>
                     <td>{{ number_format((float) $rowinvoice->total, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowinvoice->currency) }}</b></td>
-                    <td><b>{{ fetchusername($rowinvoice->salesman) }}</b></td>
+                    <td><b>{{ fetchsalesmanname($rowinvoice->salesman) }}</b></td>
                     <td>{{ fetchusername($rowinvoice->creator) }}</td>
                     <td><b>{{ fetchbranchname($rowinvoice->branch) }}</b></td>
                     <td>

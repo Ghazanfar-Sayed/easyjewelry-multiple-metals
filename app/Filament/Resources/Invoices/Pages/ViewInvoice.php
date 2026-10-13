@@ -222,7 +222,7 @@ class ViewInvoice extends ViewRecord
                         TextEntry::make('invoiceterm')->label('Term')
                             ->formatStateUsing(fn ($state) => InvoiceForm::RETAIL_TERMS[(int) $state] ?? '-'),
                         TextEntry::make('salesman')->label('Salesman')->weight('bold')
-                            ->state(fn (Invoice $record) => fetchusername($record->salesman)),
+                            ->state(fn (Invoice $record) => fetchsalesmanname($record->salesman)),
                         TextEntry::make('date')->label('Date')
                             ->formatStateUsing(fn ($state) => DocumentViewActions::date($state)),
                         TextEntry::make('party')->label('Party')->weight('bold')->columnSpan(2)

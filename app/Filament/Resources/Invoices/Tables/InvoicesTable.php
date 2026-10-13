@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  * "Metal Sales > View Invoices" (legacy viewinvoices.php).
  *
  * Legacy rules reproduced:
- *  - rows scoped by branch and by salesman (role 1 sees everyone);
+ *  - rows scoped by branch and by creator (role 1 sees everyone);
  *  - Edit / Delete need invoice.edit / invoice.delete (the legacy list disabled them for role 2,
  *    which the converted Salesman role does not have);
  *  - Print disabled for tax-free invoices (invoicetax = 2);
@@ -46,7 +46,8 @@ class InvoicesTable
         return $table
             ->modifyQueryUsing(function (Builder $query) {
                 branch_scope($query, 'branch', Legacy::sessionBranch());
-                branch_scope($query, 'salesman', Legacy::sessionRoleForSalesman());
+                // own invoices = the ones the user entered (salesman is a tbl_salesman id, not a user)
+                branch_scope($query, 'creator', Legacy::sessionRoleForCreator());
             })
             ->defaultSort('date', 'desc')
             ->striped()
@@ -72,7 +73,7 @@ class InvoicesTable
                 TextColumn::make('paid')->label('Paid')->badge()->toggleable(isToggledHiddenByDefault: true)
                     ->formatStateUsing(fn ($state) => (int) $state === 1 ? 'Paid' : 'Unpaid')
                     ->color(fn ($state) => (int) $state === 1 ? 'success' : 'warning'),
-                LegacyList::userColumn('salesman', 'Salesman', bold: true),
+                LegacyList::salesmanColumn(),
                 LegacyList::userColumn('creator', 'Creator'),
                 LegacyList::branchColumn(),
                 TextColumn::make('created_at')->label('Created At')->sortable()->toggleable(),

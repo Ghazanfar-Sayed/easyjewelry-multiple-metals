@@ -96,6 +96,17 @@ class InvoiceAuditService
         return ($name === null || $name === '') ? 'User #'.$userId : (string) $name;
     }
 
+    /** An invoice's salesman (tbl_salesman, not a user). */
+    public static function salesmanName($salesmanId): string
+    {
+        $salesmanId = (int) $salesmanId;
+        if ($salesmanId <= 0) {
+            return 'Unknown';
+        }
+
+        return fetchsalesmanname($salesmanId) ?? 'Salesman #'.$salesmanId;
+    }
+
     public static function paymentMethodName($method): string
     {
         $methods = [1 => 'Cash', 2 => 'Credit/Debit Card', 3 => 'Zelle', 4 => 'Cheque', 5 => 'Bank Wire'];
@@ -123,7 +134,7 @@ class InvoiceAuditService
 
             $currency = (string) (DB::table('tbl_currency')->where('id', $row->currency)->value('currency_abbreviation') ?? '');
             $branchName = (string) (DB::table('tbl_branch')->where('id', $row->branch)->value('name') ?? '');
-            $salesman = static::userName($row->salesman);
+            $salesman = static::salesmanName($row->salesman);
 
             $lines = [];
             foreach (DB::table('tbl_invoice_details')->where('invoice_id', $invoiceId)->orderBy('id')->get() as $line) {

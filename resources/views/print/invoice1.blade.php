@@ -167,7 +167,7 @@
                 | <b>{{ pt('Invoice Date') }}</b> : {{ pdate($rowinvoice->date, 'd/M/Y h:i A') }}
                 <br>
                 <br>
-                | <b>{{ pt('Salesman') }}</b> : {{ fetchusername($rowinvoice->salesman ?? null) }}
+                | <b>{{ pt('Salesman') }}</b> : {{ fetchsalesmanname($rowinvoice->salesman ?? null) }}
 
             </div>
 

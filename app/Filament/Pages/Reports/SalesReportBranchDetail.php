@@ -127,7 +127,7 @@ class SalesReportBranchDetail extends ReportDetailPage
                 'pweight' => self::weight($pweight),
                 'currencysales' => self::money($currencysales, $rowinvoice->currency),
                 'totalsales' => self::money($totalsales, $rowinvoice->currency),
-                'salesman' => self::bold(e((string) fetchusername($rowinvoice->salesman))),
+                'salesman' => self::bold(e((string) fetchsalesmanname($rowinvoice->salesman))),
                 'creator' => e((string) fetchusername($rowinvoice->creator)),
                 'branch' => self::bold(e((string) fetchbranchname($rowinvoice->branch))),
             ];

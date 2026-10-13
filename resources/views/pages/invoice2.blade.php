@@ -218,7 +218,7 @@
 
                 <br>
                 <br>
-                @endif<i class="fa fa-user" aria-hidden="true"></i> | <b>{{ pt('Salesman') }}</b> : {{ fetchusername($rowinvoice->salesman ?? null) }}
+                @endif<i class="fa fa-user" aria-hidden="true"></i> | <b>{{ pt('Salesman') }}</b> : {{ fetchsalesmanname($rowinvoice->salesman ?? null) }}
 
 
             </div>

@@ -7,6 +7,7 @@ use App\Filament\Support\LegacyOptions;
 use App\Services\ShopifyService;
 use App\Support\Legacy;
 use App\Models\PartyType;
+use App\Models\Salesman;
 use App\Support\LegacyAccess;
 use App\Support\ReturnNote;
 use Illuminate\Http\Request;
@@ -67,6 +68,7 @@ class AjaxController extends Controller
         38 => 'reminder.delete',
         39 => 'item_category.delete',
         40 => 'party_type.delete',
+        41 => 'salesman.delete',
     ];
 
     /** ajax/ajaxedit.php — fetch one row for the edit modals. */
@@ -87,6 +89,7 @@ class AjaxController extends Controller
             15 => ['tbl_field', 'id'],
             39 => ['tbl_item_category', 'id'],
             40 => ['tbl_party_type', 'id'],
+            41 => ['tbl_salesman', 'id'],
             166 => ['tbl_exchange_metal', 'id'],
         ];
 
@@ -379,6 +382,14 @@ class AjaxController extends Controller
                     // Built-in party types and types still given to a party are kept (the list disables their button too).
                     if (! in_array($id, PartyType::BUILT_IN, true) && ! DB::table('tbl_party')->where('type', $id)->exists()) {
                         DB::table('tbl_party_type')->where('id', $id)->delete();
+                    }
+                    break;
+
+                case 41:
+                    // A salesman an invoice uses is only made inactive (the list offers "Make Inactive" for it);
+                    // a branch-restricted user only touches the salesmen of their branch.
+                    if (Legacy::branch() === 0 || (int) DB::table('tbl_salesman')->where('id', $id)->value('branch') === Legacy::branch()) {
+                        Salesman::deleteOrDeactivate($id);
                     }
                     break;
             }

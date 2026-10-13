@@ -9,6 +9,7 @@
  */
 
 use App\Models\PartyType;
+use App\Models\Salesman;
 use App\Services\AccountOpeningAuditService;
 use App\Services\BankTransferAuditService;
 use App\Services\BillAuditService;
@@ -280,40 +281,42 @@ if (! function_exists('fetchselectuser')) {
 
 if (! function_exists('salesmanoptions')) {
     /**
-     * Invoice "Salesman" choices (both UIs) as [userid => username]: a Salesman (role 2) only
-     * gets themself; everyone else gets the active Salesman-role users of the branch (plus the
-     * all-branch ones). $current (the saved salesman of an invoice) is always kept.
+     * Invoice "Salesman" choices (both UIs) as [id => name]: the active salesmen (tbl_salesman) of
+     * the branch plus the all-branch ones. $current (the saved salesman of an invoice) is always kept.
      */
     function salesmanoptions(int|string|null $branch, int|string|null $current = null): array
     {
-        if (Legacy::role() === 2) {
-            $options = [Legacy::userId() => (string) fetchusername(Legacy::userId())];
-        } else {
-            $query = DB::table('tbl_user')->where('deleted', 0)->where('role', 2);
-            if (is_numeric($branch) && (int) $branch !== 0) {
-                $query->whereIn('branch', [(int) $branch, 0]);
-            }
-            $options = $query->orderBy('username')->pluck('username', 'userid')->all();
-        }
-
-        if ($current && ! isset($options[(int) $current])) {
-            $options[(int) $current] = (string) (fetchusername($current) ?? 'User #'.$current);
-        }
-
-        return $options;
+        return Salesman::options($branch, $current);
     }
 }
 
 if (! function_exists('fetchselectsalesman')) {
-    /** <option>s of salesmanoptions() for the classic invoice pages. */
+    /** <option>s of salesmanoptions() for the classic invoice pages, $current selected. */
     function fetchselectsalesman(int|string|null $branch, int|string|null $current = null): string
     {
         $output = '';
         foreach (salesmanoptions($branch, $current) as $id => $name) {
-            $output .= '<option value="'.(int) $id.'">'.e($name).'</option>';
+            $selected = $current && (int) $id === (int) $current ? ' selected' : '';
+            $output .= '<option value="'.(int) $id.'"'.$selected.'>'.e($name).'</option>';
         }
 
         return $output;
+    }
+}
+
+if (! function_exists('defaultsalesman')) {
+    /** Salesman pre-selected on a new invoice (the one with the logged-in user's e-mail), or null. */
+    function defaultsalesman(int|string|null $branch): ?int
+    {
+        return Salesman::defaultFor($branch);
+    }
+}
+
+if (! function_exists('fetchsalesmanname')) {
+    /** Name of an invoice's salesman (tbl_salesman), null when there is none. */
+    function fetchsalesmanname(int|string|null $salesmanid): ?string
+    {
+        return Salesman::name($salesmanid);
     }
 }
 

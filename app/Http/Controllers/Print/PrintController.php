@@ -28,8 +28,8 @@ abstract class PrintController extends Controller
      *
      * (only tbl_invoice has a salesman column, so non-admins could print nothing else). Now: role 1,
      * or a role with the print permission of the document type ("invoice.print", "bill.print" ...)
-     * that is the document's salesman (or creator when there is no salesman column) - any document
-     * with the "documents of all users" permission.
+     * that is the document's creator (an invoice's salesman is a tbl_salesman id, not a user) - any
+     * document with the "documents of all users" permission.
      */
     protected function guard(string $permission, ?object $row): void
     {
@@ -37,7 +37,7 @@ abstract class PrintController extends Controller
             return;
         }
 
-        $owner = $row->salesman ?? $row->creator ?? null;
+        $owner = $row->creator ?? null;
 
         if (! LegacyAccess::can($permission) || (Legacy::userId() != $owner && ! Legacy::seesAllUsers())) {
             throw new HttpResponseException(redirect('/'));

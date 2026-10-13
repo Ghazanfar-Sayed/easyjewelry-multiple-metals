@@ -141,7 +141,7 @@ class SalesReportPartyDetail extends ReportDetailPage
                 'currencysalesprimary' => self::baseMoney($currencysalesprimary),
                 'totalsales' => self::money($totalsales, $rowinvoice->currency),
                 'totalsalesprimary' => self::baseMoney($totalsalesprimary),
-                'salesman' => self::bold(e((string) fetchusername($rowinvoice->salesman))),
+                'salesman' => self::bold(e((string) fetchsalesmanname($rowinvoice->salesman))),
                 'creator' => e((string) fetchusername($rowinvoice->creator)),
                 'branch' => self::bold(e((string) fetchbranchname($rowinvoice->branch))),
             ];

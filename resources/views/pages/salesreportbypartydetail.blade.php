@@ -106,7 +106,7 @@
                        <td>{{ number_format($row['currencysalesprimary'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                        <td>{{ number_format($row['totalsales'], $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowinvoice->currency) }}</b></td>
                        <td>{{ number_format($row['totalsalesprimary'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
-                       <td><b>{{ fetchusername($rowinvoice->salesman) }}</b></td>
+                       <td><b>{{ fetchsalesmanname($rowinvoice->salesman) }}</b></td>
                        <td>{{ fetchusername($rowinvoice->creator) }}</td>
                        <td><b>{{ fetchbranchname($rowinvoice->branch) }}</b></td>
                        <td>

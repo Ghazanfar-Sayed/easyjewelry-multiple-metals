@@ -132,7 +132,7 @@ class SalesReportItemDetail extends ReportDetailPage
                     // the legacy cell printed t2.total WITHOUT the exchange rate, in the
                     // invoice's own currency, while the footer adds the converted amounts up
                     'amount' => self::money($rowsales->totalitem, $rowsales->currency),
-                    'salesman' => self::bold(e((string) fetchusername($rowsales->salesman))),
+                    'salesman' => self::bold(e((string) fetchsalesmanname($rowsales->salesman))),
                     'creator' => e((string) fetchusername($rowsales->creator)),
                     'branch' => self::bold(e((string) fetchbranchname($rowsales->branch))),
                 ];

@@ -41,7 +41,7 @@ class HedgevoucherController extends PageController
 
             $allowedurls = explode(',', (string) ($rowrole->allowedurls ?? ''));
 
-            if (! in_array('invoice.php', $allowedurls) || (Legacy::userId() != ($rowinvoice->salesman ?? null) && ! Legacy::seesAllUsers())) {
+            if (! in_array('invoice.php', $allowedurls) || (Legacy::userId() != ($rowinvoice->creator ?? null) && ! Legacy::seesAllUsers())) {
                 throw new HttpResponseException(redirect('/'));
             }
         }

@@ -1512,7 +1512,7 @@
               </li>
         @endif
 
-        @if ($can('user.create') || $page('viewusers') || $isAdmin)
+        @if ($can('user.create') || $page('viewusers') || $can('salesman.create') || $page('viewsalesmen') || $isAdmin)
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-users"></i>
@@ -1532,6 +1532,22 @@
                     <a href="{{ url('/viewusers') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Users</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($can('salesman.create'))
+                  <li class="nav-item">
+                    <a data-toggle="modal" data-target="#addsalesmanmodal"  data-backdrop="static" data-keyboard="false"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Add Salesman</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('viewsalesmen'))
+                  <li class="nav-item">
+                    <a href="{{ url('/viewsalesmen') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>View Salesmen</p>
                     </a>
                   </li>
                   @endif

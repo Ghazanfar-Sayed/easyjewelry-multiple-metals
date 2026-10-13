@@ -97,6 +97,13 @@ class LegacyList
         return $bold ? $column->weight('bold') : $column;
     }
 
+    /** An invoice's salesman (tbl_salesman, not a user). */
+    public static function salesmanColumn(string $name = 'salesman', string $label = 'Salesman'): TextColumn
+    {
+        return TextColumn::make($name)->label($label)->weight('bold')
+            ->state(fn (Model $record) => fetchsalesmanname($record->{$name}));
+    }
+
     public static function branchColumn(string $name = 'branch', string $label = 'Branch'): TextColumn
     {
         return TextColumn::make($name)->label($label)->weight('bold')

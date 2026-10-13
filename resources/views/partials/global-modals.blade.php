@@ -9,6 +9,8 @@
 @include('modals.modalgeneratepassword')
 @include('modals.modaladduser')
 @include('modals.modaledituser')
+@include('modals.modaladdsalesman')
+@include('modals.modaleditsalesman')
 @include('modals.modaladditem')
 @include('modals.modaledititem')
 @include('modals.modaladditemcategory')

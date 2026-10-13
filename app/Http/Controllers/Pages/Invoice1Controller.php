@@ -42,12 +42,12 @@ class Invoice1Controller extends PageController
 
             $allowedurls = explode(',', (string) ($rowrole->allowedurls ?? ''));
 
-            if (! in_array('invoice.php', $allowedurls) || (Legacy::userId() != ($rowinvoice->salesman ?? null) && ! Legacy::seesAllUsers())) {
+            if (! in_array('invoice.php', $allowedurls) || (Legacy::userId() != ($rowinvoice->creator ?? null) && ! Legacy::seesAllUsers())) {
                 return redirect('/');
             }
         }
 
-        if (Legacy::role() == 1 || (isset($allowedurls) && in_array('invoice.php', $allowedurls) && (Legacy::userId() == ($rowinvoice->salesman ?? null) || Legacy::seesAllUsers()))) {
+        if (Legacy::role() == 1 || (isset($allowedurls) && in_array('invoice.php', $allowedurls) && (Legacy::userId() == ($rowinvoice->creator ?? null) || Legacy::seesAllUsers()))) {
             if ($type === null || $type != 2) {
                 recordInvoiceAudit($rowinvoice->id, 'Printed', Legacy::userId());
             } else {

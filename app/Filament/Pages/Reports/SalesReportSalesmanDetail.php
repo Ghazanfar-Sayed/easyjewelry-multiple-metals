@@ -37,7 +37,8 @@ class SalesReportSalesmanDetail extends ReportDetailPage
 
     protected function loadRecord(): void
     {
-        $this->rowsalesman = DB::table('tbl_user')->where('userid', $this->recordId)->first();
+        // a tbl_salesman row (legacy: tbl_user)
+        $this->rowsalesman = DB::table('tbl_salesman')->where('id', $this->recordId)->first();
 
         // legacy validatepermission($sessionbranch, $rowuser->branch)
         validatepermission(Legacy::sessionBranch(), $this->rowsalesman->branch ?? null);
@@ -45,7 +46,7 @@ class SalesReportSalesmanDetail extends ReportDetailPage
 
     public function getSubheading(): string|Htmlable|null
     {
-        return $this->rowsalesman->username ?? '';
+        return $this->rowsalesman->name ?? '';
     }
 
     public function table(Table $table): Table
@@ -142,7 +143,7 @@ class SalesReportSalesmanDetail extends ReportDetailPage
                 'pweightfix' => self::weight($pweightfix),
                 'currencysales' => self::money($currencysales, $rowinvoice->currency),
                 'totalsales' => self::money($totalsales, $rowinvoice->currency),
-                'salesman' => self::bold(e((string) fetchusername($rowinvoice->salesman))),
+                'salesman' => self::bold(e((string) fetchsalesmanname($rowinvoice->salesman))),
                 'creator' => e((string) fetchusername($rowinvoice->creator)),
                 'branch' => self::bold(e((string) fetchbranchname($rowinvoice->branch))),
             ];

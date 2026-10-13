@@ -29,11 +29,11 @@ class Permissions
         'print' => 'Print',
     ];
 
-    /** Non-admin roles only see / print the documents they are the salesman or creator of, unless they have this. */
+    /** Non-admin roles only see / print the documents they created, unless they have this. */
     public const ALL_USERS = 'documents.all_users';
 
     public const SPECIAL = [
-        self::ALL_USERS => 'Documents of all users — list and print invoices, bills, layaways and transactions of every salesman (without it: only the user\'s own)',
+        self::ALL_USERS => 'Documents of all users — list and print invoices, bills, layaways and transactions entered by every user (without it: only the user\'s own)',
     ];
 
     /**
@@ -217,6 +217,12 @@ class Permissions
             'edit' => [],
             'delete' => [],
         ]],
+        'salesman' => ['Salesmen', 'Users', [
+            'view' => ['viewsalesmen'],
+            'create' => [],
+            'edit' => [],
+            'delete' => [],
+        ]],
         'branch' => ['Branches', 'Settings', [
             'view' => ['viewbranches'],
             'create' => [],
@@ -281,6 +287,8 @@ class Permissions
         'modaladduser' => ['addusermodal', 'user.create'],
         'modaledituser' => ['editusermodal', 'user.edit'],
         'modalgeneratepassword' => ['generatepasswordmodal', 'user.edit'],
+        'modaladdsalesman' => ['addsalesmanmodal', 'salesman.create'],
+        'modaleditsalesman' => ['editsalesmanmodal', 'salesman.edit'],
         'modalenterlayaway' => ['enterlayawaymodal', 'layaway.create'],
         'modalenterlayawaypayment' => ['enterlayawaypaymentmodal', 'layaway.edit'],
         'modalenterloanrepayment' => ['enterloanrepaymentmodal', 'loan.edit'],

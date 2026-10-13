@@ -13,21 +13,22 @@ use Illuminate\Support\Facades\Storage;
  * NOTE: despite its name, the legacy viewcurrencies.php is a copy of the
  * "Metal Sales > View Invoices" page filtered by branch AND salesman
  * (tbl_invoice where branch=$sessionbranch and salesman=$sessionroleforsalesman).
- * It is ported as-is.
+ * It is ported as-is, except that a user's own invoices are now the ones they entered (creator):
+ * the salesman is a tbl_salesman id, not a user.
  */
 class ViewcurrenciesController extends PageController
 {
     public function index(Request $request)
     {
         $sessionbranch = Legacy::sessionBranch();
-        $sessionroleforsalesman = Legacy::sessionRoleForSalesman();
+        $sessionroleforcreator = Legacy::sessionRoleForCreator();
         $role = Legacy::role();
 
         $rows = [];
 
         $query = DB::table('tbl_invoice');
         branch_scope($query, 'branch', $sessionbranch);
-        branch_scope($query, 'salesman', $sessionroleforsalesman);
+        branch_scope($query, 'creator', $sessionroleforcreator);
 
         foreach ($query->get() as $rowinvoice) {
             // legacy: $disabled only defined for role 1 / 2 (other roles -> empty)

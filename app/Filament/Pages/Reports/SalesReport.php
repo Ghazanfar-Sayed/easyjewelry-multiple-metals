@@ -468,7 +468,7 @@ class SalesReport extends TabbedReportPage
     {
         return [
             self::cell('id', 'ID'),
-            self::cell('name', 'User Name')->wrap(),
+            self::cell('name', 'Salesman')->wrap(),
             self::cell('gweight', 'G.Weight Amount Unfix')->alignEnd(),
             self::cell('pweight', 'P.Weight Amount Unfix')->alignEnd(),
             self::cell('gweightfix', 'G.Weight Amount Fix')->alignEnd(),
@@ -484,7 +484,8 @@ class SalesReport extends TabbedReportPage
         $fromdate = $this->fromDate();
         $todate = $this->toDate();
 
-        $users = branch_scope(DB::table('tbl_user'), 'branch', Legacy::sessionBranch())->get();
+        // the salesmen (tbl_salesman); the legacy page listed the users
+        $salesmen = branch_scope(DB::table('tbl_salesman'), 'branch', Legacy::sessionBranch())->orderBy('id')->get();
 
         $rows = [];
         $totalpweight = 0;
@@ -494,10 +495,10 @@ class SalesReport extends TabbedReportPage
         $totalcurrencysales = 0;
         $totaltotalsales = 0;
 
-        foreach ($users as $rowsalesman) {
+        foreach ($salesmen as $rowsalesman) {
             $base = fn () => DB::table('tbl_invoice')
                 ->whereBetween('date', [$fromdate, $todate])
-                ->where('salesman', $rowsalesman->userid);
+                ->where('salesman', $rowsalesman->id);
 
             $rowsalesunfix = $base()->where('invoicetype', 1)
                 ->selectRaw('sum(totalpweight) as spweight, sum(totalgweight) as sgweight')->first();
@@ -538,9 +539,9 @@ class SalesReport extends TabbedReportPage
             $totaltotalsales += $totalsales;
 
             $rows[] = [
-                '_detail' => (int) $rowsalesman->userid,
-                'id' => self::bold(e((string) $rowsalesman->userid)),
-                'name' => e((string) $rowsalesman->username),
+                '_detail' => (int) $rowsalesman->id,
+                'id' => self::bold(e((string) $rowsalesman->id)),
+                'name' => e((string) $rowsalesman->name),
                 'gweight' => self::weight($gweight),
                 'pweight' => self::weight($pweight),
                 'gweightfix' => self::weight($gweightfix),

@@ -14,7 +14,8 @@ class SalesreportbysalesmandetailController extends PageController
         $id = (int) $request->query('id');
 
         // Legacy named this $rowuser (shadowing the logged-in user); renamed to keep the layout's $rowuser intact.
-        $rowsalesman = DB::table('tbl_user')->where('userid', $id)->first();
+        // The salesman is a tbl_salesman row now (legacy: tbl_user).
+        $rowsalesman = DB::table('tbl_salesman')->where('id', $id)->first();
 
         validatepermission(Legacy::sessionBranch(), $rowsalesman->branch ?? null);
 

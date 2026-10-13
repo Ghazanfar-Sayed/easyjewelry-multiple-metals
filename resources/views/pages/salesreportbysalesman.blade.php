@@ -74,7 +74,7 @@
             <thead>
                 <tr>
                     <th>ID</th>
-                    <th>User Name</th>
+                    <th>Salesman</th>
                     <th>G.Weight Amount Unfix</th>
                     <th>P.Weight Amount Unfix</th>
                     <th>G.Weight Amount Fix</th>
@@ -89,15 +89,15 @@
                 @foreach ($rows as $row)
                 @php($rowsalesman = $row['rowsalesman'])
                 <tr>
-                        <td><b>{{ $rowsalesman->userid }}</b></td>
-                        <td>{{ $rowsalesman->username }}</td>
+                        <td><b>{{ $rowsalesman->id }}</b></td>
+                        <td>{{ $rowsalesman->name }}</td>
                         <td>{{ number_format($row['gweight'], $weight_accuracy) }} <b>g</b></td>
                         <td>{{ number_format($row['pweight'], $weight_accuracy) }} <b>g</b></td>
                         <td>{{ number_format($row['gweightfix'], $weight_accuracy) }} <b>g</b></td>
                         <td>{{ number_format($row['pweightfix'], $weight_accuracy) }} <b>g</b></td>
                         <td>{{ number_format($row['currencysales'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td>{{ number_format($row['totalsales'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
-                        <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/salesreportbysalesmandetail?id='.$rowsalesman->userid) }}"><i class="fas fa-eye"></i></a></td>
+                        <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/salesreportbysalesmandetail?id='.$rowsalesman->id) }}"><i class="fas fa-eye"></i></a></td>
                       </tr>
                 @endforeach
             </tbody>

@@ -9,6 +9,24 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
+## 2026-10-13 — port-only change (not a sync): salesmen table
+
+**Deliberate deviation from legacy (user request):** the invoice "Salesman" is a `tbl_salesman` row
+(`App\Models\Salesman`, Users > Salesmen in both UIs), no longer a user. When a later legacy file still
+uses the old user-based code, keep the port's version:
+
+| Legacy code | Port keeps |
+|---|---|
+| `fetchselectuser($sessionbranch)` / role-2 `<option>` in the salesman `<select>` of `createinvoice*.php`, `editinvoice*.php`, `viewinvoice*.php` | `fetchselectsalesman($sessionbranch, …)` (create pages pass `defaultsalesman($sessionbranch)`) |
+| `$('#invoicesalesman').val(<?php echo $userid ?>)` on the create pages | nothing (server-side `selected`) |
+| `fetchusername($pdo, $row['salesman'])` (invoice / print / report pages) | `fetchsalesmanname($row->salesman)` |
+| `$userid != $row['salesman']` guards, `salesman = $sessionroleforsalesman` list filters | `creator` / `Legacy::sessionRoleForCreator()` |
+| `salesreportbysalesman*.php` looping `tbl_user` | loops `tbl_salesman` (`id`, `name`) |
+
+Markers to grep: `fetchsalesmanname(`, `fetchselectsalesman(`, `tbl_salesman`.
+
+---
+
 ## 2026-10-12 — uploads newer than `../ej` HEAD `d7e9530`
 
 Source: 8 files pasted in chat (not committed to `../ej`). Baseline: `git -C ../ej show HEAD:<file>`.

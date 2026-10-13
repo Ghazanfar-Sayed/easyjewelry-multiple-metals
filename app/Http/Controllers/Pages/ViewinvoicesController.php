@@ -13,14 +13,15 @@ class ViewinvoicesController extends PageController
     public function index(Request $request)
     {
         $sessionbranch = Legacy::sessionBranch();
-        $sessionroleforsalesman = Legacy::sessionRoleForSalesman();
+        $sessionroleforcreator = Legacy::sessionRoleForCreator();
         $role = Legacy::role();
         $weight_accuracy = (int) cfg('weight_accuracy');
         $amount_accuracy = (int) cfg('amount_accuracy');
 
-        // select * from tbl_invoice where branch=<sessionbranch> and salesman=<sessionroleforsalesman>
+        // Legacy: where branch=<sessionbranch> and salesman=<sessionroleforsalesman>. The salesman is a
+        // tbl_salesman id now, so a user's own invoices are the ones they entered (creator).
         $query = branch_scope(DB::table('tbl_invoice'), 'branch', $sessionbranch);
-        $query = branch_scope($query, 'salesman', $sessionroleforsalesman);
+        $query = branch_scope($query, 'creator', $sessionroleforcreator);
 
         $rows = [];
 
@@ -72,7 +73,7 @@ class ViewinvoicesController extends PageController
                 'items' => $items,
                 'partyname' => fetchpartyname($rowinvoice->party),
                 'currencyabb' => fetchcurrencyabb($rowinvoice->currency),
-                'salesmanname' => fetchusername($rowinvoice->salesman),
+                'salesmanname' => fetchsalesmanname($rowinvoice->salesman),
                 'creatorname' => fetchusername($rowinvoice->creator),
                 'branchname' => fetchbranchname($rowinvoice->branch),
             ];

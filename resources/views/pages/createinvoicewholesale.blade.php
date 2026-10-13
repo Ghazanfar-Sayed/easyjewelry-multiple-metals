@@ -107,7 +107,7 @@
 
             <select class="form-control" name="invoicesalesman" id="invoicesalesman"  style="width:100%;float:right"  required>
                       <option value="" disabled selected>Select Salesman</option>
-                      {!! fetchselectsalesman($sessionbranch) !!}
+                      {!! fetchselectsalesman($sessionbranch, defaultsalesman($sessionbranch)) !!}
               </select>
 
             </div>
@@ -390,7 +390,6 @@ $(document).ready (function (){
 
 
 
-  if ($('#invoicesalesman option[value="{{ $rowuser->userid }}"]').length) $('#invoicesalesman').val({{ $rowuser->userid }});
   $('#invoicetax').val({{ $pagebranch }})
 
   if(branch == 1){

@@ -191,10 +191,9 @@ class InvoiceForm
                 ->label('Salesman')
                 ->options(fn ($record) => self::salesmanOptions($record?->salesman))
                 ->required()
-                ->default(fn () => isset(self::salesmanOptions()[Legacy::userId()]) ? Legacy::userId() : null)
-                // Role 2 (salesman) only ever sees themself.
-                ->disabled(fn () => Legacy::role() === 2)
-                ->dehydrated(),
+                ->searchable()
+                // the salesman with the logged-in user's e-mail, if any (tbl_salesman, not a user)
+                ->default(fn () => defaultsalesman(Legacy::sessionBranch())),
 
             'invoicerefnumber' => TextInput::make('invoicerefnumber')
                 ->label('Reference')
@@ -819,7 +818,7 @@ class InvoiceForm
         return $options;
     }
 
-    /** Salesman-role users of the session branch (salesmanoptions()); role 2 only sees themself. */
+    /** Active salesmen (tbl_salesman) of the session branch, see salesmanoptions(). */
     public static function salesmanOptions(int|string|null $current = null): array
     {
         return salesmanoptions(Legacy::sessionBranch(), $current);

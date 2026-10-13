@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Salesman;
 use Illuminate\Console\Command;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -63,6 +64,11 @@ class ImportLegacyBackup extends Command
         DB::statement('SET FOREIGN_KEY_CHECKS=1');
 
         $this->info("Executed {$count} INSERT statement(s).");
+
+        // An old-app dump has no tbl_salesman: its invoices name users, so copy those (same ids).
+        if (Schema::hasTable('tbl_salesman') && ! DB::table('tbl_salesman')->exists()) {
+            $this->info('Copied '.Salesman::seedFromUsers().' salesman/salesmen from tbl_user.');
+        }
 
         return self::SUCCESS;
     }

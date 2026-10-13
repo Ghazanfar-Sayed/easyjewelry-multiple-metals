@@ -102,7 +102,7 @@
                             <td data-sort="{{ $row['gweight'] }}">{{ number_format($row['gweight'], $weight_accuracy) }} <b>g</b></td>
                             <td data-sort="{{ $row['pweight'] }}">{{ number_format($row['pweight'], $weight_accuracy) }} <b>g</b></td>
                             <td data-sort="{{ $rowsales->totalitem }}">{{ number_format((float) $rowsales->totalitem, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowsales->currency) }}</b></td>
-                            <td><b>{{ fetchusername($rowsales->salesman) }}</b></td>
+                            <td><b>{{ fetchsalesmanname($rowsales->salesman) }}</b></td>
                             <td>{{ fetchusername($rowsales->creator) }}</td>
                             <td><b>{{ fetchbranchname($rowsales->branch) }}</b></td>
                             <td>

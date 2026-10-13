@@ -6,14 +6,14 @@ use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of salesreportbysalesman.php — sales totals per salesman (user) for a date range. */
+/** Port of salesreportbysalesman.php — sales totals per salesman (tbl_salesman, the legacy page listed users) for a date range. */
 class SalesreportbysalesmanController extends PageController
 {
     public function index(Request $request)
     {
         $sessionbranch = Legacy::sessionBranch();
 
-        $users = branch_scope(DB::table('tbl_user'), 'branch', $sessionbranch)->get();
+        $salesmen = branch_scope(DB::table('tbl_salesman'), 'branch', $sessionbranch)->orderBy('id')->get();
 
         $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
         $todate = todbdate($request->query('todate'), date('Y-m-d'));
@@ -26,7 +26,7 @@ class SalesreportbysalesmanController extends PageController
         $totalcurrencysales = 0;
         $totaltotalsales = 0;
 
-        foreach ($users as $rowsalesman) {
+        foreach ($salesmen as $rowsalesman) {
             $gweight = 0;
             $pweight = 0;
             $gweightfix = 0;
@@ -36,7 +36,7 @@ class SalesreportbysalesmanController extends PageController
 
             $base = fn () => DB::table('tbl_invoice')
                 ->whereBetween('date', [$fromdate, $todate])
-                ->where('salesman', $rowsalesman->userid);
+                ->where('salesman', $rowsalesman->id);
 
             $rowsalesunfix = $base()->where('invoicetype', 1)
                 ->selectRaw('sum(totalpweight) as spweight, sum(totalgweight) as sgweight')->first();
