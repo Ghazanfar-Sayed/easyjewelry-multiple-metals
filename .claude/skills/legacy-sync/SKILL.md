@@ -78,7 +78,8 @@ Follow `PORTING_GUIDE.md` (golden rules, helper names without `$pdo`, `branch_sc
 come up in syncs specifically:
 
 * **Keep port-era additions.** The upload has never seen the audit logging, permission checks,
-  `PrintLocale` (`pt()`, `pdate()`, logical CSS, `PrintLocale::vat()/arabic()` guards), Filament links or
+  `PrintLocale` (`pt()`, `pdate()`, logical CSS, `PrintLocale::vat()/arabic()` guards), the uploadable
+  stamp (`stampurl($stamppath)` instead of `asset('assets/logo.png')`), Filament links or
   the navbar rocket icon. When you rewrite a view or controller from the new legacy file, carry those over.
   New print labels go through `pt()`; add their Persian text to `lang/fa/print.php`.
 * **The newer legacy file is the spec**, including its quirks. Reproduce a legacy bug the way the port

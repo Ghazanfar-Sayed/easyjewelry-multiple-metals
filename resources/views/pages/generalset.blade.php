@@ -205,6 +205,38 @@
 
                 </div>
 
+                {{-- Stamp (new): printed by the STAMP button of the invoice, vouchers and return notes (stampurl()) --}}
+                <div class="row">
+                <div class="col-md-3">
+                  <div class="form-group">
+                    <label for="exampleInputFile">Stamp</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                    <div class="input-group">
+                      <div class="custom-file">
+                        <input type="file" class="custom-file-input generalsettings" name="stamp" id="5">
+                        <label class="custom-file-label" >Choose file (.png)</label>
+                      </div>
+                    </div>
+                    <div style="text-align:center;color:red" class="labelforfileinput5">
+                            No File Chosen.
+                          </div>
+                            <button type="submit" name="remove_stamp" value="1" class="btn btn-danger btn-sm btn-block mt-2"
+                                    {{ \App\Http\Controllers\Pages\GeneralsetController::logoUploaded($stamppicid) ? '' : 'disabled' }}
+                                    onclick="return confirm('Are you sure you want to remove the Stamp?');">
+                            <i class="fas fa-trash"></i> Remove Stamp
+                            </button>
+                  </div>
+                </div>
+
+                <div class="col-md-3" style="text-align:center">
+                    <img src="{{ stampurl('logo') }}" alt="Stamp" style="max-height:110px;max-width:100%">
+                </div>
+
+                <div class="col-md-6" style="padding-top:32px;color:#6c757d">
+                    Printed by the STAMP button of invoices, vouchers and return notes, for every branch.
+                    Until a stamp is uploaded the built-in stamp is printed.
+                </div>
+                </div>
+
 
 
                 <div class="row">

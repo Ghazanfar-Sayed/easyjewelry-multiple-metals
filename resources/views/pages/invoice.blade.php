@@ -1,5 +1,5 @@
 {{-- Port of invoice.php (stand-alone print page: extends layouts.print, no header.php).
-     Newer legacy layout: QTY / Amount headings, one stamp image (assets/logo.png), a "Paid"
+     Newer legacy layout: QTY / Amount headings, one stamp image (assets/logo.png, or the stamp uploaded in Settings > General), a "Paid"
      stamp centred between the customer messages, A4 page breaks and the KYC footer pinned
      to the bottom of the second page. The legacy `if(true){…}else{…}` dead branches are gone. --}}
 @extends('layouts.print')
@@ -384,7 +384,7 @@
 
             <!-- STAMP IMAGE -->
             <div id="stamp">
-                <img src="{{ asset('assets/logo.png') }}" alt="STAMP">
+                <img src="{{ stampurl('logo') }}" alt="STAMP">
             </div>
 
             <!-- MEMO -->

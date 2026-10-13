@@ -69,7 +69,7 @@ abstract class PrintController extends Controller
         };
     }
 
-    /** Legacy branch -> stamp image in public/assets (logo.png / logo1.png). */
+    /** Legacy branch -> stamp image in public/assets (logo.png / logo1.png); the views print it through stampurl(), which prefers the uploaded Settings > General stamp. */
     protected function stampPath(int|string|null $branch, bool $includeBranch4 = true): string
     {
         if ((int) $branch === 1) {

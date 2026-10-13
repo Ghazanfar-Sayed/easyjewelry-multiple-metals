@@ -21,7 +21,7 @@ class ImportLegacyBackup extends Command
     protected const ADDED_COLUMNS = [
         'tbl_user' => ['remember_token'],
         'tbl_item' => ['category_id'],
-        'tbl_config' => ['print_language', 'country'],
+        'tbl_config' => ['print_language', 'country', 'stamppicid'],
     ];
 
     public function handle(): int

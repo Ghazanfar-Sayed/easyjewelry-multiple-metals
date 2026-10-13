@@ -4,7 +4,7 @@
      branch is unreachable dead code and is therefore not reproduced. Icons are
      dropped (the legacy Font Awesome kit came from a CDN, which is not allowed
      here) — every label and figure is unchanged. Newer legacy layout: QTY / Amount
-     headings, one stamp (assets/logo.png), a "Paid" stamp centred between the
+     headings, one stamp (assets/logo.png, or the uploaded Settings > General stamp), a "Paid" stamp centred between the
      customer messages, A4 page breaks and the KYC footer at the bottom of page 2. --}}
 @extends('print.layout')
 @use('App\Support\PrintLocale')
@@ -333,7 +333,7 @@
 
         </table>
 
-        <div id="stamp"><img src="{{ asset('assets/'.$stamppath.'.png') }}" alt="STAMP"></div>
+        <div id="stamp"><img src="{{ stampurl($stamppath) }}" alt="STAMP"></div>
 
         <table style="margin-bottom:0 !important;border-bottom:0 !important;">
             <tr style="border:0px; text-align:center;line-height:2">

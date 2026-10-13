@@ -49,6 +49,24 @@ if (! function_exists('legacy_vars')) {
     }
 }
 
+if (! function_exists('stampurl')) {
+    /**
+     * URL of the stamp the STAMP button prints: the one uploaded in Settings > General
+     * (assets/logo/<stamppicid>.png) for every branch, else the legacy bundled image
+     * assets/<$stamppath>.png ("logo" / "logo1", picked per branch by the controllers).
+     */
+    function stampurl(string $stamppath): string
+    {
+        $stamppicid = cfg('stamppicid');
+
+        if (! empty($stamppicid) && is_file(public_path('assets/logo/'.$stamppicid.'.png'))) {
+            return asset('assets/logo/'.$stamppicid.'.png');
+        }
+
+        return asset('assets/'.$stamppath.'.png');
+    }
+}
+
 if (! function_exists('sessionbranch')) {
     /** "branch" when the user sees every branch, otherwise the branch id. */
     function sessionbranch(): int|string

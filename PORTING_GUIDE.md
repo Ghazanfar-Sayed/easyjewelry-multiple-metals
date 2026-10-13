@@ -131,6 +131,8 @@ View shape (`resources/views/pages/foo.blade.php`):
   date through `pdate($value, 'd/M/Y')`, use logical CSS (`float: inline-start`, `margin-inline-start`,
   `text-align: end`) and guard UAE tax content with `PrintLocale::vat()` / `showVat()` / `arabic()`.
   See README, "Printed documents: language and country".
+* A print's stamp image is `stampurl($stamppath)` (the stamp uploaded in Settings > General, else the
+  legacy `assets/<$stamppath>.png`), never `asset('assets/logo.png')` directly. See README, "Stamp".
 
 ## Roles and permissions on classic pages
 

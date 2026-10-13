@@ -61,6 +61,8 @@ class SiteConfig
             'widelogopicid' => $r->widelogopicid ?? 0,
             'widelogoarpicid' => $r->widelogoarpicid ?? 0,
             'faviconid' => $r->faviconid ?? 0,
+            // Settings > General "Stamp" (assets/logo/<id>.png); 0 = the legacy bundled stamps (stampurl()).
+            'stamppicid' => $r->stamppicid ?? 0,
             'metal_rate' => (float) ($r->metal_rate ?? 0),
             'actual_metal_rate' => (float) ($r->actual_metal_rate ?? 0),
             // Settings > General: language and country of the printed documents (App\Support\PrintLocale).

@@ -710,7 +710,7 @@
                   <li class="nav-item">
                     <a href="{{ url('/enterpurchasereturn'.$branchgetid) }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Enter Purchase Return Debit Note</p>
+                      <p>Enter Debit Note</p>
                     </a>
                   </li>
                   @endif
@@ -718,7 +718,7 @@
                   <li class="nav-item">
                     <a href="{{ url('/viewpurchasereturns') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>View Purchase Return Debit Notes</p>
+                      <p>View Debit Notes</p>
                     </a>
                   </li>
                   @endif
@@ -726,7 +726,7 @@
                   <li class="nav-item">
                     <a href="{{ url('/purchasereturnaudit') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Purchase Return Debit Note Audit Log</p>
+                      <p>Debit Note Audit Log</p>
                     </a>
                   </li>
                   @endif

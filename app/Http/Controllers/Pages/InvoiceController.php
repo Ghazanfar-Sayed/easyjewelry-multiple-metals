@@ -114,7 +114,8 @@ class InvoiceController extends PageController
             }
         }
 
-        // Newer legacy: the stamp is always assets/logo.png (the per-branch logo / logo1 choice is gone).
+        // Newer legacy: the stamp is always assets/logo.png (the per-branch logo / logo1 choice is gone),
+        // unless a stamp was uploaded in Settings > General (stampurl()).
 
         $widelogopicid = cfg('widelogopicid');
         $widelogoarpicid = cfg('widelogoarpicid');

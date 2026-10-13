@@ -135,6 +135,15 @@ English + United Arab Emirates (the defaults) print exactly what the legacy app 
 * Not covered: report pages printed from the screen (their Print button / DataTables print) and
   barcode labels stay English.
 
+### Stamp
+
+**Settings > General > Stamp** (classic `/generalset` and the panel's General Settings) uploads the
+stamp the STAMP button prints on invoices, currency / metal vouchers and return notes, for every
+branch. Stored like the logos: `public/assets/logo/<tbl_config.stamppicid>.png`. While none is
+uploaded (`stamppicid` 0, or Remove Stamp) the legacy bundled stamps print — `assets/logo.png`
+(branch 1, every invoice) / `assets/logo1.png` (branches 2–4). Print views show it through
+`stampurl($stamppath)`.
+
 ## Deploying
 
 See **`DEPLOYMENT.md`** for a step-by-step Hostinger shared-hosting deployment (PHP/extension

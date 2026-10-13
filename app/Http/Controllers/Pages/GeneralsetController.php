@@ -8,14 +8,15 @@ use App\Support\PrintLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of generalset.php — "General" settings (POST save: tbl_config + logo/wide logo/arabic logo/favicon uploads, POST remove_*: drop one of them; print language and country are new). */
+/** Port of generalset.php — "General" settings (POST save: tbl_config + logo/wide logo/arabic logo/favicon uploads, POST remove_*: drop one of them; print language, country and the stamp upload are new). */
 class GeneralsetController extends PageController
 {
-    /** Legacy remove_* submit button => tbl_config column reset to 0 after its file is deleted. */
+    /** Legacy remove_* submit button => tbl_config column reset to 0 after its file is deleted (remove_stamp is new). */
     public const REMOVE_LOGO_BUTTONS = [
         'remove_logo' => 'logopicid',
         'remove_widelogo' => 'widelogopicid',
         'remove_arwidelogo' => 'widelogoarpicid',
+        'remove_stamp' => 'stamppicid',
     ];
 
     /** Legacy: !empty($picid) && file_exists("assets/logo/".$picid.".png") — enables the Remove button. */
@@ -61,6 +62,7 @@ class GeneralsetController extends PageController
             $logopicid = cfg('logopicid');
             $widelogopicid = cfg('widelogopicid');
             $widelogoarpicid = cfg('widelogoarpicid');
+            $stamppicid = cfg('stamppicid');
 
             DB::table('tbl_config')->where('id', 1)->update([
                 'company_name' => (string) $request->input('company_name', ''),
@@ -106,6 +108,17 @@ class GeneralsetController extends PageController
 
                 if ($request->file('arwidelogo')->move(public_path('assets/logo'), $random_number.'.png')) {
                     DB::table('tbl_config')->where('id', 1)->update(['widelogoarpicid' => $random_number]);
+                }
+            }
+
+            // Stamp (new) → public/assets/logo/<random>.png, printed by the STAMP buttons (stampurl())
+            if ($request->hasFile('stamp') && $request->file('stamp')->isValid()) {
+                $this->deleteLogo($stamppicid);
+
+                $random_number = generaterandomnumber(9);
+
+                if ($request->file('stamp')->move(public_path('assets/logo'), $random_number.'.png')) {
+                    DB::table('tbl_config')->where('id', 1)->update(['stamppicid' => $random_number]);
                 }
             }
 

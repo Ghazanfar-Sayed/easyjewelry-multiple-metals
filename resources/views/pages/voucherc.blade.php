@@ -292,7 +292,7 @@
                     </br>
 
 
-                    <div id="stamp" style="opacity:20;margin-top:-130px;margin-bottom:-50px;margin-inline-start:150px"><img src="{{ asset('assets/'.$stamppath.'.png') }}" style="width: 35%;"></div>
+                    <div id="stamp" style="opacity:20;margin-top:-130px;margin-bottom:-50px;margin-inline-start:150px"><img src="{{ stampurl($stamppath) }}" style="width: 35%;"></div>
 
 
 

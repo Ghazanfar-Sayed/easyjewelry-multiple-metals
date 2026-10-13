@@ -29,7 +29,7 @@ use UnitEnum;
 
 /**
  * Filament replacement for generalset.php ("Settings > General"): the single
- * tbl_config row plus the logo / wide logo / Arabic wide logo / favicon
+ * tbl_config row plus the logo / wide logo / Arabic wide logo / favicon / stamp
  * uploads, saved exactly like the ported GeneralsetController::store().
  *
  * @property-read Schema $form
@@ -58,6 +58,7 @@ class GeneralSettings extends Page
         'logo' => 'logopicid',
         'widelogo' => 'widelogopicid',
         'arwidelogo' => 'widelogoarpicid',
+        'stamp' => 'stamppicid',
     ];
 
     /**
@@ -97,6 +98,7 @@ class GeneralSettings extends Page
             'widelogo' => null,
             'arwidelogo' => null,
             'favicon' => null,
+            'stamp' => null,
         ]);
     }
 
@@ -160,6 +162,21 @@ class GeneralSettings extends Page
                                     ->acceptedFileTypes(['image/x-icon', 'image/vnd.microsoft.icon'])
                                     ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeFavicon($file)),
                                 Actions::make([$this->removeAction('removeFavicon', 'Favicon', 'favicon')])->key('removeFavicon-actions'),
+                            ]),
+                        ]),
+
+                    Section::make('Stamp')
+                        ->description('Printed by the STAMP button of invoices, vouchers and return notes, for every branch. Until a stamp is uploaded the built-in stamp is printed (shown here).')
+                        ->columns(2)
+                        ->schema([
+                            Grid::make(1)->schema([
+                                Image::make(fn () => stampurl('logo'), 'Stamp')->imageHeight('7rem'),
+                                FileUpload::make('stamp')
+                                    ->label('Stamp')
+                                    ->helperText('Choose file (.png)')
+                                    ->acceptedFileTypes(['image/png'])
+                                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
+                                Actions::make([$this->removeAction('removeStamp', 'Stamp', 'stamppicid')])->key('removeStamp-actions'),
                             ]),
                         ]),
 

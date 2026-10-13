@@ -292,7 +292,7 @@
             @endforeach
         </table>
 
-        <div id="stamp" style="display:none;margin-top:-10px;margin-bottom:-60px;margin-inline-start:150px"><img src="{{ asset('assets/'.$stamppath.'.png') }}" style="width: 35%;"></div>
+        <div id="stamp" style="display:none;margin-top:-10px;margin-bottom:-60px;margin-inline-start:150px"><img src="{{ stampurl($stamppath) }}" style="width: 35%;"></div>
 
         <br>
         <br>
