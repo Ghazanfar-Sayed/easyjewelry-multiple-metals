@@ -165,6 +165,8 @@ class BarcodeitemsshowController extends PageController
                         'pweight' => DB::raw('gweight * purity'),
                     ]);
                 }
+
+                recordLocationChangeAudit($batch, 'Added', $userid);
             });
 
             return redirect($url ?? '/');

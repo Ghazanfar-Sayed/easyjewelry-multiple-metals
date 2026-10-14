@@ -43,6 +43,7 @@
                     <th>Date</th>
                     <th>Memo</th>
                     <th>Creator</th>
+                    <th>Edit</th>
                     <th>Delete</th>
                 </tr>
             </thead>
@@ -62,6 +63,9 @@
 
                     <td>{!! $rowreminder->memo !!}</td>
                     <td><b>{{ fetchusername($rowreminder->creator) }}</b></br>{{ date('d/m/Y h:i A', strtotime((string) $rowreminder->created_at)) }}</td>
+                    <td>
+                    <button type="button" id="{{ $rowreminder->id }}"  class="btn btn-warning btneditviewreminder" style="width:100%"><i  style="color:#ffffff" class="fas fa-edit"></i></button>
+                    </td>
                     <td>
                     <button type="button" id="{{ $rowreminder->id }}"  class="btn btn-danger btndeleteviewreminder" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
                     </td>
@@ -105,6 +109,29 @@ $(document).ready (function (){
     });
 
 
+
+    $('#table').on('click', '.btneditviewreminder', function() {
+
+                var pid = $(this).attr("id");
+
+                $.ajax({
+                          url:"{{ url('/ajax/ajaxedit') }}",
+                          method:"get",
+                          data:{id:pid,type:38},
+                          success:function(data){
+                            if (!data) { return; }
+                            var d = String(data['date']).split('-');
+                            $('#editreminderid').val(data['id']);
+                            $('#dateeditreminder').datepicker('setDate', new Date(d[0], d[1] - 1, d[2]));
+                            $('#memoeditreminder').val(data['memo']);
+                          }
+                    });
+
+                $('#editremindermodal').modal({
+                    backdrop: 'static',
+                    keyboard: false
+                });
+    });
 
     $('#table').on('click', '.btndeleteviewreminder', function(){
 

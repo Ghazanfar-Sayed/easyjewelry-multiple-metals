@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Reminders;
 
 use App\Filament\Resources\Reminders\Pages\CreateReminder;
+use App\Filament\Resources\Reminders\Pages\EditReminder;
 use App\Filament\Resources\Reminders\Pages\ListReminders;
 use App\Filament\Resources\Reminders\Schemas\ReminderForm;
 use App\Filament\Resources\Reminders\Tables\RemindersTable;
@@ -17,8 +18,8 @@ use Filament\Tables\Table;
 use UnitEnum;
 
 /**
- * Filament replacement for viewreminders.php + modals/modaladdreminder.php.
- * Legacy had no edit modal (add + delete only), so there is no edit page.
+ * Filament replacement for viewreminders.php + modals/modaladdreminder.php, plus an
+ * Edit page (date + memo) that the legacy app did not have (classic: modaleditreminder).
  */
 class ReminderResource extends Resource
 {
@@ -63,6 +64,7 @@ class ReminderResource extends Resource
         return [
             'index' => ListReminders::route('/'),
             'create' => CreateReminder::route('/create'),
+            'edit' => EditReminder::route('/{record}/edit'),
         ];
     }
 }

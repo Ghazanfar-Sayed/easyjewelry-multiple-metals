@@ -173,6 +173,7 @@ class Permissions
         'reminder' => ['Reminders', 'Reminders', [
             'view' => ['viewreminders'],
             'create' => [],
+            'edit' => [],
             'delete' => [],
         ]],
         'party' => ['Parties', 'Parties', [
@@ -283,6 +284,7 @@ class Permissions
         'modaleditpartytype' => ['editpartytypemodal', 'party_type.edit'],
         'modaleditpartyopening' => ['editpartyopeningmodal', 'party.edit'],
         'modaladdreminder' => ['addremindermodal', 'reminder.create'],
+        'modaleditreminder' => ['editremindermodal', 'reminder.edit'],
         'modaladdschemepayment' => ['receivepaymentmodal', 'scheme.edit'],
         'modaladduser' => ['addusermodal', 'user.create'],
         'modaledituser' => ['editusermodal', 'user.edit'],

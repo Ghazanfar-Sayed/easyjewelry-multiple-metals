@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Reminders\Tables;
 use App\Models\Reminder;
 use DateTime;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -65,6 +66,7 @@ class RemindersTable
                     ->html(),
             ])
             ->recordActions([
+                EditAction::make(),
                 DeleteAction::make()
                     ->modalDescription('Once deleted, you will not be able to recover the reminder !')
                     ->successNotification(Notification::make()->success()->title('Reminder deleted')),

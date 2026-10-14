@@ -7,8 +7,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 
 /**
- * Add Reminder form (legacy modaladdreminder.php): date (dd/mm/yyyy) + memo, both required.
- * creator / created_at are filled by CreateReminder.
+ * Add / Edit Reminder form (legacy modaladdreminder.php): date (dd/mm/yyyy) + memo, both required.
+ * creator / created_at are filled by CreateReminder and kept by EditReminder.
  */
 class ReminderForm
 {

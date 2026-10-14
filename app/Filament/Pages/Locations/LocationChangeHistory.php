@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Locations;
 
 use App\Filament\Pages\Reports\ReportPage;
+use App\Filament\Resources\LocationChangeAudits\LocationChangeAuditResource;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Pages\Support\PaginatesArrayRecords;
 use App\Support\Legacy;
@@ -159,6 +160,7 @@ class LocationChangeHistory extends ReportPage
             $rows[] = [
                 'date' => date('d/M/Y', strtotime((string) $change->date)),
                 'batch' => 'Batch #'.$change->batch.' By '.$user($change->creator),
+                'batch_id' => (int) $change->batch,
                 'items' => (string) ($barcode->barcode ?? ''),
                 'from_location' => $location($change->from_location),
                 'to_location' => $location($change->to_location),
@@ -189,7 +191,10 @@ class LocationChangeHistory extends ReportPage
             ->striped()
             ->columns([
                 TextColumn::make('date')->label('Date')->weight('bold')->color('danger'),
-                TextColumn::make('batch')->label('Batch'),
+                TextColumn::make('batch')->label('Batch')
+                    ->url(fn (array $record) => Legacy::role() === 1 ? LocationChangeAuditResource::urlForDocument($record['batch_id']) : null)
+                    ->color(fn () => Legacy::role() === 1 ? 'info' : null)
+                    ->tooltip(fn () => Legacy::role() === 1 ? 'Audit Log' : null),
                 TextColumn::make('items')->label('Items')->weight('bold'),
                 TextColumn::make('from_location')->label('From'),
                 TextColumn::make('to_location')->label('To'),

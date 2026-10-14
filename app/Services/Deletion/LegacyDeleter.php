@@ -303,7 +303,7 @@ class LegacyDeleter
     public function deleteByType(int $type, int $id, int $userId = 0): void
     {
         $handler = match ($type) {
-            self::TRANSFER_METAL => fn () => $this->deleteTransferMetal($id),
+            self::TRANSFER_METAL => fn () => $this->deleteTransferMetal($id, $userId),
             self::SCHEME_PARTICIPANT_REOPEN => fn () => $this->reopenSchemeParticipant($id),
             self::SCHEME => fn () => $this->deleteScheme($id),
             self::SCHEME_PARTICIPANT => fn () => $this->deleteSchemeParticipant($id),
@@ -326,8 +326,9 @@ class LegacyDeleter
     }
 
     /** ajaxdelete type 12: reverse a metal transfer (barcode copy or non-barcode stock). */
-    public function deleteTransferMetal(int $id): void
+    public function deleteTransferMetal(int $id, int $userId = 0): void
     {
+        $before = captureTransferMetalState($id);
         $transfer = DB::table('tbl_transfer_metal')->where('id', $id)->first();
         if ($transfer) {
             if ((int) $transfer->type === 1) {
@@ -339,6 +340,7 @@ class LegacyDeleter
             }
         }
         DB::table('tbl_transfer_metal')->where('id', $id)->delete();
+        recordTransferMetalAudit($id, 'Deleted', $userId, $before);
     }
 
     /** ajaxdelete type 25: reopen a closed scheme participant (drops its bonus payment + expense). */

@@ -32,6 +32,8 @@ class AuditTrail
         'transactionmetal' => [Pages\TransactionmetalauditController::class, Resources\TransactionMetalAudits\TransactionMetalAuditResource::class],
         'transactioncurrency' => [Pages\TransactioncurrencyauditController::class, Resources\TransactionCurrencyAudits\TransactionCurrencyAuditResource::class],
         'banktransfer' => [Pages\BanktransferauditController::class, Resources\BankTransferAudits\BankTransferAuditResource::class],
+        'transfermetal' => [Pages\TransfermetalauditController::class, Resources\TransferMetalAudits\TransferMetalAuditResource::class],
+        'locationchange' => [Pages\LocationchangeauditController::class, Resources\LocationChangeAudits\LocationChangeAuditResource::class],
         'cheque' => [Pages\ChequeauditController::class, Resources\ChequeAudits\ChequeAuditResource::class],
         'journal' => [Pages\JournalauditController::class, Resources\JournalAudits\JournalAuditResource::class],
         'metalopening' => [Pages\MetalopeningauditController::class, Resources\OpeningAudits\OpeningAuditResource::class],

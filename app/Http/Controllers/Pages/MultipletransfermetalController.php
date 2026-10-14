@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -74,6 +75,8 @@ class MultipletransfermetalController extends PageController
                     'barcode' => (string) ($rowitembarcode->barcode ?? ''),
                 ]);
             }
+
+            recordTransferMetalAudit($transfer_id, 'Added', Legacy::userId());
         }
 
         return view('pages.multipletransfermetal');

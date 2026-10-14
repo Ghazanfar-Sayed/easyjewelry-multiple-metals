@@ -340,6 +340,8 @@ class TransferMetal extends Page
                 }
             }
 
+            recordTransferMetalAudit($transfer_id, 'Added', Legacy::userId());
+
             return $transfer_id;
         });
     }
@@ -402,6 +404,7 @@ class TransferMetal extends Page
                     ]);
 
                     self::moveBarcode($detailsid, $transfer_id, $tobranch);
+                    recordTransferMetalAudit($transfer_id, 'Added', Legacy::userId());
                     $created[] = $transfer_id;
                 }
             }

@@ -81,6 +81,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/modaladdparty1', [Modals\Modaladdparty1Controller::class, 'store'])->name('modaladdparty1');
         Route::post('/modaladdpartytype', [Modals\ModaladdpartytypeController::class, 'store'])->name('modaladdpartytype');
         Route::post('/modaladdreminder', [Modals\ModaladdreminderController::class, 'store'])->name('modaladdreminder');
+        Route::post('/modaleditreminder', [Modals\ModaleditreminderController::class, 'store'])->name('modaleditreminder');
         Route::post('/modaladdsalesman', [Modals\ModaladdsalesmanController::class, 'store'])->name('modaladdsalesman');
         Route::post('/modaladdschemepayment', [Modals\ModaladdschemepaymentController::class, 'store'])->name('modaladdschemepayment');
         Route::post('/modaladdsubaccount', [Modals\ModaladdsubaccountController::class, 'store'])->name('modaladdsubaccount');
@@ -257,6 +258,10 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/transactioncurrencyauditdetail', [Pages\TransactioncurrencyauditdetailController::class, 'index'])->name('transactioncurrencyauditdetail');
         Route::get('/banktransferaudit', [Pages\BanktransferauditController::class, 'index'])->name('banktransferaudit');
         Route::get('/banktransferauditdetail', [Pages\BanktransferauditdetailController::class, 'index'])->name('banktransferauditdetail');
+        Route::get('/transfermetalaudit', [Pages\TransfermetalauditController::class, 'index'])->name('transfermetalaudit');
+        Route::get('/transfermetalauditdetail', [Pages\TransfermetalauditdetailController::class, 'index'])->name('transfermetalauditdetail');
+        Route::get('/locationchangeaudit', [Pages\LocationchangeauditController::class, 'index'])->name('locationchangeaudit');
+        Route::get('/locationchangeauditdetail', [Pages\LocationchangeauditdetailController::class, 'index'])->name('locationchangeauditdetail');
         Route::get('/chequeaudit', [Pages\ChequeauditController::class, 'index'])->name('chequeaudit');
         Route::get('/chequeauditdetail', [Pages\ChequeauditdetailController::class, 'index'])->name('chequeauditdetail');
         Route::get('/journalaudit', [Pages\JournalauditController::class, 'index'])->name('journalaudit');

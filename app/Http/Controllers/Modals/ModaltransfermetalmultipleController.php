@@ -69,6 +69,8 @@ class ModaltransfermetalmultipleController extends Controller
                         'branch' => $tobranch,
                         'barcode' => $rowitembarcode->barcode,
                     ]);
+
+                    recordTransferMetalAudit($transfer_id, 'Added', Legacy::userId());
                 }
             }
         });

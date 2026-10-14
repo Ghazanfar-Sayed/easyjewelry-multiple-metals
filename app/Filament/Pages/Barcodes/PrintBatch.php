@@ -381,6 +381,10 @@ class PrintBatch extends Page
                     'pweight' => DB::raw('gweight * purity'),
                 ]);
             }
+
+            if (! $variant) {
+                recordLocationChangeAudit($batch, 'Added', $userid);
+            }
         });
 
         Notification::make()->success()->title('Barcode items saved')->send();

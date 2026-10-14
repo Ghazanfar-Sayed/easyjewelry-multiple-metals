@@ -87,6 +87,7 @@ class AjaxController extends Controller
             13 => ['tbl_account', 'id'],
             14 => ['tbl_location', 'id'],
             15 => ['tbl_field', 'id'],
+            38 => ['tbl_reminder', 'id'],
             39 => ['tbl_item_category', 'id'],
             40 => ['tbl_party_type', 'id'],
             41 => ['tbl_salesman', 'id'],
@@ -182,6 +183,7 @@ class AjaxController extends Controller
                     break;
 
                 case 12:
+                    $before = captureTransferMetalState($id);
                     $transfer = DB::table('tbl_transfer_metal')->where('id', $id)->first();
                     if ($transfer) {
                         if ((int) $transfer->type === 1) {
@@ -193,6 +195,7 @@ class AjaxController extends Controller
                         }
                     }
                     DB::table('tbl_transfer_metal')->where('id', $id)->delete();
+                    recordTransferMetalAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     break;
 
                 case 13:

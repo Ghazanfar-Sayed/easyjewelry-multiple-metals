@@ -52,6 +52,8 @@ class ModalchangelocationController extends Controller
                     }
                 }
             }
+
+            recordLocationChangeAudit($batch, 'Added', Legacy::userId());
         });
 
         return back();

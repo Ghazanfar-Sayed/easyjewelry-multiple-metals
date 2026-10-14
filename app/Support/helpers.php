@@ -19,6 +19,7 @@ use App\Services\FixMetalAuditService;
 use App\Services\InvoiceAuditService;
 use App\Services\ItemAuditService;
 use App\Services\JournalAuditService;
+use App\Services\LocationChangeAuditService;
 use App\Services\OpeningAuditService;
 use App\Services\PartyOpeningAuditService;
 use App\Services\PurchaseReturnAuditService;
@@ -26,6 +27,7 @@ use App\Services\SalesReturnAuditService;
 use App\Services\ShopifyService;
 use App\Services\TransactionCurrencyAuditService;
 use App\Services\TransactionMetalAuditService;
+use App\Services\TransferMetalAuditService;
 use App\Services\SiteConfig;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
@@ -1107,6 +1109,34 @@ if (! function_exists('recordBankTransferAudit')) {
     function recordBankTransferAudit(int|string $transferId, string $action, int|string $userId, ?array $before = null): void
     {
         BankTransferAuditService::record($transferId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureTransferMetalState')) {
+    function captureTransferMetalState(int|string $transferId): ?array
+    {
+        return TransferMetalAuditService::captureState($transferId);
+    }
+}
+
+if (! function_exists('recordTransferMetalAudit')) {
+    function recordTransferMetalAudit(int|string $transferId, string $action, int|string $userId, ?array $before = null): void
+    {
+        TransferMetalAuditService::record($transferId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureLocationChangeState')) {
+    function captureLocationChangeState(int|string $batch): ?array
+    {
+        return LocationChangeAuditService::captureState($batch);
+    }
+}
+
+if (! function_exists('recordLocationChangeAudit')) {
+    function recordLocationChangeAudit(int|string $batch, string $action, int|string $userId, ?array $before = null): void
+    {
+        LocationChangeAuditService::record($batch, $action, $userId, $before);
     }
 }
 

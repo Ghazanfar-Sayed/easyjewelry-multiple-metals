@@ -4,39 +4,78 @@
 <script type="text/javascript">
 var selected_device;
 var devices = [];
+
+// The legacy setup alerted on page load when Zebra Browser Print was not running (a blank
+// alert) or could not list printers; the printer dropdown shows that status instead.
+function setPrinterStatus(html_select, text)
+{
+	html_select.innerHTML = '';
+	var option = document.createElement("option");
+	option.text = text;
+	option.value = '';
+	option.disabled = true;
+	option.selected = true;
+	html_select.add(option);
+}
+
+function addPrinterOption(html_select, device)
+{
+	// drop the status line once there is a printer to show
+	if (html_select.options.length && html_select.options[0].disabled) {
+		html_select.remove(0);
+	}
+	devices.push(device);
+	var option = document.createElement("option");
+	option.text = device.name;
+	option.value = device.uid;
+	html_select.add(option);
+}
+
 function setup()
 {
+	var html_select = document.getElementById("selected_device");
+	if (!html_select) {
+		return;
+	}
+	setPrinterStatus(html_select, "Looking for printers...");
+
 	//Get the default device from the application as a first step. Discovery takes longer to complete.
 	BrowserPrint.getDefaultDevice("printer", function(device)
 			{
-				//Add device to list of devices and to html select element
-				selected_device = device;
-				devices.push(device);
-				var html_select = document.getElementById("selected_device");
-				var option = document.createElement("option");
-				option.text = device.name;
-				html_select.add(option);
+				// null = Browser Print is running but has no default printer
+				if (device) {
+					selected_device = device;
+					addPrinterOption(html_select, device);
+				}
 
 				//Discover any other devices available to the application
 				BrowserPrint.getLocalDevices(function(device_list){
 					for(var i = 0; i < device_list.length; i++)
 					{
-						//Add device to list of devices and to html select element
-						var device = device_list[i];
-						if(!selected_device || device.uid != selected_device.uid)
+						var other = device_list[i];
+						if(!selected_device || other.uid != selected_device.uid)
 						{
-							devices.push(device);
-							var option = document.createElement("option");
-							option.text = device.name;
-							option.value = device.uid;
-							html_select.add(option);
+							addPrinterOption(html_select, other);
+						}
+					}
+					if (!selected_device) {
+						if (devices.length) {
+							selected_device = devices[0];
+						} else {
+							setPrinterStatus(html_select, "No printer found in Zebra Browser Print");
 						}
 					}
 
-				}, function(){alert("Error getting local devices")},"printer");
+				}, function(error){
+					console.warn("Zebra Browser Print: could not list printers", error);
+					if (!selected_device) {
+						setPrinterStatus(html_select, "No printer found in Zebra Browser Print");
+					}
+				},"printer");
 
 			}, function(error){
-				alert(error);
+				console.warn("Zebra Browser Print not reachable", error);
+				setPrinterStatus(html_select, "No printer - is Zebra Browser Print running?");
 			})
 }
 function getConfig(){
@@ -48,6 +87,10 @@ function getConfig(){
 }
 function writeToSelectedPrinter(dataToWrite)
 {
+	if (!selected_device) {
+		alert("No printer selected. Is Zebra Browser Print running?");
+		return;
+	}
 	selected_device.send(dataToWrite, undefined, errorCallback);
 }
 

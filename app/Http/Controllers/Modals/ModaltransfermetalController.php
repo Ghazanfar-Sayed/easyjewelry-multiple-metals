@@ -104,6 +104,8 @@ class ModaltransfermetalController extends Controller
                     }
                 }
             }
+
+            recordTransferMetalAudit($transfer_id, 'Added', Legacy::userId());
         });
 
         return back();

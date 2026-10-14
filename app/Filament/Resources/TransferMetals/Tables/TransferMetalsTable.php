@@ -3,10 +3,12 @@
 namespace App\Filament\Resources\TransferMetals\Tables;
 
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Resources\TransferMetalAudits\TransferMetalAuditResource;
 use App\Filament\Support\LegacyActions;
 use App\Models\TransferMetal;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -84,6 +86,8 @@ class TransferMetalsTable
                 SelectFilter::make('to_branch')->label('To')->options(fn () => Legacy::visibleBranches()->pluck('name', 'id')->all()),
             ])
             ->recordActions([
+                LegacyList::link('log', 'Log', fn (TransferMetal $record) => TransferMetalAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
+                    ->visible(Legacy::role() === 1),
                 LegacyActions::deleteAction(LegacyDeleter::TRANSFER_METAL, 'transfer')
                     ->disabled(fn (TransferMetal $record) => self::locked($record))
                     ->tooltip(fn (TransferMetal $record) => self::locked($record) ? 'The transferred item has already been used and cannot be deleted' : null),

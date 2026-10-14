@@ -734,7 +734,7 @@
               </li>
         @endif
 
-        @if ($can('transfer_metal.create') || $page('viewtransfersmt'))
+        @if ($can('transfer_metal.create') || $page('viewtransfersmt') || $isAdmin)
               <li class="nav-item" >
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-exchange-alt"></i>
@@ -760,6 +760,14 @@
                     <a href="{{ url('/viewtransfersmt') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Transfers</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/transfermetalaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Metal Transfer Audit Log</p>
                     </a>
                   </li>
                   @endif
@@ -802,7 +810,7 @@
               </li>
         @endif
 
-        @if ($can(['location.edit', 'location.create']) || $page('viewlocations'))
+        @if ($can(['location.edit', 'location.create']) || $page('viewlocations') || $isAdmin)
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-map-pin"></i>
@@ -830,6 +838,14 @@
                     <a href="{{ url('/viewlocations') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View  Locations</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/locationchangeaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Location Change Audit Log</p>
                     </a>
                   </li>
                   @endif

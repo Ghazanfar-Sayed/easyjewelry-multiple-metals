@@ -179,6 +179,8 @@ class ChangeLocation extends Page
                 }
             }
 
+            recordLocationChangeAudit($batch, 'Added', Legacy::userId());
+
             return $batch;
         });
     }

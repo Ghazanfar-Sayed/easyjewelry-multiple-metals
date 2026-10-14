@@ -1,12 +1,13 @@
 ---
 name: audit-log
-description: Add an audit log (who added / edited / deleted / printed a document, what changed, before/after snapshot with red/green highlighting) for another legacy document type in this Laravel port — Classic UI (AdminLTE) and Filament. Use when the user asks for an "audit log" / "history" / "log" for a module such as Exchanges, Fixings, Orders, Journals, etc. (Metal Transfers deliberately have no audit log or edit form — the user asked for them to be removed.)
+description: Add an audit log (who added / edited / deleted / printed a document, what changed, before/after snapshot with red/green highlighting) for another legacy document type in this Laravel port — Classic UI (AdminLTE) and Filament. Use when the user asks for an "audit log" / "history" / "log" for a module such as Exchanges, Fixings, Orders, Journals, etc.
 ---
 
 # Audit log for a legacy document type
 
-Invoices, sales returns, purchase returns and bills (metal purchases) already have one. Metal
-transfers were tried and removed at the user's request — don't add one again unless asked. Every new one is a **thin subclass** of the invoice audit — never copy the diff,
+Invoices, sales returns, purchase returns, bills (metal purchases), metal transfers and most other
+documents already have one (`ls app/Services/*AuditService.php`). Metal transfers have no edit form
+(Added / Deleted only) — don't build one. Every new one is a **thin subclass** of the invoice audit — never copy the diff,
 formatting or views. Always build the **Classic UI first**, then Filament, then test through the
 real POST handlers.
 

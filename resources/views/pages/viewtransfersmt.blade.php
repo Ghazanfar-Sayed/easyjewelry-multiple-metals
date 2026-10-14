@@ -64,6 +64,9 @@
                     <td>{{ fetchusername($rowtransfer->creator) }}</td>
                     <td>
                     <button type="button" id="{{ $rowtransfer->id }}"   class="btn btn-danger btndeleteviewtransferbt" style="width:100%" {{ $entry['disabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
+                    @if ($role == 1)
+                    <a type="button" href="{{ url('/transfermetalaudit?transfer='.$rowtransfer->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                    @endif
                     </td>
 
                 </tr>

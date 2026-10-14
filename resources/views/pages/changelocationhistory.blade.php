@@ -106,7 +106,7 @@
                 @foreach ($rows as $row)
                 <tr>
                 <td ><font color="red"><b>{{ $row['date'] }}<b></font></td>
-                <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Batch #{{ $row['change']->batch }} By {{ $row['creator'] }}</td>
+                <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Batch #{{ $row['change']->batch }} By {{ $row['creator'] }} @if ($role == 1)<a href="{{ url('/locationchangeaudit?batch='.$row['change']->batch) }}" class="btn btn-info btn-xs ml-2" title="Audit Log"><i class="fas fa-history"></i></a>@endif</td>
                 <td>{{ $row['barcode'] }}</td>
                 <td>{{ $row['from_location'] }}</td>
                 <td>{{ $row['to_location'] }}</td>

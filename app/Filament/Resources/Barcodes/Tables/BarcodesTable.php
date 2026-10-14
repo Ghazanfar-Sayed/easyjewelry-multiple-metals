@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Barcodes\Tables;
 
 use App\Filament\Pages\Barcodes\PrintLabels;
+use App\Filament\Pages\ChangeLocation;
 use App\Filament\Resources\Barcodes\Support\BarcodeDocuments;
 use App\Filament\Support\LegacyOptions;
 use App\Models\ItemBarcode;
@@ -43,8 +44,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *  - Available = green YES / red NO, Location = fetchlocationcode() or "Unspecified".
  *
  * Added by the Filament port (the legacy page had neither):
- *  - the Location cell is a Select that writes tbl_item_barcode.location straight
- *    away, exactly like ajax/ajaxsetitemlocation.php;
+ *  - the Location cell is a Select that moves the barcode straight away like a
+ *    one-barcode Change Location (tbl_location_change batch + location change audit);
  *  - the In ID / Out ID cells link to the document the barcode came in / went out
  *    with (Metal Transfer has no single-document page, as in the legacy app);
  *  - "Print labels" (row + bulk action) hands the selected ids to the
@@ -98,13 +99,13 @@ class BarcodesTable
                     ->formatStateUsing(fn ($state) => new HtmlString(number_format((float) $state, $amountAccuracy).' <b>'.e($currencyabb).'</b>'))->html(),
                 TextColumn::make('pweight')->label('P.Weight')->sortable()
                     ->formatStateUsing(fn ($state) => new HtmlString(number_format((float) $state, $weightAccuracy).' <b>g</b>'))->html(),
-                // ajax/ajaxsetitemlocation.php: update tbl_item_barcode set location = :location where id = :id
+                // a one-barcode Change Location, so the move shows in the Location Change History and audit
                 SelectColumn::make('location')
                     ->label('Location')
                     ->options(fn () => [0 => 'Unspecified'] + LegacyOptions::locations())
                     ->selectablePlaceholder(false)
                     ->updateStateUsing(function (ItemBarcode $record, $state) {
-                        DB::table('tbl_item_barcode')->where('id', (int) $record->id)->update(['location' => (int) $state]);
+                        ChangeLocation::changeLocation([(int) $record->id], (int) $state);
                         Notification::make()->success()->title('Location updated')->send();
 
                         return (int) $state;

@@ -55,4 +55,5 @@
 @include('modals.modalselectpartysalesreturn')
 @include('modals.modalselectpartymetalexchange')
 @include('modals.modaladdreminder')
+@include('modals.modaleditreminder')
 @include('modals.modalsuggestprice2')
