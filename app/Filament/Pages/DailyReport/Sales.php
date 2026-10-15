@@ -37,8 +37,9 @@ class Sales extends ReportSection
                 '_id' => (int) $rowinvoice->id,
                 'id' => self::bold((string) $rowinvoice->id),
                 'party' => self::bold(e((string) fetchpartyname($rowinvoice->party))),
-                // legacy: <span class="badge badge-success">Online</span> next to the party name
-                'online' => (int) $partytype === PartyType::ONLINE ? PartyType::name(PartyType::ONLINE) : null,
+                // legacy: an "Online" badge next to the party name; now every party type gets one
+                'type' => (int) $partytype > 0 ? PartyType::name($partytype) : null,
+                '_type' => (int) $partytype,
                 'gweight' => self::weight($rowinvoice->totalgweight),
                 'items' => e((string) $items),
                 'amount' => self::money($rowinvoice->total, $rowinvoice->currency),
@@ -60,7 +61,7 @@ class Sales extends ReportSection
         return [
             self::cell('id', 'Invoice #'),
             self::cell('party', 'Party'),
-            TextColumn::make('online')->label('')->badge()->color('success'),
+            TextColumn::make('type')->label('')->badge()->color(fn ($record) => PartyType::color($record['_type'] ?? null)),
             self::cell('gweight', 'Gross Weight'),
             self::cell('items', 'Items')->wrap(),
             self::cell('amount', 'Amount'),

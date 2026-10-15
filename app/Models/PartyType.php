@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  *  - no_trn: the TRN field is cleared and locked on the party forms (legacy Retail rule).
  *
  * The legacy codes keep their ids, and four of them are still referred to by id: the dashboard
- * Retail / Wholesale panes (1, 2), the daily report's Online badge (5), and 3 as the main partner
+ * Retail / Wholesale panes (1, 2), the Online badge colour (5), and 3 as the main partner
  * type. Those BUILT_IN types can be renamed but neither deleted nor have their flags changed.
  */
 class PartyType extends Model
@@ -93,6 +93,17 @@ class PartyType extends Model
     public static function hasNoTrn(int|string|null $id): bool
     {
         return (bool) (self::rows()[(int) $id]->no_trn ?? false);
+    }
+
+    /** Badge colour (Filament name) of the type, shared by the parties list and the daily report. */
+    public static function color(int|string|null $id): string
+    {
+        return match (true) {
+            self::isPartner($id) => 'warning',
+            (int) $id === self::BUSINESS => 'info',
+            (int) $id === self::ONLINE => 'success',
+            default => 'gray',
+        };
     }
 
     /** Types shown in the balance sheets' "Partners & Equities" block. @return list<int> */

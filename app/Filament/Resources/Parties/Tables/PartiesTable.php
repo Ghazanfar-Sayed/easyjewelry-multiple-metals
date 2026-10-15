@@ -71,12 +71,7 @@ class PartiesTable
             ->columns([
                 TextColumn::make('type')->label('Type')->badge()
                     ->formatStateUsing(fn ($state) => PartyResource::typeName($state))
-                    ->color(fn ($state) => match (true) {
-                        PartyType::isPartner($state) => 'warning',
-                        (int) $state === PartyType::BUSINESS => 'info',
-                        (int) $state === PartyType::ONLINE => 'success',
-                        default => 'gray',
-                    }),
+                    ->color(fn ($state) => PartyType::color($state)),
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
                 TextColumn::make('party_name')->label('Name')->sortable()->searchable()
                     // legacy: fetchpartyname() = "party_name contact_number"

@@ -64,15 +64,17 @@ class DailyreportController extends PageController
 
             $partytype = DB::table('tbl_party')->where('id', $rowinvoice->party)->value('type');
 
-            $online = '';
-            if ((int) $partytype == PartyType::ONLINE) {
-                $online = ' <span class="badge badge-success">'.e(fetchpartytypename(PartyType::ONLINE)).'</span> ';
+            // legacy: an "Online" badge only; now every party type gets one (gray = Bootstrap "secondary")
+            $typebadge = '';
+            if ((int) $partytype > 0) {
+                $color = PartyType::color($partytype);
+                $typebadge = ' <span class="badge badge-'.($color === 'gray' ? 'secondary' : $color).'">'.e(fetchpartytypename($partytype)).'</span> ';
             }
 
             $sales[] = [
                 'row' => $rowinvoice,
                 'partyname' => fetchpartyname($rowinvoice->party),
-                'online' => $online,
+                'typebadge' => $typebadge,
                 'items' => $items,
                 'currencyabb' => fetchcurrencyabb($rowinvoice->currency),
                 'balance' => (float) $rowinvoice->total - $paidamount,

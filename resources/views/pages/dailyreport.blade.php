@@ -91,7 +91,7 @@
                 @php($rowinvoice = $s['row'])
                 <tr>
                         <td><b>{{ $rowinvoice->id }}</b></td>
-                        <td><b>{{ $s['partyname'] }}{!! $s['online'] !!}</b></td>
+                        <td><b>{{ $s['partyname'] }}{!! $s['typebadge'] !!}</b></td>
                         <td>{{ number_format((float) $rowinvoice->totalgweight, $weight_accuracy) }} <b>g</b></td>
                         <td>{{ $s['items'] }}</td>
                         <td>{{ number_format((float) $rowinvoice->total, $amount_accuracy) }} <b>{{ $s['currencyabb'] }}</b></td>
