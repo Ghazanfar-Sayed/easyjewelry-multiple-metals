@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Loans\Pages;
 
 use App\Filament\Resources\Loans\LoanResource;
 use App\Filament\Resources\Loans\Schemas\LoanForm;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Loan;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\DB;
 /** enterloan.php (POST saveenterloan) */
 class CreateLoan extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = LoanResource::class;
 
     protected static ?string $title = 'Enter Loan';

@@ -91,6 +91,20 @@
 
               </div>
 
+            {{-- Closing date (new, App\Support\ClosingDate) --}}
+            <div class="col-md-6">
+
+                <label>Closing Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                    <div class="input-group">
+                      <input type="text" class="form-control" name="closingdateaddbranch" id="closingdateaddbranch" placeholder="dd/mm" autocomplete="off" >
+                      <div class="input-group-append">
+                        <span class="input-group-text"><i class="fas fa-lock" style="color:black"></i></span>
+                      </div>
+                      </div>
+                <small style="color:#6c757d">Optional, day and month only (e.g. 31/12) — every year, once it has passed, the branch's transactions dated on or before it need the closing-date password (or up to the Settings &gt; General closing date, if that closes more).</small>
+
+          </div>
+
 
 
 
@@ -108,3 +122,11 @@
   </div>
   </div>
   </form>
+  <script>
+$(document).ready (function (){
+
+     // closing date (new): day and month only
+     $('#closingdateaddbranch').mask('99/99');
+
+});
+</script>

@@ -10,45 +10,40 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Port of the POST handler (saveeditparty) in modals/modaleditparty.php. The branch (read-only in
- * the legacy modal) is a multi-select now (brancheditparty[], 0 = All Branches); a branch can be
- * taken off only while the party has no records there, see App\Models\Party.
+ * the legacy modal) can be changed while the party has no records in it (Party::branchLocked()),
+ * by users who see every branch.
  */
 class ModaleditpartyController extends Controller
 {
     public function store(Request $request)
     {
-        $id = (int) $request->input('editpartyid');
-
-        $branches = Party::chosenBranches($request->input('brancheditparty', []), $id);
-        if ($branches === []) {
-            return swal_redirect('Please try again !', 'Select a branch');
+        $party = DB::table('tbl_party')->where('id', (int) $request->input('editpartyid'))->first();
+        if (! $party) {
+            return back();
         }
 
-        if ($locked = Party::lockedBranchesRemoved($id, $branches)) {
-            return swal_redirect('Please try again !', 'The party has records in '.Party::namesOf($locked).', so it must stay in that branch.');
-        }
-
-        $contactNumber = (string) $request->input('contact_numbereditparty');
-        if (Party::duplicateExists($contactNumber, (string) $request->input('currencyeditparty'), $branches, $id)) {
-            return swal_redirect('Please try again !', 'Duplicate Party ');
+        $branch = (int) $request->input('brancheditparty');
+        if ($branch !== (int) $party->branch) {
+            if (! Party::canChooseBranches() || ! DB::table('tbl_branch')->where('id', $branch)->exists()) {
+                $branch = (int) $party->branch;
+            } elseif (Party::branchLocked($party)) {
+                return swal_redirect('Please try again !', 'The party has records in '.fetchbranchname($party->branch).', so it must stay in that branch.');
+            }
         }
 
         try {
-            DB::transaction(function () use ($request, $id, $branches, $contactNumber) {
-                DB::table('tbl_party')
-                    ->where('id', $id)
-                    ->update([
-                        'party_name' => (string) $request->input('partynameeditparty'),
-                        'type' => (string) $request->input('typeeditparty'),
-                        'description' => (string) $request->input('descriptioneditparty'),
-                        'contact_number' => $contactNumber,
-                        'email' => (string) $request->input('emaileditparty'),
-                        'trn' => (string) $request->input('trneditparty'),
-                        'currency' => (string) $request->input('currencyeditparty'),
-                        'branch' => Party::primaryBranch($branches),
-                    ]);
-                Party::saveOtherBranches($id, $branches);
-            });
+            DB::table('tbl_party')
+                ->where('id', $party->id)
+                ->update([
+                    'party_name' => (string) $request->input('partynameeditparty'),
+                    'type' => (string) $request->input('typeeditparty'),
+                    'description' => (string) $request->input('descriptioneditparty'),
+                    'contact_number' => (string) $request->input('contact_numbereditparty'),
+                    'email' => (string) $request->input('emaileditparty'),
+                    'trn' => (string) $request->input('trneditparty'),
+                    'currency' => (string) $request->input('currencyeditparty'),
+                    'branch' => $branch,
+                ]);
         } catch (QueryException) {
             return swal_redirect('Please try again !', 'Duplicate Party ');
         }

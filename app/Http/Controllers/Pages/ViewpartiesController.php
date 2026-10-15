@@ -17,7 +17,7 @@ class ViewpartiesController extends PageController
 
         $rows = [];
 
-        foreach (party_branch_scope(DB::table('tbl_party'), $sessionbranch)->get() as $rowparty) {
+        foreach (branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->get() as $rowparty) {
             // the type name (tbl_party_type) groups the list
             $type = fetchpartytypename($rowparty->type);
 

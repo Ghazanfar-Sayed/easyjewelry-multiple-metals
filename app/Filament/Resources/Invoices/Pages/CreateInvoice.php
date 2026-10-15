@@ -6,6 +6,7 @@ use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Support\DuplicateInvoiceNumberException;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\InvoiceMath;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -26,6 +27,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class CreateInvoice extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = InvoiceResource::class;
 
     /** Keep Save/Cancel visible while scrolling long item lists. */

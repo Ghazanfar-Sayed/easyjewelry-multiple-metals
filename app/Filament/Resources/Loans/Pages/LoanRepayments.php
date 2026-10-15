@@ -4,10 +4,12 @@ namespace App\Filament\Resources\Loans\Pages;
 
 use App\Filament\Resources\Loans\LoanResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\LegacyOptions;
 use App\Models\LoanRepayment;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\ClosingDate;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -81,8 +83,12 @@ class LoanRepayments extends Page implements HasTable
                         ->required(),
                     LegacyActions::bankSelect(1, 'loanrepaymentbank', 'Bank'),
                     LegacyActions::amountInput('loanrepaymentamount', 'Amount'),
+                    ClosingDateFields::passwordField(),
                 ])
-                ->action(function (array $data) {
+                ->action(function (array $data, Action $action) {
+                    if (! ClosingDateFields::authorize(ClosingDate::at($data['loanrepaymentdate'] ?? null), $data['closing_password'] ?? null)) {
+                        $action->halt();
+                    }
                     // ModalenterloanrepaymentController::store
                     DB::table('tbl_loan_repayment')->insert([
                         'date' => todbdate($data['loanrepaymentdate'] ?? null, '1970-01-01'),

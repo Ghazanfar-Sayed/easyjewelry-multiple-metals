@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Services\ShopifyService;
 use App\Services\SiteConfig;
+use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
@@ -17,6 +18,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(SiteConfig::class);
         $this->app->singleton(ShopifyService::class);
+        $this->app->singleton(ClosingDate::class);
     }
 
     public function boot(): void

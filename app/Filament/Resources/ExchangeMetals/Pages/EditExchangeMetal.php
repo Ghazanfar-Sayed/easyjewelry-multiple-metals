@@ -7,6 +7,7 @@ use App\Filament\Resources\ExchangeMetals\Schemas\ExchangeMetalForm;
 use App\Filament\Resources\ExchangeMetals\Tables\ExchangeMetalsTable;
 use App\Filament\Support\ExchangeItemPicker;
 use App\Filament\Support\ExchangeMath;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -20,6 +21,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EditExchangeMetal extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'exchange_metal';
+
     protected static string $resource = ExchangeMetalResource::class;
 
     protected static ?string $title = 'Edit Exchange Metal';

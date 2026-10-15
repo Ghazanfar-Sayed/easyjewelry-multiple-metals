@@ -68,6 +68,8 @@ class SiteConfig
             // Settings > General: language and country of the printed documents (App\Support\PrintLocale).
             'print_language' => (string) ($r->print_language ?? 'en'),
             'country' => (string) ($r->country ?? 'AE'),
+            // Settings > General "Closing Date": 'MM-DD', no year (App\Support\ClosingDate); the password hash is never shared.
+            'closing_date' => $r->closing_date ?? null,
             'branch_limit' => (int) config('legacy.branch_limit', 4),
             'access_token' => (string) config('legacy.shopify.access_token'),
             'store_id' => (string) config('legacy.shopify.store_id'),

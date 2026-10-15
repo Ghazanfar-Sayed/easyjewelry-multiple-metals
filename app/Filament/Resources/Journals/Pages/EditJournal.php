@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Journals\Pages;
 
 use App\Filament\Resources\Journals\JournalResource;
 use App\Filament\Support\ExpenseMath;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Support\Legacy;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EditJournal extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'journal';
+
     protected static string $resource = JournalResource::class;
 
     protected static ?string $title = 'Edit Journal';

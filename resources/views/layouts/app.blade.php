@@ -1966,6 +1966,8 @@ $('#deleteconfirmationmodal').modal({
 </script>
 @endif
 
+@include('partials.closing-date')
+
 @stack('scripts')
 
 </body>

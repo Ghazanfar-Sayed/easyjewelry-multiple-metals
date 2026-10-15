@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\TransactionCurrencies\Pages;
 
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateTransactionCurrency extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = TransactionCurrencyResource::class;
 
     protected static ?string $title = 'Enter Currency Transaction';

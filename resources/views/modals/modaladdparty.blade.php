@@ -139,8 +139,17 @@
 
                 <label>Branch</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                             <div class="input-group" style="flex:1">
-                              {{-- one or more branches, or All Branches (App\Models\Party) --}}
-                              @include('partials.party-branch-select', ['name' => 'branchaddparty', 'id' => 'branchaddparty', 'selected' => $sessionbranchid == 0 ? [] : [$sessionbranchid]])
+                                @if ($sessionbranchid == 0)
+                                  {{-- one or more branches or All Branches: the party is added to each as its own row (App\Models\Party::createInBranches()) --}}
+                                  <select  class="form-control branchaddparty"  name="branchaddparty[]" id="branchaddparty" multiple="multiple" data-width="100%" autocomplete="off"   required>
+                                    <option value="{{ \App\Models\Party::ALL_BRANCHES }}">All Branches</option>
+                                    {!! fetchselectoption('tbl_branch', 'id', 'name') !!}
+                                  </select>
+                                @else
+                                  <select  class="form-control branchaddparty"  name="branchaddparty" id="branchaddparty"  autocomplete="off"   required>
+                                    <option value="{{ $sessionbranchid }}" selected>{{ fetchbranchname($sessionbranchid) }}</option>
+                                  </select>
+                                @endif
                               <div class="input-group-append">
                                 <span class="input-group-text"><i class="fas fa-store-alt" style="color:black"></i></span>
                               </div>
@@ -333,7 +342,22 @@
 
               $('#currencyaddparty').val(1);
 
-              partybranchselect('#branchaddparty');
+              // branch multi-select: "All Branches" replaces the single branches and the other way round
+              if ($('#branchaddparty').prop('multiple')) {
+                $('#branchaddparty').selectize({
+                  plugins: ['remove_button'],
+                  placeholder: 'Select Branch',
+                  onItemAdd: function (value) {
+                    var self = this, all = '{{ \App\Models\Party::ALL_BRANCHES }}';
+                    if (value === all) {
+                      self.items.slice().forEach(function (item) { if (item !== all) self.removeItem(item, true); });
+                      self.close();
+                    } else if (self.items.indexOf(all) !== -1) {
+                      self.removeItem(all, true);
+                    }
+                  }
+                });
+              }
 
 
               $(".typeaddparty").on("change", function () {

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\MetalStocktakings\Pages;
 use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
 use App\Filament\Resources\MetalStocktakings\Schemas\MetalStocktakingForm;
 use App\Filament\Support\ExchangeMath;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Support\Legacy;
 use Filament\Resources\Pages\EditRecord;
 
@@ -15,6 +16,11 @@ use Filament\Resources\Pages\EditRecord;
  */
 class EditMetalStocktaking extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'metal_stocktaking';
+
     protected static string $resource = MetalStocktakingResource::class;
 
     protected static ?string $title = 'Edit Stocktaking';

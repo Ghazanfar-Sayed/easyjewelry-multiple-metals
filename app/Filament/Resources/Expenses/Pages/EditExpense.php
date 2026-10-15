@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Expenses\Pages;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Expenses\Tables\ExpensesTable;
 use App\Filament\Support\ExpenseMath;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Models\ExpenseMain;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
@@ -17,6 +18,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EditExpense extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'expense';
+
     protected static string $resource = ExpenseResource::class;
 
     protected static ?string $title = 'Edit Cheque';

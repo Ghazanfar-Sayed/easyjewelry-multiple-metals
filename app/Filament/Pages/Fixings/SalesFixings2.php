@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Fixings;
 use App\Filament\Pages\Reports\ReportPage;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\SoldMetalFixings\SoldMetalFixingResource;
+use App\Filament\Support\ClosingDateFields;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -214,7 +215,11 @@ class SalesFixings2 extends ReportPage
                     ->modalHeading('Are you sure?')
                     ->modalDescription('Once deleted, you will not be able to recover the fixing !')
                     ->modalSubmitActionLabel('Delete')
-                    ->action(function (array $record): void {
+                    ->schema(fn (array $record) => ClosingDateFields::deleteSchema(LegacyDeleter::SOLD_METAL_FIXING, $record['_id']))
+                    ->action(function (array $record, array $data, Action $action): void {
+                        if (! ClosingDateFields::authorizeDelete(LegacyDeleter::SOLD_METAL_FIXING, $record['_id'], $data['closing_password'] ?? null)) {
+                            $action->halt();
+                        }
                         app(LegacyDeleter::class)->deleteByType(LegacyDeleter::SOLD_METAL_FIXING, (int) $record['_id'], Legacy::userId());
                         Notification::make()->success()->title('Fixing deleted')->send();
                     }),

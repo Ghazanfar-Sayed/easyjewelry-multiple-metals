@@ -5,6 +5,7 @@ namespace App\Filament\Resources\PurchaseReturns\Pages;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -19,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreatePurchaseReturn extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = PurchaseReturnResource::class;
 
     protected static ?string $title = 'Enter Purchase Return Debit Note';

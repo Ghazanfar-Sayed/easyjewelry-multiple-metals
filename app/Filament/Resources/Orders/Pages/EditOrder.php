@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Orders\Pages;
 
 use App\Filament\Resources\Orders\OrderResource;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Support\Legacy;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EditOrder extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'order';
+
     protected static string $resource = OrderResource::class;
 
     protected static ?string $title = 'Edit Order';

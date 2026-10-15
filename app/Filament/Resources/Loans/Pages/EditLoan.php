@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Loans\Pages;
 use App\Filament\Resources\Loans\LoanResource;
 use App\Filament\Resources\Loans\Schemas\LoanForm;
 use App\Filament\Resources\Loans\Tables\LoansTable;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\LegacyActions;
 use App\Services\Deletion\LegacyDeleter;
 use Filament\Resources\Pages\EditRecord;
@@ -14,6 +15,11 @@ use Illuminate\Support\Facades\DB;
 /** editloan.php (POST saveenterloan, ?id=) */
 class EditLoan extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'loan';
+
     protected static string $resource = LoanResource::class;
 
     protected static ?string $title = 'Edit Loan';

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Openings\Pages;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Openings\Schemas\OpeningForm;
 use App\Filament\Support\ExchangeMath;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Opening;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateOpening extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = OpeningResource::class;
 
     protected static ?string $title = 'Open Metal';

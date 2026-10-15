@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ClosingDate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -476,6 +477,14 @@ class InvoiceAuditService
         };
     }
 
+    /** Closing date (new): an add / edit / delete in a closed period that was unlocked with the closing-date password. */
+    protected static function closingDateNote(string $action): string
+    {
+        return $action !== 'Printed' && ClosingDate::instance()->isUnlocked()
+            ? ' — closed period: saved with the closing-date password'
+            : '';
+    }
+
     public static function record($docId, string $action, $userId, ?array $before = null): void
     {
         try {
@@ -516,7 +525,7 @@ class InvoiceAuditService
                 'party_name' => $state['party_name'] ?? null,
                 'total' => $state['total'] ?? null,
                 'currency_abb' => $state['currency'] ?? null,
-                'summary' => static::summaryText($action, $changes),
+                'summary' => static::summaryText($action, $changes).static::closingDateNote($action),
                 'changes_json' => json_encode($changes),
                 'snapshot_json' => json_encode($state),
                 'previous_json' => $previous ? json_encode($previous) : null,

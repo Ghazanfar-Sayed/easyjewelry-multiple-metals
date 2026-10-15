@@ -2,6 +2,10 @@
 
 namespace App\Services\Deletion;
 
+use App\Exceptions\ClosedPeriodException;
+use App\Support\ClosingDate;
+use Filament\Notifications\Notification;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -43,6 +47,8 @@ class LegacyDeleter
     /** Run the legacy delete for a (type, id) pair inside one transaction. */
     public function delete(int $type, int $id, int $userId = 0): void
     {
+        $this->guardClosingDate($type, $id);
+
         DB::transaction(function () use ($type, $id, $userId) {
             match ($type) {
                 self::INVOICE => $this->deleteInvoice($id, $userId),
@@ -322,7 +328,26 @@ class LegacyDeleter
             return;
         }
 
+        $this->guardClosingDate($type, $id);
+
         DB::transaction($handler);
+    }
+
+    /**
+     * Closing date backstop: a document in a closed period is deleted only when this request was
+     * unlocked with the closing-date password (the delete actions ask for it — ClosingDateFields).
+     */
+    protected function guardClosingDate(int $type, int $id): void
+    {
+        $closing = ClosingDate::instance();
+
+        try {
+            $closing->guard($closing->deleteChecks($type, $id));
+        } catch (ClosedPeriodException $e) {
+            Notification::make()->danger()->title(ClosedPeriodException::TITLE)->body($e->getMessage())->persistent()->send();
+
+            throw new Halt;
+        }
     }
 
     /** ajaxdelete type 12: reverse a metal transfer (barcode copy or non-barcode stock). */

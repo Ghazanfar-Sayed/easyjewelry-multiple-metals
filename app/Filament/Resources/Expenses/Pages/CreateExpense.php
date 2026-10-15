@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Expenses\Pages;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Support\ExpenseMath;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\ExpenseMain;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateExpense extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = ExpenseResource::class;
 
     protected static ?string $title = 'Enter Cheque';

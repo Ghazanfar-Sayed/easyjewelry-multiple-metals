@@ -3,7 +3,9 @@
 namespace App\Filament\Resources\Schemes\Pages;
 
 use App\Filament\Resources\Schemes\SchemeResource;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Scheme;
+use App\Support\ClosingDate;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -12,9 +14,17 @@ use Illuminate\Support\Facades\DB;
 /** createscheme.php (POST savecreatescheme) */
 class CreateScheme extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = SchemeResource::class;
 
     protected static ?string $title = 'Create Scheme';
+
+    /** Closing date: the scheme form names its branch createschemecbranch. */
+    protected function closingChecks(array $state, array $stored): array
+    {
+        return ClosingDate::at($state['date'] ?? null, $state['createschemecbranch'] ?? null);
+    }
 
     protected function handleRecordCreation(array $data): Model
     {

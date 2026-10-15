@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\Positions\Pages;
 
 use App\Filament\Resources\Positions\PositionResource;
+use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\PositionMath;
+use App\Support\ClosingDate;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Placeholder;
@@ -56,8 +58,12 @@ class ListPositions extends ListRecords
                         ->live(onBlur: true),
                     Placeholder::make('totalopenposition')->label('Total')
                         ->content(fn (Get $get) => number_format(PositionMath::openTotal($get('quantityopenposition'), $get('metalozrateopenposition')), $amountAccuracy).' '.fetchcurrencyabb(1)),
+                    ClosingDateFields::passwordField(),
                 ])
-                ->action(function (array $data) use ($amountAccuracy) {
+                ->action(function (array $data, Action $action) use ($amountAccuracy) {
+                    if (! ClosingDateFields::authorize(ClosingDate::at($data['dateopenposition'] ?? null), $data['closing_password'] ?? null)) {
+                        $action->halt();
+                    }
                     // ModalopenpositionController::store (saveopenposition); total recomputed server-side
                     DB::table('tbl_position')->insert([
                         'date' => todbdate($data['dateopenposition'] ?? null, '1970-01-01'),

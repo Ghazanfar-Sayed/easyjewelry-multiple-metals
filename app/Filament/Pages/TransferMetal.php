@@ -3,7 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Resources\TransferMetals\TransferMetalResource;
+use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyOptions;
+use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -210,6 +212,8 @@ class TransferMetal extends Page
                                     }
                                 })
                                 ->columnSpan(2),
+
+                            ClosingDateFields::passwordField()->columnSpan(2),
                         ]),
                 ])
                     ->id('transferForm')
@@ -264,6 +268,8 @@ class TransferMetal extends Page
                             Placeholder::make('totalcount')
                                 ->label('Total Quantity')
                                 ->content(fn (Get $get) => count((array) $get('itemdetailsidtransfermetalmultiple')).' Pc(s)'),
+
+                            ClosingDateFields::passwordField()->columnSpan(2),
                         ]),
                 ])
                     ->id('multipleForm')
@@ -426,6 +432,12 @@ class TransferMetal extends Page
         // legacy validatepermission(): a branch user cannot move stock out of another branch
         validatepermission(Legacy::sessionBranch(), (int) ($data['frombranchtransfermetal'] ?? 0));
 
+        // closing date: closed when either branch is
+        $branches = [(int) ($data['frombranchtransfermetal'] ?? 0), (int) ($data['tobranchtransfermetal'] ?? 0)];
+        if (! ClosingDateFields::authorize(ClosingDate::at($data['transfermetaldate'] ?? null, $branches), $data['closing_password'] ?? null)) {
+            return;
+        }
+
         self::transfer($data);
 
         Notification::make()->success()->title('Metal transferred')->send();
@@ -435,6 +447,14 @@ class TransferMetal extends Page
     public function saveMultiple(): void
     {
         $data = $this->multipleForm->getState();
+
+        // closing date: each barcode's own branch and the destination
+        $ids = array_map('intval', (array) ($data['itemdetailsidtransfermetalmultiple'] ?? []));
+        $branches = DB::table('tbl_item_barcode')->whereIn('id', $ids)->pluck('branch')->map(fn ($b) => (int) $b)->all();
+        $branches[] = (int) ($data['tobranchtransfermetalmultiple'] ?? 0);
+        if (! ClosingDateFields::authorize(ClosingDate::at($data['transfermetalmultipledate'] ?? null, array_unique($branches)), $data['closing_password'] ?? null)) {
+            return;
+        }
 
         $created = self::transferMultiple(
             (array) ($data['itemdetailsidtransfermetalmultiple'] ?? []),

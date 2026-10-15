@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Journals\Pages;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Journals\JournalResource;
 use App\Filament\Support\ExpenseMath;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Journal;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateJournal extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = JournalResource::class;
 
     protected static ?string $title = 'Enter Journal';

@@ -12,8 +12,15 @@ class EditBranch extends EditRecord
 {
     protected static string $resource = BranchResource::class;
 
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        return BranchForm::fill($data);
+    }
+
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        BranchForm::guardClosingDate((int) $this->getRecord()->getKey(), $data);
+
         return BranchForm::normalize($data);
     }
 

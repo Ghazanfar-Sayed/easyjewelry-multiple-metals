@@ -4,7 +4,9 @@ namespace App\Filament\Resources\BankTransfers\Pages;
 
 use App\Filament\Resources\BankTransfers\BankTransferResource;
 use App\Filament\Resources\BankTransfers\Schemas\BankTransferForm;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\TransactionMath;
+use App\Support\ClosingDate;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -15,9 +17,20 @@ use Illuminate\Support\Facades\DB;
  */
 class EditBankTransfer extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'bank_transfer';
+
     protected static string $resource = BankTransferResource::class;
 
     protected static ?string $title = 'Edit Bank Transfer';
+
+    /** Closing date: a bank transfer's branch is the branch of its "from" account (tbl_bank_transfer.branch is never set). */
+    protected function closingChecks(array $state, array $stored): array
+    {
+        return ClosingDate::at($state['date'] ?? null, ClosingDate::instance()->accountBranch($state['from_bank_account'] ?? null));
+    }
 
     protected function mutateFormDataBeforeFill(array $data): array
     {

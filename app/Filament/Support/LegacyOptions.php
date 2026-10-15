@@ -35,14 +35,14 @@ class LegacyOptions
         $allBranches = ($branch === 0 || $branch === '0' || $branch === null || $branch === '' || ! is_numeric($branch));
 
         $query = DB::table('tbl_party');
-        party_branch_scope($query, $branch);
+        Legacy::scope($query, 'branch', $branch);
         Legacy::scope($query, 'currency', $currency);
 
         $out = [];
         foreach ($query->orderBy('id')->get() as $row) {
             $label = $row->party_name.' '.$row->contact_number.' ('.fetchcurrencyabb($row->currency).')';
             if ($addbranchname == 1 && $allBranches) {
-                $label .= ' ('.fetchpartybranchname($row).')';
+                $label .= ' ('.fetchbranchname($row->branch).')';
             }
             $out[$row->id] = $label;
         }

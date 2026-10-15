@@ -23,8 +23,9 @@ class SalesreportbypartyController extends PageController
             $typesql = (int) $gettype;
         }
 
-        $parties = party_branch_scope(
+        $parties = branch_scope(
             branch_scope(DB::table('tbl_party'), 'type', $typesql),
+            'branch',
             $sessionbranch
         )->get();
 

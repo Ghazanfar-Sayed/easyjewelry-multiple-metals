@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Pages\Support\HasReadableWidth;
 use App\Http\Controllers\Pages\GeneralsetController;
 use App\Services\SiteConfig;
+use App\Support\ClosingDate;
 use App\Support\LegacyAccess;
 use App\Support\PrintLocale;
 use BackedEnum;
@@ -24,13 +25,15 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use UnitEnum;
 
 /**
  * Filament replacement for generalset.php ("Settings > General"): the single
  * tbl_config row plus the logo / wide logo / Arabic wide logo / favicon / stamp
- * uploads, saved exactly like the ported GeneralsetController::store().
+ * uploads, saved exactly like the ported GeneralsetController::store(); the closing date +
+ * password (App\Support\ClosingDate) are new.
  *
  * @property-read Schema $form
  */
@@ -94,6 +97,10 @@ class GeneralSettings extends Page
             'usd_aed_rate' => $r->usd_aed_rate ?? 3.674,
             'print_language' => PrintLocale::language(),
             'country' => PrintLocale::country(),
+            'closing_date' => ClosingDate::dayMonth($r->closing_date ?? null), // stored MM-DD -> dd/mm
+            'closing_password_new' => null,
+            'closing_password_confirm' => null,
+            'closing_password_current' => null,
             'logo' => null,
             'widelogo' => null,
             'arwidelogo' => null,
@@ -121,6 +128,29 @@ class GeneralSettings extends Page
                         ->schema([
                             Select::make('print_language')->label('Print Language')->options(PrintLocale::LANGUAGES)->native(false)->selectablePlaceholder(false)->required(),
                             Select::make('country')->label('Country')->options(PrintLocale::COUNTRIES)->native(false)->selectablePlaceholder(false)->required(),
+                        ]),
+
+                    Section::make('Closing date')
+                        ->description('Day and month only (e.g. 31/12) — the closing date applies to every year: once that day has passed, transactions dated on or before it (that year and every earlier one) cannot be created, edited or deleted without the closing-date password — admins included. A branch can close further with its own closing date. Without a password, closed transactions cannot be changed at all.')
+                        ->columns(4)
+                        ->schema([
+                            TextInput::make('closing_date')
+                                ->label('Closing Date')
+                                ->placeholder('dd/mm')
+                                ->mask('99/99')
+                                ->helperText('Day and month, every year.'),
+                            TextInput::make('closing_password_new')
+                                ->label(fn () => ClosingDate::instance()->passwordSet() ? 'New Closing-Date Password' : 'Closing-Date Password')
+                                ->placeholder(fn () => ClosingDate::instance()->passwordSet() ? 'Blank keeps the current one' : null)
+                                ->password()->revealable()->autocomplete('new-password'),
+                            TextInput::make('closing_password_confirm')
+                                ->label('Confirm Password')
+                                ->password()->revealable()->autocomplete('new-password'),
+                            TextInput::make('closing_password_current')
+                                ->label('Current Closing-Date Password')
+                                ->helperText('Needed to close less (an earlier closing date), clear it or change the password.')
+                                ->password()->revealable()->autocomplete('off')
+                                ->visible(fn () => ClosingDate::instance()->passwordSet()),
                         ]),
 
                     Section::make('Logos')
@@ -221,6 +251,13 @@ class GeneralSettings extends Page
     {
         $data = $this->form->getState();
 
+        // Closing date (new): refused as a whole before anything is saved
+        $closing = ClosingDate::instance();
+        $closingError = $closing->settingsError($data['closing_date'] ?? null, $data['closing_password_new'] ?? null, $data['closing_password_confirm'] ?? null, $data['closing_password_current'] ?? null);
+        if ($closingError !== null) {
+            throw ValidationException::withMessages(['data.'.$closingError['field'] => $closingError['message']]);
+        }
+
         $old = app(SiteConfig::class)->row();
 
         DB::table('tbl_config')->where('id', 1)->update([
@@ -236,6 +273,8 @@ class GeneralSettings extends Page
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
         ]);
+
+        $closing->saveSettings($data['closing_date'] ?? null, $data['closing_password_new'] ?? null);
 
         // Logos: the upload already landed in public/assets/logo/<random>.png (storeLogo);
         // now drop the previous file and point the config at the new id.

@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Ajax;
 
+use App\Exceptions\ClosedPeriodException;
 use App\Http\Controllers\Controller;
 use App\Filament\Support\LegacyOptions;
 use App\Services\ShopifyService;
+use App\Support\ClosingDate;
+use App\Support\ClosingDateRules;
 use App\Support\Legacy;
 use App\Models\Party;
 use App\Models\PartyType;
@@ -103,11 +106,8 @@ class AjaxController extends Controller
         $row = DB::table($table)->where($key, $id)->first();
 
         if ($row && $type === 5) {
-            // party branches for the edit modal's multi-select ([0] = every branch) and the ones
-            // it may not drop because the party has records there
-            $branches = Party::branchIds($row);
-            $row->branches = $branches === null ? [(string) Party::ALL_BRANCHES] : array_map('strval', $branches);
-            $row->lockedbranches = array_map('strval', Party::lockedBranches($row->id));
+            // the edit modal keeps the branch while the party has records there
+            $row->branchlocked = Party::branchLocked($row);
         }
 
         return response()->json($row ? (array) $row : null);
@@ -145,12 +145,10 @@ class AjaxController extends Controller
 
                 case 5:
                     DB::table('tbl_party')->where('id', $id)->delete();
-                    Party::forgetBranches($id);
                     break;
 
                 case 6:
                     DB::table('tbl_branch')->where('id', $id)->delete();
-                    DB::table('tbl_party_branch')->where('branch_id', $id)->delete();
                     break;
 
                 case 7:
@@ -441,6 +439,34 @@ class AjaxController extends Controller
             'rem_qty' => DB::raw('rem_qty + ('.(float) $qty.')'),
             'rem_gweight' => DB::raw('rem_gweight + ('.(float) $gweight.')'),
             'rem_pweight' => DB::raw('rem_pweight + ('.(float) $pweight.')'),
+        ]);
+    }
+
+    /**
+     * Closing date (new): would this classic form post touch a closed period, and does the given
+     * closing-date password unlock it? Called by partials/closing-date before the form is submitted
+     * (_path / _query = where the form posts, the other fields = the form); EnsureOpenPeriod checks again.
+     */
+    public function ajaxclosingcheck(Request $request)
+    {
+        parse_str((string) $request->input('_query'), $query);
+        $input = $request->except(['_path', '_query', '_token', 'closing_password']);
+
+        $closing = ClosingDate::instance();
+        $blocking = $closing->blocking(ClosingDateRules::checksFor((string) $request->input('_path'), $input + $query, $query));
+        if ($blocking === null) {
+            return response()->json(['locked' => false]);
+        }
+
+        $password = (string) $request->input('closing_password');
+        $ok = $password !== '' && $closing->checkPassword($password);
+
+        return response()->json([
+            'locked' => true,
+            'ok' => $ok,
+            'passwordSet' => $closing->passwordSet(),
+            'title' => ClosedPeriodException::TITLE,
+            'message' => $closing->message($blocking, $password !== '' && ! $ok),
         ]);
     }
 

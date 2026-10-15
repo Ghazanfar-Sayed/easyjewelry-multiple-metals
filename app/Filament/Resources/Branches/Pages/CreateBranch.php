@@ -43,6 +43,8 @@ class CreateBranch extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
+        BranchForm::guardClosingDate(null, $data);
+
         return BranchForm::normalize($data);
     }
 

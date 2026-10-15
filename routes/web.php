@@ -37,7 +37,9 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
     Route::get('/downloadbackupnow', [BackupController::class, 'download'])->name('downloadbackupnow');
 
     // ---- AJAX endpoints (ajax/*.php) ----
-    Route::prefix('ajax')->name('ajax.')->group(function () {
+    // closing.date: the writers of App\Support\ClosingDateRules need the closing-date password in a closed period
+    Route::prefix('ajax')->name('ajax.')->middleware('closing.date')->group(function () {
+        Route::post('/ajaxclosingcheck', [AjaxController::class, 'ajaxclosingcheck'])->name('ajaxclosingcheck');
         Route::match(['get', 'post'], '/ajaxdelete', [AjaxController::class, 'ajaxdelete'])->name('ajaxdelete');
         Route::match(['get', 'post'], '/ajaxdeleteattachment', [AjaxController::class, 'ajaxdeleteattachment'])->name('ajaxdeleteattachment');
         Route::match(['get', 'post'], '/ajaxedit', [AjaxController::class, 'ajaxedit'])->name('ajaxedit');
@@ -68,7 +70,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
 
     // ---- Modal form handlers (modals/*.php POST blocks) ----
     // Each modal form needs the role permission listed in Permissions::MODALS.
-    Route::prefix('modals')->name('modals.')->middleware('modal.permission')->group(function () {
+    Route::prefix('modals')->name('modals.')->middleware(['modal.permission', 'closing.date'])->group(function () {
         Route::post('/modalattachment', [AttachmentController::class, 'upload'])->name('modalattachment');
         Route::post('/modaladdaccount', [Modals\ModaladdaccountController::class, 'store'])->name('modaladdaccount');
         Route::post('/modaladdbranch', [Modals\ModaladdbranchController::class, 'store'])->name('modaladdbranch');
@@ -118,7 +120,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
     });
 
     // ---- Pages (one controller per legacy *.php file) ----
-    Route::middleware('allowed.url')->group(function () {
+    Route::middleware(['allowed.url', 'closing.date'])->group(function () {
         Route::get('/accountbalances', [Pages\AccountbalancesController::class, 'index'])->name('accountbalances');
         Route::get('/accountopenings', [Pages\AccountopeningsController::class, 'index'])->name('accountopenings');
         Route::get('/accountstatement', [Pages\AccountstatementController::class, 'index'])->name('accountstatement');

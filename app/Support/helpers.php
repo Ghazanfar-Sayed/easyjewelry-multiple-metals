@@ -8,7 +8,6 @@
  * Example: fetchusername($pdo, $id)  ->  fetchusername($id)
  */
 
-use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
 use App\Services\AccountOpeningAuditService;
@@ -84,14 +83,6 @@ if (! function_exists('branch_scope')) {
     function branch_scope($query, string $column, int|string|null $value)
     {
         return Legacy::scope($query, $column, $value);
-    }
-}
-
-if (! function_exists('party_branch_scope')) {
-    /** branch_scope() for tbl_party: the parties of a branch, also those in several / every branch (Party::inBranch). */
-    function party_branch_scope($query, int|string|null $branch, string $table = 'tbl_party')
-    {
-        return Party::inBranch($query, $branch, $table);
     }
 }
 
@@ -187,7 +178,7 @@ if (! function_exists('fetchselectparty')) {
         $allBranches = ($branch === 0 || $branch === '0' || $branch === null || $branch === '' || ! is_numeric($branch));
 
         $query = DB::table('tbl_party');
-        Party::inBranch($query, $branch);
+        Legacy::scope($query, 'branch', $branch);
         Legacy::scope($query, 'currency', $currency);
 
         $output = '';
@@ -209,7 +200,7 @@ if (! function_exists('fetchselectparty')) {
             }
 
             if ($addbranchname == 1 && $allBranches) {
-                $output .= ' ('.fetchpartybranchname($row).')';
+                $output .= ' ('.fetchbranchname($row->branch).')';
             }
 
             $output .= '</option>';
@@ -442,14 +433,6 @@ if (! function_exists('fetchbranchname')) {
     }
 }
 
-if (! function_exists('fetchpartybranchname')) {
-    /** fetchbranchname() for a party row / id: "All Branches" or its branch names (Party::branchNames). */
-    function fetchpartybranchname(object|int|string $party): string
-    {
-        return Party::branchNames($party);
-    }
-}
-
 if (! function_exists('fetchaccountname')) {
     function fetchaccountname(int|string|null $accountid): ?string
     {
@@ -535,17 +518,6 @@ if (! function_exists('validatepermission')) {
     function validatepermission(int|string|null $sessionbranch, int|string|null $branch): void
     {
         if ($sessionbranch != 'branch' && (string) $sessionbranch !== (string) $branch) {
-            throw new HttpResponseException(redirect('/'));
-        }
-    }
-}
-
-if (! function_exists('validatepartypermission')) {
-    /** validatepermission() for a party row / id: the party must belong to the session branch. */
-    function validatepartypermission(int|string|null $sessionbranch, object|int|string $party): void
-    {
-        $branches = Party::branchIds($party);
-        if ($sessionbranch != 'branch' && $branches !== null && ! in_array((int) $sessionbranch, $branches, true)) {
             throw new HttpResponseException(redirect('/'));
         }
     }

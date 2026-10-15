@@ -36,8 +36,7 @@ class PartystatementController extends PageController
         }
 
         $branch = $rowparty->branch;
-        // a party can be in several branches (App\Models\Party)
-        validatepartypermission($sessionbranch, $rowparty);
+        validatepermission($sessionbranch, $branch);
 
         $getfromdate = $request->query('fromdate');
         $gettodate = $request->query('todate');
@@ -57,7 +56,7 @@ class PartystatementController extends PageController
         $range = [$fromdate, $todate];
         $currencyabb = fetchcurrencyabb($rowparty->currency);
         $partyname = fetchpartyname($rowparty->id);
-        $branchname = fetchpartybranchname($rowparty);
+        $branchname = fetchbranchname($rowparty->branch);
         $title = $branchname.' : '.$partyname.' ('.$currencyabb.')';
 
         // ---- opening balance ----

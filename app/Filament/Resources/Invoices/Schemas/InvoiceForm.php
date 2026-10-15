@@ -801,7 +801,7 @@ class InvoiceForm
 
         if (! isset($cache[$key])) {
             $query = DB::table('tbl_party');
-            party_branch_scope($query, $branch);
+            Legacy::scope($query, 'branch', $branch);
 
             $options = [];
             foreach ($query->orderBy('party_name')->get(['id', 'party_name', 'contact_number', 'currency']) as $row) {

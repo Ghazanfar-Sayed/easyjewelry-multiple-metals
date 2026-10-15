@@ -190,16 +190,17 @@ class TransactionMath
 
         $query = DB::table('tbl_party')->orderBy('party_name');
         if (! $all) {
-            party_branch_scope($query, (int) $branch);
+            $query->where('branch', (int) $branch);
         }
 
         $currencies = self::currencyAbbreviations();
+        $branches = $all ? DB::table('tbl_branch')->pluck('name', 'id')->all() : [];
 
         $out = [];
         foreach ($query->get(['id', 'party_name', 'contact_number', 'currency', 'branch']) as $row) {
             $label = $row->party_name.' '.$row->contact_number.' ('.($currencies[$row->currency] ?? '').')';
             if ($all) {
-                $label .= ' ('.fetchpartybranchname($row).')';
+                $label .= ' ('.($branches[$row->branch] ?? '').')';
             }
             $out[$row->id] = $label;
         }

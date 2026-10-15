@@ -9,22 +9,21 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
-## 2026-10-15 — port-only change (not a sync): parties in several branches
+## 2026-10-15 — port-only change (not a sync): add a party to several branches
 
-**Deliberate deviation from legacy (user request):** a party belongs to one or more branches or to
-"All Branches" (`App\Models\Party`: `tbl_party.branch` = first branch, 0 = all; `tbl_party_branch` =
-the others). Branches stay editable except those the party has records in. When a later legacy file
-still uses the single-branch code, keep the port's version:
+**Deliberate deviation from legacy (user request):** the Add Party branch is a multi-select with
+"All Branches"; the party is inserted once per chosen branch (own id, same details, own balance),
+skipping branches that already have that contact number + currency (`Party::createInBranches()`,
+like the unused legacy `modaladdparty1.php`). The Edit Party branch, read-only in legacy, can be
+changed while the party has no records in it (`Party::branchLocked()`). Every other page still sees one
+branch per party row. When a later legacy file still uses the old code, keep the port's version:
 
 | Legacy code | Port keeps |
 |---|---|
-| `select * from tbl_party where branch = $sessionbranch` (lists, reports, balances) / `fetchselectparty()` branch filter | `party_branch_scope($query, $branch)` |
-| `fetchbranchname($pdo, $rowparty['branch'])` next to a party | `fetchpartybranchname($rowparty)` |
-| `validatepermission($pdo, $sessionbranch, $rowparty['branch'])` (party statement) | `validatepartypermission($sessionbranch, $rowparty)` |
-| single `branchaddparty` / read-only `brancheditparty` select, `insert … branch` in the party modals | `partials/party-branch-select` (`…[]` multi-select), `Party::chosenBranches()` / `saveOtherBranches()` in `ModaladdpartyController` / `ModaleditpartyController` |
-| unique key (contact_number, currency, branch) as the only duplicate check | `Party::duplicateExists()` before the insert / update |
+| single `branchaddparty` select + one `insert` in `modaladdparty.php` | `branchaddparty[]` multi-select (selectize, `ALL_BRANCHES` = 0) + `Party::chosenBranches()` / `createInBranches()` in `ModaladdpartyController` |
+| read-only `brancheditparty` in `modaleditparty.php` | editable select, locked by `viewparties` from `ajaxedit` type 5 `branchlocked`; `ModaleditpartyController` checks `Party::branchLocked()` |
 
-Markers to grep: `party_branch_scope(`, `fetchpartybranchname(`, `tbl_party_branch`.
+Markers to grep: `createInBranches(`, `branchlocked`.
 
 ---
 

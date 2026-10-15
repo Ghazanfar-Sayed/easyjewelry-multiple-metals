@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ExchangeMetals\Pages;
 use App\Filament\Resources\ExchangeMetals\ExchangeMetalResource;
 use App\Filament\Resources\ExchangeMetals\Schemas\ExchangeMetalForm;
 use App\Filament\Support\ExchangeMath;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\ExchangeMetal;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateExchangeMetal extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = ExchangeMetalResource::class;
 
     protected static ?string $title = 'Exchange Metal';

@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Party;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
- * Port of the POST handler (saveaddparty) in modals/modaladdparty.php. The branch is a
- * multi-select (branchaddparty[], 0 = All Branches), see App\Models\Party.
+ * Port of the POST handler (saveaddparty) in modals/modaladdparty.php. The branch is a multi-select
+ * (branchaddparty[], 0 = All Branches): the party is added to each chosen branch as its own row,
+ * except the branches that already have it (App\Models\Party::createInBranches()).
  */
 class ModaladdpartyController extends Controller
 {
@@ -21,37 +21,37 @@ class ModaladdpartyController extends Controller
             return swal_redirect('Please try again !', 'Select a branch');
         }
 
-        $contactNumber = (string) $request->input('contact_numberaddparty');
-        if (Party::duplicateExists($contactNumber, (string) $request->input('currencyaddparty'), $branches)) {
+        try {
+            $created = Party::createInBranches([
+                'party_name' => (string) $request->input('partynameaddparty'),
+                'type' => (string) $request->input('typeaddparty'),
+                'description' => (string) $request->input('descriptionaddparty'),
+                'contact_number' => (string) $request->input('contact_numberaddparty'),
+                'email' => (string) $request->input('emailaddparty'),
+                'trn' => (string) $request->input('trnaddparty'),
+                'currency' => (string) $request->input('currencyaddparty'),
+                'placeofbirth' => (string) $request->input('placeofbirthaddparty'),
+                'birthday' => (string) $request->input('birthdayaddparty'),
+                'pid' => (string) $request->input('pidaddparty'),
+                'nationality' => (string) $request->input('nationalityaddparty'),
+                'resedentialstatus' => (string) $request->input('resedentialstatusaddparty'),
+                'address' => (string) $request->input('addressaddparty'),
+                'sourceoffund' => (string) $request->input('sourceoffundaddparty'),
+                'politicalconnection' => (string) $request->input('politicalconnectionaddparty'),
+                'employmentstatus' => (string) $request->input('employmentstatushaddparty'),
+                'employmentdetails' => (string) $request->input('employmentdetailsaddparty'),
+            ], $branches);
+        } catch (QueryException) {
             return swal_redirect('Please try again !', 'Duplicate Party ');
         }
 
-        try {
-            DB::transaction(function () use ($request, $branches, $contactNumber) {
-                $id = DB::table('tbl_party')->insertGetId([
-                    'party_name' => (string) $request->input('partynameaddparty'),
-                    'type' => (string) $request->input('typeaddparty'),
-                    'description' => (string) $request->input('descriptionaddparty'),
-                    'contact_number' => $contactNumber,
-                    'email' => (string) $request->input('emailaddparty'),
-                    'trn' => (string) $request->input('trnaddparty'),
-                    'currency' => (string) $request->input('currencyaddparty'),
-                    'branch' => Party::primaryBranch($branches),
-                    'placeofbirth' => (string) $request->input('placeofbirthaddparty'),
-                    'birthday' => (string) $request->input('birthdayaddparty'),
-                    'pid' => (string) $request->input('pidaddparty'),
-                    'nationality' => (string) $request->input('nationalityaddparty'),
-                    'resedentialstatus' => (string) $request->input('resedentialstatusaddparty'),
-                    'address' => (string) $request->input('addressaddparty'),
-                    'sourceoffund' => (string) $request->input('sourceoffundaddparty'),
-                    'politicalconnection' => (string) $request->input('politicalconnectionaddparty'),
-                    'employmentstatus' => (string) $request->input('employmentstatushaddparty'),
-                    'employmentdetails' => (string) $request->input('employmentdetailsaddparty'),
-                ]);
-                Party::saveOtherBranches($id, $branches);
-            });
-        } catch (QueryException) {
+        if ($created === []) {
             return swal_redirect('Please try again !', 'Duplicate Party ');
+        }
+
+        if ($skipped = array_values(array_diff($branches, array_keys($created)))) {
+            return swal_redirect('Party added', 'Added to '.Party::namesOf(array_keys($created)).'. '
+                .Party::namesOf($skipped).' already had this party.', 'warning');
         }
 
         return back();

@@ -4,10 +4,12 @@ namespace App\Filament\Resources\Positions\Tables;
 
 use App\Filament\Resources\Positions\PositionResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\PositionMath;
 use App\Models\Position;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\ClosingDate;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -143,8 +145,12 @@ class PositionsTable
                         TextInput::make('quantitycloseposition')->label('Quantity')
                             ->numeric()->minValue(0)->step(1 / (10 ** $rateAccuracy))->suffix('Ounce(s)')->required()
                             ->maxValue(fn (Position $record) => self::remaining($record)),
+                        ClosingDateFields::passwordField(),
                     ])
-                    ->action(function (Position $record, array $data) {
+                    ->action(function (Position $record, array $data, Action $action) {
+                        if (! ClosingDateFields::authorize(ClosingDate::at($data['datecloseposition'] ?? null), $data['closing_password'] ?? null)) {
+                            $action->halt();
+                        }
                         // ModalclosepositionController::store (savecloseposition)
                         DB::table('tbl_closed_position')->insert([
                             'positionid' => $record->id,

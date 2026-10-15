@@ -6,6 +6,7 @@ use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Openings\Schemas\OpeningForm;
 use App\Filament\Resources\Openings\Tables\OpeningsTable;
 use App\Filament\Support\ExchangeMath;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -18,6 +19,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EditOpening extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'opening';
+
     protected static string $resource = OpeningResource::class;
 
     protected static ?string $title = 'Edit Opening';

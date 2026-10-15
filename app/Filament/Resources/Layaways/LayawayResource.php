@@ -6,9 +6,11 @@ use App\Filament\Resources\Layaways\Pages\LayawayPayments;
 use App\Filament\Resources\Layaways\Pages\ListLayaways;
 use App\Filament\Resources\Layaways\Tables\LayawaysTable;
 use App\Filament\Resources\Support\HasPermissions;
+use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\LegacyOptions;
 use App\Models\Layaway;
+use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -88,7 +90,15 @@ class LayawayResource extends Resource
                     }),
 
                 LegacyActions::amountInput('priceenterlayaway', 'Price'),
+
+                ClosingDateFields::passwordField(),
             ]);
+    }
+
+    /** Closing date of a new layaway: its date in the branch of its barcode. */
+    public static function closingChecks(array $data): array
+    {
+        return ClosingDate::at($data['enterlayawaydate'] ?? null, (int) DB::table('tbl_item_barcode')->where('id', (int) ($data['itemdetailsidenterlayaway'] ?? 0))->value('branch'));
     }
 
     /** ModalenterlayawayController::store (saveenterlayaway) */

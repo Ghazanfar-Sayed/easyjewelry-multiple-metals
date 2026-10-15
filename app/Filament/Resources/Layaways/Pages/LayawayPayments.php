@@ -5,10 +5,12 @@ namespace App\Filament\Resources\Layaways\Pages;
 use App\Filament\Resources\Layaways\LayawayResource;
 use App\Filament\Resources\Layaways\Tables\LayawaysTable;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\LegacyOptions;
 use App\Models\TransactionCurrency;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\ClosingDate;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -81,8 +83,12 @@ class LayawayPayments extends Page implements HasTable
                     LegacyActions::methodSelect('layawaypaymentmethod', 'Method'),
                     LegacyActions::bankSelect($layaway->branch, 'layawaypaymentbank', 'Bank'),
                     LegacyActions::amountInput('layawaypaymentamount', 'Amount'),
+                    ClosingDateFields::passwordField(),
                 ])
-                ->action(function (array $data) use ($layaway) {
+                ->action(function (array $data, Action $action) use ($layaway) {
+                    if (! ClosingDateFields::authorize(ClosingDate::at($data['layawaypaymentdate'] ?? null, $layaway->branch), $data['closing_password'] ?? null)) {
+                        $action->halt();
+                    }
                     // ModalenterlayawaypaymentController::store
                     $memo = 'Layaway #'.$layaway->id.' Item '.$layaway->item_details_id;
 

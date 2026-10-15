@@ -4,6 +4,7 @@ namespace App\Filament\Resources\FixMetals\Pages;
 
 use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\FixMetals\Schemas\FixMetalForm;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use Filament\Resources\Pages\EditRecord;
@@ -15,6 +16,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EditFixMetal extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'fix_metal';
+
     protected static string $resource = FixMetalResource::class;
 
     protected static ?string $title = 'Edit Fixing';

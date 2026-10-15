@@ -22,6 +22,7 @@ class LegacyActions
     /**
      * The legacy swal("Are you sure?") + ajaxdelete(type) button for the
      * types appended to LegacyDeleter (goes through deleteByType()).
+     * A record in a closed period also asks for the closing-date password (App\Support\ClosingDate).
      */
     public static function deleteAction(int $type, string $what, string $name = 'delete'): Action
     {
@@ -31,8 +32,12 @@ class LegacyActions
             ->modalHeading('Are you sure?')
             ->modalDescription('Once deleted, you will not be able to recover the '.$what.' !')
             ->modalSubmitActionLabel('Delete')
+            ->schema(fn (Model $record) => ClosingDateFields::deleteSchema($type, $record->getKey()))
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
-            ->action(function (Model $record) use ($type, $what) {
+            ->action(function (Model $record, array $data, Action $action) use ($type, $what) {
+                if (! ClosingDateFields::authorizeDelete($type, $record->getKey(), $data['closing_password'] ?? null)) {
+                    $action->halt();
+                }
                 app(LegacyDeleter::class)->deleteByType($type, (int) $record->getKey(), Legacy::userId());
                 Notification::make()->success()->title(ucfirst($what).' deleted')->send();
             });

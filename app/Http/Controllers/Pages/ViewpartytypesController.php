@@ -15,7 +15,7 @@ class ViewpartytypesController extends PageController
 {
     public function index(Request $request)
     {
-        $visible = party_branch_scope(DB::table('tbl_party'), Legacy::sessionBranch())
+        $visible = branch_scope(DB::table('tbl_party'), 'branch', Legacy::sessionBranch())
             ->groupBy('type')->pluck(DB::raw('count(*)'), 'type');
         $used = DB::table('tbl_party')->distinct()->pluck('type')->map(fn ($t) => (int) $t)->all();
 

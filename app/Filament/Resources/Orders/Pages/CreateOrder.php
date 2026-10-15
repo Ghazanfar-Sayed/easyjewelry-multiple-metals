@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Orders\Pages;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Filament\Support\ExpenseMath;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Order;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
@@ -24,6 +25,8 @@ use Illuminate\Support\Facades\Schema;
  */
 class CreateOrder extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = OrderResource::class;
 
     protected static ?string $title = 'Enter Order';

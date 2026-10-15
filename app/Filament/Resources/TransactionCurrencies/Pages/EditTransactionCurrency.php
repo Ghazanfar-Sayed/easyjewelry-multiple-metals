@@ -4,6 +4,7 @@ namespace App\Filament\Resources\TransactionCurrencies\Pages;
 
 use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use Filament\Resources\Pages\EditRecord;
@@ -15,6 +16,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EditTransactionCurrency extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'transaction_currency';
+
     protected static string $resource = TransactionCurrencyResource::class;
 
     protected static ?string $title = 'Edit Currency Transaction';

@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\SoldMetalFixings\Pages;
 
 use App\Filament\Resources\SoldMetalFixings\SoldMetalFixingResource;
+use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\SalesFixingMath;
+use App\Support\ClosingDate;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Placeholder;
@@ -52,8 +54,12 @@ class ListSoldMetalFixings extends ListRecords
                         ->live(onBlur: true),
                     Placeholder::make('totalsalesfixing')->label('Total')
                         ->content(fn (Get $get) => number_format(SalesFixingMath::total($get('quantitysalesfixing'), $get('metalozratesalesfixing')), $amountAccuracy).' '.fetchcurrencyabb(1)),
+                    ClosingDateFields::passwordField(),
                 ])
-                ->action(function (array $data) use ($amountAccuracy) {
+                ->action(function (array $data, Action $action) use ($amountAccuracy) {
+                    if (! ClosingDateFields::authorize(ClosingDate::at($data['datesalesfixing'] ?? null), $data['closing_password'] ?? null)) {
+                        $action->halt();
+                    }
                     // ModalsalesfixingController::store (savesalesfixing); amount recomputed server-side,
                     // branch left at the MySQL default (the legacy bindParam for branch was commented out).
                     DB::table('tbl_sold_metal_fixing')->insert([

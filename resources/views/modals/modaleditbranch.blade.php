@@ -90,6 +90,35 @@
 
               </div>
 
+            {{-- Closing date (new, App\Support\ClosingDate) --}}
+            <div class="col-md-6">
+
+                <label>Closing Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                    <div class="input-group">
+                      <input type="text" class="form-control" name="closingdateeditbranch" id="closingdateeditbranch" placeholder="dd/mm" autocomplete="off" >
+                      <div class="input-group-append">
+                        <span class="input-group-text"><i class="fas fa-lock" style="color:black"></i></span>
+                      </div>
+                      </div>
+                <small style="color:#6c757d">Optional, day and month only (e.g. 31/12) — every year, once it has passed, the branch's transactions dated on or before it need the closing-date password (or up to the Settings &gt; General closing date, if that closes more).</small>
+
+          </div>
+
+          @if (\App\Support\ClosingDate::instance()->passwordSet())
+            <div class="col-md-6">
+
+                <label>Closing-Date Password</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                    <div class="input-group">
+                      <input type="password" class="form-control" name="closingpasswordeditbranch" id="closingpasswordeditbranch" autocomplete="off" >
+                      <div class="input-group-append">
+                        <span class="input-group-text"><i class="fas fa-key" style="color:black"></i></span>
+                      </div>
+                      </div>
+                <small style="color:#6c757d">Only needed to close less (an earlier closing date) or clear it.</small>
+
+          </div>
+          @endif
+
 
 
     </div>
@@ -110,6 +139,14 @@
   </div>
   </div>
   </form>
+  <script>
+$(document).ready (function (){
+
+     // closing date (new): day and month only
+     $('#closingdateeditbranch').mask('99/99');
+
+});
+</script>
 
 
 

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\TransactionMetals\Pages;
 
 use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use Filament\Resources\Pages\EditRecord;
@@ -15,6 +16,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EditTransactionMetal extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'transaction_metal';
+
     protected static string $resource = TransactionMetalResource::class;
 
     protected static ?string $title = 'Edit Metal Transaction';

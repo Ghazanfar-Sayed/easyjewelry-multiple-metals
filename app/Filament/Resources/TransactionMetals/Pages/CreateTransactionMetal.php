@@ -4,6 +4,7 @@ namespace App\Filament\Resources\TransactionMetals\Pages;
 
 use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateTransactionMetal extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = TransactionMetalResource::class;
 
     protected static ?string $title = 'Enter Metal Transaction';

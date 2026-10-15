@@ -385,8 +385,9 @@ class SalesReport extends TabbedReportPage
         $gettype = $this->filter('type');
         $typesql = ($gettype !== null && $gettype != '' && $gettype != 0) ? (int) $gettype : 'type';
 
-        $parties = party_branch_scope(
+        $parties = branch_scope(
             branch_scope(DB::table('tbl_party'), 'type', $typesql),
+            'branch',
             Legacy::sessionBranch()
         )->get();
 
@@ -436,7 +437,7 @@ class SalesReport extends TabbedReportPage
             $rows[] = [
                 '_detail' => (int) $rowparty->id,
                 'id' => self::bold(e((string) $rowparty->id)),
-                'name' => self::bold(e((string) fetchpartybranchname($rowparty))).' : '
+                'name' => self::bold(e((string) fetchbranchname($rowparty->branch))).' : '
                     .e($rowparty->party_name.' '.$rowparty->contact_number).' ('.e((string) fetchcurrencyabb($rowparty->currency)).')',
                 'gweight' => self::weight($gweight),
                 'pweight' => self::weight($pweight),

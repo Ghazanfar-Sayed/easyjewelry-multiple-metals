@@ -168,7 +168,7 @@ class CompanyBalanceSheet extends ReportPage
         $metalamount = 0;
         $currencyamount = 0;
 
-        foreach (party_branch_scope(DB::table('tbl_party'), $branch)->get() as $rowparty) {
+        foreach (branch_scope(DB::table('tbl_party'), 'branch', $branch)->get() as $rowparty) {
             // Legacy passed ($_GET['fromdate'], $_GET['todate']) to a helper that only takes a
             // to-date, so the from-date acted as the to-date.
             $balances = $this->partBal($rowparty->id, $getfromdate);

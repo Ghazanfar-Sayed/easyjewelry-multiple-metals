@@ -37,6 +37,7 @@
                     <th>Landline Number</th>
                     <th>Mobile Number</th>
                     <th>Address</th>
+                    <th>Closing Date</th>
                     <th>Edit</th>
                     <th>Delete</th>
                 </tr>
@@ -54,6 +55,7 @@
                     <td>{{ $rowbranch->landline_number }}</td>
                     <td>{{ $rowbranch->mobile_number }}</td>
                     <td>{!! $rowbranch->address !!}</td>
+                    <td>{{ \App\Support\ClosingDate::dayMonth($rowbranch->closing_date) }}</td>
                     <td>
                     <button type="button" id="{{ $rowbranch->id }}"   class="btn btn-warning btneditviewbranch" style="width:100%"><i  style="color:#ffffff" class="fas fa-edit"></i></button>
                     </td>
@@ -89,11 +91,11 @@ $(document).ready (function (){
         "scrollX": true,
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Branches' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Branches'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Branches' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Branches'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Branches'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : 'Branches' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : 'Branches'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : 'Branches' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : 'Branches'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : 'Branches'  }
 ]
     });
 
@@ -115,6 +117,8 @@ $(document).ready (function (){
                             $('#landlinenumbereditbranch').val(data['landline_number']);
                             $('#mobilenumbereditbranch').val(data['mobile_number']);
                             $('#addresseditbranch').val(data['address']);
+                            $('#closingdateeditbranch').val(data['closing_date'] ? data['closing_date'].split('-').reverse().join('/') : ''); // stored MM-DD -> dd/mm
+                            $('#closingpasswordeditbranch').val('');
 
 
                           }

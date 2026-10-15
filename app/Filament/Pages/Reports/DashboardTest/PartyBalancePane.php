@@ -27,7 +27,7 @@ abstract class PartyBalancePane extends Pane
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
 
-        foreach (party_branch_scope(DB::table('tbl_party')->where('type', static::$partyType), Legacy::sessionBranch())->get() as $rowparty) {
+        foreach (branch_scope(DB::table('tbl_party')->where('type', static::$partyType), 'branch', Legacy::sessionBranch())->get() as $rowparty) {
             $bal = fetchpartbal($rowparty->id);
             $metalbalance = $bal[1];
             $currencybalance = $bal[2];
@@ -37,7 +37,7 @@ abstract class PartyBalancePane extends Pane
 
             $rows[] = [
                 '_id' => (int) $rowparty->id,
-                'name' => self::bold(e((string) fetchpartybranchname($rowparty))).' : '
+                'name' => self::bold(e((string) fetchbranchname($rowparty->branch))).' : '
                     .e((string) $rowparty->party_name).' ('.e((string) fetchcurrencyabb($rowparty->currency)).')',
                 'metal' => self::weight($metalbalance),
                 'currency' => self::money($currencybalance, $rowparty->currency),

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Branches\Tables;
 
 use App\Models\Branch;
+use App\Support\ClosingDate;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
@@ -34,6 +35,7 @@ class BranchesTable
                 TextColumn::make('landline_number')->label('Landline Number')->searchable(),
                 TextColumn::make('mobile_number')->label('Mobile Number')->searchable(),
                 TextColumn::make('address')->label('Address')->searchable()->wrap()->limit(80),
+                TextColumn::make('closing_date')->label('Closing Date')->formatStateUsing(fn ($state) => ClosingDate::dayMonth($state))->placeholder('—'),
             ])
             ->recordActions([
                 EditAction::make(),

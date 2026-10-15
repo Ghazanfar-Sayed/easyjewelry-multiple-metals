@@ -48,7 +48,7 @@ Serve with `php artisan serve` or a virtual host pointing at `public/`.
 | *(new)* item categories | table `tbl_item_category` + optional `tbl_item.category_id` (no FK; NULL or 0 = none), page `/viewitemcategories` (`ViewitemcategoriesController`), modals `modaladditemcategory` / `modaledititemcategory`, `ajaxedit` / `ajaxdelete` type 39, category select in the item modals, Filament `ItemCategoryResource` (`/admin/item-categories`), permissions `item_category.*` |
 | *(new)* party types | table `tbl_party_type` (`App\Models\PartyType`; ids 1 Retail, 2 Business, 3 Partners & Equities, 5 Online kept for `tbl_party.type`, new types from 6; flags `is_partner` = balance-sheet Partners & Equities block instead of Party Balances, `no_trn` = TRN cleared/locked; the 4 built-in types can be renamed only), page `/viewpartytypes` (`ViewpartytypesController`), modals `modaladdpartytype` / `modaleditpartytype`, `ajaxedit` / `ajaxdelete` type 40, type options in the party modals (`partials/party-type-options`), Filament `PartyTypeResource` (`/admin/party-types`), permissions `party_type.*` |
 | *(new)* salesmen | table `tbl_salesman` (`App\Models\Salesman`; name, optional e-mail, branch (0 = all), `active` — like a user without role / password, salesmen do not log in). `tbl_invoice.salesman` holds its id: the migration copied the legacy salesman users under the same ids (active Salesman-role users active, other users that invoices name inactive); `ej:import-backup` does the same after an old-app dump. Delete makes a salesman an invoice uses inactive instead (`Salesman::deleteOrDeactivate()`). Page `/viewsalesmen` (`ViewsalesmenController`), modals `modaladdsalesman` / `modaleditsalesman`, `ajaxedit` / `ajaxdelete` type 41, invoice select `salesmanoptions()` / `fetchselectsalesman()` (active salesmen; pre-selects `defaultsalesman()`, the one with the logged-in user's e-mail), names `fetchsalesmanname()`, Filament `SalesmanResource` (`/admin/salesmen`), permissions `salesman.*` |
-| *(new)* parties in several branches | the party Branch is a multi-select with "All Branches" (`partials/party-branch-select`, Filament `PartyForm` `branches`): `tbl_party.branch` = first branch (0 = every branch, also later ones), table `tbl_party_branch` (party_id, branch_id) = its other branches (`App\Models\Party`). One record, one balance; it shows in the lists / pickers / reports of each of its branches via `party_branch_scope()` (`Party::inBranch()`) instead of `branch_scope(…, 'branch', …)`; names `fetchpartybranchname()`, statement access `validatepartypermission()`. Branches are editable on edit (users who see every branch) except those the party has records in (`Party::lockedBranches()`); duplicate = same contact + currency in a shared branch (`Party::duplicateExists()`); `ajaxedit` type 5 adds `branches` / `lockedbranches` |
+| *(new)* party in several branches | Add Party's Branch is a multi-select with "All Branches" (users who see every branch): one `tbl_party` row per chosen branch, own id, same details, skipping branches that already have that contact number + currency (`Party::createInBranches()`; Classic `ModaladdpartyController`, Filament `CreateParty`). Edit Party's branch (read-only in legacy) can be changed while the party has no records in it (`Party::branchLocked()`, `ajaxedit` type 5 `branchlocked`) |
 | *(new)* edit reminder | the legacy app could only add / delete reminders: modal `modaleditreminder` (`Modals\ModaleditreminderController`, date + memo, creator / created_at kept), Edit button on `/viewreminders`, `ajaxedit` type 38, Filament `EditReminder` page (`/admin/reminders/{id}/edit`), permission `reminder.edit` |
 | *(new)* metal fixing audit | `App\Services\FixMetalAuditService` (+ `captureFixMetalState()` / `recordFixMetalAudit()`), table `tbl_fix_metal_audit`, pages `/fixmetalaudit` + `/fixmetalauditdetail`, Filament `FixMetalAuditResource` |
 | *(new)* metal transaction audit | `App\Services\TransactionMetalAuditService` (+ `captureTransactionMetalState()` / `recordTransactionMetalAudit()`), table `tbl_transaction_metal_audit`, pages `/transactionmetalaudit` + `/transactionmetalauditdetail`, Filament `TransactionMetalAuditResource` |
@@ -62,6 +62,7 @@ Serve with `php artisan serve` or a virtual host pointing at `public/`.
 | *(new)* party opening balance audit | `App\Services\PartyOpeningAuditService` (+ `capturePartyOpeningState()` / `recordPartyOpeningAudit()`; also logs every `/updateopening` run), table `tbl_party_opening_audit`, pages `/partyopeningaudit` + `/partyopeningauditdetail`, Filament `PartyOpeningAuditResource` |
 | *(new)* account opening balance audit | `App\Services\AccountOpeningAuditService` (+ `captureAccountOpeningState()` / `recordAccountOpeningAudit()`), table `tbl_account_opening_audit`, pages `/accountopeningaudit` + `/accountopeningauditdetail`, Filament `AccountOpeningAuditResource` |
 | *(new)* company-wide audit log (QuickBooks style) | `App\Services\AuditTrail` (one UNION over every `tbl_*_audit`, sources listed in `AuditTrail::SOURCES`), page `/auditlog` (`AuditlogController`), Filament `App\Filament\Pages\AuditLog` (`/admin/audit-log`) |
+| *(new)* closing date (QuickBooks "Closing Date and Password") | `tbl_config.closing_date` + `closing_password` (bcrypt) in Settings > General, `tbl_branch.closing_date` in the branch forms (a day and month without a year, `MM-DD`, applying to every year); `App\Support\ClosingDate` (a branch is closed up to the later of the two last passed closing days, `lastPassed()`; document registry `DOCUMENTS`, `guard()` / `unlock()`), classic rules `App\Support\ClosingDateRules` enforced by the `closing.date` middleware (`EnsureOpenPeriod`) + `/ajax/ajaxclosingcheck` + `partials/closing-date` (password prompt), Filament `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit` page traits, `ClosingDateFields` (delete / action password field), `LegacyDeleter` backstop. See "Closing date" below |
 | *(new)* FIFO cost of non-barcoded items | `App\Services\FifoProfitService` over `App\Support\Fifo\*` (`FifoEngine` replays every non-barcode movement in pure grams on each request — nothing stored; `NonBarcodeMovements` = the document sources, `ReferencePrice` / `MarketRate` = valuations without a price). Shown as "Non-barcoded items — FIFO gross profit" on `/profitandlosssheet` and Filament `ProfitAndLossSheet`; tests `tests/Unit/Fifo` |
 | `includes/backup.php`, `downloadbackupnow.php`, PHPMailer | `App\Services\BackupService`, `App\Mail\BackupMail`, `php artisan ej:backup`, `/downloadbackupnow` |
 | `includes/shopifysync.php`, Shopify curl calls | `App\Services\ShopifyService`, `php artisan ej:shopify-sync` |
@@ -148,6 +149,35 @@ branch. Stored like the logos: `public/assets/logo/<tbl_config.stamppicid>.png`.
 uploaded (`stamppicid` 0, or Remove Stamp) the legacy bundled stamps print — `assets/logo.png`
 (branch 1, every invoice) / `assets/logo1.png` (branches 2–4). Print views show it through
 `stampurl($stamppath)`.
+
+## Closing date
+
+**Settings > General > Closing date** (classic `/generalset` and the panel's General Settings) sets
+a company-wide closing date and the closing-date password; each branch can have its own closing date
+(classic Branches add / edit modals, panel Branches form). A closing date is a **day and month without
+a year** (`dd/mm`, stored `MM-DD`) and applies to **every year**: the books are closed up to the last
+such day that has passed — with 31/12, up to 31/12/2025 all through 2026 and up to 31/12/2026 from
+1/1/2027 (the day itself stays open until it is over; 29/02 is 28/02 outside leap years), every earlier
+year included. A branch is closed up to the **later** of the two (each taken as its last passed date).
+Creating, editing or deleting a transaction of that branch dated on or before it — invoices,
+bills, returns, exchanges, fixings, currency / metal transactions, bank transfers (branch of the
+"from" account), cheques, journals, openings, orders, stocktakings, metal transfers (either branch),
+layaways, schemes; loans, positions and sales fixings (no branch) follow the global date — asks for
+the closing-date password, **every time and for admins too**. An edit checks the stored and the new
+date, so a document cannot be moved into or out of a closed period. Saves unlocked with the
+password are noted in the document's audit log ("closed period: saved with the closing-date
+password") and in `storage/logs`.
+
+* No password set: closed periods cannot be changed at all.
+* Changing a closing date so that less is closed today (an earlier last passed date), clearing it or
+  changing the password needs the current password; closing more does not.
+* 5 wrong passwords a minute per user are allowed.
+* Not guarded (no effect on the figures): the invoice memo, order status, loan close / reopen,
+  barcode-piece and attachment edits, party / account opening balances, location changes.
+* Classic: a new transaction write route must be listed in `ClosingDateRules::FORMS` (or
+  `DELETE_TYPES` for an `ajaxdelete` type). Panel: a new transaction create / edit page uses
+  `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit` (+ `$closingDocument`), other writing
+  actions `ClosingDateFields::passwordField()` + `ClosingDateFields::authorize()`.
 
 ## Deploying
 

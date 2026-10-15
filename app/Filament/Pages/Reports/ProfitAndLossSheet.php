@@ -158,9 +158,9 @@ class ProfitAndLossSheet extends ReportPage
         $rows[] = $row('Metal Opening', $metalamount, 0, url('/viewopeningsm'));
 
         // ---------------- Party Opening ----------------
-        $rowpartyopeningmetal = party_branch_scope(DB::table('tbl_party'), $branch)
+        $rowpartyopeningmetal = branch_scope(DB::table('tbl_party'), 'branch', $branch)
             ->selectRaw('sum(metal_opening_balance) as spweight')->first();
-        $rowpartyopeningcurrency = party_branch_scope(DB::table('tbl_party'), $branch)
+        $rowpartyopeningcurrency = branch_scope(DB::table('tbl_party'), 'branch', $branch)
             ->selectRaw('sum(currency_opening_balance) as stotal')->first();
 
         $metalamount = (float) ($rowpartyopeningmetal->spweight ?? 0);
@@ -198,7 +198,7 @@ class ProfitAndLossSheet extends ReportPage
         $metalamount = 0;
         $currencyamount = 0;
 
-        foreach (party_branch_scope(DB::table('tbl_party'), $branch)->get() as $rowparty) {
+        foreach (branch_scope(DB::table('tbl_party'), 'branch', $branch)->get() as $rowparty) {
             // Legacy passed ($_GET['fromdate'], $_GET['todate']) to a helper that only takes a
             // to-date, so the from-date acted as the to-date.
             $balances = $this->partBal($rowparty->id, $getfromdate);

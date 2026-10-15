@@ -117,6 +117,68 @@
         </div>
         <br>
 
+        {{-- Closing date (new, App\Support\ClosingDate) --}}
+        @php($closingPasswordSet = \App\Support\ClosingDate::instance()->passwordSet())
+        <div class="row">
+
+          <div class="col-md-3">
+
+                <label>Closing Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control" name="closing_date" id="closing_date" value="{{ \App\Support\ClosingDate::dayMonth($closing_date) }}" placeholder="dd/mm" autocomplete="off">
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-lock" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+
+          <div class="col-md-3">
+
+                <label>{{ $closingPasswordSet ? 'New Closing-Date Password' : 'Closing-Date Password' }}</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="password" class="form-control" name="closing_password_new" autocomplete="new-password" placeholder="{{ $closingPasswordSet ? 'Blank keeps the current one' : '' }}">
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-key" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+
+          <div class="col-md-3">
+
+                <label>Confirm Password</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="password" class="form-control" name="closing_password_confirm" autocomplete="new-password">
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-key" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+
+          @if ($closingPasswordSet)
+          <div class="col-md-3">
+
+                <label>Current Closing-Date Password</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="password" class="form-control" name="closing_password_current" autocomplete="off">
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-unlock-alt" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+          @endif
+
+          <div class="col-md-12" style="padding-top:6px;color:#6c757d">
+                Closing Date: day and month only (e.g. 31/12) — it applies to every year. Once that day has passed, transactions dated on or before it (that year and every earlier one) cannot be created, edited or deleted without the closing-date password — admins included. A branch can close further with its own closing date (set in the branch).
+                @if ($closingPasswordSet) The current password is needed to close less (an earlier closing date), clear it or change the password. @else Without a password, closed transactions cannot be changed at all. @endif
+          </div>
+
+        </div>
+        <br>
+
 
 
 
@@ -356,6 +418,9 @@
 $(document).ready(function() {
 
   $('.trngeneralset').mask('999999999999999');
+
+  // Closing date (new): day and month only (dd/mm), blank = none
+  $('#closing_date').mask('99/99');
 
 
   $('.generalsettings').on('change', function() {

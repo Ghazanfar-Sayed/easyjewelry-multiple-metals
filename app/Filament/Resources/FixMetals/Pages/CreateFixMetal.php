@@ -4,6 +4,7 @@ namespace App\Filament\Resources\FixMetals\Pages;
 
 use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\FixMetals\Schemas\FixMetalForm;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateFixMetal extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = FixMetalResource::class;
 
     protected static ?string $title = 'Fix Metal';

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAllowedUrl;
 use App\Http\Middleware\EnsureModalPermission;
+use App\Http\Middleware\EnsureOpenPeriod;
 use App\Http\Middleware\Housekeeping;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'allowed.url' => EnsureAllowedUrl::class,
             'housekeeping' => Housekeeping::class,
             'modal.permission' => EnsureModalPermission::class,
+            'closing.date' => EnsureOpenPeriod::class,
         ]);
 
         // Unauthenticated users go to the login page (index.php in the old app).

@@ -131,6 +131,10 @@ View shape (`resources/views/pages/foo.blade.php`):
   date through `pdate($value, 'd/M/Y')`, use logical CSS (`float: inline-start`, `margin-inline-start`,
   `text-align: end`) and guard UAE tax content with `PrintLocale::vat()` / `showVat()` / `arabic()`.
   See README, "Printed documents: language and country".
+* A page / modal / ajax endpoint that creates, edits or deletes a dated transaction must be listed in
+  `App\Support\ClosingDateRules::FORMS` (its date, branch and stored document — see the class) so the
+  closing date applies; its Filament twin uses `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit`
+  or `ClosingDateFields`. See README, "Closing date".
 * A print's stamp image is `stampurl($stamppath)` (the stamp uploaded in Settings > General, else the
   legacy `assets/<$stamppath>.png`), never `asset('assets/logo.png')` directly. See README, "Stamp".
 

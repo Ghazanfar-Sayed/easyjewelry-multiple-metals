@@ -93,6 +93,10 @@ come up in syncs specifically:
   of `layouts/app.blade.php`, wrapped like the legacy try/catch (`QueryException`).
 * Role/permission: new record buttons keep the `btnedit*/btndelete*/btnprint*` class names; a new modal
   form needs `Permissions::MODALS`; a new `ajaxdelete` type needs `AjaxController::DELETE_PERMISSIONS`.
+* Closing date: a new or changed route that creates / edits / deletes a dated transaction (or a renamed
+  date / branch / save-button field) must be (re)listed in `App\Support\ClosingDateRules::FORMS`
+  (`DELETE_TYPES` for a new `ajaxdelete` type); the Filament twin uses `GuardsClosingDateOnCreate` /
+  `GuardsClosingDateOnEdit` or `ClosingDateFields`. See README, "Closing date".
 * Assets the new code references (images, plugins): look in `../ej/assets` first and copy into
   `public/assets`; if missing everywhere, create a clearly marked placeholder with the same file name
   and tell the user (e.g. `public/assets/paid1.png` was generated with PHP GD).

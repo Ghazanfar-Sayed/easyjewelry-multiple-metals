@@ -5,6 +5,7 @@ namespace App\Filament\Resources\MetalStocktakings\Pages;
 use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
 use App\Filament\Resources\MetalStocktakings\Schemas\MetalStocktakingForm;
 use App\Filament\Support\ExchangeMath;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
@@ -15,6 +16,8 @@ use Illuminate\Validation\ValidationException;
  */
 class CreateMetalStocktaking extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = MetalStocktakingResource::class;
 
     protected static ?string $title = 'New Stocktaking';

@@ -58,7 +58,7 @@ class CompanybalancesheetController extends PageController
         $currencyamount = 0;
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
 
-        foreach (party_branch_scope(DB::table('tbl_party'), $branch)->get() as $rowparty) {
+        foreach (branch_scope(DB::table('tbl_party'), 'branch', $branch)->get() as $rowparty) {
             // Legacy passed ($_GET['fromdate'],$_GET['todate']) to a helper that only takes a to-date,
             // so the from-date acted as the to-date.
             $metalamount = $metalamount + (float) fetchpartbal($rowparty->id, $getfromdate)[1];

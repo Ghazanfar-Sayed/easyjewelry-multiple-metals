@@ -6,6 +6,7 @@ use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Resources\Bills\Support\BillWriter;
 use App\Filament\Support\BillMath;
+use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Bill;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -24,6 +25,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateBill extends CreateRecord
 {
+    use GuardsClosingDateOnCreate;
+
     protected static string $resource = BillResource::class;
 
     protected static ?string $title = 'Enter Bill';

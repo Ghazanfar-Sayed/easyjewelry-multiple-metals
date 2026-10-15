@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Invoices\Pages;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
+use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Support\Legacy;
@@ -25,6 +26,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EditInvoice extends EditRecord
 {
+    use GuardsClosingDateOnEdit;
+
+    /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
+    protected static string $closingDocument = 'invoice';
+
     protected static string $resource = InvoiceResource::class;
 
     /** Keep Save/Cancel visible while scrolling long item lists. */

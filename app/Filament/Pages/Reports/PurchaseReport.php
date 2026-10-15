@@ -290,7 +290,7 @@ class PurchaseReport extends TabbedReportPage
         $fromdate = $this->fromDate();
         $todate = $this->toDate();
 
-        $parties = party_branch_scope(DB::table('tbl_party'), Legacy::sessionBranch())->get();
+        $parties = branch_scope(DB::table('tbl_party'), 'branch', Legacy::sessionBranch())->get();
 
         $rows = [];
         $totalmetalpurchase = 0;
@@ -333,7 +333,7 @@ class PurchaseReport extends TabbedReportPage
             $rows[] = [
                 '_detail' => (int) $rowparty->id,
                 'id' => self::bold(e((string) $rowparty->id)),
-                'name' => self::bold(e((string) fetchpartybranchname($rowparty))).' : '
+                'name' => self::bold(e((string) fetchbranchname($rowparty->branch))).' : '
                     .e($rowparty->party_name.' '.$rowparty->contact_number).' ('.e((string) fetchcurrencyabb($rowparty->currency)).')',
                 'metalpurchase' => self::weight($metalpurchase),
                 'currencypurchase' => self::money($currencypurchase, $rowparty->currency),

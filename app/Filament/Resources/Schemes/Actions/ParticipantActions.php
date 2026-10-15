@@ -3,11 +3,13 @@
 namespace App\Filament\Resources\Schemes\Actions;
 
 use App\Filament\Resources\Schemes\SchemeResource;
+use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\LegacyOptions;
 use App\Models\Scheme;
 use App\Models\SchemeDetail;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\ClosingDate;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -24,6 +26,7 @@ use Illuminate\Support\Facades\Log;
  *  - Add Payment      = modaladdschemepayment for an existing participant;
  *  - Close            = POST closeparticipant (optional bonus payment + expense, status 1);
  *  - Open             = ajaxdelete type 25 (drops the bonus rows, status 0).
+ * Payments, closes and reopens in a closed period need the closing-date password (App\Support\ClosingDate).
  */
 class ParticipantActions
 {
@@ -133,14 +136,21 @@ class ParticipantActions
         return $fixed ?? ($record instanceof SchemeDetail ? $record : null);
     }
 
-    /** The date / method / bank fields of modaladdschemepayment.php (date read-only for role 2). */
+    /** The date / method / bank fields of modaladdschemepayment.php (date read-only for role 2) + the closing-date password. */
     protected static function paymentFields(Scheme $scheme): array
     {
         return [
             LegacyActions::datePicker('datereceivepayment', 'Date', LegacyOptions::dateReadOnly()),
             LegacyActions::methodSelect('methodreceivepayment', 'Method'),
             LegacyActions::bankSelect($scheme->branch, 'bankreceivepayment', 'Bank'),
+            ClosingDateFields::passwordField(),
         ];
+    }
+
+    /** Closing date of a payment / close (dated $date, the scheme's branch). */
+    protected static function closingAllows(Scheme $scheme, mixed $date, array $data): bool
+    {
+        return ClosingDateFields::authorize(ClosingDate::at($date, $scheme->branch), $data['closing_password'] ?? null);
     }
 
     /** Header action of the participants page: the "Add Participant" party dropdown + first payment. */
@@ -167,7 +177,10 @@ class ParticipantActions
                     ->searchable()
                     ->required(),
             ], self::paymentFields($scheme)))
-            ->action(function (array $data) use ($scheme) {
+            ->action(function (array $data, Action $action) use ($scheme) {
+                if (! self::closingAllows($scheme, $data['datereceivepayment'] ?? null, $data)) {
+                    $action->halt();
+                }
                 self::receivePayment($scheme->refresh(), (int) $data['party'], null, $data);
                 Notification::make()->success()->title('Participant added')->send();
             });
@@ -187,7 +200,10 @@ class ParticipantActions
             ->modalSubmitActionLabel('Save')
             ->modalWidth('2xl')
             ->schema(self::paymentFields($scheme))
-            ->action(function (array $data, $record = null) use ($scheme, $fixed) {
+            ->action(function (array $data, Action $action, $record = null) use ($scheme, $fixed) {
+                if (! self::closingAllows($scheme, $data['datereceivepayment'] ?? null, $data)) {
+                    $action->halt();
+                }
                 $participant = self::participant($fixed, $record);
                 self::receivePayment($scheme->refresh(), (int) $participant->party, (int) $participant->id, $data);
                 Notification::make()->success()->title('Payment saved')->send();
@@ -209,8 +225,13 @@ class ParticipantActions
             ->schema([
                 LegacyActions::amountInput('closebonusamount', 'Bonus Amount'),
                 LegacyActions::bankSelect($scheme->branch, 'closepaymentbank', 'Bank'),
+                ClosingDateFields::passwordField(),
             ])
-            ->action(function (array $data, $record = null) use ($scheme, $fixed) {
+            ->action(function (array $data, Action $action, $record = null) use ($scheme, $fixed) {
+                // the bonus payout is dated today
+                if ((float) ($data['closebonusamount'] ?? 0) != 0 && ! self::closingAllows($scheme, date('Y-m-d'), $data)) {
+                    $action->halt();
+                }
                 $participant = self::participant($fixed, $record);
                 self::closeParticipant($scheme, (int) $participant->party, (int) $participant->id, $data);
                 Notification::make()->success()->title('Participant closed')->send();
@@ -229,8 +250,12 @@ class ParticipantActions
             ->requiresConfirmation()
             ->modalHeading('Are you sure?')
             ->modalDescription('You want to open the scheme participant back !')
-            ->action(function ($record = null) use ($fixed) {
+            ->schema(fn ($record = null) => ClosingDateFields::deleteSchema(LegacyDeleter::SCHEME_PARTICIPANT_REOPEN, self::participant($fixed, $record)?->id))
+            ->action(function (array $data, Action $action, $record = null) use ($fixed) {
                 $participant = self::participant($fixed, $record);
+                if (! ClosingDateFields::authorizeDelete(LegacyDeleter::SCHEME_PARTICIPANT_REOPEN, $participant->id, $data['closing_password'] ?? null)) {
+                    $action->halt();
+                }
                 app(LegacyDeleter::class)->deleteByType(LegacyDeleter::SCHEME_PARTICIPANT_REOPEN, (int) $participant->id);
                 Notification::make()->success()->title('Participant opened')->send();
             });
