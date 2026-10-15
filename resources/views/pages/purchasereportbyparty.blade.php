@@ -89,7 +89,7 @@
                 @php($rowparty = $row['rowparty'])
                 <tr>
                         <td><b>{{ $rowparty->id }}</b></td>
-                        <td><b>{{ fetchbranchname($rowparty->branch) }}</b> : {{ $rowparty->party_name.' '.$rowparty->contact_number }} ({{ fetchcurrencyabb($rowparty->currency) }}) </td>
+                        <td><b>{{ fetchpartybranchname($rowparty) }}</b> : {{ $rowparty->party_name.' '.$rowparty->contact_number }} ({{ fetchcurrencyabb($rowparty->currency) }}) </td>
                         <td>{{ number_format($row['metalpurchase'], $weight_accuracy) }} <b>g</b></td>
                         <td>{{ number_format($row['currencypurchase'], $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowparty->currency) }}</b></td>
                         <td>{{ number_format($row['currencypurchaseprimary'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>

@@ -138,15 +138,9 @@
               <div class="col-md-4">
 
                 <label>Branch</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                            <div class="input-group">
-                              <select  class="form-control branchaddparty"  name="branchaddparty" id="branchaddparty"  autocomplete="off"   required>
-                                <option value="" disabled selected>Select Branch</option>
-                                @if ($sessionbranchid == 0)
-                                  {!! fetchselectoption('tbl_branch', 'id', 'name') !!}
-                                @else
-                                  <option value="{{ $sessionbranchid }}" selected>{{ fetchbranchname($sessionbranchid) }}</option>
-                                @endif
-                                  </select>
+                            <div class="input-group" style="flex:1">
+                              {{-- one or more branches, or All Branches (App\Models\Party) --}}
+                              @include('partials.party-branch-select', ['name' => 'branchaddparty', 'id' => 'branchaddparty', 'selected' => $sessionbranchid == 0 ? [] : [$sessionbranchid]])
                               <div class="input-group-append">
                                 <span class="input-group-text"><i class="fas fa-store-alt" style="color:black"></i></span>
                               </div>
@@ -339,6 +333,7 @@
 
               $('#currencyaddparty').val(1);
 
+              partybranchselect('#branchaddparty');
 
 
               $(".typeaddparty").on("change", function () {

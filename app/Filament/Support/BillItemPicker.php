@@ -93,7 +93,7 @@ final class BillItemPicker
     public static function partySearch(?string $search, int|string|null $branch, int $limit = 50): array
     {
         $query = DB::table('tbl_party');
-        Legacy::scope($query, 'branch', $branch);
+        party_branch_scope($query, $branch);
         if (filled($search)) {
             $query->where(fn ($q) => $q->where('party_name', 'like', '%'.$search.'%')->orWhere('contact_number', 'like', '%'.$search.'%'));
         }

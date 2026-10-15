@@ -159,3 +159,14 @@ html:not(.dark) .fi-sidebar-header-controls::after,
 html:not(.dark) .fi-sidebar-footer {
     border-color: var(--ej-sidebar-line);
 }
+
+/* ---------- Table search hits (BarcodesTable::highlight()) ---------- */
+.ej-search-hit {
+    background-color: #fde68a;
+    color: inherit;
+    border-radius: .125rem;
+}
+
+.dark .ej-search-hit {
+    background-color: rgb(250 204 21 / 0.35);
+}

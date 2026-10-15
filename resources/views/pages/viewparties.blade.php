@@ -83,7 +83,7 @@
                     <td>{{ $rowparty->email }}</td>
                     <td>{{ $rowparty->trn }}</td>
                     <td>{{ fetchcurrencyabb($rowparty->currency) }}</td>
-                    <td><b>{{ fetchbranchname($rowparty->branch) }}</b></td>
+                    <td><b>{{ fetchpartybranchname($rowparty) }}</b></td>
                     <td>
                     <button type="button" class="btn btn-{{ $row['attachmentbtncolor'] }}" onclick="modalshow({{ $rowparty->id }});"><i class="fas fa-paperclip"></i>  {{ $row['attachmentcount'] }}</button>
                     </td>
@@ -158,7 +158,13 @@ $(document).ready (function (){
                             $('#emailneditparty').val(data['email']);
                             $('#trneditparty').mask('999999999999999').val(data['trn']);
                             $('#currencyeditparty').val(data['currency']);
-                            $('#brancheditparty').val(data['branch']);
+                            // branches (ajaxedit: [0] = All Branches); those with records stay selected
+                            var brancheditparty = $('#brancheditparty')[0].selectize;
+                            $('#brancheditparty').data('locked', data['lockedbranches']);
+                            brancheditparty.setValue(data['branches'], true);
+                            $('#brancheditpartylocked').text(data['lockedbranches'].length
+                              ? 'Has records in ' + data['lockedbranches'].map(function (id) { return brancheditparty.options[id] ? brancheditparty.options[id].text : id; }).join(', ') + ', so it must stay in that branch.'
+                              : '');
 
                             var numberformattereditparty = document.querySelector("#numberformattereditparty");
                             var itieditparty = window.intlTelInputGlobals.getInstance(numberformattereditparty);

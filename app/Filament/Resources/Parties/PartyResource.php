@@ -88,6 +88,12 @@ class PartyResource extends Resource
         return [Legacy::branch() => (string) fetchbranchname(Legacy::branch())];
     }
 
+    /** The party form's branch multi-select: "All Branches" (Party::ALL_BRANCHES) + every branch. */
+    public static function branchSelectOptions(): array
+    {
+        return [Party::ALL_BRANCHES => 'All Branches'] + DB::table('tbl_branch')->orderBy('id')->pluck('name', 'id')->all();
+    }
+
     /** viewparties.php: the type label shown in the first (grouping) column (tbl_party_type). */
     public static function typeName(int|string|null $type): string
     {

@@ -27,7 +27,7 @@ class BalancesheetController extends PageController
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
 
-        $parties = branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->whereIn('type', PartyType::partnerIds())->get();
+        $parties = party_branch_scope(DB::table('tbl_party'), $sessionbranch)->whereIn('type', PartyType::partnerIds())->get();
 
         foreach ($parties as $rowparty) {
             $metalbalance = (float) fetchpartbal($rowparty->id, $gettodate)[1];

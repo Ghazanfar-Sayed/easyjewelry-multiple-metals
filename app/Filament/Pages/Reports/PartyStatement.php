@@ -82,8 +82,8 @@ class PartyStatement extends Page implements HasTable
         $row = DB::table('tbl_party')->where('id', $this->party)->first();
         abort_unless((bool) $row, 404);
 
-        // legacy validatepermission($sessionbranch, $rowparty->branch)
-        validatepermission(Legacy::sessionBranch(), $row->branch);
+        // legacy validatepermission($sessionbranch, $rowparty->branch); a party can be in several branches
+        validatepartypermission(Legacy::sessionBranch(), $row);
 
         $this->initialFrom = todbdate(request()->query('fromdate'), null);
         $this->initialTo = todbdate(request()->query('todate'), null);
@@ -300,7 +300,7 @@ class PartyStatement extends Page implements HasTable
 
         $currencyabb = (string) fetchcurrencyabb($rowparty->currency);
         $partyname = (string) fetchpartyname($rowparty->id);
-        $branchname = (string) fetchbranchname($rowparty->branch);
+        $branchname = (string) fetchpartybranchname($rowparty);
         $title = $branchname.' : '.$partyname.' ('.$currencyabb.')';
 
         // ---- opening balance ----

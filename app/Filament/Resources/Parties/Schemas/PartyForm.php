@@ -3,27 +3,31 @@
 namespace App\Filament\Resources\Parties\Schemas;
 
 use App\Filament\Resources\Parties\PartyResource;
+use App\Models\Party;
 use App\Models\PartyType;
 use App\Support\Legacy;
+use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Illuminate\Validation\Rules\Unique;
 
 /**
  * Add / Edit Party form (legacy modaladdparty.php / modaleditparty.php).
  *
  * - The type comes from tbl_party_type; parties of a "No TRN" type (Retail) have no TRN: the
  *   field is cleared and locked.
- * - Currency and branch were read-only selects in the edit modal.
+ * - Currency was a read-only select in the edit modal.
+ * - Branch: one or more branches or "All Branches" (App\Models\Party), chosen by users who see every
+ *   branch; editable, except the branches the party has records in.
  * - The KYC block was only part of the add modal; the edit modal never
  *   touched those columns, so it is hidden on edit.
- * - Unique key (contact_number, currency, branch) -> "Duplicate Party".
+ * - Same contact number + currency in a shared branch -> "Duplicate Party".
  */
 class PartyForm
 {
@@ -64,13 +68,12 @@ class PartyForm
                             ->tel()
                             ->required()
                             ->maxLength(20)
-                            ->unique(
-                                ignoreRecord: true,
-                                modifyRuleUsing: fn (Unique $rule, Get $get) => $rule
-                                    ->where('currency', (int) $get('currency'))
-                                    ->where('branch', (int) $get('branch')),
-                            )
-                            ->validationMessages(['unique' => 'Duplicate Party']),
+                            ->rules([fn (Get $get, ?Party $record): Closure => function (string $attribute, $value, Closure $fail) use ($get, $record) {
+                                $branches = Party::chosenBranches($get('branches'), $record?->id);
+                                if ($branches !== [] && Party::duplicateExists((string) $value, (string) $get('currency'), $branches, $record?->id)) {
+                                    $fail('Duplicate Party');
+                                }
+                            }]),
 
                         TextInput::make('email')
                             ->label('Email')
@@ -96,15 +99,24 @@ class PartyForm
                             ->disabled(fn (Get $get): bool => PartyType::hasNoTrn($get('type')))
                             ->dehydrated(),
 
-                        Select::make('branch')
+                        Select::make('branches')
                             ->label('Branch')
-                            ->options(fn () => PartyResource::branchOptions())
-                            ->default(fn () => Legacy::branch() === 0 ? null : Legacy::branch())
+                            ->multiple()
+                            ->options(fn () => PartyResource::branchSelectOptions())
+                            ->default(fn () => Party::canChooseBranches() ? [] : [(string) Legacy::branch()])
                             ->required()
                             ->live()
-                            // Read-only in the legacy edit modal (value still submitted).
-                            ->disabled(fn (string $operation): bool => $operation === 'edit')
-                            ->dehydrated(),
+                            // Users tied to a branch keep it (Create/EditParty, Party::chosenBranches()).
+                            ->disabled(fn (): bool => ! Party::canChooseBranches())
+                            ->afterStateUpdated(fn (?array $state, ?array $old, Set $set, ?Party $record) => self::branchesUpdated($state, $old, $set, $record))
+                            ->helperText(fn (?Party $record): ?string => ($locked = self::lockedBranches($record))
+                                ? 'Has records in '.Party::namesOf($locked).', so it must stay in that branch.'
+                                : null)
+                            ->rules([fn (?Party $record): Closure => function (string $attribute, $value, Closure $fail) use ($record) {
+                                if ($record && ($locked = Party::lockedBranchesRemoved($record->id, Party::chosenBranches($value, $record->id)))) {
+                                    $fail('The party has records in '.Party::namesOf($locked).', so it must stay in that branch.');
+                                }
+                            }]),
                     ]),
 
                 Section::make('KYC')
@@ -132,6 +144,43 @@ class PartyForm
                         TextInput::make('employmentdetails')->label('Employment Details')->maxLength(1000),
                     ]),
             ]);
+    }
+
+    /**
+     * "All Branches" replaces the single branches and the other way round; a branch the party has
+     * records in is put back (with a warning when it was taken off).
+     */
+    protected static function branchesUpdated(?array $state, ?array $old, Set $set, ?Party $record): void
+    {
+        $all = (string) Party::ALL_BRANCHES;
+        $state = array_map('strval', $state ?? []);
+        $hadAll = in_array($all, array_map('strval', $old ?? []), true);
+
+        if (in_array($all, $state, true) && ! $hadAll) {
+            $set('branches', [$all]);
+
+            return;
+        }
+
+        $branches = array_values(array_diff($state, [$all]));
+        $missing = $record ? array_map('strval', Party::lockedBranchesRemoved($record->id, array_map('intval', $branches))) : [];
+        if ($branches !== $state || $missing) {
+            $set('branches', [...$branches, ...$missing]);
+        }
+
+        if ($missing && ! $hadAll) {
+            Notification::make()->warning()->title('Branch in use')
+                ->body('The party has records in '.Party::namesOf($missing).', so it must stay in that branch.')
+                ->send();
+        }
+    }
+
+    /** Party::lockedBranches() once per request (helper text of the live field). */
+    protected static function lockedBranches(?Party $record): array
+    {
+        static $cache = [];
+
+        return $record ? $cache[$record->id] ??= Party::lockedBranches($record->id) : [];
     }
 
     /** Legacy <option> without a value attribute: the label is the stored value. */

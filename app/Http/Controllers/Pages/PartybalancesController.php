@@ -23,7 +23,7 @@ class PartybalancesController extends PageController
         $gettodate = $request->query('todate');
         $showzero = (int) $request->query('showzero', 0); // legacy: $_GET['showzero'] == 0 OR == ""
 
-        $parties = branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)
+        $parties = party_branch_scope(DB::table('tbl_party'), $sessionbranch)
             ->whereIn('type', PartyType::regularIds())
             ->orderBy('type', 'asc')
             ->get();
@@ -35,7 +35,6 @@ class PartybalancesController extends PageController
         // one grouped query per table for every party, instead of fetchpartbal() per party
         $allbalances = fetchpartbals($parties->pluck('id'), $gettodate);
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
-        $branchnames = DB::table('tbl_branch')->pluck('name', 'id');
 
         // Output rows in legacy order: ['kind' => 'party'|'total', ...]
         $rows = [];
@@ -97,7 +96,7 @@ class PartybalancesController extends PageController
                 'kind' => 'party',
                 'row' => $rowparty,
                 'type' => $type,
-                'branchname' => $branchnames[(int) $rowparty->branch] ?? null,
+                'branchname' => fetchpartybranchname($rowparty),
                 'partyname' => $rowparty->party_name.' '.$rowparty->contact_number,
                 'currencyabb' => $currencies[(int) $rowparty->currency]->currency_abbreviation ?? null,
                 'metal' => $metalbalance,

@@ -338,7 +338,7 @@ class ExchangeMetalForm
     public static function partyOptions(string $search, int $limit = 50): array
     {
         $query = DB::table('tbl_party');
-        Legacy::scope($query, 'branch', Legacy::sessionBranch());
+        party_branch_scope($query, Legacy::sessionBranch());
         if (trim($search) !== '') {
             $query->where(fn ($q) => $q->where('party_name', 'like', '%'.trim($search).'%')->orWhere('contact_number', 'like', '%'.trim($search).'%'));
         }

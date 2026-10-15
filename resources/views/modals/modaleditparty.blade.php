@@ -1,5 +1,4 @@
 {{-- Port of modals/modaleditparty.php (POST handler: Modals\ModaleditpartyController) --}}
-@php($sessionbranchid = \App\Support\Legacy::branch())
 <form type="action" method="post" id="editpartyform" action="{{ url('/modals/modaleditparty') }}">
 @csrf
 <div class="modal fade" id="editpartymodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
@@ -123,19 +122,14 @@
         <div class="col-md-4">
 
         <label>Branch</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                            <div class="input-group">
-                              <select  class="form-control brancheditparty"  name="brancheditparty" id="brancheditparty"  autocomplete="off" tabindex="-1" style="pointer-events:none;"    readonly>
-                                <option value="" disabled selected>Select Branch</option>
-                                @if ($sessionbranchid == 0)
-                                  {!! fetchselectoption('tbl_branch', 'id', 'name') !!}
-                                @else
-                                  <option value="{{ $sessionbranchid }}" selected>{{ fetchbranchname($sessionbranchid) }}</option>
-                                @endif
-                                  </select>
+                            <div class="input-group" style="flex:1">
+                              {{-- read-only in the legacy modal; now editable, except branches the party has records in (App\Models\Party) --}}
+                              @include('partials.party-branch-select', ['name' => 'brancheditparty', 'id' => 'brancheditparty', 'selected' => []])
                               <div class="input-group-append">
                                 <span class="input-group-text"><i class="fas fa-store-alt" style="color:black"></i></span>
                               </div>
                       </div>
+                      <small class="form-text text-muted" id="brancheditpartylocked"></small>
 
         </div>
 
@@ -161,6 +155,8 @@
           $(document).ready (function (){
 
               $('#trneditparty').mask('999999999999999');
+
+              partybranchselect('#brancheditparty');
 
               $(".typeeditparty").on("change", function () {
 

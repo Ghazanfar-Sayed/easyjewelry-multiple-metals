@@ -115,7 +115,7 @@ class BalanceSheetLegacy extends Page implements HasTable
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
 
-        $parties = branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->whereIn('type', PartyType::partnerIds())->get();
+        $parties = party_branch_scope(DB::table('tbl_party'), $sessionbranch)->whereIn('type', PartyType::partnerIds())->get();
 
         foreach ($parties as $rowparty) {
             $balances = $this->partBal($rowparty->id, $gettodate);
@@ -126,7 +126,7 @@ class BalanceSheetLegacy extends Page implements HasTable
             $totalcurrencybalance += ($currencybalance * $rate($rowparty->currency));
 
             $rows[] = [
-                'name' => '<b>'.e((string) fetchbranchname($rowparty->branch)).'</b> : '
+                'name' => '<b>'.e((string) fetchpartybranchname($rowparty)).'</b> : '
                     .e((string) fetchpartyname($rowparty->id)).' ('.e($this->currencyAbb($rowparty->currency)).')',
                 'metal' => $weight($metalbalance),
                 'currency' => $money($currencybalance, $this->currencyAbb($rowparty->currency)),

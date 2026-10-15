@@ -1,6 +1,16 @@
 {{-- Port of viewbarcodes.php --}}
 @extends('layouts.app')
 
+@push('head')
+<style>
+  /* search hits marked by the DataTables searchHighlight plugin */
+  #table span.highlight {
+    background-color: #ffe066;
+    border-radius: 2px;
+  }
+</style>
+@endpush
+
 @section('content')
   @include('partials.barcodeprintingsetup')
 
@@ -160,7 +170,9 @@ $(document).ready (function (){
     var table = $('#table').DataTable( {
         "scrollX": true,
         "order": [0,'desc'],
-        "paging": false,
+        "pageLength": 20,
+        // marks the searched text in the shown rows (searchHighlight + jquery.highlight in partials.cdns)
+        "searchHighlight": true,
         dom: 'Bfrtip',
         buttons: [
     { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}, title : 'Metal Barcodes' },

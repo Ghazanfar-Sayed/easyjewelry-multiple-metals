@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -49,7 +50,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *  - the In ID / Out ID cells link to the document the barcode came in / went out
  *    with (Metal Transfer has no single-document page, as in the legacy app);
  *  - "Print labels" (row + bulk action) hands the selected ids to the
- *    Barcodes\PrintLabels page, which runs the legacy Zebra Browser Print JS.
+ *    Barcodes\PrintLabels page, which runs the legacy Zebra Browser Print JS;
+ *  - the searched words are marked inside the searchable cells (In ID, Barcode,
+ *    Description, Remarks), like the classic page's DataTables searchHighlight.
  */
 class BarcodesTable
 {
@@ -78,13 +81,16 @@ class BarcodesTable
                     ->label('In ID')
                     ->sortable()
                     ->searchable()
+                    ->formatStateUsing(fn ($state, $livewire) => self::highlight($state, $livewire->getTableSearch()))
                     ->url(fn (ItemBarcode $record) => BarcodeDocuments::inUrl($record->in_type, $record->in_ref_id))
                     ->openUrlInNewTab(),
-                TextColumn::make('barcode')->label('Barcode')->weight('bold')->sortable()->searchable(),
+                TextColumn::make('barcode')->label('Barcode')->weight('bold')->sortable()->searchable()
+                    ->formatStateUsing(fn ($state, $livewire) => self::highlight($state, $livewire->getTableSearch())),
                 TextColumn::make('item_code')
                     ->label('Item Code')
                     ->state(fn (ItemBarcode $record) => fetchitemcode($record->item_id)),
-                TextColumn::make('description')->label('Description')->searchable()->wrap()->limit(60),
+                TextColumn::make('description')->label('Description')->searchable()->wrap()
+                    ->formatStateUsing(fn ($state, $livewire) => self::highlight($state, $livewire->getTableSearch(), 60)),
                 TextColumn::make('purity_display')
                     ->label('Purity')
                     ->badge()
@@ -94,7 +100,8 @@ class BarcodesTable
                     ->formatStateUsing(fn ($state) => new HtmlString(number_format((float) $state, $weightAccuracy).' <b>g</b>'))->html(),
                 TextColumn::make('gweighttag')->label('G.Weight Tag')->sortable()
                     ->formatStateUsing(fn ($state) => new HtmlString(number_format((float) $state, $weightAccuracy).' <b>g</b>'))->html(),
-                TextColumn::make('remarks')->label('Remarks')->searchable()->wrap()->limit(40),
+                TextColumn::make('remarks')->label('Remarks')->searchable()->wrap()
+                    ->formatStateUsing(fn ($state, $livewire) => self::highlight($state, $livewire->getTableSearch(), 40)),
                 TextColumn::make('unitmaking')->label('Unit Making')->sortable()
                     ->formatStateUsing(fn ($state) => new HtmlString(number_format((float) $state, $amountAccuracy).' <b>'.e($currencyabb).'</b>'))->html(),
                 TextColumn::make('pweight')->label('P.Weight')->sortable()
@@ -234,6 +241,31 @@ class BarcodesTable
     public static function purity(ItemBarcode $record): float
     {
         return ((float) $record->gweight > 0) ? ((float) $record->pweight / (float) $record->gweight) : 0.0;
+    }
+
+    /**
+     * $value escaped, with every word of the table search (Filament splits it on spaces and
+     * LIKE-matches each word) wrapped in <mark>. $limit cuts the text like ->limit(), which
+     * Filament skips for HTML states, but a cell holding a match is shown in full.
+     */
+    public static function highlight(mixed $value, ?string $search, ?int $limit = null): HtmlString
+    {
+        $text = (string) $value;
+        $terms = preg_split('/\s+/u', trim((string) $search), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        usort($terms, fn (string $a, string $b) => mb_strlen($b) <=> mb_strlen($a)); // longest first
+        $pattern = '/('.implode('|', array_map(fn (string $term) => preg_quote($term, '/'), $terms)).')/iu';
+
+        if (! $terms || preg_match($pattern, $text) !== 1) {
+            return new HtmlString(e($limit !== null ? Str::limit($text, $limit) : $text));
+        }
+
+        // odd parts are the captured matches
+        $html = '';
+        foreach (preg_split($pattern, $text, -1, PREG_SPLIT_DELIM_CAPTURE) as $i => $part) {
+            $html .= $i % 2 ? '<mark class="ej-search-hit">'.e($part).'</mark>' : e($part);
+        }
+
+        return new HtmlString($html);
     }
 
     public static function fmtDate(?string $value): string

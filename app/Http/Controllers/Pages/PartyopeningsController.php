@@ -16,7 +16,7 @@ class PartyopeningsController extends PageController
 
         $rows = [];
 
-        foreach (branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->get() as $rowparty) {
+        foreach (party_branch_scope(DB::table('tbl_party'), $sessionbranch)->get() as $rowparty) {
             if ((int) $rowparty->opening_editor == 0) {
                 $opening_editor = '-';
                 $opening_edit_date = '-';
@@ -44,7 +44,7 @@ class PartyopeningsController extends PageController
             $rows[] = [
                 'party' => $rowparty,
                 'partyname' => fetchpartyname($rowparty->id),
-                'branchname' => fetchbranchname($rowparty->branch),
+                'branchname' => fetchpartybranchname($rowparty),
                 'opening_editor' => $opening_editor,
                 'opening_edit_date' => $opening_edit_date,
                 'metal_opening_balance' => $metal_opening_balance,

@@ -9,6 +9,25 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
+## 2026-10-15 — port-only change (not a sync): parties in several branches
+
+**Deliberate deviation from legacy (user request):** a party belongs to one or more branches or to
+"All Branches" (`App\Models\Party`: `tbl_party.branch` = first branch, 0 = all; `tbl_party_branch` =
+the others). Branches stay editable except those the party has records in. When a later legacy file
+still uses the single-branch code, keep the port's version:
+
+| Legacy code | Port keeps |
+|---|---|
+| `select * from tbl_party where branch = $sessionbranch` (lists, reports, balances) / `fetchselectparty()` branch filter | `party_branch_scope($query, $branch)` |
+| `fetchbranchname($pdo, $rowparty['branch'])` next to a party | `fetchpartybranchname($rowparty)` |
+| `validatepermission($pdo, $sessionbranch, $rowparty['branch'])` (party statement) | `validatepartypermission($sessionbranch, $rowparty)` |
+| single `branchaddparty` / read-only `brancheditparty` select, `insert … branch` in the party modals | `partials/party-branch-select` (`…[]` multi-select), `Party::chosenBranches()` / `saveOtherBranches()` in `ModaladdpartyController` / `ModaleditpartyController` |
+| unique key (contact_number, currency, branch) as the only duplicate check | `Party::duplicateExists()` before the insert / update |
+
+Markers to grep: `party_branch_scope(`, `fetchpartybranchname(`, `tbl_party_branch`.
+
+---
+
 ## 2026-10-13 — port-only change (not a sync): salesmen table
 
 **Deliberate deviation from legacy (user request):** the invoice "Salesman" is a `tbl_salesman` row

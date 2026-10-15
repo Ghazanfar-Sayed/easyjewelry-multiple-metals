@@ -57,8 +57,8 @@ class ProfitandlosssheetController extends PageController
         $metalamount = 0;
         $currencyamount = 0;
 
-        $rowpartyopeningmetal = branch_scope(DB::table('tbl_party'), 'branch', $branch)->selectRaw('sum(metal_opening_balance) as spweight')->first();
-        $rowpartyopeningcurrency = branch_scope(DB::table('tbl_party'), 'branch', $branch)->selectRaw('sum(currency_opening_balance) as stotal')->first();
+        $rowpartyopeningmetal = party_branch_scope(DB::table('tbl_party'), $branch)->selectRaw('sum(metal_opening_balance) as spweight')->first();
+        $rowpartyopeningcurrency = party_branch_scope(DB::table('tbl_party'), $branch)->selectRaw('sum(currency_opening_balance) as stotal')->first();
 
         $metalamount = (float) ($rowpartyopeningmetal->spweight ?? 0);
         $currencyamount = (float) ($rowpartyopeningcurrency->stotal ?? 0);
@@ -98,7 +98,7 @@ class ProfitandlosssheetController extends PageController
         $currencyamount = 0;
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
 
-        foreach (branch_scope(DB::table('tbl_party'), 'branch', $branch)->get() as $rowparty) {
+        foreach (party_branch_scope(DB::table('tbl_party'), $branch)->get() as $rowparty) {
             // Legacy passed ($_GET['fromdate'],$_GET['todate']) to a helper that only takes a to-date,
             // so the from-date acted as the to-date.
             $metalamount = $metalamount + (float) fetchpartbal($rowparty->id, $getfromdate)[1];

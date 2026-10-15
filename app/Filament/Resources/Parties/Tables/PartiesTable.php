@@ -59,7 +59,7 @@ class PartiesTable
         $weightAccuracy = (int) cfg('weight_accuracy', 3);
 
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
+            ->modifyQueryUsing(fn (Builder $query) => party_branch_scope($query, Legacy::sessionBranch()))
             ->defaultSort('id')
             ->striped()
             ->defaultGroup(
@@ -88,8 +88,8 @@ class PartiesTable
                 TextColumn::make('trn')->label('TRN')->searchable(),
                 TextColumn::make('currency')->label('Currency')
                     ->state(fn (Party $record) => (string) fetchcurrencyabb($record->currency)),
-                TextColumn::make('branch')->label('Branch')->weight('bold')
-                    ->state(fn (Party $record) => (string) fetchbranchname($record->branch)),
+                TextColumn::make('branch')->label('Branch')->weight('bold')->wrap()
+                    ->state(fn (Party $record) => fetchpartybranchname($record)),
                 TextColumn::make('attachments')->label('Attachment(s)')->badge()
                     ->icon(Heroicon::OutlinedPaperClip)
                     ->state(fn (Party $record) => self::attachmentCount($record))
@@ -105,7 +105,9 @@ class PartiesTable
             ])
             ->filters([
                 SelectFilter::make('type')->label('Type')->options(fn () => PartyType::options()),
-                SelectFilter::make('branch')->options(fn () => PartyResource::branchOptions()),
+                // parties of the branch, also those in several / every branch
+                SelectFilter::make('branch')->options(fn () => PartyResource::branchOptions())
+                    ->query(fn (Builder $query, array $data) => party_branch_scope($query, $data['value'] ?? null)),
                 SelectFilter::make('currency')->options(fn () => PartyResource::currencyOptions()),
             ])
             ->recordActions([

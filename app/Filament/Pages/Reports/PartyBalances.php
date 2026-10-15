@@ -66,7 +66,7 @@ class PartyBalances extends ReportPage
         $weightAccuracy = self::weightAccuracy();
         $amountAccuracy = self::amountAccuracy();
 
-        $parties = branch_scope(DB::table('tbl_party'), 'branch', Legacy::sessionBranch())
+        $parties = party_branch_scope(DB::table('tbl_party'), Legacy::sessionBranch())
             // legacy: types 1, 2, 5 — now every type that is not a partner type
             ->whereIn('type', PartyType::regularIds())
             ->orderBy('type', 'asc')
@@ -75,7 +75,6 @@ class PartyBalances extends ReportPage
         // one grouped query per table for every party, instead of fetchpartbal() per party
         $allbalances = fetchpartbals($parties->pluck('id'), $todate);
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
-        $branchnames = DB::table('tbl_branch')->pluck('name', 'id');
 
         $rows = [];
 
@@ -118,7 +117,7 @@ class PartyBalances extends ReportPage
             $rows[] = [
                 '_id' => (int) $rowparty->id,
                 'type' => self::bold(e(self::typeName($rowparty->type))),
-                'name' => self::bold(e((string) ($branchnames[(int) $rowparty->branch] ?? ''))).' : '
+                'name' => self::bold(e((string) fetchpartybranchname($rowparty))).' : '
                     .e($rowparty->party_name.' '.$rowparty->contact_number).' ('.e((string) $currencyabb).')',
                 'metal' => self::weight($metalbalance),
                 'currency' => self::amount($currencybalance, $amountAccuracy, $currencyabb),

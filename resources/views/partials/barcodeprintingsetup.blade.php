@@ -145,9 +145,14 @@ function generatezplandprint(){
 
   var labelzpl = '';
   var tag = 1;
-  var totaltag = $('#table').find('input:checked').length;
+  // a paginated DataTable keeps the other pages' rows out of the DOM, so ask it for every
+  // checked row that passes the search (what the unpaginated legacy table showed)
+  var checked = ($.fn.dataTable && $.fn.dataTable.isDataTable('#table'))
+    ? $('#table').DataTable().$('input:checked', { search: 'applied' })
+    : $('#table').find('input:checked');
+  var totaltag = checked.length;
 
-  $('#table').find('input:checked').each(function () {
+  checked.each(function () {
 
         var tr = $(this).parent().parent();
 		var location = "";

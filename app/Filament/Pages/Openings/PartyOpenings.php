@@ -80,7 +80,7 @@ class PartyOpenings extends ReportPage
     {
         $amountAccuracy = self::amountAccuracy();
 
-        $parties = branch_scope(DB::table('tbl_party'), 'branch', Legacy::sessionBranch())
+        $parties = party_branch_scope(DB::table('tbl_party'), Legacy::sessionBranch())
             ->when(filled($search), fn ($q) => $q->where('party_name', 'like', '%'.$search.'%'))
             ->get();
 
@@ -103,7 +103,7 @@ class PartyOpenings extends ReportPage
                 '_id' => (int) $party->id,
                 'id' => (int) $party->id,
                 'party' => (string) fetchpartyname($party->id),
-                'branch' => self::bold(e((string) fetchbranchname($party->branch))),
+                'branch' => self::bold(e((string) fetchpartybranchname($party))),
                 'edit_date' => $opening_edit_date,
                 'editor' => $opening_editor,
                 'currency_balance' => number_format((float) $currency_opening_balance, $amountAccuracy)

@@ -181,7 +181,7 @@ class ExpenseResource extends Resource
     public static function partySearch(string $search, int|string|null $branch, int|string|null $currency = 0, bool $withBalance = false, bool $prefixed = false, int $limit = 50): array
     {
         $query = DB::table('tbl_party');
-        Legacy::scope($query, 'branch', $branch);
+        party_branch_scope($query, $branch);
         Legacy::scope($query, 'currency', $currency);
 
         $search = trim($search);

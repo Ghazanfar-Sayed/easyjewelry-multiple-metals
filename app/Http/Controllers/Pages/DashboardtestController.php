@@ -181,7 +181,7 @@ class DashboardtestController extends PageController
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
 
-        foreach (branch_scope(DB::table('tbl_party')->where('type', $type), 'branch', $sessionbranch)->get() as $rowparty) {
+        foreach (party_branch_scope(DB::table('tbl_party')->where('type', $type), $sessionbranch)->get() as $rowparty) {
             $bal = fetchpartbal($rowparty->id);
             $metalbalance = $bal[1];
             $currencybalance = $bal[2];
@@ -191,7 +191,7 @@ class DashboardtestController extends PageController
 
             $rows[] = [
                 'row' => $rowparty,
-                'branchname' => fetchbranchname($rowparty->branch),
+                'branchname' => fetchpartybranchname($rowparty),
                 'currencyabb' => fetchcurrencyabb($rowparty->currency),
                 'metalbalance' => $metalbalance,
                 'currencybalance' => $currencybalance,

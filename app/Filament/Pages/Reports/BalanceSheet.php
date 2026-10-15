@@ -129,7 +129,7 @@ class BalanceSheet extends Page implements HasTable
             $totalcurrencybalance += ($currencybalance * $rate($rowparty->currency));
 
             $rows[] = [
-                'type' => '<b>'.e((string) fetchbranchname($rowparty->branch)).'</b> : '
+                'type' => '<b>'.e((string) fetchpartybranchname($rowparty)).'</b> : '
                     .e((string) fetchpartyname($rowparty->id)).' ('.e($this->currencyAbb($rowparty->currency)).')',
                 'metal' => $weight($metalbalance),
                 'currency' => $money($currencybalance, $this->currencyAbb($rowparty->currency)),

@@ -13,7 +13,7 @@ class PurchasereportbypartyController extends PageController
     {
         $sessionbranch = Legacy::sessionBranch();
 
-        $parties = branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->get();
+        $parties = party_branch_scope(DB::table('tbl_party'), $sessionbranch)->get();
 
         $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
         $todate = todbdate($request->query('todate'), date('Y-m-d'));

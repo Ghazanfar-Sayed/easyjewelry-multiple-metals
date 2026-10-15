@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Filament\Support\LegacyOptions;
 use App\Services\ShopifyService;
 use App\Support\Legacy;
+use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
 use App\Support\LegacyAccess;
@@ -101,6 +102,14 @@ class AjaxController extends Controller
         [$table, $key] = $map[$type];
         $row = DB::table($table)->where($key, $id)->first();
 
+        if ($row && $type === 5) {
+            // party branches for the edit modal's multi-select ([0] = every branch) and the ones
+            // it may not drop because the party has records there
+            $branches = Party::branchIds($row);
+            $row->branches = $branches === null ? [(string) Party::ALL_BRANCHES] : array_map('strval', $branches);
+            $row->lockedbranches = array_map('strval', Party::lockedBranches($row->id));
+        }
+
         return response()->json($row ? (array) $row : null);
     }
 
@@ -136,10 +145,12 @@ class AjaxController extends Controller
 
                 case 5:
                     DB::table('tbl_party')->where('id', $id)->delete();
+                    Party::forgetBranches($id);
                     break;
 
                 case 6:
                     DB::table('tbl_branch')->where('id', $id)->delete();
+                    DB::table('tbl_party_branch')->where('branch_id', $id)->delete();
                     break;
 
                 case 7:
