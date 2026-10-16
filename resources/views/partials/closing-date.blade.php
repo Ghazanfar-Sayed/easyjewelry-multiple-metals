@@ -37,6 +37,22 @@
     });
   }
 
+  /**
+   * AutoNumeric drops its thousands separators on the form's `submit` event (unformatOnSubmit),
+   * but the submit below is programmatic and fires no such event — and while the check was in
+   * flight the page's own timers (totalcalc() runs every 500 ms) will have re-formatted the
+   * totals block. Without this the server would read "30,000.00" and store 30.
+   */
+  function unformatNumericFields(form) {
+    if (!window.AutoNumeric) { return; }
+    $(form).find('input').each(function () {
+      var element = AutoNumeric.getAutoNumericElement(this);
+      if (element && element.settings && element.settings.unformatOnSubmit) {
+        this.value = (element.rawValue === null || typeof element.rawValue === 'undefined') ? '' : element.rawValue;
+      }
+    });
+  }
+
   // ---- classic form posts ----
   $(window).on('submit', function (e) {
     var form = e.target;
@@ -61,6 +77,7 @@
       if (submitter && submitter.name) { $('<input type="hidden">').attr('name', submitter.name).val(submitter.value).appendTo(form); }
       form.setAttribute('data-closing-ok', '1');
       $('#loader').show();
+      unformatNumericFields(form);
       HTMLFormElement.prototype.submit.call(form);
     }
 
