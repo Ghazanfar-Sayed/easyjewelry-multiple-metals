@@ -745,12 +745,20 @@ class AjaxController extends Controller
         return response('');
     }
 
-    /** ajax/ajaxsetpartymetalexchange.php */
+    /** ajax/ajaxsetpartymetalexchange.php — no write / audit entry when the party is unchanged. */
     public function ajaxsetpartymetalexchange(Request $request)
     {
         $id = (int) $request->input('id');
+        $party = (int) $request->input('party');
+
+        $current = DB::table('tbl_exchange_metal')->where('id', $id)->value('party');
+
+        if ($current === null || (int) $current === $party) {
+            return response('');
+        }
+
         $before = captureExchangeMetalState($id);
-        DB::table('tbl_exchange_metal')->where('id', $id)->update(['party' => (int) $request->input('party')]);
+        DB::table('tbl_exchange_metal')->where('id', $id)->update(['party' => $party]);
         recordExchangeMetalAudit($id, 'Edited', $request->user()->userid ?? 0, $before);
 
         return response('');
@@ -773,12 +781,26 @@ class AjaxController extends Controller
         return response('');
     }
 
-    /** ajax/ajaxupdateinvoicememo.php */
+    /**
+     * ajax/ajaxupdateinvoicememo.php
+     *
+     * The memo box saves on blur (resources/views/partials/memo-autosave.blade.php), but the
+     * write and the "Edited" audit entry are skipped here too when the text did not actually
+     * change, so a chatty caller can never fill tbl_invoice_audit with one row per keystroke.
+     */
     public function ajaxupdateinvoicememo(Request $request)
     {
         $id = (int) $request->input('id');
+        $memo = (string) $request->input('memo');
+
+        $current = DB::table('tbl_invoice')->where('id', $id)->value('memo');
+
+        if ($current === null || (string) $current === $memo) {
+            return response('');
+        }
+
         $before = captureInvoiceState($id);
-        DB::table('tbl_invoice')->where('id', $id)->update(['memo' => (string) $request->input('memo')]);
+        DB::table('tbl_invoice')->where('id', $id)->update(['memo' => $memo]);
         recordInvoiceAudit($id, 'Edited', $request->user()->userid ?? 0, $before);
 
         return response('');

@@ -265,6 +265,8 @@
         <button style="float:inline-end;background-color:#DBD8D6" onclick=window.print()><i class="fas fa-print fa-2x"></i></button>
         <button type="button" id="stampbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>STAMP</b></button>
         <button type="button" id="paidbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>{{ pt('Paid') }}</b></button>
+        {{-- switches to the wholesale sheet of the same invoice (pages/invoicewholesale.blade.php) --}}
+        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ url('/invoice?id='.$rowinvoice->id.'&layout=wholesale') }}'"><b>{{ pt('Wholesale') }}</b></button>
         <br><br>
     </div>
 
@@ -588,17 +590,9 @@ $(document).ready(function () {
         }
     });
 
-    $('.memoinvoice').on('change keyup', function () {
-        $.ajax({
-            url: "{{ url('/ajax/ajaxupdateinvoicememo') }}",
-            method: "POST",
-            data: {
-                memo: $(this).val(),
-                id: $(this).attr("id")
-            }
-        });
-    });
-
 });
 </script>
 @endpush
+
+{{-- Legacy invoice.php saved the memo through ajax/ajaxupdateinvoicememo.php --}}
+@include('partials.memo-autosave')

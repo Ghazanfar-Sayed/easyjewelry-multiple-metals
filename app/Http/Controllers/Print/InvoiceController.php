@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Print;
 
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -11,7 +12,9 @@ use Illuminate\Support\Facades\DB;
  *
  *   ?layout=1  -> invoice1.php (A5 variant with the payment breakdown)
  *   ?layout=2  -> invoice2.php (variant with the return conditions + memo)
- *   (default)  -> invoice.php  (tax invoice + KYC page)
+ *   ?layout=wholesale -> the wholesale sheet (weights + making breakdown, Debited/Credited in words);
+ *                        the toolbar of each sheet switches to the other one
+ *   (default)  -> invoice.php  (tax invoice + KYC page, the "retail" sheet)
  *   ?type=2    -> a sales return: redirects to its (Tax) Credit Note (ReturnNoteController)
  *   ?to=1      -> the legacy "T" flag (never printed; the newer invoice.php dropped its button)
  *
@@ -66,7 +69,27 @@ class InvoiceController extends PrintController
             return view('print.invoice2', $shared + $this->weightedRows($invoicedetails));
         }
 
+        if ($layout === 'wholesale') {
+            return view('print.invoice-wholesale', $shared + $this->wholesaleData($rowinvoice, $invoicedetails));
+        }
+
         return view('print.invoice', $shared + $this->defaultData($rowinvoice, $invoicedetails, $branch));
+    }
+
+    /**
+     * The wholesale sheet: the detail rows exactly as stored (no barcode weight lookup — the
+     * sheet prints the line's own gross / pure weight and making), the due date of the invoice
+     * term and the "amount in words" formatter.
+     */
+    protected function wholesaleData(object $rowinvoice, $invoicedetails): array
+    {
+        return [
+            'invoicedetails' => $invoicedetails,
+            'duedatecalc' => $this->dueDate($rowinvoice->date, $rowinvoice->invoiceterm ?? null),
+            'fmt' => PrintLocale::spellout(),
+            // the company stamp of the retail sheet: assets/logo.png unless Settings > General holds one
+            'stamppath' => 'logo',
+        ];
     }
 
     /**

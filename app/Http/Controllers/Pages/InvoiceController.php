@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -121,6 +122,21 @@ class InvoiceController extends PageController
         $widelogoarpicid = cfg('widelogoarpicid');
         $arlogoexists = file_exists(public_path('assets/logo/'.$widelogoarpicid.'.png'));
 
+        // ?layout=wholesale — the wholesale sheet (gross/pure weight + making breakdown). It and
+        // the retail sheet below switch to each other with the button in their controls bar, and
+        // both are "invoice.php" as far as the role check goes. The wholesale sheet prints the
+        // detail rows exactly as stored, so it skips the barcode weight lookup below.
+        if ($request->query('layout') === 'wholesale') {
+            return view('pages.invoicewholesale', compact(
+                'id', 'type', 'to', 'rowinvoice', 'branch', 'method', 'rowparty', 'rowbranch',
+                'typeuf', 'shortcut', 'widelogopicid', 'widelogoarpicid', 'arlogoexists'
+            ) + [
+                'invoicedetails' => $selectinvoicedetails,
+                'duedatecalc' => $this->dueDate($rowinvoice->date, $rowinvoice->invoiceterm ?? null),
+                'fmt' => PrintLocale::spellout(),
+            ]);
+        }
+
         // Item rows (the legacy while() loop) computed once; $totalgweight as in legacy.
         $rows = [];
         $count = 0;
@@ -179,5 +195,18 @@ class InvoiceController extends PageController
             'typeuf', 'shortcut', 'widelogopicid', 'widelogoarpicid', 'arlogoexists',
             'rows', 'fillerrows', 'totalgweight'
         ));
+    }
+
+    /** Legacy invoiceterm -> printed due date of the wholesale sheet, in the print calendar. */
+    protected function dueDate(string $date, int|string|null $term): string
+    {
+        return match ((int) $term) {
+            2 => pdate(strtotime($date.' + 3 days'), 'd/M/Y'),
+            3 => pdate(strtotime($date.' + 7 days'), 'd/M/Y'),
+            4 => pdate(strtotime($date.' + 15 days'), 'd/M/Y'),
+            5 => pdate(strtotime($date.' + 21 days'), 'd/M/Y'),
+            6 => pdate(strtotime($date.' + 30 days'), 'd/M/Y'),
+            default => pdate(strtotime($date), 'd/M/Y'),
+        };
     }
 }

@@ -192,6 +192,8 @@
 @push('toolbar')
     <button type="button" id="stampbtn">STAMP</button>
     <button type="button" id="paidbtn">{{ pt('Paid') }}</button>
+    {{-- switches to the wholesale sheet of the same invoice (print.invoice-wholesale) --}}
+    <a href="{{ url('/admin/print/invoice/'.$rowinvoice->id.'?layout=wholesale') }}">{{ pt('Wholesale') }}</a>
 @endpush
 
 @section('content')
@@ -544,17 +546,8 @@
         paid.style.visibility = (getComputedStyle(paid).visibility === 'visible') ? 'hidden' : 'visible';
     });
 
-    // Legacy invoice.php saved the memo through ajax/ajaxupdateinvoicememo.php
-    document.querySelectorAll('.memoinvoice').forEach(function (input) {
-        var save = function () {
-            var body = new URLSearchParams();
-            body.append('_token', '{{ csrf_token() }}');
-            body.append('id', input.getAttribute('id'));
-            body.append('memo', input.value);
-            fetch('{{ url('/ajax/ajaxupdateinvoicememo') }}', { method: 'POST', body: body });
-        };
-        input.addEventListener('change', save);
-        input.addEventListener('keyup', save);
-    });
 </script>
 @endpush
+
+{{-- Legacy invoice.php saved the memo through ajax/ajaxupdateinvoicememo.php --}}
+@include('partials.memo-autosave')

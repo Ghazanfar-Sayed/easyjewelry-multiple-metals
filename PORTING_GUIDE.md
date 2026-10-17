@@ -168,6 +168,17 @@ form rules of the legacy code as they are.
 All `ajax/*.php` scripts are already ported in `app/Http/Controllers/Ajax/AjaxController.php`
 (same request field names, same JSON/HTML output). Do not duplicate them.
 
+An endpoint that writes an audit entry (`ajaxupdateinvoicememo`, `ajaxsetpartymetalexchange`)
+must stay a *per-edit* endpoint, never a per-keystroke one:
+
+* bind the browser side to `change` (blur / Enter), not to `keyup` or `input` — the legacy files
+  used `change keyup`, which wrote one `tbl_*_audit` row for every character typed;
+* skip the write and the audit entry server side when the submitted value equals the stored one,
+  so a stale or chatty caller cannot flood the log either.
+
+The invoice memo box of `invoice.php` / `invoice2.php` follows this through the shared
+`resources/views/partials/memo-autosave.blade.php`.
+
 ## Verification checklist per file
 
 1. `php -l` passes for the controller; `php artisan view:cache` (or rendering the page) compiles the Blade.

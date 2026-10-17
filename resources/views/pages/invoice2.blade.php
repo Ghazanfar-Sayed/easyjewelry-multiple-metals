@@ -536,26 +536,5 @@
     </div>
 @endsection
 
-@push('scripts')
-<script>
-$(document).ready (function (){
-
-
-
-$('.memoinvoice').on('change keyup', function() {
-
-
-          $.ajax({
-          url:"{{ url('/ajax/ajaxupdateinvoicememo') }}",
-          method:"POST",
-          data:{
-              memo:$(this).val(), id:$(this).attr("id")
-          }
-        });
-      });
-
-
-
-});
-</script>
-@endpush
+{{-- Legacy invoice2.php saved the memo through ajax/ajaxupdateinvoicememo.php --}}
+@include('partials.memo-autosave')

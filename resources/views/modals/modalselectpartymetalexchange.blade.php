@@ -63,7 +63,8 @@
         $("#partymetalexchange").selectize();
 
 
-        $('#partymetalexchange').on('change keyup', function() {
+        // 'change' only: 'keyup' fired a save (and an audit entry) per arrow key press
+        $('#partymetalexchange').on('change', function() {
 
             $.ajax({
             url:"{{ url('/ajax/ajaxsetpartymetalexchange') }}",

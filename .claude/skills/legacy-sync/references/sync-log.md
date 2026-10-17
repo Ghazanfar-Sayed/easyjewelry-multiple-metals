@@ -9,6 +9,55 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
+## 2026-10-17 — wholesale invoice print sheet + wholesale/retail toggle
+
+Source: one print template pasted in chat (not committed to `../ej`, no file name given). It is the
+sales-invoice twin of `billremovedpart.php` page 1 / `hedgevoucher.php`: reads `tbl_invoice`
+(`tbl_sales_return` for `?type=2`), prints the gross/pure weight + making breakdown, the six amount
+totals and the Debited / Credited amount-in-words block. Nothing in `../ej` matches it, so there was
+no baseline to diff — it was ported as a new sheet.
+
+| Change | Classic | Filament / print | Marker to grep |
+|---|---|---|---|
+| New wholesale sheet of a sales invoice | `pages/invoicewholesale.blade.php`, served by `Pages\InvoiceController` on `?layout=wholesale` (+ its `dueDate()`) | `print/invoice-wholesale.blade.php`, `Print\InvoiceController::wholesaleData()` on `?layout=wholesale` | `invoice-wholesale`, `layout=wholesale` |
+| Button on the retail sheet to print it wholesale | "WHOLESALE" button in the controls bar of `pages/invoice.blade.php` | "Wholesale" toolbar link in `print/invoice.blade.php` (`@push('toolbar')`) | `pt('Wholesale')` |
+| Button on the wholesale sheet to go back to retail (normal) | "RETAIL" button in its controls bar | "Retail" toolbar link | `pt('Retail')` |
+| STAMP / Paid toggles on the wholesale sheet, as on the retail one | `#stampbtn` / `#paidbtn` in `pages/invoicewholesale.blade.php` (`stampurl('logo')`) | same two buttons in `print/invoice-wholesale.blade.php` (`stampurl($stamppath)`, `stamppath` from `wholesaleData()`) | `stamp-area` |
+| Printed labels | `lang/fa/print.php`: `Total Invoice Amount`, `Wholesale`, `Retail` | same file | `Total Invoice Amount` |
+
+Decisions / notes:
+* **One route, two sheets.** The wholesale sheet hangs off the existing `/invoice` and
+  `/admin/print/invoice/{id}` on `?layout=wholesale` instead of getting a route of its own. The pasted
+  template guards on `in_array("invoice.php", $allowedurls)`, and `EnsureAllowedUrl` derives the legacy
+  file name from the *path*: a new `/invoicewholesale` route would have been "invoicewholesale.php",
+  which no existing role has, so the button would redirect every non-admin to `/`. `?layout=wholesale`
+  keeps both sheets under the `invoice` print permission and mirrors the existing `?layout=1` / `?layout=2`.
+* `?type=2` still redirects to the (Tax) Credit Note on both routes, so the template's
+  `salesreturntype == 1` branch is unreachable; kept in both views (as in `print/hedge-voucher.blade.php`)
+  with a comment.
+* **Legacy quirk kept** (flagged to the user): the gold-rate line prints
+  `metalgrate / usd_aed_rate` under an "AED" prefix, although `metalgrate` is already the AED gram rate —
+  the printed figure is really USD/g. One-line fix if wanted: print `$rowinvoice->metalgrate` (what
+  `billremovedpart.php` / `hedgevoucher.php` do). A `usd_aed_rate` of 0 would be a fatal division in
+  PHP 8, so both views guard it.
+* **Deliberate deviation from legacy:** the template hard-codes
+  "Gilda Chain Precious Metal Products Manufacturing L.L.C." under the logo; both views print
+  `$company_name` from Settings > General instead. Do not re-hard-code it on a future sync.
+* Port-era conventions carried over: `pt()` / `pdate()`, `PrintLocale::vat()` / `arabic()` guards on the
+  Tax Invoice heading, the party TRN and the FTA declaration, logical CSS (`float: inline-start`,
+  `border-inline-start`, `margin-inline-start`, `text-align: start`), `@section('print-document')` on the
+  classic sheet (neutralises AdminLTE's Bootstrap print rules), no CDN in the `print/` view.
+* The pasted template has no stamp; the STAMP / Paid toggles of the retail sheet were carried over to the
+  wholesale one so both sheets behave the same. Both stamps are absolutely positioned inside a zero-height
+  `.stamp-area` after the item table, so switching either on never reflows the sheet onto a second page,
+  and the legacy `#paidstamp { visibility: inherit !important }` is deliberately absent (as on the retail
+  sheet) — do not re-add it. Layouts 1 and 2 and the retail sheet's own markup are otherwise untouched.
+
+Verification: 64 data-driven checks (classic + Filament print, English and Persian) against the MySQL dev
+DB, rows inserted and rolled back; `php artisan view:cache`; `ej:smoke --only=invoice,invoice1,invoice2,viewinvoices,hedgevoucher`
+(0 failures); both sheets rendered to PDF — one A4 page each (595 x 842 pt), also with both stamps on
+(image count 5 -> 8, so the stamps reach the print output and are gone when toggled off).
+
 ## 2026-10-15 — port-only change (not a sync): add a party to several branches
 
 **Deliberate deviation from legacy (user request):** the Add Party branch is a multi-select with

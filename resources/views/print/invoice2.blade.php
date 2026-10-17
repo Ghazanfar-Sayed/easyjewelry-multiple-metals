@@ -410,19 +410,5 @@
     </div>
 @endsection
 
-@push('scripts')
-<script>
-    // Legacy invoice2.php saved the memo through ajax/ajaxupdateinvoicememo.php
-    document.querySelectorAll('.memoinvoice').forEach(function (input) {
-        var save = function () {
-            var body = new URLSearchParams();
-            body.append('_token', '{{ csrf_token() }}');
-            body.append('id', input.getAttribute('id'));
-            body.append('memo', input.value);
-            fetch('{{ url('/ajax/ajaxupdateinvoicememo') }}', { method: 'POST', body: body });
-        };
-        input.addEventListener('change', save);
-        input.addEventListener('keyup', save);
-    });
-</script>
-@endpush
+{{-- Legacy invoice2.php saved the memo through ajax/ajaxupdateinvoicememo.php --}}
+@include('partials.memo-autosave')

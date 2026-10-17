@@ -47,6 +47,8 @@ return [
     'Sale Hedge Voucher' => 'سند پوشش ریسک فروش',
     'Purchase Hedge Voucher' => 'سند پوشش ریسک خرید',
     'Paid' => 'پرداخت‌شده',
+    'Wholesale' => 'عمده‌فروشی',
+    'Retail' => 'خرده‌فروشی',
     'Received' => 'دریافت‌شده',
 
     // ---- Header fields ---------------------------------------------------------------
@@ -109,6 +111,7 @@ return [
     'Total Metal Amount' => 'مجموع مبلغ فلز',
     'Total Party Amount' => 'مجموع مبلغ طرف حساب',
     'Total Bill Amount' => 'مبلغ کل فاکتور خرید',
+    'Total Invoice Amount' => 'مبلغ کل فاکتور فروش',
     'Total Credit Amount' => 'مبلغ کل بستانکار',
     'Total Debit Amount' => 'مبلغ کل بدهکار',
     'Rounding' => 'گرد کردن',
