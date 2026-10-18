@@ -38,7 +38,9 @@ class FixMetalForm
         $weightAccuracy = TransactionMath::weightAccuracy();
         $amountAccuracy = TransactionMath::amountAccuracy();
 
-        $recomputeAmount = fn (Get $get, Set $set) => $set('amount', TransactionMath::fixMetalAmount($get('pweight'), $get('metalozrate'), $get('exchangerate')));
+        $recomputeAmount = fn (Get $get, Set $set) => $set('amount', TransactionMath::fixMetalAmount(
+            $get('pweight'), $get('metalozrate'), $get('exchangerate'), $get('metalexchangerate')
+        ));
 
         return $schema
             ->columns(1)

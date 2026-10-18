@@ -336,6 +336,10 @@ class InvoiceSaver
         $memo = 'Invoice #'.$invoiceId;
 
         DB::table('tbl_fix_metal')->insert([
+            // the hedge of a sale is a buy-back: type 0 = Buy (Currency to Metal). The column is
+            // NOT NULL without a default, so leaving it out only works while the connection is
+            // not in strict mode (config/database.php 'strict' => false).
+            'type' => 0,
             'fixingrefnumber' => $memo,
             'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),
             'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),

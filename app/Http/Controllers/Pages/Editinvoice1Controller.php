@@ -283,6 +283,10 @@ class Editinvoice1Controller extends PageController
                     $memo = 'Invoice #'.$invoice_id;
 
                     DB::table('tbl_fix_metal')->insert([
+                        // the hedge of a sale is a buy-back: type 0 = Buy (Currency to Metal). The column is
+                        // NOT NULL without a default, so leaving it out only works while the connection is
+                        // not in strict mode (config/database.php 'strict' => false).
+                        'type' => 0,
                         'fixingrefnumber' => $memo,
                         'metalozrate' => (float) $request->input('metalozrate'),
                         'metalgrate' => (float) $request->input('metalgrate'),

@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Filament\Pages\Reports;
+
+use App\Filament\Pages\Reports\Support\PrintsReport;
+use App\Filament\Support\LegacyOptions;
+use App\Services\TradingProfitService;
+use App\Support\Legacy;
+use App\Support\LegacyAccess;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Livewire\Attributes\Url;
+use UnitEnum;
+
+/**
+ * "Reports > Profit & Loss Calculation" — the period trading result, the way the business
+ * guidance sheet works it out (App\Services\TradingProfitService):
+ *
+ *   metal that left the company (sales, purchase returns, sell fixings) against metal that came
+ *   in (purchases, sales returns, buy fixings), each split into gold value and making, Fix
+ *   documents carrying both and Unfix documents only their making.
+ *
+ * The legacy "Profit/Loss Sheet" (ProfitAndLossSheet) is a position sheet of openings, stock and
+ * balances and is left exactly as it was; this page is the result of the period.
+ */
+class TradingProfitAndLoss extends Page
+{
+    use PrintsReport;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+
+    protected static ?string $navigationLabel = 'Profit & Loss Calculation';
+
+    protected static ?string $title = 'Profit & Loss Calculation';
+
+    protected static ?int $navigationSort = 16;
+
+    protected static ?string $slug = 'reports/profit-and-loss-calculation';
+
+    protected string $view = 'filament.pages.reports.trading-profit-and-loss';
+
+    /** @var array<string, mixed>|null */
+    #[Url]
+    public ?array $filters = null;
+
+    protected ?array $report = null;
+
+    public static function canAccess(): bool
+    {
+        return LegacyAccess::allows('profitandlosssheet');
+    }
+
+    /** Accepts the classic ?fromdate / ?todate / ?branch as well as ?filters[...]. */
+    public function mount(): void
+    {
+        if (blank($this->filters)) {
+            $this->filters = array_filter([
+                'fromdate' => todbdate(request()->query('fromdate'), null),
+                'todate' => todbdate(request()->query('todate'), null),
+                'branch' => ((int) request()->query('branch', 0)) ?: null,
+            ], fn ($value) => $value !== null);
+        }
+
+        $this->filtersForm->fill($this->filters);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->printAction()];
+    }
+
+    public function filtersForm(Schema $schema): Schema
+    {
+        $components = [
+            DatePicker::make('fromdate')->label('From')->native(false)->displayFormat('d/m/Y'),
+            DatePicker::make('todate')->label('To')->native(false)->displayFormat('d/m/Y'),
+        ];
+
+        // the branch picker only appears for a user who sees every branch (legacy rule)
+        if (Legacy::branch() == 0) {
+            $components[] = Select::make('branch')
+                ->label('Branch')
+                ->options(fn () => LegacyOptions::branches())
+                ->placeholder('All');
+        }
+
+        return $schema
+            ->components([
+                Section::make()->columns(['default' => 1, 'md' => 3])->schema($components),
+            ])
+            ->live()
+            ->statePath('filters');
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([EmbeddedSchema::make('filtersForm')]);
+    }
+
+    /** Rows + totals of the applied filter state, built once per request. */
+    public function report(): array
+    {
+        if ($this->report !== null) {
+            return $this->report;
+        }
+
+        $branch = Legacy::branch() != 0 ? Legacy::branch() : ($this->filters['branch'] ?? null);
+
+        return $this->report = app(TradingProfitService::class)->summary(
+            is_string($this->filters['fromdate'] ?? null) ? $this->filters['fromdate'] : null,
+            is_string($this->filters['todate'] ?? null) ? $this->filters['todate'] : null,
+            $branch,
+        );
+    }
+
+    public static function weightAccuracy(): int
+    {
+        return (int) cfg('weight_accuracy');
+    }
+
+    public static function amountAccuracy(): int
+    {
+        return (int) cfg('amount_accuracy');
+    }
+}

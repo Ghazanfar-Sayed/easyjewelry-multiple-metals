@@ -106,16 +106,29 @@ class TransactionMath
         return self::roundWeight(self::num($gweight) * self::num($purity));
     }
 
-    /** Legacy fixmetal.php JS: amount = ((pweight / grams_per_ounce_rate) * metalozrate) / exchangeratefixmetal. */
-    public static function fixMetalAmount(mixed $pweight, mixed $metalozrate, mixed $exchangeratefixmetal): float
+    /**
+     * fixmetal.php / editfixing.php JS: the currency value of the pure weight being fixed.
+     *
+     *   amount = pweight / grams_per_ounce_rate * metalozrate * metalexchangerate / exchangeratefixmetal
+     *
+     * metalozrate is USD per ounce (fetchgoldrate() divides the AED gram rate by $usd_aed_rate and
+     * the field carries a "$" suffix), so it has to be taken back to the base currency with
+     * metalexchangerate ($/AED) before the party's own exchange rate is applied — the same
+     * conversion metalgrate already makes (ozToG()). The legacy formula left metalexchangerate out
+     * and stored a USD figure in a column the party ledger and every report read as the document
+     * currency, which understated each fixing by the $/AED rate; see README.
+     */
+    public static function fixMetalAmount(mixed $pweight, mixed $metalozrate, mixed $exchangeratefixmetal, mixed $metalexchangerate = null): float
     {
         $gpo = self::gramsPerOunceRate();
         $rate = self::num($exchangeratefixmetal);
-        if ($gpo == 0.0 || $rate == 0.0) {
+        // a missing or 0 rate (an old row saved before it was stored) falls back to tbl_config
+        $usdAed = self::num($metalexchangerate) ?: self::usdAedRate();
+        if ($gpo == 0.0 || $rate == 0.0 || $usdAed == 0.0) {
             return 0.0;
         }
 
-        return self::roundAmount(((self::num($pweight) / $gpo) * self::num($metalozrate)) / $rate);
+        return self::roundAmount(((self::num($pweight) / $gpo) * self::num($metalozrate) * $usdAed) / $rate);
     }
 
     /** Legacy entertransferbt.php JS: to_amount = amount * exchange_rate. */

@@ -1,0 +1,176 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\Reports\TradingProfitAndLoss;
+use App\Filament\Support\TransactionMath;
+use App\Models\User;
+use App\Services\TradingProfitService;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * The "Profit & Lose Calculation Guidance" sheet, figure by figure.
+ *
+ * ej:seed-pnl-guidance writes the sheet into a branch as real documents; the report must then
+ * reproduce every number of the guidance, including the two rules that make it work: an Unfix
+ * document contributes only its making (never the gold it is priced at) and its pure weight
+ * stays out of "Total Pure Fix".
+ *
+ * Runs against the development MySQL database inside a transaction that is always rolled back:
+ *
+ *   APP_ENV=testing vendor/bin/phpunit --no-configuration tests/Feature/TradingProfitAndLossTest.php
+ */
+class TradingProfitAndLossTest extends TestCase
+{
+    /** A branch of its own, so the figures cannot be disturbed by other data. */
+    private const BRANCH = 3;
+
+    private const DATE = '2026-10-18';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        DB::beginTransaction();
+
+        $this->artisan('ej:seed-pnl-guidance', [
+            '--branch' => self::BRANCH,
+            '--date' => self::DATE,
+            '--fresh' => true,
+        ])->assertSuccessful();
+    }
+
+    protected function tearDown(): void
+    {
+        DB::rollBack();
+
+        parent::tearDown();
+    }
+
+    public function test_the_report_reproduces_the_guidance_sheet(): void
+    {
+        $pnl = app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH);
+
+        // ---- sell side: 300 g fixed out, 135,000 gold + 20,000 making = 155,000 ----
+        $this->assertSame(
+            [
+                ['Sales', 'Fix', 100.0, true, 45000.0, 5000.0, 50000.0],
+                ['Sales', 'Unfix', 125.0, false, 0.0, 6000.0, 6000.0],
+                ['Purchase Return', 'Fix', 50.0, true, 22500.0, 1000.0, 23500.0],
+                ['Purchase Return', 'Unfix', 125.0, false, 0.0, 8000.0, 8000.0],
+                ['Metal Fixing', 'Sell Position', 150.0, true, 67500.0, 0.0, 67500.0],
+            ],
+            $this->shape($pnl['sell']['rows'])
+        );
+
+        $this->assertEqualsWithDelta(300.0, $pnl['sell']['totals']['pure'], 1e-9);
+        $this->assertEqualsWithDelta(135000.0, $pnl['sell']['totals']['gold'], 1e-9);
+        $this->assertEqualsWithDelta(20000.0, $pnl['sell']['totals']['making'], 1e-9);
+        $this->assertEqualsWithDelta(155000.0, $pnl['sell']['totals']['total'], 1e-9);
+
+        // ---- buy side: 300 g fixed in, 120,000 gold + 11,000 making = 131,000 ----
+        $this->assertSame(
+            [
+                ['Purchase', 'Fix', 100.0, true, 40000.0, 2500.0, 42500.0],
+                ['Purchase', 'Unfix', 125.0, false, 0.0, 3000.0, 3000.0],
+                ['Sales Return', 'Fix', 50.0, true, 20000.0, 500.0, 20500.0],
+                ['Sales Return', 'Unfix', 125.0, false, 0.0, 5000.0, 5000.0],
+                ['Metal Fixing', 'Buy Position', 150.0, true, 60000.0, 0.0, 60000.0],
+            ],
+            $this->shape($pnl['buy']['rows'])
+        );
+
+        $this->assertEqualsWithDelta(300.0, $pnl['buy']['totals']['pure'], 1e-9);
+        $this->assertEqualsWithDelta(131000.0, $pnl['buy']['totals']['total'], 1e-9);
+
+        // ---- result ----
+        $this->assertEqualsWithDelta(15000.0, $pnl['metal_margin'], 1e-9);
+        $this->assertEqualsWithDelta(9000.0, $pnl['making_margin'], 1e-9);
+        $this->assertEqualsWithDelta(24000.0, $pnl['gross_profit'], 1e-9);
+        $this->assertEqualsWithDelta(4000.0, $pnl['expenses'], 1e-9);
+        $this->assertEqualsWithDelta(20000.0, $pnl['net_profit'], 1e-9);
+
+        $this->assertTrue($pnl['position']['balanced']);
+    }
+
+    /**
+     * The unfixed documents are priced in the database (125 g of gold each), so a report that
+     * simply read `subtotal` would show that gold. It must not: an unfixed document earns its
+     * making only.
+     */
+    public function test_unfixed_documents_contribute_only_their_making(): void
+    {
+        $priced = (float) DB::table('tbl_invoice')
+            ->where('branch', self::BRANCH)
+            ->where('invoicetype', 1)
+            ->sum(DB::raw('subtotal - subtotalmaking'));
+
+        $this->assertEqualsWithDelta(56250.0, $priced, 1e-9, 'the unfixed sale must carry a gold value in the database');
+
+        $rows = app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH)['sell']['rows'];
+
+        $this->assertSame(0.0, $rows[1]['gold']);
+        $this->assertFalse($rows[1]['pure_counted']);
+    }
+
+    public function test_both_pages_render_the_net_profit(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $this->actingAs($admin)
+            ->get('/tradingprofitandloss?fromdate=18/10/2026&todate=18/10/2026&branch='.self::BRANCH)
+            ->assertOk()
+            ->assertSee('Net Profit')
+            ->assertSee('20,000.00');
+
+        Livewire::actingAs($admin)
+            ->test(TradingProfitAndLoss::class, ['filters' => ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH]])
+            ->assertOk()
+            ->assertSee('155,000.00')
+            ->assertSee('131,000.00')
+            ->assertSee('20,000.00');
+    }
+
+    /**
+     * Fix Metal's Amount is the value of the pure weight in the *document* currency. metalozrate
+     * is USD per ounce, so the $/AED rate has to be applied: 150 g at 450 AED per pure gram is
+     * 67,500 AED, not the 18,372 the legacy formula suggested.
+     */
+    public function test_fix_metal_amount_is_in_the_document_currency(): void
+    {
+        $gramsPerOunce = (float) cfg('grams_per_ounce_rate');
+        $usdAed = (float) cfg('usd_aed_rate');
+        $ozRate = (450.0 * $gramsPerOunce) / $usdAed;   // 450 AED per pure gram, as USD per ounce
+
+        $this->assertEqualsWithDelta(
+            67500.0,
+            TransactionMath::fixMetalAmount(150, $ozRate, 1, $usdAed),
+            0.01
+        );
+
+        // the $/AED rate defaults to tbl_config when the hidden field is not supplied
+        $this->assertEqualsWithDelta(
+            67500.0,
+            TransactionMath::fixMetalAmount(150, $ozRate, 1),
+            0.01
+        );
+
+        // a party currency worth 2 base units halves the amount
+        $this->assertEqualsWithDelta(
+            33750.0,
+            TransactionMath::fixMetalAmount(150, $ozRate, 2, $usdAed),
+            0.01
+        );
+    }
+
+    /** @return list<array{0:string,1:string,2:float,3:bool,4:float,5:float,6:float}> */
+    private function shape(array $rows): array
+    {
+        return array_map(fn (array $r) => [
+            $r['label'], $r['type'], round($r['pure'], 6), $r['pure_counted'],
+            round($r['gold'], 6), round($r['making'], 6), round($r['total'], 6),
+        ], $rows);
+    }
+}

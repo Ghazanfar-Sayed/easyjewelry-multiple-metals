@@ -1310,6 +1310,17 @@
                   </li>
                 </ul>
                 @endif
+                {{-- Added after the port: the period trading result (TradingProfitService) --}}
+                @if ($page('profitandlosssheet'))
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a  href="{{ url('/tradingprofitandloss') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Profit &amp; Loss Calculation</p>
+                    </a>
+                  </li>
+                </ul>
+                @endif
               </li>
         @endif
 

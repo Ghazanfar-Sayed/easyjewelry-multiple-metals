@@ -400,7 +400,11 @@ $(document).ready (function (){
 
 
 
-            var metalvalue = ( ( $(".pweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  ) ) / $('#exchangeratefixmetal').val().replace(/,/g,'');
+            // metalozrate is USD/oz, so it has to be taken back to the base currency with
+            // metalexchangerate ($/AED) before the party exchange rate is applied. The legacy
+            // formula left that factor out and stored a USD amount in a column the party ledger
+            // and the reports read as the document currency.
+            var metalvalue = ( ( $(".pweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'') ) * ( $('#metalexchangerate').val().replace(/,/g,'') ) ) / $('#exchangeratefixmetal').val().replace(/,/g,'');
 
             AutoNumeric.getAutoNumericElement('.amount').set(metalvalue);
 
@@ -418,7 +422,8 @@ $(document).ready (function (){
 
     AutoNumeric.getAutoNumericElement('#metalozrate').set({{ (float) ($roweditfixmetal->metalozrate ?? 0) }} );
     AutoNumeric.getAutoNumericElement('#metalgrate').set({{ (float) ($roweditfixmetal->metalgrate ?? 0) }} );
-    AutoNumeric.getAutoNumericElement('#metalexchangerate').set({{ (float) ($roweditfixmetal->metalexchangerate ?? 0) }} );
+    {{-- a row saved before the $/AED rate was stored would zero both metalgrate and the amount --}}
+    AutoNumeric.getAutoNumericElement('#metalexchangerate').set({{ (float) ($roweditfixmetal->metalexchangerate ?? 0) ?: (float) $usd_aed_rate }} );
 
     $('#date').val("{{ $roweditfixmetal ? date('d/m/Y', strtotime($roweditfixmetal->date)) : '' }} ");
     $('.party').data('selectize').setValue({{ (int) ($roweditfixmetal->party ?? 0) }},1);

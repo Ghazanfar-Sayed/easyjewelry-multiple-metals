@@ -15,6 +15,14 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnsureAllowedUrl
 {
+    /**
+     * Pages added after the port have no legacy file in tbl_role.allowedurls, so they are
+     * allowed by the legacy page they belong to: "/<key>" is granted by "<value>.php".
+     */
+    protected const ALIASES = [
+        'tradingprofitandloss' => 'profitandlosssheet',
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
@@ -31,7 +39,8 @@ class EnsureAllowedUrl
         $allowed = array_map('trim', $allowed);
 
         $path = trim($request->path(), '/');
-        $legacyName = ($path === '' ? 'index' : basename($path)).'.php';
+        $page = $path === '' ? 'index' : basename($path);
+        $legacyName = (self::ALIASES[$page] ?? $page).'.php';
 
         if (! in_array($legacyName, $allowed, true)) {
             return redirect('/');
