@@ -246,4 +246,16 @@ return [
     'Bank Transfer (From)' => 'انتقال بانکی (از)',
     'Bank Transfer (To)' => 'انتقال بانکی (به)',
 
+    // Settings > Invoice Templates (App\Support\InvoiceTemplate). A heading the user types in the
+    // designer also arrives here as a key: pt() returns it unchanged until someone adds a line for
+    // it, so a custom template prints in the language it was written in.
+    'Terms & Conditions' => 'شرایط و ضوابط',
+    'AED' => 'درهم',
+    // Screen-only controls of the printed sheets and of the designer's preview.
+    'Print' => 'چاپ',
+    'Back' => 'بازگشت',
+    'STAMP' => 'مهر',
+    'Built-in Sheet' => 'برگه پیش‌فرض',
+    'Preview - sample data. Nothing is saved or printed from here.' => 'پیش‌نمایش - داده نمونه. چیزی از اینجا ذخیره یا چاپ نمی‌شود.',
+
 ];

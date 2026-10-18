@@ -95,6 +95,11 @@
 </style>
 @endpush
 
+@push('toolbar')
+    {{-- switches to the wholesale sheet of the same bill (print.bill-wholesale) --}}
+    <a href="{{ url('/admin/print/bill/'.$rowbill->id.'?layout=wholesale') }}">{{ pt('Wholesale') }}</a>
+@endpush
+
 @section('content')
     <div class="book">
 

@@ -138,6 +138,14 @@ View shape (`resources/views/pages/foo.blade.php`):
 * A print's stamp image is `stampurl($stamppath)` (the stamp uploaded in Settings > General, else the
   legacy `assets/<$stamppath>.png`), never `asset('assets/logo.png')` directly. See README, "Stamp".
 
+* **Port-era pages with no legacy file** (`/invoicetemplate`) still follow every classic idiom —
+  `PageController`, submit-button dispatch in `store()`, hard casts, no FormRequest — but their
+  docblock says *port-era feature, no legacy file* instead of *Port of x.php*, so
+  `legacy_diff.py` / `find_counterparts.py` are not sent looking for a baseline that does not
+  exist. When such a page needs an entry point from a page that **does** have a legacy file (the
+  Invoice Templates link in `generalset.blade.php`), mark it
+  `{{-- PORT-ERA ADDITION … keep on re-port --}}` and log it in the sync log.
+
 ## Roles and permissions on classic pages
 
 Access is no longer decided by role id (see README, *Roles and permissions*). For a new or changed page:

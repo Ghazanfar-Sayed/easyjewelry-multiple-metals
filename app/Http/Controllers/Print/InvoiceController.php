@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Print;
 
+use App\Support\InvoiceTemplate;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
 use Illuminate\Http\Request;
@@ -27,6 +28,8 @@ class InvoiceController extends PrintController
         $type = $request->query('type');
         $layout = (string) $request->query('layout', '');
         $to = $request->query('to') == 1 ? 1 : 0;
+        // ?template=off always prints the built-in sheet, whatever the designer holds.
+        $builtin = $request->query('template') === 'off';
 
         // a sales return prints as a (Tax) Credit Note
         if ($type == 2) {
@@ -70,10 +73,19 @@ class InvoiceController extends PrintController
         }
 
         if ($layout === 'wholesale') {
-            return view('print.invoice-wholesale', $shared + $this->wholesaleData($rowinvoice, $invoicedetails));
+            $data = $shared + $this->wholesaleData($rowinvoice, $invoicedetails);
+
+            // Settings > Invoice Templates: the user's own sheet, or the built-in one.
+            return ! $builtin && InvoiceTemplate::enabled('wholesale')
+                ? view('print.template.sheet', $data + InvoiceTemplate::viewData('wholesale'))
+                : view('print.invoice-wholesale', $data);
         }
 
-        return view('print.invoice', $shared + $this->defaultData($rowinvoice, $invoicedetails, $branch));
+        $data = $shared + $this->defaultData($rowinvoice, $invoicedetails, $branch);
+
+        return ! $builtin && InvoiceTemplate::enabled('retail')
+            ? view('print.template.sheet', $data + InvoiceTemplate::viewData('retail'))
+            : view('print.invoice', $data);
     }
 
     /**
@@ -132,6 +144,7 @@ class InvoiceController extends PrintController
                     'quantity' => (float) $rowinvoicedetails->quantity == 0 ? '-' : $rowinvoicedetails->quantity,
                     'description' => $rowinvoicedetails->description,
                     'total' => $rowinvoicedetails->total,
+                    'details' => $rowinvoicedetails,
                 ];
 
                 continue;
@@ -157,6 +170,9 @@ class InvoiceController extends PrintController
                 'karat' => $rowitem->karat ?? ($missingRowGuards ? null : ''),
                 'gweight' => $gweight,
                 'total' => $rowinvoicedetails->total,
+                // Settings > Invoice Templates only: the raw line, for the optional purity /
+                // making columns. The built-in sheets never read it.
+                'details' => $rowinvoicedetails,
             ];
         }
 

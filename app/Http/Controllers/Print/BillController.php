@@ -10,6 +10,9 @@ use NumberFormatter;
 
 /**
  * /admin/print/bill/{id}                — bill.php (purchase bill; ?type=2 redirects to the purchase return's Debit Note)
+ * /admin/print/bill/{id}?layout=wholesale — the wholesale sheet (weights + making breakdown,
+ *                                         Credited in words); the toolbar of each sheet
+ *                                         switches to the other one
  * /admin/print/bill/{id}/removed-part   — billremovedpart.php (tax bill + hedge voucher + metal bill)
  * /admin/print/bill/{id}/hedge-voucher  — billhedgevoucher.php (Sale Hedge Voucher)
  *
@@ -24,7 +27,14 @@ class BillController extends PrintController
             return redirect()->route('admin.print.debit-note', ['id' => $id]);
         }
 
-        return view('print.bill', $this->billContext($request, $id));
+        $vars = $this->billContext($request, $id);
+
+        if ((string) $request->query('layout', '') === 'wholesale') {
+            // the company stamp of the sales sheets: assets/logo.png unless Settings > General holds one
+            return view('print.bill-wholesale', $vars + ['stamppath' => 'logo']);
+        }
+
+        return view('print.bill', $vars);
     }
 
     public function removedPart(Request $request, int $id)

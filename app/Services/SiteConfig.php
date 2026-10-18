@@ -70,6 +70,11 @@ class SiteConfig
             'country' => (string) ($r->country ?? 'AE'),
             // Settings > General "Closing Date": 'MM-DD', no year (App\Support\ClosingDate); the password hash is never shared.
             'closing_date' => $r->closing_date ?? null,
+            // Settings > Invoice Templates: the JSON template definitions of the designer
+            // (App\Support\InvoiceTemplate). null = the built-in sheets print. Raw JSON on purpose —
+            // vars() is a dumb column map; InvoiceTemplate decodes, validates and caches.
+            'invoice_retail_template' => $r->invoice_retail_template ?? null,
+            'invoice_wholesale_template' => $r->invoice_wholesale_template ?? null,
             'branch_limit' => (int) config('legacy.branch_limit', 4),
             'access_token' => (string) config('legacy.shopify.access_token'),
             'store_id' => (string) config('legacy.shopify.store_id'),

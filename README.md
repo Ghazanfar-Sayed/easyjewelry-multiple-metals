@@ -90,7 +90,7 @@ In the panel:
 
 * **Master data** — items (with categories), parties (with types and opening balances), accounts and sub accounts, branches,
   currencies, locations (with location checks), fields, reminders, users, salesmen, roles, barcodes;
-  general and backup settings; profile.
+  general, backup and invoice-template settings; profile.
 * **Documents** — invoices (retail/wholesale), bills (retail/wholesale, with per-piece barcodes),
   sales and purchase returns, metal exchanges, openings, stocktakings, currency and metal
   transactions, bank transfers, metal fixings, cheques, journals, orders: list, create, edit and
@@ -172,12 +172,47 @@ password") and in `storage/logs`.
 * Changing a closing date so that less is closed today (an earlier last passed date), clearing it or
   changing the password needs the current password; closing more does not.
 * 5 wrong passwords a minute per user are allowed.
-* Not guarded (no effect on the figures): the invoice memo, order status, loan close / reopen,
+* Not guarded (no effect on the figures): the invoice memo, invoice templates, order status, loan close / reopen,
   barcode-piece and attachment edits, party / account opening balances, location changes.
 * Classic: a new transaction write route must be listed in `ClosingDateRules::FORMS` (or
   `DELETE_TYPES` for an `ajaxdelete` type). Panel: a new transaction create / edit page uses
   `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit` (+ `$closingDocument`), other writing
   actions `ClosingDateFields::passwordField()` + `ClosingDateFields::authorize()`.
+
+## Invoice templates
+
+**Settings > Invoice Templates** (classic `/invoicetemplate` and the panel's Settings > Invoice
+Templates) lets a user design the **retail** and the **wholesale** invoice sheet without touching
+code: the item-table columns (order, printed heading, show / hide, alignment), which parts print
+(logo, company name, document title, customer block and its fields, company TRN, gold-rate line,
+column totals row, totals block, VAT lines, amount in words, FTA declaration, memo, customer
+message, stamps, signatures, terms, branch footer, KYC page), paper size and margins, font and
+size, six colours, the filler-row count, the stamp's size / position / offset, and free header,
+footer and terms text.
+
+* **Opt-in.** Until a document's switch is on, the four built-in sheets print **exactly** as
+  before — the legacy views are untouched and are still the default. `?template=off` on
+  `/invoice` or `/admin/print/invoice/{id}` forces the built-in sheet at any time, and
+  "Restore Defaults" puts one document back.
+* One template per document, company-wide (no per-branch and no named templates). Stored as JSON
+  in `tbl_config.invoice_retail_template` / `invoice_wholesale_template`.
+* A **live preview** on sample data shows the sheet while you edit. It reads no invoice, writes
+  nothing and records no "Printed" audit event, so it also renders on an empty database
+  (`/admin/print/invoice-template?doc=retail|wholesale`).
+* Printed labels still go through `pt()` / `pdate()`, and a section flag can only ever *hide*
+  something: the UAE tax content keeps its `PrintLocale::vat()` / `showVat()` / `arabic()` guards,
+  so a template cannot make a non-VAT country print a Tax Invoice. A heading the user types is
+  printed through `pt()` too, so it can be translated in `lang/fa/print.php` later.
+* A template is structured data, never code: labels and free text are escaped, colours must match
+  `#rrggbb`, fonts and enums are whitelisted and numbers are clamped. There is no `Blade::render`
+  anywhere in the project.
+* Not guarded by the closing date — a template is not a dated transaction.
+* Code: `App\Support\InvoiceTemplate` (constants both UIs loop over, the column registry, the
+  defaults, `normalize()`, `styles()`), `App\Support\InvoiceTemplateSample` (the preview's
+  synthetic invoice), the shared sheet in `resources/views/print/template/*` with its two thin
+  wrappers (`print/template/sheet.blade.php` for the panel, `pages/invoice-template-sheet.blade.php`
+  for the classic UI), `Pages\InvoicetemplateController` + `pages/invoicetemplate.blade.php`,
+  `App\Filament\Pages\InvoiceTemplates`, tests in `tests/Unit/InvoiceTemplateTest.php`.
 
 ## Deploying
 

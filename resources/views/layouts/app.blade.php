@@ -1579,7 +1579,7 @@
               </li>
         @endif
 
-        @if ($page(['generalset', 'generalbac', 'viewbranches', 'viewcurrencies']) || $can(['branch.create', 'currency.create']))
+        @if ($page(['generalset', 'generalbac', 'invoicetemplate', 'viewbranches', 'viewcurrencies']) || $can(['branch.create', 'currency.create']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-cogs"></i>
@@ -1599,6 +1599,14 @@
                     <a href="{{ url('/generalbac') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Backup</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('invoicetemplate'))
+                  <li class="nav-item">
+                    <a href="{{ url('/invoicetemplate') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Invoice Templates</p>
                     </a>
                   </li>
                   @endif

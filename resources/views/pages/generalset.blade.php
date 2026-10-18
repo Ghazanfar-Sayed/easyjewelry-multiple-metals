@@ -24,6 +24,17 @@
         <div class="card-header">
           <h3 class="card-title">General</h3>
 
+          {{-- PORT-ERA ADDITION (no legacy counterpart): link to the Invoice Template designer,
+               /invoicetemplate. Keep this on any re-port of generalset.php.
+               LegacyAccess is used directly because the layout's $page / $can closures are not in
+               scope inside a child view's @section. --}}
+          @if (\App\Support\LegacyAccess::allows('invoicetemplate'))
+            <div class="card-tools">
+              <a href="{{ url('/invoicetemplate') }}" class="btn btn-tool" title="Invoice Templates">
+                <i class="fas fa-file-invoice"></i> Invoice Templates
+              </a>
+            </div>
+          @endif
         </div>
         <div class="card-body">
 

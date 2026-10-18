@@ -236,6 +236,20 @@ class GeneralSettings extends Page
                                 ->tooltips()
                                 ->required(),
                         ]),
+
+                    // PORT-ERA ADDITION (no legacy counterpart): the classic /generalset card
+                    // header carries the same link. Keep both on any re-port of generalset.php.
+                    Section::make('Invoice templates')
+                        ->description('Design the retail and wholesale invoice sheets: item-table columns, which parts print, paper, fonts, colours and your own header, footer and terms. Until a template is switched on there, the built-in sheet prints.')
+                        ->schema([
+                            Actions::make([
+                                Action::make('invoiceTemplates')
+                                    ->label('Open the invoice template designer')
+                                    ->icon(Heroicon::OutlinedDocumentText)
+                                    ->url(fn (): string => InvoiceTemplates::getUrl())
+                                    ->visible(fn (): bool => InvoiceTemplates::canAccess()),
+                            ])->key('invoice-template-actions'),
+                        ]),
                 ])
                     ->id('form')
                     ->livewireSubmitHandler('save')

@@ -111,6 +111,15 @@
 
      <div class="page">
 
+    {{-- Legacy bill.php printed with Ctrl+P and had no controls bar; this one only hosts the
+         switch to the wholesale sheet (pages/billwholesale.blade.php), as on invoice.php. --}}
+    <div class="controls no-print">
+        <button style="float:inline-start;background-color:#DBD8D6" onclick="location.href='{{ url('/viewbills') }}'"><i class="fas fa-arrow-circle-left fa-2x"></i></button>
+        <button style="float:inline-end;background-color:#DBD8D6" onclick=window.print()><i class="fas fa-print fa-2x"></i></button>
+        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ url('/bill?id='.$rowbill->id.'&layout=wholesale') }}'"><b>{{ pt('Wholesale') }}</b></button>
+        <br><br>
+    </div>
+
          <div class="row" style="height:115px">
 
 

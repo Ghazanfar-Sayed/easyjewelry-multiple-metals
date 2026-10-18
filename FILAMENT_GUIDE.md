@@ -55,6 +55,11 @@ Reference implementation: `app/Filament/Resources/Items/*` (replaces `viewitems.
 - Do not touch `routes/web.php`, the legacy controllers/views, helpers, models (except adding relationships)
   or the panel provider. New shared helpers → describe them in your report instead.
 
+- A panel page whose twin is a **port-era** classic page (one with no legacy file, e.g.
+  `/invoicetemplate`) must NOT carry the `Filament replacement for <file>.php` marker —
+  `scripts/find_counterparts.py` greps that phrase for legacy file names. Name the classic route
+  instead: *the panel twin of the classic /invoicetemplate designer*.
+
 ## Testing
 
 Log in with the legacy form (same guard), then request panel pages — use your **own** cookie jar file:

@@ -10,6 +10,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * Port of bill.php — stand-alone printable purchase bill (?id=). ?type=2 (a purchase return)
  * redirects to its Debit Note, /admin/print/debit-note/{id} — the client asked for debit notes.
+ *
+ * ?layout=wholesale serves the wholesale sheet (weights + making breakdown, Credited in words),
+ * the purchase twin of /invoice?layout=wholesale. Both sheets are this page, so both are
+ * "bill.php" as far as the role check goes, and the button in each one's controls bar switches
+ * to the other.
  */
 class BillController extends PageController
 {
@@ -20,6 +25,10 @@ class BillController extends PageController
         }
 
         $vars = $this->billContext($request);
+
+        if ($request->query('layout') === 'wholesale') {
+            return view('pages.billwholesale', $vars);
+        }
 
         return view('pages.bill', $vars);
     }

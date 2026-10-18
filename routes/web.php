@@ -236,6 +236,9 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/generalset', [Pages\GeneralsetController::class, 'store']);
         Route::get('/hedgevoucher', [Pages\HedgevoucherController::class, 'index'])->name('hedgevoucher');
         Route::get('/initiatenewinventorylocationsystem', [Pages\InitiatenewinventorylocationsystemController::class, 'index'])->name('initiatenewinventorylocationsystem');
+        // Settings > Invoice Templates (port-era page, no legacy invoicetemplate.php).
+        Route::get('/invoicetemplate', [Pages\InvoicetemplateController::class, 'index'])->name('invoicetemplate');
+        Route::post('/invoicetemplate', [Pages\InvoicetemplateController::class, 'store']);
         Route::get('/invoice', [Pages\InvoiceController::class, 'index'])->name('invoice');
         Route::get('/invoice1', [Pages\Invoice1Controller::class, 'index'])->name('invoice1');
         Route::get('/invoice2', [Pages\Invoice2Controller::class, 'index'])->name('invoice2');

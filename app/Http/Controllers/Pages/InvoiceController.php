@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\InvoiceTemplate;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
 use Illuminate\Http\Request;
@@ -35,6 +36,9 @@ class InvoiceController extends PageController
         if ($type == 2) {
             return redirect()->route('admin.print.credit-note', ['id' => (int) $id]);
         }
+
+        // ?template=off always prints the built-in sheet, whatever the designer holds.
+        $builtin = $request->query('template') === 'off';
 
         $sessionbranch = Legacy::sessionBranch();
         $role = Legacy::role();
@@ -127,14 +131,19 @@ class InvoiceController extends PageController
         // both are "invoice.php" as far as the role check goes. The wholesale sheet prints the
         // detail rows exactly as stored, so it skips the barcode weight lookup below.
         if ($request->query('layout') === 'wholesale') {
-            return view('pages.invoicewholesale', compact(
+            $data = compact(
                 'id', 'type', 'to', 'rowinvoice', 'branch', 'method', 'rowparty', 'rowbranch',
                 'typeuf', 'shortcut', 'widelogopicid', 'widelogoarpicid', 'arlogoexists'
             ) + [
                 'invoicedetails' => $selectinvoicedetails,
                 'duedatecalc' => $this->dueDate($rowinvoice->date, $rowinvoice->invoiceterm ?? null),
                 'fmt' => PrintLocale::spellout(),
-            ]);
+            ];
+
+            // Settings > Invoice Templates: the user's own sheet, or the built-in one.
+            return ! $builtin && InvoiceTemplate::enabled('wholesale')
+                ? view('pages.invoice-template-sheet', $data + InvoiceTemplate::viewData('wholesale'))
+                : view('pages.invoicewholesale', $data);
         }
 
         // Item rows (the legacy while() loop) computed once; $totalgweight as in legacy.
@@ -158,6 +167,9 @@ class InvoiceController extends PageController
                     'quantity' => $quantity,
                     'description' => $rowinvoicedetails->description,
                     'total' => $rowinvoicedetails->total,
+                    // Settings > Invoice Templates only: the raw line, for the optional purity /
+                    // making columns. The built-in sheets never read it.
+                    'details' => $rowinvoicedetails,
                 ];
             } else {
                 $rowitem = DB::table('tbl_item')->where('id', $rowinvoicedetails->item_id)->first();
@@ -180,6 +192,7 @@ class InvoiceController extends PageController
                     'karat' => $rowitem->karat ?? null, // legacy: no "K" when the item is missing
                     'gweight' => $gweight,
                     'total' => $rowinvoicedetails->total,
+                    'details' => $rowinvoicedetails,
                 ];
             }
         }
@@ -190,11 +203,15 @@ class InvoiceController extends PageController
             $fillerrows++;
         }
 
-        return view('pages.invoice', compact(
+        $data = compact(
             'id', 'type', 'to', 'rowinvoice', 'branch', 'method', 'rowparty', 'rowbranch',
             'typeuf', 'shortcut', 'widelogopicid', 'widelogoarpicid', 'arlogoexists',
             'rows', 'fillerrows', 'totalgweight'
-        ));
+        );
+
+        return ! $builtin && InvoiceTemplate::enabled('retail')
+            ? view('pages.invoice-template-sheet', $data + InvoiceTemplate::viewData('retail'))
+            : view('pages.invoice', $data);
     }
 
     /** Legacy invoiceterm -> printed due date of the wholesale sheet, in the print calendar. */

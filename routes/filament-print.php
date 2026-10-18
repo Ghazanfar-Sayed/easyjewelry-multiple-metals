@@ -18,6 +18,7 @@ use App\Filament\Pages\Reports\PartyStatement;
 use App\Http\Controllers\Print\BillController;
 use App\Http\Controllers\Print\HedgeVoucherController;
 use App\Http\Controllers\Print\InvoiceController;
+use App\Http\Controllers\Print\InvoiceTemplatePreviewController;
 use App\Http\Controllers\Print\ReturnNoteController;
 use App\Http\Controllers\Print\VoucherCurrencyController;
 use App\Http\Controllers\Print\VoucherMetalController;
@@ -51,6 +52,13 @@ Route::middleware('auth')->prefix('admin/print')->name('admin.print.')->group(fu
         ->whereNumber('id')->name('voucher-currency');
     Route::get('/voucher-metal/{id}', [VoucherMetalController::class, 'show'])
         ->whereNumber('id')->name('voucher-metal');
+
+    // ---- Settings > Invoice Templates: the designer's preview, drawn on sample data ----
+    // Parameterless (?doc=retail|wholesale) on purpose: SmokeTest skips any URI containing "{",
+    // so this way ej:smoke exercises the whole generic sheet on every run. Reads no invoice and
+    // writes nothing - see InvoiceTemplatePreviewController.
+    Route::get('/invoice-template', [InvoiceTemplatePreviewController::class, 'show'])
+        ->name('invoice-template');
 });
 
 // ---- Reports: the statements of app/Filament/Pages/Reports (partystatement.php,
