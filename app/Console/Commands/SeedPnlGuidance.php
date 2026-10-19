@@ -468,15 +468,18 @@ class SeedPnlGuidance extends Command
             'branch' => $branch,
         ]);
 
+        // enterexpense.php names these two columns the opposite way round to what they hold:
+        // `expense_account` is the bank the cheque is drawn on and `bank_account` is the expense
+        // account being charged. Written the way the page writes them, so the reports agree.
         DB::table('tbl_expense')->insert([
             'expense_id' => $id,
             'taxtype' => 2,
             'date' => $date,
-            'expense_account' => $expenseAccount,
+            'expense_account' => $bankAccount,
             'party' => 0,
             'currency' => 1,
             'exchangerate' => 1,
-            'bank_account' => $bankAccount,
+            'bank_account' => $expenseAccount,
             'memo' => self::REF.' — '.$memo,
             'subtotal' => $amount,
             'vat' => 0,

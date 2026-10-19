@@ -179,6 +179,47 @@ class TradingProfitAndLossTest extends TestCase
         $this->assertEqualsWithDelta(5000.0, (float) $invoice->subtotalmaking, 0.01);
     }
 
+    /**
+     * tbl_expense names its two account columns the opposite way round to what they hold.
+     *
+     * enterexpense.php fills `expense_account` from fetchselectaccount($branch, 1) — the BANK the
+     * cheque is drawn on, which fetchaccountbals() subtracts the total from — and `bank_account`
+     * from fetchselectaccount($branch, 2), the expense account being charged, which it adds to.
+     * Reading `expense_account` for the cost of the period therefore always returns 0.
+     */
+    public function test_expenses_are_read_from_the_account_the_cheque_charges(): void
+    {
+        $line = DB::table('tbl_expense as e')
+            ->join('tbl_expense_main as m', 'm.id', '=', 'e.expense_id')
+            ->where('m.branch', self::BRANCH)
+            ->select('e.expense_account', 'e.bank_account', 'e.subtotal')
+            ->firstOrFail();
+
+        $types = DB::table('tbl_account')->whereIn('id', [$line->expense_account, $line->bank_account])->pluck('type', 'id');
+
+        $this->assertSame(1, (int) $types[$line->expense_account], 'expense_account holds the bank');
+        $this->assertSame(2, (int) $types[$line->bank_account], 'bank_account holds the expense account');
+
+        $this->assertEqualsWithDelta(
+            4000.0,
+            app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH)['expenses'],
+            0.01
+        );
+    }
+
+    /** A cheque counts for the branch of its document, not the branch its account was set up in. */
+    public function test_expenses_follow_the_branch_of_the_cheque(): void
+    {
+        $service = app(TradingProfitService::class);
+
+        $this->assertEqualsWithDelta(4000.0, $service->summary(self::DATE, self::DATE, self::BRANCH)['expenses'], 0.01);
+        $this->assertEqualsWithDelta(4000.0, $service->summary(self::DATE, self::DATE, null)['expenses'], 0.01);
+
+        // another branch's report must not pick it up
+        $other = DB::table('tbl_branch')->where('id', '<>', self::BRANCH)->value('id');
+        $this->assertEqualsWithDelta(0.0, $service->summary(self::DATE, self::DATE, $other)['expenses'], 0.01);
+    }
+
     /** @return list<array{0:string,1:string,2:float,3:bool,4:float,5:float,6:float}> */
     private function shape(array $rows): array
     {

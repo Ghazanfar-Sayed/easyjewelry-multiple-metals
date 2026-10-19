@@ -194,18 +194,27 @@ class TradingProfitService
      */
     private function accountMovement(array $accountTypes, array $range, int|string|null $branch): float
     {
-        $accounts = DB::table('tbl_account')->whereIn('type', $accountTypes);
-        branch_scope($accounts, 'branch', $branch);
-        $ids = $accounts->pluck('id')->all();
+        // Accounts are matched on type only, never on their own branch: a cheque belongs to the
+        // branch of its document (tbl_expense_main.branch), which is how the daily report and the
+        // VAT report read it, and a branch may well post to an account set up in another one.
+        $ids = DB::table('tbl_account')->whereIn('type', $accountTypes)->pluck('id')->all();
 
         if ($ids === []) {
             return 0.0;
         }
 
-        $cheques = (float) DB::table('tbl_expense')
-            ->whereBetween('date', $range)
-            ->whereIn('expense_account', $ids)
-            ->sum(DB::raw('subtotal * exchangerate'));
+        // The two columns of tbl_expense are named the opposite way round to what they hold:
+        // `expense_account` is the BANK the cheque is drawn on (enterexpense.php fills it from
+        // fetchselectaccount($branch, 1) and fetchaccountbals() subtracts the total from it),
+        // while `bank_account` is the expense / income account being charged (filled from
+        // fetchselectaccount($branch, 2), and added to). The cost of the period is therefore on
+        // `bank_account`.
+        $cheques = DB::table('tbl_expense as e')
+            ->join('tbl_expense_main as m', 'm.id', '=', 'e.expense_id')
+            ->whereBetween('e.date', $range)
+            ->whereIn('e.bank_account', $ids);
+
+        $cheques = (float) branch_scope($cheques, 'm.branch', $branch)->sum(DB::raw('e.subtotal * e.exchangerate'));
 
         $journalIn = $this->journals('to_account', 'to_party', $ids, $range, $branch);
         $journalOut = $this->journals('from_account', 'from_party', $ids, $range, $branch);
