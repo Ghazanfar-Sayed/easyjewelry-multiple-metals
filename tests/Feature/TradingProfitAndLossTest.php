@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Reports\TradingProfitAndLoss;
-use App\Filament\Support\TransactionMath;
 use App\Models\User;
 use App\Services\TradingProfitService;
 use Illuminate\Support\Facades\DB;
@@ -134,35 +133,50 @@ class TradingProfitAndLossTest extends TestCase
     }
 
     /**
-     * Fix Metal's Amount is the value of the pure weight in the *document* currency. metalozrate
-     * is USD per ounce, so the $/AED rate has to be applied: 150 g at 450 AED per pure gram is
-     * 67,500 AED, not the 18,372 the legacy formula suggested.
+     * A document's metalozrate has to agree with the way every page values a line:
+     *
+     *     metalvalue = pweight / grams_per_ounce_rate * metalozrate
+     *
+     * cfg('grams_per_ounce_rate') is NOT 31.1035 — SiteConfig multiplies the stored value by
+     * 0.27218291 (= 1 / $usd_aed_rate), so the USD -> AED conversion already sits in that divisor
+     * and nothing may apply it a second time. The seeded documents are therefore written with
+     * `metalozrate = rate per pure gram * cfg('grams_per_ounce_rate')`, and this pins that down:
+     * get it wrong and the forms restate the making of every seeded document when it is reopened.
      */
-    public function test_fix_metal_amount_is_in_the_document_currency(): void
+    public function test_the_seeded_rates_value_the_gold_the_way_the_pages_do(): void
     {
-        $gramsPerOunce = (float) cfg('grams_per_ounce_rate');
-        $usdAed = (float) cfg('usd_aed_rate');
-        $ozRate = (450.0 * $gramsPerOunce) / $usdAed;   // 450 AED per pure gram, as USD per ounce
+        $gpo = (float) cfg('grams_per_ounce_rate');
 
         $this->assertEqualsWithDelta(
-            67500.0,
-            TransactionMath::fixMetalAmount(150, $ozRate, 1, $usdAed),
-            0.01
+            31.1035 / (float) cfg('usd_aed_rate'),
+            $gpo,
+            0.0001,
+            'the divisor every page uses already carries the $/AED conversion'
         );
 
-        // the $/AED rate defaults to tbl_config when the hidden field is not supplied
-        $this->assertEqualsWithDelta(
-            67500.0,
-            TransactionMath::fixMetalAmount(150, $ozRate, 1),
-            0.01
-        );
+        foreach ([['tbl_invoice', 450.0], ['tbl_bill', 400.0]] as [$table, $perPureGram]) {
+            $row = DB::table($table)->where('branch', self::BRANCH)->first();
 
-        // a party currency worth 2 base units halves the amount
+            // what the page works out for one pure gram from the stored rate
+            $this->assertEqualsWithDelta(
+                $perPureGram,
+                (1 / $gpo) * (float) $row->metalozrate,
+                0.0001,
+                $table.' prices a pure gram at '.$perPureGram
+            );
+
+            // ... and it agrees with the gram rate stored next to it
+            $this->assertEqualsWithDelta($perPureGram, (float) $row->metalgrate, 0.0001);
+        }
+
+        // the metal value of the seeded fix invoice is the 45,000 the guidance sheet shows
+        $invoice = DB::table('tbl_invoice')->where('branch', self::BRANCH)->where('invoicetype', 2)->first();
         $this->assertEqualsWithDelta(
-            33750.0,
-            TransactionMath::fixMetalAmount(150, $ozRate, 2, $usdAed),
+            45000.0,
+            ((float) $invoice->totalpweight / $gpo) * (float) $invoice->metalozrate,
             0.01
         );
+        $this->assertEqualsWithDelta(5000.0, (float) $invoice->subtotalmaking, 0.01);
     }
 
     /** @return list<array{0:string,1:string,2:float,3:bool,4:float,5:float,6:float}> */

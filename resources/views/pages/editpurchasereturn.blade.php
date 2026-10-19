@@ -604,7 +604,8 @@ $.ajax({
                       AutoNumeric.getAutoNumericElement('#metalgrate').set(metalgrate);
                     }
 
-                  $("tbody").each(function () {
+                  $('#table').find('tbody').each(function () {   // the item rows only: a stray <tbody> (the Suggest Price modal, the payments table) has no .pid, and the row's AutoNumeric
+                  // lookup then returns null and throws, aborting the whole recalculation
 
 
                         var tbody = $(this);

@@ -102,8 +102,42 @@
     text-align:right;
     font-variant-numeric:tabular-nums;
   }
-  .input-group.ej-rate.ej-rate-karat > .form-control{
-    width:60px;
+  /* Karat rates dropdown (partials/metal-rates) */
+  .ej-rate-karat-menu > .nav-link{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    height:31px;
+    padding:0 .6rem;
+    border:1px solid rgba(0,0,0,.15);
+    border-radius:.2rem;
+    background:#f1f3f5;
+    color:#343a40;
+    font-size:.875rem;
+    font-weight:600;
+    white-space:nowrap;
+  }
+  .ej-rate-karat-menu > .nav-link:hover{
+    background:#e9ecef;
+    color:#121416;
+  }
+  .ej-karat-dropdown{
+    max-height:70vh;
+    overflow-y:auto;
+  }
+  .ej-karat-dropdown .input-group-text{
+    font-weight:600;
+    color:#343a40;
+    background:#f1f3f5;
+    justify-content:center;
+  }
+  .ej-karat-dropdown .ej-karat-rate{
+    font-variant-numeric:tabular-nums;
+  }
+  /* Rate (Ounce) / Rate (g) while the document type is Unfix: it prices no gold */
+  .ej-rate-locked{
+    background:#e9ecef !important;
+    cursor:not-allowed;
   }
   .main-header .ej-tools .nav-link{
     position:relative;
@@ -241,20 +275,9 @@
 
     <span class="ej-nav-divider" aria-hidden="true"></span>
 
-    <!-- Gold purity rates: values are remembered in this browser -->
-    <ul class="ej-nav-group">
-      <li class="input-group input-group-sm ej-rate ej-rate-karat" title="Your 18K rate (kept in this browser)">
-        <div class="input-group-prepend"><span class="input-group-text">18K</span></div>
-        <input type="text" class="form-control purity-rate" id="rate_18k" aria-label="18K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
-      </li>
-      <li class="input-group input-group-sm ej-rate ej-rate-karat" title="Your 21K rate (kept in this browser)">
-        <div class="input-group-prepend"><span class="input-group-text">21K</span></div>
-        <input type="text" class="form-control purity-rate" id="rate_21k" aria-label="21K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
-      </li>
-      <li class="input-group input-group-sm ej-rate ej-rate-karat" title="Your 24K rate (kept in this browser)">
-        <div class="input-group-prepend"><span class="input-group-text">24K</span></div>
-        <input type="text" class="form-control purity-rate" id="rate_24k" aria-label="24K rate" inputmode="decimal" maxlength="6" value="000.00" autocomplete="off">
-      </li>
+    <!-- Gold rate of every karat in use: shared by everyone, applied to the open form live -->
+    <ul class="ej-nav-group navbar-nav">
+      @include('partials.metal-rates')
     </ul>
 
     <!-- Right side: reminders, then the tools -->
@@ -1788,21 +1811,130 @@ $(document).ready(function(){
 
   AutoNumeric.multiple(".autonumericexchangeratemetal_rate",null, autonumericexchangeratemetal_rate);
 
-  // 18K / 21K / 24K rates of the navbar: remembered in this browser only (localStorage)
-  $('.purity-rate').each(function () {
-    try {
-      var saved = window.localStorage.getItem('ej_' + this.id);
-      if (saved !== null) {
-        $(this).val(saved);
+  // ---------------------------------------------------------------------------
+  // Karat rates of the navbar (App\Services\MetalRates), shared by every user.
+  //
+  // window.ejMetalRates maps a karat to the price of one GROSS gram at that karat.
+  // ejKaratValue() is what the entry pages ask for a line's metal value: it uses the
+  // line's own karat rate when one is set, and otherwise hands back the value the page
+  // worked out itself, so a karat left at 0 keeps that page's original behaviour.
+  // ---------------------------------------------------------------------------
+  window.ejMetalRates = {!! json_encode($metalRates ?? [], JSON_UNESCAPED_UNICODE) !!};
+
+  window.ejNum = function (value) {
+    var n = parseFloat(String(value === undefined || value === null ? '' : value).replace(/,/g, ''));
+    return isFinite(n) ? n : 0;
+  };
+
+  window.ejKaratRate = function (karat) {
+    var rate = window.ejMetalRates[String(karat === undefined || karat === null ? '' : karat).trim()];
+    return rate > 0 ? Number(rate) : 0;
+  };
+
+  // A karat rate is a base-currency (AED) price per gross gram. Some entry pages want the line
+  // value in the party's currency at that point and others in the base currency, so the page
+  // passes its own exchange rate when — and only when — its own formula divides by one.
+  window.ejKaratValue = function ($row, fallback, exchangerate) {
+    // Rate (Ounce) = 0 means this document is not pricing gold at all — an Unfix bill or
+    // invoice, where only the making is charged and the metal stays an open position with the
+    // party. The document says so explicitly, so the karat rate must not price it anyway.
+    var $ounce = $('#metalozrate');
+    if ($ounce.length && ! (window.ejNum($ounce.val()) > 0)) {
+      return window.ejNum(fallback);
+    }
+
+    var rate = window.ejKaratRate($row.find('.pkarat').val());
+
+    if (!(rate > 0)) {
+      return window.ejNum(fallback);
+    }
+
+    var value = window.ejNum($row.find('.pgweight').val()) * rate;
+    var ex = arguments.length > 2 ? window.ejNum(exchangerate) : 0;
+
+    return ex > 0 ? value / ex : value;
+  };
+
+  // re-price every line of the page the way that page's own handler does
+  window.ejRepriceRows = function () {
+    $('.pgweight').first().trigger('change');
+    $('#metalozrate').trigger('change');
+  };
+
+  // ---------------------------------------------------------------------------
+  // Fix / Unfix (tbl_*.invoicetype / billtype / salesreturntype / purchasereturntype:
+  // 1 = Unfix, 2 = Fix).
+  //
+  // An Unfix document prices no gold: only the making is charged in currency and the
+  // metal stays an open position with the party until a Metal Fixing puts a price on
+  // it — which is exactly what the party ledger does with it (fetchpartbals()). So
+  // choosing Unfix zeroes the document's Rate (Ounce) and locks both rate boxes, which
+  // makes the line's metal value 0 and leaves the making equal to what was typed.
+  // Choosing Fix again puts the rate back.
+  // ---------------------------------------------------------------------------
+  window.ejDefaultOunceRate = {{ (float) fetchgoldrate() }};
+
+  window.ejIsUnfix = function () {
+    var $type = $('#invoicetype, #billtype, #salesreturntype, #purchasereturntype').first();
+
+    return $type.length > 0 && String($type.val()) === '1';
+  };
+
+  window.ejApplyFixType = function () {
+    var $oz = $('#metalozrate');
+
+    if (! $oz.length) {
+      return;
+    }
+
+    var unfix = window.ejIsUnfix();
+    var element = AutoNumeric.getAutoNumericElement('#metalozrate');
+    var set = function (value) { element ? element.set(value) : $oz.val(value); };
+
+    if (unfix) {
+      if (window.ejNum($oz.val()) > 0) {
+        $oz.data('ej-fix-rate', window.ejNum($oz.val()));   // remember it for Fix
       }
-    } catch (e) {}
+      set(0);
+    } else if (! (window.ejNum($oz.val()) > 0)) {
+      set(window.ejNum($oz.data('ej-fix-rate')) || window.ejDefaultOunceRate);
+    }
+
+    $('#metalozrate, #metalgrate').prop('readonly', unfix).toggleClass('ej-rate-locked', unfix);
+
+    $oz.trigger('change');   // recomputes Rate (g) and every line of the document
+  };
+
+  $(document).on('change', '#invoicetype, #billtype, #salesreturntype, #purchasereturntype', window.ejApplyFixType);
+
+  @if (in_array(request()->path(), ['createinvoice', 'createinvoice1', 'createinvoice2', 'createinvoicewholesale', 'enterbill', 'enterbill1', 'enterbillwholesale', 'entersalesreturn', 'entersalesreturn1', 'entersalesreturn2', 'enterpurchasereturn'], true))
+    // Entry pages start in the state their Fix / Unfix select already shows. Edit and view
+    // pages are left alone so a saved document keeps the rate it was written with.
+    window.ejApplyFixType();
+  @endif
+
+  $('.ej-karat-rate').on('change keyup', function () {
+    var karat = $(this).attr('data-karat');
+    var val = $(this).val().replace(/,/g, '');
+
+    window.ejMetalRates[karat] = window.ejNum(val);
+
+    // the navbar's own 22K box is the same price
+    if (karat === '{{ \App\Services\MetalRates::PRIMARY_KARAT }}' && AutoNumeric.getAutoNumericElement('#metal_rate')) {
+      AutoNumeric.getAutoNumericElement('#metal_rate').set(window.ejNum(val));
+    }
+
+    window.ejRepriceRows();
+
+    $.ajax({
+      url: "{{ url('/ajax/ajaxupdatekaratrate') }}",
+      method: "POST",
+      data: { karat: karat, qval: val }
+    });
   });
 
-  $('.purity-rate').on('input change', function () {
-    try {
-      window.localStorage.setItem('ej_' + this.id, $(this).val());
-    } catch (e) {}
-  });
+  // keep the dropdown open while a rate is being typed in it
+  $(document).on('click', '.ej-karat-dropdown', function (e) { e.stopPropagation(); });
 
   $(window).keydown(function(event){
     if(event.keyCode == 13) {
@@ -1873,7 +2005,16 @@ $(document).ready(function(){
 
       $('#metal_rate').on('change keyup', function() {
 
-        if(AutoNumeric.getAutoNumericElement('#metalozrate')){
+        // the 22K box and the karat 22 rate are the same price (App\Services\MetalRates)
+        window.ejMetalRates['{{ \App\Services\MetalRates::PRIMARY_KARAT }}'] = window.ejNum($(this).val());
+        $('.ej-karat-rate[data-karat="{{ \App\Services\MetalRates::PRIMARY_KARAT }}"]').each(function () {
+          if (AutoNumeric.getAutoNumericElement(this)) {
+            AutoNumeric.getAutoNumericElement(this).set(window.ejMetalRates['{{ \App\Services\MetalRates::PRIMARY_KARAT }}']);
+          }
+        });
+
+        // an Unfix document prices no gold, so the navbar rate must not put one back
+        if(AutoNumeric.getAutoNumericElement('#metalozrate') && ! window.ejIsUnfix()){
           AutoNumeric.getAutoNumericElement('#metalozrate').set(($(this).val().replace(/,/g,'') / 0.92 * 31.1035) / 3.674);
           $('#metalozrate').change(); // recompute the hidden Rate (g) and the line amounts, as on page load
         }

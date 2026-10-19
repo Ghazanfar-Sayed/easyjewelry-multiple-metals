@@ -63,6 +63,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::match(['get', 'post'], '/ajaxupdateactualmetalrate', [AjaxController::class, 'ajaxupdateactualmetalrate'])->name('ajaxupdateactualmetalrate');
         Route::match(['get', 'post'], '/ajaxupdateinvoicememo', [AjaxController::class, 'ajaxupdateinvoicememo'])->name('ajaxupdateinvoicememo');
         Route::match(['get', 'post'], '/ajaxupdatemetalrate', [AjaxController::class, 'ajaxupdatemetalrate'])->name('ajaxupdatemetalrate');
+        Route::match(['get', 'post'], '/ajaxupdatekaratrate', [AjaxController::class, 'ajaxupdatekaratrate'])->name('ajaxupdatekaratrate');
         Route::match(['get', 'post'], '/ajaxupdateuserinfo', [AjaxController::class, 'ajaxupdateuserinfo'])->name('ajaxupdateuserinfo');
         Route::match(['get', 'post'], '/ajaxusernotes', [AjaxController::class, 'ajaxusernotes'])->name('ajaxusernotes');
         Route::match(['get', 'post'], '/ajaxviewtransactionsc1', [AjaxController::class, 'ajaxviewtransactionsc1'])->name('ajaxviewtransactionsc1');

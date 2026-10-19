@@ -3,15 +3,15 @@
 namespace App\Http\Controllers\Ajax;
 
 use App\Exceptions\ClosedPeriodException;
-use App\Http\Controllers\Controller;
 use App\Filament\Support\LegacyOptions;
-use App\Services\ShopifyService;
-use App\Support\ClosingDate;
-use App\Support\ClosingDateRules;
-use App\Support\Legacy;
+use App\Http\Controllers\Controller;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
+use App\Services\MetalRates;
+use App\Support\ClosingDate;
+use App\Support\ClosingDateRules;
+use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\ReturnNote;
 use Illuminate\Http\Request;
@@ -108,6 +108,12 @@ class AjaxController extends Controller
         if ($row && $type === 5) {
             // the edit modal keeps the branch while the party has records there
             $row->branchlocked = Party::branchLocked($row);
+        }
+
+        if ($row && $type === 8) {
+            // a barcode row carries no karat of its own; the entry pages need it to pick the
+            // karat rate of the line (App\Services\MetalRates)
+            $row->karat = (string) DB::table('tbl_item')->where('id', $row->item_id)->value('karat');
         }
 
         return response()->json($row ? (array) $row : null);
@@ -708,9 +714,31 @@ class AjaxController extends Controller
     /** ajax/ajaxmetalrate.php and ajax/ajaxupdatemetalrate.php */
     public function ajaxupdatemetalrate(Request $request)
     {
-        DB::table('tbl_config')->where('id', 1)->update(['metal_rate' => (float) str_replace(',', '', (string) $request->input('qval'))]);
+        $rate = (float) str_replace(',', '', (string) $request->input('qval'));
+
+        // the navbar's 22K box and the karat 22 rate are the same price (App\Services\MetalRates)
+        MetalRates::set(MetalRates::PRIMARY_KARAT, $rate, $request->user()->userid ?? 0);
+
+        DB::table('tbl_config')->where('id', 1)->update(['metal_rate' => $rate]);
 
         return response('');
+    }
+
+    /**
+     * The per-karat rates of the navbar / Filament topbar (added after the port): one AED price
+     * per gross gram of a karat, shared by every user. Karat 22 also writes tbl_config.metal_rate.
+     */
+    public function ajaxupdatekaratrate(Request $request)
+    {
+        $karat = trim((string) $request->input('karat'));
+
+        if ($karat === '' || ! in_array($karat, MetalRates::karats(), true)) {
+            return response()->json(['ok' => false], 422);
+        }
+
+        MetalRates::set($karat, (float) str_replace(',', '', (string) $request->input('qval')), $request->user()->userid ?? 0);
+
+        return response()->json(['ok' => true, 'rates' => MetalRates::all()]);
     }
 
     /** ajax/ajaxupdateactualmetalrate.php */

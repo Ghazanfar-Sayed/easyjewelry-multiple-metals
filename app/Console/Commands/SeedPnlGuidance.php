@@ -545,9 +545,22 @@ class SeedPnlGuidance extends Command
         return $id;
     }
 
+    /**
+     * The ounce rate a document must store for its lines to be worth $perPureGram per gram.
+     *
+     * Every page works a line's metal value out as `pweight / grams_per_ounce_rate * metalozrate`,
+     * and `cfg('grams_per_ounce_rate')` is NOT 31.1035: SiteConfig multiplies the stored value by
+     * 0.27218291 (= 1 / $usd_aed_rate), so the USD → AED conversion is already inside that divisor.
+     * Multiplying by the same figure is therefore the exact inverse of what the pages do, and the
+     * result matches fetchgoldrate() (which spells the same conversion out as `* 31.1035 / 3.674`).
+     *
+     * Dividing by $usd_aed_rate here as well — the obvious-looking way to write it — stored a rate
+     * 3.674x too small, which made every form restate the seeded making when the document was
+     * reopened.
+     */
     private function ozRate(float $perPureGram): float
     {
-        return ($perPureGram * (float) cfg('grams_per_ounce_rate')) / $this->usdAed();
+        return $perPureGram * (float) cfg('grams_per_ounce_rate');
     }
 
     private function usdAed(): float

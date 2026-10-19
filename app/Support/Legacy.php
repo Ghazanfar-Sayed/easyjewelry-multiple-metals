@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Services\MetalRates;
 use App\Services\SiteConfig;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\Auth;
@@ -125,6 +126,9 @@ class Legacy
             'branchgetid' => self::branchGetId(),
             'sessionroleforsalesman' => self::sessionRoleForSalesman(),
             'sessionroleforcreator' => self::sessionRoleForCreator(),
+            // added after the port: the navbar / topbar karat rates (partials/metal-rates)
+            'metalRates' => $rates = MetalRates::all(),
+            'rateKarats' => array_keys($rates),
         ]);
     }
 

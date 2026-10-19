@@ -544,7 +544,8 @@ $(document).ready (function (){
                 var from = 0;
                 var to = 0;
 
-                $("tbody").each(function () {
+                $('#table').find('tbody').each(function () {   // the item rows only: a stray <tbody> (the Suggest Price modal, the payments table) has no .pid, and the row's AutoNumeric
+                // lookup then returns null and throws, aborting the whole recalculation
 
                         if( $(this).find('.exchangetype').val() == 1){
                           from++;

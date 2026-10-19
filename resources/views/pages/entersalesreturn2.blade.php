@@ -460,7 +460,7 @@ $.ajax({
             html+='<td><input type="text"   class="form-control psubtotal autonumericamountrow'+count+'" name="productsubtotal[]" autocomplete="off" placeholder="Subtotal"  readonly></td>';
             html+='<td><input type="text"   class="form-control pvat autonumericamountrow'+count+'" name="productvat[]" autocomplete="off" placeholder="VAT"   readonly></td>';
             html+='<td><input type="text"   class="form-control ptotal autonumericamountrow'+count+'" name="producttotal[]" autocomplete="off" placeholder="Total"  readonly></td>';
-            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" name="producttaxable" class="ptaxable"><input style="display:none" class="pbarcodeable" name="productbarcodeable[]"></td>';
+            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" name="producttaxable" class="ptaxable"><input style="display:none" class="pbarcodeable" name="productbarcodeable[]"><input style="display:none" class="pkarat"></td>';
 
             html+='</tr>';
 
@@ -502,6 +502,7 @@ $.ajax({
                             tbody.find('.pdesc').val(data['description']);
                             AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['actual_purity']);
                             tbody.find('.ptaxable').val(data['taxable']);
+                            tbody.find('.pkarat').val(data['karat'] || '');   // karat rate of this line (navbar)
                             tbody.find('.pbarcodeable').val(data['barcodeable'])
                             if(data['barcodeable'] == 1){
                               AutoNumeric.getAutoNumericElement('.autonumericrow'+rowcount+'.pqty').update({minimumValue: 1});
@@ -570,7 +571,8 @@ $.ajax({
                     AutoNumeric.getAutoNumericElement('#metalgrate').set(metalgrate);
                   }
 
-                  $("tbody").each(function () {
+                  $('#table').find('tbody').each(function () {   // the item rows only: a stray <tbody> (the Suggest Price modal, the payments table) has no .pid, and the row's AutoNumeric
+                  // lookup then returns null and throws, aborting the whole recalculation
 
 
                         var tbody = $(this);
@@ -583,7 +585,9 @@ $.ajax({
                         }
 
                         var totalmaking = tbody.find('.ptotalmaking').val().replace(/,/g,'');
-                        var metalvalue = ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  )
+                        // the line prices at its karat's navbar rate when one is set (MetalRates),
+                        // otherwise at this page's own pure-weight formula, unchanged
+                        var metalvalue = window.ejKaratValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'') ))
 
 
                         var subtotal = (Number(totalmaking) + Number(metalvalue)) / Number($('#exchangerateentersalesreturn').val().replace(/,/g,''));
