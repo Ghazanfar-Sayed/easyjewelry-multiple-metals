@@ -7,7 +7,7 @@ use App\Support\Legacy;
 use Illuminate\Http\Request;
 
 /**
- * Added after the port — "Reports > Profit & Loss Calculation": the trading profit of a period
+ * Added after the port — "Reports > Profit & Loss Statement": the trading profit of a period
  * the way the business sheet works it out (metal out vs metal in, Fix / Unfix, gold and making
  * split, gross profit, expenses, net profit). See App\Services\TradingProfitService.
  *

@@ -21,7 +21,9 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Profit/Loss Sheet</h3>
+          <h3 class="card-title">Metal &amp; Currency Position
+            <small class="d-block text-muted" style="font-weight:400">What the company holds and owes in metal and currency, plus the FIFO gross profit of the non-barcoded items</small>
+          </h3>
 
         </div>
         <div class="card-body">

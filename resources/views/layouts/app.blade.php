@@ -1328,7 +1328,7 @@
                   <li class="nav-item">
                     <a  href="{{ url('/profitandlosssheet') }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Profit/Loss Sheet</p>
+                      <p>Position &amp; Non-Barcoded Profit</p>
                     </a>
                   </li>
                 </ul>
@@ -1339,7 +1339,7 @@
                   <li class="nav-item">
                     <a  href="{{ url('/tradingprofitandloss') }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Profit &amp; Loss Calculation</p>
+                      <p>Profit &amp; Loss Statement</p>
                     </a>
                   </li>
                 </ul>

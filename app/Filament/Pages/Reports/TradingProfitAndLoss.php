@@ -17,14 +17,14 @@ use Livewire\Attributes\Url;
 use UnitEnum;
 
 /**
- * "Reports > Profit & Loss Calculation" — the period trading result, the way the business
+ * "Reports > Profit & Loss Statement" — the period trading result, the way the business
  * guidance sheet works it out (App\Services\TradingProfitService):
  *
  *   metal that left the company (sales, purchase returns, sell fixings) against metal that came
  *   in (purchases, sales returns, buy fixings), each split into gold value and making, Fix
  *   documents carrying both and Unfix documents only their making.
  *
- * The legacy "Profit/Loss Sheet" (ProfitAndLossSheet) is a position sheet of openings, stock and
+ * "Position & Non-Barcoded Profit" (ProfitAndLossSheet) is a position sheet of openings, stock and
  * balances and is left exactly as it was; this page is the result of the period.
  */
 class TradingProfitAndLoss extends Page
@@ -33,9 +33,9 @@ class TradingProfitAndLoss extends Page
 
     protected static string|UnitEnum|null $navigationGroup = 'Reports';
 
-    protected static ?string $navigationLabel = 'Profit & Loss Calculation';
+    protected static ?string $navigationLabel = 'Profit & Loss Statement';
 
-    protected static ?string $title = 'Profit & Loss Calculation';
+    protected static ?string $title = 'Profit & Loss Statement';
 
     protected static ?int $navigationSort = 16;
 
@@ -48,6 +48,11 @@ class TradingProfitAndLoss extends Page
     public ?array $filters = null;
 
     protected ?array $report = null;
+
+    public function getSubheading(): ?string
+    {
+        return 'What the business earned in the period: metal and making sold against metal and making bought, less expenses.';
+    }
 
     public static function canAccess(): bool
     {

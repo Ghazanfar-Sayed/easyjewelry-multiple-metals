@@ -1,4 +1,4 @@
-{{-- Added after the port — Profit & Loss Calculation (App\Services\TradingProfitService) --}}
+{{-- Added after the port — Profit & Loss Statement (App\Services\TradingProfitService) --}}
 @extends('layouts.app')
 
 @push('head')
@@ -35,7 +35,9 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Profit &amp; Loss Calculation</h3>
+          <h3 class="card-title">Profit &amp; Loss Statement
+            <small class="d-block text-muted" style="font-weight:400">What the business earned in the period: metal and making sold against metal and making bought, less expenses</small>
+          </h3>
           <h3 class="card-title" style="float:right">{{ $pnl['branch'] }} &nbsp; {{ date('d/M/Y', strtotime($pnl['from'])) }} &ndash; {{ date('d/M/Y', strtotime($pnl['to'])) }}</h3>
         </div>
         <div class="card-body">
@@ -202,7 +204,7 @@
           Fix documents contribute their gold value and their making; Unfix documents contribute only their making,
           because their metal is settled in weight with the party and gets its price later, on a Metal Fixing.
           Item-level profit has its own reports: <a href="{{ url('/makingpnlbybarcode') }}">Making PnL</a> for barcoded pieces and the
-          FIFO block on the <a href="{{ url('/profitandlosssheet') }}">Profit/Loss Sheet</a> for non-barcoded items.
+          FIFO block on <a href="{{ url('/profitandlosssheet') }}">Position &amp; Non-Barcoded Profit</a> for non-barcoded items.
         </p>
 
         </div>

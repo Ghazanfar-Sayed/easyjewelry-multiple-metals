@@ -55,9 +55,9 @@ class ProfitAndLossSheet extends ReportPage
     use CachesBalances;
     use PrintsReport;
 
-    protected static ?string $navigationLabel = 'Profit & Loss';
+    protected static ?string $navigationLabel = 'Position & Non-Barcoded Profit';
 
-    protected static ?string $title = 'Profit/Loss Sheet';
+    protected static ?string $title = 'Metal & Currency Position';
 
     protected static ?int $navigationSort = 15;
 
@@ -68,6 +68,11 @@ class ProfitAndLossSheet extends ReportPage
     protected ?array $report = null;
 
     protected ?array $fifo = null;
+
+    public function getSubheading(): ?string
+    {
+        return 'What the company holds and owes in metal and currency, plus the FIFO gross profit of the non-barcoded items.';
+    }
 
     public static function canAccess(): bool
     {

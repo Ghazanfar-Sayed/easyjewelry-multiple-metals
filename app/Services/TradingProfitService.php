@@ -5,7 +5,7 @@ namespace App\Services;
 use Illuminate\Support\Facades\DB;
 
 /**
- * "Profit & Loss Calculation" — the trading profit of a period the way the business sheet
+ * "Profit & Loss Statement" — the trading profit of a period the way the business sheet
  * defines it: everything that took metal **out** of the company on one side, everything that
  * brought metal **in** on the other, each split into the gold value and the making charge.
  *

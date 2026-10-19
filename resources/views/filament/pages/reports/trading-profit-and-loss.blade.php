@@ -1,5 +1,5 @@
 {{--
-  "Reports > Profit & Loss Calculation" (App\Filament\Pages\Reports\TradingProfitAndLoss):
+  "Reports > Profit & Loss Statement" (App\Filament\Pages\Reports\TradingProfitAndLoss):
   the two sides of the business guidance sheet — metal out vs metal in, each split into gold
   value and making — followed by the gross profit, the expenses and the net profit.
 --}}
