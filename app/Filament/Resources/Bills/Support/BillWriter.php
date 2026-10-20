@@ -391,6 +391,8 @@ final class BillWriter
                 'vat' => (float) $row->vat,
                 'total' => (float) $row->total,
                 'taxable' => (int) ($item->taxable ?? 0),
+                // not stored on the line: the karat comes back from the item, for KaratPricing
+                'karat' => (string) ($item->karat ?? ''),
                 'barcodeable' => (int) ($item->barcodeable ?? 0),
                 'indetailsid' => (int) $row->id,
                 'tid' => $tid,

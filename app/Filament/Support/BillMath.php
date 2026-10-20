@@ -209,7 +209,16 @@ final class BillMath
         $line['pweight'] = self::pureWeight($line['gweight'], $line['purity']);
 
         $rate = self::effectiveVatRate($header['billtax'] ?? 2, $line['taxable'] ?? 1);
-        $metalvalue = self::metalValue($line['pweight'], $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $divideMetalByExchangeRate);
+
+        // A karat priced in the navbar values the line itself (gross gram × that karat's rate);
+        // only when it carries no rate does the pure-weight formula below price it. The karat
+        // rate is in the base currency, so it is converted on the pages whose own formula
+        // divides by the exchange rate — see App\Filament\Support\KaratPricing.
+        $metalvalue = KaratPricing::metalValue(
+            $line,
+            $header['metalozrate'] ?? 0,
+            $divideMetalByExchangeRate ? ($header['exchangerate'] ?? 1) : null,
+        ) ?? self::metalValue($line['pweight'], $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $divideMetalByExchangeRate);
 
         if ($variant === self::WHOLESALE) {
             $line['totalmaking'] = self::a(self::n($line['totalmaking'] ?? 0));

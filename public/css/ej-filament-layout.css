@@ -640,6 +640,23 @@
     color: var(--gray-500, #64748b);
 }
 
+/* "Sync Dubai rate" at the foot of the karat panel (App\Services\GoldRateFeed) */
+.ej-rates__sync {
+    margin-top: .35rem;
+    padding: .35rem .6rem;
+    border: 1px solid var(--primary-600, #2563eb);
+    border-radius: .375rem;
+    font-size: .75rem;
+    font-weight: 600;
+    text-align: center;
+    color: var(--primary-600, #2563eb);
+    background: transparent;
+    cursor: pointer;
+}
+
+.ej-rates__sync:hover { color: #fff; background: var(--primary-600, #2563eb); }
+.ej-rates__sync:disabled { opacity: .6; cursor: progress; }
+
 [x-cloak] { display: none !important; }
 
 .dark .ej-rates__field,
@@ -648,6 +665,8 @@
 .dark .ej-rates__tag { color: var(--gray-300, #cbd5e1); background: var(--gray-700, #334155); }
 .dark .ej-rates__button { color: var(--gray-200, #e2e8f0); }
 .dark .ej-rates__panel { background: var(--gray-900, #0f172a); border-color: var(--gray-700, #334155); }
+.dark .ej-rates__sync { border-color: var(--primary-400, #60a5fa); color: var(--primary-400, #60a5fa); }
+.dark .ej-rates__sync:hover { color: var(--gray-900, #0f172a); background: var(--primary-400, #60a5fa); }
 
 /* the topbar is tight on small screens; the rates stay on the wider ones */
 @media (max-width: 1023px) {

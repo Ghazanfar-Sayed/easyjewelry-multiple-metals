@@ -1933,6 +1933,96 @@ $(document).ready(function(){
     });
   });
 
+  // Writes a rate into the dropdown's box for one karat, through AutoNumeric when it owns the
+  // input so the box keeps its formatting. Deliberately does not fire "change": the rate came
+  // from the server already stored, so re-POSTing it per karat would be pointless traffic.
+  window.ejSetKaratInput = function (karat, rate) {
+    $('.ej-karat-rate[data-karat="' + karat + '"]').each(function () {
+      var auto = window.AutoNumeric ? AutoNumeric.getAutoNumericElement(this) : null;
+
+      if (auto) { auto.set(rate); } else { $(this).val(rate); }
+    });
+  };
+
+  // "Sync Dubai rate" (partials/metal-rates): fills every karat from the retail rate the Dubai
+  // Jewellery Group publishes. They support nothing about that feed, so an unavailable one is a
+  // normal answer: no rate is touched and the popup says to enter them by hand.
+  $(document).on('click', '.ej-karat-sync', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    var $button = $(this);
+    var $label = $button.find('.ej-karat-sync-label');
+    var idle = $label.text();
+
+    if ($button.prop('disabled')) { return; }
+
+    var unavailable = function (text) {
+      swal({
+        title: 'Rate feed unavailable',
+        text: text || 'The Dubai City of Gold rate feed is not available right now, so no rate was changed. Please enter the karat rates manually.',
+        icon: 'warning'
+      });
+    };
+
+    $button.prop('disabled', true);
+    $label.text('Syncing…');
+
+    $.ajax({
+      url: "{{ url('/ajax/ajaxsynckaratrates') }}",
+      method: 'POST',
+      dataType: 'json'
+    }).done(function (res) {
+      if (!res || !res.ok) {
+        unavailable(res && res.message);
+        return;
+      }
+
+      var primary = '{{ \App\Services\MetalRates::PRIMARY_KARAT }}';
+      var money = function (value) { return window.ejNum(value).toFixed(2); };
+
+      // the stored rates, the navbar's own 22K box and every line of the open document
+      $.each(res.rates || {}, function (karat, rate) {
+        window.ejMetalRates[karat] = window.ejNum(rate);
+        window.ejSetKaratInput(karat, window.ejNum(rate));
+      });
+
+      if (res.rates && res.rates[primary] !== undefined && window.AutoNumeric && AutoNumeric.getAutoNumericElement('#metal_rate')) {
+        AutoNumeric.getAutoNumericElement('#metal_rate').set(window.ejNum(res.rates[primary]));
+      }
+
+      if (typeof window.ejRepriceRows === 'function') { window.ejRepriceRows(); }
+
+      var changed = res.changed || [];
+      var skipped = res.skipped || [];
+      var lines = [];
+
+      changed.forEach(function (row) {
+        lines.push(row.karat + ':  ' + money(row.from) + '  →  ' + money(row.to));
+      });
+
+      if (!changed.length) { lines.push('Every karat they quote already matched today’s rate.'); }
+
+      if (res.updated) { lines.push('\n' + res.source + ' — ' + res.updated + '.'); }
+
+      if (skipped.length) {
+        lines.push('\nThey publish no rate for ' + skipped.join(', ') + ' — enter ' +
+                   (skipped.length === 1 ? 'it' : 'those') + ' manually.');
+      }
+
+      swal({
+        title: changed.length ? 'Karat rates synced' : 'Karat rates already current',
+        text: lines.join('\n'),
+        icon: skipped.length ? 'warning' : 'success'
+      });
+    }).fail(function () {
+      unavailable();
+    }).always(function () {
+      $button.prop('disabled', false);
+      $label.text(idle);
+    });
+  });
+
   // keep the dropdown open while a rate is being typed in it
   $(document).on('click', '.ej-karat-dropdown', function (e) { e.stopPropagation(); });
 

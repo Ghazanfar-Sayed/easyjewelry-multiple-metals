@@ -358,6 +358,8 @@ class PurchaseReturnForm
                     ->dehydrated(),
 
                 Hidden::make('taxable')->dehydrated(),
+                // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
+                Hidden::make('karat')->dehydrated(),
                 Hidden::make('barcodeable')->dehydrated(),
             ]);
     }
@@ -408,6 +410,8 @@ class PurchaseReturnForm
                 // legacy: tbl_item_barcode has no taxable column, so the row's taxable flag stayed empty (VAT applies)
                 $set('taxable', 0);
                 $set('barcodeable', 1);
+                // the karat is on the item, not the barcode row — the line is priced from it (KaratPricing)
+                $set('karat', (string) (ReturnItemPicker::item($barcode->item_id)->karat ?? ''));
                 $set('totalmaking', ReturnMath::purchaseTotalMaking($barcode->unitmaking, $barcode->gweight));
 
                 // the debit note's original bill: the bill this piece came in on, if it is the party's
@@ -428,6 +432,7 @@ class PurchaseReturnForm
                 $set('taxable', (int) $item->taxable);
                 $set('item_id', (int) $item->id);
                 $set('barcodeable', 2);
+                $set('karat', (string) $item->karat);
             }
 
             return;
@@ -436,6 +441,7 @@ class PurchaseReturnForm
         $set('item_id', null);
         $set('taxable', null);
         $set('barcodeable', null);
+        $set('karat', null);
     }
 
     /** editpurchasereturn.php taxed the making only; enterpurchasereturn.php the subtotal. */
@@ -466,6 +472,7 @@ class PurchaseReturnForm
             'gweight' => $get('gweight'),
             'totalmaking' => $get('totalmaking'),
             'taxable' => $get('taxable'),
+            'karat' => $get('karat'),
         ], self::header($get, '../../'), self::vatOnMaking($operation));
 
         foreach (['pweight', 'unitmaking', 'subtotal', 'vat', 'total'] as $key) {

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SalesReturns\Schemas;
 
+use App\Filament\Support\KaratPricing;
 use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
@@ -264,9 +265,12 @@ class SalesReturnForm
                             $set('purity', (float) $item->actual_purity);
                             $set('taxable', (int) $item->taxable);
                             $set('barcodeable', (int) $item->barcodeable);
+                            // the line's own karat rate is looked up from this (KaratPricing)
+                            $set('karat', (string) $item->karat);
                         } else {
                             $set('taxable', null);
                             $set('barcodeable', null);
+                            $set('karat', null);
                         }
                         self::recomputeLine($get, $set);
                         self::syncPieces($get, $set);
@@ -349,6 +353,8 @@ class SalesReturnForm
                     ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set, 'total')),
 
                 Hidden::make('taxable')->dehydrated(),
+                // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
+                Hidden::make('karat')->dehydrated(),
                 Hidden::make('barcodeable')->dehydrated(),
                 Hidden::make('indetailsid')->dehydrated(),
 
@@ -461,7 +467,9 @@ class SalesReturnForm
 
             $pweight = ReturnMath::pureWeight($get('gweight'), $get('purity'));
             $set('pweight', $pweight);
-            $making = ReturnMath::salesMaking($fromTotal['subtotal'], ReturnMath::salesMetalValue($pweight, $header['metalozrate'], $header['exchangerate']), $get('gweight'));
+            $metalvalue = KaratPricing::metalValue(['karat' => $get('karat'), 'gweight' => $get('gweight')], $header['metalozrate'], $header['exchangerate'])
+                ?? ReturnMath::salesMetalValue($pweight, $header['metalozrate'], $header['exchangerate']);
+            $making = ReturnMath::salesMaking($fromTotal['subtotal'], $metalvalue, $get('gweight'));
             $set('unitmaking', $making['unitmaking']);
             $set('totalmaking', $making['totalmaking']);
 
@@ -474,6 +482,7 @@ class SalesReturnForm
             'gweight' => $get('gweight'),
             'subtotal' => $get('subtotal'),
             'taxable' => $get('taxable'),
+            'karat' => $get('karat'),
         ], $header);
 
         foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {

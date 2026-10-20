@@ -59,6 +59,18 @@
                 <p class="ej-rates__note">No karats yet — add an item first.</p>
             @endforelse
 
+            @if ($rates)
+                <button type="button" class="ej-rates__sync" x-on:click="syncRates()" :disabled="syncing"
+                        title="Overwrite the rates above with today's Dubai retail rate published by the Dubai Jewellery Group">
+                    <span x-text="syncing ? 'Syncing…' : 'Sync Dubai rate'">Sync Dubai rate</span>
+                </button>
+
+                <p class="ej-rates__note">
+                    Fills the karats above from <b>dubaicityofgold.com</b>. Their feed is unsupported, so
+                    if it is unavailable nothing changes and you enter the rates yourself.
+                </p>
+            @endif
+
             <p class="ej-rates__note">
                 Price of one <b>gross</b> gram at that karat, shared by everyone.
                 Set a karat to <b>0</b> to price its lines the old way (pure weight &times; the document rate).
@@ -73,6 +85,7 @@
             rates: rates,
             primary: primary,
             open: false,
+            syncing: false,
 
             post: function (url, body) {
                 return fetch(url, {
@@ -101,6 +114,87 @@
                 var rate = parseFloat(String(value).replace(/,/g, ''));
 
                 this.post(ajaxBase + '/ajaxupdateactualmetalrate', { qval: isFinite(rate) ? rate : 0 });
+            },
+
+            notify: function (title, body, status) {
+                if (! window.FilamentNotification) {
+                    window.alert(title + '\n\n' + body.replace(/<br>/g, '\n'));
+
+                    return;
+                }
+
+                var notification = new window.FilamentNotification().title(title).body(body);
+
+                notification[status]().duration(8000).send();
+            },
+
+            /**
+             * "Sync Dubai rate": fills every karat from the retail rate the Dubai Jewellery Group
+             * publishes (App\Services\GoldRateFeed). They support nothing about that feed, so an
+             * unavailable one is a normal answer — the endpoint writes no rate and answers
+             * ok: false, and the user is told to enter the rates by hand.
+             */
+            syncRates: function () {
+                if (this.syncing) {
+                    return;
+                }
+
+                var self = this;
+                var unavailable = function (message) {
+                    self.notify(
+                        'Rate feed unavailable',
+                        message || 'The Dubai City of Gold rate feed is not available right now, so no rate was changed. Please enter the karat rates manually.',
+                        'warning'
+                    );
+                };
+                var escape = function (text) {
+                    return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                };
+
+                this.syncing = true;
+
+                this.post(ajaxBase + '/ajaxsynckaratrates', {})
+                    .then(function (response) { return response.json(); })
+                    .then(function (res) {
+                        if (! res || ! res.ok) {
+                            unavailable(res && res.message);
+
+                            return;
+                        }
+
+                        // x-model keeps the karat boxes and the 22K box in step with this
+                        Object.keys(res.rates || {}).forEach(function (karat) {
+                            self.rates[karat] = Number(res.rates[karat]);
+                        });
+
+                        var changed = res.changed || [];
+                        var skipped = res.skipped || [];
+
+                        var lines = changed.map(function (row) {
+                            return escape(row.karat) + ': ' + Number(row.from).toFixed(2) + ' &rarr; ' + Number(row.to).toFixed(2);
+                        });
+
+                        if (! changed.length) {
+                            lines.push('Every karat they quote already matched today&rsquo;s rate.');
+                        }
+
+                        if (res.updated) {
+                            lines.push(escape(res.source + ' — ' + res.updated + '.'));
+                        }
+
+                        if (skipped.length) {
+                            lines.push('They publish no rate for ' + escape(skipped.join(', ')) + ' — enter ' +
+                                       (skipped.length === 1 ? 'it' : 'those') + ' manually.');
+                        }
+
+                        self.notify(
+                            changed.length ? 'Karat rates synced' : 'Karat rates already current',
+                            lines.join('<br>'),
+                            skipped.length ? 'warning' : 'success'
+                        );
+                    })
+                    .catch(function () { unavailable(); })
+                    .finally(function () { self.syncing = false; });
             },
         };
     };

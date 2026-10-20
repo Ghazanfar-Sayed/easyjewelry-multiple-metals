@@ -312,6 +312,8 @@ class InvoiceForm
             Hidden::make('item_details_id')->dehydrated(),
             Hidden::make('barcodeable')->dehydrated(),
             Hidden::make('taxable')->dehydrated(),
+            // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
+            Hidden::make('karat')->dehydrated(),
 
             TextInput::make('description')
                 ->label('Description')
@@ -647,6 +649,7 @@ class InvoiceForm
         $set('barcodeable', $info['barcodeable']);
         $set('taxable', $info['taxable']);
         $set('description', $info['description']);
+        $set('karat', $info['karat']);
         $set('purity', InvoiceMath::fmtWeight($info['purity']));
 
         if ($info['barcodeable'] === 1) {
@@ -665,7 +668,7 @@ class InvoiceForm
     public static function recomputeRow(Get $get, Set $set, string $math, ?string $trigger = null): void
     {
         $row = [];
-        foreach (['pid', 'item_id', 'barcodeable', 'taxable', 'description', 'purity', 'quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
+        foreach (['pid', 'item_id', 'barcodeable', 'taxable', 'karat', 'description', 'purity', 'quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
             $row[$field] = $get($field);
         }
 
@@ -714,6 +717,7 @@ class InvoiceForm
                 'item_details_id' => $info['item_details_id'],
                 'barcodeable' => 1,
                 'taxable' => $info['taxable'],
+                'karat' => $info['karat'],
                 'description' => $info['description'],
                 'purity' => InvoiceMath::fmtWeight($info['purity']),
                 'quantity' => 1,

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
+use App\Services\GoldRateFeed;
 use App\Services\MetalRates;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
@@ -739,6 +740,39 @@ class AjaxController extends Controller
         MetalRates::set($karat, (float) str_replace(',', '', (string) $request->input('qval')), $request->user()->userid ?? 0);
 
         return response()->json(['ok' => true, 'rates' => MetalRates::all()]);
+    }
+
+    /**
+     * Added after the port — the "Sync" button under the navbar's karat rates: fills every karat
+     * from the Dubai retail rate Dubai Jewellery Group publishes (App\Services\GoldRateFeed).
+     *
+     * Their feed is explicitly unsupported, so an unreachable or unreadable one is a normal
+     * answer rather than a 500: nothing is written and `ok: false` carries the message the
+     * dropdown shows, which tells the user to enter the rates by hand.
+     */
+    public function ajaxsynckaratrates(Request $request)
+    {
+        try {
+            $feed = GoldRateFeed::fetch();
+        } catch (Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'The '.GoldRateFeed::SOURCE.' rate feed is not available right now, so no rate was changed. Please enter the karat rates manually.',
+                'reason' => $e->getMessage(),
+            ]);
+        }
+
+        $applied = GoldRateFeed::apply($feed['rates'], $request->user()->userid ?? 0);
+
+        return response()->json([
+            'ok' => true,
+            'rates' => MetalRates::all(),
+            'changed' => $applied['changed'],
+            'unchanged' => $applied['unchanged'],
+            'skipped' => $applied['skipped'],
+            'source' => GoldRateFeed::SOURCE,
+            'updated' => $feed['updated'],
+        ]);
     }
 
     /** ajax/ajaxupdateactualmetalrate.php */

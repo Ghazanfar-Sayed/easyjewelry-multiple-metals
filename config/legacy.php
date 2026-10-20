@@ -26,6 +26,18 @@ return [
 
     'openai_api_key' => env('OPENAI_API_KEY', ''),
 
+    // The published Dubai retail gold rate the "Sync" button in the karat-rates dropdown reads
+    // (App\Services\GoldRateFeed). Dubai Jewellery Group let us use this undocumented WordPress
+    // admin-ajax action but support nothing about it, so every field is overridable from .env:
+    // when they move or break it the rates can be pointed elsewhere without a deploy.
+    // 'agent' is not cosmetic — their nginx returns 403 to the HTTP client's default GuzzleHttp UA.
+    'gold_rate_feed' => [
+        'url' => env('GOLD_RATE_FEED_URL', 'https://dubaicityofgold.com/wp-admin/admin-ajax.php'),
+        'action' => env('GOLD_RATE_FEED_ACTION', 'sortd_gold_price'),
+        'timeout' => (int) env('GOLD_RATE_FEED_TIMEOUT', 15),
+        'agent' => env('GOLD_RATE_FEED_AGENT', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'),
+    ],
+
     // Background jobs the legacy app ran on every page load. Disable in
     // development so no e-mails are sent and the live Shopify store is untouched.
     'backup_enabled' => (bool) env('BACKUP_ENABLED', true),

@@ -116,6 +116,8 @@ class EditInvoice extends EditRecord
                 'item_details_id' => $detailsId,
                 'barcodeable' => $barcodeable,
                 'taxable' => (int) ($item->taxable ?? 1),
+                // not stored on the line: the karat comes back from the item, for KaratPricing
+                'karat' => (string) ($item->karat ?? ''),
                 'description' => (string) $row->description,
                 'purity' => InvoiceMath::fmtWeight($row->purity),
                 'quantity' => (int) $row->quantity,

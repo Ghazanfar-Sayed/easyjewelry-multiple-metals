@@ -170,10 +170,17 @@ class InvoiceMath
         return self::div($value, self::num($exchangerate));
     }
 
-    /** Retail: [unitmaking, totalmaking] from the subtotal and the metal value. */
-    public static function retailMaking(mixed $subtotal, mixed $pweight, mixed $gweight, mixed $metalozrate, mixed $exchangerate): array
+    /**
+     * Retail: [unitmaking, totalmaking] from the subtotal and the metal value.
+     *
+     * $metalvalue overrides the pure-weight formula with the line's karat rate when that karat
+     * carries one (App\Filament\Support\KaratPricing).
+     */
+    public static function retailMaking(mixed $subtotal, mixed $pweight, mixed $gweight, mixed $metalozrate, mixed $exchangerate, ?float $metalvalue = null): array
     {
-        $totalmaking = self::amount(self::num($subtotal) - self::retailMetalValue($pweight, $metalozrate, $exchangerate));
+        $metalvalue ??= self::retailMetalValue($pweight, $metalozrate, $exchangerate);
+
+        $totalmaking = self::amount(self::num($subtotal) - $metalvalue);
         $unitmaking = self::amount(self::div($totalmaking, self::num($gweight)));
 
         return [$unitmaking, $totalmaking];
@@ -216,10 +223,10 @@ class InvoiceMath
     }
 
     /** Wholesale: [subtotal, vat, total] from the total making. */
-    public static function wholesaleAmounts(mixed $totalmaking, mixed $pweight, mixed $metalozrate, mixed $metalexchangerate, mixed $exchangerate, float $vatPercent): array
+    public static function wholesaleAmounts(mixed $totalmaking, mixed $pweight, mixed $metalozrate, mixed $metalexchangerate, mixed $exchangerate, float $vatPercent, ?float $metalvalue = null): array
     {
         $totalmaking = self::num($totalmaking);
-        $metalvalue = self::wholesaleMetalValue($pweight, $metalozrate, $metalexchangerate);
+        $metalvalue ??= self::wholesaleMetalValue($pweight, $metalozrate, $metalexchangerate);
         $subtotal = self::amount(self::div($totalmaking + $metalvalue, self::num($exchangerate)));
         $vat = self::amount($totalmaking * ($vatPercent / 100));
         $total = self::amount($subtotal + $vat);
@@ -281,8 +288,11 @@ class InvoiceMath
                 $totalmaking = self::wholesaleTotalMaking($unitmaking, $row['gweight'] ?? 0);
             }
 
+            // the wholesale page's own formula does not divide by the party's exchange rate,
+            // so the karat rate is not converted either (window.ejKaratValue, same pages)
             [$subtotal, $vat, $total] = self::wholesaleAmounts(
-                $totalmaking, $pweight, $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1, $vatPercent
+                $totalmaking, $pweight, $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1, $vatPercent,
+                KaratPricing::metalValue($row, $header['metalozrate'] ?? 0)
             );
         } else {
             [$subtotal, $vat, $total] = $trigger === 'total'
@@ -290,7 +300,8 @@ class InvoiceMath
                 : self::amountsFromSubtotal($row['subtotal'] ?? 0, $vatPercent);
 
             [$unitmaking, $totalmaking] = self::retailMaking(
-                $subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1
+                $subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1,
+                KaratPricing::metalValue($row, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1)
             );
         }
 
@@ -329,7 +340,8 @@ class InvoiceMath
                 $computed['totalmaking'] = self::fmtAmount($row['totalmaking'] ?? 0);
                 [$subtotal, $vat, $total] = self::wholesaleAmounts(
                     $computed['totalmaking'], $computed['pweight'], $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1,
-                    self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null)
+                    self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null),
+                    KaratPricing::metalValue($row, $header['metalozrate'] ?? 0)
                 );
                 $computed['subtotal'] = self::fmtAmount($subtotal);
                 $computed['vat'] = self::fmtAmount($vat);

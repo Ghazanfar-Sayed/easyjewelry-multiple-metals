@@ -236,7 +236,9 @@ final class ReturnMath
         $rate = self::effectiveVatRate($header['tax'] ?? 1, $line['taxable'] ?? 0);
         $line = array_merge($line, self::salesFromSubtotal($line['subtotal'], $rate));
 
-        $metalvalue = self::salesMetalValue($line['pweight'], $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1);
+        // a karat priced in the navbar values the line itself; see KaratPricing
+        $metalvalue = KaratPricing::metalValue($line, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1)
+            ?? self::salesMetalValue($line['pweight'], $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1);
         $line = array_merge($line, self::salesMaking($line['subtotal'], $metalvalue, $line['gweight']));
 
         return $line;
@@ -260,7 +262,9 @@ final class ReturnMath
         $line['unitmaking'] = self::purchaseUnitMaking($line['totalmaking'], $line['gweight']);
 
         $rate = self::effectiveVatRate($header['tax'] ?? 1, $line['taxable'] ?? 0);
-        $metalvalue = self::purchaseMetalValue($line['pweight'], $header['metalozrate'] ?? 0);
+        // as above, but this page's own formula does not divide by the exchange rate
+        $metalvalue = KaratPricing::metalValue($line, $header['metalozrate'] ?? 0)
+            ?? self::purchaseMetalValue($line['pweight'], $header['metalozrate'] ?? 0);
         $line = array_merge($line, self::purchaseAmounts($line['totalmaking'], $metalvalue, $header['exchangerate'] ?? 1, $rate, $vatOnMaking));
 
         return $line;

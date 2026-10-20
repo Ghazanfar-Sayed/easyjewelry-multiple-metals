@@ -266,6 +266,8 @@ class ItemPicker
                 'barcode' => (string) $barcode->barcode,
                 'description' => (string) $barcode->description,
                 'purity' => (float) $barcode->purity,
+                // the line's karat rate is looked up from this (App\Filament\Support\KaratPricing)
+                'karat' => (string) ($item->karat ?? ''),
                 'quantity' => 1,
                 'gweight' => (float) $barcode->gweight,
                 'pweight' => (float) $barcode->pweight,
@@ -292,6 +294,7 @@ class ItemPicker
             'barcode' => null,
             'description' => (string) $item->description,
             'purity' => (float) $item->actual_purity,
+            'karat' => (string) $item->karat,
             'quantity' => null,
             'gweight' => null,
             'pweight' => null,

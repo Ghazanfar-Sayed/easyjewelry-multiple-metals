@@ -391,6 +391,8 @@ class BillForm
                     }),
 
                 Hidden::make('taxable')->dehydrated(),
+                // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
+                Hidden::make('karat')->dehydrated(),
                 Hidden::make('barcodeable')->dehydrated(),
                 Hidden::make('indetailsid')->dehydrated(),
                 Hidden::make('tid')->default(0)->dehydrated(),
@@ -504,6 +506,7 @@ class BillForm
             'subtotal' => $get('subtotal'),
             'totalmaking' => $get('totalmaking'),
             'taxable' => $get('taxable'),
+            'karat' => $get('karat'),
         ], [
             'billtax' => $get('../../billtax'),
             'metalozrate' => $get('../../metalozrate'),

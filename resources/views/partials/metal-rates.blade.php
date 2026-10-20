@@ -43,6 +43,20 @@
       <div class="px-3 py-2 text-muted"><small>No karats yet — add an item first.</small></div>
     @endforelse
 
+    @if ($rateKarats)
+      <div class="dropdown-divider mb-0"></div>
+      <div class="px-3 py-2">
+        <button type="button" class="btn btn-sm btn-outline-primary btn-block ej-karat-sync"
+                title="Overwrite the rates above with today's Dubai retail rate published by the Dubai Jewellery Group">
+          <i class="fas fa-sync-alt mr-1"></i><span class="ej-karat-sync-label">Sync Dubai rate</span>
+        </button>
+        <small class="d-block mt-1 text-muted ej-karat-sync-note">
+          Fills the karats above from <b>dubaicityofgold.com</b>. Their feed is unsupported, so
+          if it is unavailable nothing changes and you enter the rates yourself.
+        </small>
+      </div>
+    @endif
+
     <div class="dropdown-divider mb-0"></div>
     <div class="px-3 py-2 text-muted">
       <small>

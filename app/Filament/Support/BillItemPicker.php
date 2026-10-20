@@ -62,9 +62,12 @@ final class BillItemPicker
                     $set('purity', (float) $item->actual_purity);
                     $set('taxable', (int) $item->taxable);
                     $set('barcodeable', (int) $item->barcodeable);
+                    // the line's own karat rate is looked up from this (KaratPricing)
+                    $set('karat', (string) $item->karat);
                 } else {
                     $set('taxable', null);
                     $set('barcodeable', null);
+                    $set('karat', null);
                 }
                 if ($afterFill) {
                     $afterFill($get, $set, $operation);
