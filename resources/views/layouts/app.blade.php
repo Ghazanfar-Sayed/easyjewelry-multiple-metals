@@ -1944,25 +1944,59 @@ $(document).ready(function(){
     });
   };
 
-  // "Sync Dubai rate" (partials/metal-rates): fills every karat from the retail rate the Dubai
-  // Jewellery Group publishes. They support nothing about that feed, so an unavailable one is a
-  // normal answer: no rate is touched and the popup says to enter them by hand.
-  $(document).on('click', '.ej-karat-sync', function (e) {
-    e.preventDefault();
-    e.stopPropagation();
+  // A message that does not have to be dismissed, for the sync the invoice pages run by
+  // themselves: a modal on every page load would be one click of furniture before every sale.
+  // AdminLTE's toast is used when it is there, and a self-closing swal when it is not. The
+  // button's own result stays a modal — it was asked for, so it is read.
+  window.ejToast = function (title, body, variant, sticky) {
+    if ($.fn.Toasts || ($.fn.toasts)) {
+      $(document).Toasts('create', {
+        title: title,
+        body: body,
+        class: variant === 'warning' ? 'bg-warning' : 'bg-success',
+        autohide: !sticky,
+        delay: 7000,
+        position: 'topRight'
+      });
 
-    var $button = $(this);
+      return;
+    }
+
+    swal({ title: title, text: body, icon: variant, timer: sticky ? null : 4000, buttons: !!sticky });
+  };
+
+  /**
+   * "Sync Dubai rate" (partials/metal-rates): fills every karat from the retail rate the Dubai
+   * Jewellery Group publishes. They support nothing about that feed, so an unavailable one is a
+   * normal answer: no rate is touched and the user is told to enter them by hand.
+   *
+   * auto = true is the run the invoice entry pages make on load. It is served from the reading
+   * the server remembers for a few minutes (App\Services\GoldRateFeed) rather than asking DJG
+   * again, and it reports through a toast instead of a modal.
+   */
+  window.ejSyncKaratRates = function (options) {
+    options = options || {};
+
+    var auto = !!options.auto;
+    var $button = $('.ej-karat-sync');
     var $label = $button.find('.ej-karat-sync-label');
     var idle = $label.text();
 
     if ($button.prop('disabled')) { return; }
 
+    var report = function (title, body, variant, sticky) {
+      if (auto) { window.ejToast(title, body, variant, sticky); } else {
+        swal({ title: title, text: body, icon: variant });
+      }
+    };
+
     var unavailable = function (text) {
-      swal({
-        title: 'Rate feed unavailable',
-        text: text || 'The Dubai City of Gold rate feed is not available right now, so no rate was changed. Please enter the karat rates manually.',
-        icon: 'warning'
-      });
+      report(
+        'Rate feed unavailable',
+        text || 'The Dubai City of Gold rate feed is not available right now, so no rate was changed. Please enter the karat rates manually.',
+        'warning',
+        true   // the user has to act on this one, so it stays until dismissed
+      );
     };
 
     $button.prop('disabled', true);
@@ -1971,7 +2005,8 @@ $(document).ready(function(){
     $.ajax({
       url: "{{ url('/ajax/ajaxsynckaratrates') }}",
       method: 'POST',
-      dataType: 'json'
+      dataType: 'json',
+      data: auto ? { auto: 1 } : {}
     }).done(function (res) {
       if (!res || !res.ok) {
         unavailable(res && res.message);
@@ -2010,18 +2045,33 @@ $(document).ready(function(){
                    (skipped.length === 1 ? 'it' : 'those') + ' manually.');
       }
 
-      swal({
-        title: changed.length ? 'Karat rates synced' : 'Karat rates already current',
-        text: lines.join('\n'),
-        icon: skipped.length ? 'warning' : 'success'
-      });
+      report(
+        changed.length ? 'Karat rates synced' : 'Karat rates already current',
+        lines.join('\n'),
+        skipped.length ? 'warning' : 'success',
+        skipped.length > 0
+      );
     }).fail(function () {
       unavailable();
     }).always(function () {
       $button.prop('disabled', false);
       $label.text(idle);
     });
+  };
+
+  $(document).on('click', '.ej-karat-sync', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    window.ejSyncKaratRates();
   });
+
+  @if (in_array(request()->path(), ['createinvoice', 'createinvoice1', 'createinvoice2', 'createinvoicewholesale'], true))
+    // The invoice is written at today's rate, so the invoice pages fetch it themselves rather
+    // than relying on someone remembering to press the button. Only the entry pages: editing a
+    // saved invoice must keep the rate it was written with, like window.ejApplyFixType above.
+    window.ejSyncKaratRates({ auto: true });
+  @endif
 
   // keep the dropdown open while a rate is being typed in it
   $(document).on('click', '.ej-karat-dropdown', function (e) { e.stopPropagation(); });

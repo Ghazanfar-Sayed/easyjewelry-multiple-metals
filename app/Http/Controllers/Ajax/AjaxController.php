@@ -749,14 +749,21 @@ class AjaxController extends Controller
      * Their feed is explicitly unsupported, so an unreachable or unreadable one is a normal
      * answer rather than a 500: nothing is written and `ok: false` carries the message the
      * dropdown shows, which tells the user to enter the rates by hand.
+     *
+     * The invoice entry pages call this themselves on load with auto=1. Those runs are served
+     * from the remembered reading (GoldRateFeed::fetch) so opening the page all morning does not
+     * mean asking DJG all morning; pressing the button always asks them for the rate now.
      */
     public function ajaxsynckaratrates(Request $request)
     {
+        $auto = $request->boolean('auto');
+
         try {
-            $feed = GoldRateFeed::fetch();
+            $feed = GoldRateFeed::fetch(fresh: ! $auto);
         } catch (Throwable $e) {
             return response()->json([
                 'ok' => false,
+                'auto' => $auto,
                 'message' => 'The '.GoldRateFeed::SOURCE.' rate feed is not available right now, so no rate was changed. Please enter the karat rates manually.',
                 'reason' => $e->getMessage(),
             ]);
@@ -766,6 +773,7 @@ class AjaxController extends Controller
 
         return response()->json([
             'ok' => true,
+            'auto' => $auto,
             'rates' => MetalRates::all(),
             'changed' => $applied['changed'],
             'unchanged' => $applied['unchanged'],

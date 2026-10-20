@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -58,16 +59,37 @@ class GoldRateFeed
         '9999' => 24,
     ];
 
+    /** Where a reading of the feed, good or bad, is remembered between requests. */
+    public const CACHE_KEY = 'gold-rate-feed:reading';
+
     /**
      * The published rates, keyed by plain karat number (24, 22, 21, 18, 14).
+     *
+     * The invoice pages sync on load, so this is read far more often than a rate can change —
+     * and DJG support none of it. A reading is therefore remembered for a few minutes and
+     * replayed to the page loads that follow, so a shop with several tills open all morning
+     * makes a handful of requests of them rather than one per invoice. A failure is remembered
+     * too, for a shorter while, so an outage is not met with a retry on every page load, each
+     * sitting out the full timeout.
+     *
+     * $fresh ignores both and always asks them, which is what the Sync button does: someone who
+     * presses it is asking for the rate *now*.
      *
      * @return array{rates: array<int, float>, updated: string}
      *
      * @throws RuntimeException when the feed cannot be read or cannot be understood
      */
-    public static function fetch(): array
+    public static function fetch(bool $fresh = false): array
     {
         $config = (array) config('legacy.gold_rate_feed');
+
+        if (! $fresh && is_array($cached = Cache::get(self::CACHE_KEY))) {
+            if (isset($cached['failed'])) {
+                throw new RuntimeException((string) $cached['failed']);
+            }
+
+            return ['rates' => $cached['rates'], 'updated' => (string) $cached['updated']];
+        }
 
         try {
             $response = Http::asForm()
@@ -95,7 +117,11 @@ class GoldRateFeed
             self::fail('no karat rates could be read out of the feed — their page layout has probably changed.');
         }
 
-        return ['rates' => $rates, 'updated' => self::updatedLabel($fragment)];
+        $reading = ['rates' => $rates, 'updated' => self::updatedLabel($fragment)];
+
+        Cache::put(self::CACHE_KEY, $reading, (int) ($config['cache_ttl'] ?? 300));
+
+        return $reading;
     }
 
     /**
@@ -222,6 +248,13 @@ class GoldRateFeed
     private static function fail(string $reason): never
     {
         Log::warning('Gold rate feed unavailable: '.$reason);
+
+        // so an outage is not retried on every invoice page load, each waiting out the timeout
+        Cache::put(
+            self::CACHE_KEY,
+            ['failed' => $reason],
+            (int) (config('legacy.gold_rate_feed.failure_cache_ttl') ?? 60),
+        );
 
         throw new RuntimeException($reason);
     }

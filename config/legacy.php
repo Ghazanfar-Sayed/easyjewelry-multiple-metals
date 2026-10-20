@@ -35,6 +35,11 @@ return [
         'url' => env('GOLD_RATE_FEED_URL', 'https://dubaicityofgold.com/wp-admin/admin-ajax.php'),
         'action' => env('GOLD_RATE_FEED_ACTION', 'sortd_gold_price'),
         'timeout' => (int) env('GOLD_RATE_FEED_TIMEOUT', 15),
+        // The invoice pages sync on load, so a reading is replayed for this long instead of
+        // asking DJG again; the Sync button always ignores it and asks for the rate now.
+        // A failure is remembered for the shorter window so an outage is not retried on every load.
+        'cache_ttl' => (int) env('GOLD_RATE_FEED_CACHE_TTL', 300),
+        'failure_cache_ttl' => (int) env('GOLD_RATE_FEED_FAILURE_CACHE_TTL', 60),
         'agent' => env('GOLD_RATE_FEED_AGENT', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'),
     ],
 

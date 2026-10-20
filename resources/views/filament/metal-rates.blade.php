@@ -15,11 +15,20 @@
     $rates = \App\Services\MetalRates::all();
     $primaryKarat = \App\Services\MetalRates::PRIMARY_KARAT;
     $accuracy = (int) cfg('exchange_rate_accuracy');
+
+    // An invoice is written at today's rate, so the invoice pages sync on load instead of relying
+    // on someone pressing the button — the same thing layouts/app.blade.php does for the classic
+    // entry pages. Create only: editing a saved invoice keeps the rate it was written with.
+    $autoSync = in_array(request()->route()?->getName(), [
+        'filament.admin.resources.invoices.create',
+        'filament.admin.resources.invoices.create-wholesale',
+    ], true);
 @endphp
 
 <div
     class="ej-rates"
     x-data="ejMetalRates({{ Illuminate\Support\Js::from($rates) }}, @js($primaryKarat), @js(csrf_token()), @js(url('/ajax')))"
+    @if ($autoSync && $rates) x-init="syncRates({ auto: true })" @endif
 >
     <label class="ej-rates__field" title="Gold spot rate (USD per ounce)">
         <span class="ej-rates__tag">Spot&nbsp;$</span>
@@ -116,7 +125,7 @@
                 this.post(ajaxBase + '/ajaxupdateactualmetalrate', { qval: isFinite(rate) ? rate : 0 });
             },
 
-            notify: function (title, body, status) {
+            notify: function (title, body, status, sticky) {
                 if (! window.FilamentNotification) {
                     window.alert(title + '\n\n' + body.replace(/<br>/g, '\n'));
 
@@ -125,7 +134,12 @@
 
                 var notification = new window.FilamentNotification().title(title).body(body);
 
-                notification[status]().duration(8000).send();
+                notification[status]();
+
+                // a feed the user has to act on stays until they dismiss it; the rest time out
+                if (sticky) { notification.persistent(); } else { notification.duration(8000); }
+
+                notification.send();
             },
 
             /**
@@ -134,17 +148,19 @@
              * unavailable one is a normal answer — the endpoint writes no rate and answers
              * ok: false, and the user is told to enter the rates by hand.
              */
-            syncRates: function () {
+            syncRates: function (options) {
                 if (this.syncing) {
                     return;
                 }
 
+                var auto = !!(options && options.auto);
                 var self = this;
                 var unavailable = function (message) {
                     self.notify(
                         'Rate feed unavailable',
                         message || 'The Dubai City of Gold rate feed is not available right now, so no rate was changed. Please enter the karat rates manually.',
-                        'warning'
+                        'warning',
+                        true   // the user has to act on this one
                     );
                 };
                 var escape = function (text) {
@@ -153,7 +169,7 @@
 
                 this.syncing = true;
 
-                this.post(ajaxBase + '/ajaxsynckaratrates', {})
+                this.post(ajaxBase + '/ajaxsynckaratrates', auto ? { auto: 1 } : {})
                     .then(function (response) { return response.json(); })
                     .then(function (res) {
                         if (! res || ! res.ok) {
@@ -190,7 +206,8 @@
                         self.notify(
                             changed.length ? 'Karat rates synced' : 'Karat rates already current',
                             lines.join('<br>'),
-                            skipped.length ? 'warning' : 'success'
+                            skipped.length ? 'warning' : 'success',
+                            skipped.length > 0
                         );
                     })
                     .catch(function () { unavailable(); })

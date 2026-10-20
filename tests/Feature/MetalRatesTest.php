@@ -7,6 +7,7 @@ use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\KaratPricing;
 use App\Services\GoldRateFeed;
 use App\Services\MetalRates;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -25,6 +26,9 @@ class MetalRatesTest extends TestCase
         parent::setUp();
 
         DB::beginTransaction();
+
+        // the gold-rate reading outlives a test (it is cached, not stored), so each test starts clean
+        Cache::forget(GoldRateFeed::CACHE_KEY);
     }
 
     protected function tearDown(): void
@@ -444,6 +448,114 @@ class MetalRatesTest extends TestCase
 
         $this->assertEqualsWithDelta(95.00, KaratPricing::metalValue($line, fetchgoldrate(), 4), 0.0001, 'retail divides by the exchange rate');
         $this->assertEqualsWithDelta(380.00, KaratPricing::metalValue($line, fetchgoldrate()), 0.0001, 'wholesale does not');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | The sync the invoice entry pages run on load
+    |--------------------------------------------------------------------------
+    | An invoice is written at today's rate, so the entry pages fetch it themselves. That turns
+    | one button press into a request per page load, which DJG — who support none of this —
+    | would feel, so an automatic run replays the reading the server remembers.
+    */
+
+    /** An automatic run reuses the remembered reading instead of asking DJG again. */
+    public function test_the_automatic_sync_does_not_ask_the_feed_on_every_page_load(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        Cache::forget(GoldRateFeed::CACHE_KEY);
+        $this->fakeFeed();
+
+        $this->actingAs($admin)->post('/ajax/ajaxsynckaratrates', ['auto' => 1])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('auto', true);
+
+        foreach (range(1, 5) as $ignored) {
+            $this->actingAs($admin)->post('/ajax/ajaxsynckaratrates', ['auto' => 1])->assertJsonPath('ok', true);
+        }
+
+        Http::assertSentCount(1);
+    }
+
+    /** Pressing the button asks for the rate now, whatever is remembered. */
+    public function test_the_button_always_asks_the_feed(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        Cache::forget(GoldRateFeed::CACHE_KEY);
+        $this->fakeFeed();
+
+        $this->actingAs($admin)->post('/ajax/ajaxsynckaratrates', ['auto' => 1])->assertOk();
+        $this->actingAs($admin)->post('/ajax/ajaxsynckaratrates')->assertOk()->assertJsonPath('auto', false);
+        $this->actingAs($admin)->post('/ajax/ajaxsynckaratrates')->assertOk();
+
+        Http::assertSentCount(3); // the automatic one, then both presses
+    }
+
+    /**
+     * An outage must not be retried on every page load — each retry would sit out the full
+     * timeout and leave the till waiting while DJG are already known to be down.
+     */
+    public function test_an_outage_is_remembered_so_it_is_not_retried_on_every_load(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        Cache::forget(GoldRateFeed::CACHE_KEY);
+        Http::fake(['*' => Http::response('', 503)]);
+
+        foreach (range(1, 4) as $ignored) {
+            $this->actingAs($admin)->post('/ajax/ajaxsynckaratrates', ['auto' => 1])
+                ->assertOk()
+                ->assertJsonPath('ok', false);
+        }
+
+        Http::assertSentCount(1);
+
+        // but the button still gets a real attempt
+        $this->actingAs($admin)->post('/ajax/ajaxsynckaratrates')->assertOk()->assertJsonPath('ok', false);
+
+        Http::assertSentCount(2);
+    }
+
+    /** The invoice entry pages run it; a saved invoice keeps the rate it was written with. */
+    public function test_only_the_invoice_entry_pages_sync_on_load(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        foreach (['createinvoice?branch=1', 'createinvoicewholesale?branch=1'] as $page) {
+            $this->actingAs($admin)->get('/'.$page)
+                ->assertOk()
+                ->assertSee('window.ejSyncKaratRates({ auto: true });', escape: false);
+        }
+
+        // the dropdown is everywhere, the automatic run is not
+        $this->actingAs($admin)->get('/dailyreport')
+            ->assertOk()
+            ->assertSee('window.ejSyncKaratRates', escape: false)
+            ->assertDontSee('window.ejSyncKaratRates({ auto: true });', escape: false);
+
+        if ($id = DB::table('tbl_invoice')->value('id')) {
+            $this->actingAs($admin)->get('/editinvoice?id='.$id)
+                ->assertOk()
+                ->assertDontSee('window.ejSyncKaratRates({ auto: true });', escape: false);
+        }
+    }
+
+    /** The Filament invoice create page carries the same automatic run; other panel pages do not. */
+    public function test_the_filament_invoice_page_syncs_on_load(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $this->actingAs($admin)->get('/admin/invoices/create')
+            ->assertOk()
+            ->assertSee('syncRates({ auto: true })', escape: false);
+
+        $this->actingAs($admin)->followingRedirects()->get('/admin')
+            ->assertOk()
+            ->assertSee('ej-rates__sync', escape: false)
+            ->assertDontSee('syncRates({ auto: true })', escape: false);
     }
 
     /** Both headers carry the button that drives all of the above. */
