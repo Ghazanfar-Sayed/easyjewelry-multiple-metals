@@ -265,6 +265,8 @@ class EditbillwholesaleController extends PageController
                         ->count();
 
                     if ($count == 1) {
+                        nonbarcode_blend_rate((int) ($item_ids[$i] ?? 0), $editbillbranch, (float) ($productgweight[$i] ?? 0), (float) ($productunitmaking[$i] ?? 0));
+
                         DB::table('tbl_item_nonbarcode')
                             ->where('item_id', (int) ($item_ids[$i] ?? 0))
                             ->where('branch', $editbillbranch)
@@ -279,6 +281,7 @@ class EditbillwholesaleController extends PageController
                             'rem_qty' => (float) ($productqty[$i] ?? 0),
                             'rem_gweight' => (float) ($productgweight[$i] ?? 0),
                             'rem_pweight' => (float) ($productpweight[$i] ?? 0),
+                            'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                             'branch' => $editbillbranch,
                         ]);
                     }

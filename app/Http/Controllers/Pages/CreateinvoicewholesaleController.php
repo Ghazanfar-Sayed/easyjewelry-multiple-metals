@@ -170,6 +170,7 @@ class CreateinvoicewholesaleController extends PageController
                                 'rem_qty' => -1 * (float) ($productqty[$i] ?? 0),
                                 'rem_gweight' => -1 * (float) ($productgweight[$i] ?? 0),
                                 'rem_pweight' => -1 * (float) ($productpweight[$i] ?? 0),
+                                'unitmaking' => fetchnonbarcodemakingrate((int) ($item_ids[$i] ?? 0), $createinvoicebranch),
                                 'branch' => $createinvoicebranch,
                             ]);
                         }

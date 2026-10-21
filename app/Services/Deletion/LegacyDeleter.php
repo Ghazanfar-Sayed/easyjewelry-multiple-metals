@@ -103,7 +103,7 @@ class LegacyDeleter
         $before = captureTransactionMetalState($id);
         foreach (DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->get() as $t) {
             if ((int) $t->type === 1) {
-                $this->adjustNonBarcode($t->item_id, $t->branch, +$t->quantity, +$t->gweight, +$t->pweight);
+                $this->adjustNonBarcode($t->item_id, $t->branch, +$t->quantity, +$t->gweight, +$t->pweight, fetchnonbarcodemakingrate($t->item_id, $t->branch));
             } elseif ((int) $t->type === 2) {
                 $this->adjustNonBarcode($t->item_id, $t->branch, -$t->quantity, -$t->gweight, -$t->pweight);
             }
@@ -156,7 +156,7 @@ class LegacyDeleter
                 }
             } elseif ($barcodeable === 2) {
                 if ((int) $d->type === 1) {
-                    $this->adjustNonBarcode($d->item_id, $d->branch, +$d->quantity, +$d->gweight, +$d->pweight);
+                    $this->adjustNonBarcode($d->item_id, $d->branch, +$d->quantity, +$d->gweight, +$d->pweight, (float) $d->unitmaking);
                 } elseif ((int) $d->type === 2) {
                     $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
                 }
@@ -290,13 +290,24 @@ class LegacyDeleter
         if ($barcodeable === 1) {
             $this->releaseBarcode($itemDetailsId);
         } elseif ($barcodeable === 2) {
-            $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, +$detail->pweight);
+            $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, +$detail->pweight, (float) $detail->unitmaking);
         }
     }
 
-    /** rem_qty/rem_gweight/rem_pweight += deltas for a non-barcode item in a branch. */
-    protected function adjustNonBarcode($itemId, $branch, $qty, $gweight, $pweight): void
+    /**
+     * rem_qty/rem_gweight/rem_pweight += deltas for a non-barcode item in a branch.
+     *
+     * $unitmaking is the rate of the stock arriving, and the sign of $gweight is the direction: a
+     * stock IN blends that rate into what is on hand, a stock OUT leaves the rate alone because
+     * stock leaves at the prevailing rate. Its own statement, and first — see
+     * nonbarcode_blend_rate() for why it must not be folded into the array below.
+     */
+    protected function adjustNonBarcode($itemId, $branch, $qty, $gweight, $pweight, $unitmaking = 0.0): void
     {
+        if ((float) $gweight > 0) {
+            nonbarcode_blend_rate($itemId, $branch, (float) $gweight, (float) $unitmaking);
+        }
+
         DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->update([
             'rem_qty' => DB::raw('rem_qty + ('.(float) $qty.')'),
             'rem_gweight' => DB::raw('rem_gweight + ('.(float) $gweight.')'),
@@ -387,7 +398,7 @@ class LegacyDeleter
                 $this->releaseBarcode($transfer->item_details_id);
                 DB::table('tbl_item_barcode')->where('in_type', 5)->where('in_ref_id', $id)->delete();
             } elseif ((int) $transfer->type === 2) {
-                $this->adjustNonBarcode($transfer->item_id, $transfer->from_branch, +$transfer->quantity, +$transfer->gweight, +$transfer->pweight);
+                $this->adjustNonBarcode($transfer->item_id, $transfer->from_branch, +$transfer->quantity, +$transfer->gweight, +$transfer->pweight, fetchnonbarcodemakingrate($transfer->item_id, $transfer->to_branch));
                 $this->adjustNonBarcode($transfer->item_id, $transfer->to_branch, -$transfer->quantity, -$transfer->gweight, -$transfer->pweight);
             }
         }

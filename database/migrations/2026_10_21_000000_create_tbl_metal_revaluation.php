@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Schema;
  *
  * A revaluation is saved as a DRAFT (status 1) and touches no stock. Only "Approve & Post"
  * (status 2, App\Services\MetalRevaluationWriter::post()) writes the new gweight / gweighttag /
- * unitmaking back onto tbl_item_barcode and the delta onto tbl_item_nonbarcode. Stock weight *is*
+ * unitmaking back onto tbl_item_barcode, and the signed weight delta plus the new making rate onto
+ * tbl_item_nonbarcode (see 2026_10_21_000200_add_unitmaking_to_tbl_item_nonbarcode). Stock weight *is*
  * stock value here, so the before/after pair and the signed difference on every line are the paper
  * trail that lets the balance sheet move for a reason somebody signed for.
  *

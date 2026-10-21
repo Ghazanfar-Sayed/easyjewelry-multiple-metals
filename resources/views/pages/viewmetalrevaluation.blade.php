@@ -45,7 +45,9 @@
           <p>
             The figures below are what <b>will</b> be written to stock when this revaluation is
             approved and posted. Pieces that are sold, put on layaway or re-weighed by somebody
-            else in the meantime are skipped at that point and reported.
+            else in the meantime are skipped at that point and reported. Non-barcoded stock is
+            revalued as one aggregate per item and branch and is applied as a signed difference,
+            so that skip concerns barcoded pieces only.
           </p>
         </div>
       @endif
@@ -105,9 +107,11 @@
             <table class="table table-bordered table-striped table-sm" id="table">
               <thead>
                 <tr>
+                  <th>Kind</th>
                   <th>Barcode</th>
                   <th>Description</th>
                   <th>Purity</th>
+                  <th>Qty</th>
                   <th>G.Weight</th>
                   <th>New G.Weight</th>
                   <th>Weight difference</th>
@@ -123,14 +127,16 @@
                 @foreach ($lines as $line)
                   <tr>
                     <td>
-                      @if ((int) $line->item_details_id > 0)
-                        {{ $line->barcode }}
+                      @if ((int) $line->barcodeable === 1)
+                        <span class="badge badge-info">Barcode</span>
                       @else
                         <span class="badge badge-secondary">Non-barcode</span>
                       @endif
                     </td>
+                    <td>{{ (string) $line->barcode !== '' ? $line->barcode : '-' }}</td>
                     <td>{{ $line->description }}</td>
                     <td>{{ $line->purity }}</td>
+                    <td>{{ (int) $line->quantity }}</td>
                     <td>{{ number_format((float) $line->old_gweight, $weight_accuracy) }}</td>
                     <td><b>{{ number_format((float) $line->new_gweight, $weight_accuracy) }}</b></td>
                     @php($wd = (float) $line->weight_difference)

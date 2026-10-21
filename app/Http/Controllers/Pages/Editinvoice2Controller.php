@@ -152,6 +152,8 @@ class Editinvoice2Controller extends PageController
 
                     } elseif ((int) ($rowitembarcodeable->barcodeable ?? 0) == 2) {
 
+                        nonbarcode_blend_rate($rowinvoicedetail->item_id, $rowinvoicedetail->branch, (float) $rowinvoicedetail->gweight, (float) $rowinvoicedetail->unitmaking);
+
                         DB::table('tbl_item_nonbarcode')
                             ->where('item_id', $rowinvoicedetail->item_id)
                             ->where('branch', $rowinvoicedetail->branch)
@@ -271,6 +273,7 @@ class Editinvoice2Controller extends PageController
                                 'rem_qty' => $productqtyneg,
                                 'rem_gweight' => $productgweightneg,
                                 'rem_pweight' => $productpweightneg,
+                                'unitmaking' => fetchnonbarcodemakingrate((int) ($item_id[$i] ?? 0), $editinvoicebranch),
                                 'branch' => $editinvoicebranch,
                             ], $current_timestamp));
                         }

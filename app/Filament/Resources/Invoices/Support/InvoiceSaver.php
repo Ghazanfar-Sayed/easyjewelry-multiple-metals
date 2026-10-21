@@ -155,6 +155,7 @@ class InvoiceSaver
                         'available' => 0,
                     ]);
                 } elseif ((int) ($item->barcodeable ?? 0) === 2) {
+                    nonbarcode_blend_rate($old->item_id, $old->branch, (float) $old->gweight, (float) $old->unitmaking);
                     DB::update(
                         'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
                         [(float) $old->quantity, (float) $old->gweight, (float) $old->pweight, $old->item_id, $old->branch]
@@ -319,6 +320,7 @@ class InvoiceSaver
                         'rem_qty' => -1 * $row['quantity'],
                         'rem_gweight' => -1 * $row['gweight'],
                         'rem_pweight' => -1 * $row['pweight'],
+                        'unitmaking' => fetchnonbarcodemakingrate($row['item_id'], $branch),
                         'branch' => $branch,
                     ]);
                 }

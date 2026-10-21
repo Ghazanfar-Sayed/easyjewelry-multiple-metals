@@ -100,6 +100,13 @@ class EntertransactionmController extends PageController
 
                 $checkcount = DB::table('tbl_item_nonbarcode')->where('item_id', $item_id)->where('branch', $branch)->count();
 
+                // tbl_transaction_metal carries no making columns, and both directions stay inside
+                // one branch, so the only defensible rate is the one already prevailing there —
+                // for an IN that is blending a rate into itself, a no-op, which is why neither
+                // UPDATE below touches `unitmaking`. Only a NEW row needs the prevailing rate, so
+                // that SUM(unitmaking * rem_gweight) keeps telling the truth.
+                $rate = fetchnonbarcodemakingrate($item_id, $branch);
+
                 if ($type == 1) {
                     if ($checkcount == 1) {
                         DB::table('tbl_item_nonbarcode')
@@ -115,6 +122,7 @@ class EntertransactionmController extends PageController
                             'rem_qty' => -1 * $productqty,
                             'rem_gweight' => -1 * $productgweight,
                             'rem_pweight' => -1 * $productpweight,
+                            'unitmaking' => $rate,
                             'branch' => $branch,
                         ]);
                     }
@@ -133,6 +141,7 @@ class EntertransactionmController extends PageController
                             'rem_qty' => $productqty,
                             'rem_gweight' => $productgweight,
                             'rem_pweight' => $productpweight,
+                            'unitmaking' => $rate,
                             'branch' => $branch,
                         ]);
                     }

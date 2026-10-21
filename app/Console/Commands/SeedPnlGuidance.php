@@ -312,7 +312,7 @@ class SeedPnlGuidance extends Command
 
         DB::table('tbl_invoice_details')->insert($this->detailLine(['invoice_id' => $id, 'item_details_id' => 0], $itemId, $pure, $m, $branch, $memo));
 
-        $this->stock($itemId, $branch, -$pure);
+        $this->stock($itemId, $branch, -$pure, $making);
     }
 
     private function bill(int $branch, string $date, int $userId, int $itemId, int $party, int $type, string $ref, float $pure, float $making, string $memo): void
@@ -350,7 +350,7 @@ class SeedPnlGuidance extends Command
 
         DB::table('tbl_bill_details')->insert($this->detailLine(['bill_id' => $id], $itemId, $pure, $m, $branch, $memo));
 
-        $this->stock($itemId, $branch, $pure);
+        $this->stock($itemId, $branch, $pure, $making);
     }
 
     private function salesReturn(int $branch, string $date, int $userId, int $itemId, int $party, int $type, string $ref, float $pure, float $making, string $memo): void
@@ -384,7 +384,7 @@ class SeedPnlGuidance extends Command
 
         DB::table('tbl_sales_return_details')->insert($this->detailLine(['salesreturn_id' => $id], $itemId, $pure, $m, $branch, $memo));
 
-        $this->stock($itemId, $branch, $pure);
+        $this->stock($itemId, $branch, $pure, $making);
     }
 
     private function purchaseReturn(int $branch, string $date, int $userId, int $itemId, int $party, int $type, string $ref, float $pure, float $making, string $memo): void
@@ -420,7 +420,7 @@ class SeedPnlGuidance extends Command
 
         DB::table('tbl_purchase_return_details')->insert($this->detailLine(['purchasereturn_id' => $id, 'item_details_id' => 0], $itemId, $pure, $m, $branch, $memo));
 
-        $this->stock($itemId, $branch, -$pure);
+        $this->stock($itemId, $branch, -$pure, $making);
     }
 
     /** type 1 = Sell (Metal to Currency), 0 = Buy (Currency to Metal). */
@@ -507,12 +507,23 @@ class SeedPnlGuidance extends Command
         ];
     }
 
-    /** Keeps tbl_item_nonbarcode in step so stock reports stay consistent with the documents. */
-    private function stock(int $itemId, int $branch, float $pure): void
+    /**
+     * Keeps tbl_item_nonbarcode in step so stock reports stay consistent with the documents.
+     *
+     * $making is the line's making AMOUNT (not a rate); the sign of $pure is the direction. A
+     * stock IN blends the arriving rate into what is on hand, a stock OUT leaves the rate alone
+     * because stock leaves at the prevailing rate — see nonbarcode_blend_rate().
+     */
+    private function stock(int $itemId, int $branch, float $pure, float $making = 0.0): void
     {
         $exists = DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->exists();
+        $rate = $pure == 0.0 ? 0.0 : abs($making / $pure);
 
         if ($exists) {
+            if ($pure > 0) {
+                nonbarcode_blend_rate($itemId, $branch, $pure, $rate);
+            }
+
             DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->update([
                 'rem_qty' => DB::raw('rem_qty + '.($pure > 0 ? 1 : -1)),
                 'rem_gweight' => DB::raw('rem_gweight + '.$pure),
@@ -527,6 +538,7 @@ class SeedPnlGuidance extends Command
             'rem_qty' => $pure > 0 ? 1 : -1,
             'rem_gweight' => $pure,
             'rem_pweight' => $pure,
+            'unitmaking' => $pure > 0 ? $rate : fetchnonbarcodemakingrate($itemId, $branch),
             'branch' => $branch,
         ]);
     }

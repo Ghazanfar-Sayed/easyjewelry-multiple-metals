@@ -166,6 +166,8 @@ class EditexchangemetalController extends PageController
                     }
                 } elseif (($rowitemtype->barcodeable ?? null) == 2) {
                     if ($rowexchangedetail->type == 1) {
+                        nonbarcode_blend_rate($rowexchangedetail->item_id, $rowexchangedetail->branch, (float) $rowexchangedetail->gweight, (float) $rowexchangedetail->unitmaking);
+
                         DB::table('tbl_item_nonbarcode')
                             ->where('item_id', $rowexchangedetail->item_id)
                             ->where('branch', $rowexchangedetail->branch)
@@ -294,6 +296,8 @@ class EditexchangemetalController extends PageController
                                     'rem_pweight' => DB::raw('rem_pweight - '.(float) ($productpweight[$i] ?? 0)),
                                 ]);
                         } elseif (($exchangetype[$i] ?? null) == 2) {
+                            nonbarcode_blend_rate((int) $item_id[$i], $editbranch, (float) ($productgweight[$i] ?? 0), (float) ($productunitmaking[$i] ?? 0));
+
                             DB::table('tbl_item_nonbarcode')
                                 ->where('item_id', (int) $item_id[$i])
                                 ->where('branch', $editbranch)
@@ -310,6 +314,7 @@ class EditexchangemetalController extends PageController
                                 'rem_qty' => -1 * (float) ($productqty[$i] ?? 0),
                                 'rem_gweight' => -1 * (float) ($productgweight[$i] ?? 0),
                                 'rem_pweight' => -1 * (float) ($productpweight[$i] ?? 0),
+                                'unitmaking' => fetchnonbarcodemakingrate((int) $item_id[$i], $editbranch),
                                 'branch' => $editbranch,
                             ]);
                         } elseif (($exchangetype[$i] ?? null) == 2) {
@@ -318,6 +323,7 @@ class EditexchangemetalController extends PageController
                                 'rem_qty' => (float) ($productqty[$i] ?? 0),
                                 'rem_gweight' => (float) ($productgweight[$i] ?? 0),
                                 'rem_pweight' => (float) ($productpweight[$i] ?? 0),
+                                'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                                 'branch' => $editbranch,
                             ]);
                         }

@@ -72,6 +72,10 @@ class EdittransactionmController extends PageController
             // Legacy reverted the stock of the FIRST detail row only (single fetch) before deleting all rows.
             $rowtransaction = DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->first();
 
+            // No `unitmaking` here on purpose: tbl_transaction_metal carries no making columns and
+            // both directions stay inside one branch, so the only defensible rate is the one
+            // already prevailing there — reversing leaves it exactly as it was. Both branches
+            // below are UPDATEs of an existing row, so no new row needs a rate either.
             if ($rowtransaction) {
                 if ((int) $rowtransaction->type == 1) {
                     DB::table('tbl_item_nonbarcode')
@@ -137,6 +141,12 @@ class EdittransactionmController extends PageController
 
                 $checkcount = DB::table('tbl_item_nonbarcode')->where('item_id', $item_id)->where('branch', $branch)->count();
 
+                // Same rule as EntertransactionmController::store(): no making columns on the
+                // source and a single branch, so an IN would blend a rate into itself (a no-op)
+                // and neither UPDATE touches `unitmaking`; only a NEW row is given the prevailing
+                // rate, so SUM(unitmaking * rem_gweight) keeps telling the truth.
+                $rate = fetchnonbarcodemakingrate($item_id, $branch);
+
                 if ($type == 1) {
                     if ($checkcount == 1) {
                         DB::table('tbl_item_nonbarcode')
@@ -152,6 +162,7 @@ class EdittransactionmController extends PageController
                             'rem_qty' => -1 * $productqty,
                             'rem_gweight' => -1 * $productgweight,
                             'rem_pweight' => -1 * $productpweight,
+                            'unitmaking' => $rate,
                             'branch' => $branch,
                         ]);
                     }
@@ -170,6 +181,7 @@ class EdittransactionmController extends PageController
                             'rem_qty' => $productqty,
                             'rem_gweight' => $productgweight,
                             'rem_pweight' => $productpweight,
+                            'unitmaking' => $rate,
                             'branch' => $branch,
                         ]);
                     }

@@ -61,7 +61,7 @@ Serve with `php artisan serve` or a virtual host pointing at `public/`.
 | *(new)* metal opening audit | `App\Services\OpeningAuditService` (+ `captureOpeningState()` / `recordOpeningAudit()`), table `tbl_opening_audit`, pages `/metalopeningaudit` + `/metalopeningauditdetail`, Filament `OpeningAuditResource` |
 | *(new)* party opening balance audit | `App\Services\PartyOpeningAuditService` (+ `capturePartyOpeningState()` / `recordPartyOpeningAudit()`; also logs every `/updateopening` run), table `tbl_party_opening_audit`, pages `/partyopeningaudit` + `/partyopeningauditdetail`, Filament `PartyOpeningAuditResource` |
 | *(new)* account opening balance audit | `App\Services\AccountOpeningAuditService` (+ `captureAccountOpeningState()` / `recordAccountOpeningAudit()`), table `tbl_account_opening_audit`, pages `/accountopeningaudit` + `/accountopeningauditdetail`, Filament `AccountOpeningAuditResource` |
-| *(new)* metal revaluation | Re-weighing stock already on the books and re-stating its making charge, as one dated, authorised document (client spec; no legacy file). Tables `tbl_metal_revaluation` + `tbl_metal_revaluation_details`, writer `App\Services\MetalRevaluationWriter` **shared by both UIs** (`saveDraft()` stores a draft and moves no stock; `post()` is the only thing that writes stock). Pages `/metalrevaluation` (filtered batch grid), `/postmetalrevaluation`, `/viewmetalrevaluations`, `/viewmetalrevaluation`, `/metalrevaluationreport`; Filament `MetalRevaluationResource` (list + view) with the custom create page `CreateMetalRevaluation` (a Repeater cannot carry `MAX_ROWS` = 1000 rows); `ajaxdelete` type 42 (**drafts only**); permissions `metal_revaluation.*` incl. the new `approve` action. "New Amount" is back-solved into `tbl_item_barcode.unitmaking` because making amount is never stored, so every report picks the new valuation up unchanged. A posted revaluation is immutable — it is corrected by entering another one. See "Metal revaluation" below |
+| *(new)* metal revaluation | Re-weighing stock already on the books and re-stating its making charge, as one dated, authorised document (client spec; no legacy file). Tables `tbl_metal_revaluation` + `tbl_metal_revaluation_details`, writer `App\Services\MetalRevaluationWriter` **shared by both UIs** (`saveDraft()` stores a draft and moves no stock; `post()` is the only thing that writes stock). Pages `/metalrevaluation` (filtered batch grid, barcoded pieces), `/metalrevaluationnonbarcode` (the same for non-barcoded stock), `/postmetalrevaluation`, `/viewmetalrevaluations`, `/viewmetalrevaluation`, `/metalrevaluationreport`; Filament `MetalRevaluationResource` (list + view) with the custom create pages `CreateMetalRevaluation` and `CreateNonBarcodeRevaluation` (a Repeater cannot carry `MAX_ROWS` = 1000 rows); `ajaxdelete` type 42 (**drafts only**); permissions `metal_revaluation.*` incl. the new `approve` action. "New Amount" is back-solved into `tbl_item_barcode.unitmaking` (barcoded) or `tbl_item_nonbarcode.unitmaking` (non-barcoded) because making amount is never stored, so every report picks the new valuation up unchanged. A posted revaluation is immutable — it is corrected by entering another one. See "Metal revaluation" below |
 | *(new)* metal revaluation audit | `App\Services\MetalRevaluationAuditService` (+ `captureMetalRevaluationState()` / `recordMetalRevaluationAudit()`; Added / Edited / Deleted concern a draft, **Posted** is the apply-to-stock event), table `tbl_metal_revaluation_audit`, pages `/metalrevaluationaudit` + `/metalrevaluationauditdetail`, Filament `MetalRevaluationAuditResource`. `AuditTrail::ACTIONS` gained `Posted` so the company-wide log can filter it |
 | *(new)* company-wide audit log (QuickBooks style) | `App\Services\AuditTrail` (one UNION over every `tbl_*_audit`, sources listed in `AuditTrail::SOURCES`), page `/auditlog` (`AuditlogController`), Filament `App\Filament\Pages\AuditLog` (`/admin/audit-log`) |
 | *(new)* closing date (QuickBooks "Closing Date and Password") | `tbl_config.closing_date` + `closing_password` (bcrypt) in Settings > General, `tbl_branch.closing_date` in the branch forms (a day and month without a year, `MM-DD`, applying to every year); `App\Support\ClosingDate` (a branch is closed up to the later of the two last passed closing days, `lastPassed()`; document registry `DOCUMENTS`, `guard()` / `unlock()`), classic rules `App\Support\ClosingDateRules` enforced by the `closing.date` middleware (`EnsureOpenPeriod`) + `/ajax/ajaxclosingcheck` + `partials/closing-date` (password prompt), Filament `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit` page traits, `ClosingDateFields` (delete / action password field), `LegacyDeleter` backstop. See "Closing date" below |
@@ -287,16 +287,91 @@ editable and bound two ways.
   "as of now" for every report date (`Reports\BalanceSheet` sums the barcode table with no date
   filter). A revaluation today therefore changes the printed stock figure of a past balance-sheet
   date. This cannot be fixed without rearchitecting stock valuation.
+
+### Non-barcoded stock
+
+The Non-Barcodes half of the spec, on its own page (`/metalrevaluationnonbarcode`, panel
+`CreateNonBarcodeRevaluation`). It is a separate page rather than a second section of the barcode
+grid because the two kinds share only half their columns — non-barcoded stock has no barcode, no
+printed tag, no location and no Shopify id, but it does have a piece count — and because the row
+keys come from different tables whose ids **overlap** (`tbl_item.id` vs `tbl_item_barcode.id`), so
+one grid holding both would be one off-by-one away from writing a piece's weight onto an item's
+aggregate. The two POST families (`revalbarcodeid[]` vs `revalitemid[]`) are kept distinct for the
+same reason. One document therefore holds one kind; the shared view / print / list pages carry a
+**Kind** and a **Qty** column so a reader can tell which.
+
+* **Non-barcoded stock now carries a making rate**, `tbl_item_nonbarcode.unitmaking`, mirroring
+  `tbl_item_barcode` exactly: the RATE is stored and the amount is always derived as
+  `unitmaking * rem_gweight`, so the house rule holds. A second `totalmaking` column was
+  deliberately not added — on a running balance that is a live figure, and the house rule exists
+  precisely so a live amount cannot go stale against the weight beside it.
+* **A row is an AGGREGATE per item + branch, not a piece.** "Stock of item X in branch Y" is a SUM,
+  because the legacy delta rule leaves a second signed-delta row behind whenever it cannot adjust
+  in place. So making is `SUM(unitmaking * rem_gweight)` and the displayed rate is its weighted
+  average (`fetchnonbarcodemakingrate()`). The **invariant** that makes this exact: `post()` SETs
+  one uniform rate across every row of the pair, **after** the weight delta, so a row
+  `adjustNonBarcodeStock()` has just inserted is covered too — afterwards the weighted average *is*
+  the stored rate and `SUM(unitmaking * rem_gweight)` equals the document's `new_making` to the
+  last fils.
+* **Staleness is strict**, as for a barcoded piece: a line is refused when the live
+  `SUM(rem_gweight)` no longer matches what the draft recorded. The weight delta would compose, but
+  `amount_difference` — the figure that was approved, is audited and will feed the journal seam —
+  was computed against the old base. The guard also guarantees a row exists to receive the rate and
+  that stock cannot be driven negative. A refused non-barcoded line is reported as `'N|<item id>'`,
+  the same notation `MetalRevaluationAuditService::lineIdentity()` uses; `skipped` stays
+  barcode-only, because an aggregate has no `available` / `layaway` / `soldtoshopify`.
+* **Stock-in carries its making.** Every document that posts non-barcoded stock now also carries
+  its line's rate onto the balance row. Weight is additive and a rate is not, so the direction
+  decides: a stock **IN** blends the arriving rate into what is on hand (a moving average over the
+  making value, `nonbarcode_blend_rate()`), a stock **OUT** leaves the rate alone because stock
+  leaves at the prevailing rate, and the signed-delta INSERT of an OUT carries
+  `fetchnonbarcodemakingrate()` so the aggregate loses exactly the value that left.
+  `tbl_transfer_metal` and `tbl_transaction_metal` have no making columns at all, so a transfer
+  moves the **source branch's** prevailing rate with the weight, and a metal transaction (one
+  branch, both directions) leaves the rate untouched.
+  **The blend is always its own statement, placed before the `rem_*` update** — MySQL evaluates
+  UPDATE assignments left to right, so folding it into the array would make the result depend on
+  whether `unitmaking` happened to be listed before `rem_gweight`: a silent valuation error with no
+  symptom. Same house rule as re-deriving `pweight` with a second statement.
+* **A stored rate is clamped at 0**, on both the write and the read side: a making rate is never
+  negative, but a document line can carry a negative making (there is a purchase line with
+  `unitmaking = -496` in the development data), and without the clamp that would subtract making
+  from the balance sheet. `nonbarcode_blend_rate()` wraps its result in `GREATEST(0, ...)` and
+  guards a non-positive denominator; `fetchnonbarcodemakingrate()` returns 0 for a non-positive
+  aggregate weight and for a negative result.
+* **A percentage cannot lift a rate of 0**, and non-barcoded stock starts with no rate until a
+  document gives it one, so the first rate is set with a **fixed, per gram** figure. **Per item**
+  adds the figure once per grid row, and a row is the item's whole stock in the branch, not one
+  piece. Both notes are on the page.
+* **Reports now count it.** `BranchStock` / `BranchController` and `Reports\BalanceSheet` /
+  `Balancesheet1Controller` no longer show zero making for non-barcoded stock: they multiply
+  `fetchnonbarcodemakingrate()` by **the weight the page itself prints**, rather than taking
+  `SUM(unitmaking * rem_gweight)` off the balance table, so each row stays internally consistent —
+  `making / gweight` is a rate a reader can look up. With no rate set the figure is 0, exactly as
+  before, so the rollout is quiet until the first revaluation posts.
+* **`fetchavailabilitynonbarcodes()` gained a twelfth source**: a POSTED revaluation's
+  `new_gweight - old_gweight` over `tbl_metal_revaluation_details` (non-barcoded lines only).
+  Without it a re-weigh would be invisible to that helper's seven consumers — it writes only the
+  `tbl_item_nonbarcode` balance, which the helper never reads — so the new making figure would move
+  while the weight beside it did not. It is a *difference* rather than a movement, additive like the
+  other eleven, and cannot double-count because nothing else feeding the helper reads that table.
+* **Dev fixture**: `php artisan ej:seed-nonbarcode-stock [--branch=1] [--items=3] [--remove]`.
+  Nothing in the development database holds non-barcoded stock, so the grid and the report figures
+  have nothing to show without it. It writes balance rows (the first item deliberately in **two**
+  rows at different rates, to exercise the weighted average and the uniform-rate invariant) plus
+  one `tbl_opening_details` row per item, because the reports derive their weight from the
+  transaction tables rather than from the balance.
 * **Not yet built** (designed, deferred): posting the net making difference to `tbl_journal` as a
   revaluation gain / loss — the seam is the bound no-op `App\Contracts\PostsMetalRevaluation` /
-  `NullMetalRevaluationPosting`; and making value for **non-barcoded** stock, which contributes
-  exactly zero making today by documented design (`BranchStock`), so the Non-Barcodes half of the
-  client's spec is not shipped. The writer already handles non-barcoded lines for **weight**.
+  `NullMetalRevaluationPosting`, which now has a real non-barcoded `amount_difference` to post.
+  `App\Support\Fifo\NonBarcodeMovements` does not yet know about revaluations either.
 * Code: `App\Services\MetalRevaluationWriter`, `App\Services\MetalRevaluationAuditService`,
   `App\Filament\Support\MetalRevaluationAuditDiff`, models `MetalRevaluation` /
-  `MetalRevaluationDetail` / `MetalRevaluationAudit`, `Pages\MetalrevaluationController` (+ the
-  list / view / report / audit controllers) with `pages/metalrevaluation.blade.php` and friends,
-  `App\Filament\Resources\MetalRevaluations\*`, tests in
+  `MetalRevaluationDetail` / `MetalRevaluationAudit`, `Pages\MetalrevaluationController` and
+  `Pages\MetalrevaluationnonbarcodeController` (+ the list / view / report / audit controllers)
+  with `pages/metalrevaluation.blade.php`, `pages/metalrevaluationnonbarcode.blade.php` and
+  friends, `App\Filament\Resources\MetalRevaluations\*`, the helpers
+  `fetchnonbarcodemakingrate()` / `nonbarcode_blend_rate()` in `app/Support/helpers.php`, tests in
   `tests/Feature/MetalRevaluationTest.php`.
 
 ## Deploying

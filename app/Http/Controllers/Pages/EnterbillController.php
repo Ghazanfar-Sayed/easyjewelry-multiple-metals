@@ -169,6 +169,8 @@ class EnterbillController extends PageController
                             ->count();
 
                         if ($selectcheck == 1) {
+                            nonbarcode_blend_rate($item_id[$i], $enterbillbranch, (float) ($productgweight[$i] ?? 0), (float) ($productunitmaking[$i] ?? 0));
+
                             DB::table('tbl_item_nonbarcode')
                                 ->where('item_id', $item_id[$i])
                                 ->where('branch', $enterbillbranch)
@@ -183,6 +185,7 @@ class EnterbillController extends PageController
                                 'rem_qty' => (float) ($productqty[$i] ?? 0),
                                 'rem_gweight' => (float) ($productgweight[$i] ?? 0),
                                 'rem_pweight' => (float) ($productpweight[$i] ?? 0),
+                                'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                                 'branch' => $enterbillbranch,
                             ]);
                         }

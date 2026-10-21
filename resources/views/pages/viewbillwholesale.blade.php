@@ -389,14 +389,18 @@
 <script>
 $(document).ready (function (){
 
-  // Legacy wrapped modals/modalentersubdetails.php inside this page's <form>; the port renders
-  // modals through the layout's modal stack, which comes BEFORE @yield('content') - so the modal
-  // (and its Save button) land outside the form and submitting posts nothing. Move it back in.
+  // Legacy wrapped modals/modalentersubdetails.php inside this page's form; the port renders
+  // modals through the layout's modal stack, which comes before the content section - so the
+  // modal (and its Save button) land outside the form and submitting posts nothing. Move it
+  // back in. EnterSubDetailsModalInFormTest keys on this prependTo() call.
+  //
+  // NEVER name a Blade directive in a comment here. Blade expands directives inside a <script>
+  // block and inside a JS comment alike, so the content-yield directive this comment used to
+  // spell out re-rendered the WHOLE content section into the middle of this script - every line
+  // of JavaScript after it then rendered as plain text on the page, and nothing on the page
+  // worked. The response was still valid HTML with a 200, so ej:smoke never saw it; the static
+  // guard is tests/Feature/BladeDirectiveInJsCommentTest.php.
   $('#entersubdetailsmodal').prependTo('#formviewbillwholesale');
-
-  // The layout renders the modals stack outside the page form; legacy had the sub-details modal inside it
-  // so that its Save button and dproductid[]/dgweight[]... inputs post with this form.
-  $('#entersubdetailsmodal').appendTo('#formviewbillwholesale');
 
 
     $('#nextopenentersubdetails').on('click', function() {

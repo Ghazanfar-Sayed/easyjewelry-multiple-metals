@@ -107,6 +107,8 @@ class EditinvoiceController extends PageController
                         'available' => 0,
                     ]);
                 } elseif (($rowitembarcodeable->barcodeable ?? null) == 2) {
+                    nonbarcode_blend_rate($rowinvoicedetail->item_id, $rowinvoicedetail->branch, (float) $rowinvoicedetail->gweight, (float) $rowinvoicedetail->unitmaking);
+
                     DB::update(
                         'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
                         [(float) $rowinvoicedetail->quantity, (float) $rowinvoicedetail->gweight, (float) $rowinvoicedetail->pweight, $rowinvoicedetail->item_id, $rowinvoicedetail->branch]
@@ -197,6 +199,7 @@ class EditinvoiceController extends PageController
                             'rem_qty' => -1 * (float) ($productqty[$i] ?? 0),
                             'rem_gweight' => -1 * (float) ($productgweight[$i] ?? 0),
                             'rem_pweight' => -1 * (float) ($productpweight[$i] ?? 0),
+                            'unitmaking' => fetchnonbarcodemakingrate((int) ($itemIds[$i] ?? 0), $editinvoicebranch),
                             'branch' => $editinvoicebranch,
                         ]);
                     }

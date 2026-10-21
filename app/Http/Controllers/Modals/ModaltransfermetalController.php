@@ -74,11 +74,20 @@ class ModaltransfermetalController extends Controller
                 $check1 = DB::table('tbl_item_nonbarcode')->where('item_id', $itemid)->where('branch', $tobranch)->count();
                 $check2 = DB::table('tbl_item_nonbarcode')->where('item_id', $itemid)->where('branch', $frombranch)->count();
 
+                // tbl_transfer_metal carries no making columns, so the value travels with the
+                // weight: the rate prevailing in the SOURCE branch is what arrives in the
+                // destination. Read before anything moves (see TransferMetal::save()).
+                $rate = fetchnonbarcodemakingrate($itemid, $frombranch);
+
                 if ($check1 == 1 && $check2 == 1) {
                     DB::update(
                         'update tbl_item_nonbarcode set rem_qty = rem_qty - ?, rem_gweight = rem_gweight - ?, rem_pweight = rem_pweight - ? where item_id = ? and branch = ?',
                         [$quantity, $gweight, $pweight, $itemid, $frombranch]
                     );
+
+                    // stock leaves the source at the prevailing rate, so the source rate is left
+                    // alone; the destination blends the arriving rate in
+                    nonbarcode_blend_rate($itemid, $tobranch, (float) $gweight, $rate);
 
                     DB::update(
                         'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
@@ -91,6 +100,7 @@ class ModaltransfermetalController extends Controller
                             'rem_qty' => -1 * $quantity,
                             'rem_gweight' => -1 * $gweight,
                             'rem_pweight' => -1 * $pweight,
+                            'unitmaking' => $rate,
                             'branch' => $frombranch,
                         ]);
                     } elseif ($check2 == 1) {
@@ -99,6 +109,7 @@ class ModaltransfermetalController extends Controller
                             'rem_qty' => $quantity,
                             'rem_gweight' => $gweight,
                             'rem_pweight' => $pweight,
+                            'unitmaking' => $rate,
                             'branch' => $tobranch,
                         ]);
                     }

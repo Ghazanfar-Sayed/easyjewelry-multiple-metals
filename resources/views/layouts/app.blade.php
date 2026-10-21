@@ -834,7 +834,7 @@
         @endif
 
         {{-- PORT-ERA ADDITION (Metal Revaluation: no legacy file) - keep on re-port --}}
-        @if ($page(['metalrevaluation', 'viewmetalrevaluations']))
+        @if ($page(['metalrevaluation', 'metalrevaluationnonbarcode', 'viewmetalrevaluations']))
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-balance-scale"></i>
@@ -846,6 +846,14 @@
                     <a href="{{ url('/metalrevaluation'.$branchgetid) }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Revalue Metal</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('metalrevaluationnonbarcode'))
+                  <li class="nav-item">
+                    <a href="{{ url('/metalrevaluationnonbarcode'.$branchgetid) }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Revalue Non-Barcoded Metal</p>
                     </a>
                   </li>
                   @endif

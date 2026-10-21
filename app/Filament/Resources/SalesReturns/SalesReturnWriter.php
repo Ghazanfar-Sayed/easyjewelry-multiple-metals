@@ -181,6 +181,7 @@ final class SalesReturnWriter
                 $count = DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->count();
 
                 if ($count == 1) {
+                    nonbarcode_blend_rate($itemId, $branch, $gweight, $unitmaking);
                     DB::update(
                         'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
                         [$quantity, $gweight, $pweight, $itemId, $branch]
@@ -191,6 +192,7 @@ final class SalesReturnWriter
                         'rem_qty' => $quantity,
                         'rem_gweight' => $gweight,
                         'rem_pweight' => $pweight,
+                        'unitmaking' => $unitmaking,
                         'branch' => $branch,
                     ]);
                 }

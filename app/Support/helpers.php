@@ -943,7 +943,127 @@ if (! function_exists('fetchavailabilitynonbarcodes')) {
         $add($agg('tbl_transfer_metal', [], $all ? null : 'to_branch'), 1);
         $add($agg('tbl_transfer_metal', [], $all ? null : 'from_branch'), -1);
 
+        // A POSTED metal revaluation, the twelfth source — and the only one that is a DIFFERENCE
+        // rather than a movement. Without it a re-weigh of non-barcoded stock would be invisible
+        // here (it writes only the tbl_item_nonbarcode balance, which this helper never reads),
+        // so every report built on this helper would keep showing the pre-revaluation weight
+        // while the making beside it moved. Additive like the other eleven, and it cannot
+        // double-count: nothing else that feeds this helper reads that table. Covered by
+        // idx_metal_revaluation_details_item (item_id, branch). Barcoded lines are excluded —
+        // those write tbl_item_barcode, which the barcoded half of every report reads directly.
+        $revaluation = DB::table('tbl_metal_revaluation_details as d')
+            ->join('tbl_metal_revaluation as r', 'r.id', '=', 'd.revaluation_id')
+            ->where('d.item_id', $itemid)
+            ->where('d.barcodeable', 2)
+            ->where('r.status', 2);
+
+        if (! $all) {
+            $revaluation->where('d.branch', (int) $sessionbranch);
+        }
+
+        $revalued = $revaluation->selectRaw(
+            'COALESCE(SUM(d.new_gweight - d.old_gweight), 0) AS tgweight,
+             COALESCE(SUM(d.new_pweight - d.old_pweight), 0) AS tpweight,
+             0 AS tquantity, 0 AS tcount'
+        )->first();
+
+        $add($revalued, 1);
+
         return [$quantity, $gweight, $pweight, $count >= 1 ? 'disabled' : ''];
+    }
+}
+
+if (! function_exists('fetchnonbarcodemakingrate')) {
+    /**
+     * The making rate per gross gram of the non-barcoded stock of one item
+     * (`tbl_item_nonbarcode.unitmaking`).
+     *
+     * An item + branch may hold several signed-delta balance rows, so this is the weighted average
+     * SUM(unitmaking * rem_gweight) / SUM(rem_gweight) rather than "the first row's rate": an
+     * average can never disagree with the SUM(unitmaking * rem_gweight) every report derives. It
+     * equals the single stored rate whenever every row carries it, which is the post-condition
+     * App\Services\MetalRevaluationWriter::post() guarantees.
+     *
+     * 0 when nothing is on hand, or when no document has yet given this stock a rate — which is
+     * the figure every report printed for non-barcoded making before this column existed.
+     *
+     * Same branch sentinel as fetchavailabilitynonbarcodes(): 'branch' / null / '' / non-numeric
+     * means every branch.
+     */
+    function fetchnonbarcodemakingrate(int|string $itemid, int|string|null $sessionbranch): float
+    {
+        $all = ($sessionbranch === 'branch' || $sessionbranch === null || $sessionbranch === '' || ! is_numeric($sessionbranch));
+
+        $query = DB::table('tbl_item_nonbarcode')->where('item_id', (int) $itemid);
+
+        if (! $all) {
+            $query->where('branch', (int) $sessionbranch);
+        }
+
+        $row = $query->selectRaw('COALESCE(SUM(unitmaking * rem_gweight), 0) AS making,
+                                  COALESCE(SUM(rem_gweight), 0) AS g')->first();
+
+        $gweight = (float) ($row->g ?? 0);
+
+        // No stock on hand means no rate — and a NEGATIVE aggregate weight (possible while
+        // signed-delta rows are outstanding) would flip the sign of a perfectly good rate, so it
+        // is treated the same way. A making rate is never negative either: the revaluation writer
+        // refuses a typed negative rate and bulkRate() clamps at 0, so a document line carrying a
+        // negative making must not be able to turn stock making negative through this helper
+        // (there is real data with unitmaking = -496 on a purchase line). Both cases report 0,
+        // which is exactly the figure every report showed before this column existed.
+        if ($gweight <= 0.0) {
+            return 0.0;
+        }
+
+        return max(0.0, (float) $row->making / $gweight);
+    }
+}
+
+if (! function_exists('nonbarcode_blend_rate')) {
+    /**
+     * Blend an incoming making rate into the stored rate of non-barcoded stock, for a stock IN.
+     *
+     * Weight is additive, a rate is not: stock arriving at a different making charge has to be
+     * blended into what is already on hand, so `tbl_item_nonbarcode.unitmaking` is a moving
+     * average of the making VALUE (which IS additive) over the weight:
+     *
+     *     (unitmaking * rem_gweight + inGweight * inUnitmaking) / (rem_gweight + inGweight)
+     *
+     * This runs as its OWN statement, BEFORE the caller's `rem_* += delta` update — the same house
+     * rule that re-derives barcoded `pweight` with a second statement
+     * (MetalRevaluationWriter::post(), PrintBatch::save()). It has to be separate, and it has to be
+     * first: MySQL evaluates UPDATE assignments left to right, so folding this into the caller's
+     * array would make the result depend on whether `unitmaking` happens to be listed before
+     * `rem_gweight` — a silent valuation error with no symptom. Keeping it a statement of its own
+     * leaves every existing stock-movement statement in the app byte-identical.
+     *
+     * A stock OUT does not call this at all: stock leaves at the prevailing rate, so the rate is
+     * simply left alone. The INSERT branch of the legacy signed-delta rule does not call it either
+     * — there is no row to blend with, so the new row carries the incoming rate for an IN, or
+     * fetchnonbarcodemakingrate() for an OUT.
+     *
+     * Known approximation: reversing a stock IN (an edit or a delete) is applied as an OUT, so it
+     * removes value at the current average rather than un-weighting the original contribution.
+     * Un-weighting is not recoverable once other stock has arrived, and the legacy delta rule has
+     * the same property for weight.
+     */
+    function nonbarcode_blend_rate(int|string $itemid, int|string $branch, float $inGweight, float $inUnitmaking): void
+    {
+        if ($inGweight == 0.0) {
+            return;
+        }
+
+        // GREATEST(0, ...) because a making rate is never negative: the revaluation writer refuses
+        // a typed negative rate and bulkRate() clamps the same way, and there is real data with
+        // unitmaking = -496 on a purchase line. The denominator test is <= 0, not = 0: a
+        // non-positive total weight would otherwise flip the sign of the blended rate.
+        DB::table('tbl_item_nonbarcode')
+            ->where('item_id', (int) $itemid)
+            ->where('branch', (int) $branch)
+            ->update(['unitmaking' => DB::raw('CASE WHEN (rem_gweight + ('.$inGweight.')) <= 0 THEN 0
+                ELSE GREATEST(0, (unitmaking * rem_gweight + ('.($inGweight * $inUnitmaking).'))
+                     / (rem_gweight + ('.$inGweight.'))) END')]);
     }
 }
 

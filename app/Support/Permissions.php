@@ -109,7 +109,7 @@ class Permissions
         ]],
         'metal_revaluation' => ['Metal Revaluations', 'Metal Revaluations', [
             'view' => ['viewmetalrevaluations', 'viewmetalrevaluation'],
-            'create' => ['metalrevaluation'],
+            'create' => ['metalrevaluation', 'metalrevaluationnonbarcode'],
             // a draft is edited / deleted in place; a POSTED revaluation is immutable and is
             // corrected by entering a new one, so these two only ever reach a draft
             'edit' => [],

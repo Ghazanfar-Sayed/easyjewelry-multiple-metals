@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Filament\Support\ExchangeMath;
 use App\Filament\Resources\MetalRevaluations\Pages\CreateMetalRevaluation;
+use App\Filament\Resources\MetalRevaluations\Pages\CreateNonBarcodeRevaluation;
 use App\Filament\Resources\MetalRevaluations\Pages\ViewMetalRevaluation;
 use App\Models\MetalRevaluation;
 use Livewire\Livewire;
@@ -1271,5 +1273,939 @@ class MetalRevaluationTest extends TestCase
             'with no branch the page must ask for one');
         $this->assertStringNotContainsString('name="revalbarcodeid[]"', $html,
             'and must not render a grid for every branch at once');
+    }
+
+    // ================================================================= NON-BARCODED STOCK
+    //
+    // The Non-Barcodes half. A row is one AGGREGATE per item + branch, not a piece, so the old
+    // figures are a SUM over however many signed-delta rows the legacy rule has left behind, and
+    // the making rate lives on tbl_item_nonbarcode.unitmaking with the amount always derived as
+    // unitmaking * rem_gweight.
+
+    /** A non-barcodeable item (barcodeable = 2). */
+    protected function nonBarcodeItem(): int
+    {
+        return (int) DB::table('tbl_item')->insertGetId([
+            'karat' => '22',
+            'item_code' => 'REVALNB'.uniqid(),
+            'description' => 'Non-barcoded revaluation test item',
+            'standard_purity' => 0.916,
+            'actual_purity' => 0.92,
+            'barcodeable' => 2,
+            'taxable' => 1,
+        ]);
+    }
+
+    /** One balance row. Several per item + branch is normal — that is what the delta rule makes. */
+    protected function nonBarcodeStock(int $itemId, float $qty, float $gweight, float $rate, ?int $branch = null): int
+    {
+        return (int) DB::table('tbl_item_nonbarcode')->insertGetId([
+            'item_id' => $itemId,
+            'rem_qty' => $qty,
+            'rem_gweight' => $gweight,
+            'rem_pweight' => round($gweight * 0.92, 3),
+            'unitmaking' => $rate,
+            'branch' => $branch ?? $this->branch,
+        ]);
+    }
+
+    /** What every report derives, and what posting must leave behind. */
+    protected function nbAgg(int $itemId, ?int $branch = null): object
+    {
+        return DB::table('tbl_item_nonbarcode')
+            ->where('item_id', $itemId)->where('branch', $branch ?? $this->branch)
+            ->selectRaw('COUNT(id) AS n, COALESCE(SUM(rem_qty),0) AS qty,
+                         COALESCE(SUM(rem_gweight),0) AS g, COALESCE(SUM(rem_pweight),0) AS p,
+                         COALESCE(SUM(unitmaking * rem_gweight),0) AS making,
+                         COUNT(DISTINCT unitmaking) AS rates')
+            ->first();
+    }
+
+    protected function nbLine(int $revaluationId): object
+    {
+        return DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $revaluationId)->first();
+    }
+
+    // ----------------------------------------------------------------- the dangerous default
+
+    public function test_a_blank_non_barcode_row_writes_nothing(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $result = W::saveDraft($this->header(), [], [$itemId => [
+            'new_gweight' => '', 'new_unitmaking' => '', 'new_amount' => '',
+        ]], 1);
+
+        $this->assertSame(0, $result['id'], 'nothing typed means nothing saved');
+        $this->assertSame($this->baseline, DB::table('tbl_metal_revaluation')->count());
+
+        $agg = $this->nbAgg($itemId);
+        $this->assertSame(50.000, round((float) $agg->g, 3));
+        $this->assertSame(400.00, round((float) $agg->making, 2));
+    }
+
+    public function test_whitespace_and_null_are_also_untouched_for_a_non_barcode_row(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $this->assertSame(0, W::saveDraft($this->header(), [], [$itemId => [
+            'new_gweight' => '   ', 'new_unitmaking' => null, 'new_amount' => "\t",
+        ]], 1)['id']);
+    }
+
+    public function test_a_zero_or_negative_non_barcode_new_gweight_is_refused_and_reported(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $zero = W::saveDraft($this->header(), [], [$itemId => ['new_gweight' => '0']], 1);
+        $this->assertSame(0, $zero['id']);
+        $this->assertSame(['N|'.$itemId], $zero['invalid'], 'reported with the audit line notation');
+
+        $negative = W::saveDraft($this->header(), [], [$itemId => ['new_gweight' => '-5']], 1);
+        $this->assertSame(['N|'.$itemId], $negative['invalid']);
+
+        $this->assertSame(50.000, round((float) $this->nbAgg($itemId)->g, 3), 'stock untouched');
+    }
+
+    /**
+     * With nothing on hand there is no making to re-state, no row for post() to write the rate
+     * onto, and no divisor for the rate back-solve — so it is refused even though a rate was typed.
+     */
+    public function test_a_non_barcode_line_is_refused_when_nothing_is_on_hand(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+
+        $result = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.00']], 1);
+
+        $this->assertSame(0, $result['id']);
+        $this->assertSame(['N|'.$itemId], $result['invalid']);
+    }
+
+    /** A barcoded item in the non-barcode array would invent a balance nothing else maintains. */
+    public function test_a_barcoded_item_passed_in_the_non_barcode_array_is_refused(): void
+    {
+        $result = W::saveDraft($this->header(), [], [$this->itemId => ['new_unitmaking' => '9.00']], 1);
+
+        $this->assertSame(0, $result['id']);
+        $this->assertSame([], $result['invalid'], 'silently skipped, not reported as a bad figure');
+        $this->assertSame(0, (int) DB::table('tbl_item_nonbarcode')->where('item_id', $this->itemId)->count(),
+            'and no phantom non-barcode balance row');
+    }
+
+    // ----------------------------------------------------------------- old values come from stock
+
+    /** The browser used to have to post `old_amount`; it is now read from stock and ignored. */
+    public function test_the_old_non_barcode_rate_and_making_come_from_stock_not_the_browser(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.50);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => [
+            'new_unitmaking' => '9.50',
+            'old_amount' => '99999',
+        ]], 1);
+
+        $line = $this->nbLine($draft['id']);
+        $this->assertSame(425.00, (float) $line->old_making, 'SUM(unitmaking * rem_gweight)');
+        $this->assertSame(8.50, (float) $line->old_unitmaking);
+        $this->assertSame(50.000, (float) $line->old_gweight);
+    }
+
+    /** Stock of one item in one branch is a SUM, so the old rate is its weighted average. */
+    public function test_the_old_non_barcode_rate_is_the_weighted_average_of_every_row(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 3, 30.000, 8.00);
+        $this->nonBarcodeStock($itemId, 2, 20.000, 10.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.00']], 1);
+        $line = $this->nbLine($draft['id']);
+
+        $this->assertSame(50.000, (float) $line->old_gweight);
+        $this->assertSame(440.00, (float) $line->old_making, '30 x 8 + 20 x 10');
+        $this->assertSame(8.80, (float) $line->old_unitmaking, '440 / 50');
+        $this->assertSame(5, (int) $line->quantity, 'the piece count is the SUM too');
+    }
+
+    /** A delta row another document left at the 0 default dilutes the rate, consistently. */
+    public function test_a_zero_rate_row_dilutes_the_old_non_barcode_rate_consistently(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 3, 30.000, 8.00);
+        $this->nonBarcodeStock($itemId, 2, 20.000, 0.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.00']], 1);
+        $line = $this->nbLine($draft['id']);
+
+        $this->assertSame(240.00, (float) $line->old_making);
+        $this->assertSame(4.80, (float) $line->old_unitmaking, '240 / 50');
+        $this->assertSame(round(4.80 * 50.000, 2), round((float) $line->old_making, 2),
+            'the displayed rate times the weight is the stored amount');
+    }
+
+    // ----------------------------------------------------------------- the making arithmetic
+
+    /** The point of the document: re-stating making with no new weight at all. */
+    public function test_non_barcode_making_can_be_changed_without_touching_the_weight(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.50']], 1);
+        $line = $this->nbLine($draft['id']);
+
+        $this->assertSame(50.000, (float) $line->new_gweight, 'the weight is kept');
+        $this->assertSame(0.0, (float) $line->weight_difference);
+        $this->assertSame(475.00, (float) $line->new_making);
+        $this->assertSame(75.00, (float) $line->amount_difference);
+        $this->assertSame(1, (int) $line->making_overridden);
+    }
+
+    public function test_a_non_barcode_new_amount_back_solves_the_rate(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $line = $this->nbLine(W::saveDraft($this->header(), [], [$itemId => ['new_amount' => '520.00']], 1)['id']);
+
+        $this->assertSame(10.40, (float) $line->new_unitmaking, '520 / 50');
+        $this->assertSame(520.00, (float) $line->new_making);
+    }
+
+    /** The document records what the books will say, not what was typed. */
+    public function test_a_non_barcode_amount_that_does_not_divide_evenly_records_the_derived_figure(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 49.000, 8.00);
+
+        $line = $this->nbLine(W::saveDraft($this->header(), [], [$itemId => ['new_amount' => '370.00']], 1)['id']);
+
+        $this->assertSame(7.55, (float) $line->new_unitmaking, '370 / 49 kept to amount_accuracy');
+        $this->assertSame(369.95, (float) $line->new_making, '7.55 x 49, the figure reports will derive');
+        $this->assertNotSame(370.00, (float) $line->new_making);
+    }
+
+    public function test_the_rate_wins_when_both_non_barcode_making_inputs_arrive(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $line = $this->nbLine(W::saveDraft($this->header(), [], [$itemId => [
+            'new_unitmaking' => '11.00', 'new_amount' => '520.00',
+        ]], 1)['id']);
+
+        $this->assertSame(11.00, (float) $line->new_unitmaking);
+        $this->assertSame(550.00, (float) $line->new_making, 'derived from the rate, not the amount');
+    }
+
+    public function test_a_negative_non_barcode_rate_is_refused(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $result = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '-1']], 1);
+
+        $this->assertSame(0, $result['id']);
+        $this->assertSame(['N|'.$itemId], $result['invalid']);
+    }
+
+    public function test_non_barcode_weight_and_making_can_change_together(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $line = $this->nbLine(W::saveDraft($this->header(), [], [$itemId => [
+            'new_gweight' => '49.000', 'new_unitmaking' => '9.50',
+        ]], 1)['id']);
+
+        $this->assertSame(-1.000, (float) $line->weight_difference);
+        $this->assertSame(465.50, (float) $line->new_making, '9.50 x 49');
+        $this->assertSame(65.50, (float) $line->amount_difference);
+        $this->assertSame(round(49.000 * 0.92, 3), (float) $line->new_pweight);
+    }
+
+    /** An untouched rate rescales the making with the new weight, as the barcode path does. */
+    public function test_an_untouched_non_barcode_rate_rescales_the_making(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $line = $this->nbLine(W::saveDraft($this->header(), [], [$itemId => ['new_gweight' => '40.000']], 1)['id']);
+
+        $this->assertSame(8.00, (float) $line->new_unitmaking, 'the old rate is kept');
+        $this->assertSame(320.00, (float) $line->new_making, '8.00 x 40');
+        $this->assertSame(0, (int) $line->making_overridden);
+    }
+
+    public function test_an_unchanged_non_barcode_row_creates_no_document(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $this->assertSame(0, W::saveDraft($this->header(), [], [$itemId => [
+            'new_gweight' => '50.000', 'new_unitmaking' => '8.00',
+        ]], 1)['id']);
+    }
+
+    public function test_non_barcode_differences_are_computed_server_side(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $line = $this->nbLine(W::saveDraft($this->header(), [], [$itemId => [
+            'new_gweight' => '49.000',
+            'weight_difference' => '999',
+            'amount_difference' => '999',
+            'old_amount' => '1',
+        ]], 1)['id']);
+
+        $this->assertSame(-1.000, (float) $line->weight_difference);
+        $this->assertSame(round(8.00 * 49.000 - 400.00, 2), (float) $line->amount_difference);
+    }
+
+    // ----------------------------------------------------------------- posting
+
+    public function test_save_draft_moves_no_non_barcode_stock(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        W::saveDraft($this->header(), [], [$itemId => ['new_gweight' => '49.000', 'new_unitmaking' => '9.50']], 1);
+
+        $agg = $this->nbAgg($itemId);
+        $this->assertSame(50.000, round((float) $agg->g, 3));
+        $this->assertSame(400.00, round((float) $agg->making, 2));
+    }
+
+    /** The rate belongs to the item + branch, not to a row, so every row gets it. */
+    public function test_posting_a_non_barcode_line_sets_the_rate_on_every_row(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 3, 30.000, 8.00);
+        $this->nonBarcodeStock($itemId, 2, 20.000, 10.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.50']], 1);
+        $line = $this->nbLine($draft['id']);
+
+        W::post($draft['id'], 1);
+
+        $agg = $this->nbAgg($itemId);
+        $this->assertSame(1, (int) $agg->rates, 'one uniform rate across the pair');
+        $this->assertSame(50.000, round((float) $agg->g, 3), 'a making-only post moves no weight');
+        $this->assertSame((float) $line->new_making, round((float) $agg->making, 2),
+            'SUM(unitmaking * rem_gweight) is exactly what the document promised');
+    }
+
+    /**
+     * The ordering test. adjustNonBarcodeStock() inserts a third row for the weight delta, and
+     * the rate is written AFTER it — so the new row is covered. It fails if the rate UPDATE runs
+     * before the delta.
+     */
+    public function test_a_delta_row_inserted_at_post_time_carries_the_new_rate(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 3, 30.000, 8.00);
+        $this->nonBarcodeStock($itemId, 2, 20.000, 10.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => [
+            'new_gweight' => '49.000', 'new_unitmaking' => '9.50',
+        ]], 1);
+        $line = $this->nbLine($draft['id']);
+
+        W::post($draft['id'], 1);
+
+        $agg = $this->nbAgg($itemId);
+        $this->assertSame(3, (int) $agg->n, 'the delta is a third row, never a SET on the others');
+        $this->assertSame(1, (int) $agg->rates, 'including the row just inserted');
+        $this->assertSame(49.000, round((float) $agg->g, 3));
+        $this->assertSame((float) $line->new_pweight, round((float) $agg->p, 3));
+        $this->assertSame((float) $line->new_making, round((float) $agg->making, 2));
+    }
+
+    /** A making-only post must not litter an all-zero delta row. */
+    public function test_a_making_only_non_barcode_post_inserts_no_extra_stock_row(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 3, 30.000, 8.00);
+        $this->nonBarcodeStock($itemId, 2, 20.000, 10.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.50']], 1);
+        W::post($draft['id'], 1);
+
+        $this->assertSame(2, (int) $this->nbAgg($itemId)->n);
+    }
+
+    public function test_posting_twice_does_not_apply_the_non_barcode_difference_twice(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_gweight' => '49.000']], 1);
+        W::post($draft['id'], 1);
+        $again = W::post($draft['id'], 1);
+
+        $this->assertSame('already_posted', $again['status']);
+        $this->assertSame(49.000, round((float) $this->nbAgg($itemId)->g, 3));
+    }
+
+    /** The rate update must be branch-scoped, or one branch's revaluation re-prices them all. */
+    public function test_a_non_barcode_revaluation_does_not_touch_another_branch(): void
+    {
+        $other = (int) DB::table('tbl_branch')->where('id', '<>', $this->branch)->value('id');
+        $this->assertNotNull($other, 'this test needs a second branch');
+
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00, $other);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_gweight' => '49.000', 'new_unitmaking' => '9.50']], 1);
+        W::post($draft['id'], 1);
+
+        $far = $this->nbAgg($itemId, $other);
+        $this->assertSame(50.000, round((float) $far->g, 3), 'the other branch keeps its weight');
+        $this->assertSame(400.00, round((float) $far->making, 2), 'and its rate');
+    }
+
+    // ----------------------------------------------------------------- staleness
+
+    public function test_a_non_barcode_line_whose_aggregate_weight_moved_since_drafting_is_refused(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.50']], 1);
+
+        // somebody sold 5 g between drafting and approving
+        DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)
+            ->update(['rem_gweight' => DB::raw('rem_gweight - 5')]);
+
+        $result = W::post($draft['id'], 1);
+
+        $this->assertSame(0, $result['posted']);
+        $this->assertSame(['N|'.$itemId], $result['stale']);
+        $this->assertSame(8.00, (float) DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->value('unitmaking'),
+            'the rate must not be written against a base that moved');
+    }
+
+    /** No rows left means no row to receive the rate — refused rather than silently doing nothing. */
+    public function test_a_non_barcode_line_is_stale_when_its_stock_rows_were_deleted(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.50']], 1);
+
+        DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->delete();
+
+        $result = W::post($draft['id'], 1);
+
+        $this->assertSame(0, $result['posted']);
+        $this->assertSame(['N|'.$itemId], $result['stale']);
+        $this->assertSame(0, (int) $this->nbAgg($itemId)->n, 'and nothing was created');
+    }
+
+    public function test_good_lines_still_post_when_a_non_barcode_line_is_stale(): void
+    {
+        $barcodeId = $this->barcode();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $draft = W::saveDraft(
+            $this->header(),
+            [$barcodeId => ['new_gweight' => '43.100']],
+            [$itemId => ['new_unitmaking' => '9.50']],
+            1
+        );
+
+        DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)
+            ->update(['rem_gweight' => DB::raw('rem_gweight - 5')]);
+
+        $result = W::post($draft['id'], 1);
+
+        $this->assertSame(1, $result['posted'], 'the barcoded line still applies');
+        $this->assertSame(['N|'.$itemId], $result['stale']);
+        $this->assertSame(43.100, (float) $this->barcodeRow($barcodeId)->gweight);
+    }
+
+    // ----------------------------------------------------------------- summary, cap, audit
+
+    public function test_the_header_summary_adds_barcoded_and_non_barcoded_lines_together(): void
+    {
+        $barcodeId = $this->barcode();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $draft = W::saveDraft(
+            $this->header(),
+            [$barcodeId => ['new_unitmaking' => '9.00']],
+            [$itemId => ['new_unitmaking' => '9.50']],
+            1
+        );
+
+        $doc = DB::table('tbl_metal_revaluation')->where('id', $draft['id'])->first();
+        $lines = DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $draft['id'])->get();
+
+        $this->assertSame(2, (int) $doc->line_count);
+        $this->assertSame(2, $lines->count());
+        $this->assertSame(
+            round($lines->sum(fn ($l) => (float) $l->new_making), 2),
+            round((float) $doc->new_making, 2),
+            'the header total mixes both kinds'
+        );
+        $this->assertSame(
+            round($lines->sum(fn ($l) => (float) $l->amount_difference), 2),
+            round((float) $doc->amount_difference, 2)
+        );
+    }
+
+    public function test_the_row_cap_counts_barcoded_and_non_barcoded_rows_together(): void
+    {
+        $barcodeRows = array_fill(1, W::MAX_ROWS, ['new_gweight' => '1.000']);
+        $itemRows = [1 => ['new_gweight' => '1.000']];
+
+        $result = W::saveDraft($this->header(), $barcodeRows, $itemRows, 1);
+
+        $this->assertTrue($result['over_cap']);
+        $this->assertSame(0, $result['id']);
+    }
+
+    /** The user's ask, asserted: a non-barcode line now carries a real unit and total making. */
+    public function test_the_audit_snapshot_of_a_non_barcode_line_keeps_the_old_rate(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.50']], 1);
+        W::post($draft['id'], 1);
+
+        $audit = DB::table('tbl_metal_revaluation_audit')
+            ->where('revaluation_id', $draft['id'])->where('action', 'Posted')->first();
+
+        $this->assertNotNull($audit);
+
+        $snapshot = json_decode((string) $audit->snapshot_json, true);
+        $line = $snapshot['lines'][0];
+
+        $this->assertSame('Non-barcode', $line['kind']);
+        $this->assertSame(8.00, (float) $line['old_unitmaking']);
+        $this->assertSame(400.00, (float) $line['old_making']);
+        $this->assertSame(9.50, (float) $line['unit_making'], 'no longer zero for non-barcoded stock');
+        $this->assertSame(475.00, (float) $line['total_making']);
+    }
+
+    // ----------------------------------------------------------------- the classic page
+
+    public function test_the_classic_non_barcode_page_saves_a_draft_and_then_posts_it(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $this->actingAs($admin)->post('/metalrevaluationnonbarcode?branch='.$this->branch, [
+            'savemetalrevaluation' => '1',
+            'metalrevaluationbranch' => $this->branch,
+            'reference' => 'RV-NB-HTTP-1',
+            'date' => date('d/m/Y'),
+            'description' => 'driven through the real handler',
+            'filter_karat' => '22',
+            'filter_item_id' => 0,
+            'revaluationid' => 0,
+            'revalitemid' => [$itemId],
+            'revalnbnewgweight' => [''],
+            'revalnbnewunitmaking' => ['9.50'],
+            'revalnbnewamount' => [''],
+            'revalnbreason' => ['Making review'],
+        ])->assertRedirect();
+
+        $doc = DB::table('tbl_metal_revaluation')->where('reference', 'RV-NB-HTTP-1')->first();
+
+        $this->assertNotNull($doc, 'the POST should have stored a draft');
+        $this->assertSame(W::STATUS_DRAFT, (int) $doc->status);
+        $this->assertSame(400.00, round((float) $this->nbAgg($itemId)->making, 2), 'saving must not move stock');
+
+        $line = $this->nbLine((int) $doc->id);
+        $this->assertSame(W::KIND_NONBARCODE, (int) $line->barcodeable);
+        $this->assertSame(0, (int) $line->item_details_id);
+        $this->assertSame('Making review', $line->reason);
+
+        $this->actingAs($admin)->post('/postmetalrevaluation?id='.$doc->id, [
+            'postmetalrevaluation' => '1',
+            'revaluationid' => $doc->id,
+            'date' => date('d/m/Y'),
+        ])->assertRedirect();
+
+        $agg = $this->nbAgg($itemId);
+        $this->assertSame(475.00, round((float) $agg->making, 2));
+        $this->assertSame(9.50, (float) DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->value('unitmaking'));
+    }
+
+    public function test_the_classic_non_barcode_page_ignores_blank_rows(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $touched = $this->nonBarcodeItem();
+        $untouched = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($touched, 5, 50.000, 8.00);
+        $this->nonBarcodeStock($untouched, 5, 60.000, 8.00);
+
+        $this->actingAs($admin)->post('/metalrevaluationnonbarcode?branch='.$this->branch, [
+            'savemetalrevaluation' => '1',
+            'metalrevaluationbranch' => $this->branch,
+            'reference' => 'RV-NB-HTTP-2',
+            'date' => date('d/m/Y'),
+            'revaluationid' => 0,
+            'revalitemid' => [$touched, $untouched],
+            'revalnbnewgweight' => ['49.000', ''],
+            'revalnbnewunitmaking' => ['', ''],
+            'revalnbnewamount' => ['', ''],
+        ])->assertRedirect();
+
+        $doc = DB::table('tbl_metal_revaluation')->where('reference', 'RV-NB-HTTP-2')->first();
+
+        $this->assertSame(1, (int) $doc->line_count, 'only the typed row becomes a line');
+        $this->assertSame($touched, (int) $this->nbLine((int) $doc->id)->item_id);
+        $this->assertSame(60.000, round((float) $this->nbAgg($untouched)->g, 3));
+    }
+
+    public function test_the_classic_non_barcode_grid_loads_and_carries_its_own_input_family(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 3, 30.000, 8.00);
+        $this->nonBarcodeStock($itemId, 2, 20.000, 10.00);
+
+        $html = $this->actingAs($admin)
+            ->get('/metalrevaluationnonbarcode?branch='.$this->branch.'&loaded=1')
+            ->assertOk()->getContent();
+
+        $this->assertStringContainsString('name="revalitemid[]"', $html);
+        $this->assertStringContainsString('name="revalnbnewunitmaking[]"', $html);
+        $this->assertStringContainsString('savemetalrevaluation', $html, 'the closing-date flag must be a hidden input');
+        $this->assertStringContainsString('2 rows', $html, 'a multi-row aggregate is badged');
+        $this->assertStringNotContainsString('name="revalbarcodeid[]"', $html,
+            'the barcode input family must never appear on this page');
+        $this->assertStringNotContainsString('name="revalnewgweighttag[]"', $html,
+            'non-barcoded stock has no printed tag');
+    }
+
+    /** The grid only offers stock that is actually on hand. */
+    public function test_the_classic_non_barcode_grid_skips_items_with_no_stock(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $empty = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($empty, 0, 0.000, 0.00);
+
+        $html = $this->actingAs($admin)
+            ->get('/metalrevaluationnonbarcode?branch='.$this->branch.'&loaded=1')
+            ->assertOk()->getContent();
+
+        // the grid's own hidden input, not a bare value="id" — the Item code filter lists every
+        // non-barcodeable item, stock or no stock, so its <option> carries that id too
+        $this->assertStringNotContainsString('name="revalitemid[]" value="'.$empty.'"', $html);
+    }
+
+    public function test_editing_a_draft_prefills_its_non_barcode_lines(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $draft = W::saveDraft(
+            ['reference' => 'RV-NB-EDIT', 'date' => date('Y-m-d'), 'branch' => $this->branch, 'description' => ''],
+            [], [$itemId => ['new_unitmaking' => '9.50']], 1
+        );
+
+        $html = $this->actingAs($admin)
+            ->get('/metalrevaluationnonbarcode?id='.$draft['id'])
+            ->assertOk()->getContent();
+
+        $this->assertStringContainsString('Draft #'.$draft['id'], $html);
+        $this->assertStringContainsString('value="9.5"', $html, 'the typed rate comes back into the grid');
+    }
+
+    public function test_the_classic_non_barcode_page_renders_with_no_branch_in_the_query(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $html = $this->actingAs($admin)->get('/metalrevaluationnonbarcode')->assertOk()->getContent();
+
+        $this->assertStringContainsString('choosebranchmodal', $html);
+        $this->assertStringNotContainsString('name="revalitemid[]"', $html);
+    }
+
+    /** A mixed-kind document has to read correctly on the shared view and print pages. */
+    public function test_the_view_and_report_pages_render_a_non_barcode_document(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.50']], 1);
+
+        foreach (['/viewmetalrevaluation?id=', '/metalrevaluationreport?id='] as $url) {
+            $html = $this->actingAs($admin)->get($url.$draft['id'])->assertOk()->getContent();
+            $this->assertStringContainsString('Non-barcode', $html, $url.' must name the kind');
+        }
+    }
+
+    // ----------------------------------------------------------------- the report helper
+
+    public function test_the_non_barcode_making_rate_helper_is_the_weighted_average(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 3, 30.000, 8.00);
+        $this->nonBarcodeStock($itemId, 2, 20.000, 10.00);
+
+        $this->assertSame(8.80, round(fetchnonbarcodemakingrate($itemId, $this->branch), 2));
+        $this->assertSame(8.80, round(fetchnonbarcodemakingrate($itemId, 'branch'), 2),
+            'the all-branches sentinel');
+        $this->assertSame(0.0, fetchnonbarcodemakingrate($this->nonBarcodeItem(), $this->branch),
+            'no stock means no rate, which is what the reports printed before this existed');
+    }
+
+    /** A stock IN blends; a stock OUT leaves the rate alone. The whole Phase-3 rule in one test. */
+    public function test_a_stock_in_blends_the_rate_and_a_stock_out_leaves_it_alone(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        // 50 g at 8.00 (=400) plus 50 g at 12.00 (=600) is 100 g worth 1000, a rate of 10.00
+        nonbarcode_blend_rate($itemId, $this->branch, 50.000, 12.00);
+        DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)
+            ->update(['rem_gweight' => DB::raw('rem_gweight + 50')]);
+
+        $agg = $this->nbAgg($itemId);
+        $this->assertSame(10.00, round((float) $agg->making / (float) $agg->g, 2));
+        $this->assertSame(1000.00, round((float) $agg->making, 2));
+
+        // a zero-weight arrival is a no-op rather than a division by nothing
+        nonbarcode_blend_rate($itemId, $this->branch, 0.0, 99.00);
+        $this->assertSame(10.00, round((float) DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->value('unitmaking'), 2));
+    }
+
+    // ----------------------------------------------------------------- the panel page
+
+    public function test_the_panel_non_barcode_page_loads_stock_and_saves_a_draft(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 3, 30.000, 8.00);
+        $this->nonBarcodeStock($itemId, 2, 20.000, 10.00);
+
+        $page = Livewire::actingAs($admin)
+            ->test(CreateNonBarcodeRevaluation::class, ['branch' => $this->branch])
+            ->set('data.branch', $this->branch)
+            ->set('data.date', date('Y-m-d'))
+            ->set('data.reference', 'RV-NB-PANEL-1')
+            ->call('load');
+
+        $rows = $page->instance()->loadedRows();
+        $ours = array_values(array_filter($rows, fn ($r) => (int) $r->id === $itemId));
+
+        $this->assertCount(1, $ours, 'the aggregate is one row, not one per balance row');
+        $this->assertSame(50.000, round((float) $ours[0]->gweight, 3));
+        $this->assertSame(8.80, round((float) $ours[0]->unitmaking, 2), 'the weighted average');
+        $this->assertSame(440.00, round((float) $ours[0]->making, 2));
+        $this->assertSame(2, (int) $ours[0]->stock_rows);
+
+        $page->set('rows.'.$itemId.'.new_unitmaking', '9.50')->call('save');
+
+        $doc = DB::table('tbl_metal_revaluation')->where('reference', 'RV-NB-PANEL-1')->first();
+
+        $this->assertNotNull($doc);
+        $this->assertSame(1, (int) $doc->line_count);
+        $this->assertSame(W::KIND_NONBARCODE, (int) $this->nbLine((int) $doc->id)->barcodeable);
+        $this->assertSame(440.00, round((float) $this->nbAgg($itemId)->making, 2), 'saving moves no stock');
+    }
+
+    public function test_the_panel_non_barcode_page_ignores_untouched_rows(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        Livewire::actingAs($admin)
+            ->test(CreateNonBarcodeRevaluation::class, ['branch' => $this->branch])
+            ->set('data.branch', $this->branch)
+            ->set('data.date', date('Y-m-d'))
+            ->set('data.reference', 'RV-NB-PANEL-2')
+            ->call('load')
+            ->call('save');
+
+        $this->assertNull(DB::table('tbl_metal_revaluation')->where('reference', 'RV-NB-PANEL-2')->first());
+    }
+
+    /**
+     * The bulk tool's one non-barcode-specific wrinkle: these items start at a rate of 0, and a
+     * percentage of 0 is 0 — so a first rate has to be set with a fixed figure.
+     */
+    public function test_the_panel_non_barcode_bulk_tool_needs_a_fixed_figure_at_a_zero_rate(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 0.00);
+
+        $page = Livewire::actingAs($admin)
+            ->test(CreateNonBarcodeRevaluation::class, ['branch' => $this->branch])
+            ->set('data.branch', $this->branch)
+            ->set('data.date', date('Y-m-d'))
+            ->call('load');
+
+        $page->set('bulkMode', W::BULK_PERCENT)->set('bulkValue', '10')
+            ->set('bulkScope', 'visible')->call('applyBulk')
+            ->assertSet('rows.'.$itemId.'.new_unitmaking', '0.00');
+
+        $page->set('bulkMode', W::BULK_FIXED)->set('bulkBasis', W::BASIS_PER_GRAM)
+            ->set('bulkValue', '8.50')->call('applyBulk')
+            ->assertSet('rows.'.$itemId.'.new_unitmaking', '8.50')
+            ->assertSet('rows.'.$itemId.'.new_amount', '425.00');
+    }
+
+    /** The rate is taken from stock, not from the cell, so Apply twice is not compounded. */
+    public function test_applying_the_panel_non_barcode_bulk_tool_twice_is_not_compounded(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 10.00);
+
+        Livewire::actingAs($admin)
+            ->test(CreateNonBarcodeRevaluation::class, ['branch' => $this->branch])
+            ->set('data.branch', $this->branch)
+            ->set('data.date', date('Y-m-d'))
+            ->call('load')
+            ->set('bulkMode', W::BULK_PERCENT)->set('bulkValue', '10')
+            ->set('bulkScope', 'visible')
+            ->call('applyBulk')
+            ->call('applyBulk')
+            ->assertSet('rows.'.$itemId.'.new_unitmaking', '11.00');
+    }
+
+    public function test_the_panel_non_barcode_search_filters_the_loaded_items(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $mine = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($mine, 5, 50.000, 8.00);
+
+        $code = (string) DB::table('tbl_item')->where('id', $mine)->value('item_code');
+
+        $page = Livewire::actingAs($admin)
+            ->test(CreateNonBarcodeRevaluation::class, ['branch' => $this->branch])
+            ->set('data.branch', $this->branch)
+            ->set('data.date', date('Y-m-d'))
+            ->call('load')
+            ->set('search', $code);
+
+        $visible = $page->instance()->visibleRows();
+
+        $this->assertCount(1, $visible);
+        $this->assertSame($mine, (int) $visible[0]->id);
+
+        $page->call('tickAllShown');
+        $this->assertSame(1, $page->instance()->selectedCount(), 'tick-all respects the search');
+    }
+
+    /** The panel page must render with no ?branch= — the barcode twin once died on exactly this. */
+    public function test_the_panel_non_barcode_page_renders_with_no_branch_in_the_query(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        Livewire::actingAs($admin)->test(CreateNonBarcodeRevaluation::class)->assertOk();
+    }
+
+    // ----------------------------------------------------------------- a rate is never negative
+
+    /**
+     * A making rate can never be negative — the writer refuses a typed one and bulkRate() clamps —
+     * so a document line carrying a negative making must not be able to drive stock making
+     * negative. This is not hypothetical: the development database has a purchase line with
+     * unitmaking = -496, which would otherwise subtract 49,600 of making from the balance sheet.
+     */
+    public function test_a_negative_incoming_rate_cannot_make_the_stored_rate_negative(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        ExchangeMath::adjustNonBarcodeStock($itemId, $this->branch, 5, 50.000, 46.000, -496.00);
+
+        $this->assertSame(0.0, (float) DB::table('tbl_item_nonbarcode')
+            ->where('item_id', $itemId)->value('unitmaking'));
+        $this->assertSame(0.0, round((float) $this->nbAgg($itemId)->making, 2));
+    }
+
+    /** A blend that would land just below zero is clamped, not stored. */
+    public function test_a_blend_that_would_go_negative_is_clamped(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 2.00);
+
+        // (2.00 x 50 + 50 x -10.00) / 100 = -4.00
+        ExchangeMath::adjustNonBarcodeStock($itemId, $this->branch, 5, 50.000, 46.000, -10.00);
+
+        $this->assertSame(0.0, (float) DB::table('tbl_item_nonbarcode')
+            ->where('item_id', $itemId)->value('unitmaking'));
+    }
+
+    /** The clamp must not disturb an ordinary blend. */
+    public function test_a_legitimate_blend_is_unaffected_by_the_clamp(): void
+    {
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        // (8.00 x 50 + 50 x 12.00) / 100 = 10.00
+        ExchangeMath::adjustNonBarcodeStock($itemId, $this->branch, 5, 50.000, 46.000, 12.00);
+
+        $this->assertSame(10.00, round((float) DB::table('tbl_item_nonbarcode')
+            ->where('item_id', $itemId)->value('unitmaking'), 2));
+    }
+
+    /** The read side is guarded too, so a rate already on disk cannot poison a report. */
+    public function test_the_making_rate_helper_never_reports_a_negative_rate(): void
+    {
+        $negativeRate = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($negativeRate, 1, 100.000, -496.00);
+
+        $this->assertSame(0.0, fetchnonbarcodemakingrate($negativeRate, $this->branch));
+
+        // a negative aggregate weight would otherwise flip the sign of a perfectly good rate
+        $negativeWeight = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($negativeWeight, -1, -10.000, 8.00);
+
+        $this->assertSame(0.0, fetchnonbarcodemakingrate($negativeWeight, $this->branch));
+    }
+
+    /**
+     * The audit log and its red/green diff must read a non-barcoded line too. The diff is shared
+     * with the invoice audit, so a missing key there shows up as a broken page rather than an
+     * exception in the writer.
+     */
+    public function test_the_audit_log_pages_render_a_non_barcode_document(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $itemId = $this->nonBarcodeItem();
+        $this->nonBarcodeStock($itemId, 5, 50.000, 8.00);
+
+        $draft = W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '9.50']], 1);
+
+        // edit it, so the diff has a before AND an after to render
+        W::saveDraft($this->header(), [], [$itemId => ['new_unitmaking' => '10.50']], 1, $draft['id']);
+        W::post($draft['id'], 1);
+
+        $this->actingAs($admin)->get('/metalrevaluationaudit')->assertOk();
+
+        $events = DB::table('tbl_metal_revaluation_audit')
+            ->where('revaluation_id', $draft['id'])->orderBy('id')->get();
+
+        $this->assertSame(['Added', 'Edited', 'Posted'], $events->pluck('action')->all());
+
+        // the detail page keys on the AUDIT ROW's id, not the document's
+        $edited = $events->firstWhere('action', 'Edited');
+
+        $html = $this->actingAs($admin)
+            ->get('/metalrevaluationauditdetail?id='.$edited->id)
+            ->assertOk()->getContent();
+
+        $this->assertStringContainsString('Non-barcode', $html, 'the line must name its kind');
     }
 }

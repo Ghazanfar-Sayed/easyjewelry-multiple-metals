@@ -124,6 +124,8 @@ class EditpurchasereturnController extends PageController
                         'available' => $zero,
                     ]);
                 } elseif (($rowitembarcodeable->barcodeable ?? null) == 2) {
+                    nonbarcode_blend_rate($rowpurchasereturndetail->item_id, $rowpurchasereturndetail->branch, (float) $rowpurchasereturndetail->gweight, (float) $rowpurchasereturndetail->unitmaking);
+
                     DB::table('tbl_item_nonbarcode')
                         ->where('item_id', $rowpurchasereturndetail->item_id)
                         ->where('branch', $rowpurchasereturndetail->branch)
@@ -215,6 +217,7 @@ class EditpurchasereturnController extends PageController
                             'rem_qty' => -1 * (float) ($productqty[$i] ?? 0),
                             'rem_gweight' => -1 * (float) ($productgweight[$i] ?? 0),
                             'rem_pweight' => -1 * (float) ($productpweight[$i] ?? 0),
+                            'unitmaking' => fetchnonbarcodemakingrate((int) $item_id[$i], $editbranch),
                             'branch' => $editbranch,
                         ]);
                     }

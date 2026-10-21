@@ -232,6 +232,8 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/metalrevaluation', [Pages\MetalrevaluationController::class, 'index'])->name('metalrevaluation');
         Route::post('/metalrevaluation', [Pages\MetalrevaluationController::class, 'store']);
         Route::post('/postmetalrevaluation', [Pages\MetalrevaluationController::class, 'post'])->name('postmetalrevaluation');
+        Route::get('/metalrevaluationnonbarcode', [Pages\MetalrevaluationnonbarcodeController::class, 'index'])->name('metalrevaluationnonbarcode');
+        Route::post('/metalrevaluationnonbarcode', [Pages\MetalrevaluationnonbarcodeController::class, 'store']);
         Route::get('/viewmetalrevaluations', [Pages\ViewmetalrevaluationsController::class, 'index'])->name('viewmetalrevaluations');
         Route::get('/viewmetalrevaluation', [Pages\ViewmetalrevaluationController::class, 'index'])->name('viewmetalrevaluation');
         Route::get('/metalrevaluationreport', [Pages\MetalrevaluationreportController::class, 'index'])->name('metalrevaluationreport');

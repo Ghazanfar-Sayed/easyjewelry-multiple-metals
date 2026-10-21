@@ -72,7 +72,7 @@ class EntersalesreturnController extends PageController
                 $salesreturn_id = DB::table('tbl_sales_return')->insertGetId([
                     'salesreturntype' => (int) $request->input('salesreturntype'),
                     'salesreturntax' => (int) $request->input('salesreturntax'),
-                    'salesreturnrefnumber' => (string) $request->input('salesreturnrefnumber', ''),
+                    'salesreturnrefnumber' => (string) $request->input('salesreturnrefnumber', ''),
                     ...ReturnNote::noteColumns('invoice', $request->all(), $request->input('party')),
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
@@ -147,6 +147,8 @@ class EntersalesreturnController extends PageController
                             ->count();
 
                         if ($count == 1) {
+                            nonbarcode_blend_rate((int) $item_id[$i], $entersalesreturnbranch, (float) ($productgweight[$i] ?? 0), (float) ($productunitmaking[$i] ?? 0));
+
                             DB::update(
                                 'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
                                 [(float) ($productqty[$i] ?? 0), (float) ($productgweight[$i] ?? 0), (float) ($productpweight[$i] ?? 0), (int) $item_id[$i], $entersalesreturnbranch]
@@ -157,6 +159,7 @@ class EntersalesreturnController extends PageController
                                 'rem_qty' => (float) ($productqty[$i] ?? 0),
                                 'rem_gweight' => (float) ($productgweight[$i] ?? 0),
                                 'rem_pweight' => (float) ($productpweight[$i] ?? 0),
+                                'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                                 'branch' => $entersalesreturnbranch,
                             ]);
                         }

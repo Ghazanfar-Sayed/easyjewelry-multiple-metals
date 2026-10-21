@@ -59,6 +59,7 @@ class Balancesheet1Controller extends PageController
         $quantity = 0;
         $gweight = 0;
         $pweight = 0;
+        $tnonbarcodemaking = 0.0;
 
         foreach (DB::table('tbl_item')->get() as $rowitem) {
             if ($rowitem->barcodeable == 1) {
@@ -73,6 +74,14 @@ class Balancesheet1Controller extends PageController
                 $pweight = (float) ($rowsubdetails->tpweight ?? 0);
             } elseif ($rowitem->barcodeable == 2) {
                 [$quantity, $gweight, $pweight, $disabled] = fetchavailabilitynonbarcodes($rowitem->id, $sessionbranch);
+
+                // Non-barcoded stock carries a making rate of its own now
+                // (tbl_item_nonbarcode.unitmaking, set by purchases/openings and re-stated by a
+                // metal revaluation), so it no longer contributes exactly zero making. The rate is
+                // multiplied by the weight THIS REPORT uses, so the making and the weight beside
+                // it come from the same figure. 0 until some document gives that stock a rate.
+                // Twin: Filament Reports\BalanceSheet.
+                $tnonbarcodemaking += fetchnonbarcodemakingrate($rowitem->id, $sessionbranch) * (float) $gweight;
             }
 
             $tquantity = $tquantity + $quantity;
@@ -83,7 +92,7 @@ class Balancesheet1Controller extends PageController
         $ttotalmetalbalance += $tpweight;
 
         $rowsubdetails = DB::table('tbl_item_barcode')->where('available', 0)->selectRaw('sum(unitmaking * gweight) as tmakingcost')->first();
-        $tmakingcost = (float) ($rowsubdetails->tmakingcost ?? 0);
+        $tmakingcost = (float) ($rowsubdetails->tmakingcost ?? 0) + $tnonbarcodemaking;
 
         $ttotalcurrencybalance += $tmakingcost;
 

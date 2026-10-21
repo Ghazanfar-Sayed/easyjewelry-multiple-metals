@@ -273,6 +273,7 @@ final class BillWriter
                 $count = DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->count();
 
                 if ($count == 1) {
+                    nonbarcode_blend_rate($itemId, $branch, (float) ($line['gweight'] ?? 0), (float) ($line['unitmaking'] ?? 0));
                     DB::table('tbl_item_nonbarcode')
                         ->where('item_id', $itemId)
                         ->where('branch', $branch)
@@ -287,6 +288,7 @@ final class BillWriter
                         'rem_qty' => (float) ($line['quantity'] ?? 0),
                         'rem_gweight' => (float) ($line['gweight'] ?? 0),
                         'rem_pweight' => (float) ($line['pweight'] ?? 0),
+                        'unitmaking' => (float) ($line['unitmaking'] ?? 0),
                         'branch' => $branch,
                     ]);
                 }

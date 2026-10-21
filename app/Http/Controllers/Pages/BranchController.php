@@ -79,8 +79,13 @@ class BranchController extends PageController
                 $viewtd = '<td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/viewbarcodes?id='.$rowitem->id).'"><i class="fas fa-eye"></i></a></td>';
             } elseif ((int) $rowitem->barcodeable == 2) {
                 [$quantity, $gweight, $pweight, $disabled] = fetchavailabilitynonbarcodes($rowitem->id, $branch);
-                // No barcode = no barcode making calculation
-                $totalmaking = 0;
+                // Non-barcoded stock carries a making rate of its own now
+                // (tbl_item_nonbarcode.unitmaking, set by purchases/openings and re-stated by a
+                // metal revaluation), so this is no longer always zero. The rate is multiplied by
+                // the weight THIS PAGE prints rather than taken off the balance table, so the row
+                // stays internally consistent: making / gweight is a rate a reader can look up.
+                // With no rate set it is 0, exactly as before. Twin: Filament BranchStock.
+                $totalmaking = round(fetchnonbarcodemakingrate($rowitem->id, $branch) * (float) $gweight, (int) cfg('amount_accuracy', 2));
                 $viewtd = '<td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/viewnonbarcodes?id='.$rowitem->id.'&branch='.$branch).'"><i class="fas fa-eye"></i></a></td>';
             }
 

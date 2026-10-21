@@ -88,6 +88,13 @@ class CreateTransactionMetal extends CreateRecord
 
             $checkcount = DB::table('tbl_item_nonbarcode')->where('item_id', $item_id)->where('branch', $branch)->count();
 
+            // tbl_transaction_metal carries no making columns, and both directions stay inside one
+            // branch, so the only defensible rate is the one already prevailing there. For an IN
+            // that means blending a rate into itself — a no-op — so neither UPDATE below touches
+            // `unitmaking`; only a NEW row has to be given the prevailing rate so that
+            // SUM(unitmaking * rem_gweight) keeps telling the truth.
+            $rate = fetchnonbarcodemakingrate($item_id, $branch);
+
             if ($type == 1) {
                 if ($checkcount == 1) {
                     DB::table('tbl_item_nonbarcode')
@@ -103,6 +110,7 @@ class CreateTransactionMetal extends CreateRecord
                         'rem_qty' => -1 * $productqty,
                         'rem_gweight' => -1 * $productgweight,
                         'rem_pweight' => -1 * $productpweight,
+                        'unitmaking' => $rate,
                         'branch' => $branch,
                     ]);
                 }
@@ -121,6 +129,7 @@ class CreateTransactionMetal extends CreateRecord
                         'rem_qty' => $productqty,
                         'rem_gweight' => $productgweight,
                         'rem_pweight' => $productpweight,
+                        'unitmaking' => $rate,
                         'branch' => $branch,
                     ]);
                 }

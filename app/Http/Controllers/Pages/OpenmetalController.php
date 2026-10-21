@@ -117,6 +117,8 @@ class OpenmetalController extends PageController
                         ->count();
 
                     if ($exists == 1) {
+                        nonbarcode_blend_rate((int) $item_id[$i], $openmetalbranch, (float) ($productgweight[$i] ?? 0), (float) ($productunitmaking[$i] ?? 0));
+
                         DB::table('tbl_item_nonbarcode')
                             ->where('item_id', (int) $item_id[$i])
                             ->where('branch', $openmetalbranch)
@@ -131,6 +133,7 @@ class OpenmetalController extends PageController
                             'rem_qty' => (float) ($productqty[$i] ?? 0),
                             'rem_gweight' => (float) ($productgweight[$i] ?? 0),
                             'rem_pweight' => (float) ($productpweight[$i] ?? 0),
+                            'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                             'branch' => $openmetalbranch,
                         ]);
                     }

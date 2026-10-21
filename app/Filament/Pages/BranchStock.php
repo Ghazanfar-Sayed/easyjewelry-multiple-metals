@@ -35,8 +35,9 @@ use Livewire\Attributes\Url;
  *  - the ?show_zero= switch INVERTS the list: off (default) hides the items whose
  *    g.weight and p.weight are both zero, on shows *only* those items;
  *  - the Barcoding Status badge is checkbarcodingstatusbyitemid();
- *  - Total Making = SUM(unitmaking × gweight) of the available barcodes (0 for
- *    non-barcoded items); every karat group and the grand total show their purity
+ *  - Total Making = SUM(unitmaking × gweight) of the available barcodes, plus, for a
+ *    non-barcoded item, fetchnonbarcodemakingrate() × the weight shown (0 until some
+ *    document gives that stock a rate); every karat group and the grand total show their purity
  *    (pweight / gweight) and "Check purity accuracy" compares each group with
  *    BranchController::EXPECTED_PURITY (newer legacy branch.php).
  */
@@ -176,6 +177,14 @@ class BranchStock extends Page
                 $quantity = (float) $quantity;
                 $gweight = (float) $gweight;
                 $pweight = (float) $pweight;
+
+                // Non-barcoded stock carries a making rate of its own now
+                // (tbl_item_nonbarcode.unitmaking, set by purchases/openings and re-stated by a
+                // metal revaluation), so this is no longer always zero. The rate is multiplied by
+                // the weight THIS PAGE prints rather than taken as SUM(unitmaking * rem_gweight)
+                // off the balance table, so the row stays internally consistent: making / gweight
+                // is a rate a reader can look up. With no rate set it is 0, exactly as before.
+                $making = round(fetchnonbarcodemakingrate($item->id, $branch) * $gweight, (int) cfg('amount_accuracy', 2));
 
                 $viewUrl = NonBarcodeStock::getUrl(['id' => $item->id, 'filters' => ['branch' => $branch]]);
             }

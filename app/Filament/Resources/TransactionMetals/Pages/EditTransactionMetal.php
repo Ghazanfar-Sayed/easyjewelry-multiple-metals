@@ -79,6 +79,10 @@ class EditTransactionMetal extends EditRecord
             // Legacy reverted the stock of the FIRST detail row only (single fetch) before deleting all rows.
             $rowtransaction = DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->first();
 
+            // No `unitmaking` here on purpose: tbl_transaction_metal carries no making columns and
+            // both directions stay inside one branch, so the only defensible rate is the one
+            // already prevailing there — reversing leaves it exactly as it was. Both branches
+            // below are UPDATEs of an existing row, so there is no new row needing a rate either.
             if ($rowtransaction) {
                 if ((int) $rowtransaction->type == 1) {
                     DB::table('tbl_item_nonbarcode')

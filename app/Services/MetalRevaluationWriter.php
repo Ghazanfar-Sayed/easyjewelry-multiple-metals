@@ -26,6 +26,13 @@ use Illuminate\Support\Facades\DB;
  *                and touches NO stock.
  *   post()       the authorised "Approve & Post" step; the only thing that writes stock.
  *
+ * Non-barcoded stock is revalued as ONE AGGREGATE per item + branch, because that is what
+ * "stock of item X in branch Y" is - a SUM over however many signed-delta rows the legacy rule has
+ * left behind. It carries a making rate of its own on tbl_item_nonbarcode.unitmaking (with the
+ * amount always derived as unitmaking * rem_gweight, the house rule), so its old figures are read
+ * from stock exactly as a barcoded piece's are. post() keeps ONE rate across every row of the pair,
+ * which is what makes SUM(unitmaking * rem_gweight) equal the line's new_making exactly.
+ *
  * The arithmetic below is intentionally NOT App\Filament\Support\ExchangeMath: that class lives in
  * the Filament UI layer and nothing outside app/Filament imports it, so a shared app/Services
  * class must not depend on it. Same semantics and the same cfg() keys, so results match the rest
@@ -142,9 +149,11 @@ final class MetalRevaluationWriter
      * @param  array{reference?:string, date?:?string, branch:int, description?:string,
      *               filter_karat?:string, filter_item_id?:int, filter_location?:int}  $header
      * @param  array<int|string, array<string, mixed>>  $barcodeRows keyed by tbl_item_barcode.id
-     * @param  array<int|string, array<string, mixed>>  $itemRows keyed by tbl_item.id
-     * @return array{id:int, lines:int, invalid:array<int>, over_cap:bool}
-     *         id 0 = nothing was changed, so no document was written
+     * @param  array<int|string, array<string, mixed>>  $itemRows keyed by tbl_item.id — one
+     *         aggregate per item + branch, accepted only for a barcodeable = 2 item
+     * @return array{id:int, lines:int, invalid:array<int, int|string>, over_cap:bool}
+     *         id 0 = nothing was changed, so no document was written; an invalid non-barcoded
+     *         item is reported as the string 'N|<item id>'
      */
     public static function saveDraft(array $header, array $barcodeRows, array $itemRows, int $userId, ?int $existingId = null): array
     {
@@ -239,7 +248,12 @@ final class MetalRevaluationWriter
     /**
      * Apply a draft to stock. The only method in this feature that writes stock.
      *
-     * @return array{posted:int, skipped:array<int>, stale:array<int>, status:string}
+     * `skipped` is barcoded pieces only: an aggregate has no available / layaway / soldtoshopify,
+     * so there is nothing for a non-barcoded line to be locked by. `stale` carries barcoded
+     * pieces as a plain tbl_item_barcode.id and non-barcoded items as the string 'N|<item id>',
+     * the same notation MetalRevaluationAuditService::lineIdentity() uses.
+     *
+     * @return array{posted:int, skipped:array<int, int>, stale:array<int, int|string>, status:string}
      */
     public static function post(int $revaluationId, int $userId): array
     {
@@ -286,6 +300,36 @@ final class MetalRevaluationWriter
                 ->whereIn('id', $barcodeIds)
                 ->pluck('gweight', 'id');
 
+            // Live aggregate weight of every non-barcoded item + branch in this document, read
+            // NOW rather than when the draft was taken — one grouped query, the same shape as the
+            // barcoded pre-reads above.
+            $pairs = [];
+
+            foreach ($details as $line) {
+                if ((int) $line->barcodeable === self::KIND_NONBARCODE) {
+                    $pairs[(int) $line->item_id.'|'.(int) $line->branch] = true;
+                }
+            }
+
+            $liveNonBarcode = [];
+
+            if ($pairs !== []) {
+                $keys = array_keys($pairs);
+
+                // a superset (the cross product of the two id lists); harmless, because the result
+                // is keyed on the exact item|branch pair below
+                $rows = DB::table('tbl_item_nonbarcode')
+                    ->whereIn('item_id', array_map(fn ($k) => (int) explode('|', $k)[0], $keys))
+                    ->whereIn('branch', array_map(fn ($k) => (int) explode('|', $k)[1], $keys))
+                    ->groupBy('item_id', 'branch')
+                    ->selectRaw('item_id, branch, COALESCE(SUM(rem_gweight),0) AS g')
+                    ->get();
+
+                foreach ($rows as $r) {
+                    $liveNonBarcode[(int) $r->item_id.'|'.(int) $r->branch] = (float) $r->g;
+                }
+            }
+
             $wacc = self::weightAccuracy();
             $posted = 0;
             $skipped = [];
@@ -329,17 +373,44 @@ final class MetalRevaluationWriter
                 }
 
                 // Non-barcoded: never set rem_* directly — an item+branch may hold several rows,
-                // so stock moves as a signed delta through the legacy rule.
-                // Release 1 revalues WEIGHT only here: non-barcoded stock has no making rate
-                // anywhere in this app yet (release 3, tbl_item_making_rate), so the making
-                // columns on the line are recorded for the audit trail but applied nowhere.
-                self::adjustNonBarcodeStock(
-                    (int) $line->item_id,
-                    (int) $line->branch,
-                    0.0,
-                    (float) $line->weight_difference,
-                    round((float) $line->new_pweight - (float) $line->old_pweight, $wacc),
-                );
+                // so WEIGHT moves as a signed delta through the legacy rule. The making RATE is
+                // the opposite: it belongs to the item+branch, not to a row, so it is SET on every
+                // row of the pair.
+                $itemId = (int) $line->item_id;
+                $lineBranch = (int) $line->branch;
+                $liveG = $liveNonBarcode[$itemId.'|'.$lineBranch] ?? 0.0;
+
+                // Somebody sold, bought or transferred this item since the draft was taken. The
+                // weight delta would still compose, but amount_difference — the figure that was
+                // approved, is audited, and will feed the release-2 journal seam — was computed
+                // against the old base. Refusing also guarantees a row exists to receive the rate,
+                // and that stock cannot be driven negative.
+                if (round($liveG, $wacc) !== round((float) $line->old_gweight, $wacc)) {
+                    $stale[] = 'N|'.$itemId;
+
+                    continue;
+                }
+
+                $gDelta = (float) $line->weight_difference;
+                $pDelta = round((float) $line->new_pweight - (float) $line->old_pweight, $wacc);
+
+                // A making-only line moves no weight, and inserting an all-zero delta row for it
+                // would be litter. Safe to skip: a making-only line can only exist when stock is
+                // on hand (nonBarcodeLine() refuses a zero aggregate), so the rate update below
+                // still finds a row.
+                if ($gDelta != 0.0 || $pDelta != 0.0) {
+                    self::adjustNonBarcodeStock($itemId, $lineBranch, 0.0, $gDelta, $pDelta);
+                }
+
+                // AFTER the delta, so a row adjustNonBarcodeStock() has just inserted is covered
+                // too and that legacy rule stays identical to its ExchangeMath twin. Written even
+                // when the rate did not change: the line asserts that new_making is
+                // new_unitmaking * new_gweight, and only ONE rate across the pair makes
+                // SUM(unitmaking * rem_gweight) say the same thing.
+                DB::table('tbl_item_nonbarcode')
+                    ->where('item_id', $itemId)
+                    ->where('branch', $lineBranch)
+                    ->update(['unitmaking' => (float) $line->new_unitmaking]);
 
                 $posted++;
             }
@@ -366,6 +437,10 @@ final class MetalRevaluationWriter
      * one tbl_item_nonbarcode row exists for the item in the branch it is adjusted, otherwise a
      * new row holding the (signed) deltas is inserted. Duplicated here rather than imported so
      * app/Services does not depend on the Filament layer.
+     *
+     * The making rate is deliberately NOT its business — weight is additive and a rate is not, so
+     * the two cannot move by the same rule. post() SETs the rate across the pair right after
+     * calling this, which covers a row this method has just inserted.
      */
     protected static function adjustNonBarcodeStock(int $itemId, int $branch, float $qty, float $gweight, float $pweight): void
     {
@@ -513,51 +588,111 @@ final class MetalRevaluationWriter
     }
 
     /**
-     * @param  array<int, int>  $invalid
-     * @return array<string, mixed>|null
+     * One non-barcoded line: an AGGREGATE per item + branch, never a piece.
+     *
+     * Non-barcoded stock now carries a making rate of its own (tbl_item_nonbarcode.unitmaking), so
+     * the OLD rate and the OLD making amount are read from STOCK exactly as barcodeLine() reads
+     * them. They used to come from the browser ($in['old_amount']) only because no rate existed
+     * anywhere in the app; that input is now ignored.
+     *
+     * "Stock of item X in branch Y" is a SUM, not a row: adjustNonBarcodeStock() inserts a second
+     * signed-delta row whenever the row count is not exactly 1. So old_making is
+     * SUM(unitmaking * rem_gweight) - the figure every report derives - and the old rate is
+     * back-solved from it, i.e. the weighted average. post() then writes the new rate onto EVERY
+     * row of the pair, so afterwards that average IS the stored rate and
+     * SUM(unitmaking * rem_gweight) is this line's new_making to the last fils.
+     *
+     * Same input rules as barcodeLine(): blank means "this row was not touched"; ANY filled input
+     * counts as touched, because the POINT of a revaluation is re-stating making and a making-only
+     * change must not need a weight; only a rate is stored, so the rate is the authority, a typed
+     * New Amount is back-solved into one, and the rate wins when both arrive. There is no
+     * gweighttag - non-barcoded stock is never tagged - so both tag columns stay 0.
+     *
+     * @param  array<int, int|string>  $invalid
+     * @return array<string, mixed>|null null = untouched, unchanged or invalid
      */
     protected static function nonBarcodeLine(int $itemId, int $branch, array $in, array &$invalid): ?array
     {
-        if ($itemId <= 0 || self::blank($in['new_gweight'] ?? null)) {
+        $touched = ! self::blank($in['new_gweight'] ?? null)
+            || ! self::blank($in['new_unitmaking'] ?? null)
+            || ! self::blank($in['new_amount'] ?? null);
+
+        if ($itemId <= 0 || ! $touched) {
             return null;
         }
 
         $item = DB::table('tbl_item')->where('id', $itemId)->first();
 
-        if (! $item) {
+        // A barcoded item posted in the non-barcode array would push a delta into
+        // tbl_item_nonbarcode for stock that lives one row per piece: refuse it outright rather
+        // than inventing a parallel balance nothing else in the app maintains.
+        if (! $item || (int) $item->barcodeable !== self::KIND_NONBARCODE) {
             return null;
         }
 
-        // "stock of item X in branch Y" is a SUM, not a row: adjustNonBarcodeStock() inserts a
-        // second signed-delta row whenever the count is not exactly 1.
         $agg = DB::table('tbl_item_nonbarcode')
             ->where('item_id', $itemId)
             ->where('branch', $branch)
-            ->selectRaw('COALESCE(SUM(rem_qty),0) AS qty, COALESCE(SUM(rem_gweight),0) AS g, COALESCE(SUM(rem_pweight),0) AS p')
+            ->selectRaw('COALESCE(SUM(rem_qty),0) AS qty, COALESCE(SUM(rem_gweight),0) AS g,
+                         COALESCE(SUM(rem_pweight),0) AS p,
+                         COALESCE(SUM(unitmaking * rem_gweight),0) AS making')
             ->first();
-
-        $newG = self::num($in['new_gweight']);
-
-        if ($newG <= 0) {
-            $invalid[] = $itemId;
-
-            return null;
-        }
-
-        $oldG = (float) ($agg->g ?? 0);
-        $purity = (float) $item->actual_purity;
-
-        // no making rate exists for non-barcoded stock yet (release 3), so the "old" amount is
-        // whatever the grid showed and both are carried for the audit trail only
-        $oldMaking = self::num($in['old_amount'] ?? 0);
-        $newMaking = self::blank($in['new_amount'] ?? null) ? $oldMaking : self::num($in['new_amount']);
 
         $wacc = self::weightAccuracy();
         $aacc = self::amountAccuracy();
 
-        if (round($newG, $wacc) === round($oldG, $wacc) && round($newMaking, $aacc) === round($oldMaking, $aacc)) {
+        $oldG = (float) ($agg->g ?? 0);
+        // the authority is the SUM, which is what every report shows; the rate is back-solved from
+        // it, so old_unitmaking * old_gweight == old_making whenever the rows agree on a rate
+        $oldMaking = round((float) ($agg->making ?? 0), $aacc);
+        $oldUnit = self::unitMaking($oldMaking, $oldG);
+
+        $weightTyped = ! self::blank($in['new_gweight'] ?? null);
+        $newG = $weightTyped ? self::num($in['new_gweight']) : $oldG;
+
+        // 0 or less is a write-off, not a revaluation. Unlike the barcoded path this is checked
+        // even when no weight was typed: with nothing on hand there is no making to re-state,
+        // there would be no row for post() to put the new rate on, and the rate back-solve would
+        // be a division by nothing.
+        if ($newG <= 0) {
+            $invalid[] = 'N|'.$itemId;
+
             return null;
         }
+
+        // Only `unitmaking` is ever stored, so the rate is the authority and the amount is derived
+        // from it; when both arrive the rate wins, because that is the column that survives posting.
+        $rateTyped = ! self::blank($in['new_unitmaking'] ?? null);
+        $amountTyped = ! self::blank($in['new_amount'] ?? null);
+
+        $newUnit = match (true) {
+            $rateTyped => self::num($in['new_unitmaking']),
+            $amountTyped => self::unitMaking(self::num($in['new_amount']), $newG),
+            default => $oldUnit,
+        };
+
+        if ($newUnit < 0) {
+            $invalid[] = 'N|'.$itemId;
+
+            return null;
+        }
+
+        $newUnit = round($newUnit, $aacc);
+
+        // Recomputed from the stored rate, never taken from the browser: this is what every report
+        // will derive once posting has written that rate onto the stock rows, so a typed amount
+        // that does not divide exactly is recorded as the figure the books will actually carry.
+        $newMaking = self::totalMaking($newUnit, $newG);
+
+        $changed = round($newG, $wacc) !== round($oldG, $wacc)
+            || $newUnit !== round($oldUnit, $aacc);
+
+        if (! $changed) {
+            return null;
+        }
+
+        // pure weight follows the item's actual purity, as every non-barcode document does
+        $purity = (float) $item->actual_purity;
 
         return [
             'item_id' => $itemId,
@@ -566,6 +701,7 @@ final class MetalRevaluationWriter
             'barcode' => '',
             'description' => (string) $item->description,
             'purity' => $purity,
+            // a revaluation re-weighs and re-prices; it never changes the piece count
             'quantity' => (int) ($agg->qty ?? 0),
             'old_gweight' => $oldG,
             'new_gweight' => round($newG, $wacc),
@@ -573,13 +709,13 @@ final class MetalRevaluationWriter
             'new_gweighttag' => 0,
             'old_pweight' => (float) ($agg->p ?? 0),
             'new_pweight' => self::pureWeight($newG, $purity),
-            'old_unitmaking' => self::unitMaking($oldMaking, $oldG),
-            'new_unitmaking' => self::unitMaking($newMaking, $newG),
-            'old_making' => round($oldMaking, $aacc),
-            'new_making' => round($newMaking, $aacc),
+            'old_unitmaking' => $oldUnit,
+            'new_unitmaking' => $newUnit,
+            'old_making' => $oldMaking,
+            'new_making' => $newMaking,
             'weight_difference' => round($newG - $oldG, $wacc),
             'amount_difference' => round($newMaking - $oldMaking, $aacc),
-            'making_overridden' => self::blank($in['new_amount'] ?? null) ? 0 : 1,
+            'making_overridden' => ($rateTyped || $amountTyped) ? 1 : 0,
             'reason' => (string) ($in['reason'] ?? ''),
             'branch' => $branch,
         ];

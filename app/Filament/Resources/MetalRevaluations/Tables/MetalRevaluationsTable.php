@@ -6,6 +6,7 @@ use App\Filament\Resources\MetalRevaluationAudits\MetalRevaluationAuditResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\MetalRevaluation;
 use App\Services\Deletion\LegacyDeleter;
+use App\Services\MetalRevaluationWriter as W;
 use App\Support\Legacy;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
@@ -31,8 +32,20 @@ class MetalRevaluationsTable
         $signed = fn (float $v, int $acc) => ($v > 0 ? '+' : '').number_format($v, $acc);
         $colour = fn (float $v) => $v < 0 ? 'danger' : ($v > 0 ? 'info' : 'gray');
 
+        // a document may now hold barcoded lines, non-barcoded lines or both
+        $kinds = fn (MetalRevaluation $record) => match (true) {
+            (int) $record->barcode_lines > 0 && (int) $record->nonbarcode_lines > 0 => 'Mixed',
+            (int) $record->nonbarcode_lines > 0 => 'Non-barcodes',
+            (int) $record->barcode_lines > 0 => 'Barcodes',
+            default => '',
+        };
+
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
+            // the two counts come from the list query itself, so the "Kinds" column costs no query per row
+            ->modifyQueryUsing(fn (Builder $query) => branch_scope($query->withCount([
+                'details as barcode_lines' => fn (Builder $q) => $q->where('barcodeable', W::KIND_BARCODE),
+                'details as nonbarcode_lines' => fn (Builder $q) => $q->where('barcodeable', W::KIND_NONBARCODE),
+            ]), 'branch', Legacy::sessionBranch()))
             // edited_at is nullable on this table, so the id is the reliable "newest first"
             ->defaultSort('id', 'desc')
             ->striped()
@@ -44,6 +57,13 @@ class MetalRevaluationsTable
                     ->state(fn (MetalRevaluation $record) => $record->isPosted() ? 'Posted' : 'Draft')
                     ->color(fn (MetalRevaluation $record) => $record->isPosted() ? 'success' : 'warning'),
                 TextColumn::make('line_count')->label('Rows')->sortable(),
+                TextColumn::make('kinds')->label('Kinds')->badge()
+                    ->state(fn (MetalRevaluation $record) => $kinds($record))
+                    ->color(fn (MetalRevaluation $record) => match ($kinds($record)) {
+                        'Mixed' => 'primary',
+                        'Non-barcodes' => 'gray',
+                        default => 'info',
+                    }),
                 TextColumn::make('old_gweight')->label('Old G.Weight (g)')->html()
                     ->state(fn (MetalRevaluation $record) => $grams((float) $record->old_gweight)),
                 TextColumn::make('new_gweight')->label('New G.Weight (g)')->html()

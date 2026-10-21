@@ -51,6 +51,7 @@ class ClosingDateRules
         'exchangemetal' => ['date' => 'date', 'branch' => 'exchangemetalbranch', 'when' => 'saveexchangemetal'],
         // metal revaluation: saving a DRAFT and posting it are both dated writes
         'metalrevaluation' => ['date' => 'date', 'branch' => 'metalrevaluationbranch', 'when' => 'savemetalrevaluation'],
+        'metalrevaluationnonbarcode' => ['date' => 'date', 'branch' => 'metalrevaluationbranch', 'when' => 'savemetalrevaluation'],
         'postmetalrevaluation' => ['doc' => 'metal_revaluation', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'postmetalrevaluation'],
         'editexchangemetal' => ['doc' => 'exchange_metal', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditexchangemetal'],
         'fixmetal' => ['date' => 'date', 'branch' => 'fixmetalbranch', 'when' => 'savefixmetal'],

@@ -223,31 +223,57 @@ class ExchangeMath
     /**
      * Legacy non-barcode stock rule: when exactly one tbl_item_nonbarcode row exists for the item
      * in the branch it is adjusted, otherwise a new row holding the (signed) deltas is inserted.
+     *
+     * $unitmaking is the making rate of the stock ARRIVING. Weight is additive and a rate is not,
+     * so the two cannot move by the same rule, and the direction decides what happens to the rate:
+     * a stock IN blends the incoming rate into what is already on hand (a moving average over the
+     * making value), while a stock OUT leaves the rate alone because stock leaves at the
+     * prevailing rate. The sign of $gweight is the direction, so every caller only has to hand
+     * over its line's rate.
      */
-    public static function adjustNonBarcodeStock(int $itemId, int $branch, float $qty, float $gweight, float $pweight): void
+    public static function adjustNonBarcodeStock(int $itemId, int $branch, float $qty, float $gweight, float $pweight, float $unitmaking = 0.0): void
     {
         $count = DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->count();
 
         if ($count == 1) {
+            // its own statement, BEFORE the deltas: MySQL evaluates UPDATE assignments left to
+            // right, so a blend folded into the array below would silently depend on whether
+            // `unitmaking` were listed before `rem_gweight` (see nonbarcode_blend_rate())
+            if ($gweight > 0) {
+                nonbarcode_blend_rate($itemId, $branch, $gweight, $unitmaking);
+            }
+
             DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->update([
                 'rem_qty' => DB::raw('rem_qty + ('.$qty.')'),
                 'rem_gweight' => DB::raw('rem_gweight + ('.$gweight.')'),
                 'rem_pweight' => DB::raw('rem_pweight + ('.$pweight.')'),
             ]);
         } else {
+            // There is no single row to blend with. An IN starts at the incoming rate; an OUT
+            // carries the prevailing rate on its negative row, so SUM(unitmaking * rem_gweight)
+            // loses exactly the value that left. Read before the insert, which is what it is.
             DB::table('tbl_item_nonbarcode')->insert([
                 'item_id' => $itemId,
                 'rem_qty' => $qty,
                 'rem_gweight' => $gweight,
                 'rem_pweight' => $pweight,
+                'unitmaking' => $gweight > 0 ? $unitmaking : fetchnonbarcodemakingrate($itemId, $branch),
                 'branch' => $branch,
             ]);
         }
     }
 
-    /** Unconditional "+= delta" on an existing non-barcode row (the edit pages' reversal loop). */
-    protected static function shiftNonBarcodeStock(int $itemId, int $branch, float $qty, float $gweight, float $pweight): void
+    /**
+     * Unconditional "+= delta" on an existing non-barcode row (the edit pages' reversal loop).
+     *
+     * Same rate rule as adjustNonBarcodeStock(): the sign of $gweight is the direction.
+     */
+    protected static function shiftNonBarcodeStock(int $itemId, int $branch, float $qty, float $gweight, float $pweight, float $unitmaking = 0.0): void
     {
+        if ($gweight > 0) {
+            nonbarcode_blend_rate($itemId, $branch, $gweight, $unitmaking);
+        }
+
         DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->update([
             'rem_qty' => DB::raw('rem_qty + ('.$qty.')'),
             'rem_gweight' => DB::raw('rem_gweight + ('.$gweight.')'),
@@ -295,7 +321,7 @@ class ExchangeMath
         } elseif ($line['barcodeable'] === 2) {
             $sign = $line['type'] === self::TYPE_OUT ? -1 : ($line['type'] === self::TYPE_IN ? 1 : 0);
             if ($sign !== 0) {
-                self::adjustNonBarcodeStock($line['item_id'], $branch, $sign * $line['quantity'], $sign * $line['gweight'], $sign * $line['pweight']);
+                self::adjustNonBarcodeStock($line['item_id'], $branch, $sign * $line['quantity'], $sign * $line['gweight'], $sign * $line['pweight'], $line['unitmaking']);
             }
         }
 
@@ -318,7 +344,7 @@ class ExchangeMath
                 }
             } elseif ($barcodeable === 2) {
                 if ((int) $d->type === self::TYPE_OUT) {
-                    self::shiftNonBarcodeStock((int) $d->item_id, (int) $d->branch, +$d->quantity, +$d->gweight, +$d->pweight);
+                    self::shiftNonBarcodeStock((int) $d->item_id, (int) $d->branch, +$d->quantity, +$d->gweight, +$d->pweight, (float) $d->unitmaking);
                 } elseif ((int) $d->type === self::TYPE_IN) {
                     self::shiftNonBarcodeStock((int) $d->item_id, (int) $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
                 }
@@ -353,7 +379,7 @@ class ExchangeMath
                 $created++;
             }
         } elseif ($line['barcodeable'] === 2) {
-            self::adjustNonBarcodeStock($line['item_id'], $branch, $line['quantity'], $line['gweight'], $line['pweight']);
+            self::adjustNonBarcodeStock($line['item_id'], $branch, $line['quantity'], $line['gweight'], $line['pweight'], $line['unitmaking']);
         }
 
         return $created;

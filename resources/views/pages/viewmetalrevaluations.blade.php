@@ -37,6 +37,7 @@
                 <th>Reference</th>
                 <th>Status</th>
                 <th>Rows</th>
+                <th>Kinds</th>
                 <th>Old G.Weight (g)</th>
                 <th>New G.Weight (g)</th>
                 <th style="background-color:#f2d6d8; color:#58151c;">Weight difference</th>
@@ -68,6 +69,7 @@
                     @endif
                   </td>
                   <td>{{ (int) $row->line_count }}</td>
+                  <td>{{ $r['kinds'] }}</td>
                   <td>{{ number_format((float) $row->old_gweight, $weight_accuracy) }} <b>g</b></td>
                   <td>{{ number_format((float) $row->new_gweight, $weight_accuracy) }} <b>g</b></td>
                   @php($wdiff = (float) $row->weight_difference)
@@ -142,11 +144,11 @@ $(document).ready(function () {
     "order": [[1, "desc"]],
     dom: 'Bfrtip',
     buttons: [
-      { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Revaluations' },
-      { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Revaluations' },
-      { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Revaluations' },
-      { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Revaluations' },
-      { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Revaluations' }
+      { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Revaluations' },
+      { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Revaluations' },
+      { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Revaluations' },
+      { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Revaluations' },
+      { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Revaluations' }
     ]
   });
 

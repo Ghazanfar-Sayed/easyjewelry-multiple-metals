@@ -9,6 +9,158 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
+## 2026-10-21 — fix: a Blade directive inside a JS comment broke the three wholesale pages
+
+Source: **no legacy source** — a defect in the port, introduced by commit `efba938` (the barcode
+half of Metal Revaluation), which added the same 5-line modal fix to `enterbillwholesale`,
+`editbillwholesale` and `viewbillwholesale`. Found while investigating a user report that
+"enterbillwholesale has problem".
+
+| Change | Classic | Filament / print | Marker to grep |
+|---|---|---|---|
+| Removed the directive from the JS comment | `pages/enterbillwholesale.blade.php`, `pages/editbillwholesale.blade.php`, `pages/viewbillwholesale.blade.php` | — | `before the content section` |
+| Dropped the duplicated modal move | same three (a `prependTo()` and an `appendTo()` of the same element, back to back) | — | `entersubdetailsmodal` |
+| Regression guard | `tests/Feature/BladeDirectiveInJsCommentTest.php` | — | `BladeDirectiveInJsComment` |
+
+Decisions / notes:
+* **Blade does not know what a JavaScript comment is.** The three pages carried
+  `// modals through the layout's modal stack, which comes BEFORE @yield('content') - so the modal`
+  inside their `<script>` block. Blade compiled that `@yield('content')` and re-rendered the WHOLE
+  content section into the middle of the script, so every line of JavaScript after it rendered as
+  **plain text on the page** and nothing on the page worked — no row could be added, no total
+  calculated, no sub-details modal opened.
+* **Nothing detected it.** The response is valid HTML with a 200, so `ej:smoke` passed all three
+  pages, there is no exception and no log line. That is why the new test is **static** (it scans the
+  Blade source) rather than a render assertion: it costs nothing and catches the cause, not a
+  symptom.
+* The guard flags `@word(` inside a `//` comment only. A directive is dangerous precisely when
+  Blade recognises it, and the damaging ones take an argument list — so requiring the opening
+  parenthesis keeps CSS (`@page`, `@media`), prose ("the `@php` block" in `invoicetemplate`) and
+  email addresses out of it. Verified by reintroducing the original line and watching it fail.
+* **The duplicated modal move** was a second bug in the same five lines: `prependTo()` immediately
+  followed by `appendTo()` on `#entersubdetailsmodal`. Only the second had any effect. `prependTo()`
+  is the one kept, because `EnterSubDetailsModalInFormTest` keys on it as its "shape (b)".
+* Rule of thumb for any future comment in a pushed `<script>` block: describe the directive, never
+  spell it. The replacement comment says "the content-yield directive" and warns the next reader.
+
+---
+
+## 2026-10-21 — Metal Revaluation: non-barcoded stock (and a making rate for it)
+
+Source: **no legacy source — port-era feature.** The Non-Barcodes half of the same client spec the
+barcode half (entry below) was built from. The blocker was that non-barcoded stock had no making
+charge anywhere in the app: `tbl_item_barcode` carries `unitmaking`, `tbl_item_nonbarcode` carried
+only `rem_qty / rem_gweight / rem_pweight`. A later re-port of any stock-moving legacy page must
+expect the extra column and the blend call described below.
+
+| Change | Classic | Filament / print | Marker to grep |
+|---|---|---|---|
+| Making rate on non-barcoded stock | migration `2026_10_21_000200_add_unitmaking_to_tbl_item_nonbarcode.php` (+ the `(item_id, branch)` index the table never had) | same table | `tbl_item_nonbarcode`, `unitmaking` |
+| The two shared helpers | `fetchnonbarcodemakingrate()`, `nonbarcode_blend_rate()` in `app/Support/helpers.php` | same (global helpers) | `nonbarcode_blend_rate` |
+| Non-barcoded revaluation grid | `Pages\MetalrevaluationnonbarcodeController` + `pages/metalrevaluationnonbarcode.blade.php`, routes `GET/POST /metalrevaluationnonbarcode` | `Pages\CreateNonBarcodeRevaluation` + `filament/resources/metal-revaluations/pages/create-non-barcode.blade.php`, resource page `create-non-barcode` | `revalitemid`, `revalnbnew` |
+| Writer: real old figures, making-only lines, rate written at posting | `MetalRevaluationWriter::nonBarcodeLine()` + the non-barcode branch of `post()` | shared — one writer for both UIs | `KIND_NONBARCODE` |
+| Stock-in carries its line's making | ~40 write sites across bills / openings / sales + purchase returns / exchanges / invoices / transfers / metal transactions, plus the 4 shared funnels | same funnels (`ExchangeMath`, `BillWriter`, `InvoiceSaver`, `SalesReturnWriter`, `PurchaseReturnWriter`, `TransferMetal`, `CreateTransactionMetal`) | `nonbarcode_blend_rate` |
+| Kind + Qty on the shared document pages | `pages/viewmetalrevaluation.blade.php`, `pages/metalrevaluationreport.blade.php` (`pt('Kind')` / `pt('Qty')`, tfoot colspan 3 → 5), Kinds column on `pages/viewmetalrevaluations.blade.php` | `Pages\ViewMetalRevaluation` infolist, `Tables\MetalRevaluationsTable` (`withCount`) | `Non-barcode`, `kinds` |
+| Reports count non-barcoded making | `BranchController`, `Balancesheet1Controller` | `Pages\BranchStock`, `Pages\Reports\BalanceSheet` | `fetchnonbarcodemakingrate` |
+| 12th source in the availability helper | `fetchavailabilitynonbarcodes()` | shared | `twelfth source` |
+| Dev fixture | `php artisan ej:seed-nonbarcode-stock` (`App\Console\Commands\SeedNonBarcodeStock`) | — | `NB-STOCK-FIXTURE` |
+
+Decisions / notes — the ones that will bite a future re-port:
+
+* **ONE column, the rate, not the amount.** `tbl_item_nonbarcode.unitmaking` mirrors
+  `tbl_item_barcode` exactly: the rate is stored, the amount is always derived as
+  `unitmaking * rem_gweight`. A `totalmaking` column was considered and rejected — on a *running
+  balance* that is a live figure, and the house rule ("a making amount is never stored") exists
+  precisely so a live amount cannot go stale against the weight beside it. A separate
+  `tbl_item_making_rate` table was also rejected: every report needing a non-barcode making total
+  has to reach `rem_gweight` anyway, so it would have added a join and a second write path without
+  removing one. **The earlier code comments promising "release 3, tbl_item_making_rate" are gone.**
+* **The rate must be read as an AGGREGATE.** The column is per row while the fact is per
+  item + branch, and the legacy delta rule leaves a second signed-delta row behind whenever it
+  cannot adjust in place. So making is `SUM(unitmaking * rem_gweight)` and the rate is its weighted
+  average. The invariant that keeps this exact: `post()` SETs one uniform rate across every row of
+  the pair, **after** the weight delta, so a row `adjustNonBarcodeStock()` has just inserted is
+  covered too. `adjustNonBarcodeStock()` itself was left byte-identical to its `ExchangeMath` twin —
+  the rate is the caller's business, not the legacy rule's.
+* **`nonbarcode_blend_rate()` is its own statement and must stay one.** MySQL evaluates UPDATE
+  assignments left to right, so folding the blend into a caller's `['rem_gweight' => ...]` array
+  makes the result silently depend on whether `unitmaking` is listed before `rem_gweight`
+  (`+50 g at 12.00` onto `50 g at 8.80` gives 10.40 one way and 9.8667 the other, with no error
+  either way). Verified both ways against MySQL before choosing. Same reasoning as re-deriving
+  `pweight` with a second statement. **Never add a `'unitmaking'` key to an UPDATE array here.**
+* **Direction decides what happens to the rate**, and the 4 funnels infer it from the sign of their
+  `$gweight` argument, so callers only pass their line's rate: a stock **IN** blends, a stock
+  **OUT** leaves the rate alone (stock leaves at the prevailing rate), and the signed-delta INSERT
+  of an OUT carries `fetchnonbarcodemakingrate()` so the aggregate loses exactly the value that
+  left. Reversing an IN is applied as an OUT, so it removes value at the *current* average rather
+  than un-weighting the original contribution — not recoverable once other stock has arrived, and
+  the legacy rule has the same property for weight.
+* **A stored making rate is clamped at 0, on both the write and the read side.** A rate is never
+  negative — the revaluation writer refuses a typed negative one and `bulkRate()` already clamped —
+  but a *document line* can carry a negative making, and the development database really does have
+  a purchase line with `unitmaking = -496`. Without the clamp that line would have propagated a
+  negative rate onto the balance and subtracted 49,600 of making from the balance sheet. So
+  `nonbarcode_blend_rate()` wraps its result in `GREATEST(0, ...)` and tests its denominator with
+  `<= 0` rather than `= 0` (a non-positive total weight would otherwise flip the sign), and
+  `fetchnonbarcodemakingrate()` returns 0 both for a non-positive aggregate weight and for a
+  negative result. Four tests pin this.
+* **`tbl_transfer_metal` and `tbl_transaction_metal` have no making columns at all.** A transfer
+  therefore moves the **source branch's** prevailing rate with the weight (read before anything
+  moves, or the two branch valuations drift apart). A metal transaction stays inside one branch, so
+  an IN would blend a rate into itself — a no-op — and the UPDATE branches deliberately do not
+  touch `unitmaking`; only a NEW row is given the prevailing rate. Both facts are commented at
+  every such site so they do not read as an omission.
+* **Staleness is strict for a non-barcoded line too**, even though the weight write is a signed
+  delta that would compose: `amount_difference` was computed against the old base, and that is the
+  figure that gets approved, audited and (release 2) posted to `tbl_journal`. The guard doubles as
+  the proof that a row exists to receive the rate and that stock cannot be driven negative.
+* **`stale` / `invalid` now carry `'N|<item id>'` for a non-barcoded line**, the same notation
+  `MetalRevaluationAuditService::lineIdentity()` already used, so the codebase has one way of
+  naming a revaluation line. `skipped` stays barcode-only — an aggregate has no `available` /
+  `layaway` / `soldtoshopify`. Both callers only use `count()` / `!== []`, so nothing broke.
+* **Two separate pages, not one grid with a Kind filter.** `tbl_item.id` and `tbl_item_barcode.id`
+  **overlap**, so a mixed grid keyed by raw id is one off-by-one away from writing a piece's weight
+  onto an item's aggregate. The POST families are kept distinct for the same reason
+  (`revalbarcodeid[]` / `revalnewgweight[]` vs `revalitemid[]` / `revalnbnewgweight[]`), and the
+  Livewire keys are `rv-` vs `rvnb-`. The writer already took `$itemRows` as its third argument;
+  both old callers passed `[]`.
+* **No Location filter on the non-barcode page**: `tbl_item` has no `location` column, because a
+  location is a per-piece idea. `filter_location` is always written as 0 from that page.
+* **`(clone $query)->count()` is a trap on the grouped stock query** — it returns the size of the
+  first group and ignores the `HAVING`. Both the controller and the panel page use
+  `DB::query()->fromSub($query, 'nb')->count()`.
+* **A percentage cannot lift a rate of 0**, and non-barcoded stock starts with no rate, so the
+  first rate has to be set with a fixed per-gram figure. Said on both pages, and asserted in a test.
+* **`fetchavailabilitynonbarcodes()` gained a twelfth source** — a POSTED revaluation's
+  `new_gweight - old_gweight`, non-barcoded lines only. Without it a re-weigh was invisible to all
+  seven consumers of that helper (it writes only the balance table, which the helper never reads),
+  so the new making figure would have moved while the weight beside it did not. A *difference*
+  rather than a movement, additive like the other eleven, and it cannot double-count because
+  nothing else feeding the helper reads `tbl_metal_revaluation_details`. **This was a pre-existing
+  release-1 hole for the weight half, not something this change introduced.**
+* **Reported figures move.** "Metal Stock Making" and the Branch Stock making totals now include
+  non-barcoded stock. The reports multiply the rate by **the weight the page itself prints**
+  (transaction-derived) rather than taking `SUM(unitmaking * rem_gweight)` off the balance table,
+  so each row stays internally consistent: `making / gweight` is a rate a reader can look up. With
+  no rate set the figure is 0, exactly as before, so the rollout is quiet until the first
+  revaluation posts. `BalanceSheetLegacy` / `BalancesheetController` have no making row and were
+  left alone.
+* **Four files were committed with CRLF** against the repo's own `.gitattributes` (`* text=auto
+  eol=lf`) — `Enter/Edit salesreturn` and the two `Entersalesreturn1/2` controllers, the only four
+  in the repo. Editing any of them showed a whole-file diff either way, so they were normalised to
+  LF in this change. One stray double-CR line in `EntersalesreturnController` went with it; content
+  is unchanged.
+* **Deployment note:** `metalrevaluationnonbarcode` was added to the `create` action of
+  `Permissions::RESOURCES['metal_revaluation']`, but `tbl_role.allowedurls` is only rewritten when a
+  role is **saved** (`Role::syncPermissions()`), and there is no resync command. Role 1 passes
+  everything, so admins are unaffected; any other role already holding `metal_revaluation.create`
+  must be re-saved once (open it in Roles and save) before `EnsureAllowedUrl` will let it open the
+  new page. No role in the development database holds that permission, so nothing to do there.
+* `SmokeTest::$idSources` needed **no** new key: `sampleId()` matches by `str_contains` in insertion
+  order, so `/metalrevaluationnonbarcode` already hits the existing `metalrevaluation` key, which
+  points at the right table.
+
+
 ## 2026-10-18 — wholesale purchase sheet + wholesale/bill toggle
 
 Source: **no legacy source — port-era feature.** There is no `billwholesale.php` in `../ej`; the

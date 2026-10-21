@@ -173,6 +173,7 @@ final class PurchaseReturnWriter
                         'rem_qty' => -1 * $quantity,
                         'rem_gweight' => -1 * $gweight,
                         'rem_pweight' => -1 * $pweight,
+                        'unitmaking' => fetchnonbarcodemakingrate($itemId, $branch),
                         'branch' => $branch,
                     ]);
                 }
@@ -194,6 +195,7 @@ final class PurchaseReturnWriter
                     'available' => 0,
                 ]);
             } elseif (($item->barcodeable ?? null) == 2) {
+                nonbarcode_blend_rate($detail->item_id, $detail->branch, (float) $detail->gweight, (float) $detail->unitmaking);
                 DB::table('tbl_item_nonbarcode')
                     ->where('item_id', $detail->item_id)
                     ->where('branch', $detail->branch)

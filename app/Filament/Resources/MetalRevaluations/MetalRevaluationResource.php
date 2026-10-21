@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\MetalRevaluations;
 
 use App\Filament\Resources\MetalRevaluations\Pages\CreateMetalRevaluation;
+use App\Filament\Resources\MetalRevaluations\Pages\CreateNonBarcodeRevaluation;
 use App\Filament\Resources\MetalRevaluations\Pages\ListMetalRevaluations;
 use App\Filament\Resources\MetalRevaluations\Pages\ViewMetalRevaluation;
 use App\Filament\Resources\MetalRevaluations\Tables\MetalRevaluationsTable;
@@ -62,6 +63,7 @@ class MetalRevaluationResource extends Resource
         return [
             'index' => ListMetalRevaluations::route('/'),
             'create' => CreateMetalRevaluation::route('/create'),
+            'create-non-barcode' => CreateNonBarcodeRevaluation::route('/create-non-barcode'),
             'view' => ViewMetalRevaluation::route('/{record}'),
         ];
     }

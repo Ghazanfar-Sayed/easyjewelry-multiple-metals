@@ -39,7 +39,9 @@ use UnitEnum;
  *  - the "Metal Stock" figure is the pure weight of the barcodes with available = 0 plus
  *    the non-barcode availability, and an item that is neither barcodeable 1 nor 2 keeps
  *    the *previous* item's quantity/weights (the legacy variables were never reset);
- *  - "Metal Stock Making" is sum(unitmaking * gweight) over the same barcodes;
+ *  - "Metal Stock Making" is sum(unitmaking * gweight) over the same barcodes, plus, for
+ *    non-barcoded items, fetchnonbarcodemakingrate() x the weight used above (0 until some
+ *    document gives that stock a rate);
  *  - the VAT liability block ignores the date range completely (no BETWEEN at all) and is
  *    negated before it is added to the total;
  *  - the "Partners & Equities" subtotal is added to the "Stock & Liabilities" subtotal in
@@ -158,6 +160,7 @@ class BalanceSheet extends Page implements HasTable
         $quantity = 0;
         $gweight = 0;
         $pweight = 0;
+        $tnonbarcodemaking = 0.0;
 
         foreach (DB::table('tbl_item')->get() as $rowitem) {
             if ($rowitem->barcodeable == 1) {
@@ -172,6 +175,13 @@ class BalanceSheet extends Page implements HasTable
                 $pweight = (float) ($rowsubdetails->tpweight ?? 0);
             } elseif ($rowitem->barcodeable == 2) {
                 [$quantity, $gweight, $pweight] = fetchavailabilitynonbarcodes($rowitem->id, $sessionbranch);
+
+                // Non-barcoded stock carries a making rate of its own now
+                // (tbl_item_nonbarcode.unitmaking, set by purchases/openings and re-stated by a
+                // metal revaluation), so it no longer contributes exactly zero making. The rate is
+                // multiplied by the weight THIS REPORT uses, so the making and the weight beside
+                // it come from the same figure. 0 until some document gives that stock a rate.
+                $tnonbarcodemaking += fetchnonbarcodemakingrate($rowitem->id, $sessionbranch) * (float) $gweight;
             }
 
             $tquantity += $quantity;
@@ -183,7 +193,7 @@ class BalanceSheet extends Page implements HasTable
 
         $rowsubdetails = DB::table('tbl_item_barcode')->where('available', 0)
             ->selectRaw('sum(unitmaking * gweight) as tmakingcost')->first();
-        $tmakingcost = (float) ($rowsubdetails->tmakingcost ?? 0);
+        $tmakingcost = (float) ($rowsubdetails->tmakingcost ?? 0) + $tnonbarcodemaking;
 
         $ttotalcurrencybalance += $tmakingcost;
 

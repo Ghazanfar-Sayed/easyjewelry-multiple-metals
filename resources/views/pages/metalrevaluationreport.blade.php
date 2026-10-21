@@ -108,9 +108,11 @@
   <table class="lines">
     <thead>
       <tr>
+        <th>{{ pt('Kind') }}</th>
         <th>{{ pt('Barcode') }}</th>
         <th>{{ pt('Description') }}</th>
         <th>{{ pt('Purity') }}</th>
+        <th>{{ pt('Qty') }}</th>
         <th>{{ pt('G.Weight') }}</th>
         <th>{{ pt('New G.Weight') }}</th>
         <th>{{ pt('Weight Diff.') }}</th>
@@ -125,9 +127,11 @@
         @php($wd = (float) $line->weight_difference)
         @php($ad = (float) $line->amount_difference)
         <tr>
-          <td class="text">{{ (int) $line->item_details_id > 0 ? $line->barcode : pt('Non-barcode') }}</td>
+          <td class="text">{{ (int) $line->barcodeable === 1 ? pt('Barcode') : pt('Non-barcode') }}</td>
+          <td class="text">{{ $line->barcode }}</td>
           <td class="text">{{ $line->description }}</td>
           <td>{{ $line->purity }}</td>
+          <td>{{ (int) $line->quantity }}</td>
           <td>{{ number_format((float) $line->old_gweight, $weight_accuracy) }}</td>
           <td><b>{{ number_format((float) $line->new_gweight, $weight_accuracy) }}</b></td>
           <td class="{{ $wd < 0 ? 'neg' : ($wd > 0 ? 'pos' : '') }}">
@@ -146,7 +150,7 @@
       @php($wdt = (float) $row->weight_difference)
       @php($adt = (float) $row->amount_difference)
       <tr>
-        <td class="text" colspan="3">
+        <td class="text" colspan="5">
           {{ pt('Rows changed') }}: {{ (int) $row->line_count }}
         </td>
         <td>{{ number_format((float) $row->old_gweight, $weight_accuracy) }}</td>
@@ -166,6 +170,7 @@
 
   <div style="margin-top:4mm;font-size:8pt;color:#555">
     {{ pt('Pure weight is gross weight x purity and is recomputed on posting.') }}
+    {{ pt('A non-barcode line is an aggregate of the stock of that item in the branch, and the quantity is the number of pieces on hand.') }}
   </div>
 
   <div class="noprint" style="margin-top:6mm">
