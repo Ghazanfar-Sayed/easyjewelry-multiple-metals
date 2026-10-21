@@ -4,6 +4,7 @@ namespace App\Filament\Resources\MetalRevaluations\Pages;
 
 use App\Filament\Resources\MetalRevaluations\MetalRevaluationResource;
 use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\LegacyOptions;
 use App\Services\MetalRates;
 use App\Services\MetalRevaluationWriter as W;
 use App\Support\Legacy;
@@ -25,9 +26,13 @@ use Livewire\Attributes\Url;
  *
  * A custom resource page rather than a CreateRecord with a Repeater: the grid loads up to
  * W::MAX_ROWS pieces in one go, which a Repeater cannot carry. The editable state is modelled on
- * App\Filament\Pages\Barcodes\PrintBatch — $rows holds ONLY the three editable values per piece
+ * App\Filament\Pages\Barcodes\PrintBatch — $rows holds ONLY the four editable values per piece
  * (wire:model is deferred, so typing costs no round trip) while the read-only columns come from a
  * per-request cache keyed by the loaded id list.
+ *
+ * The bulk making adjustment runs SERVER side (applyBulk()) rather than in the browser: it has to
+ * rewrite values that are bound with a deferred wire:model, and mutating $rows directly is exact,
+ * whereas poking the DOM would need a synthetic input event per cell to be seen at all.
  *
  * Saving stores a DRAFT and moves no stock; posting happens on the view page.
  */
@@ -54,8 +59,23 @@ class CreateMetalRevaluation extends Page
     #[Url(as: 'loaded')]
     public bool $loaded = false;
 
-    /** Editable state, keyed by tbl_item_barcode.id: only the three inputs. */
+    /** Editable state, keyed by tbl_item_barcode.id. */
     public array $rows = [];
+
+    /** Ticked rows for the bulk adjustment, keyed by tbl_item_barcode.id. */
+    public array $selected = [];
+
+    /** Client-side style filter over the loaded pieces (barcode / item code / description). */
+    public string $search = '';
+
+    // ---- the bulk making adjustment toolbar ----
+    public string $bulkValue = '';
+
+    public string $bulkMode = W::BULK_PERCENT;
+
+    public string $bulkBasis = W::BASIS_PER_GRAM;
+
+    public string $bulkScope = 'selected';
 
     public ?array $data = [];
 
@@ -74,6 +94,9 @@ class CreateMetalRevaluation extends Page
             'date' => now()->toDateString(),
             'reference' => '',
             'description' => '',
+            // 0 means "every branch", which is not a place stock lives: the select below makes
+            // the user name one before anything can be loaded.
+            'branch' => $this->branch > 0 ? $this->branch : null,
         ]);
     }
 
@@ -104,6 +127,22 @@ class CreateMetalRevaluation extends Page
                     Section::make('Load stock')
                         ->columns(['md' => 2, 'xl' => 4])
                         ->schema([
+                            // Stock is per branch, so a revaluation needs one named. A user tied
+                            // to a single branch sees only that branch here.
+                            Select::make('branch')
+                                ->label('Branch')
+                                ->placeholder('Choose a branch')
+                                ->options(fn () => LegacyOptions::userBranches())
+                                ->required()
+                                ->afterStateUpdated(function ($state): void {
+                                    $this->branch = (int) $state;
+                                    $this->rowCache = null;
+                                    $this->rows = [];
+                                    $this->selected = [];
+                                    $this->loaded = false;
+                                })
+                                ->live(),
+
                             Select::make('karat')
                                 ->label('Karat')
                                 ->placeholder('All karats')
@@ -166,12 +205,25 @@ class CreateMetalRevaluation extends Page
     {
         $state = $this->form->getState();
 
+        $this->branch = (int) ($state['branch'] ?? $this->branch);
+
+        if ($this->branch <= 0) {
+            Notification::make()->warning()->title('Choose a branch')
+                ->body('Stock is held per branch, so a revaluation has to name one.')->send();
+
+            return;
+        }
+
+        validatepermission(Legacy::sessionBranch(), (int) $this->branch);
+
         $this->karat = trim((string) ($state['karat'] ?? ''));
         $this->itemId = (int) ($state['itemId'] ?? 0);
         $this->location = (int) ($state['location'] ?? 0);
 
         $this->rowCache = null;
         $this->rows = [];
+        $this->selected = [];
+        $this->search = '';
         $this->loaded = true;
 
         if ($this->matchCount() > W::MAX_ROWS) {
@@ -185,16 +237,89 @@ class CreateMetalRevaluation extends Page
         }
 
         foreach ($this->loadedRows() as $row) {
-            $this->rows[(int) $row->id] = ['new_gweight' => '', 'new_gweighttag' => '', 'new_amount' => ''];
+            $this->rows[(int) $row->id] = [
+                'new_gweight' => '',
+                'new_gweighttag' => '',
+                'new_unitmaking' => '',
+                'new_amount' => '',
+            ];
         }
     }
 
-    /** Step 4-6 happen in the browser; the writer recomputes everything server-side anyway. */
+    /**
+     * The headline feature: raise or lower the making of the ticked rows — or of every row
+     * currently shown — by a percentage or a fixed figure.
+     *
+     * The rate is always taken from what stock holds NOW, not from whatever is already typed, so
+     * pressing Apply twice does not silently compound.
+     */
+    public function applyBulk(): void
+    {
+        if (trim($this->bulkValue) === '') {
+            Notification::make()->warning()->title('Enter a figure')
+                ->body('Type how much to change making by first.')->send();
+
+            return;
+        }
+
+        $value = W::num($this->bulkValue);
+        $scoped = $this->bulkScope === 'selected' ? $this->selectedRows() : $this->visibleRows();
+
+        if ($scoped === []) {
+            Notification::make()->warning()->title('No rows chosen')
+                ->body($this->bulkScope === 'selected'
+                    ? 'Tick the rows to change, or switch to "All rows shown".'
+                    : 'No rows are shown.')
+                ->send();
+
+            return;
+        }
+
+        foreach ($scoped as $row) {
+            $id = (int) $row->id;
+            $gweight = (float) $row->gweight;
+
+            $rate = W::bulkRate($row->unitmaking, $gweight, $this->bulkMode, $value, $this->bulkBasis);
+
+            $this->rows[$id]['new_unitmaking'] = number_format($rate, W::amountAccuracy(), '.', '');
+            $this->rows[$id]['new_amount'] = number_format(
+                W::totalMaking($rate, $gweight), W::amountAccuracy(), '.', ''
+            );
+        }
+
+        Notification::make()->success()
+            ->title('Applied to '.count($scoped).(count($scoped) === 1 ? ' row' : ' rows'))
+            ->body('Review the New Amount column, then Save Draft. Nothing has been written yet.')
+            ->send();
+    }
+
+    public function tickAllShown(): void
+    {
+        foreach ($this->visibleRows() as $row) {
+            $this->selected[(int) $row->id] = true;
+        }
+    }
+
+    public function untickAll(): void
+    {
+        $this->selected = [];
+    }
+
+    /** Step 4-6 happen per row; the writer recomputes everything server-side anyway. */
     public function save(?string $closingPassword = null): void
     {
         abort_unless(MetalRevaluationResource::permits('create'), 403);
 
         $state = $this->form->getState();
+
+        $this->branch = (int) ($state['branch'] ?? $this->branch);
+
+        if ($this->branch <= 0) {
+            Notification::make()->warning()->title('Choose a branch')
+                ->body('Stock is held per branch, so a revaluation has to name one.')->send();
+
+            return;
+        }
 
         validatepermission(Legacy::sessionBranch(), (int) $this->branch);
 
@@ -227,7 +352,7 @@ class CreateMetalRevaluation extends Page
             Notification::make()->warning()->title('Nothing to save')
                 ->body($result['invalid'] === []
                     ? 'No row was changed, so nothing was saved.'
-                    : 'No row was saved: a new gross weight of zero or less is a write-off, not a revaluation.')
+                    : 'No row was saved: a gross weight of zero or less, or a negative making rate, is not a revaluation.')
                 ->send();
 
             return;
@@ -237,7 +362,7 @@ class CreateMetalRevaluation extends Page
             .'. Stock is unchanged until it is approved and posted.';
 
         if ($result['invalid'] !== []) {
-            $body .= ' '.count($result['invalid']).' row(s) were ignored for a zero or negative weight.';
+            $body .= ' '.count($result['invalid']).' row(s) were ignored for a zero weight or a negative rate.';
         }
 
         Notification::make()->success()->title('Draft saved')->body($body)->send();
@@ -247,7 +372,7 @@ class CreateMetalRevaluation extends Page
 
     public function matchCount(): int
     {
-        return (int) $this->stockQuery()->count();
+        return $this->branch > 0 ? (int) $this->stockQuery()->count() : 0;
     }
 
     /**
@@ -284,7 +409,7 @@ class CreateMetalRevaluation extends Page
 
     /**
      * The read-only columns, cached per request so they stay OUT of the Livewire snapshot
-     * (only $rows is serialised, which keeps it at three values per piece).
+     * (only $rows and $selected are serialised).
      *
      * @return array<int, object>
      */
@@ -294,11 +419,7 @@ class CreateMetalRevaluation extends Page
             return $this->rowCache;
         }
 
-        if (! $this->loaded) {
-            return $this->rowCache = [];
-        }
-
-        if ($this->matchCount() > W::MAX_ROWS) {
+        if (! $this->loaded || $this->branch <= 0 || $this->matchCount() > W::MAX_ROWS) {
             return $this->rowCache = [];
         }
 
@@ -311,6 +432,117 @@ class CreateMetalRevaluation extends Page
             ->all();
     }
 
+    /** The loaded pieces the search box leaves visible. */
+    public function visibleRows(): array
+    {
+        $q = trim(mb_strtolower($this->search));
+
+        if ($q === '') {
+            return $this->loadedRows();
+        }
+
+        return array_values(array_filter(
+            $this->loadedRows(),
+            fn ($row) => str_contains(mb_strtolower(
+                $row->barcode.' '.$row->item_code.' '.$row->description
+            ), $q)
+        ));
+    }
+
+    /** @return array<int, object> */
+    public function selectedRows(): array
+    {
+        return array_values(array_filter(
+            $this->loadedRows(),
+            fn ($row) => ! empty($this->selected[(int) $row->id])
+        ));
+    }
+
+    public function selectedCount(): int
+    {
+        return count(array_filter($this->selected));
+    }
+
+    /**
+     * The step 6 summary. Mirrors the writer: a blank New column means "keep what stock has", and
+     * the rate is the authority because it is the only thing stock keeps.
+     *
+     * @return array{rows:int, old_gweight:float, new_gweight:float, old_making:float, new_making:float, amount_difference:float, weight_difference:float}
+     */
+    public function totals(): array
+    {
+        $t = [
+            'rows' => 0, 'old_gweight' => 0.0, 'new_gweight' => 0.0,
+            'old_making' => 0.0, 'new_making' => 0.0,
+            'amount_difference' => 0.0, 'weight_difference' => 0.0,
+        ];
+
+        foreach ($this->loadedRows() as $row) {
+            $in = $this->rows[(int) $row->id] ?? [];
+
+            $touched = ! W::blank($in['new_gweight'] ?? null)
+                || ! W::blank($in['new_gweighttag'] ?? null)
+                || ! W::blank($in['new_unitmaking'] ?? null)
+                || ! W::blank($in['new_amount'] ?? null);
+
+            if (! $touched) {
+                continue;
+            }
+
+            $oldG = (float) $row->gweight;
+            $oldUnit = (float) $row->unitmaking;
+            $g = W::blank($in['new_gweight'] ?? null) ? $oldG : W::num($in['new_gweight']);
+
+            $unit = match (true) {
+                ! W::blank($in['new_unitmaking'] ?? null) => W::num($in['new_unitmaking']),
+                ! W::blank($in['new_amount'] ?? null) => W::unitMaking(W::num($in['new_amount']), $g),
+                default => $oldUnit,
+            };
+
+            $t['rows']++;
+            $t['old_gweight'] += $oldG;
+            $t['new_gweight'] += $g;
+            $t['old_making'] += W::totalMaking($oldUnit, $oldG);
+            $t['new_making'] += W::totalMaking($unit, $g);
+        }
+
+        $t['weight_difference'] = round($t['new_gweight'] - $t['old_gweight'], W::weightAccuracy());
+        $t['amount_difference'] = round($t['new_making'] - $t['old_making'], W::amountAccuracy());
+
+        return $t;
+    }
+
+    /** One row's live difference figures, for the grid. */
+    public function rowDiff(object $row): array
+    {
+        $in = $this->rows[(int) $row->id] ?? [];
+
+        $touched = ! W::blank($in['new_gweight'] ?? null)
+            || ! W::blank($in['new_gweighttag'] ?? null)
+            || ! W::blank($in['new_unitmaking'] ?? null)
+            || ! W::blank($in['new_amount'] ?? null);
+
+        if (! $touched) {
+            return ['touched' => false, 'weight' => 0.0, 'amount' => 0.0];
+        }
+
+        $oldG = (float) $row->gweight;
+        $oldUnit = (float) $row->unitmaking;
+        $g = W::blank($in['new_gweight'] ?? null) ? $oldG : W::num($in['new_gweight']);
+
+        $unit = match (true) {
+            ! W::blank($in['new_unitmaking'] ?? null) => W::num($in['new_unitmaking']),
+            ! W::blank($in['new_amount'] ?? null) => W::unitMaking(W::num($in['new_amount']), $g),
+            default => $oldUnit,
+        };
+
+        return [
+            'touched' => true,
+            'weight' => round($g - $oldG, W::weightAccuracy()),
+            'amount' => round(W::totalMaking($unit, $g) - W::totalMaking($oldUnit, $oldG), W::amountAccuracy()),
+        ];
+    }
+
     public function weightAccuracy(): int
     {
         return W::weightAccuracy();
@@ -321,8 +553,9 @@ class CreateMetalRevaluation extends Page
         return W::amountAccuracy();
     }
 
+    /** fetchbranchname() returns null for an unknown id, and branch 0 is never a real branch. */
     public function branchName(): string
     {
-        return fetchbranchname((int) $this->branch);
+        return (string) (fetchbranchname((int) $this->branch) ?: 'no branch chosen');
     }
 }

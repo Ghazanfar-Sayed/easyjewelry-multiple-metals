@@ -226,11 +226,21 @@ footer and terms text.
 
 ## Metal revaluation
 
-A revaluation re-weighs stock that is already on the books and re-states its making charge. It
-exists because stock weight **is** stock value: overwriting `tbl_item_barcode.gweight` in place
-would silently move the balance sheet and make last month's figures unreproducible, so the change
-is recorded as a dated document with the before value, the after value and the signed difference
-on every line. Built from a client spec (an 8-step workflow); there is no legacy file.
+A revaluation re-states the **making charge** of stock that is already on the books; re-weighing
+is the secondary case. It exists because stock making and weight **are** stock value: overwriting
+`tbl_item_barcode.unitmaking` or `gweight` in place would silently move the balance sheet and make
+last month's figures unreproducible, so the change is recorded as a dated document with the before
+value, the after value and the signed difference on every line. Built from a client spec (an
+8-step workflow plus a column sketch); there is no legacy file.
+
+**The headline tool is the bulk making adjustment**: raise or lower the making of the ticked
+pieces — or of every piece currently shown — by a percentage, or by a fixed figure applied either
+**per gram** (added to the rate, so a heavier piece gains more) or **per item** (added to the
+total, so every piece gains the same money). A negative figure lowers making, a rate can never go
+below zero, and the rate is always taken from what stock holds *now*, so pressing Apply twice is
+not silently compounded. The grid also has a free-text search over barcode / item code /
+description, row ticks with "tick all shown", and both **New Unit Making** and **New Amount** are
+editable and bound two ways.
 
 * **Two stages.** Saving stores a **draft** (`status` 1) and touches no stock.
   **Approve & Post** (`status` 2, permission `metal_revaluation.approve`) is the only thing that
@@ -239,10 +249,21 @@ on every line. Built from a client spec (an 8-step workflow); there is no legacy
   does not inherit a controller's `$_POST` shape; a static writer taking plain arrays has none), and
   the reason is that the stock write and the audit hook then exist in exactly one place.
 * **Making amount is never stored anywhere in this app** — every report derives it as SQL
-  `unitmaking * gweight`. So "New Amount" cannot be saved as an amount: it is **back-solved into a
-  new `unitmaking`** (`New Amount / New G.Weight`). Posting writes `gweight`, `gweighttag` and
-  `unitmaking`, then recomputes `pweight` with `DB::raw('gweight * purity')` as a second statement,
-  the house rule. Every report therefore reflects the new valuation with **no report changes**.
+  `unitmaking * gweight`. So "New Amount" cannot be saved as an amount: the **rate is the
+  authority** and the amount is derived from it (`New Amount / gweight`, and the rate wins when
+  both arrive). Posting writes `gweight`, `gweighttag` and `unitmaking`, then recomputes `pweight`
+  with `DB::raw('gweight * purity')` as a second statement, the house rule. Every report therefore
+  reflects the new valuation with **no report changes**.
+* **A row may change its making alone**, with no new weight: that is the normal case. A blank
+  New G.Weight keeps the stock weight, and the printed tag is then left alone too (a tag only
+  mirrors a *new* weight). A row counts as touched when any of the four New columns is filled.
+* **The document records what the books will say, not what was typed.** `new_making` is recomputed
+  from the stored rate, so a typed amount that does not divide evenly by the weight is recorded as
+  the figure the reports will actually derive. Consequence: because the rate is kept to
+  `amount_accuracy` (2) decimals, a **fixed per-item** adjustment lands on the nearest
+  representable rate rather than exactly — on a 43.580 g piece, "+2.00 per item" becomes +2.18.
+  Percentage and per-gram adjustments are exact. The grid shows the real resulting amount before
+  anything is saved.
 * **A blank New G.Weight means "untouched", never zero.** The grid loads every matching piece and
   most rows stay empty, and `num('')` is `0.0` — so a blank reaching the arithmetic would write 0
   over a whole branch's stock in one click. It is the first check in the row loop and the first test

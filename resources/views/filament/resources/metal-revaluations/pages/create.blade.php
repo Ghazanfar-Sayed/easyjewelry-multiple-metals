@@ -1,49 +1,144 @@
 {{--
   "Revalue Metal" — the panel twin of the classic /metalrevaluation grid.
 
-  The three editable cells are bound to the page's $rows state with wire:model (deferred, so
-  typing costs no round trip); every other column is read-only and comes from loadedRows(), which
-  is cached per request and therefore stays out of the Livewire snapshot.
+  The four editable cells are bound to $rows with wire:model.blur: the figures update when the
+  user leaves a cell, which keeps the difference columns and the summary honest without a round
+  trip per keystroke. Every other column is read-only and comes from loadedRows(), which is cached
+  per request and therefore stays out of the Livewire snapshot.
 
-  The difference cells and the footer totals are display only and are computed in the browser.
-  The writer recomputes all of it server-side on save and never trusts these values.
+  The bulk making adjustment is a server action (applyBulk()) — it rewrites cells that are bound
+  with a deferred model, and mutating $rows directly is exact.
 --}}
 <x-filament-panels::page>
 
     @php
-        $rows = $this->loadedRows();
+        $rows = $this->visibleRows();
+        $allRows = $this->loadedRows();
         $weightAccuracy = $this->weightAccuracy();
         $amountAccuracy = $this->amountAccuracy();
         $matchCount = $this->loaded ? $this->matchCount() : 0;
+        $totals = $this->totals();
+        $signed = fn ($v, $acc) => ($v > 0 ? '+' : '').number_format((float) $v, $acc);
     @endphp
 
     <style>
+        /* Filament toggles dark mode with a .dark class on <html>. */
+        :root { --ej-field-bg: #ffffff; --ej-field-fg: #111827; --ej-scheme: light; }
+        .dark { --ej-field-bg: #1f2937; --ej-field-fg: #f9fafb; --ej-scheme: dark; }
+
         .ej-rv { width: 100%; border-collapse: collapse; font-size: .8125rem; }
         .ej-rv th, .ej-rv td { padding: .3rem .45rem; border: 1px solid rgba(128,128,128,.25); vertical-align: middle; white-space: nowrap; }
         .ej-rv thead th { text-align: left; font-weight: 600; background: rgba(128,128,128,.08); }
-        .ej-rv th.ej-rv-in { background: rgba(245, 158, 11, .15); }
+        .ej-rv th.ej-rv-w { background: rgba(245, 158, 11, .14); }
+        .ej-rv th.ej-rv-m { background: rgba(245, 158, 11, .26); }
         .ej-rv td.ej-rv-in { background: rgba(245, 158, 11, .06); }
-        .ej-rv input[type="text"] { width: 7.5rem; padding: .2rem .35rem; border: 1px solid rgba(128,128,128,.35); border-radius: .25rem; background: transparent; color: inherit; text-align: right; }
-        .ej-rv input[readonly] { opacity: .7; border-color: transparent; }
-        .ej-rv-scroll { overflow-x: auto; }
+        .ej-rv input[type="text"] { width: 7rem; padding: .2rem .35rem; border: 1px solid rgba(128,128,128,.35); border-radius: .25rem; background-color: var(--ej-field-bg); color: var(--ej-field-fg); text-align: right; }
+        .ej-rv input[readonly] { opacity: .7; border-color: transparent; background-color: transparent; }
+        .ej-rv-scroll { overflow-x: auto; max-height: 70vh; }
         .ej-rv-neg { color: #dc2626; font-weight: 600; }
         .ej-rv-pos { color: #2563eb; font-weight: 600; }
         .ej-rv-badge { display: inline-block; padding: 0 .3rem; margin-inline-start: .25rem; font-size: .6875rem; border: 1px solid rgba(245,158,11,.6); border-radius: .25rem; }
         .ej-rv-totals { display: flex; flex-wrap: wrap; gap: 1.25rem; font-size: .8125rem; }
         .ej-rv-totals div span { display: block; font-weight: 700; font-size: .9375rem; }
+        .ej-rv-bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }
+        .ej-rv-bar label { display: block; font-size: .75rem; font-weight: 600; margin-bottom: .15rem; }
+        .ej-rv-bar input, .ej-rv-bar select {
+            padding: .35rem .5rem; border: 1px solid rgba(128,128,128,.35); border-radius: .375rem;
+            background-color: var(--ej-field-bg); color: var(--ej-field-fg);
+        }
+        /*
+         * A native <select> popup is drawn by the browser from the element's own colours. With a
+         * transparent background it fell back to white while the options inherited the dark
+         * theme's light text - white on white. Give the control and its options a real colour,
+         * and tell the browser which scheme to paint its native widgets in.
+         */
+        .ej-rv-bar select option { background-color: var(--ej-field-bg); color: var(--ej-field-fg); }
+        .ej-rv-bar select, .ej-rv-bar input, .ej-rv input[type="text"] { color-scheme: var(--ej-scheme); }
     </style>
 
     <form wire:submit.prevent="save">
         {{ $this->form }}
     </form>
 
-    <x-filament::section>
-        <x-slot name="heading">Stock in {{ $this->branchName() }}</x-slot>
+    @if ($this->loaded && $allRows !== [])
+        <x-filament::section>
+            <x-slot name="heading">Change making in bulk</x-slot>
+            <x-slot name="description">
+                Raise or lower the making charge of the ticked rows, or of every row shown. A
+                negative figure lowers it. Nothing is written until you save the draft.
+            </x-slot>
 
-        @if (! $this->loaded)
+            <div class="ej-rv-bar">
+                <div>
+                    <label>Change making by</label>
+                    <input type="text" inputmode="decimal" wire:model="bulkValue" placeholder="e.g. 10">
+                </div>
+
+                <div>
+                    <label>How</label>
+                    <select wire:model.live="bulkMode">
+                        <option value="{{ \App\Services\MetalRevaluationWriter::BULK_PERCENT }}">Percentage (%)</option>
+                        <option value="{{ \App\Services\MetalRevaluationWriter::BULK_FIXED }}">Fixed amount</option>
+                    </select>
+                </div>
+
+                @if ($this->bulkMode === \App\Services\MetalRevaluationWriter::BULK_FIXED)
+                    <div>
+                        <label>Applied</label>
+                        <select wire:model="bulkBasis">
+                            <option value="{{ \App\Services\MetalRevaluationWriter::BASIS_PER_GRAM }}">per gram (the rate)</option>
+                            <option value="{{ \App\Services\MetalRevaluationWriter::BASIS_PER_ITEM }}">per item (the total)</option>
+                        </select>
+                    </div>
+                @endif
+
+                <div>
+                    <label>To</label>
+                    <select wire:model="bulkScope">
+                        <option value="selected">Ticked rows ({{ $this->selectedCount() }})</option>
+                        <option value="visible">All rows shown ({{ count($rows) }})</option>
+                    </select>
+                </div>
+
+                <div>
+                    <x-filament::button type="button" color="warning" wire:click="applyBulk">
+                        Apply
+                    </x-filament::button>
+                </div>
+
+                <div>
+                    <x-filament::button type="button" color="gray" wire:click="tickAllShown">
+                        Tick all shown
+                    </x-filament::button>
+                </div>
+
+                <div>
+                    <x-filament::button type="button" color="gray" wire:click="untickAll">
+                        Clear ticks
+                    </x-filament::button>
+                </div>
+            </div>
+        </x-filament::section>
+    @endif
+
+    <x-filament::section>
+        <x-slot name="heading">
+            @if ($this->branch > 0)
+                Stock in {{ $this->branchName() }}
+            @else
+                Stock
+            @endif
+        </x-slot>
+
+        @if ($this->branch <= 0)
             <p class="text-sm">
-                Choose a karat, item code or location above (all three are optional) and press
-                <strong>Load</strong> to list the pieces in stock.
+                Choose a <strong>Branch</strong> above first — stock is held per branch, so a
+                revaluation has to name one.
+            </p>
+        @elseif (! $this->loaded)
+            <p class="text-sm">
+                Optionally narrow by karat, item code or location, then press <strong>Load</strong>
+                to list the pieces in stock.
             </p>
         @elseif ($matchCount > \App\Services\MetalRevaluationWriter::MAX_ROWS)
             <p class="text-sm">
@@ -51,199 +146,117 @@
                 {{ number_format(\App\Services\MetalRevaluationWriter::MAX_ROWS) }} rows can be
                 loaded at once. Narrow the filter by karat, item code or location.
             </p>
-        @elseif (count($rows) === 0)
+        @elseif ($allRows === [])
             <p class="text-sm">No in-stock piece matches this filter in {{ $this->branchName() }}.</p>
         @else
-            <p class="mb-4 text-sm">
-                Leave a row's <strong>New G.Weight</strong> empty to leave that piece alone. Saving
-                stores a draft only — stock does not change until the revaluation is approved and
-                posted.
-            </p>
+            <div class="mb-4 flex flex-wrap items-end gap-3">
+                <div class="ej-rv-bar">
+                    <div>
+                        <label>Search barcode / item</label>
+                        <input type="text" wire:model.live.debounce.300ms="search" placeholder="type to filter">
+                    </div>
+                </div>
+                <p class="text-sm">
+                    Showing {{ number_format(count($rows)) }} of {{ number_format(count($allRows)) }} pieces.
+                    <strong>Making can be changed on its own — a new weight is optional.</strong>
+                </p>
+            </div>
 
-            <div class="ej-rv-scroll">
-                <table class="ej-rv" id="ej-rv-table">
-                    <thead>
-                        <tr>
-                            <th>Barcode</th>
-                            <th>Item Code</th>
-                            <th>Purity</th>
-                            <th>G.Weight</th>
-                            <th>G.Weight Tag</th>
-                            <th>Unit Making</th>
-                            <th>P.Weight</th>
-                            <th>Making Amount</th>
-                            <th class="ej-rv-in">New G.Weight</th>
-                            <th class="ej-rv-in">New G.Weight Tag</th>
-                            <th class="ej-rv-in">New Amount</th>
-                            <th>Weight Difference</th>
-                            <th>Amount Difference</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($rows as $row)
+            @if ($rows === [])
+                <p class="text-sm">No loaded piece matches that search.</p>
+            @else
+                <div class="ej-rv-scroll">
+                    <table class="ej-rv">
+                        <thead>
                             <tr>
-                                <td>
-                                    <strong>{{ $row->barcode }}</strong>
-                                    @if ((int) $row->shopifyid !== 0)
-                                        <span class="ej-rv-badge"
-                                              title="Listed on Shopify: changing the tag weight will show as a weight mismatch until the next product update">Shopify</span>
-                                    @endif
-                                </td>
-                                <td>{{ $row->item_code }}</td>
-                                <td>{{ $row->purity }}</td>
-                                <td><input type="text" class="rv-oldgweight" value="{{ number_format((float) $row->gweight, $weightAccuracy, '.', '') }}" readonly tabindex="-1"></td>
-                                <td><input type="text" value="{{ number_format((float) $row->gweighttag, $weightAccuracy, '.', '') }}" readonly tabindex="-1"></td>
-                                <td><input type="text" class="rv-unitmaking" value="{{ number_format((float) $row->unitmaking, $amountAccuracy, '.', '') }}" readonly tabindex="-1"></td>
-                                <td><input type="text" value="{{ number_format((float) $row->pweight, $weightAccuracy, '.', '') }}" readonly tabindex="-1"></td>
-                                <td><input type="text" class="rv-oldmaking" value="{{ number_format((float) $row->making, $amountAccuracy, '.', '') }}" readonly tabindex="-1"></td>
-                                <td class="ej-rv-in">
-                                    <input type="text" inputmode="decimal" class="rv-newgweight"
-                                           wire:model="rows.{{ $row->id }}.new_gweight">
-                                </td>
-                                <td class="ej-rv-in">
-                                    <input type="text" inputmode="decimal" class="rv-newgweighttag"
-                                           wire:model="rows.{{ $row->id }}.new_gweighttag">
-                                </td>
-                                <td class="ej-rv-in">
-                                    <input type="text" inputmode="decimal" class="rv-newamount"
-                                           wire:model="rows.{{ $row->id }}.new_amount">
-                                </td>
-                                <td><span class="rv-wdiff">-</span></td>
-                                <td><span class="rv-adiff">-</span></td>
+                                <th></th>
+                                <th>Barcode</th>
+                                <th>Item Code</th>
+                                <th>Purity</th>
+                                <th>G.Weight</th>
+                                <th>G.Weight Tag</th>
+                                <th>Unit Making</th>
+                                <th>P.Weight</th>
+                                <th>Making Amount</th>
+                                <th class="ej-rv-w">New G.Weight</th>
+                                <th class="ej-rv-w">New G.Weight Tag</th>
+                                <th class="ej-rv-m">New Unit Making</th>
+                                <th class="ej-rv-m">New Amount</th>
+                                <th>Weight Difference</th>
+                                <th>Amount Difference</th>
                             </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
+                        </thead>
+                        <tbody>
+                            @foreach ($rows as $row)
+                                @php($diff = $this->rowDiff($row))
+                                <tr wire:key="rv-{{ $row->id }}">
+                                    <td>
+                                        <input type="checkbox" wire:model.live="selected.{{ $row->id }}">
+                                    </td>
+                                    <td>
+                                        <strong>{{ $row->barcode }}</strong>
+                                        @if ((int) $row->shopifyid !== 0)
+                                            <span class="ej-rv-badge"
+                                                  title="Listed on Shopify: changing the tag weight will show as a weight mismatch until the next product update">Shopify</span>
+                                        @endif
+                                    </td>
+                                    <td>{{ $row->item_code }}</td>
+                                    <td>{{ $row->purity }}</td>
+                                    <td><input type="text" value="{{ number_format((float) $row->gweight, $weightAccuracy, '.', '') }}" readonly tabindex="-1"></td>
+                                    <td><input type="text" value="{{ number_format((float) $row->gweighttag, $weightAccuracy, '.', '') }}" readonly tabindex="-1"></td>
+                                    <td><input type="text" value="{{ number_format((float) $row->unitmaking, $amountAccuracy, '.', '') }}" readonly tabindex="-1"></td>
+                                    <td><input type="text" value="{{ number_format((float) $row->pweight, $weightAccuracy, '.', '') }}" readonly tabindex="-1"></td>
+                                    <td><input type="text" value="{{ number_format((float) $row->making, $amountAccuracy, '.', '') }}" readonly tabindex="-1"></td>
+                                    <td class="ej-rv-in">
+                                        <input type="text" inputmode="decimal" wire:model.blur="rows.{{ $row->id }}.new_gweight">
+                                    </td>
+                                    <td class="ej-rv-in">
+                                        <input type="text" inputmode="decimal" wire:model.blur="rows.{{ $row->id }}.new_gweighttag">
+                                    </td>
+                                    <td class="ej-rv-in">
+                                        <input type="text" inputmode="decimal" wire:model.blur="rows.{{ $row->id }}.new_unitmaking">
+                                    </td>
+                                    <td class="ej-rv-in">
+                                        <input type="text" inputmode="decimal" wire:model.blur="rows.{{ $row->id }}.new_amount">
+                                    </td>
+                                    <td>
+                                        @if ($diff['touched'])
+                                            <span class="{{ $diff['weight'] < 0 ? 'ej-rv-neg' : ($diff['weight'] > 0 ? 'ej-rv-pos' : '') }}">
+                                                {{ $signed($diff['weight'], $weightAccuracy) }}
+                                            </span>
+                                        @else
+                                            -
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @if ($diff['touched'])
+                                            <span class="{{ $diff['amount'] < 0 ? 'ej-rv-neg' : ($diff['amount'] > 0 ? 'ej-rv-pos' : '') }}">
+                                                {{ $signed($diff['amount'], $amountAccuracy) }}
+                                            </span>
+                                        @else
+                                            -
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
 
-            <div class="ej-rv-totals mt-4" id="ej-rv-totals">
-                <div>Rows changed <span data-total="rows">0</span></div>
-                <div>Old G.Weight <span data-total="oldg">0</span></div>
-                <div>New G.Weight <span data-total="newg">0</span></div>
-                <div>Weight difference <span data-total="wdiff">0</span></div>
-                <div>Old Making <span data-total="oldm">0</span></div>
-                <div>Amount difference <span data-total="adiff">0</span></div>
-            </div>
+                <div class="ej-rv-totals mt-4">
+                    <div>Rows changed <span>{{ number_format($totals['rows']) }}</span></div>
+                    <div>Old G.Weight <span>{{ number_format($totals['old_gweight'], $weightAccuracy) }}</span></div>
+                    <div>New G.Weight <span>{{ number_format($totals['new_gweight'], $weightAccuracy) }}</span></div>
+                    <div>Old Making <span>{{ number_format($totals['old_making'], $amountAccuracy) }}</span></div>
+                    <div>New Making <span>{{ number_format($totals['new_making'], $amountAccuracy) }}</span></div>
+                    <div>Amount difference
+                        <span class="{{ $totals['amount_difference'] < 0 ? 'ej-rv-neg' : ($totals['amount_difference'] > 0 ? 'ej-rv-pos' : '') }}">
+                            {{ $signed($totals['amount_difference'], $amountAccuracy) }}
+                        </span>
+                    </div>
+                </div>
+            @endif
         @endif
     </x-filament::section>
-
-    <script>
-        (function () {
-            const WACC = {{ $weightAccuracy }};
-            const AACC = {{ $amountAccuracy }};
-
-            function num(el) {
-                if (!el) { return null; }
-                const v = String(el.value ?? '').trim().replace(/,/g, '');
-                return v === '' ? null : Number(v);
-            }
-
-            function fmt(v, acc) {
-                return Number(v).toLocaleString(undefined, {
-                    minimumFractionDigits: acc,
-                    maximumFractionDigits: acc,
-                });
-            }
-
-            function signed(v, acc) {
-                return (v > 0 ? '+' : '') + fmt(v, acc);
-            }
-
-            function paint(node, value, acc) {
-                node.textContent = signed(value, acc);
-                node.className = node.className.replace(/\s*ej-rv-(neg|pos)/g, '');
-                if (value < 0) { node.classList.add('ej-rv-neg'); }
-                if (value > 0) { node.classList.add('ej-rv-pos'); }
-            }
-
-            /** Livewire does not see a programmatic .value change without an input event. */
-            function setBound(el, value, acc) {
-                if (!el) { return; }
-                el.value = Number(value).toFixed(acc);
-                el.dispatchEvent(new Event('input', { bubbles: true }));
-            }
-
-            function recalcRow(tr) {
-                const oldG = num(tr.querySelector('.rv-oldgweight')) || 0;
-                const oldM = num(tr.querySelector('.rv-oldmaking')) || 0;
-                const newG = num(tr.querySelector('.rv-newgweight'));
-                const newA = num(tr.querySelector('.rv-newamount'));
-
-                const wNode = tr.querySelector('.rv-wdiff');
-                const aNode = tr.querySelector('.rv-adiff');
-
-                // a blank New G.Weight means "untouched", never zero
-                if (newG === null) {
-                    wNode.textContent = '-';
-                    aNode.textContent = '-';
-                    wNode.className = 'rv-wdiff';
-                    aNode.className = 'rv-adiff';
-                    return;
-                }
-
-                paint(wNode, newG - oldG, WACC);
-                paint(aNode, (newA === null ? 0 : newA) - oldM, AACC);
-            }
-
-            function totals() {
-                const box = document.getElementById('ej-rv-totals');
-                if (!box) { return; }
-
-                let rows = 0, oldG = 0, newG = 0, wdiff = 0, oldM = 0, adiff = 0;
-
-                document.querySelectorAll('#ej-rv-table tbody tr').forEach(function (tr) {
-                    const typed = num(tr.querySelector('.rv-newgweight'));
-                    if (typed === null) { return; }
-
-                    const o = num(tr.querySelector('.rv-oldgweight')) || 0;
-                    const om = num(tr.querySelector('.rv-oldmaking')) || 0;
-                    const na = num(tr.querySelector('.rv-newamount'));
-
-                    rows++;
-                    oldG += o;
-                    newG += typed;
-                    wdiff += typed - o;
-                    oldM += om;
-                    adiff += (na === null ? 0 : na) - om;
-                });
-
-                box.querySelector('[data-total="rows"]').textContent = rows;
-                box.querySelector('[data-total="oldg"]').textContent = fmt(oldG, WACC);
-                box.querySelector('[data-total="newg"]').textContent = fmt(newG, WACC);
-                box.querySelector('[data-total="wdiff"]').textContent = signed(wdiff, WACC);
-                box.querySelector('[data-total="oldm"]').textContent = fmt(oldM, AACC);
-                box.querySelector('[data-total="adiff"]').textContent = signed(adiff, AACC);
-            }
-
-            function onInput(e) {
-                const el = e.target;
-                if (!el.classList) { return; }
-
-                const tr = el.closest('#ej-rv-table tbody tr');
-                if (!tr) { return; }
-
-                // Step 4: the New G.Weight drives the tag and the amount; both can be overridden.
-                if (el.classList.contains('rv-newgweight')) {
-                    const newG = num(el);
-                    if (newG !== null) {
-                        setBound(tr.querySelector('.rv-newgweighttag'), newG, WACC);
-                        const unit = num(tr.querySelector('.rv-unitmaking')) || 0;
-                        setBound(tr.querySelector('.rv-newamount'), unit * newG, AACC);
-                    }
-                }
-
-                if (el.classList.contains('rv-newgweight')
-                    || el.classList.contains('rv-newamount')
-                    || el.classList.contains('rv-newgweighttag')) {
-                    recalcRow(tr);
-                    totals();
-                }
-            }
-
-            document.addEventListener('input', onInput);
-            document.addEventListener('livewire:navigated', totals);
-            totals();
-        })();
-    </script>
 
 </x-filament-panels::page>

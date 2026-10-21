@@ -16,6 +16,11 @@ use Illuminate\Support\Facades\DB;
  * then exist in exactly ONE place. Precedent for a writer shared by both UIs:
  * App\Services\Deletion\LegacyDeleter.
  *
+ * The purpose of a revaluation is re-stating the MAKING charge; re-weighing is the secondary
+ * case. So a row may change its making alone, with no new weight, and the bulk adjustment
+ * (bulkRate()) raises or lowers the making of selected - or all - loaded pieces by a percentage
+ * or by a fixed figure, per gram or per item.
+ *
  * Two stages, because stock weight is stock value:
  *   saveDraft()  validates, recomputes every derived value server-side, stores the document —
  *                and touches NO stock.
@@ -38,6 +43,16 @@ final class MetalRevaluationWriter
     public const KIND_BARCODE = 1;
 
     public const KIND_NONBARCODE = 2;
+
+    /** Bulk making adjustment modes (the headline feature of this document). */
+    public const BULK_PERCENT = 'percent';
+
+    public const BULK_FIXED = 'fixed';
+
+    /** A fixed adjustment is either per gross gram (the rate) or per item (the total). */
+    public const BASIS_PER_GRAM = 'gram';
+
+    public const BASIS_PER_ITEM = 'item';
 
     // ------------------------------------------------------------------ arithmetic
 
@@ -87,6 +102,36 @@ final class MetalRevaluationWriter
         $g = self::num($gweight);
 
         return $g == 0.0 ? 0.0 : round(self::num($totalmaking) / $g, self::amountAccuracy());
+    }
+
+    /**
+     * The bulk making adjustment: the new unit making rate for one piece.
+     *
+     * Everything is expressed as a rate because `unitmaking` is the only thing stored.
+     *  - percent:        the rate (and therefore the amount) moves by that percentage. Applying a
+     *                    percentage to the rate or to the amount is the same thing, since
+     *                    amount = rate x weight, so there is no per-gram / per-item choice here.
+     *  - fixed per gram: the figure is added straight to the rate, so a heavier piece gains more
+     *                    making in total - how making is normally quoted.
+     *  - fixed per item: the figure is added to the piece's total making, so every piece gains the
+     *                    same money; spread over its weight that is value / gweight on the rate.
+     *
+     * $value may be negative to reduce making. A rate can never go below zero, so it is clamped -
+     * visibly, because the bulk tool only fills the grid and the user reviews it before saving.
+     */
+    public static function bulkRate(mixed $oldUnit, mixed $gweight, string $mode, mixed $value, string $basis = self::BASIS_PER_GRAM): float
+    {
+        $rate = self::num($oldUnit);
+        $v = self::num($value);
+        $g = self::num($gweight);
+
+        $new = match (true) {
+            $mode === self::BULK_PERCENT => $rate * (1 + ($v / 100)),
+            $basis === self::BASIS_PER_ITEM => $g == 0.0 ? $rate : $rate + ($v / $g),
+            default => $rate + $v,
+        };
+
+        return round(max(0.0, $new), self::amountAccuracy());
     }
 
     // ------------------------------------------------------------------ draft
@@ -361,7 +406,14 @@ final class MetalRevaluationWriter
      */
     protected static function barcodeLine(int $barcodeId, array $in, array &$invalid): ?array
     {
-        if ($barcodeId <= 0 || self::blank($in['new_gweight'] ?? null)) {
+        // The POINT of a revaluation is re-stating the making charge, so a row counts as touched
+        // when ANY of the four inputs is filled - a making-only change must not need a weight.
+        $touched = ! self::blank($in['new_gweight'] ?? null)
+            || ! self::blank($in['new_gweighttag'] ?? null)
+            || ! self::blank($in['new_unitmaking'] ?? null)
+            || ! self::blank($in['new_amount'] ?? null);
+
+        if ($barcodeId <= 0 || ! $touched) {
             return null;
         }
 
@@ -376,34 +428,59 @@ final class MetalRevaluationWriter
             return null;
         }
 
-        $newG = self::num($in['new_gweight']);
-
-        // 0 or negative is not a revaluation, it is a write-off: refuse and report it rather than
-        // silently storing a zero weight.
-        if ($newG <= 0) {
-            $invalid[] = $barcodeId;
-
-            return null;
-        }
-
         $oldG = (float) $row->gweight;
         $oldTag = (float) $row->gweighttag;
         $oldUnit = (float) $row->unitmaking;
         $oldMaking = self::totalMaking($oldUnit, $oldG);
 
-        // the tag mirrors the new gross weight until explicitly overridden (the house idiom)
-        $newTag = self::blank($in['new_gweighttag'] ?? null) ? $newG : self::num($in['new_gweighttag']);
+        $weightTyped = ! self::blank($in['new_gweight'] ?? null);
+        $newG = $weightTyped ? self::num($in['new_gweight']) : $oldG;
 
-        $overridden = ! self::blank($in['new_amount'] ?? null);
-        $newMaking = $overridden ? self::num($in['new_amount']) : self::totalMaking($oldUnit, $newG);
-        $newUnit = $overridden ? self::unitMaking($newMaking, $newG) : $oldUnit;
+        // 0 or negative is not a revaluation, it is a write-off: refuse and report it rather than
+        // silently storing a zero weight. Only checked when a weight was actually typed.
+        if ($weightTyped && $newG <= 0) {
+            $invalid[] = $barcodeId;
+
+            return null;
+        }
+
+        // The tag mirrors a NEW gross weight (the house idiom) but is left alone on a
+        // making-only change; an explicit value always wins.
+        $newTag = match (true) {
+            ! self::blank($in['new_gweighttag'] ?? null) => self::num($in['new_gweighttag']),
+            $weightTyped => $newG,
+            default => $oldTag,
+        };
+
+        // Only `unitmaking` is ever stored, so the rate is the authority and the amount is
+        // derived from it. Typing either one is accepted (the grid binds them two ways); when
+        // both arrive, the rate wins because that is the column that survives posting.
+        $rateTyped = ! self::blank($in['new_unitmaking'] ?? null);
+        $amountTyped = ! self::blank($in['new_amount'] ?? null);
+
+        $newUnit = match (true) {
+            $rateTyped => self::num($in['new_unitmaking']),
+            $amountTyped => self::unitMaking(self::num($in['new_amount']), $newG),
+            default => $oldUnit,
+        };
+
+        if ($newUnit < 0) {
+            $invalid[] = $barcodeId;
+
+            return null;
+        }
+
+        // Recomputed from the stored rate, never taken from the browser: this is what every
+        // report will say after posting, so a typed amount that does not divide exactly is
+        // recorded as the figure the books will actually carry.
+        $newMaking = self::totalMaking($newUnit, $newG);
 
         $wacc = self::weightAccuracy();
         $aacc = self::amountAccuracy();
 
         $changed = round($newG, $wacc) !== round($oldG, $wacc)
             || round($newTag, $wacc) !== round($oldTag, $wacc)
-            || round($newMaking, $aacc) !== round($oldMaking, $aacc);
+            || round($newUnit, $aacc) !== round($oldUnit, $aacc);
 
         if (! $changed) {
             return null;
@@ -424,12 +501,12 @@ final class MetalRevaluationWriter
             'old_pweight' => (float) $row->pweight,
             'new_pweight' => self::pureWeight($newG, $row->purity),
             'old_unitmaking' => $oldUnit,
-            'new_unitmaking' => $newUnit,
+            'new_unitmaking' => round($newUnit, $aacc),
             'old_making' => $oldMaking,
-            'new_making' => round($newMaking, $aacc),
+            'new_making' => $newMaking,
             'weight_difference' => round($newG - $oldG, $wacc),
             'amount_difference' => round($newMaking - $oldMaking, $aacc),
-            'making_overridden' => $overridden ? 1 : 0,
+            'making_overridden' => ($rateTyped || $amountTyped) ? 1 : 0,
             'reason' => (string) ($in['reason'] ?? ''),
             'branch' => (int) $row->branch,
         ];

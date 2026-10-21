@@ -116,6 +116,7 @@ class MetalrevaluationController extends PageController
         $barcodeids = (array) $request->input('revalbarcodeid', []);
         $newgweights = (array) $request->input('revalnewgweight', []);
         $newgweighttags = (array) $request->input('revalnewgweighttag', []);
+        $newunitmakings = (array) $request->input('revalnewunitmaking', []);
         $newamounts = (array) $request->input('revalnewamount', []);
         $reasons = (array) $request->input('revalreason', []);
 
@@ -131,6 +132,7 @@ class MetalrevaluationController extends PageController
             $barcodeRows[$id] = [
                 'new_gweight' => $newgweights[$i] ?? null,
                 'new_gweighttag' => $newgweighttags[$i] ?? null,
+                'new_unitmaking' => $newunitmakings[$i] ?? null,
                 'new_amount' => $newamounts[$i] ?? null,
                 'reason' => (string) ($reasons[$i] ?? ''),
             ];
@@ -157,7 +159,7 @@ class MetalrevaluationController extends PageController
         if ($result['id'] === 0) {
             $text = $result['invalid'] === []
                 ? 'No row was changed, so nothing was saved.'
-                : 'No row was saved: a new gross weight of zero or less is a write-off, not a revaluation.';
+                : 'No row was saved: a gross weight of zero or less, or a negative making rate, is not a revaluation.';
 
             return swal_redirect('Nothing to save', $text);
         }

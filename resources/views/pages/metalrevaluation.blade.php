@@ -106,6 +106,7 @@
         {{-- Steps 3-6: the grid itself --}}
         <form method="post" action="{{ url('/metalrevaluation?branch='.$branch) }}">
           @csrf
+          <input type="hidden" name="savemetalrevaluation" value="1">
           <input type="hidden" name="revaluationid" value="{{ $draft->id ?? 0 }}">
           <input type="hidden" name="metalrevaluationbranch" value="{{ $branch }}">
           <input type="hidden" name="filter_karat" value="{{ $karat }}">
@@ -149,17 +150,64 @@
                 </div>
               </div>
 
-              <br>
+              <hr>
 
-              <div class="callout callout-info" style="margin-bottom:10px">
-                Leave a row's <b>New G.Weight</b> empty to leave that piece alone. Saving stores a
-                draft only — stock does not change until the revaluation is approved and posted.
+              {{-- The headline tool: raise or lower making across many pieces at once --}}
+              <div class="row align-items-end">
+                <div class="col-md-2">
+                  <label>Change making by</label>
+                  <input type="text" class="form-control" id="bulkvalue" autocomplete="off" placeholder="e.g. 10">
+                </div>
+
+                <div class="col-md-2">
+                  <label>How</label>
+                  <select class="form-control" id="bulkmode">
+                    <option value="percent">Percentage (%)</option>
+                    <option value="fixed">Fixed amount</option>
+                  </select>
+                </div>
+
+                <div class="col-md-2" id="bulkbasiswrap" style="display:none">
+                  <label>Applied</label>
+                  <select class="form-control" id="bulkbasis">
+                    <option value="gram">per gram (the rate)</option>
+                    <option value="item">per item (the total)</option>
+                  </select>
+                </div>
+
+                <div class="col-md-2">
+                  <label>To</label>
+                  <select class="form-control" id="bulkscope">
+                    <option value="selected">Ticked rows</option>
+                    <option value="visible">All rows shown</option>
+                  </select>
+                </div>
+
+                <div class="col-md-2">
+                  <button type="button" class="btn btn-warning btn-flat" id="bulkapply" style="width:100%">
+                    <i class="fas fa-percent"></i> Apply
+                  </button>
+                </div>
+
+                <div class="col-md-2">
+                  <label>Search barcode / item</label>
+                  <input type="text" class="form-control" id="rvsearch" autocomplete="off" placeholder="type to filter">
+                </div>
+              </div>
+
+              <div class="callout callout-info" style="margin:10px 0">
+                A negative figure lowers making. Leave a row's New columns empty to leave that piece
+                alone — saving stores a draft only, and stock does not change until the revaluation
+                is approved and posted. <b>Making can be changed on its own; a new weight is optional.</b>
               </div>
 
               <div class="table-responsive">
                 <table class="table table-bordered table-striped table-sm" id="table">
                   <thead>
                     <tr>
+                      <th style="width:1%">
+                        <input type="checkbox" id="rvcheckall" title="Tick every row shown">
+                      </th>
                       <th>Barcode</th>
                       <th>Item Code</th>
                       <th>Purity</th>
@@ -170,7 +218,8 @@
                       <th>Making Amount</th>
                       <th style="background-color:#fff3cd">New G.Weight</th>
                       <th style="background-color:#fff3cd">New G.Weight Tag</th>
-                      <th style="background-color:#fff3cd">New Amount</th>
+                      <th style="background-color:#ffe8a1">New Unit Making</th>
+                      <th style="background-color:#ffe8a1">New Amount</th>
                       <th>Weight Difference</th>
                       <th>Amount Difference</th>
                     </tr>
@@ -178,7 +227,8 @@
                   <tbody>
                     @foreach ($rows as $row)
                       @php($line = $draftLines[(int) $row->id] ?? null)
-                      <tr>
+                      <tr data-search="{{ strtolower($row->barcode.' '.$row->item_code.' '.$row->description) }}">
+                        <td><input type="checkbox" class="rvpick"></td>
                         <td style="white-space:nowrap">
                           {{ $row->barcode }}
                           @if ((int) $row->shopifyid !== 0)
@@ -190,7 +240,7 @@
                         <td>{{ $row->purity }}</td>
                         <td><input class="form-control autonumericweight rvoldgweight" value="{{ $row->gweight }}" readonly tabindex="-1"></td>
                         <td><input class="form-control autonumericweight rvoldgweighttag" value="{{ $row->gweighttag }}" readonly tabindex="-1"></td>
-                        <td><input class="form-control autonumericamount rvunitmaking" value="{{ $row->unitmaking }}" readonly tabindex="-1"></td>
+                        <td><input class="form-control autonumericamount rvoldunitmaking" value="{{ $row->unitmaking }}" readonly tabindex="-1"></td>
                         <td><input class="form-control autonumericweight rvoldpweight" value="{{ $row->pweight }}" readonly tabindex="-1"></td>
                         <td><input class="form-control autonumericamount rvoldmaking" value="{{ $row->making }}" readonly tabindex="-1"></td>
                         <td style="background-color:#fffdf5">
@@ -201,9 +251,13 @@
                           <input class="form-control autonumericweight rvnewgweighttag" name="revalnewgweighttag[]"
                                  value="{{ $line->new_gweighttag ?? '' }}" autocomplete="off">
                         </td>
-                        <td style="background-color:#fffdf5">
+                        <td style="background-color:#fffbe8">
+                          <input class="form-control autonumericamount rvnewunitmaking" name="revalnewunitmaking[]"
+                                 value="{{ $line && (int) $line->making_overridden === 1 ? $line->new_unitmaking : '' }}" autocomplete="off">
+                        </td>
+                        <td style="background-color:#fffbe8">
                           <input class="form-control autonumericamount rvnewamount" name="revalnewamount[]"
-                                 value="{{ $line->new_making ?? '' }}" autocomplete="off">
+                                 value="{{ $line && (int) $line->making_overridden === 1 ? $line->new_making : '' }}" autocomplete="off">
                         </td>
                         <td><input class="form-control autonumericweightsigned rvweightdiff" value="{{ $line->weight_difference ?? 0 }}" readonly tabindex="-1"></td>
                         <td><input class="form-control autonumericamountsigned rvamountdiff" value="{{ $line->amount_difference ?? 0 }}" readonly tabindex="-1"></td>
@@ -211,6 +265,10 @@
                     @endforeach
                   </tbody>
                 </table>
+              </div>
+
+              <div id="rvnomatch" class="callout callout-warning" style="display:none">
+                No loaded piece matches that search.
               </div>
 
             </div>
@@ -232,12 +290,12 @@
                   <input type="text" class="form-control autonumericweight" id="totalnewgweight" value="0" readonly>
                 </div>
                 <div class="col-md-2">
-                  <label>Weight Difference</label>
-                  <input type="text" class="form-control autonumericweightsigned" id="totalweightdiff" value="0" readonly>
-                </div>
-                <div class="col-md-2">
                   <label>Old Making</label>
                   <input type="text" class="form-control autonumericamount" id="totaloldmaking" value="0" readonly>
+                </div>
+                <div class="col-md-2">
+                  <label>New Making</label>
+                  <input type="text" class="form-control autonumericamount" id="totalnewmaking" value="0" readonly>
                 </div>
                 <div class="col-md-2">
                   <label>Amount Difference</label>
@@ -247,8 +305,8 @@
 
               <br>
 
-              <button type="submit" class="btn btn-success btn-flat" id="savemetalrevaluation"
-                      name="savemetalrevaluation" value="1" style="float:right" disabled>
+              <button type="submit" class="btn btn-success btn-flat" id="savemetalrevaluationbtn"
+                      style="float:right" disabled>
                 <i class="fas fa-save"></i> Save Draft
               </button>
             </div>
@@ -289,34 +347,21 @@ $(document).ready(function () {
     }
   @endif
 
-  var weight_accuracy = {{ (int) $weight_accuracy }};
-  var amount_accuracy = {{ (int) $amount_accuracy }};
+  var WACC = {{ (int) $weight_accuracy }};
+  var AACC = {{ (int) $amount_accuracy }};
 
   const autonumericweight = {
-    modifyValueOnWheel: false,
-    unformatOnSubmit: true,
-    minimumValue: 0,
-    decimalPlaces: weight_accuracy,
+    modifyValueOnWheel: false, unformatOnSubmit: true, minimumValue: 0, decimalPlaces: WACC,
   };
-
   const autonumericamount = {
-    modifyValueOnWheel: false,
-    unformatOnSubmit: true,
-    minimumValue: 0,
-    decimalPlaces: amount_accuracy,
+    modifyValueOnWheel: false, unformatOnSubmit: true, minimumValue: 0, decimalPlaces: AACC,
   };
-
-  // the difference boxes are the only ones that may go negative
+  // only the difference boxes may go negative
   const autonumericweightsigned = {
-    modifyValueOnWheel: false,
-    unformatOnSubmit: true,
-    decimalPlaces: weight_accuracy,
+    modifyValueOnWheel: false, unformatOnSubmit: true, decimalPlaces: WACC,
   };
-
   const autonumericamountsigned = {
-    modifyValueOnWheel: false,
-    unformatOnSubmit: true,
-    decimalPlaces: amount_accuracy,
+    modifyValueOnWheel: false, unformatOnSubmit: true, decimalPlaces: AACC,
   };
 
   // Initialised ONCE per class over the whole table rather than once per row: every row is
@@ -327,86 +372,235 @@ $(document).ready(function () {
   AutoNumeric.multiple(".autonumericamountsigned", null, autonumericamountsigned);
 
   function num(el) {
+    if (!el) { return null; }
     var v = $(el).val();
-    return v === '' || v === null ? null : Number(String(v).replace(/,/g, ''));
+    if (v === null) { return null; }
+    v = String(v).trim().replace(/,/g, '');
+    return v === '' ? null : Number(v);
   }
 
   function set(el, value) {
+    if (!el) { return; }
     var instance = AutoNumeric.getAutoNumericElement(el);
-    if (instance) {
-      instance.set(value);
-    } else {
-      $(el).val(value);
-    }
+    if (instance) { instance.set(value); } else { $(el).val(value); }
   }
 
-  /** Steps 5 and 6 — recompute one row, then the footer. */
-  function recalcRow(tr) {
-    var oldG = num(tr.find('.rvoldgweight').get(0)) || 0;
-    var oldMaking = num(tr.find('.rvoldmaking').get(0)) || 0;
-    var newG = num(tr.find('.rvnewgweight').get(0));
-    var newAmt = num(tr.find('.rvnewamount').get(0));
+  function r(v, acc) {
+    var f = Math.pow(10, acc);
+    return Math.round((v + Number.EPSILON) * f) / f;
+  }
 
-    // a blank New G.Weight means "untouched", never zero
-    if (newG === null) {
-      set(tr.find('.rvweightdiff').get(0), 0);
-      set(tr.find('.rvamountdiff').get(0), 0);
+  /** The effective figures of one row: a blank New column means "keep what stock has". */
+  function effective(tr) {
+    var oldG = num(tr.find('.rvoldgweight').get(0)) || 0;
+    var oldUnit = num(tr.find('.rvoldunitmaking').get(0)) || 0;
+    var oldMaking = num(tr.find('.rvoldmaking').get(0)) || 0;
+
+    var typedG = num(tr.find('.rvnewgweight').get(0));
+    var typedUnit = num(tr.find('.rvnewunitmaking').get(0));
+    var typedAmount = num(tr.find('.rvnewamount').get(0));
+
+    var g = typedG === null ? oldG : typedG;
+    var unit = oldUnit;
+
+    // the rate is the authority - it is the only thing stock keeps
+    if (typedUnit !== null) {
+      unit = typedUnit;
+    } else if (typedAmount !== null) {
+      unit = g === 0 ? 0 : r(typedAmount / g, AACC);
+    }
+
+    return {
+      oldG: oldG, oldUnit: oldUnit, oldMaking: oldMaking,
+      g: g, unit: unit, making: r(unit * g, AACC),
+      touched: typedG !== null || typedUnit !== null || typedAmount !== null
+        || num(tr.find('.rvnewgweighttag').get(0)) !== null,
+    };
+  }
+
+  function recalcRow(tr) {
+    var e = effective(tr);
+    var wNode = tr.find('.rvweightdiff').get(0);
+    var aNode = tr.find('.rvamountdiff').get(0);
+
+    if (!e.touched) {
+      set(wNode, 0);
+      set(aNode, 0);
       return;
     }
 
-    set(tr.find('.rvweightdiff').get(0), newG - oldG);
-    set(tr.find('.rvamountdiff').get(0), (newAmt === null ? 0 : newAmt) - oldMaking);
+    set(wNode, r(e.g - e.oldG, WACC));
+    set(aNode, r(e.making - e.oldMaking, AACC));
   }
 
   function totalcalc() {
-    var rows = 0, oldG = 0, newG = 0, wdiff = 0, oldM = 0, adiff = 0;
+    var rows = 0, oldG = 0, newG = 0, oldM = 0, newM = 0;
 
-    // scoped to #table, never a bare $('tbody') — the layout has other tbody elements
+    // scoped to #table, never a bare $('tbody') - the layout has other tbody elements
     $('#table').find('tbody').find('tr').each(function () {
       var tr = $(this);
-      var typed = num(tr.find('.rvnewgweight').get(0));
-
-      if (typed === null) {
-        return;
-      }
+      var e = effective(tr);
+      if (!e.touched) { return; }
 
       rows++;
-      oldG += num(tr.find('.rvoldgweight').get(0)) || 0;
-      newG += typed;
-      wdiff += num(tr.find('.rvweightdiff').get(0)) || 0;
-      oldM += num(tr.find('.rvoldmaking').get(0)) || 0;
-      adiff += num(tr.find('.rvamountdiff').get(0)) || 0;
+      oldG += e.oldG;
+      newG += e.g;
+      oldM += e.oldMaking;
+      newM += e.making;
     });
 
     $('#totalrows').val(rows);
-    set($('#totaloldgweight').get(0), oldG);
-    set($('#totalnewgweight').get(0), newG);
-    set($('#totalweightdiff').get(0), wdiff);
-    set($('#totaloldmaking').get(0), oldM);
-    set($('#totalamountdiff').get(0), adiff);
+    set($('#totaloldgweight').get(0), r(oldG, WACC));
+    set($('#totalnewgweight').get(0), r(newG, WACC));
+    set($('#totaloldmaking').get(0), r(oldM, AACC));
+    set($('#totalnewmaking').get(0), r(newM, AACC));
+    set($('#totalamountdiff').get(0), r(newM - oldM, AACC));
 
-    $('#savemetalrevaluation').prop('disabled', rows === 0);
+    $('#savemetalrevaluationbtn').prop('disabled', rows === 0);
   }
 
-  // Step 4: the New G.Weight drives the tag and the amount; both can then be overridden.
+  // ---- row editing: rate and amount are bound both ways -------------------------------------
+
   $('#table').on('change keyup', '.rvnewgweight', function () {
     var tr = $(this).closest('tr');
-    var newG = num(this);
+    var g = num(this);
 
-    if (newG !== null) {
-      set(tr.find('.rvnewgweighttag').get(0), newG);
+    if (g !== null) {
+      // a NEW weight mirrors the printed tag (the house idiom)
+      set(tr.find('.rvnewgweighttag').get(0), g);
 
-      var unit = num(tr.find('.rvunitmaking').get(0)) || 0;
-      set(tr.find('.rvnewamount').get(0), unit * newG);
+      // keep the amount consistent with whatever rate is in force
+      var e = effective(tr);
+      set(tr.find('.rvnewamount').get(0), r(e.unit * g, AACC));
     }
 
     recalcRow(tr);
     totalcalc();
   });
 
-  $('#table').on('change keyup', '.rvnewamount, .rvnewgweighttag', function () {
+  $('#table').on('change keyup', '.rvnewunitmaking', function () {
+    var tr = $(this).closest('tr');
+    var unit = num(this);
+
+    if (unit !== null) {
+      var e = effective(tr);
+      set(tr.find('.rvnewamount').get(0), r(unit * e.g, AACC));
+    }
+
+    recalcRow(tr);
+    totalcalc();
+  });
+
+  $('#table').on('change keyup', '.rvnewamount', function () {
+    var tr = $(this).closest('tr');
+    var amount = num(this);
+
+    if (amount !== null) {
+      var e = effective(tr);
+      set(tr.find('.rvnewunitmaking').get(0), e.g === 0 ? 0 : r(amount / e.g, AACC));
+    }
+
+    recalcRow(tr);
+    totalcalc();
+  });
+
+  $('#table').on('change keyup', '.rvnewgweighttag', function () {
     recalcRow($(this).closest('tr'));
     totalcalc();
+  });
+
+  // ---- search -------------------------------------------------------------------------------
+
+  // Hidden rows stay in the DOM, so an untouched hidden row still posts its (blank) inputs and
+  // is simply skipped by the writer - filtering never loses anything already typed.
+  $('#rvsearch').on('change keyup', function () {
+    var q = String($(this).val() || '').trim().toLowerCase();
+    var shown = 0;
+
+    $('#table').find('tbody').find('tr').each(function () {
+      var match = q === '' || String($(this).data('search') || '').indexOf(q) !== -1;
+      $(this).toggle(match);
+      if (match) { shown++; }
+    });
+
+    $('#rvnomatch').toggle(shown === 0);
+  });
+
+  // ---- selection ----------------------------------------------------------------------------
+
+  $('#rvcheckall').on('change', function () {
+    var on = $(this).prop('checked');
+    $('#table').find('tbody').find('tr:visible').find('.rvpick').prop('checked', on);
+  });
+
+  // ---- the bulk making adjustment -----------------------------------------------------------
+
+  $('#bulkmode').on('change', function () {
+    // a percentage on the rate is the same percentage on the amount, so the basis is irrelevant
+    $('#bulkbasiswrap').toggle($(this).val() === 'fixed');
+  }).trigger('change');
+
+  /** Mirror of MetalRevaluationWriter::bulkRate(). */
+  function bulkRate(oldUnit, g, mode, value, basis) {
+    var n;
+
+    if (mode === 'percent') {
+      n = oldUnit * (1 + (value / 100));
+    } else if (basis === 'item') {
+      n = g === 0 ? oldUnit : oldUnit + (value / g);
+    } else {
+      n = oldUnit + value;
+    }
+
+    return Math.max(0, r(n, AACC));
+  }
+
+  $('#bulkapply').on('click', function () {
+    var value = num($('#bulkvalue').get(0));
+
+    if (value === null || isNaN(value)) {
+      swal({ title: 'Enter a figure', text: 'Type how much to change making by first.', icon: 'warning' });
+      return;
+    }
+
+    var mode = $('#bulkmode').val();
+    var basis = $('#bulkbasis').val();
+    var scope = $('#bulkscope').val();
+    var applied = 0;
+
+    $('#table').find('tbody').find('tr').each(function () {
+      var tr = $(this);
+
+      if (scope === 'selected' && !tr.find('.rvpick').prop('checked')) { return; }
+      if (scope === 'visible' && !tr.is(':visible')) { return; }
+
+      var e = effective(tr);
+      // apply to the rate the piece has now, so clicking Apply twice is not compounded silently
+      var rate = bulkRate(e.oldUnit, e.g, mode, value, basis);
+
+      set(tr.find('.rvnewunitmaking').get(0), rate);
+      set(tr.find('.rvnewamount').get(0), r(rate * e.g, AACC));
+
+      recalcRow(tr);
+      applied++;
+    });
+
+    totalcalc();
+
+    if (applied === 0) {
+      swal({
+        title: 'No rows chosen',
+        text: scope === 'selected' ? 'Tick the rows to change, or switch to "All rows shown".' : 'No rows are shown.',
+        icon: 'warning',
+      });
+      return;
+    }
+
+    swal({
+      title: 'Applied to ' + applied + (applied === 1 ? ' row' : ' rows'),
+      text: 'Review the New Amount column, then Save Draft. Nothing has been written yet.',
+      icon: 'success',
+    });
   });
 
   totalcalc();

@@ -231,14 +231,25 @@ class MetalRevaluationTest extends TestCase
 
         $line = DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $draft['id'])->first();
 
+        $expectedRate = round(370.00 / 43.100, 2);   // 8.58
+
         $this->assertSame(1, (int) $line->making_overridden);
-        $this->assertSame(370.00, (float) $line->new_making);
-        $this->assertSame(round(370.00 / 43.100, 2), (float) $line->new_unitmaking);
+        $this->assertSame($expectedRate, (float) $line->new_unitmaking);
         $this->assertSame(round(43.580 * 8.50, 2), (float) $line->old_making);
+
+        // Only `unitmaking` is stored on stock, so the recorded amount is what the reports will
+        // actually compute from the rounded rate - NOT the figure that was typed. 370.00 over
+        // 43.100 g is 8.5847/g, which only survives as 8.58, i.e. 369.80.
+        $this->assertSame(round($expectedRate * 43.100, 2), (float) $line->new_making);
+        $this->assertNotSame(370.00, (float) $line->new_making);
 
         W::post($draft['id'], 1);
 
-        $this->assertSame(round(370.00 / 43.100, 2), (float) $this->barcodeRow($id)->unitmaking);
+        $barcode = $this->barcodeRow($id);
+        $this->assertSame($expectedRate, (float) $barcode->unitmaking);
+        $this->assertSame((float) $line->new_making,
+            round((float) $barcode->unitmaking * (float) $barcode->gweight, 2),
+            'the document agrees with what the reports derive from stock');
     }
 
     public function test_an_untouched_amount_keeps_the_old_rate_and_rescales_the_making(): void
@@ -764,5 +775,501 @@ class MetalRevaluationTest extends TestCase
             (int) DB::table('tbl_metal_revaluation')->where('id', $draft['id'])->value('status'),
             'a closed-period post must not apply');
         $this->assertSame(43.580, (float) $this->barcodeRow($id)->gweight, 'stock must be untouched');
+    }
+
+    // ----------------------------------------------------------------- making-led revaluation
+
+    /** The main purpose: re-state the making charge with no new weight at all. */
+    public function test_making_can_be_changed_without_touching_the_weight(): void
+    {
+        $id = $this->barcode();
+
+        $draft = W::saveDraft($this->header(), [
+            $id => ['new_amount' => '450.00'],   // no new_gweight
+        ], [], 1);
+
+        $this->assertGreaterThan(0, $draft['id'], 'a making-only change must create a document');
+
+        $line = DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $draft['id'])->first();
+
+        $this->assertSame(43.580, (float) $line->new_gweight, 'the weight is carried over unchanged');
+        $this->assertSame(0.0, (float) $line->weight_difference);
+        $this->assertSame(round(450.00 / 43.580, 2), (float) $line->new_unitmaking);
+
+        W::post($draft['id'], 1);
+
+        $row = $this->barcodeRow($id);
+        $this->assertSame(43.580, (float) $row->gweight, 'stock weight is untouched');
+        $this->assertSame(43.580, (float) $row->gweighttag, 'and so is the printed tag');
+        $this->assertSame(round(450.00 / 43.580, 2), (float) $row->unitmaking);
+    }
+
+    /** A new unit making rate can be typed directly, which is what the grid binds. */
+    public function test_a_new_unit_making_rate_can_be_typed_directly(): void
+    {
+        $id = $this->barcode();
+
+        $draft = W::saveDraft($this->header(), [$id => ['new_unitmaking' => '9.35']], [], 1);
+        $line = DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $draft['id'])->first();
+
+        $this->assertSame(9.35, (float) $line->new_unitmaking);
+        $this->assertSame(round(9.35 * 43.580, 2), (float) $line->new_making);
+        $this->assertSame(1, (int) $line->making_overridden);
+
+        W::post($draft['id'], 1);
+        $this->assertSame(9.35, (float) $this->barcodeRow($id)->unitmaking);
+    }
+
+    /** When the grid sends both, the rate wins: it is the only column stock keeps. */
+    public function test_the_rate_wins_when_both_making_inputs_arrive(): void
+    {
+        $id = $this->barcode();
+
+        $draft = W::saveDraft($this->header(), [
+            $id => ['new_unitmaking' => '9.35', 'new_amount' => '1.00'],
+        ], [], 1);
+
+        $line = DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $draft['id'])->first();
+
+        $this->assertSame(9.35, (float) $line->new_unitmaking);
+        $this->assertSame(round(9.35 * 43.580, 2), (float) $line->new_making);
+    }
+
+    /** A negative rate is refused rather than stored. */
+    public function test_a_negative_rate_is_refused(): void
+    {
+        $id = $this->barcode();
+
+        $result = W::saveDraft($this->header(), [$id => ['new_unitmaking' => '-1']], [], 1);
+
+        $this->assertSame(0, $result['id']);
+        $this->assertSame([$id], $result['invalid']);
+    }
+
+    /** Weight and making can move in the same row. */
+    public function test_weight_and_making_can_change_together(): void
+    {
+        $id = $this->barcode();
+
+        $draft = W::saveDraft($this->header(), [
+            $id => ['new_gweight' => '43.100', 'new_unitmaking' => '9.00'],
+        ], [], 1);
+
+        $line = DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $draft['id'])->first();
+
+        $this->assertSame(43.100, (float) $line->new_gweight);
+        $this->assertSame(43.100, (float) $line->new_gweighttag, 'a new weight still mirrors the tag');
+        $this->assertSame(9.00, (float) $line->new_unitmaking);
+        $this->assertSame(round(9.00 * 43.100, 2), (float) $line->new_making);
+    }
+
+    // ----------------------------------------------------------------- the bulk adjustment
+
+    /** The headline feature: raise making across many pieces at once. */
+    public function test_bulk_percentage_scales_the_rate_and_the_amount_together(): void
+    {
+        $this->assertSame(9.35, W::bulkRate(8.50, 43.580, W::BULK_PERCENT, 10));
+        $this->assertSame(4.25, W::bulkRate(8.50, 43.580, W::BULK_PERCENT, -50));
+
+        // a percentage on the rate is the same percentage on the amount, whatever the weight
+        foreach ([1.0, 43.580, 103.670] as $g) {
+            $this->assertEqualsWithDelta(
+                W::totalMaking(8.50, $g) * 1.10,
+                W::totalMaking(W::bulkRate(8.50, $g, W::BULK_PERCENT, 10), $g),
+                0.05,
+                'a 10 per cent rate rise is a 10 per cent making rise at '.$g.' g'
+            );
+        }
+    }
+
+    public function test_bulk_fixed_per_gram_adds_to_the_rate(): void
+    {
+        $this->assertSame(10.50, W::bulkRate(8.50, 43.580, W::BULK_FIXED, 2, W::BASIS_PER_GRAM));
+        $this->assertSame(10.50, W::bulkRate(8.50, 5.000, W::BULK_FIXED, 2, W::BASIS_PER_GRAM));
+
+        // a heavier piece therefore gains more money
+        $this->assertSame(round(2 * 43.580, 2),
+            round(W::totalMaking(10.50, 43.580) - W::totalMaking(8.50, 43.580), 2));
+    }
+
+    public function test_bulk_fixed_per_item_spreads_the_figure_over_the_weight(): void
+    {
+        // +2.00 on a 10 g piece is +0.20 a gram, which is exact at two decimals
+        $rate = W::bulkRate(8.50, 10.000, W::BULK_FIXED, 2, W::BASIS_PER_ITEM);
+
+        $this->assertSame(8.70, $rate);
+        $this->assertSame(2.00, round(W::totalMaking($rate, 10.000) - W::totalMaking(8.50, 10.000), 2));
+    }
+
+    /**
+     * Stock stores only a two-decimal rate, so a per-item figure that does not divide evenly by
+     * the weight cannot land exactly. The grid shows the real resulting amount before saving.
+     */
+    public function test_bulk_fixed_per_item_is_limited_by_the_two_decimal_rate(): void
+    {
+        $rate = W::bulkRate(8.50, 43.580, W::BULK_FIXED, 2, W::BASIS_PER_ITEM);
+
+        $this->assertSame(8.55, $rate, 'the exact rate 8.5459 is not representable');
+        $this->assertEqualsWithDelta(
+            2.00,
+            W::totalMaking($rate, 43.580) - W::totalMaking(8.50, 43.580),
+            0.25,
+            'close to the requested figure, but not exact'
+        );
+    }
+
+    public function test_a_bulk_reduction_never_produces_a_negative_rate(): void
+    {
+        $this->assertSame(0.0, W::bulkRate(8.50, 43.580, W::BULK_FIXED, -999, W::BASIS_PER_GRAM));
+        $this->assertSame(0.0, W::bulkRate(8.50, 43.580, W::BULK_PERCENT, -200));
+    }
+
+    /** End to end: a bulk rise applied to two pieces and posted. */
+    public function test_a_bulk_rise_can_be_drafted_and_posted_across_several_pieces(): void
+    {
+        $a = $this->barcode();
+        $b = $this->barcode(['gweight' => 103.670, 'gweighttag' => 103.670, 'pweight' => 95.376, 'unitmaking' => 8.00]);
+
+        $rows = [];
+        foreach ([[$a, 43.580, 8.50], [$b, 103.670, 8.00]] as [$id, $g, $unit]) {
+            $rows[$id] = ['new_unitmaking' => (string) W::bulkRate($unit, $g, W::BULK_PERCENT, 10)];
+        }
+
+        $draft = W::saveDraft($this->header(), $rows, [], 1);
+        $this->assertSame(2, $draft['lines']);
+
+        W::post($draft['id'], 1);
+
+        $this->assertSame(9.35, (float) $this->barcodeRow($a)->unitmaking);
+        $this->assertSame(8.80, (float) $this->barcodeRow($b)->unitmaking);
+
+        // weights untouched by a making-only revaluation
+        $this->assertSame(43.580, (float) $this->barcodeRow($a)->gweight);
+        $this->assertSame(103.670, (float) $this->barcodeRow($b)->gweight);
+
+        $doc = DB::table('tbl_metal_revaluation')->where('id', $draft['id'])->first();
+        $this->assertSame(0.0, (float) $doc->weight_difference);
+        $this->assertGreaterThan(0, (float) $doc->amount_difference);
+    }
+
+    // ----------------------------------------------------------------- bulk tool in the panel
+
+    public function test_the_panel_bulk_tool_raises_making_on_every_row_shown(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $a = $this->barcode();
+        $b = $this->barcode(['gweight' => 103.670, 'gweighttag' => 103.670, 'pweight' => 95.376, 'unitmaking' => 8.00]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(CreateMetalRevaluation::class, ['branch' => $this->branch])
+            ->call('load')
+            ->set('bulkValue', '10')
+            ->set('bulkMode', W::BULK_PERCENT)
+            ->set('bulkScope', 'visible')
+            ->call('applyBulk')
+            ->assertSet('rows.'.$a.'.new_unitmaking', '9.35')
+            ->assertSet('rows.'.$b.'.new_unitmaking', '8.80');
+    }
+
+    public function test_the_panel_bulk_tool_can_be_limited_to_ticked_rows(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $picked = $this->barcode();
+        $other = $this->barcode();
+
+        $this->actingAs($admin);
+
+        Livewire::test(CreateMetalRevaluation::class, ['branch' => $this->branch])
+            ->call('load')
+            ->set('selected.'.$picked, true)
+            ->set('bulkValue', '2')
+            ->set('bulkMode', W::BULK_FIXED)
+            ->set('bulkBasis', W::BASIS_PER_GRAM)
+            ->set('bulkScope', 'selected')
+            ->call('applyBulk')
+            ->assertSet('rows.'.$picked.'.new_unitmaking', '10.50')
+            ->assertSet('rows.'.$other.'.new_unitmaking', '');
+    }
+
+    public function test_the_panel_bulk_tool_refuses_an_empty_figure(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $id = $this->barcode();
+
+        $this->actingAs($admin);
+
+        Livewire::test(CreateMetalRevaluation::class, ['branch' => $this->branch])
+            ->call('load')
+            ->set('bulkValue', '')
+            ->set('bulkScope', 'visible')
+            ->call('applyBulk')
+            ->assertSet('rows.'.$id.'.new_unitmaking', '');
+    }
+
+    /** Applying twice must not compound: the rate is always taken from what stock holds now. */
+    public function test_applying_the_bulk_tool_twice_is_not_compounded(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $id = $this->barcode();
+
+        $this->actingAs($admin);
+
+        Livewire::test(CreateMetalRevaluation::class, ['branch' => $this->branch])
+            ->call('load')
+            ->set('bulkValue', '10')
+            ->set('bulkMode', W::BULK_PERCENT)
+            ->set('bulkScope', 'visible')
+            ->call('applyBulk')
+            ->call('applyBulk')
+            ->assertSet('rows.'.$id.'.new_unitmaking', '9.35');
+    }
+
+    public function test_a_bulk_rise_saved_from_the_panel_posts_to_stock(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $id = $this->barcode();
+
+        $this->actingAs($admin);
+
+        Livewire::test(CreateMetalRevaluation::class, ['branch' => $this->branch])
+            ->call('load')
+            ->set('data.reference', 'RV-BULK-1')
+            ->set('data.date', date('Y-m-d'))
+            ->set('bulkValue', '10')
+            ->set('bulkMode', W::BULK_PERCENT)
+            ->set('bulkScope', 'visible')
+            ->call('applyBulk')
+            ->call('save');
+
+        $doc = DB::table('tbl_metal_revaluation')->where('reference', 'RV-BULK-1')->first();
+        $this->assertNotNull($doc);
+
+        W::post((int) $doc->id, 1);
+
+        $row = $this->barcodeRow($id);
+        $this->assertSame(9.35, (float) $row->unitmaking);
+        $this->assertSame(43.580, (float) $row->gweight, 'a making rise must not move the weight');
+    }
+
+    // ----------------------------------------------------------------- search
+
+    public function test_the_panel_search_filters_the_loaded_pieces(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $this->barcode(['barcode' => '900111']);
+        $this->barcode(['barcode' => '900222']);
+
+        $this->actingAs($admin);
+
+        $page = Livewire::test(CreateMetalRevaluation::class, ['branch' => $this->branch])->call('load');
+
+        // the dev database holds real stock too, so assert relatively: both fixtures are listed
+        $all = array_map(fn ($r) => $r->barcode, $page->instance()->visibleRows());
+        $this->assertContains('900111', $all);
+        $this->assertContains('900222', $all);
+
+        $page->set('search', '900111');
+        $this->assertCount(1, $page->instance()->visibleRows());
+        $this->assertSame('900111', $page->instance()->visibleRows()[0]->barcode);
+
+        $page->set('search', 'nothing-matches-this');
+        $this->assertCount(0, $page->instance()->visibleRows());
+    }
+
+    public function test_tick_all_shown_respects_the_search(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $this->barcode(['barcode' => '900333']);
+        $this->barcode(['barcode' => '900444']);
+
+        $this->actingAs($admin);
+
+        $page = Livewire::test(CreateMetalRevaluation::class, ['branch' => $this->branch])
+            ->call('load')
+            ->set('search', '900333')
+            ->call('tickAllShown');
+
+        $this->assertSame(1, $page->instance()->selectedCount(), 'only the shown row is ticked');
+    }
+
+    // ----------------------------------------------------------------- classic grid
+
+    public function test_the_classic_page_posts_a_new_unit_making_rate(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $id = $this->barcode();
+
+        $this->actingAs($admin)->post('/metalrevaluation?branch='.$this->branch, [
+            'savemetalrevaluation' => '1',
+            'metalrevaluationbranch' => $this->branch,
+            'reference' => 'RV-RATE-1',
+            'date' => date('d/m/Y'),
+            'revalbarcodeid' => [$id],
+            'revalnewgweight' => [''],
+            'revalnewgweighttag' => [''],
+            'revalnewunitmaking' => ['9.35'],
+            'revalnewamount' => ['407.47'],
+            'revalreason' => ['Making re-stated'],
+        ])->assertRedirect();
+
+        $doc = DB::table('tbl_metal_revaluation')->where('reference', 'RV-RATE-1')->first();
+        $this->assertNotNull($doc);
+        $this->assertSame(0.0, (float) $doc->weight_difference, 'making only, so no weight moved');
+
+        $line = DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $doc->id)->first();
+        $this->assertSame(9.35, (float) $line->new_unitmaking);
+        $this->assertSame(43.580, (float) $line->new_gweight);
+
+        W::post((int) $doc->id, 1);
+        $this->assertSame(9.35, (float) $this->barcodeRow($id)->unitmaking);
+    }
+
+    /** The save flag is a hidden input, so a programmatic submit still carries it. */
+    public function test_the_classic_grid_carries_its_save_flag_as_a_hidden_input(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $this->barcode();
+
+        $html = $this->actingAs($admin)
+            ->get('/metalrevaluation?branch='.$this->branch.'&loaded=1')
+            ->assertOk()->getContent();
+
+        $this->assertStringContainsString(
+            '<input type="hidden" name="savemetalrevaluation" value="1">',
+            $html
+        );
+        $this->assertStringContainsString('name="revalnewunitmaking[]"', $html);
+        $this->assertStringContainsString('id="rvsearch"', $html);
+        $this->assertStringContainsString('id="bulkapply"', $html);
+    }
+
+    // ----------------------------------------------------------------- the branch is required
+
+    /**
+     * An admin who sees every branch lands on /admin/metal-revaluations/create with no ?branch=,
+     * so branch is 0 — which is not a place stock lives. The page used to call
+     * fetchbranchname(0), get null back and die with a TypeError. Every other panel test passes
+     * an explicit branch, which is exactly why they all missed it.
+     */
+    public function test_the_panel_create_page_renders_for_an_all_branches_admin(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        if ((int) $admin->branch !== 0) {
+            $this->markTestSkipped('the seeded admin is tied to one branch in this environment');
+        }
+
+        $this->actingAs($admin);
+
+        Livewire::test(CreateMetalRevaluation::class)
+            ->assertOk()
+            ->assertSet('branch', 0)
+            ->assertSee('Choose a');
+    }
+
+    public function test_branch_name_never_returns_null(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $this->actingAs($admin);
+
+        $page = Livewire::test(CreateMetalRevaluation::class)->instance();
+
+        $this->assertIsString($page->branchName());
+        $this->assertNotSame('', $page->branchName());
+    }
+
+    public function test_loading_without_a_branch_is_refused(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        if ((int) $admin->branch !== 0) {
+            $this->markTestSkipped('the seeded admin is tied to one branch in this environment');
+        }
+
+        $this->actingAs($admin);
+
+        $page = Livewire::test(CreateMetalRevaluation::class)
+            ->set('data.date', date('Y-m-d'))
+            ->call('load')
+            ->assertSet('loaded', false);
+
+        $this->assertSame([], $page->instance()->loadedRows());
+        $this->assertSame(0, $page->instance()->matchCount());
+    }
+
+    public function test_saving_without_a_branch_writes_nothing(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        if ((int) $admin->branch !== 0) {
+            $this->markTestSkipped('the seeded admin is tied to one branch in this environment');
+        }
+
+        $this->actingAs($admin);
+
+        Livewire::test(CreateMetalRevaluation::class)
+            ->set('data.reference', 'RV-NOBRANCH')
+            ->set('data.date', date('Y-m-d'))
+            ->call('save');
+
+        $this->assertSame(0, DB::table('tbl_metal_revaluation')->where('reference', 'RV-NOBRANCH')->count());
+    }
+
+    public function test_choosing_a_branch_then_loading_works(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        if ((int) $admin->branch !== 0) {
+            $this->markTestSkipped('the seeded admin is tied to one branch in this environment');
+        }
+
+        $id = $this->barcode();
+        $this->actingAs($admin);
+
+        $page = Livewire::test(CreateMetalRevaluation::class)
+            ->set('data.branch', $this->branch)
+            ->set('data.date', date('Y-m-d'))
+            ->call('load')
+            ->assertSet('loaded', true)
+            ->assertSet('branch', $this->branch);
+
+        $ids = array_map(fn ($r) => (int) $r->id, $page->instance()->loadedRows());
+        $this->assertContains($id, $ids);
+        $this->assertSame(fetchbranchname($this->branch), $page->instance()->branchName());
+    }
+
+    /** The exact URL from the bug report: a plain GET with no ?branch= must render, not 500. */
+    public function test_the_panel_create_url_renders_with_no_branch_in_the_query(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $html = $this->actingAs($admin)
+            ->get(CreateMetalRevaluation::getUrl())
+            ->assertOk()
+            ->assertSee('Revalue Metal')
+            ->getContent();
+
+        // A native <select> popup is painted from the element's own colours: a transparent
+        // background made the options white-on-white in dark mode.
+        $this->assertStringContainsString('--ej-field-bg', $html, 'the field colour tokens must ship');
+        $this->assertStringContainsString('.dark {', $html, 'with a dark-mode override');
+        $this->assertStringNotContainsString('select { padding: .35rem .5rem; border: 1px solid rgba(128,128,128,.35); border-radius: .375rem; background: transparent;', $html);
+    }
+
+    /**
+     * The classic twin with no ?branch= must render too — it shows the choose-branch modal rather
+     * than a grid. Guarded because the panel page died on exactly this case.
+     */
+    public function test_the_classic_page_renders_with_no_branch_in_the_query(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $html = $this->actingAs($admin)->get('/metalrevaluation')->assertOk()->getContent();
+
+        $this->assertStringContainsString('choosebranchmodal', $html,
+            'with no branch the page must ask for one');
+        $this->assertStringNotContainsString('name="revalbarcodeid[]"', $html,
+            'and must not render a grid for every branch at once');
     }
 }
