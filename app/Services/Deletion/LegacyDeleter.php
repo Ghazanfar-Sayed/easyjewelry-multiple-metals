@@ -3,6 +3,7 @@
 namespace App\Services\Deletion;
 
 use App\Exceptions\ClosedPeriodException;
+use App\Services\MetalRevaluationWriter;
 use App\Support\ClosingDate;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
@@ -44,6 +45,8 @@ class LegacyDeleter
 
     public const METAL_STOCKTAKING = 20;
 
+    public const METAL_REVALUATION = 42;
+
     /** Run the legacy delete for a (type, id) pair inside one transaction. */
     public function delete(int $type, int $id, int $userId = 0): void
     {
@@ -65,6 +68,7 @@ class LegacyDeleter
                 self::JOURNAL => $this->deleteJournal($id, $userId),
                 self::OPENING => $this->deleteOpening($id, $userId),
                 self::METAL_STOCKTAKING => $this->deleteStocktaking($id),
+                self::METAL_REVALUATION => $this->deleteMetalRevaluation($id, $userId),
                 default => throw new \InvalidArgumentException('Unsupported legacy delete type '.$type),
             };
         });
@@ -243,6 +247,29 @@ class LegacyDeleter
     public function deleteStocktaking(int $id): void
     {
         DB::table('tbl_metal_stocktaking')->where('id', $id)->delete();
+    }
+
+    /**
+     * ajaxdelete type 42 — a metal revaluation DRAFT.
+     *
+     * A posted revaluation has already moved stock and is immutable: it is corrected by entering
+     * another revaluation, never by deleting the record of what was done. So this is a no-op for
+     * anything that is not still a draft, and the audit entry is written before the rows go.
+     */
+    public function deleteMetalRevaluation(int $id, int $userId): void
+    {
+        $status = DB::table('tbl_metal_revaluation')->where('id', $id)->value('status');
+
+        if ($status === null || (int) $status !== MetalRevaluationWriter::STATUS_DRAFT) {
+            return;
+        }
+
+        $before = captureMetalRevaluationState($id);
+
+        DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $id)->delete();
+        DB::table('tbl_metal_revaluation')->where('id', $id)->delete();
+
+        recordMetalRevaluationAudit($id, 'Deleted', $userId, $before);
     }
 
     /** Reset a barcode that was consumed by an "out" document so it is available again. */

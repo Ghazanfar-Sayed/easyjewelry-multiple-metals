@@ -42,6 +42,7 @@ class ClosingDate
         'sales_return' => ['tbl_sales_return', 'date', 'branch'],
         'purchase_return' => ['tbl_purchase_return', 'date', 'branch'],
         'exchange_metal' => ['tbl_exchange_metal', 'date', 'branch'],
+        'metal_revaluation' => ['tbl_metal_revaluation', 'date', 'branch'],
         'fix_metal' => ['tbl_fix_metal', 'date', 'branch'],
         'transaction_currency' => ['tbl_transaction_currency', 'date', 'branch'],
         'transaction_metal' => ['tbl_transaction_metal_main', 'date', 'branch'],

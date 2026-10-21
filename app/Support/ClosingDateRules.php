@@ -49,6 +49,9 @@ class ClosingDateRules
         'editpurchasereturn' => ['doc' => 'purchase_return', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditpurchasereturn'],
         // metal exchanges, fixings
         'exchangemetal' => ['date' => 'date', 'branch' => 'exchangemetalbranch', 'when' => 'saveexchangemetal'],
+        // metal revaluation: saving a DRAFT and posting it are both dated writes
+        'metalrevaluation' => ['date' => 'date', 'branch' => 'metalrevaluationbranch', 'when' => 'savemetalrevaluation'],
+        'postmetalrevaluation' => ['doc' => 'metal_revaluation', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'postmetalrevaluation'],
         'editexchangemetal' => ['doc' => 'exchange_metal', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditexchangemetal'],
         'fixmetal' => ['date' => 'date', 'branch' => 'fixmetalbranch', 'when' => 'savefixmetal'],
         'editfixing' => ['doc' => 'fix_metal', 'id' => 'query:id', 'date' => 'date', 'branch' => 'fixmetalbranch', 'when' => 'saveeditfixmetal'],
@@ -109,6 +112,7 @@ class ClosingDateRules
         15 => 'expense',
         16 => 'bill',
         17 => 'exchange_metal',
+        42 => 'metal_revaluation',
         18 => 'bank_transfer',
         19 => 'fix_metal',
         20 => 'metal_stocktaking',

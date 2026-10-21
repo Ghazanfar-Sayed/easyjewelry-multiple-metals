@@ -20,6 +20,7 @@ use App\Services\InvoiceAuditService;
 use App\Services\ItemAuditService;
 use App\Services\JournalAuditService;
 use App\Services\LocationChangeAuditService;
+use App\Services\MetalRevaluationAuditService;
 use App\Services\OpeningAuditService;
 use App\Services\PartyOpeningAuditService;
 use App\Services\PurchaseReturnAuditService;
@@ -1039,6 +1040,20 @@ if (! function_exists('recordExchangeMetalAudit')) {
     function recordExchangeMetalAudit(int|string $exchangeId, string $action, int|string $userId, ?array $before = null): void
     {
         ExchangeMetalAuditService::record($exchangeId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('captureMetalRevaluationState')) {
+    function captureMetalRevaluationState(int|string $revaluationId): ?array
+    {
+        return MetalRevaluationAuditService::captureState($revaluationId);
+    }
+}
+
+if (! function_exists('recordMetalRevaluationAudit')) {
+    function recordMetalRevaluationAudit(int|string $revaluationId, string $action, int|string $userId, ?array $before = null): void
+    {
+        MetalRevaluationAuditService::record($revaluationId, $action, $userId, $before);
     }
 }
 

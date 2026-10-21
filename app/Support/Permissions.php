@@ -27,6 +27,8 @@ class Permissions
         'edit' => 'Edit',
         'delete' => 'Delete',
         'print' => 'Print',
+        // Metal Revaluation step 7: applying a draft to stock is its own authority.
+        'approve' => 'Approve & Post',
     ];
 
     /** Non-admin roles only see / print the documents they created, unless they have this. */
@@ -104,6 +106,16 @@ class Permissions
             'create' => ['exchangemetal'],
             'edit' => ['editexchangemetal'],
             'delete' => [],
+        ]],
+        'metal_revaluation' => ['Metal Revaluations', 'Metal Revaluations', [
+            'view' => ['viewmetalrevaluations', 'viewmetalrevaluation'],
+            'create' => ['metalrevaluation'],
+            // a draft is edited / deleted in place; a POSTED revaluation is immutable and is
+            // corrected by entering a new one, so these two only ever reach a draft
+            'edit' => [],
+            'delete' => [],
+            'approve' => [],
+            'print' => ['metalrevaluationreport'],
         ]],
         'location' => ['Locations', 'Inventory Locations', [
             'view' => ['viewlocations', 'viewlocations1'],

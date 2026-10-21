@@ -418,6 +418,11 @@
 <script>
 $(document).ready (function (){
 
+  // Legacy wrapped modals/modalentersubdetails.php inside this page's <form>; the port renders
+  // modals through the layout's modal stack, which comes BEFORE @yield('content') - so the modal
+  // (and its Save button) land outside the form and submitting posts nothing. Move it back in.
+  $('#entersubdetailsmodal').prependTo('#formenterbillwholesale');
+
   // The layout renders the modals stack outside the page form; legacy had the sub-details modal inside it
   // so that its Save button and dproductid[]/dgweight[]... inputs post with this form.
   $('#entersubdetailsmodal').appendTo('#formenterbillwholesale');

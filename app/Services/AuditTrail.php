@@ -28,6 +28,7 @@ class AuditTrail
         'bill' => [Pages\BillauditController::class, Resources\BillAudits\BillAuditResource::class],
         'purchasereturn' => [Pages\PurchasereturnauditController::class, Resources\PurchaseReturnAudits\PurchaseReturnAuditResource::class],
         'exchange' => [Pages\ExchangemetalauditController::class, Resources\ExchangeMetalAudits\ExchangeMetalAuditResource::class],
+        'metalrevaluation' => [Pages\MetalrevaluationauditController::class, Resources\MetalRevaluationAudits\MetalRevaluationAuditResource::class],
         'fixing' => [Pages\FixmetalauditController::class, Resources\FixMetalAudits\FixMetalAuditResource::class],
         'transactionmetal' => [Pages\TransactionmetalauditController::class, Resources\TransactionMetalAudits\TransactionMetalAuditResource::class],
         'transactioncurrency' => [Pages\TransactioncurrencyauditController::class, Resources\TransactionCurrencyAudits\TransactionCurrencyAuditResource::class],
@@ -42,7 +43,8 @@ class AuditTrail
         'item' => [Pages\ItemauditController::class, Resources\ItemAudits\ItemAuditResource::class],
     ];
 
-    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed'];
+    /** 'Posted' is the metal revaluation applying its lines to stock. */
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Posted'];
 
     /** QuickBooks' "Date changed" choices; "custom" uses the From / To dates. */
     public const PERIODS = [

@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Contracts\PostsMetalRevaluation;
+use App\Services\NullMetalRevaluationPosting;
 use App\Services\ShopifyService;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
@@ -19,6 +21,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(SiteConfig::class);
         $this->app->singleton(ShopifyService::class);
         $this->app->singleton(ClosingDate::class);
+
+        // Release 1 of Metal Revaluation moves stock but posts nothing to the ledger; release 2
+        // swaps this binding for the tbl_journal gain / loss posting.
+        $this->app->bind(PostsMetalRevaluation::class, NullMetalRevaluationPosting::class);
     }
 
     public function boot(): void

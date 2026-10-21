@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
+use App\Services\Deletion\LegacyDeleter;
 use App\Services\GoldRateFeed;
 use App\Services\MetalRates;
 use App\Support\ClosingDate;
@@ -74,6 +75,7 @@ class AjaxController extends Controller
         39 => 'item_category.delete',
         40 => 'party_type.delete',
         41 => 'salesman.delete',
+        42 => 'metal_revaluation.delete', // a DRAFT only; a posted revaluation is immutable
     ];
 
     /** ajax/ajaxedit.php — fetch one row for the edit modals. */
@@ -410,6 +412,12 @@ class AjaxController extends Controller
                     if (Legacy::branch() === 0 || (int) DB::table('tbl_salesman')->where('id', $id)->value('branch') === Legacy::branch()) {
                         Salesman::deleteOrDeactivate($id);
                     }
+                    break;
+
+                case 42:
+                    // Only a draft can be deleted: a POSTED revaluation has moved stock and is
+                    // corrected by entering a new revaluation, never by removing the record of it.
+                    app(LegacyDeleter::class)->deleteMetalRevaluation($id, Legacy::userId());
                     break;
             }
         });

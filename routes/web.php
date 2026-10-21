@@ -229,6 +229,12 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/entertransferbt', [Pages\EntertransferbtController::class, 'store']);
         Route::get('/exchangemetal', [Pages\ExchangemetalController::class, 'index'])->name('exchangemetal');
         Route::post('/exchangemetal', [Pages\ExchangemetalController::class, 'store']);
+        Route::get('/metalrevaluation', [Pages\MetalrevaluationController::class, 'index'])->name('metalrevaluation');
+        Route::post('/metalrevaluation', [Pages\MetalrevaluationController::class, 'store']);
+        Route::post('/postmetalrevaluation', [Pages\MetalrevaluationController::class, 'post'])->name('postmetalrevaluation');
+        Route::get('/viewmetalrevaluations', [Pages\ViewmetalrevaluationsController::class, 'index'])->name('viewmetalrevaluations');
+        Route::get('/viewmetalrevaluation', [Pages\ViewmetalrevaluationController::class, 'index'])->name('viewmetalrevaluation');
+        Route::get('/metalrevaluationreport', [Pages\MetalrevaluationreportController::class, 'index'])->name('metalrevaluationreport');
         Route::get('/fixingreport', [Pages\FixingreportController::class, 'index'])->name('fixingreport');
         Route::get('/fixmetal', [Pages\FixmetalController::class, 'index'])->name('fixmetal');
         Route::post('/fixmetal', [Pages\FixmetalController::class, 'store']);
@@ -255,6 +261,8 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/billauditdetail', [Pages\BillauditdetailController::class, 'index'])->name('billauditdetail');
         Route::get('/exchangemetalaudit', [Pages\ExchangemetalauditController::class, 'index'])->name('exchangemetalaudit');
         Route::get('/exchangemetalauditdetail', [Pages\ExchangemetalauditdetailController::class, 'index'])->name('exchangemetalauditdetail');
+        Route::get('/metalrevaluationaudit', [Pages\MetalrevaluationauditController::class, 'index'])->name('metalrevaluationaudit');
+        Route::get('/metalrevaluationauditdetail', [Pages\MetalrevaluationauditdetailController::class, 'index'])->name('metalrevaluationauditdetail');
         Route::get('/itemaudit', [Pages\ItemauditController::class, 'index'])->name('itemaudit');
         Route::get('/itemauditdetail', [Pages\ItemauditdetailController::class, 'index'])->name('itemauditdetail');
         Route::get('/fixmetalaudit', [Pages\FixmetalauditController::class, 'index'])->name('fixmetalaudit');

@@ -47,7 +47,7 @@ class AdminPanelProvider extends PanelProvider
     public const GROUPS = [
         'Trading', 'Scheme', 'Loan',
         'Metal Sales', 'Sales Return Credit Notes', 'Metal Purchases', 'Metal Layaway', 'Purchase Return Debit Notes',
-        'Metal Transfers', 'Metal Exchanges', 'Inventory Locations', 'Metal Items', 'Metal Fixings',
+        'Metal Transfers', 'Metal Exchanges', 'Metal Revaluations', 'Inventory Locations', 'Metal Items', 'Metal Fixings',
         'Metal Barcodes', 'Metal Stocktakings', 'Metal Transactions', 'Currency Transactions',
         'Orders', 'Bank Transfers', 'Reminders', 'Reports', 'Parties', 'Cheques', 'Journals',
         'Openings', 'Accounts', 'Users', 'Settings', 'Shopify',
@@ -75,6 +75,7 @@ class AdminPanelProvider extends PanelProvider
         'Purchase Return Debit Notes' => Heroicon::OutlinedArrowUturnLeft,
         'Metal Transfers' => Heroicon::OutlinedArrowsRightLeft,     // fa-exchange-alt
         'Metal Exchanges' => Heroicon::OutlinedArrowPathRoundedSquare, // fa-random
+        'Metal Revaluations' => Heroicon::OutlinedScale, // fa-balance-scale
         'Inventory Locations' => Heroicon::OutlinedMapPin,          // fa-map-pin
         'Metal Items' => Heroicon::OutlinedSparkles,                // fa-gem
         'Metal Fixings' => Heroicon::OutlinedWrenchScrewdriver,     // fa-toolbox
@@ -97,7 +98,7 @@ class AdminPanelProvider extends PanelProvider
     ];
 
     /** Legacy pages that expect ?branch= */
-    protected const BRANCH_PAGES = ['exchangemetal', 'fixmetal', 'openmetal', 'newstocktaking', 'createscheme'];
+    protected const BRANCH_PAGES = ['exchangemetal', 'metalrevaluation', 'fixmetal', 'openmetal', 'newstocktaking', 'createscheme'];
 
     /** @return array<NavigationItem> */
     public static function legacyNavigationItems(): array

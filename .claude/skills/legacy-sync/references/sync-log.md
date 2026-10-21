@@ -237,3 +237,43 @@ Decisions / notes:
   `parts.join('')`, which drops the decimal point while typing. The Filament filter accepts decimals.
 * `modals/modalchangedisplaypicture` and `generalbac` still have the old `$(this).val != ""` bug — they were
   not part of this upload.
+
+## 2026-10-21 — Metal Revaluation (port-era feature, no legacy file)
+
+Built from a client spec (an 8-step workflow plus `Metal Revaluations.xlsx`), not from `../ej`.
+Nothing to diff: `grep -ri revalu` finds nothing in the legacy app. Docblocks therefore say
+*port-era feature, no legacy file* rather than *Port of x.php*, so `legacy_diff.py` /
+`find_counterparts.py` are not sent looking for a baseline.
+
+Deliberate deviations to keep on a future re-port:
+* **The writer is shared by both UIs.** `App\Services\MetalRevaluationWriter` is called from both
+  `Pages\MetalrevaluationController` and the Filament pages, against
+  `FILAMENT_FORMS_BRIEF` ("copy the ported `store()` body"). That rule exists so a panel page does
+  not inherit a controller's `$_POST` shape and `return redirect()`; a static writer taking plain
+  arrays has neither. The reason to share it is that the stock write and the audit hook then exist
+  in exactly one place.
+* **The detail rows store a making amount** (`old_making` / `new_making`), which the rest of the
+  project never does. The house rule exists so a *live* figure cannot go stale; these are
+  *historical* and become unrecoverable the instant posting overwrites
+  `tbl_item_barcode.unitmaking` — the same reason `tbl_invoice_details.totalmaking` is stored. The
+  migration docblock says so; do not "fix" it.
+* **Its own arithmetic instead of `ExchangeMath`.** `ExchangeMath` lives in `App\Filament\Support`
+  and nothing outside `app/Filament` imports it, so a shared `app/Services` writer must not depend
+  on the UI layer. Same semantics, same `cfg()` keys.
+* **`Permissions::ACTIONS` gained `approve`** and `AuditTrail::ACTIONS` gained `Posted`. Both are
+  consumed generically, so each was a one-line change.
+* **`line_count`, not `lines`**, on `tbl_metal_revaluation`: `LINES` is a MySQL reserved word and
+  would break any `selectRaw`.
+* **Collation `utf8mb4_unicode_ci`** in both migrations, following
+  `2026_10_18_000001_create_tbl_metal_rate.php` ("production runs MariaDB, which lacks the MySQL 8
+  0900 collations") rather than the older `utf8mb4_0900_ai_ci` tables.
+* A `{{-- PORT-ERA ADDITION ... keep on re-port --}}` marker sits above the sidebar block in
+  `layouts/app.blade.php`, which is otherwise a port of `includes/header.php`.
+
+Two bugs the tests caught while building, worth knowing about if similar code is written again:
+* `soldtoshopify` holds a Shopify **id**, not a boolean, so a lock check must test it against `0`,
+  never against `1`.
+* `InvoiceAuditService::DOC_REF_COLUMN` names a column in the **audit** table. Pointing it at a
+  column that does not exist makes the insert throw, and `record()` swallows exceptions into a log
+  line — so the document saved fine and left no audit trail at all.
+

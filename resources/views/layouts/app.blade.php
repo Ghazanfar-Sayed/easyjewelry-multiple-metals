@@ -833,6 +833,42 @@
               </li>
         @endif
 
+        {{-- PORT-ERA ADDITION (Metal Revaluation: no legacy file) - keep on re-port --}}
+        @if ($page(['metalrevaluation', 'viewmetalrevaluations']))
+              <li class="nav-item">
+                <a  class="nav-link">
+                  <i class="nav-icon fas fa-balance-scale"></i>
+                  <p>Metal Revaluations<i class="right fas fa-angle-left"></i></p>
+                </a>
+                <ul class="nav nav-treeview">
+                  @if ($page('metalrevaluation'))
+                  <li class="nav-item">
+                    <a href="{{ url('/metalrevaluation'.$branchgetid) }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Revalue Metal</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('viewmetalrevaluations'))
+                  <li class="nav-item">
+                    <a href="{{ url('/viewmetalrevaluations') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>View Revaluations</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/metalrevaluationaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Revaluation Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
+                </ul>
+              </li>
+        @endif
+
         @if ($can(['location.edit', 'location.create']) || $page('viewlocations') || $isAdmin)
               <li class="nav-item">
                 <a  class="nav-link">

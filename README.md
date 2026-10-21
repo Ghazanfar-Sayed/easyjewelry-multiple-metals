@@ -61,6 +61,8 @@ Serve with `php artisan serve` or a virtual host pointing at `public/`.
 | *(new)* metal opening audit | `App\Services\OpeningAuditService` (+ `captureOpeningState()` / `recordOpeningAudit()`), table `tbl_opening_audit`, pages `/metalopeningaudit` + `/metalopeningauditdetail`, Filament `OpeningAuditResource` |
 | *(new)* party opening balance audit | `App\Services\PartyOpeningAuditService` (+ `capturePartyOpeningState()` / `recordPartyOpeningAudit()`; also logs every `/updateopening` run), table `tbl_party_opening_audit`, pages `/partyopeningaudit` + `/partyopeningauditdetail`, Filament `PartyOpeningAuditResource` |
 | *(new)* account opening balance audit | `App\Services\AccountOpeningAuditService` (+ `captureAccountOpeningState()` / `recordAccountOpeningAudit()`), table `tbl_account_opening_audit`, pages `/accountopeningaudit` + `/accountopeningauditdetail`, Filament `AccountOpeningAuditResource` |
+| *(new)* metal revaluation | Re-weighing stock already on the books and re-stating its making charge, as one dated, authorised document (client spec; no legacy file). Tables `tbl_metal_revaluation` + `tbl_metal_revaluation_details`, writer `App\Services\MetalRevaluationWriter` **shared by both UIs** (`saveDraft()` stores a draft and moves no stock; `post()` is the only thing that writes stock). Pages `/metalrevaluation` (filtered batch grid), `/postmetalrevaluation`, `/viewmetalrevaluations`, `/viewmetalrevaluation`, `/metalrevaluationreport`; Filament `MetalRevaluationResource` (list + view) with the custom create page `CreateMetalRevaluation` (a Repeater cannot carry `MAX_ROWS` = 1000 rows); `ajaxdelete` type 42 (**drafts only**); permissions `metal_revaluation.*` incl. the new `approve` action. "New Amount" is back-solved into `tbl_item_barcode.unitmaking` because making amount is never stored, so every report picks the new valuation up unchanged. A posted revaluation is immutable — it is corrected by entering another one. See "Metal revaluation" below |
+| *(new)* metal revaluation audit | `App\Services\MetalRevaluationAuditService` (+ `captureMetalRevaluationState()` / `recordMetalRevaluationAudit()`; Added / Edited / Deleted concern a draft, **Posted** is the apply-to-stock event), table `tbl_metal_revaluation_audit`, pages `/metalrevaluationaudit` + `/metalrevaluationauditdetail`, Filament `MetalRevaluationAuditResource`. `AuditTrail::ACTIONS` gained `Posted` so the company-wide log can filter it |
 | *(new)* company-wide audit log (QuickBooks style) | `App\Services\AuditTrail` (one UNION over every `tbl_*_audit`, sources listed in `AuditTrail::SOURCES`), page `/auditlog` (`AuditlogController`), Filament `App\Filament\Pages\AuditLog` (`/admin/audit-log`) |
 | *(new)* closing date (QuickBooks "Closing Date and Password") | `tbl_config.closing_date` + `closing_password` (bcrypt) in Settings > General, `tbl_branch.closing_date` in the branch forms (a day and month without a year, `MM-DD`, applying to every year); `App\Support\ClosingDate` (a branch is closed up to the later of the two last passed closing days, `lastPassed()`; document registry `DOCUMENTS`, `guard()` / `unlock()`), classic rules `App\Support\ClosingDateRules` enforced by the `closing.date` middleware (`EnsureOpenPeriod`) + `/ajax/ajaxclosingcheck` + `partials/closing-date` (password prompt), Filament `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit` page traits, `ClosingDateFields` (delete / action password field), `LegacyDeleter` backstop. See "Closing date" below |
 | *(gotcha)* tbl_expense account columns are named backwards | `enterexpense.php` fills `expense_account` from `fetchselectaccount($branch, 1)` — the **bank** the cheque is drawn on, which `fetchaccountbals()` *subtracts* the total from — and `bank_account` from `fetchselectaccount($branch, 2)`, the **expense / income account being charged**, which it *adds* to. So the cost of a period sits on `bank_account`, not on `expense_account`. `TradingProfitService::accountMovement()` reads it accordingly and scopes the cheque by `tbl_expense_main.branch` (the document's branch, as the daily report and VAT report do) rather than by the account's own branch, so a branch may post to an account set up elsewhere. Pinned by `test_expenses_are_read_from_the_account_the_cheque_charges()` and `test_expenses_follow_the_branch_of_the_cheque()` |
@@ -221,6 +223,60 @@ footer and terms text.
   wrappers (`print/template/sheet.blade.php` for the panel, `pages/invoice-template-sheet.blade.php`
   for the classic UI), `Pages\InvoicetemplateController` + `pages/invoicetemplate.blade.php`,
   `App\Filament\Pages\InvoiceTemplates`, tests in `tests/Unit/InvoiceTemplateTest.php`.
+
+## Metal revaluation
+
+A revaluation re-weighs stock that is already on the books and re-states its making charge. It
+exists because stock weight **is** stock value: overwriting `tbl_item_barcode.gweight` in place
+would silently move the balance sheet and make last month's figures unreproducible, so the change
+is recorded as a dated document with the before value, the after value and the signed difference
+on every line. Built from a client spec (an 8-step workflow); there is no legacy file.
+
+* **Two stages.** Saving stores a **draft** (`status` 1) and touches no stock.
+  **Approve & Post** (`status` 2, permission `metal_revaluation.approve`) is the only thing that
+  writes stock. Everything lives in `App\Services\MetalRevaluationWriter`, which is **shared by
+  both UIs** — a deliberate deviation from `FILAMENT_FORMS_BRIEF` (that rule exists so a panel page
+  does not inherit a controller's `$_POST` shape; a static writer taking plain arrays has none), and
+  the reason is that the stock write and the audit hook then exist in exactly one place.
+* **Making amount is never stored anywhere in this app** — every report derives it as SQL
+  `unitmaking * gweight`. So "New Amount" cannot be saved as an amount: it is **back-solved into a
+  new `unitmaking`** (`New Amount / New G.Weight`). Posting writes `gweight`, `gweighttag` and
+  `unitmaking`, then recomputes `pweight` with `DB::raw('gweight * purity')` as a second statement,
+  the house rule. Every report therefore reflects the new valuation with **no report changes**.
+* **A blank New G.Weight means "untouched", never zero.** The grid loads every matching piece and
+  most rows stay empty, and `num('')` is `0.0` — so a blank reaching the arithmetic would write 0
+  over a whole branch's stock in one click. It is the first check in the row loop and the first test
+  in `tests/Feature/MetalRevaluationTest.php`. A typed 0 or a negative weight is a write-off rather
+  than a revaluation and is refused and reported, not stored.
+* **Only in-stock pieces may be revalued** (`available` / `layaway` / `soldtoshopify` all clear).
+  `MakingPnlByBarcode` reads the *live* barcode row even for sold pieces, so revaluing one would
+  silently rewrite the making profit of a closed invoice. `soldtoshopify` holds a Shopify id, not a
+  flag, so it is tested against 0. The locked set is re-read **at posting time**, not at load time,
+  and a line whose current `gweight` no longer matches what the draft recorded is refused as stale
+  rather than overwriting somebody else's re-weigh; both are reported back to the user.
+* **A posted revaluation is immutable.** It is corrected by entering another revaluation. Reversal
+  is unsound in general: between posting and reversing a piece may have been revalued again,
+  re-weighed by Print Batch, moved, sold, put on layaway or listed on Shopify, so restoring the old
+  weight would overwrite a *newer* truth. Only a draft can be edited or deleted (`ajaxdelete`
+  type 42, `LegacyDeleter::deleteMetalRevaluation()`).
+* **`gweighttag` feeds Shopify** (it is published as the product weight and the reconciliation pages
+  compare against it), so the grid badges pieces with a `shopifyid` and the save confirmation says
+  how many will show as weight-mismatched until the next product update.
+* **Known limitation, by design.** `tbl_item_barcode` has no date column, so stock making is always
+  "as of now" for every report date (`Reports\BalanceSheet` sums the barcode table with no date
+  filter). A revaluation today therefore changes the printed stock figure of a past balance-sheet
+  date. This cannot be fixed without rearchitecting stock valuation.
+* **Not yet built** (designed, deferred): posting the net making difference to `tbl_journal` as a
+  revaluation gain / loss — the seam is the bound no-op `App\Contracts\PostsMetalRevaluation` /
+  `NullMetalRevaluationPosting`; and making value for **non-barcoded** stock, which contributes
+  exactly zero making today by documented design (`BranchStock`), so the Non-Barcodes half of the
+  client's spec is not shipped. The writer already handles non-barcoded lines for **weight**.
+* Code: `App\Services\MetalRevaluationWriter`, `App\Services\MetalRevaluationAuditService`,
+  `App\Filament\Support\MetalRevaluationAuditDiff`, models `MetalRevaluation` /
+  `MetalRevaluationDetail` / `MetalRevaluationAudit`, `Pages\MetalrevaluationController` (+ the
+  list / view / report / audit controllers) with `pages/metalrevaluation.blade.php` and friends,
+  `App\Filament\Resources\MetalRevaluations\*`, tests in
+  `tests/Feature/MetalRevaluationTest.php`.
 
 ## Deploying
 
