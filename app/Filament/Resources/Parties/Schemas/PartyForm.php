@@ -25,8 +25,8 @@ use Filament\Schemas\Schema;
  * - Branch: on add one or more branches or "All Branches" (users who see every branch), the party is
  *   added to each as its own row (CreateParty, Party::createInBranches()); on edit the branch (read-only
  *   in the legacy modal) can be changed while the party has no records in it.
- * - The KYC block was only part of the add modal; the edit modal never
- *   touched those columns, so it is hidden on edit.
+ * - The KYC block is on both: the legacy edit modal never touched those columns although the add
+ *   modal collects them and invoice.php prints them, so they could not be corrected once saved.
  * - Unique key (contact_number, currency, branch) -> "Duplicate Party" (on add: every chosen branch has it).
  */
 class PartyForm
@@ -126,9 +126,8 @@ class PartyForm
                     ]),
 
                 Section::make('KYC')
-                    ->description('Know-your-customer details (legacy add modal only).')
+                    ->description('Know-your-customer details; these print on the invoice.')
                     ->columns(2)
-                    ->hiddenOn('edit')
                     ->components([
                         TextInput::make('placeofbirth')->label('Place of Birth')->maxLength(100),
                         DatePicker::make('birthday')->label('Birthday')->native(false)->displayFormat('d/m/Y'),

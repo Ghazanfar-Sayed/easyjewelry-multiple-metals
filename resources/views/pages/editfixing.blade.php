@@ -400,11 +400,9 @@ $(document).ready (function (){
 
 
 
-            // metalozrate is USD/oz, so it has to be taken back to the base currency with
-            // metalexchangerate ($/AED) before the party exchange rate is applied. The legacy
-            // formula left that factor out and stored a USD amount in a column the party ledger
-            // and the reports read as the document currency.
-            var metalvalue = ( ( $(".pweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'') ) * ( $('#metalexchangerate').val().replace(/,/g,'') ) ) / $('#exchangeratefixmetal').val().replace(/,/g,'');
+            // grams_per_ounce_rate already carries the USD -> AED conversion (see fixmetal.blade.php),
+            // so metalexchangerate must not be applied on top of it.
+            var metalvalue = ( ( $(".pweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'') ) ) / $('#exchangeratefixmetal').val().replace(/,/g,'');
 
             AutoNumeric.getAutoNumericElement('.amount').set(metalvalue);
 

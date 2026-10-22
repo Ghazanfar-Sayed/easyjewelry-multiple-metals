@@ -109,26 +109,22 @@ class TransactionMath
     /**
      * fixmetal.php / editfixing.php JS: the currency value of the pure weight being fixed.
      *
-     *   amount = pweight / grams_per_ounce_rate * metalozrate * metalexchangerate / exchangeratefixmetal
+     *   amount = pweight / grams_per_ounce_rate * metalozrate / exchangeratefixmetal
      *
-     * metalozrate is USD per ounce (fetchgoldrate() divides the AED gram rate by $usd_aed_rate and
-     * the field carries a "$" suffix), so it has to be taken back to the base currency with
-     * metalexchangerate ($/AED) before the party's own exchange rate is applied — the same
-     * conversion metalgrate already makes (ozToG()). The legacy formula left metalexchangerate out
-     * and stored a USD figure in a column the party ledger and every report read as the document
-     * currency, which understated each fixing by the $/AED rate; see README.
+     * metalozrate is USD per ounce, but cfg('grams_per_ounce_rate') is the stored 31.1035 scaled by
+     * 0.27218291 (= 1 / $usd_aed_rate), so dividing by it already converts to the base currency and
+     * metalexchangerate must NOT be applied again — doing so inflated every fixing by the $/AED rate
+     * (README, "seeded rates match the page arithmetic").
      */
-    public static function fixMetalAmount(mixed $pweight, mixed $metalozrate, mixed $exchangeratefixmetal, mixed $metalexchangerate = null): float
+    public static function fixMetalAmount(mixed $pweight, mixed $metalozrate, mixed $exchangeratefixmetal): float
     {
         $gpo = self::gramsPerOunceRate();
         $rate = self::num($exchangeratefixmetal);
-        // a missing or 0 rate (an old row saved before it was stored) falls back to tbl_config
-        $usdAed = self::num($metalexchangerate) ?: self::usdAedRate();
-        if ($gpo == 0.0 || $rate == 0.0 || $usdAed == 0.0) {
+        if ($gpo == 0.0 || $rate == 0.0) {
             return 0.0;
         }
 
-        return self::roundAmount(((self::num($pweight) / $gpo) * self::num($metalozrate) * $usdAed) / $rate);
+        return self::roundAmount(((self::num($pweight) / $gpo) * self::num($metalozrate)) / $rate);
     }
 
     /** Legacy entertransferbt.php JS: to_amount = amount * exchange_rate. */

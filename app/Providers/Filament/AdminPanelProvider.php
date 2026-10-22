@@ -43,14 +43,32 @@ use Throwable;
  */
 class AdminPanelProvider extends PanelProvider
 {
-    /** Sidebar sections in the legacy order. */
+    /**
+     * Sidebar groups, in the order of the classic sidebar's sections (resources/views/layouts/app.blade.php):
+     * a page is found by the part of the business it belongs to, not by the table behind it.
+     *
+     * Filament has one level of grouping, so the sections live in this order rather than as
+     * headings; the comments mark where each one starts and the two sidebars stay in step.
+     */
     public const GROUPS = [
-        'Trading', 'Scheme', 'Loan',
-        'Metal Sales', 'Sales Return Credit Notes', 'Metal Purchases', 'Metal Layaway', 'Purchase Return Debit Notes',
-        'Metal Transfers', 'Metal Exchanges', 'Metal Revaluations', 'Inventory Locations', 'Metal Items', 'Metal Fixings',
-        'Metal Barcodes', 'Metal Stocktakings', 'Metal Transactions', 'Currency Transactions',
-        'Orders', 'Bank Transfers', 'Reminders', 'Reports', 'Parties', 'Cheques', 'Journals',
-        'Openings', 'Accounts', 'Users', 'Settings', 'Shopify',
+        // Everyday
+        'Reminders',
+        // Sales
+        'Metal Sales', 'Sales Return Credit Notes', 'Orders', 'Metal Layaway',
+        // Purchasing
+        'Metal Purchases', 'Purchase Return Debit Notes',
+        // Inventory
+        'Metal Items', 'Metal Barcodes', 'Metal Transfers', 'Metal Exchanges', 'Inventory Locations', 'Metal Stocktakings',
+        // Metal position
+        'Metal Fixings', 'Trading', 'Metal Revaluations',
+        // Parties & settlements
+        'Parties', 'Metal Transactions', 'Currency Transactions', 'Scheme', 'Loan',
+        // Accounting
+        'Accounts', 'Journals', 'Cheques', 'Bank Transfers', 'Openings',
+        // Reports
+        'Reports',
+        // Administration
+        'Users', 'Settings', 'Shopify',
     ];
 
     /**

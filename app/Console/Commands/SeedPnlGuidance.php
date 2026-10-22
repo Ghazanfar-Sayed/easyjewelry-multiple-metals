@@ -191,6 +191,10 @@ class SeedPnlGuidance extends Command
             ['Purchase summary (total)', $money($s['buy']['totals']['total']), '131,000.00'],
             ['Gross profit', $money($s['gross_profit']), '24,000.00'],
             ['Expenses', $money($s['expenses']), '4,000.00'],
+            // the sheet has no exchange and no revaluation, so these two stay 0.00 unless the
+            // branch really holds one on this date — in which case the net profit moves with it
+            ['Metal exchange gain & loss', $money($s['metal_exchange']['making']), '0.00'],
+            ['Revaluation gain & loss', $money($s['revaluation']['making']), '0.00'],
             ['Net profit', $money($s['net_profit']), '20,000.00'],
         ]);
 

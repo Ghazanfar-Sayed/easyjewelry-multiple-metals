@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Parties\Pages;
 
+use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\Parties\Tables\PartiesTable;
@@ -21,7 +22,21 @@ class EditParty extends EditRecord
         return $this->getResource()::getUrl('index');
     }
 
-    /** Legacy update: only the edit-modal columns, '' when empty, integer codes. */
+    /**
+     * A party added with no birthday carries 0000-00-00 (tbl_party.birthday is NOT NULL and the
+     * legacy add modal posts an empty string), which the date picker would otherwise show as
+     * 30/11/-001. It is an empty date box instead.
+     */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        if (str_starts_with((string) ($data['birthday'] ?? ''), '0000')) {
+            $data['birthday'] = null;
+        }
+
+        return $data;
+    }
+
+    /** Legacy update: the posted columns, '' when empty, integer codes. */
     protected function mutateFormDataBeforeSave(array $data): array
     {
         $data = PartyResource::nullsToEmptyStrings($data);
@@ -44,7 +59,7 @@ class EditParty extends EditRecord
                 ->label('Statement')
                 ->icon(Heroicon::OutlinedDocumentText)
                 ->color('info')
-                ->url(fn (Party $record) => \App\Filament\Pages\Reports\PartyStatement::getUrl(['party' => $record->id])),
+                ->url(fn (Party $record) => PartyStatement::getUrl(['party' => $record->id])),
             PartyOpeningAction::make(),
             DeleteAction::make()
                 ->disabled(fn (Party $record) => PartiesTable::inUse($record))

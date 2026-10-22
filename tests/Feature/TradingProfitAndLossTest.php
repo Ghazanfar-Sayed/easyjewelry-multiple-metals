@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Reports\TradingProfitAndLoss;
+use App\Models\MetalRevaluation;
 use App\Models\User;
 use App\Services\TradingProfitService;
 use Illuminate\Support\Facades\DB;
@@ -112,6 +113,159 @@ class TradingProfitAndLossTest extends TestCase
 
         $this->assertSame(0.0, $rows[1]['gold']);
         $this->assertFalse($rows[1]['pure_counted']);
+    }
+
+    /**
+     * The summary grid at the foot of the page is the guidance sheet's own one: Sales and
+     * Purchase are shown but never summed (they are the inputs of Gross Profit), and the two
+     * amount columns of every line below them add up to exactly the net profit — "sum all".
+     */
+    public function test_the_summary_amount_columns_add_up_to_the_net_profit(): void
+    {
+        $pnl = app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH);
+        $rows = collect($pnl['summary']['rows'])->keyBy('label');
+
+        $this->assertSame(
+            ['Sales', 'Purchase', 'Gross Profit', 'Metal Exchange Gain & Loss', 'Revaluation Gain & Loss', 'All Expenses'],
+            $rows->keys()->all()
+        );
+
+        // Sales / Purchase are the two sides of the report, unchanged
+        $this->assertEqualsWithDelta(300.0, $rows['Sales']['metal'], 1e-9);
+        $this->assertEqualsWithDelta(135000.0, $rows['Sales']['gold'], 1e-9);
+        $this->assertEqualsWithDelta(20000.0, $rows['Sales']['amount'], 1e-9);
+        $this->assertEqualsWithDelta(300.0, $rows['Purchase']['metal'], 1e-9);
+        $this->assertEqualsWithDelta(120000.0, $rows['Purchase']['gold'], 1e-9);
+        $this->assertEqualsWithDelta(11000.0, $rows['Purchase']['amount'], 1e-9);
+        $this->assertFalse($rows['Sales']['counted']);
+        $this->assertFalse($rows['Purchase']['counted']);
+
+        // Gross Profit: amounts are sales - purchase, the metal is purchase - sales
+        $this->assertEqualsWithDelta(0.0, $rows['Gross Profit']['metal'], 1e-9);
+        $this->assertEqualsWithDelta(15000.0, $rows['Gross Profit']['gold'], 1e-9);
+        $this->assertEqualsWithDelta(9000.0, $rows['Gross Profit']['amount'], 1e-9);
+
+        // the expense line carries its own minus sign, so the column really does sum
+        $this->assertEqualsWithDelta(-4000.0, $rows['All Expenses']['amount'], 1e-9);
+        $this->assertNull($rows['All Expenses']['metal'], 'a cheque has no weight');
+        $this->assertNull($rows['Metal Exchange Gain & Loss']['gold'], 'an exchange has no gold value');
+        $this->assertNull($rows['Revaluation Gain & Loss']['gold'], 'a revaluation has no gold value');
+
+        $sum = 0.0;
+
+        foreach ($pnl['summary']['rows'] as $row) {
+            if ($row['counted']) {
+                $sum += (float) $row['gold'] + (float) $row['amount'];
+            }
+        }
+
+        $this->assertEqualsWithDelta($pnl['net_profit'], $sum, 1e-9);
+        $this->assertEqualsWithDelta(20000.0, $pnl['summary']['net_profit'], 1e-9);
+    }
+
+    /**
+     * An exchange re-weighs stock into other pieces: nothing is sold, so what the period gains
+     * or loses is the metal that came back in less the metal that went out, and the same on the
+     * making. The making difference is a result of the period and moves the net profit.
+     */
+    public function test_an_exchange_is_the_metal_and_making_it_gained_or_lost(): void
+    {
+        $before = app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH)['net_profit'];
+
+        $id = DB::table('tbl_exchange_metal')->insertGetId([
+            'date' => self::DATE,
+            'memo' => 'PNL-GUIDE exchange',
+            'party' => 0,
+            'branch' => self::BRANCH,
+            'creator' => 0,
+            'created_at' => now(),
+        ]);
+
+        foreach ([[1, 100.0, 95.0, 700.0], [2, 98.0, 93.1, 900.0]] as [$type, $gweight, $pweight, $making]) {
+            DB::table('tbl_exchange_metal_details')->insert([
+                'exchange_metal_id' => $id,
+                'item_id' => 0,
+                'item_details_id' => 0,
+                'description' => 'exchange line',
+                'purity' => 0.95,
+                'quantity' => 1,
+                'gweight' => $gweight,
+                'pweight' => $pweight,
+                'unitmaking' => $making / $gweight,
+                'totalmaking' => $making,
+                'branch' => self::BRANCH,
+                'type' => $type,
+            ]);
+        }
+
+        $pnl = app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH);
+
+        $this->assertSame(1, $pnl['metal_exchange']['documents']);
+        $this->assertEqualsWithDelta(-1.9, $pnl['metal_exchange']['pure'], 1e-9, '93.1 g in against 95 g out');
+        $this->assertEqualsWithDelta(200.0, $pnl['metal_exchange']['making'], 1e-9, '900 in against 700 out');
+        $this->assertEqualsWithDelta($before + 200.0, $pnl['net_profit'], 1e-9);
+
+        // another branch's report must not see it
+        $other = DB::table('tbl_branch')->where('id', '<>', self::BRANCH)->value('id');
+        $this->assertSame(0, app(TradingProfitService::class)->summary(self::DATE, self::DATE, $other)['metal_exchange']['documents']);
+    }
+
+    /** A revaluation only counts once it is posted: a draft has not touched stock yet. */
+    public function test_only_a_posted_revaluation_is_a_gain_or_a_loss(): void
+    {
+        $service = app(TradingProfitService::class);
+        $before = $service->summary(self::DATE, self::DATE, self::BRANCH)['net_profit'];
+
+        $write = fn (int $status) => DB::table('tbl_metal_revaluation')->insert([
+            'reference' => 'PNL-GUIDE',
+            'date' => self::DATE,
+            'branch' => self::BRANCH,
+            'status' => $status,
+            'line_count' => 1,
+            'old_gweight' => 100.0,
+            'new_gweight' => 102.0,
+            'old_pweight' => 95.0,
+            'new_pweight' => 96.9,
+            'old_making' => 500.0,
+            'new_making' => 650.0,
+            'weight_difference' => 2.0,
+            'amount_difference' => 150.0,
+            'created_at' => now(),
+        ]);
+
+        $write(MetalRevaluation::STATUS_DRAFT);
+
+        $draft = $service->summary(self::DATE, self::DATE, self::BRANCH);
+        $this->assertSame(0, $draft['revaluation']['documents'], 'a draft has changed no stock');
+        $this->assertEqualsWithDelta($before, $draft['net_profit'], 1e-9);
+
+        $write(MetalRevaluation::STATUS_POSTED);
+
+        $posted = $service->summary(self::DATE, self::DATE, self::BRANCH);
+        $this->assertSame(1, $posted['revaluation']['documents']);
+        $this->assertEqualsWithDelta(1.9, $posted['revaluation']['pure'], 1e-9);
+        $this->assertEqualsWithDelta(150.0, $posted['revaluation']['making'], 1e-9);
+        $this->assertEqualsWithDelta($before + 150.0, $posted['net_profit'], 1e-9);
+    }
+
+    public function test_both_pages_render_the_summary(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $this->actingAs($admin)
+            ->get('/tradingprofitandloss?fromdate=18/10/2026&todate=18/10/2026&branch='.self::BRANCH)
+            ->assertOk()
+            ->assertSee('Summary Report Profit &amp; Loss', false)
+            ->assertSee('Metal Exchange Gain &amp; Loss', false)
+            ->assertSee('Revaluation Gain &amp; Loss', false)
+            ->assertSee('All Expenses');
+
+        Livewire::actingAs($admin)
+            ->test(TradingProfitAndLoss::class, ['filters' => ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH]])
+            ->assertOk()
+            ->assertSee('Summary Report Profit & Loss')
+            ->assertSee('Metal Exchange Gain & Loss')
+            ->assertSee('Revaluation Gain & Loss');
     }
 
     public function test_both_pages_render_the_net_profit(): void

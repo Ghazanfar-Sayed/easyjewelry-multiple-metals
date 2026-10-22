@@ -12,6 +12,11 @@
   .pnl-gross td { background:#e36c0a; color:#fff; font-weight:bold; font-size:1.1rem; }
   .pnl-net td { background:#92d050; color:#13203a; font-weight:bold; font-size:1.25rem; }
   .pnl-note { color:#6c757d; font-size:.85rem; }
+  .pnl-sum-table th, .pnl-sum-table td { border:1px solid #000 !important; }
+  .pnl-sum-title th { background:#ffff00; color:#000; text-align:center; font-size:1.35rem; font-weight:bold; }
+  .pnl-sum-head th { background:#f1f3f6; color:#13203a; }
+  .pnl-sum-table td.lbl { font-weight:bold; }
+  .pnl-sum-net td { font-weight:bold; font-size:1.25rem; }
 </style>
 @endpush
 
@@ -159,6 +164,13 @@
           <br>
         @endforeach
 
+        {{--
+          The old "Result" block: the same figures as the Summary Report at the foot of the page,
+          one per line with its arithmetic spelled out (metal margin and making margin separately,
+          gross profit, the two stock results, expenses and net profit). The summary replaced it, so
+          it is commented out rather than deleted — put it back by removing this comment if the
+          line-by-line reading is wanted again.
+
         <table class="table table-bordered pnl-table" width="100%">
           <tbody>
             <tr>
@@ -172,6 +184,19 @@
             <tr class="pnl-gross">
               <td>Gross Profit <span style="font-weight:normal">({{ number_format($pnl['sell']['totals']['total'], $amount_accuracy) }} &minus; {{ number_format($pnl['buy']['totals']['total'], $amount_accuracy) }})</span></td>
               <td class="num">{{ number_format($pnl['gross_profit'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
+            </tr>
+            <tr>
+              <td>Metal Exchange gain &amp; loss
+                <span class="pnl-note">(exchanges of the period: {{ number_format($pnl['metal_exchange']['pure_in'], $weight_accuracy) }} g in
+                &minus; {{ number_format($pnl['metal_exchange']['pure_out'], $weight_accuracy) }} g out =
+                {{ number_format($pnl['metal_exchange']['pure'], $weight_accuracy) }} g, and the making with it)</span></td>
+              <td class="num">{{ number_format($pnl['metal_exchange']['making'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
+            </tr>
+            <tr>
+              <td>Revaluation gain &amp; loss
+                <span class="pnl-note">({{ $pnl['revaluation']['documents'] }} posted metal revaluation{{ $pnl['revaluation']['documents'] == 1 ? '' : 's' }}:
+                {{ number_format($pnl['revaluation']['pure'], $weight_accuracy) }} g of stock re-weighed)</span></td>
+              <td class="num">{{ number_format($pnl['revaluation']['making'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
             </tr>
             <tr>
               <td>Expenses <span class="pnl-note">(cheques and journals on Expense accounts, VAT free)</span></td>
@@ -189,23 +214,40 @@
             </tr>
           </tbody>
         </table>
+        --}}
 
-        @if ($pnl['position']['balanced'])
-          <div class="alert alert-success">
-            <i class="fas fa-check-circle"></i>
-            <b>Position balanced.</b> {{ number_format($pnl['position']['sell_pure'], $weight_accuracy) }} g of fixed metal went out and
-            {{ number_format($pnl['position']['buy_pure'], $weight_accuracy) }} g came in, so the gross profit above is fully realised.
-          </div>
-        @else
-          <div class="alert alert-warning">
-            <i class="fas fa-exclamation-triangle"></i>
-            <b>Open position: {{ number_format($pnl['position']['difference'], $weight_accuracy) }} g.</b>
-            {{ number_format($pnl['position']['sell_pure'], $weight_accuracy) }} g of fixed metal went out against
-            {{ number_format($pnl['position']['buy_pure'], $weight_accuracy) }} g in. The two "Total Pure Fix" figures only match once every
-            open weight has been priced by a Metal Fixing, so part of the gross profit above is still an unrealised metal position,
-            not a trading result.
-          </div>
-        @endif
+        {{-- the business guidance sheet's own summary: every figure of the page on one grid --}}
+        <table class="table table-bordered pnl-table pnl-sum-table" width="100%">
+          <thead>
+            <tr class="pnl-sum-title"><th colspan="4">Summary Report Profit &amp; Loss</th></tr>
+            <tr class="pnl-sum-head">
+              <th>&nbsp;</th>
+              <th class="num">Metal (g)</th>
+              <th class="num">Gold Amount</th>
+              <th class="num">Making Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach ($pnl['summary']['rows'] as $row)
+              <tr>
+                <td class="lbl" title="{{ $row['note'] }}">{{ $row['label'] }}</td>
+                <td class="num">@if ($row['metal'] === null)&nbsp;@else{{ number_format($row['metal'], $weight_accuracy) }} <b>g</b>@endif</td>
+                <td class="num">@if ($row['gold'] === null)&nbsp;@else{{ number_format($row['gold'], $amount_accuracy) }}@endif</td>
+                <td class="num">{{ number_format($row['amount'], $amount_accuracy) }}</td>
+              </tr>
+            @endforeach
+            <tr class="pnl-sum-net">
+              <td class="lbl">Net Profit</td>
+              <td colspan="3" style="text-align:center">{{ number_format($pnl['summary']['net_profit'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="pnl-note">
+          Sales and Purchase are the two sides above; Gross Profit is sales &minus; purchase on the two amount columns and
+          purchase &minus; sales on the metal, because the metal the company bought and did not sell is what it still holds.
+          Net Profit adds up the amount columns from Gross Profit down &mdash; expenses carry their minus sign, so the column
+          sums to it. Expenses have no weight of their own: cheques and journals are money only.
+        </p>
 
         <p class="pnl-note">
           Every amount is VAT free and converted to {{ $currency }} with the document's own exchange rate.
@@ -214,6 +256,24 @@
           Item-level profit has its own reports: <a href="{{ url('/makingpnlbybarcode') }}">Making PnL</a> for barcoded pieces and the
           FIFO block on <a href="{{ url('/profitandlosssheet') }}">Position &amp; Non-Barcoded Profit</a> for non-barcoded items.
         </p>
+
+        @if ($pnl['position']['balanced'])
+          <div class="alert alert-success">
+            <i class="fas fa-check-circle"></i>
+            <b>Position balanced.</b> {{ number_format($pnl['position']['sell_pure'], $weight_accuracy) }} g of fixed metal went out and
+            {{ number_format($pnl['position']['buy_pure'], $weight_accuracy) }} g came in, so the gross profit in the summary above is fully realised.
+          </div>
+        @else
+          <div class="alert alert-warning">
+            <i class="fas fa-exclamation-triangle"></i>
+            <b>Open position: {{ number_format($pnl['position']['difference'], $weight_accuracy) }} g.</b>
+            {{ number_format($pnl['position']['sell_pure'], $weight_accuracy) }} g of fixed metal went out against
+            {{ number_format($pnl['position']['buy_pure'], $weight_accuracy) }} g in. The two "Total Pure Fix" figures only match once every
+            open weight has been priced by a Metal Fixing, so part of the gross profit in the summary above is still an unrealised metal position,
+            not a trading result.
+          </div>
+        @endif
+
 
         </div>
         <!-- /.card-body -->

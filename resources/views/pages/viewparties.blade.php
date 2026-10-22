@@ -165,6 +165,20 @@ $(document).ready (function (){
                               .attr('readonly', data['branchlocked'] ? true : null);
                             $('#brancheditpartylocked').text(data['branchlocked'] ? 'Has records in this branch, so it cannot be moved.' : '');
 
+                            // KYC block: the selects carry the stored text as their option label,
+                            // so an unknown or empty value falls back to the "Select ..." option
+                            $('#placeofbirtheditparty').val(data['placeofbirth']);
+                            // a never-filled date column reads back as 0000-00-00, which no date input accepts
+                            $('#birthdayeditparty').val((data['birthday'] || '').substr(0, 10).startsWith('0000') ? '' : (data['birthday'] || '').substr(0, 10));
+                            $('#pideditparty').val(data['pid']);
+                            $('#nationalityeditparty').val(data['nationality']);
+                            $('#resedentialstatuseditparty').val(data['resedentialstatus'] || '');
+                            $('#addresseditparty').val(data['address']);
+                            $('#sourceoffundeditparty').val(data['sourceoffund'] || '');
+                            $('#politicalconnectioneditparty').val(data['politicalconnection'] || '');
+                            $('#employmentstatuseditparty').val(data['employmentstatus'] || '');
+                            $('#employmentdetailseditparty').val(data['employmentdetails']);
+
                             var numberformattereditparty = document.querySelector("#numberformattereditparty");
                             var itieditparty = window.intlTelInputGlobals.getInstance(numberformattereditparty);
                             itieditparty.setNumber(data['contact_number'])

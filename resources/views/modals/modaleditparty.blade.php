@@ -142,6 +142,150 @@
 
         </div>
 
+        {{-- The KYC block of the add modal (legacy modaleditparty.php had none, so these columns
+             could never be corrected once the party was saved; they print on the invoice). --}}
+
+        <div class="col-md-6">
+
+          <label>Place of Birth</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input  class="form-control" name="placeofbirtheditparty" id="placeofbirtheditparty"  autocomplete="off" >
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
+                  </div>
+          </div>
+
+        </div>
+
+        <div class="col-md-6">
+
+          <label>Birthday</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input  type="date" class="form-control" name="birthdayeditparty" id="birthdayeditparty"  autocomplete="off" >
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
+                  </div>
+          </div>
+
+        </div>
+
+        <div class="col-md-6">
+
+          <label>Passport/ ID #</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input  class="form-control" name="pideditparty" id="pideditparty"  autocomplete="off" >
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
+                  </div>
+          </div>
+
+        </div>
+
+        <div class="col-md-6">
+
+          <label>Nationality</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input  class="form-control" name="nationalityeditparty" id="nationalityeditparty"  autocomplete="off" >
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
+                  </div>
+          </div>
+
+        </div>
+
+        <div class="col-md-6">
+
+          <label>Resedential Status</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  {{-- legacy <option> without a value: the label is the stored value --}}
+                  <select  class="form-control resedentialstatuseditparty"  name="resedentialstatuseditparty" id="resedentialstatuseditparty"  autocomplete="off" >
+                    <option value="" selected>Select Status</option>
+                    <option >UAE Resident</option>
+                    <option >UAE Citizen</option>
+                    <option >Tourist</option>
+                  </select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
+                  </div>
+          </div>
+
+        </div>
+
+        <div class="col-md-6">
+
+          <label>Address</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input  class="form-control" name="addresseditparty" id="addresseditparty"  autocomplete="off" >
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
+                  </div>
+          </div>
+
+        </div>
+
+        <div class="col-md-6">
+
+          <label>Source of Fund/Wealth</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <select  class="form-control sourceoffundeditparty"  name="sourceoffundeditparty" id="sourceoffundeditparty"  autocomplete="off" >
+                    <option value="" selected>Select Source</option>
+                    <option >Savings</option>
+                    <option >Gift</option>
+                    <option >Business</option>
+                    <option >Salary</option>
+                  </select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
+                  </div>
+          </div>
+
+        </div>
+
+        <div class="col-md-6">
+
+          <label>Political Connection</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <select  class="form-control politicalconnectioneditparty"  name="politicalconnectioneditparty" id="politicalconnectioneditparty"  autocomplete="off" >
+                    <option value="" selected>Select Yes/No</option>
+                    <option >Yes</option>
+                    <option >No</option>
+                  </select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
+                  </div>
+          </div>
+
+        </div>
+
+        <div class="col-md-6">
+
+          <label>Employment Status</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <select  class="form-control employmentstatuseditparty"  name="employmentstatuseditparty" id="employmentstatuseditparty"  autocomplete="off" >
+                    <option value="" selected>Select Status</option>
+                    <option >Employed</option>
+                    <option >Self-employed</option>
+                    <option >Unemployed</option>
+                  </select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
+                  </div>
+          </div>
+
+        </div>
+
+        <div class="col-md-6">
+
+          <label>Employment Details</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input  class="form-control" name="employmentdetailseditparty" id="employmentdetailseditparty"  autocomplete="off" >
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
+                  </div>
+          </div>
+
+        </div>
+
 
       </div>
 

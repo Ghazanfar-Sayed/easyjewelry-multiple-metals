@@ -12,6 +12,11 @@ use Illuminate\Support\Facades\DB;
  * Port of the POST handler (saveeditparty) in modals/modaleditparty.php. The branch (read-only in
  * the legacy modal) can be changed while the party has no records in it (Party::branchLocked()),
  * by users who see every branch.
+ *
+ * The KYC columns (place of birth, birthday, passport / ID, nationality, residential status,
+ * address, source of fund, political connection, employment status and details) are saved here
+ * too. The legacy edit modal did not have them at all although the add modal collects them and
+ * invoice.php prints them, so a wrong passport number or birthday could never be corrected.
  */
 class ModaleditpartyController extends Controller
 {
@@ -43,6 +48,20 @@ class ModaleditpartyController extends Controller
                     'trn' => (string) $request->input('trneditparty'),
                     'currency' => (string) $request->input('currencyeditparty'),
                     'branch' => $branch,
+                    // the KYC columns the add modal collects and the invoice prints; the legacy
+                    // edit modal had none of them, so they could never be corrected
+                    'placeofbirth' => (string) $request->input('placeofbirtheditparty'),
+                    // tbl_party.birthday is NOT NULL, so a cleared date lands as 0000-00-00 exactly as
+                    // the add modal leaves it; both forms read that back as an empty date box
+                    'birthday' => (string) $request->input('birthdayeditparty'),
+                    'pid' => (string) $request->input('pideditparty'),
+                    'nationality' => (string) $request->input('nationalityeditparty'),
+                    'resedentialstatus' => (string) $request->input('resedentialstatuseditparty'),
+                    'address' => (string) $request->input('addresseditparty'),
+                    'sourceoffund' => (string) $request->input('sourceoffundeditparty'),
+                    'politicalconnection' => (string) $request->input('politicalconnectioneditparty'),
+                    'employmentstatus' => (string) $request->input('employmentstatuseditparty'),
+                    'employmentdetails' => (string) $request->input('employmentdetailseditparty'),
                 ]);
         } catch (QueryException) {
             return swal_redirect('Please try again !', 'Duplicate Party ');

@@ -149,7 +149,10 @@ View shape (`resources/views/pages/foo.blade.php`):
 ## Roles and permissions on classic pages
 
 Access is no longer decided by role id (see README, *Roles and permissions*). For a new or changed page:
-sidebar entries go inside `@if ($page('<page>'))` / `@if ($can('<subject>.<action>'))`; record buttons
+a sidebar entry declares its rule once as a flag in the `$nav` map at the top of the sidebar
+(`'viewinvoices' => $page('viewinvoices')`, `$can('<subject>.<action>')`), wraps its markup in
+`@if ($nav['<key>'])`, and is placed under the section header of the part of the business it belongs to
+(see README, *Sidebar*) with its key added to that `$section` line; record buttons
 keep the `btnedit<page>` / `btndelete<page>` / `btnprint<page>` class names (the layout disables them
 when the role lacks the action); a new modal form gets its permission in `Permissions::MODALS`; a new
 `ajaxdelete` type gets one in `AjaxController::DELETE_PERMISSIONS`. Keep the salesman-only (role 2)

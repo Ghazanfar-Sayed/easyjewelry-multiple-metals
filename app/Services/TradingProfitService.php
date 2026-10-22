@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\MetalRevaluation;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,7 +19,13 @@ use Illuminate\Support\Facades\DB;
  *                  Metal Fixing — Buy Position      (tbl_fix_metal.type = 0)
  *
  *   Gross profit = sell total − buy total
- *   Net profit   = gross profit − expenses + other income
+ *   Net profit   = gross profit + metal exchange gain + revaluation gain − expenses + other income
+ *
+ * Two more results of the period sit outside those two sides, because neither of them is a trade
+ * with a party — both are stock the company re-weighed on its own books:
+ *
+ *   Metal Exchange gain & loss   tbl_exchange_metal: metal in (type 2) − metal out (type 1)
+ *   Revaluation gain & loss      tbl_metal_revaluation: posted documents only (status 2)
  *
  * The rules that make the sheet work:
  *
@@ -83,6 +90,10 @@ class TradingProfitService
         $grossProfit = $sellTotals['total'] - $buyTotals['total'];
         $expenses = $this->accountMovement(self::EXPENSE_TYPES, $range, $branch);
         $otherIncome = -1 * $this->accountMovement(self::INCOME_TYPES, $range, $branch);
+        $exchange = $this->metalExchange($range, $branch);
+        $revaluation = $this->revaluation($range, $branch);
+
+        $netProfit = $grossProfit + $exchange['making'] + $revaluation['making'] - $expenses + $otherIncome;
 
         return [
             'from' => $from,
@@ -95,7 +106,13 @@ class TradingProfitService
             'gross_profit' => $grossProfit,
             'expenses' => $expenses,
             'other_income' => $otherIncome,
-            'net_profit' => $grossProfit - $expenses + $otherIncome,
+            'metal_exchange' => $exchange,
+            'revaluation' => $revaluation,
+            'net_profit' => $netProfit,
+            'summary' => [
+                'rows' => $this->summaryRows($sellTotals, $buyTotals, $exchange, $revaluation, $expenses, $otherIncome),
+                'net_profit' => $netProfit,
+            ],
             'position' => [
                 'sell_pure' => $sellTotals['pure'],
                 'buy_pure' => $buyTotals['pure'],
@@ -184,6 +201,158 @@ class TradingProfitService
         }
 
         return $totals;
+    }
+
+    /**
+     * Metal Exchange gain & loss.
+     *
+     * An exchange re-weighs stock the company already owns into other pieces, so no metal leaves
+     * the business and no price is agreed with anybody: what it produces is the difference
+     * between the metal that came back in (tbl_exchange_metal_details.type = 2) and the metal
+     * that went out of stock (type 1), and the same difference on the making. The gold column of
+     * this line is therefore deliberately empty — an exchange has no gold value of its own, only
+     * a weight and a making.
+     */
+    private function metalExchange(array $range, int|string|null $branch): array
+    {
+        $query = DB::table('tbl_exchange_metal_details as d')
+            ->join('tbl_exchange_metal as m', 'm.id', '=', 'd.exchange_metal_id')
+            ->whereBetween('m.date', $range);
+
+        // scoped on the document's branch, the way every other line of this report reads one
+        $row = branch_scope($query, 'm.branch', $branch)->selectRaw(
+            'count(distinct m.id) as documents,'
+            .' coalesce(sum(case when d.type = 2 then d.pweight else 0 end), 0) as pure_in,'
+            .' coalesce(sum(case when d.type = 1 then d.pweight else 0 end), 0) as pure_out,'
+            .' coalesce(sum(case when d.type = 2 then d.totalmaking else 0 end), 0) as making_in,'
+            .' coalesce(sum(case when d.type = 1 then d.totalmaking else 0 end), 0) as making_out'
+        )->first();
+
+        return [
+            'documents' => (int) $row->documents,
+            'pure_in' => (float) $row->pure_in,
+            'pure_out' => (float) $row->pure_out,
+            'making_in' => (float) $row->making_in,
+            'making_out' => (float) $row->making_out,
+            'pure' => (float) $row->pure_in - (float) $row->pure_out,
+            'making' => (float) $row->making_in - (float) $row->making_out,
+        ];
+    }
+
+    /**
+     * Revaluation gain & loss.
+     *
+     * A posted Metal Revaluation (status 2) re-weighs stock that is already on the books and
+     * re-states its making, so the document IS the gain or the loss: the signed difference
+     * between its new figures and its old ones. A draft (status 1) has touched no stock —
+     * App\Services\MetalRevaluationWriter only writes on "Approve & Post" — so it stays out.
+     */
+    private function revaluation(array $range, int|string|null $branch): array
+    {
+        $row = branch_scope(
+            DB::table('tbl_metal_revaluation')
+                ->whereBetween('date', $range)
+                ->where('status', MetalRevaluation::STATUS_POSTED),
+            'branch',
+            $branch
+        )->selectRaw(
+            'count(*) as documents,'
+            .' coalesce(sum(new_pweight - old_pweight), 0) as pure,'
+            .' coalesce(sum(new_gweight - old_gweight), 0) as gross,'
+            .' coalesce(sum(amount_difference), 0) as making'
+        )->first();
+
+        return [
+            'documents' => (int) $row->documents,
+            'pure' => (float) $row->pure,
+            'gross' => (float) $row->gross,
+            'making' => (float) $row->making,
+        ];
+    }
+
+    /**
+     * The "Summary Report — Profit & Loss" grid at the foot of the page: one line per figure of
+     * the business guidance sheet, each with a metal weight, a gold amount and a making / money
+     * amount.
+     *
+     * The two amount columns of the lines marked `counted` add up to exactly the net profit,
+     * which is what "sum all" means on the sheet: Sales and Purchase are the inputs of Gross
+     * Profit, not addends of their own, so they are shown but never summed.
+     *
+     * A null cell is a figure that does not exist for that line and the sheet leaves it blank:
+     * an exchange and a revaluation have no gold value, and an expense or an income has no
+     * weight at all (tbl_expense and tbl_journal are money only).
+     *
+     * The metal column of Gross Profit is purchase − sales, the other way round from the two
+     * amount columns: what the company is left with is the metal it bought and did not sell.
+     */
+    private function summaryRows(array $sell, array $buy, array $exchange, array $revaluation, float $expenses, float $otherIncome): array
+    {
+        $rows = [
+            [
+                'label' => 'Sales',
+                'note' => 'metal and making that left the company',
+                'metal' => $sell['pure'],
+                'gold' => $sell['gold'],
+                'amount' => $sell['making'],
+                'counted' => false,
+            ],
+            [
+                'label' => 'Purchase',
+                'note' => 'metal and making that came in',
+                'metal' => $buy['pure'],
+                'gold' => $buy['gold'],
+                'amount' => $buy['making'],
+                'counted' => false,
+            ],
+            [
+                'label' => 'Gross Profit',
+                'note' => 'metal: purchase − sales · gold and making: sales − purchase',
+                'metal' => $buy['pure'] - $sell['pure'],
+                'gold' => $sell['gold'] - $buy['gold'],
+                'amount' => $sell['making'] - $buy['making'],
+                'counted' => true,
+            ],
+            [
+                'label' => 'Metal Exchange Gain & Loss',
+                'note' => 'metal in − metal out on the exchanges of the period',
+                'metal' => $exchange['pure'],
+                'gold' => null,
+                'amount' => $exchange['making'],
+                'counted' => true,
+            ],
+            [
+                'label' => 'Revaluation Gain & Loss',
+                'note' => 'posted metal revaluations: the new weight and making less the old',
+                'metal' => $revaluation['pure'],
+                'gold' => null,
+                'amount' => $revaluation['making'],
+                'counted' => true,
+            ],
+            [
+                'label' => 'All Expenses',
+                'note' => 'cheques and journals on Expense accounts, VAT free',
+                'metal' => null,
+                'gold' => null,
+                'amount' => -1 * $expenses,
+                'counted' => true,
+            ],
+        ];
+
+        // the sheet has no Other Income line; it only appears when the period has one, because
+        // leaving it out would stop the amount columns adding up to the net profit below them
+        if (abs($otherIncome) > 0) {
+            $rows[] = [
+                'label' => 'Other Income',
+                'note' => 'Sales Income / Other Income accounts',
+                'metal' => null,
+                'gold' => null,
+                'amount' => $otherIncome,
+                'counted' => true,
+            ];
+        }
+
+        return $rows;
     }
 
     /**
