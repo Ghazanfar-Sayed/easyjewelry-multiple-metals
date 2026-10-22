@@ -38,14 +38,22 @@
           <h3 class="card-title">Profit &amp; Loss Statement
             <small class="d-block text-muted" style="font-weight:400">What the business earned in the period: metal and making sold against metal and making bought, less expenses</small>
           </h3>
-          <h3 class="card-title" style="float:right">{{ $pnl['branch'] }} &nbsp; {{ date('d/M/Y', strtotime($pnl['from'])) }} &ndash; {{ date('d/M/Y', strtotime($pnl['to'])) }}</h3>
+          <h3 class="card-title" style="float:right">{{ $pnl['branch'] }} &nbsp; {{ $periods[$period] }}@if ($period !== 'all') &nbsp; {{ date('d/M/Y', strtotime($pnl['from'])) }} &ndash; {{ date('d/M/Y', strtotime($pnl['to'])) }}@endif</h3>
         </div>
         <div class="card-body">
 
         <div class="daterangefilter">
           <div class="row">
 
-          <div class="col-md-4">
+          <div class="col-md-2">
+            <select class="form-control" id="period">
+              @foreach ($periods as $value => $label)
+                <option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="col-md-3">
             <div class="input-group">
                 <div class="input-group-prepend">
                       <span class="input-group-text"><b>From</b></span>
@@ -57,7 +65,7 @@
             </div>
           </div>
 
-          <div class="col-md-4">
+          <div class="col-md-3">
             <div class="input-group">
                     <div class="input-group-prepend">
                       <span class="input-group-text"><i class="fas fa-calendar" style="color:black"></i></span>
@@ -72,8 +80,8 @@
           <div class="col-md-2">
             <select class="form-control" id="branch">
             @if ((int) $rowuser->branch == 0)
-                {!! fetchselectoption('tbl_branch', 'id', 'name') !!}
                 <option value="0">All</option>
+                {!! fetchselectoption('tbl_branch', 'id', 'name') !!}
             @else
                 <option value="{{ $rowuser->branch }}" selected>{{ fetchbranchname($rowuser->branch) }}</option>
             @endif
@@ -238,9 +246,31 @@ $(document).ready(function () {
      format: 'dd/mm/yyyy',
   });
 
-  $("#filterbydate").on("click", function () {
-    window.location = window.location.pathname + "?fromdate=" + $('#fromdate').val() + "&todate=" + $('#todate').val() + "&branch=" + $('#branch').val();
+  function applyfilter() {
+    var query = "?period=" + encodeURIComponent($("#period").val());
+
+    // only "Custom Date" sends dates; every other preset is worked out on the server
+    if ($("#period").val() === "custom") {
+      query += "&fromdate=" + encodeURIComponent($('#fromdate').val())
+             + "&todate=" + encodeURIComponent($('#todate').val());
+    }
+
+    window.location = window.location.pathname + query + "&branch=" + encodeURIComponent($('#branch').val());
+  }
+
+  // picking a preset filters straight away; "Custom Date" waits for the From / To boxes
+  $("#period").on("change", function () {
+    if ($(this).val() !== "custom") {
+      applyfilter();
+    }
   });
+
+  // the boxes always show the range the report used, so changing one means a custom range
+  $("#fromdate,#todate").on("changeDate change", function () {
+    $("#period").val("custom");
+  });
+
+  $("#filterbydate").on("click", applyfilter);
 
 });
 </script>

@@ -7,11 +7,13 @@ use App\Filament\Support\LegacyOptions;
 use App\Services\TradingProfitService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\ReportPeriod;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Url;
 use UnitEnum;
@@ -26,6 +28,9 @@ use UnitEnum;
  *
  * "Position & Non-Barcoded Profit" (ProfitAndLossSheet) is a position sheet of openings, stock and
  * balances and is left exactly as it was; this page is the result of the period.
+ *
+ * The date filter is the preset list of App\Support\ReportPeriod and opens on the current
+ * month; the From / To boxes only show on "Custom Date". Branch opens on All.
  */
 class TradingProfitAndLoss extends Page
 {
@@ -59,16 +64,24 @@ class TradingProfitAndLoss extends Page
         return LegacyAccess::allows('profitandlosssheet');
     }
 
-    /** Accepts the classic ?fromdate / ?todate / ?branch as well as ?filters[...]. */
+    /** Accepts the classic ?period / ?fromdate / ?todate / ?branch as well as ?filters[...]. */
     public function mount(): void
     {
         if (blank($this->filters)) {
             $this->filters = array_filter([
+                'period' => request()->query('period'),
                 'fromdate' => todbdate(request()->query('fromdate'), null),
                 'todate' => todbdate(request()->query('todate'), null),
                 'branch' => ((int) request()->query('branch', 0)) ?: null,
             ], fn ($value) => $value !== null);
         }
+
+        // dates but no period (an old bookmark, a link from another report) is a custom range
+        $this->filters['period'] = ReportPeriod::fromRequest(
+            $this->filters['period'] ?? null,
+            $this->filters['fromdate'] ?? null,
+            $this->filters['todate'] ?? null,
+        );
 
         $this->filtersForm->fill($this->filters);
     }
@@ -81,8 +94,16 @@ class TradingProfitAndLoss extends Page
     public function filtersForm(Schema $schema): Schema
     {
         $components = [
-            DatePicker::make('fromdate')->label('From')->native(false)->displayFormat('d/m/Y'),
-            DatePicker::make('todate')->label('To')->native(false)->displayFormat('d/m/Y'),
+            Select::make('period')
+                ->label('Date')
+                ->options(ReportPeriod::PERIODS)
+                ->default(ReportPeriod::DEFAULT)
+                ->selectablePlaceholder(false),
+            // the boxes only show on "Custom Date"; every other preset works its own range out
+            DatePicker::make('fromdate')->label('From')->native(false)->displayFormat('d/m/Y')
+                ->visible(fn (Get $get) => ReportPeriod::isCustom($get('period'))),
+            DatePicker::make('todate')->label('To')->native(false)->displayFormat('d/m/Y')
+                ->visible(fn (Get $get) => ReportPeriod::isCustom($get('period'))),
         ];
 
         // the branch picker only appears for a user who sees every branch (legacy rule)
@@ -115,11 +136,13 @@ class TradingProfitAndLoss extends Page
 
         $branch = Legacy::branch() != 0 ? Legacy::branch() : ($this->filters['branch'] ?? null);
 
-        return $this->report = app(TradingProfitService::class)->summary(
+        [$from, $to] = ReportPeriod::range(
+            $this->filters['period'] ?? null,
             is_string($this->filters['fromdate'] ?? null) ? $this->filters['fromdate'] : null,
             is_string($this->filters['todate'] ?? null) ? $this->filters['todate'] : null,
-            $branch,
         );
+
+        return $this->report = app(TradingProfitService::class)->summary($from, $to, $branch);
     }
 
     public static function weightAccuracy(): int

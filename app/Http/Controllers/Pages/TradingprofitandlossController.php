@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Services\TradingProfitService;
 use App\Support\Legacy;
+use App\Support\ReportPeriod;
 use Illuminate\Http\Request;
 
 /**
@@ -13,6 +14,9 @@ use Illuminate\Http\Request;
  *
  * profitandlosssheet.php stays what it always was, a position sheet of openings, stock and
  * balances; this page is the period result the sheet never showed.
+ *
+ * The date filter is a preset list (App\Support\ReportPeriod) that opens on the current month;
+ * the From / To boxes only drive the range on "Custom Date". Branch opens on All.
  */
 class TradingprofitandlossController extends PageController
 {
@@ -21,8 +25,17 @@ class TradingprofitandlossController extends PageController
         $weight_accuracy = (int) cfg('weight_accuracy');
         $amount_accuracy = (int) cfg('amount_accuracy');
 
-        $getfromdate = $request->query('fromdate');
-        $gettodate = $request->query('todate');
+        $period = ReportPeriod::fromRequest(
+            $request->query('period'),
+            $request->query('fromdate'),
+            $request->query('todate')
+        );
+
+        [$fromdate, $todate] = ReportPeriod::range($period, $request->query('fromdate'), $request->query('todate'));
+
+        // the boxes always show the dates that are actually applied, in the legacy dd/mm/yyyy
+        $getfromdate = $fromdate ? date('d/m/Y', strtotime($fromdate)) : '';
+        $gettodate = $todate ? date('d/m/Y', strtotime($todate)) : '';
 
         if (Legacy::branch() != 0) {
             $branch = Legacy::branch();
@@ -31,12 +44,15 @@ class TradingprofitandlossController extends PageController
             $branch = ($getbranch === null || $getbranch === '' || (int) $getbranch === 0) ? 'branch' : (int) $getbranch;
         }
 
-        $pnl = app(TradingProfitService::class)->summary($getfromdate, $gettodate, $branch);
+        $pnl = app(TradingProfitService::class)->summary($fromdate, $todate, $branch);
 
         $currency = fetchcurrencyabb(1);
 
+        $periods = ReportPeriod::PERIODS;
+
         return view('pages.tradingprofitandloss', compact(
-            'weight_accuracy', 'amount_accuracy', 'getfromdate', 'gettodate', 'branch', 'pnl', 'currency'
+            'weight_accuracy', 'amount_accuracy', 'getfromdate', 'gettodate', 'branch', 'pnl', 'currency',
+            'period', 'periods'
         ));
     }
 }

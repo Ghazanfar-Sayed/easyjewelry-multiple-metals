@@ -15,8 +15,6 @@
 
 @php
     use App\Support\InvoiceTemplate as T;
-    // $page / $can are defined in the layout's @php block, which is NOT in scope here: Blade
-    // renders a child's sections before the parent runs. Use LegacyAccess directly.
     $canGeneral = \App\Support\LegacyAccess::allows('generalset');
 @endphp
 
