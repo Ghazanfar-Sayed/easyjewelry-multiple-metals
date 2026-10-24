@@ -4,11 +4,14 @@ namespace App\Filament\Resources\TransactionMetals\Schemas;
 
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
+use App\Support\MetalTransactionKind;
+use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -23,15 +26,24 @@ use Illuminate\Validation\Rule;
  *  - branch from ?branch= (or the user's branch), chosen first by all-branch users, fixed on edit;
  *  - Rate (Ounce) preset with fetchgoldrate(); ounce <-> gram conversion through the $/AED rate
  *    (TransactionMath::ozToG / gToOz), exchange rate preset with $usd_aed_rate;
- *  - party / to-party lists = fetchselectparty($branch); "To Party" optional (0 = none);
+ *  - party / to-party lists = fetchselectparty($branch);
  *  - item lines: only non-barcodeable items (getavailableitemsfortransaction), picking one presets the
  *    purity with the item's actual purity and clears the weights; pure weight = gross weight x purity
  *    (read-only); every input rounded like the legacy AutoNumeric fields (weight accuracy, qty integer);
  *  - party balance box (includes/partybalance.php).
+ *
+ * Kind (App\Support\MetalTransactionKind, ?kind=p2p presets it, fixed on edit): a normal transaction asks
+ * Type + Party (the company is the other side); a P2P asks From Party (`party`) -> To Party (`to_party`),
+ * no Type, and the To list never offers the From party.
  */
 class TransactionMetalForm
 {
     public const TYPES = [1 => 'Pay', 2 => 'Receive'];
+
+    private static function isP2p(Get $get): bool
+    {
+        return $get('kind') === MetalTransactionKind::P2P;
+    }
 
     public static function configure(Schema $schema): Schema
     {
@@ -45,6 +57,22 @@ class TransactionMetalForm
                 Section::make(fn (string $operation) => $operation === 'edit' ? 'Edit Transaction' : 'Enter Transaction')
                     ->columns(6)
                     ->components([
+                        ToggleButtons::make('kind')
+                            ->label('Kind')
+                            ->options(MetalTransactionKind::OPTIONS)
+                            ->inline()
+                            ->default(fn () => MetalTransactionKind::requested(request()->query('kind')))
+                            ->required()
+                            ->live()
+                            ->disabled(fn (string $operation): bool => $operation === 'edit')
+                            ->dehydrated()
+                            ->afterStateUpdated(function (Set $set) {
+                                $set('type', null);
+                                $set('party', null);
+                                $set('to_party', null);
+                            })
+                            ->columnSpanFull(),
+
                         Select::make('branch')
                             ->label('Branch')
                             ->options(fn () => TransactionMath::branchOptions())
@@ -120,22 +148,36 @@ class TransactionMetalForm
                             ->options(self::TYPES)
                             ->placeholder('Select Type')
                             ->required()
+                            ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->columnSpan(3),
 
                         Select::make('party')
-                            ->label('Party')
+                            ->label(fn (Get $get): string => self::isP2p($get) ? 'From Party' : 'Party')
                             ->options(fn (Get $get) => TransactionMath::partyOptions($get('branch')))
-                            ->placeholder('Select Party')
+                            ->placeholder(fn (Get $get): string => self::isP2p($get) ? 'Select From Party' : 'Select Party')
                             ->searchable()
                             ->required()
                             ->live()
+                            ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                                if ($state !== null && (int) $get('to_party') === (int) $state) {
+                                    $set('to_party', null);
+                                }
+                            })
                             ->columnSpan(3),
 
                         Select::make('to_party')
                             ->label('To Party')
-                            ->options(fn (Get $get) => TransactionMath::partyOptions($get('branch')))
+                            ->options(fn (Get $get) => array_diff_key(TransactionMath::partyOptions($get('branch')), [(int) $get('party') => true]))
                             ->placeholder('Select To Party')
                             ->searchable()
+                            ->required()
+                            ->live()
+                            ->visible(fn (Get $get): bool => self::isP2p($get))
+                            ->rule(fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                                if ($value !== null && $value !== '' && (int) $value === (int) $get('party')) {
+                                    $fail('From Party and To Party must be different.');
+                                }
+                            })
                             ->columnSpan(3),
 
                         TextInput::make('memo')

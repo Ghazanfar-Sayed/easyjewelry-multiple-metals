@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\MetalTransactionKind;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -28,8 +29,14 @@ class ViewtransactionsmController extends PageController
                 ->selectRaw('sum(quantity) as tqty, sum(gweight) as tgweight, sum(pweight) as tpweight, min(created_at) as created_at, max(edited_at) as edited_at')
                 ->first();
 
+            // A P2P (App\Support\MetalTransactionKind) shows "P2P" instead of Pay / Receive, and its
+            // From Party / To Party whatever type it was stored with.
+            [$party, $toparty] = MetalTransactionKind::partiesOf($rowtransaction);
+
             $type = '';
-            if ((int) $rowtransaction->type == 1) {
+            if ($toparty !== 0) {
+                $type = "<font color='blue'>P2P</font>";
+            } elseif ((int) $rowtransaction->type == 1) {
                 $type = "<font color='red'>Pay</font>";
             } elseif ((int) $rowtransaction->type == 2) {
                 $type = "<font color='green'>Receive</font>";
@@ -53,8 +60,8 @@ class ViewtransactionsmController extends PageController
             $disabled = '';
 
             $to_party = '-';
-            if ((int) $rowtransaction->to_party != 0) {
-                $to_party = fetchpartyname($rowtransaction->to_party);
+            if ($toparty !== 0) {
+                $to_party = fetchpartyname($toparty);
                 $disabled = 'disabled';
             }
 
@@ -76,6 +83,7 @@ class ViewtransactionsmController extends PageController
                 'attachmentcount' => $attachmentcount,
                 'attachmentbtncolor' => $attachmentbtncolor,
                 'disabled' => $disabled,
+                'party' => fetchpartyname($party),
                 'to_party' => $to_party,
                 'created_at_formatted' => $created_at_formatted,
                 'edited_at_formatted' => $edited_at_formatted,

@@ -137,28 +137,18 @@
           </div>
           </div>
 
+          {{-- Normal: Type + Party; P2P: From Party -> To Party (App\Support\MetalTransactionKind). --}}
           <div class="col-md-3">
-            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                <div class="input-group" >
-                  <select  class="form-control party" name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}</select>
+            <label>Kind</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control" id="kind" value="{{ \App\Support\MetalTransactionKind::OPTIONS[$kind] }}" readonly>
                   <div class="input-group-append">
-                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+                    <span class="input-group-text"><i class="fas fa-exchange-alt" style="color:black"></i></span>
                   </div>
-
           </div>
             </div>
 
-                  <div class="col-md-3">
-            <label>To Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                <div class="input-group" >
-                  <select  class="form-control toparty"  name="toparty" id="toparty" autocomplete="off"   ><option value="0" disabled selected>Select To Party</option>{!! fetchselectparty($branch) !!}</select>
-                  <div class="input-group-append">
-                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
-                  </div>
-
-          </div>
-            </div>
-
+            @if ($kind !== \App\Support\MetalTransactionKind::P2P)
             <div class="col-md-3">
                     <label>Type </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                         <div class="input-group">
@@ -172,6 +162,31 @@
                         </div>
           </div>
         </div>
+            @endif
+
+          <div class="col-md-3">
+            <label>{{ $kind === \App\Support\MetalTransactionKind::P2P ? 'From Party' : 'Party' }}</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group" >
+                  <select  class="form-control party" name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}</select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+                  </div>
+
+          </div>
+            </div>
+
+            @if ($kind === \App\Support\MetalTransactionKind::P2P)
+                  <div class="col-md-3">
+            <label>To Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group" >
+                  <select  class="form-control toparty"  name="toparty" id="toparty" autocomplete="off"   ><option value="" disabled selected>Select To Party</option>{!! fetchselectparty($branch) !!}</select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+                  </div>
+
+          </div>
+            </div>
+            @endif
 
 
 
@@ -382,8 +397,10 @@ $(document).ready (function (){
     $('#transactionrefnumber').val({!! json_encode((string) $rowedittransactionm->transactionrefnumber) !!});
     $('#type').val({{ (int) $rowedittransactionm->type }});
     $('#date').val("{{ date('d/m/Y', strtotime($rowedittransactionm->date)) }} ");
-    $('#party').data('selectize').setValue({{ (int) $rowedittransactionm->party }});
-    $('#toparty').data('selectize').setValue({{ (int) $rowedittransactionm->to_party }});
+    $('#party').data('selectize').setValue({{ (int) $formparty }});
+    @if ($kind === \App\Support\MetalTransactionKind::P2P)
+    $('#toparty').data('selectize').setValue({{ (int) $formtoparty }});
+    @endif
 
     $('#memo').val({!! json_encode((string) $rowedittransactionm->memo) !!});
 

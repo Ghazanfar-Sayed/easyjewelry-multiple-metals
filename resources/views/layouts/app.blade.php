@@ -1257,6 +1257,12 @@
                   <p>Enter Transaction</p>
                 </a>
               </li>
+              <li class="nav-item">
+                <a href="{{ url('/entertransactionm'.$branchgetid.'&kind='.\App\Support\MetalTransactionKind::P2P) }}" class="nav-link">
+                  <i class="far fa-circle nav-icon"></i>
+                  <p>Enter P2P Transaction</p>
+                </a>
+              </li>
               @endif
               @if ($page('viewtransactionsm'))
               <li class="nav-item">

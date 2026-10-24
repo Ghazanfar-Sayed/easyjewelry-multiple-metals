@@ -143,29 +143,22 @@
           </div>
           </div>
 
+            {{-- Normal: Type + Party (the company is the other side); P2P: From Party -> To Party (App\Support\MetalTransactionKind) --}}
             <div class="col-md-3">
-            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                <div class="input-group" >
-                  <select  class="form-control party"  name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}</select>
+            <label>Kind</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <select  class="form-control" name="kind" id="kind" required>
+                  @foreach (\App\Support\MetalTransactionKind::OPTIONS as $kindvalue => $kindlabel)
+                    <option value="{{ $kindvalue }}" @selected($kind === $kindvalue)>{{ $kindlabel }}</option>
+                  @endforeach
+                  </select>
                   <div class="input-group-append">
-                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+                    <span class="input-group-text"><i class="fas fa-exchange-alt" style="color:black"></i></span>
                   </div>
-
           </div>
             </div>
 
-               <div class="col-md-3">
-            <label>To Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                <div class="input-group" >
-                  <select  class="form-control toparty"  name="toparty" id="toparty" autocomplete="off"   ><option value="0" disabled selected>Select To Party</option>{!! fetchselectparty($branch) !!}</select>
-                  <div class="input-group-append">
-                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
-                  </div>
-
-          </div>
-            </div>
-
-             <div class="col-md-3">
+             <div class="col-md-3 normal-only">
                     <label>Type </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                         <div class="input-group">
                         <select  class="form-control" name="type" id="type"  required>
@@ -178,6 +171,28 @@
                         </div>
           </div>
         </div>
+
+            <div class="col-md-3">
+            <label id="partylabel">Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group" >
+                  <select  class="form-control party"  name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}</select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+                  </div>
+
+          </div>
+            </div>
+
+               <div class="col-md-3 p2p-only">
+            <label>To Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group" >
+                  <select  class="form-control toparty"  name="toparty" id="toparty" autocomplete="off"   ><option value="" disabled selected>Select To Party</option>{!! fetchselectparty($branch) !!}</select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+                  </div>
+
+          </div>
+            </div>
 
 
 
@@ -252,7 +267,7 @@ $(document).ready (function (){
 
   if(branch == 0){
 
-    $('#togopagemodalchoosebranch').val("{{ url('/entertransactionm') }}?branch=");
+    $('#togopagemodalchoosebranch').val("{{ url('/entertransactionm') }}?{{ $kind === \App\Support\MetalTransactionKind::P2P ? 'kind='.$kind.'&' : '' }}branch=");
 
 
         $('#choosebranchmodal').modal({
@@ -267,6 +282,8 @@ $(document).ready (function (){
 
 
   $(".party,.toparty").selectize();
+
+  @include('partials.metal-transaction-kind-js')
 
   $('.party').on('change', function() {
 

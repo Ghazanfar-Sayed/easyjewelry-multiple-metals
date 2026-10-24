@@ -7,6 +7,7 @@ use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
+use App\Support\MetalTransactionKind;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -44,18 +45,26 @@ class CreateTransactionMetal extends CreateRecord
         return $data;
     }
 
-    /** @return array<string, mixed> Header columns of tbl_transaction_metal_main (legacy $_POST mapping). */
-    public static function headerColumns(array $data): array
+    /**
+     * @return array<string, mixed> Header columns of tbl_transaction_metal_main (legacy $_POST mapping).
+     *  A normal transaction has no to_party; a P2P (party = From, to_party = To) is stored with
+     *  MetalTransactionKind::p2pColumns(), oriented for $keepType (2 for a new one, the stored type on edit).
+     */
+    public static function headerColumns(array $data, int $keepType = 2): array
     {
+        $parties = MetalTransactionKind::requested($data['kind'] ?? null) === MetalTransactionKind::P2P
+            ? MetalTransactionKind::p2pColumns((int) ($data['party'] ?? 0), (int) ($data['to_party'] ?? 0), $keepType)
+            : ['type' => (int) ($data['type'] ?? 0), 'party' => (int) ($data['party'] ?? 0), 'to_party' => 0];
+
         return [
             'transactionrefnumber' => (string) ($data['transactionrefnumber'] ?? ''),
-            'type' => (int) ($data['type'] ?? 0),
+            'type' => $parties['type'],
             'metalozrate' => TransactionMath::num($data['metalozrate'] ?? 0),
             'metalgrate' => TransactionMath::num($data['metalgrate'] ?? 0),
             'metalexchangerate' => TransactionMath::num($data['metalexchangerate'] ?? 0),
             'date' => todbdate($data['date'] ?? null, '1970-01-01'),
-            'party' => (int) ($data['party'] ?? 0),
-            'to_party' => (int) ($data['to_party'] ?? 0),
+            'party' => $parties['party'],
+            'to_party' => $parties['to_party'],
             'memo' => (string) ($data['memo'] ?? ''),
         ];
     }
@@ -63,11 +72,12 @@ class CreateTransactionMetal extends CreateRecord
     /**
      * Insert the tbl_transaction_metal lines of a voucher and adjust the non-barcode stock of the
      * branch exactly like the legacy loop (pay = stock out, receive = stock in; a missing
-     * tbl_item_nonbarcode row is created with the signed quantities).
+     * tbl_item_nonbarcode row is created with the signed quantities). A P2P leaves the stock alone.
      */
     public static function insertLines(int $voucherId, array $header, array $lines, int $branch, int $userId): void
     {
         $type = (int) $header['type'];
+        $movesStock = MetalTransactionKind::movesStock($header['to_party'] ?? 0);
 
         foreach ($lines as $line) {
             $item_id = (int) $line['item_id'];
@@ -85,6 +95,11 @@ class CreateTransactionMetal extends CreateRecord
                 'branch' => $branch,
                 'creator' => $userId,
             ]);
+
+            // P2P: the metal goes from party to party and never passes through the branch.
+            if (! $movesStock) {
+                continue;
+            }
 
             $checkcount = DB::table('tbl_item_nonbarcode')->where('item_id', $item_id)->where('branch', $branch)->count();
 

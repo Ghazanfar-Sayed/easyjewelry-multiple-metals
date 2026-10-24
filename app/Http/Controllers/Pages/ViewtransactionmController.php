@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\MetalTransactionKind;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -28,7 +29,11 @@ class ViewtransactionmController extends PageController
 
         $availableitems = $this->getavailableitemsfortransaction();
 
-        return view('pages.viewtransactionm', compact('id', 'rowedittransactionm', 'branch', 'details', 'nexttransactionid', 'availableitems'));
+        // A P2P is shown as From Party -> To Party whatever type it was stored with.
+        $kind = MetalTransactionKind::of($rowedittransactionm);
+        [$formparty, $formtoparty] = MetalTransactionKind::partiesOf($rowedittransactionm);
+
+        return view('pages.viewtransactionm', compact('id', 'rowedittransactionm', 'branch', 'details', 'nexttransactionid', 'availableitems', 'kind', 'formparty', 'formtoparty'));
     }
 
     /** Legacy getavailableitemsfortransaction($pdo): every non-barcodeable item as <option>s (value prefixed with "0"). */

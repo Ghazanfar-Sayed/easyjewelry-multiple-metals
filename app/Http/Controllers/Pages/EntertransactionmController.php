@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\MetalTransactionKind;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of entertransactionm.php — enter a metal (pay/receive) transaction. */
+/**
+ * Port of entertransactionm.php — enter a metal (pay/receive) transaction, or (?kind=p2p) a
+ * party-to-party one (App\Support\MetalTransactionKind).
+ */
 class EntertransactionmController extends PageController
 {
     public function index(Request $request)
@@ -23,7 +27,35 @@ class EntertransactionmController extends PageController
 
         $availableitems = $this->getavailableitemsfortransaction();
 
-        return view('pages.entertransactionm', compact('branch', 'nexttransactionid', 'availableitems'));
+        $kind = MetalTransactionKind::requested($request->query('kind'));
+
+        return view('pages.entertransactionm', compact('branch', 'nexttransactionid', 'availableitems', 'kind'));
+    }
+
+    /**
+     * Type / party / to_party of the posted voucher: a normal one has no to_party; a P2P posts
+     * From Party (`party`) and To Party (`toparty`), which must be two different parties, and is
+     * stored with MetalTransactionKind::p2pColumns() ($keepType: 2 for a new one, the stored type on edit).
+     *
+     * @return array{type: int, party: int, to_party: int}|string the columns, or the error to show
+     */
+    public static function postedParties(Request $request, string $kind, int $keepType = 2): array|string
+    {
+        $party = (int) $request->input('party');
+
+        if ($kind !== MetalTransactionKind::P2P) {
+            return ['type' => (int) $request->input('type'), 'party' => $party, 'to_party' => 0];
+        }
+
+        $toparty = (int) $request->input('toparty', 0);
+        if ($party === 0 || $toparty === 0) {
+            return 'Select both From Party and To Party.';
+        }
+        if ($party === $toparty) {
+            return 'From Party and To Party must be different.';
+        }
+
+        return MetalTransactionKind::p2pColumns($party, $toparty, $keepType);
     }
 
     /** Legacy getavailableitemsfortransaction($pdo): every non-barcodeable item as <option>s (value prefixed with "0"). */
@@ -46,18 +78,25 @@ class EntertransactionmController extends PageController
             return back();
         }
 
+        $parties = self::postedParties($request, MetalTransactionKind::requested($request->input('kind')));
+        if (is_string($parties)) {
+            return redirect('/entertransactionm?branch='.(int) $request->input('entertransactionmbranch').'&kind='.MetalTransactionKind::P2P)
+                ->with('swal', ['title' => 'Please try again !', 'text' => $parties, 'icon' => 'error']);
+        }
+
         $userid = Legacy::userId();
         $date = todbdate($request->input('date'), '1970-01-01');
         $branch = (int) $request->input('entertransactionmbranch');
-        $type = (int) $request->input('type');
-        $toparty = (int) $request->input('toparty', 0);
+        $type = $parties['type'];
+        $party = $parties['party'];
+        $toparty = $parties['to_party'];
         $item_ids = (array) $request->input('item_id', []);
         $purities = (array) $request->input('productpurity', []);
         $qtys = (array) $request->input('productqty', []);
         $gweights = (array) $request->input('productgweight', []);
         $pweights = (array) $request->input('productpweight', []);
 
-        $voucher_id = DB::transaction(function () use ($request, $userid, $date, $branch, $type, $toparty, $item_ids, $purities, $qtys, $gweights, $pweights) {
+        $voucher_id = DB::transaction(function () use ($request, $userid, $date, $branch, $type, $party, $toparty, $item_ids, $purities, $qtys, $gweights, $pweights) {
             $voucher_id = DB::table('tbl_transaction_metal_main')->insertGetId([
                 'transactionrefnumber' => (string) $request->input('transactionrefnumber'),
                 'type' => $type,
@@ -65,7 +104,7 @@ class EntertransactionmController extends PageController
                 'metalgrate' => (float) $request->input('metalgrate', 0),
                 'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
                 'date' => $date,
-                'party' => (int) $request->input('party'),
+                'party' => $party,
                 'to_party' => $toparty,
                 'memo' => (string) $request->input('memo'),
                 'branch' => $branch,
@@ -86,7 +125,7 @@ class EntertransactionmController extends PageController
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
                     'date' => $date,
-                    'party' => (int) $request->input('party'),
+                    'party' => $party,
                     'to_party' => $toparty,
                     'memo' => (string) $request->input('memo'),
                     'item_id' => $item_id,
@@ -97,6 +136,11 @@ class EntertransactionmController extends PageController
                     'branch' => $branch,
                     'creator' => $userid,
                 ]);
+
+                // P2P: the metal goes from party to party and never passes through the branch.
+                if (! MetalTransactionKind::movesStock($toparty)) {
+                    continue;
+                }
 
                 $checkcount = DB::table('tbl_item_nonbarcode')->where('item_id', $item_id)->where('branch', $branch)->count();
 

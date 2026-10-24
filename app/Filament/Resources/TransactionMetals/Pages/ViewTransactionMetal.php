@@ -10,6 +10,7 @@ use App\Filament\Support\TransactionMath;
 use App\Models\TransactionMetalMain;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\MetalTransactionKind;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -25,7 +26,8 @@ use Illuminate\Support\Facades\DB;
  * Read-only "View Transaction" (legacy viewtransactionm.php, ViewtransactionmController).
  *
  * Header figures of the legacy card: transaction number / ref, Rate (Ounce) in $, Rate (g) in the
- * base currency, Exchange Rate ($/AED), date, party, to party, Pay/Receive type and memo; the item
+ * base currency, Exchange Rate ($/AED), date, party, to party, Pay/Receive type and memo (a P2P shows
+ * its kind and From Party -> To Party instead of the type, App\Support\MetalTransactionKind); the item
  * table below lists every tbl_transaction_metal line (item code, actual purity, quantity, gross and
  * pure weight) with the sums the list page (viewtransactionsm.php) showed.
  */
@@ -99,6 +101,11 @@ class ViewTransactionMetal extends ViewRecord
             ->all();
     }
 
+    private static function isP2p(TransactionMetalMain $record): bool
+    {
+        return MetalTransactionKind::of($record) === MetalTransactionKind::P2P;
+    }
+
     public function infolist(Schema $schema): Schema
     {
         $totals = fn () => TransactionMetalsTable::detail($this->getRecord());
@@ -113,9 +120,14 @@ class ViewTransactionMetal extends ViewRecord
 
                         TextEntry::make('transactionrefnumber')->label('Transaction Ref')->placeholder('-'),
 
+                        TextEntry::make('kind')->label('Kind')->badge()
+                            ->state(fn (TransactionMetalMain $record) => MetalTransactionKind::OPTIONS[MetalTransactionKind::of($record)])
+                            ->color(fn (TransactionMetalMain $record) => self::isP2p($record) ? 'info' : 'gray'),
+
                         TextEntry::make('type')->label('Type')->badge()
                             ->formatStateUsing(fn ($state) => TransactionMetalForm::TYPES[(int) $state] ?? '')
-                            ->color(fn ($state) => (int) $state === 1 ? 'danger' : 'success'),
+                            ->color(fn ($state) => (int) $state === 1 ? 'danger' : 'success')
+                            ->visible(fn (TransactionMetalMain $record) => ! self::isP2p($record)),
 
                         TextEntry::make('date')->label('Date')
                             ->state(fn (TransactionMetalMain $record) => DocumentViewActions::date($record->date)),
@@ -129,11 +141,13 @@ class ViewTransactionMetal extends ViewRecord
                         TextEntry::make('metalexchangerate')->label('Exchange Rate')
                             ->state(fn (TransactionMetalMain $record) => number_format((float) $record->metalexchangerate, TransactionMath::exchangeRateAccuracy()).' $/AED'),
 
-                        TextEntry::make('party')->label('Party')
-                            ->state(fn (TransactionMetalMain $record) => fetchpartyname($record->party)),
+                        TextEntry::make('party')
+                            ->label(fn (TransactionMetalMain $record) => self::isP2p($record) ? 'From Party' : 'Party')
+                            ->state(fn (TransactionMetalMain $record) => fetchpartyname(MetalTransactionKind::partiesOf($record)[0])),
 
                         TextEntry::make('to_party')->label('To Party')
-                            ->state(fn (TransactionMetalMain $record) => (int) $record->to_party !== 0 ? fetchpartyname($record->to_party) : '-'),
+                            ->state(fn (TransactionMetalMain $record) => fetchpartyname(MetalTransactionKind::partiesOf($record)[1]))
+                            ->visible(fn (TransactionMetalMain $record) => self::isP2p($record)),
 
                         TextEntry::make('memo')->label('Memo')->placeholder('-')->columnSpanFull(),
                     ]),

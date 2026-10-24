@@ -5,6 +5,7 @@ namespace App\Services\Deletion;
 use App\Exceptions\ClosedPeriodException;
 use App\Services\MetalRevaluationWriter;
 use App\Support\ClosingDate;
+use App\Support\MetalTransactionKind;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Support\Facades\DB;
@@ -102,6 +103,10 @@ class LegacyDeleter
     {
         $before = captureTransactionMetalState($id);
         foreach (DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->get() as $t) {
+            // A P2P never moved the stock (an older one keeps the effect it had), so nothing is reverted.
+            if (! MetalTransactionKind::movesStock($t->to_party)) {
+                continue;
+            }
             if ((int) $t->type === 1) {
                 $this->adjustNonBarcode($t->item_id, $t->branch, +$t->quantity, +$t->gweight, +$t->pweight, fetchnonbarcodemakingrate($t->item_id, $t->branch));
             } elseif ((int) $t->type === 2) {

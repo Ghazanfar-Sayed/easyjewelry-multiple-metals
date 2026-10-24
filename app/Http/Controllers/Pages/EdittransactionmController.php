@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\MetalTransactionKind;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of edittransactionm.php — edit a metal (pay/receive) transaction. */
+/** Port of edittransactionm.php — edit a metal (pay/receive or party-to-party) transaction. */
 class EdittransactionmController extends PageController
 {
     public function index(Request $request)
@@ -30,7 +31,11 @@ class EdittransactionmController extends PageController
 
         $availableitems = $this->getavailableitemsfortransaction();
 
-        return view('pages.edittransactionm', compact('id', 'rowedittransactionm', 'branch', 'details', 'nexttransactionid', 'availableitems'));
+        // The kind is fixed on edit; a P2P is shown as From Party -> To Party whatever type it was stored with.
+        $kind = MetalTransactionKind::of($rowedittransactionm);
+        [$formparty, $formtoparty] = MetalTransactionKind::partiesOf($rowedittransactionm);
+
+        return view('pages.edittransactionm', compact('id', 'rowedittransactionm', 'branch', 'details', 'nexttransactionid', 'availableitems', 'kind', 'formparty', 'formtoparty'));
     }
 
     /** Legacy getavailableitemsfortransaction($pdo): every non-barcodeable item as <option>s (value prefixed with "0"). */
@@ -55,18 +60,28 @@ class EdittransactionmController extends PageController
             return back();
         }
 
+        // The kind is fixed on edit (taken from the stored voucher, never from the request); a P2P keeps
+        // the orientation it was stored with.
+        $stored = DB::table('tbl_transaction_metal_main')->where('id', $id)->first();
+        abort_if($stored === null, 404);
+        $parties = EntertransactionmController::postedParties($request, MetalTransactionKind::of($stored), (int) $stored->type);
+        if (is_string($parties)) {
+            return back()->with('swal', ['title' => 'Please try again !', 'text' => $parties, 'icon' => 'error']);
+        }
+
         $userid = Legacy::userId();
         $date = todbdate($request->input('date'), '1970-01-01');
         $branch = (int) $request->input('edittransactionmbranch');
-        $type = (int) $request->input('type');
-        $toparty = (int) $request->input('toparty', 0);
+        $type = $parties['type'];
+        $party = $parties['party'];
+        $toparty = $parties['to_party'];
         $item_ids = (array) $request->input('item_id', []);
         $purities = (array) $request->input('productpurity', []);
         $qtys = (array) $request->input('productqty', []);
         $gweights = (array) $request->input('productgweight', []);
         $pweights = (array) $request->input('productpweight', []);
 
-        DB::transaction(function () use ($request, $id, $userid, $date, $branch, $type, $toparty, $item_ids, $purities, $qtys, $gweights, $pweights) {
+        DB::transaction(function () use ($request, $id, $userid, $date, $branch, $type, $party, $toparty, $item_ids, $purities, $qtys, $gweights, $pweights) {
             $before = captureTransactionMetalState($id);
 
             // Legacy reverted the stock of the FIRST detail row only (single fetch) before deleting all rows.
@@ -76,7 +91,8 @@ class EdittransactionmController extends PageController
             // both directions stay inside one branch, so the only defensible rate is the one
             // already prevailing there — reversing leaves it exactly as it was. Both branches
             // below are UPDATEs of an existing row, so no new row needs a rate either.
-            if ($rowtransaction) {
+            // A P2P never moved the stock (an older one keeps the effect it had), so nothing is reverted.
+            if ($rowtransaction && MetalTransactionKind::movesStock($rowtransaction->to_party)) {
                 if ((int) $rowtransaction->type == 1) {
                     DB::table('tbl_item_nonbarcode')
                         ->where('item_id', $rowtransaction->item_id)->where('branch', $rowtransaction->branch)
@@ -102,7 +118,7 @@ class EdittransactionmController extends PageController
                 'transactionrefnumber' => (string) $request->input('transactionrefnumber'),
                 'type' => $type,
                 'date' => $date,
-                'party' => (int) $request->input('party'),
+                'party' => $party,
                 'to_party' => $toparty,
                 'memo' => (string) $request->input('memo'),
                 'metalozrate' => (float) $request->input('metalozrate', 0),
@@ -127,7 +143,7 @@ class EdittransactionmController extends PageController
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
                     'date' => $date,
-                    'party' => (int) $request->input('party'),
+                    'party' => $party,
                     'to_party' => $toparty,
                     'memo' => (string) $request->input('memo'),
                     'item_id' => $item_id,
@@ -138,6 +154,11 @@ class EdittransactionmController extends PageController
                     'branch' => $branch,
                     'creator' => $userid,
                 ]);
+
+                // P2P: the metal goes from party to party and never passes through the branch.
+                if (! MetalTransactionKind::movesStock($toparty)) {
+                    continue;
+                }
 
                 $checkcount = DB::table('tbl_item_nonbarcode')->where('item_id', $item_id)->where('branch', $branch)->count();
 

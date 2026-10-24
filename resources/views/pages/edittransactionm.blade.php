@@ -132,29 +132,22 @@
           </div>
           </div>
 
+          {{-- Normal: Type + Party; P2P: From Party -> To Party. The kind is fixed on edit (App\Support\MetalTransactionKind). --}}
           <div class="col-md-3">
-            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                <div class="input-group" >
-                  <select  class="form-control party" name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}</select>
+            <label>Kind</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <select  class="form-control" id="kind" disabled>
+                  @foreach (\App\Support\MetalTransactionKind::OPTIONS as $kindvalue => $kindlabel)
+                    <option value="{{ $kindvalue }}" @selected($kind === $kindvalue)>{{ $kindlabel }}</option>
+                  @endforeach
+                  </select>
                   <div class="input-group-append">
-                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+                    <span class="input-group-text"><i class="fas fa-exchange-alt" style="color:black"></i></span>
                   </div>
-
           </div>
             </div>
 
-                  <div class="col-md-3">
-            <label>To Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                <div class="input-group" >
-                  <select  class="form-control toparty"  name="toparty" id="toparty" autocomplete="off"   ><option value="0" disabled selected>Select To Party</option>{!! fetchselectparty($branch) !!}</select>
-                  <div class="input-group-append">
-                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
-                  </div>
-
-          </div>
-            </div>
-
-            <div class="col-md-3">
+            <div class="col-md-3 normal-only">
                     <label>Type </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                         <div class="input-group">
                         <select  class="form-control" name="type" id="type"  required>
@@ -167,6 +160,28 @@
                         </div>
           </div>
         </div>
+
+          <div class="col-md-3">
+            <label id="partylabel">Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group" >
+                  <select  class="form-control party" name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}</select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+                  </div>
+
+          </div>
+            </div>
+
+                  <div class="col-md-3 p2p-only">
+            <label>To Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group" >
+                  <select  class="form-control toparty"  name="toparty" id="toparty" autocomplete="off"   ><option value="" disabled selected>Select To Party</option>{!! fetchselectparty($branch) !!}</select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+                  </div>
+
+          </div>
+            </div>
 
 
 
@@ -241,7 +256,7 @@ $(document).ready (function (){
 
   $(".party,.toparty").selectize();
 
-
+  @include('partials.metal-transaction-kind-js')
 
   $('#date').datepicker({
        todayBtn: "linked",
@@ -378,8 +393,9 @@ $(document).ready (function (){
     $('#transactionrefnumber').val({!! json_encode((string) $rowedittransactionm->transactionrefnumber) !!});
     $('#type').val({{ (int) $rowedittransactionm->type }});
     $('#date').val("{{ date('d/m/Y', strtotime($rowedittransactionm->date)) }} ");
-    $('#party').data('selectize').setValue({{ (int) $rowedittransactionm->party }});
-    $('#toparty').data('selectize').setValue({{ (int) $rowedittransactionm->to_party }});
+    // A P2P shows From Party -> To Party whatever type it was stored with (MetalTransactionKind::partiesOf()).
+    $('#party').data('selectize').setValue({{ (int) $formparty }});
+    $('#toparty').data('selectize').setValue({{ (int) $formtoparty }});
 
     $('#memo').val({!! json_encode((string) $rowedittransactionm->memo) !!});
 

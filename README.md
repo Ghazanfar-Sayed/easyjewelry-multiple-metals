@@ -163,6 +163,21 @@ uploaded (`stamppicid` 0, or Remove Stamp) the legacy bundled stamps print — `
 (branch 1, every invoice) / `assets/logo1.png` (branches 2–4). Print views show it through
 `stampurl($stamppath)`.
 
+## Metal transactions: normal and P2P
+
+The enter / edit form (classic `/entertransactionm`, panel Metal Transactions) has a **Kind**
+(`App\Support\MetalTransactionKind`; `?kind=p2p` presets it, the sidebars link both, it is fixed on edit):
+
+* **Normal**: Type (Pay / Receive) + **Party**; the company is the other side. Stored with `to_party = 0`.
+* **P2P**: **From Party → To Party**, no Type; the two must be different parties (the To list never
+  offers the From party, and both controllers refuse it). Stored as `type = 2`, `party = From`,
+  `to_party = To`, which is what party balances and the party statement already read as "From gives,
+  To receives" (they mirror `type` for the `to_party` side). An older P2P stored with `type = 1`
+  (metal `to_party → party`) is shown From / To accordingly and keeps its orientation when edited.
+* **A P2P never moves the branch's non-barcoded stock** (create, edit and delete): the metal never
+  passes through the company, as the stock reports and FIFO already assumed (`to_party = 0` only).
+  An older P2P keeps the stock effect it had; editing or deleting it does not reverse it.
+
 ## Closing date
 
 **Settings > General > Closing date** (classic `/generalset` and the panel's General Settings) sets

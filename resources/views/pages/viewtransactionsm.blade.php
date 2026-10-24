@@ -47,6 +47,7 @@
         <div class="card-header">
           <h3 class="card-title">View Transaction</h3>
           <a type="button" class="btn btn-warning btn-flat" style="float:right" href="{{ url('/entertransactionm'.$branchgetid) }}">Enter Transaction</a>
+          <a type="button" class="btn btn-info btn-flat mr-2" style="float:right" href="{{ url('/entertransactionm'.$branchgetid.'&kind='.\App\Support\MetalTransactionKind::P2P) }}">Enter P2P Transaction</a>
         </div>
         <div class="card-body">
 
@@ -58,7 +59,7 @@
                     <th>Transaction ID</th>
                     <th>Transaction Ref</th>
                     <th>Type</th>
-                    <th>Party</th>
+                    <th>Party / From</th>
                     <th>To Party</th>
                     <th>Quantity</th>
                     <th>G.Weight</th>
@@ -85,7 +86,7 @@
                             <td><b>{{ $rowtransaction->id }}<b></td>
                             <td>{{ $rowtransaction->transactionrefnumber }}</td>
                             <td>{!! $row['type'] !!}</td>
-                            <td>{{ fetchpartyname($rowtransaction->party) }}</td>
+                            <td>{{ $row['party'] }}</td>
                             <td>{{ $row['to_party'] }}</td>
                             <td>{{ $rowtransactiondetail->tqty ?? '' }} <b>Pc(s)</b></td>
                             <td>{{ number_format((float) ($rowtransactiondetail->tgweight ?? 0), $weight_accuracy) }} <b>g</b></td>

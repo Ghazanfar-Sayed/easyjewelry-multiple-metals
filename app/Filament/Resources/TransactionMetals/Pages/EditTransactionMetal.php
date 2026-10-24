@@ -7,6 +7,7 @@ use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
+use App\Support\MetalTransactionKind;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -33,12 +34,19 @@ class EditTransactionMetal extends EditRecord
         validatepermission(Legacy::sessionBranch(), $this->getRecord()->branch);
     }
 
-    /** The legacy edit page re-added one table row per tbl_transaction_metal line. */
+    /**
+     * The legacy edit page re-added one table row per tbl_transaction_metal line. A P2P is shown as
+     * From Party (`party`) -> To Party (`to_party`) whatever type it was stored with.
+     */
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data['date'] = TransactionMath::fillDate($data['date'] ?? null);
+        $data['kind'] = MetalTransactionKind::of($data);
         $data['party'] = (int) ($data['party'] ?? 0);
         $data['to_party'] = (int) ($data['to_party'] ?? 0) ?: null;
+        if ($data['kind'] === MetalTransactionKind::P2P) {
+            [$data['party'], $data['to_party']] = MetalTransactionKind::fromTo((int) $data['type'], $data['party'], (int) $data['to_party']);
+        }
         $data['items'] = DB::table('tbl_transaction_metal')
             ->where('transaction_metal_id', (int) $data['id'])
             ->orderBy('id')
@@ -68,7 +76,9 @@ class EditTransactionMetal extends EditRecord
         $id = (int) $record->getKey();
         $userid = Legacy::userId();
         $branch = (int) $record->branch; // fixed on edit (legacy hidden edittransactionmbranch)
-        $header = CreateTransactionMetal::headerColumns($data);
+        // The kind is fixed on edit too; a P2P keeps the orientation it was stored with.
+        $data['kind'] = MetalTransactionKind::of($record);
+        $header = CreateTransactionMetal::headerColumns($data, (int) $record->type);
         $lines = (array) ($data['items'] ?? []);
 
         return DB::transaction(function () use ($record, $id, $userid, $branch, $header, $lines) {
@@ -83,7 +93,8 @@ class EditTransactionMetal extends EditRecord
             // both directions stay inside one branch, so the only defensible rate is the one
             // already prevailing there — reversing leaves it exactly as it was. Both branches
             // below are UPDATEs of an existing row, so there is no new row needing a rate either.
-            if ($rowtransaction) {
+            // A P2P never moved the stock (an older one keeps the effect it had), so nothing is reverted.
+            if ($rowtransaction && MetalTransactionKind::movesStock($rowtransaction->to_party)) {
                 if ((int) $rowtransaction->type == 1) {
                     DB::table('tbl_item_nonbarcode')
                         ->where('item_id', $rowtransaction->item_id)->where('branch', $rowtransaction->branch)

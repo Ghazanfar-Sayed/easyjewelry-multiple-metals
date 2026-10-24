@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\TransactionMetals\Tables;
 
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
 use App\Models\TransactionMetalMain;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\MetalTransactionKind;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -23,7 +25,10 @@ use Illuminate\Support\HtmlString;
  *  - quantity / weights / created / edited aggregated from tbl_transaction_metal;
  *  - Print (voucherm) only when there is no "to party";
  *  - "To Party" shows "-" when 0;
- *  - delete = ajaxdelete type 11 (reverses non-barcode stock per line).
+ *  - delete = ajaxdelete type 11 (reverses non-barcode stock per line, never for a P2P).
+ *
+ * A P2P (App\Support\MetalTransactionKind) shows a "P2P" badge instead of Pay / Receive and its
+ * From Party / To Party whatever type it was stored with.
  *
  * The legacy page computed a $disabled flag for party-to-party transfers but never
  * applied it to the buttons, so Edit / Delete stay enabled here too.
@@ -54,10 +59,14 @@ class TransactionMetalsTable
                 LegacyList::dateColumn(),
                 TextColumn::make('id')->label('Transaction ID')->sortable()->searchable()->weight('bold'),
                 TextColumn::make('transactionrefnumber')->label('Transaction Ref')->searchable(),
-                LegacyList::payReceiveColumn(),
-                LegacyList::partyColumn('party', 'Party'),
+                TextColumn::make('type')->label('Type')->badge()
+                    ->state(fn (TransactionMetalMain $record) => MetalTransactionKind::of($record) === MetalTransactionKind::P2P
+                        ? 'P2P' : (TransactionMetalForm::TYPES[(int) $record->type] ?? ''))
+                    ->color(fn ($state) => match ($state) { 'P2P' => 'info', 'Pay' => 'danger', default => 'success' }),
+                TextColumn::make('party')->label('Party / From')
+                    ->state(fn (TransactionMetalMain $record) => fetchpartyname(MetalTransactionKind::partiesOf($record)[0])),
                 TextColumn::make('to_party')->label('To Party')
-                    ->state(fn (TransactionMetalMain $record) => (int) $record->to_party !== 0 ? fetchpartyname($record->to_party) : '-'),
+                    ->state(fn (TransactionMetalMain $record) => ($to = MetalTransactionKind::partiesOf($record)[1]) !== 0 ? fetchpartyname($to) : '-'),
                 TextColumn::make('tqty')->label('Quantity')->html()
                     ->state(fn (TransactionMetalMain $record) => new HtmlString(e((string) (self::detail($record)->tqty ?? '')).' <b>Pc(s)</b>')),
                 TextColumn::make('tgweight')->label('G.Weight')->html()
@@ -75,7 +84,17 @@ class TransactionMetalsTable
             ->filters([
                 LegacyList::branchFilter(),
                 LegacyList::dateRangeFilter(),
-                SelectFilter::make('type')->label('Type')->options([1 => 'Pay', 2 => 'Receive']),
+                SelectFilter::make('kind')->label('Kind')->options(MetalTransactionKind::OPTIONS)
+                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
+                        MetalTransactionKind::NORMAL => $query->where('to_party', 0),
+                        MetalTransactionKind::P2P => $query->where('to_party', '<>', 0),
+                        default => $query,
+                    }),
+                // Pay / Receive only means something for a normal transaction.
+                SelectFilter::make('type')->label('Type')->options(TransactionMetalForm::TYPES)
+                    ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
+                        ? $query->where('type', (int) $data['value'])->where('to_party', 0)
+                        : $query),
             ])
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (TransactionMetalMain $record) => \App\Filament\Resources\TransactionMetalAudits\TransactionMetalAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
