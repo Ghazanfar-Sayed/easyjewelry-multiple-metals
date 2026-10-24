@@ -70,6 +70,7 @@
             <thead>
                 <tr>
                     <th>Print</th>
+                    <th>History</th>
                     <th>In Date</th>
                     <th>In Type</th>
                     <th>In ID</th>
@@ -98,6 +99,7 @@
                 @php($rowbarcode = $row['barcode'])
                 <tr>
                     <td><input type="checkbox" class="form-control" ></td>
+                    <td><a href="{{ url('/barcodehistory?barcode='.urlencode((string) $rowbarcode->barcode)) }}" target="_blank" class="btn btn-info btn-sm" title="Barcode History"><i style="color:#ffffff" class="fas fa-history"></i></a></td>
                     <td data-sort="{{ $row['indatesort'] }}"><font color="red"><b>{{ $row['indate'] }}<b></font></td>
                     <td><b>{{ $row['name'] }}<b></td>
                     <td>{{ $rowbarcode->in_ref_id }}</td>
@@ -153,7 +155,7 @@ $.fn.dataTable.ext.search.push(
     function( settings, data, dataIndex ) {
         var min = parseInt( $('#minbarcodenumber').val(), 10 );
         var max = parseInt( $('#maxbarcodenumber').val(), 10 );
-        var age = parseFloat( data[4] ) || 0;
+        var age = parseFloat( data[5] ) || 0;
 
         if ( ( isNaN( min ) && isNaN( max ) ) ||
              ( isNaN( min ) && age <= max ) ||
@@ -170,16 +172,18 @@ $(document).ready (function (){
     var table = $('#table').DataTable( {
         "scrollX": true,
         "order": [0,'desc'],
+        "columnDefs": [{ "orderable": false, "targets": 1 }],
         "pageLength": 20,
         // marks the searched text in the shown rows (searchHighlight + jquery.highlight in partials.cdns)
         "searchHighlight": true,
         dom: 'Bfrtip',
+        // column 1 is the History button (added after the port): the exports skip it like the Print checkbox
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}, title : 'Metal Barcodes' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}, title : 'Metal Barcodes'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}, title : 'Metal Barcodes' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}, title : 'Metal Barcodes'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}, title : 'Metal Barcodes'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]}, title : 'Metal Barcodes' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]}, title : 'Metal Barcodes'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]}, title : 'Metal Barcodes' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]}, title : 'Metal Barcodes'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]}, title : 'Metal Barcodes'  }
 ]
     });
 

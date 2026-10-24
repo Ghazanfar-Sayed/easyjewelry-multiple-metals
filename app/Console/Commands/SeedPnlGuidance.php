@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\MetalRevaluation;
 use App\Services\TradingProfitService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,25 @@ use Illuminate\Support\Facades\DB;
  *
  *   Gross profit 24,000.00 − expenses 4,000.00 = net profit 20,000.00
  *
+ * --extras adds the two results that are not a trade with a party, so the Summary Report at the
+ * foot of the page has a figure on every line rather than two zeros:
+ *
+ *   Metal Exchange  50 g out / 48 g in, 700 making out / 900 making in   −2.000 g    200.00
+ *   Revaluation     100 g re-weighed to 101.5, making 2,000 to 2,300     +1.500 g    300.00
+ *   Net profit                                                                    20,500.00
+ *
+ * The lines are written against an item that already exists rather than a new one:
+ *
+ *   --item=CODE  every line on that one item (code or id, non-barcoded)
+ *   --mixed      a jeweller's spread of the non-barcoded items already in the database — 22K and
+ *                18K pieces on the sales side, scrap and bars on the purchase side, and the
+ *                exchange melting scrap into 22K. Each of them is given OPENING_STOCK pure grams
+ *                first, so no document sells metal the branch never had.
+ *
+ * Every line carries its item's own purity, so the gross weight is the sheet's pure weight divided
+ * by it; the pure weight itself is always stored exactly as the guidance says, because that is the
+ * column the whole report is built on.
+ *
  * Everything is written into one branch on one date, with "PNL-GUIDE" reference numbers, so it
  * can be filtered out — and removed again with --fresh — without touching the rest of the data.
  * The unfixed documents deliberately carry a *priced* gold value (125 g at the day's rate) that
@@ -38,6 +58,9 @@ class SeedPnlGuidance extends Command
 {
     protected $signature = 'ej:seed-pnl-guidance
         {--branch=3 : branch the demo documents belong to}
+        {--item= : item code or id of an existing non-barcoded item to write every line against, instead of the PNLGUIDE999 demo item}
+        {--mixed : spread the lines over the non-barcoded items the database already has — jewellery sold, scrap and bars bought}
+        {--extras : also write a metal exchange and a posted metal revaluation, so every line of the summary has a figure}
         {--date= : document date (d/m/Y or Y-m-d), default today}
         {--fresh : delete a previous run of this command first}
         {--remove : only delete a previous run, write nothing}
@@ -83,6 +106,7 @@ class SeedPnlGuidance extends Command
         'Stock and inventory history' => [
             'tbl_item_barcode', 'tbl_item_nonbarcode',
             'tbl_metal_stocktaking', 'tbl_availabilitychange',
+            'tbl_metal_revaluation', 'tbl_metal_revaluation_details',
             'tbl_location_change', 'tbl_location_check',
         ],
     ];
@@ -94,9 +118,22 @@ class SeedPnlGuidance extends Command
         'tbl_transaction_currency_audit', 'tbl_bank_transfer_audit', 'tbl_transfer_metal_audit',
         'tbl_location_change_audit', 'tbl_cheque_audit', 'tbl_journal_audit', 'tbl_opening_audit',
         'tbl_party_opening_audit', 'tbl_account_opening_audit', 'tbl_item_audit',
+        'tbl_metal_revaluation_audit',
     ];
 
     /** Pure-gram prices of the sheet: everything sold at 450, everything bought at 400. */
+    /**
+     * Pure grams --mixed puts into every item it uses before writing the documents.
+     *
+     * More than any one document takes out, so a demo branch that starts empty never ends up with
+     * negative stock — a shop that sells 100 g had the 100 g first. It changes no figure of this
+     * report, which is built from the documents alone.
+     */
+    private const OPENING_STOCK = 150.0;
+
+    /** tbl_item.id => purity of its lines, read once per item. */
+    private array $purities = [];
+
     private const SELL_RATE = 450.0;
 
     private const BUY_RATE = 400.0;
@@ -126,27 +163,35 @@ class SeedPnlGuidance extends Command
             return self::FAILURE;
         }
 
-        DB::transaction(function () use ($branch, $date, $userId) {
-            $itemId = $this->item();
+        $items = $this->items($branch);
+
+        DB::transaction(function () use ($branch, $date, $userId, $items) {
             [$customer, $supplier] = $this->parties($branch);
             [$expenseAccount, $bankAccount] = $this->accounts($branch);
 
             // ---------------- sell side ----------------
-            $this->invoice($branch, $date, $userId, $itemId, $customer, 2, 'S1', 100, 5000, 'Sales — Fix');
-            $this->invoice($branch, $date, $userId, $itemId, $customer, 1, 'S2', 125, 6000, 'Sales — Unfix');
-            $this->purchaseReturn($branch, $date, $userId, $itemId, $supplier, 2, 'S3', 50, 1000, 'Purchase Return — Fix');
-            $this->purchaseReturn($branch, $date, $userId, $itemId, $supplier, 1, 'S4', 125, 8000, 'Purchase Return — Unfix');
+            $this->invoice($branch, $date, $userId, $items['sold22'], $customer, 2, 'S1', 100, 5000, 'Sales — Fix');
+            $this->invoice($branch, $date, $userId, $items['sold18'], $customer, 1, 'S2', 125, 6000, 'Sales — Unfix');
+            $this->purchaseReturn($branch, $date, $userId, $items['scrap'], $supplier, 2, 'S3', 50, 1000, 'Purchase Return — Fix');
+            $this->purchaseReturn($branch, $date, $userId, $items['bar'], $supplier, 1, 'S4', 125, 8000, 'Purchase Return — Unfix');
             $this->fixing($branch, $date, $userId, $customer, 1, 'S5', 150, 67500, 'Metal Fixing — Sell Position');
 
             // ---------------- buy side -----------------
-            $this->bill($branch, $date, $userId, $itemId, $supplier, 2, 'B1', 100, 2500, 'Purchase — Fix');
-            $this->bill($branch, $date, $userId, $itemId, $supplier, 1, 'B2', 125, 3000, 'Purchase — Unfix');
-            $this->salesReturn($branch, $date, $userId, $itemId, $customer, 2, 'B3', 50, 500, 'Sales Return — Fix');
-            $this->salesReturn($branch, $date, $userId, $itemId, $customer, 1, 'B4', 125, 5000, 'Sales Return — Unfix');
+            $this->bill($branch, $date, $userId, $items['scrap'], $supplier, 2, 'B1', 100, 2500, 'Purchase — Fix');
+            $this->bill($branch, $date, $userId, $items['bar'], $supplier, 1, 'B2', 125, 3000, 'Purchase — Unfix');
+            $this->salesReturn($branch, $date, $userId, $items['sold22'], $customer, 2, 'B3', 50, 500, 'Sales Return — Fix');
+            $this->salesReturn($branch, $date, $userId, $items['sold18'], $customer, 1, 'B4', 125, 5000, 'Sales Return — Unfix');
             $this->fixing($branch, $date, $userId, $supplier, 0, 'B5', 150, 60000, 'Metal Fixing — Buy Position');
 
             // ---------------- expenses -----------------
             $this->expense($branch, $date, $userId, $expenseAccount, $bankAccount, 4000, 'Shop rent, salaries and utilities');
+
+            // ------------- stock results (--extras) ----
+            if ($this->option('extras')) {
+                // the shop's own scrap melted into 22K pieces: what comes back weighs less
+                $this->exchange($branch, $date, $userId, $items['scrap'], $items['sold22'], $customer);
+                $this->revaluation($branch, $date, $userId, $items['sold22']);
+            }
         });
 
         $this->newLine();
@@ -165,6 +210,7 @@ class SeedPnlGuidance extends Command
 
         $money = fn (float $v): string => number_format($v, 2);
         $gram = fn (float $v): string => number_format($v, 3);
+        $extras = (bool) $this->option('extras');
 
         foreach (['sell' => 'SELL SIDE (metal out)', 'buy' => 'BUY SIDE (metal in)'] as $side => $heading) {
             $this->line("<options=bold>{$heading}</>");
@@ -191,11 +237,11 @@ class SeedPnlGuidance extends Command
             ['Purchase summary (total)', $money($s['buy']['totals']['total']), '131,000.00'],
             ['Gross profit', $money($s['gross_profit']), '24,000.00'],
             ['Expenses', $money($s['expenses']), '4,000.00'],
-            // the sheet has no exchange and no revaluation, so these two stay 0.00 unless the
-            // branch really holds one on this date — in which case the net profit moves with it
-            ['Metal exchange gain & loss', $money($s['metal_exchange']['making']), '0.00'],
-            ['Revaluation gain & loss', $money($s['revaluation']['making']), '0.00'],
-            ['Net profit', $money($s['net_profit']), '20,000.00'],
+            // the sheet itself has no exchange and no revaluation: without --extras these two
+            // stay 0.00 unless the branch really holds one on this date, and the net profit with them
+            ['Metal exchange gain & loss', $money($s['metal_exchange']['making']), $extras ? '200.00' : '0.00'],
+            ['Revaluation gain & loss', $money($s['revaluation']['making']), $extras ? '300.00' : '0.00'],
+            ['Net profit', $money($s['net_profit']), $extras ? '20,500.00' : '20,000.00'],
         ]);
 
         $this->line('  metal margin  '.$money($s['metal_margin']).'   making margin  '.$money($s['making_margin']));
@@ -206,9 +252,125 @@ class SeedPnlGuidance extends Command
 
     // ------------------------------------------------------------------ master data
 
-    /** A 999 non-barcoded item (purity 1, so gross weight = pure weight and the sheet reads straight). */
+    /**
+     * The item behind each kind of document.
+     *
+     * --mixed reads them from the non-barcoded items the database already has, so the demo looks
+     * like a shop's day rather than one bar moving back and forth: 22K and 18K pieces on the sales
+     * side, scrap and bars on the purchase side. Anything it cannot find falls back to the first
+     * non-barcoded item, so it works on a database that has only one.
+     *
+     * Without --mixed every document is on the same item (--item=, or the PNLGUIDE999 demo one).
+     *
+     * @return array{sold22:int, sold18:int, scrap:int, bar:int}
+     */
+    private function items(int $branch): array
+    {
+        if (! $this->option('mixed')) {
+            return array_fill_keys(['sold22', 'sold18', 'scrap', 'bar'], $this->item());
+        }
+
+        // barcodeable 2 = non-barcoded, the only kind these documents can move as a weight
+        $items = DB::table('tbl_item')->where('barcodeable', 2)->orderBy('id')->get();
+
+        if ($items->isEmpty()) {
+            throw new \RuntimeException('No non-barcoded item (tbl_item.barcodeable = 2) to write the lines against; run without --mixed.');
+        }
+
+        $text = fn ($item) => strtolower($item->item_code.' '.$item->description);
+
+        // the sheet is a gold shop's day: a silver bar must not end up as the bullion line
+        $gold = $items->reject(fn ($item) => str_contains($text($item), 'silver'))->values();
+        $pool = $gold->isNotEmpty() ? $gold : $items;
+
+        // each role takes the first item that fits one of its tests, and no two roles share one
+        $taken = [];
+        $pick = function (array $tests) use ($pool, $text, &$taken) {
+            $free = fn ($item) => ! in_array((int) $item->id, $taken, true);
+
+            foreach ($tests as $test) {
+                if ($item = $pool->first(fn ($i) => $free($i) && $test($i, $text($i)))) {
+                    $taken[] = (int) $item->id;
+
+                    return $item;
+                }
+            }
+
+            $item = $pool->first($free) ?? $pool->first();
+            $taken[] = (int) $item->id;
+
+            return $item;
+        };
+
+        $piece = '/chain|ring|tops|earring|pendant|bangle|necklace|bracelet|nose pin|coin/';
+        $karat = fn (string $prefix) => fn ($item) => str_starts_with((string) $item->karat, $prefix);
+
+        $roles = [
+            // something a customer walks out with, rather than a "mix" bucket, when there is one
+            'sold22' => $pick([
+                fn ($item, $name) => str_starts_with((string) $item->karat, '22') && preg_match($piece, $name),
+                $karat('22'),
+                $karat('21'),
+            ]),
+            'sold18' => $pick([
+                fn ($item, $name) => str_starts_with((string) $item->karat, '18') && preg_match($piece, $name),
+                $karat('18'),
+            ]),
+            // what a shop buys over the counter
+            'scrap' => $pick([
+                fn ($item, $name) => str_contains($name, 'scrap') || str_contains($name, 'old gold'),
+                $karat('18'),
+            ]),
+            'bar' => $pick([
+                fn ($item, $name) => str_contains($name, 'bar'),
+                $karat('24'),
+            ]),
+        ];
+
+        $roles = array_map(fn ($item) => (int) $item->id, $roles);
+
+        $this->line('<options=bold>Items</>');
+        foreach (['sold22' => '22K sold', 'sold18' => '18K sold', 'scrap' => 'scrap bought', 'bar' => 'bars bought'] as $role => $label) {
+            $item = $items->firstWhere('id', $roles[$role]);
+            $this->line(sprintf('  %-14s %s — %s', $label, $item->item_code, $item->description));
+        }
+        $this->newLine();
+
+        // a shop that sells 100 g had the 100 g first: no document may take stock to below zero
+        foreach (array_unique($roles) as $itemId) {
+            $this->stock($itemId, $branch, self::OPENING_STOCK, self::OPENING_STOCK * 20);
+        }
+
+        return $roles;
+    }
+
+    /**
+     * The item the demo lines are written against.
+     *
+     * --item= takes one that already exists, by code or id, so nothing new lands in the item
+     * list; it must be non-barcoded (tbl_item.barcodeable = 2), because every line here moves
+     * tbl_item_nonbarcode and a barcoded item would need pieces of its own. Without it a 999
+     * demo item is created (purity 1, so gross weight = pure weight and the sheet reads straight).
+     */
     private function item(): int
     {
+        if ($code = trim((string) $this->option('item'))) {
+            $item = DB::table('tbl_item')
+                ->where('item_code', $code)
+                ->when(ctype_digit($code), fn ($query) => $query->orWhere('id', (int) $code))
+                ->first();
+
+            if (! $item) {
+                throw new \RuntimeException("No item with code or id \"{$code}\".");
+            }
+
+            if ((int) $item->barcodeable === 1) {
+                throw new \RuntimeException("Item \"{$item->item_code}\" is barcoded; the demo lines need a non-barcoded item.");
+            }
+
+            return (int) $item->id;
+        }
+
         $id = DB::table('tbl_item')->where('item_code', self::ITEM_CODE)->value('id');
 
         return (int) ($id ?? DB::table('tbl_item')->insertGetId([
@@ -297,7 +459,7 @@ class SeedPnlGuidance extends Command
             'currency' => 1,
             'exchangerate' => 1,
             'totalquantity' => 1,
-            'totalgweight' => $pure,
+            'totalgweight' => $this->gross($pure, $itemId),
             'totalpweight' => $pure,
             'subtotalmaking' => $m['making'],
             'totalmaking' => $m['making'],
@@ -338,7 +500,7 @@ class SeedPnlGuidance extends Command
             'currency' => 1,
             'exchangerate' => 1,
             'totalquantity' => 1,
-            'totalgweight' => $pure,
+            'totalgweight' => $this->gross($pure, $itemId),
             'totalpweight' => $pure,
             'subtotalmaking' => $m['making'],
             'totalmaking' => $m['making'],
@@ -373,7 +535,7 @@ class SeedPnlGuidance extends Command
             'currency' => 1,
             'exchangerate' => 1,
             'totalquantity' => 1,
-            'totalgweight' => $pure,
+            'totalgweight' => $this->gross($pure, $itemId),
             'totalpweight' => $pure,
             'subtotalmaking' => $m['making'],
             'totalmaking' => $m['making'],
@@ -407,7 +569,7 @@ class SeedPnlGuidance extends Command
             'currency' => 1,
             'exchangerate' => 1,
             'totalquantity' => 1,
-            'totalgweight' => $pure,
+            'totalgweight' => $this->gross($pure, $itemId),
             'totalpweight' => $pure,
             'subtotalmaking' => $m['making'],
             'totalmaking' => $m['making'],
@@ -492,15 +654,133 @@ class SeedPnlGuidance extends Command
         ]);
     }
 
+    /** The purity of an item's lines, read once per item (1 when it has none). */
+    private function purity(int $itemId): float
+    {
+        return $this->purities[$itemId] ??= (float) (DB::table('tbl_item')->where('id', $itemId)
+            ->selectRaw('coalesce(nullif(actual_purity, 0), nullif(standard_purity, 0), 1) as purity')
+            ->value('purity') ?: 1);
+    }
+
+    /**
+     * The gross weight that carries $pure pure grams of an item.
+     *
+     * The sheet is written in PURE weight, and every figure of the report comes from
+     * `totalpweight`, so the pure weight is always stored exactly as the guidance says it and only
+     * the gross weight is derived from the item's purity. (On a 999 item the two are the same.)
+     */
+    private function gross(float $pure, int $itemId): float
+    {
+        $purity = $this->purity($itemId);
+
+        return $purity > 0 ? round($pure / $purity, 3) : $pure;
+    }
+
+    /**
+     * Metal Exchange (--extras): scrap melted into pieces, 50 pure grams out against 48 back in and
+     * 700 making out against 900 in, so the summary's "Metal Exchange Gain & Loss" line reads
+     * −2.000 g and 200.00 — a melting loss on the metal, a gain on the making.
+     */
+    private function exchange(int $branch, string $date, int $userId, int $outItemId, int $inItemId, int $party): void
+    {
+        $id = DB::table('tbl_exchange_metal')->insertGetId([
+            'date' => $date,
+            'memo' => self::REF.' — Metal Exchange',
+            'party' => $party,
+            'branch' => $branch,
+            'creator' => $userId,
+            'created_at' => $date.' 12:00:00',
+        ]);
+
+        // type 1 = out of stock (the scrap melted), type 2 = back into stock (the pieces it became)
+        foreach ([
+            [1, $outItemId, 50.0, 700.0, 'Exchange — scrap out of stock'],
+            [2, $inItemId, 48.0, 900.0, 'Exchange — pieces into stock'],
+        ] as [$type, $itemId, $pure, $making, $memo]) {
+            $gross = $this->gross($pure, $itemId);
+
+            DB::table('tbl_exchange_metal_details')->insert([
+                'exchange_metal_id' => $id,
+                'item_id' => $itemId,
+                'item_details_id' => 0,
+                'description' => $memo,
+                'purity' => $this->purity($itemId),
+                'quantity' => 1,
+                'gweight' => $gross,
+                'pweight' => $pure,
+                'unitmaking' => $gross > 0 ? $making / $gross : 0,
+                'totalmaking' => $making,
+                'branch' => $branch,
+                'type' => $type,
+            ]);
+
+            $this->stock($itemId, $branch, $type === 2 ? $pure : -$pure, $making);
+        }
+    }
+
+    /**
+     * Metal Revaluation (--extras), POSTED (status 2, the only status the report counts): 100 pure
+     * grams of stock re-weighed to 101.5 and its making re-stated from 2,000 to 2,300, so the
+     * summary's "Revaluation Gain & Loss" line reads +1.500 g and 300.00.
+     */
+    private function revaluation(int $branch, string $date, int $userId, int $itemId): void
+    {
+        [$oldPure, $newPure, $oldMaking, $newMaking] = [100.0, 101.5, 2000.0, 2300.0];
+        [$oldGross, $newGross] = [$this->gross($oldPure, $itemId), $this->gross($newPure, $itemId)];
+
+        $id = DB::table('tbl_metal_revaluation')->insertGetId([
+            'reference' => self::REF,
+            'date' => $date,
+            'branch' => $branch,
+            'status' => MetalRevaluation::STATUS_POSTED,
+            'description' => self::REF.' — stock re-weighed and its making re-stated',
+            'line_count' => 1,
+            'old_gweight' => $oldGross,
+            'new_gweight' => $newGross,
+            'old_pweight' => $oldPure,
+            'new_pweight' => $newPure,
+            'old_making' => $oldMaking,
+            'new_making' => $newMaking,
+            'weight_difference' => round($newGross - $oldGross, 3),
+            'amount_difference' => $newMaking - $oldMaking,
+            'creator' => $userId,
+            'created_at' => $date.' 12:00:00',
+            'posted_by' => $userId,
+            'posted_at' => $date.' 12:00:00',
+        ]);
+
+        DB::table('tbl_metal_revaluation_details')->insert([
+            'revaluation_id' => $id,
+            'item_id' => $itemId,
+            'item_details_id' => 0,
+            'barcodeable' => 2,
+            'description' => 'Revaluation — non-barcoded stock',
+            'purity' => $this->purity($itemId),
+            'quantity' => 1,
+            'old_gweight' => $oldGross,
+            'new_gweight' => $newGross,
+            'old_pweight' => $oldPure,
+            'new_pweight' => $newPure,
+            'old_unitmaking' => $oldGross > 0 ? $oldMaking / $oldGross : 0,
+            'new_unitmaking' => $newGross > 0 ? $newMaking / $newGross : 0,
+            'old_making' => $oldMaking,
+            'new_making' => $newMaking,
+            'weight_difference' => round($newGross - $oldGross, 3),
+            'amount_difference' => $newMaking - $oldMaking,
+            'reason' => 'Demo data',
+            'branch' => $branch,
+        ]);
+    }
+
     /** The single detail line every demo document carries. */
     private function detailLine(array $owner, int $itemId, float $pure, array $m, int $branch, string $memo): array
     {
         return $owner + [
             'item_id' => $itemId,
             'description' => $memo,
-            'purity' => 1,
+            'purity' => $this->purity($itemId),
             'quantity' => 1,
-            'gweight' => $pure,
+            'gweight' => $this->gross($pure, $itemId),
             'pweight' => $pure,
             'unitmaking' => $pure > 0 ? $m['making'] / $pure : 0,
             'totalmaking' => $m['making'],
@@ -521,16 +801,17 @@ class SeedPnlGuidance extends Command
     private function stock(int $itemId, int $branch, float $pure, float $making = 0.0): void
     {
         $exists = DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->exists();
-        $rate = $pure == 0.0 ? 0.0 : abs($making / $pure);
+        $gross = $this->gross($pure, $itemId);
+        $rate = $gross == 0.0 ? 0.0 : abs($making / $gross);
 
         if ($exists) {
             if ($pure > 0) {
-                nonbarcode_blend_rate($itemId, $branch, $pure, $rate);
+                nonbarcode_blend_rate($itemId, $branch, $gross, $rate);
             }
 
             DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->update([
                 'rem_qty' => DB::raw('rem_qty + '.($pure > 0 ? 1 : -1)),
-                'rem_gweight' => DB::raw('rem_gweight + '.$pure),
+                'rem_gweight' => DB::raw('rem_gweight + '.$gross),
                 'rem_pweight' => DB::raw('rem_pweight + '.$pure),
             ]);
 
@@ -540,7 +821,7 @@ class SeedPnlGuidance extends Command
         DB::table('tbl_item_nonbarcode')->insert([
             'item_id' => $itemId,
             'rem_qty' => $pure > 0 ? 1 : -1,
-            'rem_gweight' => $pure,
+            'rem_gweight' => $gross,
             'rem_pweight' => $pure,
             'unitmaking' => $pure > 0 ? $rate : fetchnonbarcodemakingrate($itemId, $branch),
             'branch' => $branch,
@@ -649,6 +930,7 @@ class SeedPnlGuidance extends Command
     {
         $like = self::REF.'-%';
         $count = 0;
+        $touched = [];
 
         foreach ([
             ['tbl_invoice', 'invoicerefnumber', 'tbl_invoice_details', 'invoice_id'],
@@ -658,6 +940,7 @@ class SeedPnlGuidance extends Command
         ] as [$table, $refColumn, $detailTable, $foreignKey]) {
             $ids = DB::table($table)->where('branch', $branch)->where($refColumn, 'like', $like)->pluck('id')->all();
             if ($ids !== []) {
+                $touched = array_merge($touched, DB::table($detailTable)->whereIn($foreignKey, $ids)->pluck('item_id')->all());
                 DB::table($detailTable)->whereIn($foreignKey, $ids)->delete();
                 $count += DB::table($table)->whereIn('id', $ids)->delete();
             }
@@ -671,9 +954,29 @@ class SeedPnlGuidance extends Command
             $count += DB::table('tbl_expense_main')->whereIn('id', $expenses)->delete();
         }
 
-        $itemId = DB::table('tbl_item')->where('item_code', self::ITEM_CODE)->value('id');
+        $exchanges = DB::table('tbl_exchange_metal')->where('branch', $branch)->where('memo', 'like', self::REF.'%')->pluck('id')->all();
+        if ($exchanges !== []) {
+            DB::table('tbl_exchange_metal_details')->whereIn('exchange_metal_id', $exchanges)->delete();
+            $count += DB::table('tbl_exchange_metal')->whereIn('id', $exchanges)->delete();
+        }
+
+        $revaluations = DB::table('tbl_metal_revaluation')->where('branch', $branch)->where('reference', self::REF)->pluck('id')->all();
+        if ($revaluations !== []) {
+            DB::table('tbl_metal_revaluation_details')->whereIn('revaluation_id', $revaluations)->delete();
+            $count += DB::table('tbl_metal_revaluation')->whereIn('id', $revaluations)->delete();
+        }
+
+        $itemId = (int) DB::table('tbl_item')->where('item_code', self::ITEM_CODE)->value('id');
         if ($itemId) {
             DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->delete();
+        }
+
+        // the stock of an item that was already in use is not this command's to delete, so what
+        // those documents moved stays on it; --wipe is the way to a clean slate
+        $others = array_diff(array_unique(array_map('intval', $touched)), [$itemId]);
+        if ($others !== []) {
+            $codes = DB::table('tbl_item')->whereIn('id', $others)->pluck('item_code')->implode(', ');
+            $this->warn("  stock of {$codes} was moved by the removed documents and is left as it is — use --wipe for a clean slate.");
         }
 
         return $count;

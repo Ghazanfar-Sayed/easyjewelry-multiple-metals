@@ -108,7 +108,10 @@ class BarcodeDocuments
         }
 
         return match ((int) $type) {
-            // barcodes are only created by wholesale bills (billtype 2)
+            // retail (enterbill / enterbill1 / Create Bill) and wholesale bills both create
+            // in_type 1 barcodes, and tbl_bill keeps no retail / wholesale flag (billtype is
+            // Unfix 1 / Fix 2): the wholesale view opens any bill and adds the per-line unit
+            // making and the count of pieces that can no longer be touched
             1 => array_key_exists('view-wholesale', BillResource::getPages())
                 ? BillResource::getUrl('view-wholesale', ['record' => $id])
                 : url('/viewbillwholesale?id='.$id),

@@ -136,7 +136,9 @@ class MetalRatesTest extends TestCase
             $body = $this->actingAs($admin)->get('/'.$page)->assertOk()->getContent();
 
             $this->assertStringContainsString('window.ejApplyFixType = function', $body, $page);
-            $this->assertStringContainsString('window.ejApplyFixType();', $body, $page.' applies it on load');
+            // after the page's own ready handler, which writes today's rate into Rate (Ounce):
+            // applied before it, the rate came back into a locked box on pages that open on Unfix
+            $this->assertStringContainsString('setTimeout(window.ejApplyFixType, 0);', $body, $page.' applies it on load, after the page fills the rate');
         }
 
         foreach (['editinvoice?id=', 'editbill?id='] as $page) {
@@ -149,8 +151,7 @@ class MetalRatesTest extends TestCase
             $body = $this->actingAs($admin)->get('/'.$page.$id)->assertOk()->getContent();
 
             $this->assertStringContainsString('window.ejApplyFixType = function', $body, $page);
-            $this->assertStringNotContainsString('
-    window.ejApplyFixType();', $body, $page.' must not restate a saved document');
+            $this->assertStringNotContainsString('setTimeout(window.ejApplyFixType, 0);', $body, $page.' must not restate a saved document');
         }
     }
 

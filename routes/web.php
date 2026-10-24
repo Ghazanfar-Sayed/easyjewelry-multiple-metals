@@ -350,6 +350,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
         Route::get('/viewaccounts', [Pages\ViewaccountsController::class, 'index'])->name('viewaccounts');
         Route::get('/viewbarcodes', [Pages\ViewbarcodesController::class, 'index'])->name('viewbarcodes');
+        Route::get('/barcodehistory', [Pages\BarcodehistoryController::class, 'index'])->name('barcodehistory');
         Route::get('/viewbill', [Pages\ViewbillController::class, 'index'])->name('viewbill');
         Route::get('/viewbills', [Pages\ViewbillsController::class, 'index'])->name('viewbills');
         Route::get('/viewbillwholesale', [Pages\ViewbillwholesaleController::class, 'index'])->name('viewbillwholesale');

@@ -136,7 +136,7 @@ class TradingProfitAndLossTest extends TestCase
         $this->assertEqualsWithDelta(20000.0, $rows['Sales']['amount'], 1e-9);
         $this->assertEqualsWithDelta(300.0, $rows['Purchase']['metal'], 1e-9);
         $this->assertEqualsWithDelta(120000.0, $rows['Purchase']['gold'], 1e-9);
-        $this->assertEqualsWithDelta(11000.0, $rows['Purchase']['amount'], 1e-9);
+        $this->assertEqualsWithDelta(11000.0, $rows['Purchase']['amount'], 1e-9, 'the making paid on purchases');
         $this->assertFalse($rows['Sales']['counted']);
         $this->assertFalse($rows['Purchase']['counted']);
 

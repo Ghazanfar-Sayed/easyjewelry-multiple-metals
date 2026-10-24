@@ -31,7 +31,7 @@ class SmokeTest extends Command
         'transactionc' => 'tbl_transaction_currency', 'transactionsc' => 'tbl_transaction_currency', 'voucherc' => 'tbl_transaction_currency', 'voucherm' => 'tbl_transaction_metal_main',
         'transferbt' => 'tbl_bank_transfer', 'transfersbt' => 'tbl_bank_transfer', 'exchange' => 'tbl_exchange_metal', 'opening' => 'tbl_opening', 'fixing' => 'tbl_fix_metal',
         'salesreturn' => 'tbl_sales_return', 'purchasereturn' => 'tbl_purchase_return', 'stocktaking' => 'tbl_metal_stocktaking', 'loan' => 'tbl_loan', 'scheme' => 'tbl_scheme',
-        'layaway' => 'tbl_layaway', 'order' => 'tbl_order', 'location' => 'tbl_location', 'barcode' => 'tbl_item', 'item' => 'tbl_item', 'position' => 'tbl_position',
+        'layaway' => 'tbl_layaway', 'order' => 'tbl_order', 'location' => 'tbl_location', 'barcodehistory' => 'tbl_item_barcode', 'barcode' => 'tbl_item', 'item' => 'tbl_item', 'position' => 'tbl_position',
         'branch' => 'tbl_branch', 'user' => 'tbl_user', 'currenc' => 'tbl_currency', 'hedgevoucher' => 'tbl_invoice', 'field' => 'tbl_field', 'salesman' => 'tbl_salesman',
     ];
 

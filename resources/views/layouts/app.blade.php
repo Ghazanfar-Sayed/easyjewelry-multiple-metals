@@ -2206,7 +2206,15 @@ $(document).ready(function(){
   @if (in_array(request()->path(), ['createinvoice', 'createinvoice1', 'createinvoice2', 'createinvoicewholesale', 'enterbill', 'enterbill1', 'enterbillwholesale', 'entersalesreturn', 'entersalesreturn1', 'entersalesreturn2', 'enterpurchasereturn'], true))
     // Entry pages start in the state their Fix / Unfix select already shows. Edit and view
     // pages are left alone so a saved document keeps the rate it was written with.
-    window.ejApplyFixType();
+    //
+    // Deferred on purpose: every entry page's own ready handler (stacked after this one) fills
+    // Rate (Ounce) with today's gold rate, fetchgoldrate(). Applied straight away, the rule
+    // zeroed the box and locked it, and the page then wrote the rate back into the locked box,
+    // so a page that OPENS on Unfix (enterbillwholesale, entersalesreturn, entersalesreturn2,
+    // enterpurchasereturn) priced the gold of every line at its karat rate. A timeout queued
+    // here runs once all the ready handlers have, so today's rate is remembered for Fix and the
+    // box shows 0 on Unfix.
+    setTimeout(window.ejApplyFixType, 0);
   @endif
 
   $('.ej-karat-rate').on('change keyup', function () {

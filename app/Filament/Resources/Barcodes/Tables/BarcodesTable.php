@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Barcodes\Tables;
 
+use App\Filament\Pages\Barcodes\BarcodeHistory;
 use App\Filament\Pages\Barcodes\PrintLabels;
 use App\Filament\Pages\ChangeLocation;
 use App\Filament\Resources\Barcodes\Support\BarcodeDocuments;
@@ -51,6 +52,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *    with (Metal Transfer has no single-document page, as in the legacy app);
  *  - "Print labels" (row + bulk action) hands the selected ids to the
  *    Barcodes\PrintLabels page, which runs the legacy Zebra Browser Print JS;
+ *  - "History" (row action) opens Barcodes\BarcodeHistory: every transaction of the piece;
  *  - the searched words are marked inside the searchable cells (In ID, Barcode,
  *    Description, Remarks), like the classic page's DataTables searchHighlight.
  */
@@ -171,6 +173,12 @@ class BarcodesTable
                     ->options(fn () => [0 => 'Unspecified'] + LegacyOptions::locations()),
             ])
             ->recordActions([
+                Action::make('history')
+                    ->label('History')
+                    ->icon(Heroicon::OutlinedClock)
+                    ->color('info')
+                    ->url(fn (ItemBarcode $record) => BarcodeHistory::getUrl(['barcode' => (string) $record->barcode]))
+                    ->openUrlInNewTab(),
                 Action::make('printLabel')
                     ->label('Print label')
                     ->icon(Heroicon::OutlinedPrinter)
