@@ -22,6 +22,7 @@ class EnsureAllowedUrl
     protected const ALIASES = [
         'tradingprofitandloss' => 'profitandlosssheet',
         'barcodehistory' => 'viewbarcodes',
+        'transactionsearch' => 'viewparties',
     ];
 
     public function handle(Request $request, Closure $next): Response

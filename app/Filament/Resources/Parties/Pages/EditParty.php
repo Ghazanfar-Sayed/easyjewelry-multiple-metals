@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Parties\Pages;
 
+use App\Filament\Pages\FindTransactions;
 use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
@@ -60,6 +61,12 @@ class EditParty extends EditRecord
                 ->icon(Heroicon::OutlinedDocumentText)
                 ->color('info')
                 ->url(fn (Party $record) => PartyStatement::getUrl(['party' => $record->id])),
+            Action::make('history')
+                ->label('History')
+                ->icon(Heroicon::OutlinedClock)
+                ->color('info')
+                ->url(fn (Party $record) => FindTransactions::getUrl(['party' => $record->id]))
+                ->visible(fn () => FindTransactions::canAccess()),
             PartyOpeningAction::make(),
             DeleteAction::make()
                 ->disabled(fn (Party $record) => PartiesTable::inUse($record))

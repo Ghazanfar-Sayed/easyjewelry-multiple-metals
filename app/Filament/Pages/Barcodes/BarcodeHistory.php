@@ -27,11 +27,13 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Url;
+use UnitEnum;
 
 /**
  * Added after the port — "Barcode History": every transaction of one barcoded piece, oldest
  * first, opened from the History action on the Metal Barcodes rows (?barcode=000123; the legacy
- * style ?id=<tbl_item_barcode id> works too). The search box takes a typed or scanned barcode.
+ * style ?id=<tbl_item_barcode id> works too), or as "Barcode Search" from the Search group of the
+ * sidebar, where the search box takes a typed or scanned barcode.
  *
  * The rows come from App\Services\BarcodeHistoryService, shared with the classic /barcodehistory
  * page; this page only adds the Filament document links (the classic page where a resource has no
@@ -43,7 +45,12 @@ class BarcodeHistory extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static bool $shouldRegisterNavigation = false;
+    // the Search group, right after Reminders (AdminPanelProvider::GROUPS), with Transaction Search
+    protected static string|UnitEnum|null $navigationGroup = 'Search';
+
+    protected static ?string $navigationLabel = 'Barcode Search';
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $title = 'Barcode History';
 

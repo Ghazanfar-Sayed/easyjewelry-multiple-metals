@@ -22,7 +22,12 @@
       <div class="card">
         <div class="card-header">
           <h3 class="card-title">Party Statement</h3>
-          <h3 class="card-title" style="float:right"><b>{{ $branchname }}</b> : {{ $partyname }} ({{ $currencyabb }})</h3>
+          <h3 class="card-title" style="float:right"><b>{{ $branchname }}</b> : {{ $partyname }} ({{ $currencyabb }})
+            {{-- added after the port: every document of the party, also the ones the statement does not post --}}
+            @if (\App\Support\LegacyAccess::allows(['transactionsearch', 'viewparties']))
+              <a class="btn btn-info btn-sm ml-2" href="{{ url('/transactionsearch?party='.$id) }}"><i class="fas fa-search"></i> Transaction search</a>
+            @endif
+          </h3>
 
         </div>
         <div class="card-body">

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\FindTransactions;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Support\Legacy;
@@ -111,6 +112,13 @@ class PartyStatement extends Page implements HasTable
                 ->icon(Heroicon::OutlinedUsers)
                 ->color('gray')
                 ->url(fn (): string => PartyResource::getUrl('edit', ['record' => $this->party])),
+            // every document of the party, also the ones the statement does not post
+            Action::make('history')
+                ->label('Transaction search')
+                ->icon(Heroicon::OutlinedMagnifyingGlass)
+                ->color('info')
+                ->url(fn (): string => FindTransactions::getUrl(['party' => $this->party]))
+                ->visible(fn () => FindTransactions::canAccess()),
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Parties\Tables;
 
+use App\Filament\Pages\FindTransactions;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Models\Party;
@@ -109,6 +110,13 @@ class PartiesTable
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->color('info')
                     ->url(fn (Party $record) => \App\Filament\Pages\Reports\PartyStatement::getUrl(['party' => $record->id])),
+                // every document of the party (Transaction Search)
+                Action::make('history')
+                    ->label('History')
+                    ->icon(Heroicon::OutlinedClock)
+                    ->color('info')
+                    ->url(fn (Party $record) => FindTransactions::getUrl(['party' => $record->id]))
+                    ->visible(fn () => FindTransactions::canAccess()),
                 // party.edit / party.delete (the legacy list disabled both for salesmen, role 2)
                 EditAction::make(),
                 PartyOpeningAction::make()

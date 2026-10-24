@@ -386,6 +386,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/viewopeningsm', [Pages\ViewopeningsmController::class, 'index'])->name('viewopeningsm');
         Route::get('/vieworders', [Pages\ViewordersController::class, 'index'])->name('vieworders');
         Route::get('/viewparties', [Pages\ViewpartiesController::class, 'index'])->name('viewparties');
+        Route::get('/transactionsearch', [Pages\TransactionsearchController::class, 'index'])->name('transactionsearch');
         Route::get('/viewpartytypes', [Pages\ViewpartytypesController::class, 'index'])->name('viewpartytypes');
         Route::get('/viewpositions', [Pages\ViewpositionsController::class, 'index'])->name('viewpositions');
         Route::get('/viewpurchasereturn', [Pages\ViewpurchasereturnController::class, 'index'])->name('viewpurchasereturn');

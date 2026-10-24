@@ -52,7 +52,7 @@ class AdminPanelProvider extends PanelProvider
      */
     public const GROUPS = [
         // Everyday
-        'Reminders',
+        'Reminders', 'Search',
         // Sales
         'Metal Sales', 'Sales Return Credit Notes', 'Orders', 'Metal Layaway',
         // Purchasing
@@ -111,6 +111,7 @@ class AdminPanelProvider extends PanelProvider
         'Openings' => Heroicon::OutlinedFolderOpen,                 // fa-folder-open
         'Accounts' => Heroicon::OutlinedBuildingLibrary,            // fa-university
         'Users' => Heroicon::OutlinedUserGroup,                     // fa-users
+        'Search' => Heroicon::OutlinedMagnifyingGlass,              // fa-search (added after the port)
         'Settings' => Heroicon::OutlinedCog6Tooth,                  // fa-cogs
         'Shopify' => Heroicon::OutlinedBuildingStorefront,          // fa-store
     ];

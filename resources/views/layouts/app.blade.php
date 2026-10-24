@@ -470,6 +470,8 @@
             $nav = [
                 'dailyreport'          => $page('dailyreport'),
                 'reminders'            => $can('reminder.create') || $page('viewreminders'),
+                // added after the port: Transaction Search (allowed by viewparties.php) and Barcode Search (viewbarcodes.php)
+                'search'               => $page(['viewparties', 'viewbarcodes']),
                 'auditlog'             => $isAdmin,
                 'branches'             => $page('branch'),
                 'sales'                => $page(['createinvoice', 'createinvoicewholesale', 'viewinvoices']),
@@ -549,6 +551,34 @@
                     <a href="{{ url('/viewreminders') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Reminders</p>
+                    </a>
+                  </li>
+                  @endif
+                </ul>
+              </li>
+        @endif
+
+        {{-- added after the port: the "Search" group, right after Reminders as in the Filament sidebar --}}
+        @if ($nav['search'])
+              <li class="nav-item">
+                <a  class="nav-link">
+                  <i class="nav-icon fas fa-search"></i>
+                  <p>Search<i class="right fas fa-angle-left"></i></p>
+                </a>
+                <ul class="nav nav-treeview">
+                  @if ($page('viewparties'))
+                  <li class="nav-item">
+                    <a href="{{ url('/transactionsearch') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Transaction Search</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('viewbarcodes'))
+                  <li class="nav-item">
+                    <a href="{{ url('/barcodehistory') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Barcode Search</p>
                     </a>
                   </li>
                   @endif

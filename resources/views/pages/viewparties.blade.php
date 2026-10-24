@@ -65,6 +65,7 @@
                     <th>Attachment(s)</th>
                     <th>Edit</th>
                     <th>Delete</th>
+                    <th>History</th>
                 </tr>
             </thead>
 
@@ -92,6 +93,10 @@
                     </td>
                     <td>
                     <button type="button" id="{{ $rowparty->id }}"  class="btn btn-danger btndeleteviewparty" style="width:100%" {{ $row['disabled'] }} {{ $row['disabledsalesman'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
+                    </td>
+                    {{-- added after the port: every document of the party (Transaction Search) --}}
+                    <td>
+                    <a href="{{ url('/transactionsearch?party='.$rowparty->id) }}" class="btn btn-info" style="width:100%" title="History"><i style="color:#ffffff" class="fas fa-history"></i></a>
                     </td>
                 </tr>
             @endforeach
