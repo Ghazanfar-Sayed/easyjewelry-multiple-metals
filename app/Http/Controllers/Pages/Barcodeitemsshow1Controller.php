@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -119,7 +121,16 @@ class Barcodeitemsshow1Controller extends PageController
             $ids = (array) $request->input('itemsubdetailid', []);
             $gweights = (array) $request->input('itemsubdetailgweight', []);
 
-            DB::transaction(function () use ($ids, $gweights) {
+            // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port. The pieces' gross weights
+            // split the document's making, so the document is reposted.
+            $ledgerType = match ($tablename) {
+                'tbl_bill' => SourceType::BILL,
+                'tbl_exchange_metal' => SourceType::EXCHANGE,
+                'tbl_opening' => SourceType::OPENING,
+                default => null,
+            };
+
+            DB::transaction(function () use ($ids, $gweights, $ledgerType, $id) {
                 for ($i = 0; $i < count($ids); $i++) {
                     $subid = (int) $ids[$i];
 
@@ -130,6 +141,11 @@ class Barcodeitemsshow1Controller extends PageController
                     DB::table('tbl_item_barcode')->where('id', $subid)->update([
                         'pweight' => DB::raw('gweight * purity'),
                     ]);
+                }
+
+                // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
+                if ($ledgerType !== null) {
+                    GoldLedger::sync($ledgerType, $id);
                 }
             });
 

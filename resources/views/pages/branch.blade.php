@@ -233,6 +233,7 @@ $(document).ready(function () {
                 $('#barcodeableedititem').val(data['barcodeable']);
                 $('#descriptionedititem').val(data['description']);
                 $('#categoryedititem').val(data['category_id'] || '');
+                $('#metaledititem').val(data['metal']); // PORT-ERA ADDITION: gold ledger metal — keep on re-port
             }
         });
 

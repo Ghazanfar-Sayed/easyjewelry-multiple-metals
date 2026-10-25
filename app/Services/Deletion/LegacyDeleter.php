@@ -3,8 +3,12 @@
 namespace App\Services\Deletion;
 
 use App\Exceptions\ClosedPeriodException;
+use App\Services\GoldLedger\GoldLedger;
+use App\Services\GoldLedger\Mapping\FixingMapper;
 use App\Services\MetalRevaluationWriter;
 use App\Support\ClosingDate;
+use App\Support\GoldLedger\LedgerRefusedException;
+use App\Support\GoldLedger\SourceType;
 use App\Support\MetalTransactionKind;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
@@ -48,31 +52,71 @@ class LegacyDeleter
 
     public const METAL_REVALUATION = 42;
 
+    /** The delete types whose document the gold ledger posts (README "Gold ledger"). */
+    public const LEDGER_SOURCES = [
+        self::INVOICE => SourceType::INVOICE,
+        self::TRANSACTION_METAL => SourceType::VOUCHER,
+        self::BILL => SourceType::BILL,
+        self::EXCHANGE_METAL => SourceType::EXCHANGE,
+        self::FIX_METAL => SourceType::FIXING,
+        self::SALES_RETURN => SourceType::SALES_RETURN,
+        self::PURCHASE_RETURN => SourceType::PURCHASE_RETURN,
+        self::OPENING => SourceType::OPENING,
+    ];
+
     /** Run the legacy delete for a (type, id) pair inside one transaction. */
     public function delete(int $type, int $id, int $userId = 0): void
     {
         $this->guardClosingDate($type, $id);
 
-        DB::transaction(function () use ($type, $id, $userId) {
-            match ($type) {
-                self::INVOICE => $this->deleteInvoice($id, $userId),
-                self::TRANSACTION_CURRENCY => $this->deleteTransactionCurrency($id, $userId),
-                self::TRANSACTION_METAL => $this->deleteTransactionMetal($id, $userId),
-                self::EXPENSE => $this->deleteExpense($id, $userId),
-                self::BILL => $this->deleteBill($id, $userId),
-                self::EXCHANGE_METAL => $this->deleteExchangeMetal($id, $userId),
-                self::BANK_TRANSFER => $this->deleteBankTransfer($id, $userId),
-                self::FIX_METAL => $this->deleteFixMetal($id, $userId),
-                self::SALES_RETURN => $this->deleteSalesReturn($id, $userId),
-                self::PURCHASE_RETURN => $this->deletePurchaseReturn($id, $userId),
-                self::ORDER => $this->deleteOrder($id),
-                self::JOURNAL => $this->deleteJournal($id, $userId),
-                self::OPENING => $this->deleteOpening($id, $userId),
-                self::METAL_STOCKTAKING => $this->deleteStocktaking($id),
-                self::METAL_REVALUATION => $this->deleteMetalRevaluation($id, $userId),
-                default => throw new \InvalidArgumentException('Unsupported legacy delete type '.$type),
-            };
-        });
+        try {
+            DB::transaction(function () use ($type, $id, $userId) {
+                $ledger = $this->ledgerSource($type, $id); // gold ledger (README "Gold ledger")
+
+                match ($type) {
+                    self::INVOICE => $this->deleteInvoice($id, $userId),
+                    self::TRANSACTION_CURRENCY => $this->deleteTransactionCurrency($id, $userId),
+                    self::TRANSACTION_METAL => $this->deleteTransactionMetal($id, $userId),
+                    self::EXPENSE => $this->deleteExpense($id, $userId),
+                    self::BILL => $this->deleteBill($id, $userId),
+                    self::EXCHANGE_METAL => $this->deleteExchangeMetal($id, $userId),
+                    self::BANK_TRANSFER => $this->deleteBankTransfer($id, $userId),
+                    self::FIX_METAL => $this->deleteFixMetal($id, $userId),
+                    self::SALES_RETURN => $this->deleteSalesReturn($id, $userId),
+                    self::PURCHASE_RETURN => $this->deletePurchaseReturn($id, $userId),
+                    self::ORDER => $this->deleteOrder($id),
+                    self::JOURNAL => $this->deleteJournal($id, $userId),
+                    self::OPENING => $this->deleteOpening($id, $userId),
+                    self::METAL_STOCKTAKING => $this->deleteStocktaking($id),
+                    self::METAL_REVALUATION => $this->deleteMetalRevaluation($id, $userId),
+                    default => throw new \InvalidArgumentException('Unsupported legacy delete type '.$type),
+                };
+
+                if ($ledger !== null) {
+                    GoldLedger::sync(...$ledger); // gold ledger (README "Gold ledger")
+                }
+            });
+        } catch (LedgerRefusedException $e) {
+            // gold ledger (README "Gold ledger"): nothing was deleted; same outcome as the closing-date guard
+            Notification::make()->danger()->title($e->title)->body($e->getMessage())->persistent()->send();
+
+            throw (new Halt)->rollBackDatabaseTransaction();
+        }
+    }
+
+    /**
+     * The gold ledger document a delete reposts, [SourceType, id], or null for a type the ledger does
+     * not post. A hedge fixing is posted with its invoice / bill, so that one is reposted — read before
+     * the row goes.
+     */
+    protected function ledgerSource(int $type, int $id): ?array
+    {
+        $source = self::LEDGER_SOURCES[$type] ?? null;
+        if ($source === null) {
+            return null;
+        }
+
+        return ($type === self::FIX_METAL ? FixingMapper::owner($id) : null) ?? [$source, $id];
     }
 
     /** ajaxdelete type 9 */

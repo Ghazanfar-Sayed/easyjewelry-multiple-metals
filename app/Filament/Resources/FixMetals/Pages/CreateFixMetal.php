@@ -5,7 +5,10 @@ namespace App\Filament\Resources\FixMetals\Pages;
 use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\FixMetals\Schemas\FixMetalForm;
 use App\Filament\Support\GuardsClosingDateOnCreate;
+use App\Filament\Support\ReportsLedgerRefusal;
 use App\Filament\Support\TransactionMath;
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 class CreateFixMetal extends CreateRecord
 {
     use GuardsClosingDateOnCreate;
+    use ReportsLedgerRefusal;
 
     protected static string $resource = FixMetalResource::class;
 
@@ -46,6 +50,8 @@ class CreateFixMetal extends CreateRecord
             ]);
             $record->save();
             recordFixMetalAudit($record->getKey(), 'Added', Legacy::userId());
+
+            GoldLedger::sync(SourceType::FIXING, (int) $record->getKey()); // gold ledger (README "Gold ledger")
 
             return $record;
         });

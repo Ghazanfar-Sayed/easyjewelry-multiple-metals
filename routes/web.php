@@ -68,6 +68,9 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::match(['get', 'post'], '/ajaxupdateuserinfo', [AjaxController::class, 'ajaxupdateuserinfo'])->name('ajaxupdateuserinfo');
         Route::match(['get', 'post'], '/ajaxusernotes', [AjaxController::class, 'ajaxusernotes'])->name('ajaxusernotes');
         Route::match(['get', 'post'], '/ajaxviewtransactionsc1', [AjaxController::class, 'ajaxviewtransactionsc1'])->name('ajaxviewtransactionsc1');
+        // PORT-ERA ADDITION (gold ledger reports: no legacy file, README "Gold ledger") — keep on re-port
+        Route::get('/ajaxgoldledgerlayers', [AjaxController::class, 'ajaxgoldledgerlayers'])->name('ajaxgoldledgerlayers');
+        Route::get('/ajaxgoldledgermovements', [AjaxController::class, 'ajaxgoldledgermovements'])->name('ajaxgoldledgermovements');
     });
 
     // ---- Modal form handlers (modals/*.php POST blocks) ----
@@ -302,6 +305,15 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/partystatement1', [Pages\Partystatement1Controller::class, 'index'])->name('partystatement1');
         Route::get('/profitandlosssheet', [Pages\ProfitandlosssheetController::class, 'index'])->name('profitandlosssheet');
         Route::get('/tradingprofitandloss', [Pages\TradingprofitandlossController::class, 'index'])->name('tradingprofitandloss');
+        // PORT-ERA ADDITION: Reports > Gold Ledger (no legacy files, README "Gold ledger") — keep on re-port.
+        // Same audience as the P&L pages (EnsureAllowedUrl::ALIASES); Ledger Reconciliation is admin only.
+        Route::get('/goldtradingpnl', [Pages\GoldtradingpnlController::class, 'index'])->name('goldtradingpnl');
+        Route::get('/goldmakingpnl', [Pages\GoldmakingpnlController::class, 'index'])->name('goldmakingpnl');
+        Route::get('/goldinventoryvaluation', [Pages\GoldinventoryvaluationController::class, 'index'])->name('goldinventoryvaluation');
+        Route::post('/goldinventoryvaluation', [Pages\GoldinventoryvaluationController::class, 'store']);
+        Route::get('/goldbusinesssummary', [Pages\GoldbusinesssummaryController::class, 'index'])->name('goldbusinesssummary');
+        Route::get('/goldobligations', [Pages\GoldobligationsController::class, 'index'])->name('goldobligations');
+        Route::get('/ledgerreconciliation', [Pages\LedgerreconciliationController::class, 'index'])->name('ledgerreconciliation');
         Route::get('/purchasereportbybranch', [Pages\PurchasereportbybranchController::class, 'index'])->name('purchasereportbybranch');
         Route::get('/purchasereportbybranchdetail', [Pages\PurchasereportbybranchdetailController::class, 'index'])->name('purchasereportbybranchdetail');
         Route::get('/purchasereportbyitem', [Pages\PurchasereportbyitemController::class, 'index'])->name('purchasereportbyitem');

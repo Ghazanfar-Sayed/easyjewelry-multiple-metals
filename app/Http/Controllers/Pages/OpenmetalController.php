@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,12 +51,16 @@ class OpenmetalController extends PageController
         $openmetalbranch = (int) $request->input('openmetalbranch');
         $userid = Legacy::userId();
 
+        // PORT-ERA ADDITION: gold ledger opening cost — keep on re-port. Blank = NULL = the gold
+        // rate on the books for the opening date.
+        $costperpuregram = trim(str_replace(',', '', (string) $request->input('costperpuregram')));
+
         $opening_id = 0;
 
         DB::transaction(function () use (
             $request, $item_id, $productdesc, $productpurity, $productqty, $productgweight, $productpweight,
             $productunitmaking, $producttotalmaking, $productbarcodeable, $dproductid, $countrowtypes,
-            $dgweight, $dgweighttag, $dremarks, $dlocation, $openmetalbranch, $userid, &$opening_id
+            $dgweight, $dgweighttag, $dremarks, $dlocation, $openmetalbranch, $userid, $costperpuregram, &$opening_id
         ) {
             $opening_id = DB::table('tbl_opening')->insertGetId([
                 'date' => todbdate($request->input('date')),
@@ -63,6 +69,7 @@ class OpenmetalController extends PageController
                 'totalpweight' => (float) $request->input('totalpweightshow', 0),
                 'subtotalmaking' => array_sum($producttotalmaking),
                 'totalmaking' => array_sum($producttotalmaking),
+                'cost_per_pure_gram' => $costperpuregram === '' ? null : (float) $costperpuregram, // PORT-ERA ADDITION: gold ledger opening cost — keep on re-port
                 'creator' => $userid,
                 'branch' => $openmetalbranch,
             ]);
@@ -141,6 +148,8 @@ class OpenmetalController extends PageController
             }
 
             recordOpeningAudit($opening_id, 'Added', $userid);
+
+            GoldLedger::sync(SourceType::OPENING, (int) $opening_id); // PORT-ERA ADDITION: gold ledger — keep on re-port
         });
 
         if (count($dproductid) > 0) {

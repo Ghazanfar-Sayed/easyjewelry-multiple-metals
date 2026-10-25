@@ -5,7 +5,10 @@ namespace App\Filament\Resources\TransactionMetals\Pages;
 use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\ReportsLedgerRefusal;
 use App\Filament\Support\TransactionMath;
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use App\Support\MetalTransactionKind;
 use Filament\Resources\Pages\EditRecord;
@@ -18,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 class EditTransactionMetal extends EditRecord
 {
     use GuardsClosingDateOnEdit;
+    use ReportsLedgerRefusal;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'transaction_metal';
@@ -121,6 +125,8 @@ class EditTransactionMetal extends EditRecord
             CreateTransactionMetal::insertLines($id, $header, $lines, $branch, $userid);
 
             recordTransactionMetalAudit($id, 'Edited', $userid, $before);
+
+            GoldLedger::sync(SourceType::VOUCHER, $id); // gold ledger (README "Gold ledger")
 
             return $record;
         });

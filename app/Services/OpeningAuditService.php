@@ -81,6 +81,8 @@ class OpeningAuditService extends InvoiceAuditService
                 'gweight' => $row->totalgweight,
                 'pweight' => $row->totalpweight,
                 'making' => $row->totalmaking,
+                // gold ledger: tbl_opening.cost_per_pure_gram, NULL = the book rate for the date
+                'cost_per_pure_gram' => ($row->cost_per_pure_gram ?? null) === null ? 'Book rate' : (string) (float) $row->cost_per_pure_gram,
                 'total' => $row->totalpweight,
                 'currency' => '',
                 'creator' => static::userName($row->creator),
@@ -104,6 +106,7 @@ class OpeningAuditService extends InvoiceAuditService
             ['label' => 'Gross weight', 'key' => 'gweight', 'type' => 'weight'],
             ['label' => 'Pure weight', 'key' => 'pweight', 'type' => 'weight'],
             ['label' => 'Making', 'key' => 'making', 'type' => 'amount'],
+            ['label' => 'Cost per pure gram', 'key' => 'cost_per_pure_gram', 'type' => 'text'], // gold ledger
             ['label' => 'Entered by', 'key' => 'creator', 'type' => 'text'],
         ];
     }

@@ -80,6 +80,20 @@
 
           </div>
 
+          {{-- PORT-ERA ADDITION: gold ledger opening cost — keep on re-port --}}
+          <div class="col-md-6">
+
+          <label>Cost per pure gram</label>
+                <div class="input-group">
+                  <input type="text" class="form-control" name="costperpuregram" id="costperpuregram" value="" autocomplete="off" placeholder="Book rate">
+                  <div class="input-group-append">
+                    <span class="input-group-text"><b>/ g</b></span>
+                  </div>
+          </div>
+          <small class="form-text text-muted">Blank = the gold rate on the books for the opening date</small>
+
+          </div>
+
 
           </div>
 
@@ -263,6 +277,9 @@ $(document).ready (function (){
      };
 
   AutoNumeric.multiple(".autonumericamount",null, autonumericamount);
+
+  // PORT-ERA ADDITION: gold ledger opening cost — keep on re-port (blank stays blank = book rate)
+  new AutoNumeric('#costperpuregram', { modifyValueOnWheel: false, unformatOnSubmit: true, minimumValue: 0, decimalPlaces: amount_accuracy });
 
 
 

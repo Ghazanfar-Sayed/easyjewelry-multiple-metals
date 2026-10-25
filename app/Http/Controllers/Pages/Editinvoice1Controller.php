@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -337,6 +339,9 @@ class Editinvoice1Controller extends PageController
                         ]);
                     }
                 }
+
+                // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
+                GoldLedger::sync(SourceType::INVOICE, $id);
             });
         } catch (QueryException $e) {
             return swal_redirect('Please try again !', 'Could not save the invoice');

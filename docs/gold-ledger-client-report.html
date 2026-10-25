@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gold Ledger Delivery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+  /* Layout: one calm reading column; the two P&Ls sit side by side in their own colours so the page itself shows they are separate. */
+  :root {
+    --bg: #f5f5f2;
+    --paper: #ffffff;
+    --ink: #1b1e24;
+    --muted: #5d636b;
+    --line: #e1e0da;
+    --gold: #94701d;       /* gold trading */
+    --gold-soft: #f4ecd9;
+    --making: #2f5f74;     /* making */
+    --making-soft: #e2edf2;
+    --ok: #2a7a52;
+    --warn: #a8461f;
+    --warn-soft: #f7e7df;
+    --display: "Archivo", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+    --body: "Source Sans 3", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171b; --paper: #1d2026; --ink: #e9e7e2; --muted: #a3a8af; --line: #31353c;
+      --gold: #dcb55c; --gold-soft: #2c2616; --making: #7fb3c9; --making-soft: #172830;
+      --ok: #62c493; --warn: #ec9a76; --warn-soft: #33211a; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #15171b; --paper: #1d2026; --ink: #e9e7e2; --muted: #a3a8af; --line: #31353c;
+    --gold: #dcb55c; --gold-soft: #2c2616; --making: #7fb3c9; --making-soft: #172830;
+    --ok: #62c493; --warn: #ec9a76; --warn-soft: #33211a; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 var(--body);
+  }
+  .page {
+    max-width: 880px; margin: 0 auto;
+    padding-block: 40px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; gap: 36px;
+  }
+  h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.1; font-weight: 800; letter-spacing: -0.015em; }
+  h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); }
+  h3 { font-size: 20px; font-weight: 700; }
+  p { margin: 0; }
+  .eyebrow { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .lede { font-size: 18px; color: var(--muted); max-width: 62ch; }
+  header { display: grid; gap: 12px; }
+  section { display: grid; gap: 14px; }
+
+  .pnl { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .pnl article {
+    min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 10px;
+    padding: 20px; display: grid; gap: 10px; align-content: start;
+  }
+  .pnl .gold { border-top: 4px solid var(--gold); }
+  .pnl .making { border-top: 4px solid var(--making); }
+  .pnl .gold h3 { color: var(--gold); }
+  .pnl .making h3 { color: var(--making); }
+  ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+  .separate {
+    display: flex; gap: 10px; align-items: center; font-weight: 600;
+    padding: 10px 14px; border-radius: 8px; background: var(--paper); border: 1px dashed var(--line);
+  }
+  .separate .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+
+  .example { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: grid; gap: 10px; min-width: 0; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.result td { border-bottom: none; font-weight: 700; color: var(--gold); }
+  .small { font-size: 14px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+  .chip.gold { background: var(--gold-soft); color: var(--gold); }
+  .chip.making { background: var(--making-soft); color: var(--making); }
+
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 28px; }
+  .two > div { min-width: 0; display: grid; gap: 8px; align-content: start; }
+  .check li::marker { content: "✓  "; color: var(--ok); font-weight: 700; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 20px 28px; }
+  .stat strong { display: block; font-family: var(--display); font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 14px; color: var(--muted); }
+
+  ol.steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+  ol.steps li::marker { font-family: var(--display); font-weight: 700; color: var(--gold); }
+
+  .decide { background: var(--warn-soft); border-radius: 10px; padding: 16px 20px; display: grid; gap: 8px; }
+  .decide h3 { font-size: 17px; color: var(--warn); }
+  footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <p class="eyebrow">Easy Jewelry · Delivery report · October 2026</p>
+    <h1>Gold profit and making profit, now measured separately</h1>
+    <p class="lede">Every sale now shows two results: what you earned on the gold, and what you earned on the
+      making. Both are measured against what that gold and that making actually cost you, never against today's
+      market price.</p>
+  </header>
+
+  <section>
+    <h2>The two profit reports</h2>
+    <div class="pnl">
+      <article class="gold">
+        <h3>Gold Trading P&amp;L</h3>
+        <p>Profit on priced gold you bought and sold.</p>
+        <ul>
+          <li>Measured in pure grams, so 18K, 22K and 24K compare fairly</li>
+          <li>Oldest gold sold first (FIFO), at its real purchase price</li>
+          <li>Fix sales, fixings and returns all included</li>
+        </ul>
+      </article>
+      <article class="making">
+        <h3>Making P&amp;L</h3>
+        <p>Profit on the making charges.</p>
+        <ul>
+          <li>Making charged, against the making you paid for that exact piece or weight</li>
+          <li>Discounts are reflected automatically</li>
+          <li>A revaluation never changes the recorded cost</li>
+        </ul>
+      </article>
+    </div>
+    <p class="separate"><span class="dot" style="background: var(--gold)"></span><span class="dot" style="background: var(--making)"></span>
+      The two results appear side by side and are never added into one figure.</p>
+  </section>
+
+  <section>
+    <h2>How it counts, in one example</h2>
+    <div class="example">
+      <div class="table-wrap"><table>
+        <tbody>
+          <tr><td>Bought 100 g pure at 100 AED</td><td class="num">10,000</td></tr>
+          <tr><td>Bought 200 g pure at 105 AED</td><td class="num">21,000</td></tr>
+          <tr><td>Sold 150 g pure at 120 AED</td><td class="num">18,000</td></tr>
+          <tr><td>Cost of the gold sold: the oldest 100 g at 100 + 50 g at 105</td><td class="num">15,250</td></tr>
+          <tr class="result"><td>Gold trading profit</td><td class="num">2,750</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small">The 150 g left keep their 105 AED purchase price. A rise in the market price shows as an
+        unrealized gain in the valuation report, and only becomes profit when the gold is sold.</p>
+      <div class="chips"><span class="chip gold">Ring sale: gold +375 AED</span><span class="chip making">same ring: making +200 AED</span></div>
+    </div>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2>Also included</h2>
+      <ul>
+        <li><strong>Unfix gold</strong>: tracked as grams owed per customer and supplier, and priced only when
+          it is fixed</li>
+        <li><strong>Gold Obligations</strong>: who owes metal, how much, and since when</li>
+        <li><strong>Inventory valuation</strong>: today's market value against the real cost, with snapshots</li>
+        <li><strong>Business summary</strong>: gold, making, expenses and the unrealized gain, side by side</li>
+        <li><strong>Reconciliation</strong>: a check that physical stock = priced gold ± metal owed</li>
+      </ul>
+    </div>
+    <div>
+      <h2>What is protected (once switched on)</h2>
+      <ul class="check">
+        <li>A Fix sale is refused when there is not enough priced gold</li>
+        <li>A purchase cannot be deleted or reduced once its gold was sold</li>
+        <li>Edits stay as easy as before, and each one is kept as a traceable correction</li>
+        <li>Revaluation changes stock only: no journal entries and no change to past profit</li>
+        <li>Exact decimal arithmetic, with no rounding drift</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>Delivered and tested</h2>
+    <div class="stats">
+      <div class="stat"><strong>6</strong><span>new reports, in the classic screens and the new admin panel</span></div>
+      <div class="stat"><strong>102</strong><span>automated tests of the gold ledger, all passing</span></div>
+      <div class="stat"><strong>390</strong><span>screens checked, 0 errors</span></div>
+      <div class="stat"><strong>13</strong><span>documents in a hands-on test you can try yourself</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Next steps</h2>
+    <ol class="steps">
+      <li>Try the hands-on test (about 30 minutes) and compare the reports with the expected figures.</li>
+      <li>Check that each item is set to the right metal (gold or silver). This is filled in automatically from
+        the karat.</li>
+      <li>We rebuild the reports from your full history and go through the list of points to review with you.</li>
+      <li>Switch the controls on.</li>
+    </ol>
+  </section>
+
+  <section class="decide">
+    <h3>Two things to know before switching on</h3>
+    <ul>
+      <li><strong>Strict sale check.</strong> Once switched on, a Fix sale of gold that was bought Unfix and not
+        yet fixed is refused. The history rebuild shows how often this would have happened, so we can decide
+        together before switching on.</li>
+      <li><strong>Manufacturing is not included yet.</strong> Work in progress, scrap and wastage are planned as
+        the next phase.</li>
+    </ul>
+  </section>
+
+  <footer>Gold Ledger · Easy Jewelry · Reports are under Reports → Gold Ledger (classic screens) and the
+    Gold Ledger group (admin panel).</footer>
+</div>
+</body>
+</html>
