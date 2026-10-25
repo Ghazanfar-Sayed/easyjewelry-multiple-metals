@@ -8,9 +8,6 @@ use App\Filament\Resources\ExchangeMetals\Tables\ExchangeMetalsTable;
 use App\Filament\Support\ExchangeItemPicker;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
-use App\Filament\Support\ReportsLedgerRefusal;
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -25,7 +22,6 @@ use Illuminate\Support\Facades\DB;
 class EditExchangeMetal extends EditRecord
 {
     use GuardsClosingDateOnEdit;
-    use ReportsLedgerRefusal;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'exchange_metal';
@@ -133,8 +129,6 @@ class EditExchangeMetal extends EditRecord
             }
 
             recordExchangeMetalAudit($id, 'Edited', Legacy::userId(), $before);
-
-            GoldLedger::sync(SourceType::EXCHANGE, $id); // gold ledger (README "Gold ledger")
         });
 
         return $record->refresh();

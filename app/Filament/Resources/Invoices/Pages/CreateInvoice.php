@@ -8,7 +8,6 @@ use App\Filament\Resources\Invoices\Support\DuplicateInvoiceNumberException;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\InvoiceMath;
-use App\Filament\Support\ReportsLedgerRefusal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -29,7 +28,6 @@ use Illuminate\Database\Eloquent\Model;
 class CreateInvoice extends CreateRecord
 {
     use GuardsClosingDateOnCreate;
-    use ReportsLedgerRefusal;
 
     protected static string $resource = InvoiceResource::class;
 

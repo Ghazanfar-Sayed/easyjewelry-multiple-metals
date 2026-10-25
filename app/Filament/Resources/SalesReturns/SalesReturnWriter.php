@@ -6,8 +6,6 @@ use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Models\SalesReturn;
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
 use Illuminate\Support\Facades\DB;
@@ -88,8 +86,6 @@ final class SalesReturnWriter
 
         recordSalesReturnAudit($id, 'Added', Legacy::userId());
 
-        GoldLedger::sync(SourceType::SALES_RETURN, $id); // gold ledger (README "Gold ledger")
-
         return [SalesReturn::query()->findOrFail($id), $created];
     }
 
@@ -112,8 +108,6 @@ final class SalesReturnWriter
         $created = self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
 
         recordSalesReturnAudit($id, 'Edited', Legacy::userId(), $before);
-
-        GoldLedger::sync(SourceType::SALES_RETURN, $id); // gold ledger (README "Gold ledger")
 
         return [$record->refresh(), $created];
     }

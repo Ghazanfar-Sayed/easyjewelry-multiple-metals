@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use App\Support\MetalTransactionKind;
 use Illuminate\Http\Request;
@@ -195,9 +193,6 @@ class EntertransactionmController extends PageController
             }
 
             recordTransactionMetalAudit($voucher_id, 'Added', $userid);
-
-            // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-            GoldLedger::sync(SourceType::VOUCHER, (int) $voucher_id);
 
             return $voucher_id;
         });

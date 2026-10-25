@@ -7,7 +7,6 @@ use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Resources\Bills\Support\BillWriter;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
-use App\Filament\Support\ReportsLedgerRefusal;
 use App\Models\Bill;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -27,7 +26,6 @@ use Illuminate\Support\Facades\DB;
 class CreateBill extends CreateRecord
 {
     use GuardsClosingDateOnCreate;
-    use ReportsLedgerRefusal;
 
     protected static string $resource = BillResource::class;
 

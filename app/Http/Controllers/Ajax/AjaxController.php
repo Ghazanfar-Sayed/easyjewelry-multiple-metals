@@ -5,25 +5,14 @@ namespace App\Http\Controllers\Ajax;
 use App\Exceptions\ClosedPeriodException;
 use App\Filament\Support\LegacyOptions;
 use App\Http\Controllers\Controller;
-use App\Http\Controllers\Pages\GoldLedgerReportController;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
 use App\Services\Deletion\LegacyDeleter;
-use App\Services\GoldLedger\GoldLedger;
-use App\Services\GoldLedger\Mapping\FixingMapper;
-use App\Services\GoldLedger\Reports\GoldTradingPnlService;
-use App\Services\GoldLedger\Reports\MakingPnlService;
-use App\Services\GoldLedger\Reports\ObligationService;
 use App\Services\GoldRateFeed;
 use App\Services\MetalRates;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
-use App\Support\GoldLedger\Dec;
-use App\Support\GoldLedger\EventKind;
-use App\Support\GoldLedger\ItemMetal;
-use App\Support\GoldLedger\Ledger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTransactionKind;
@@ -166,9 +155,6 @@ class AjaxController extends Controller
 
                 case 5:
                     DB::table('tbl_party')->where('id', $id)->delete();
-                    // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-                    // (a deleted party maps to an empty plan: its metal-opening obligation is reversed)
-                    GoldLedger::sync(SourceType::PARTY_OPENING, $id);
                     break;
 
                 case 6:
@@ -192,8 +178,6 @@ class AjaxController extends Controller
                     DB::table('tbl_transaction_currency')->where('invoiceidpaid', $id)->delete();
                     DB::table('tbl_transaction_currency')->where('invoiceidpaidvat', $id)->delete();
                     DB::table('tbl_fix_metal')->where('invoice_id', $id)->delete();
-                    // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-                    GoldLedger::sync(SourceType::INVOICE, $id);
                     break;
 
                 case 10:
@@ -219,8 +203,6 @@ class AjaxController extends Controller
                     DB::table('tbl_transaction_metal_main')->where('id', $id)->delete();
                     recordTransactionMetalAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_transaction_metal')->where('transaction_metal_id', $id)->delete();
-                    // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-                    GoldLedger::sync(SourceType::VOUCHER, $id);
                     break;
 
                 case 12:
@@ -256,8 +238,6 @@ class AjaxController extends Controller
                     DB::table('tbl_opening')->where('id', $id)->delete();
                     recordOpeningAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_opening_details')->where('opening_id', $id)->delete();
-                    // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-                    GoldLedger::sync(SourceType::OPENING, $id);
                     break;
 
                 case 15:
@@ -283,8 +263,6 @@ class AjaxController extends Controller
                     DB::table('tbl_transaction_currency')->where('billidpaidvat', $id)->delete();
                     DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
                     DB::table('tbl_transaction_currency')->where('billidpaid', $id)->delete();
-                    // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-                    GoldLedger::sync(SourceType::BILL, $id);
                     break;
 
                 case 17:
@@ -308,8 +286,6 @@ class AjaxController extends Controller
                     DB::table('tbl_exchange_metal')->where('id', $id)->delete();
                     recordExchangeMetalAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $id)->delete();
-                    // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-                    GoldLedger::sync(SourceType::EXCHANGE, $id);
                     break;
 
                 case 18:
@@ -320,12 +296,8 @@ class AjaxController extends Controller
 
                 case 19:
                     $before = captureFixMetalState($id);
-                    // PORT-ERA ADDITION: gold ledger — a hedge fixing is posted with its invoice / bill, so that is reposted
-                    $ledgerSource = FixingMapper::owner($id) ?? [SourceType::FIXING, $id];
                     DB::table('tbl_fix_metal')->where('id', $id)->delete();
                     recordFixMetalAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
-                    // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-                    GoldLedger::sync(...$ledgerSource);
                     break;
 
                 case 20:
@@ -345,8 +317,6 @@ class AjaxController extends Controller
                     DB::table('tbl_sales_return')->where('id', $id)->delete();
                     recordSalesReturnAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->delete();
-                    // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-                    GoldLedger::sync(SourceType::SALES_RETURN, $id);
                     break;
 
                 case 22:
@@ -357,8 +327,6 @@ class AjaxController extends Controller
                     DB::table('tbl_purchase_return')->where('id', $id)->delete();
                     recordPurchaseReturnAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->delete();
-                    // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-                    GoldLedger::sync(SourceType::PURCHASE_RETURN, $id);
                     break;
 
                 case 23:
@@ -883,15 +851,9 @@ class AjaxController extends Controller
             return response('');
         }
 
-        // PORT-ERA ADDITION: the transaction, for the gold ledger hook (README "Gold ledger") — keep on re-port
-        DB::transaction(function () use ($id, $party, $request) {
-            $before = captureExchangeMetalState($id);
-            DB::table('tbl_exchange_metal')->where('id', $id)->update(['party' => $party]);
-            recordExchangeMetalAudit($id, 'Edited', $request->user()->userid ?? 0, $before);
-
-            // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-            GoldLedger::sync(SourceType::EXCHANGE, $id);
-        });
+        $before = captureExchangeMetalState($id);
+        DB::table('tbl_exchange_metal')->where('id', $id)->update(['party' => $party]);
+        recordExchangeMetalAudit($id, 'Edited', $request->user()->userid ?? 0, $before);
 
         return response('');
     }
@@ -997,91 +959,5 @@ class AjaxController extends Controller
         }
 
         return response()->json($data);
-    }
-
-    /**
-     * PORT-ERA ADDITION (gold ledger reports, no legacy file — README "Gold ledger") — keep on re-port.
-     * The cost layers one Gold Trading P&L / Making P&L line consumed (EventReport::allocations()),
-     * for the "FIFO layers" modal of /goldtradingpnl and /goldmakingpnl: ?event=<tbl_ledger_event.id>.
-     * The audience of those pages (profitandlosssheet.php); a branch user sees only their branch's lines.
-     */
-    public function ajaxgoldledgerlayers(Request $request)
-    {
-        abort_unless(LegacyAccess::allows('profitandlosssheet'), 403);
-
-        $event = DB::table('tbl_ledger_event')->where('id', (int) $request->query('event'))->where('status', Ledger::ACTIVE)->first();
-        abort_if($event === null, 404);
-        abort_if(Legacy::branch() !== 0 && (int) $event->branch !== Legacy::branch(), 403);
-
-        $service = EventKind::isGold((int) $event->event_kind) ? app(GoldTradingPnlService::class) : app(MakingPnlService::class);
-
-        $qty = Dec::zero(Dec::WEIGHT);
-        $cost = Dec::zero();
-        $rows = [];
-        foreach ($service->allocations((int) $event->id) as $a) {
-            $qty = $qty->plus($a['qty']);
-            $cost = $cost->plus($a['cost']);
-            $rows[] = [
-                'date' => date('d/M/Y', strtotime($a['layer_date'])),
-                'reference' => $a['reference'],
-                'url' => GoldLedgerReportController::documentUrl($a['source_type'], $a['source_id']),
-                'barcode' => $a['barcode'],
-                'basis' => $a['basis'],
-                'repointed' => $a['repointed'],
-                'unit_cost' => GoldLedgerReportController::amount($a['unit_cost']),
-                'qty' => GoldLedgerReportController::weight($a['qty']),
-                'cost' => GoldLedgerReportController::amount($a['cost']),
-                'raw' => ['unit_cost' => Dec::str($a['unit_cost'], Dec::RATE), 'qty' => Dec::str($a['qty'], Dec::WEIGHT), 'cost' => Dec::str($a['cost'])],
-            ];
-        }
-
-        return response()->json([
-            'event' => [
-                'id' => (int) $event->id,
-                'reference' => SourceType::reference((string) $event->source_type, (int) $event->source_id),
-                'kind_label' => EventKind::label((int) $event->event_kind),
-                'date' => date('d/M/Y', strtotime($event->event_date)),
-            ],
-            'rows' => $rows,
-            'totals' => ['qty' => GoldLedgerReportController::weight($qty), 'cost' => GoldLedgerReportController::amount($cost)],
-        ]);
-    }
-
-    /**
-     * PORT-ERA ADDITION (gold ledger reports, no legacy file — README "Gold ledger") — keep on re-port.
-     * Every obligation movement of one party up to the report date, with what is settled / still
-     * open of it (ObligationService::movements()), for the "Movements" modal of /goldobligations:
-     * ?party=<id>&metal=<ItemMetal>&todate=<date>. Same audience as the page; a branch user sees
-     * only the parties of their branch.
-     */
-    public function ajaxgoldledgermovements(Request $request)
-    {
-        abort_unless(LegacyAccess::allows('profitandlosssheet'), 403);
-
-        $party = (int) $request->query('party');
-        $metal = (int) $request->query('metal', ItemMetal::GOLD);
-        $metal = in_array($metal, ItemMetal::PRICED, true) ? $metal : ItemMetal::GOLD;
-        $to = is_string($request->query('todate')) ? todbdate($request->query('todate')) : null;
-
-        if (Legacy::branch() !== 0) {
-            abort_unless((int) DB::table('tbl_party')->where('id', $party)->value('branch') === Legacy::branch(), 403);
-        }
-
-        $rows = array_map(fn (array $m) => [
-            'date' => date('d/M/Y', strtotime($m['date'])),
-            'kind' => $m['kind'],
-            'reference' => $m['reference'],
-            'url' => GoldLedgerReportController::documentUrl($m['source_type'], $m['source_id']),
-            'qty' => GoldLedgerReportController::weight($m['qty']),
-            'negative' => $m['qty']->isNegative(),
-            'settled' => GoldLedgerReportController::weight($m['settled']),
-            'open' => GoldLedgerReportController::weight($m['open']),
-            'raw' => ['qty' => Dec::str($m['qty'], Dec::WEIGHT), 'settled' => Dec::str($m['settled'], Dec::WEIGHT), 'open' => Dec::str($m['open'], Dec::WEIGHT)],
-        ], app(ObligationService::class)->movements($party, $metal, $to));
-
-        return response()->json([
-            'party' => ['id' => $party, 'name' => (string) DB::table('tbl_party')->where('id', $party)->value('party_name')],
-            'rows' => $rows,
-        ]);
     }
 }

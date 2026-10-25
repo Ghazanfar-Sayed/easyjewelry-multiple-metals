@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -206,9 +204,6 @@ class CreateinvoicewholesaleController extends PageController
                 }
 
                 recordInvoiceAudit($invoice_id, 'Added', $userid);
-
-                // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-                GoldLedger::sync(SourceType::INVOICE, $invoice_id);
             });
         } catch (QueryException) {
             // Legacy: $insert->execute() returned false (duplicate invoice id) and the page was simply re-rendered.

@@ -6,10 +6,7 @@ use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Openings\Schemas\OpeningForm;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
-use App\Filament\Support\ReportsLedgerRefusal;
 use App\Models\Opening;
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -21,7 +18,6 @@ use Illuminate\Support\Facades\DB;
 class CreateOpening extends CreateRecord
 {
     use GuardsClosingDateOnCreate;
-    use ReportsLedgerRefusal;
 
     protected static string $resource = OpeningResource::class;
 
@@ -51,8 +47,6 @@ class CreateOpening extends CreateRecord
             }
 
             recordOpeningAudit($id, 'Added', Legacy::userId());
-
-            GoldLedger::sync(SourceType::OPENING, (int) $id);
 
             return Opening::query()->findOrFail($id);
         });

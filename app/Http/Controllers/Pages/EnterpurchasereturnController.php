@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
 use Illuminate\Http\Request;
@@ -153,9 +151,6 @@ class EnterpurchasereturnController extends PageController
             }
 
             recordPurchaseReturnAudit($purchasereturn_id, 'Added', Legacy::userId());
-
-            // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
-            GoldLedger::sync(SourceType::PURCHASE_RETURN, (int) $purchasereturn_id);
 
             return $purchasereturn_id;
         });

@@ -33,9 +33,6 @@ use Illuminate\Validation\ValidationException;
  *  - pure weight = gross x purity, total making = unit making x gross, unit making = total / gross;
  *  - totals of quantity, gross weight, pure weight (and making, stored as subtotal/total making);
  *  - "Next" disabled while the table is empty.
- *
- * Port-era addition: the optional "Cost per pure gram" (tbl_opening.cost_per_pure_gram) the gold
- * ledger prices the opening's pure gold at; blank = the gold rate on the books for the date.
  */
 class OpeningForm
 {
@@ -68,17 +65,6 @@ class OpeningForm
                             ->displayFormat('d/m/Y')
                             ->default(fn () => date('Y-m-d'))
                             ->required(),
-
-                        // Gold ledger: tbl_opening.cost_per_pure_gram, in the base currency.
-                        TextInput::make('cost_per_pure_gram')
-                            ->label('Cost per pure gram')
-                            ->numeric()
-                            ->minValue(0)
-                            ->step(1 / (10 ** ExchangeMath::amountAccuracy()))
-                            ->placeholder('Book rate')
-                            ->suffix('/ g')
-                            ->helperText('Blank = the gold rate on the books for the opening date')
-                            ->formatStateUsing(fn ($state) => $state === null || $state === '' ? null : (float) $state),
                     ]),
 
                 Section::make('Items')
@@ -249,16 +235,7 @@ class OpeningForm
             'totalpweight' => $totals['pweight'],
             'subtotalmaking' => $totals['making'],
             'totalmaking' => $totals['making'],
-            'cost_per_pure_gram' => self::costPerPureGram($data),
         ];
-    }
-
-    /** Gold ledger: the opening's own cost per pure gram; blank = NULL = the book rate for its date. */
-    public static function costPerPureGram(array $data): ?float
-    {
-        $value = trim((string) ($data['cost_per_pure_gram'] ?? ''));
-
-        return $value === '' ? null : (float) $value;
     }
 
     public static function nextId(): string

@@ -65,8 +65,8 @@ class AdminPanelProvider extends PanelProvider
         'Parties', 'Metal Transactions', 'Currency Transactions', 'Scheme', 'Loan',
         // Accounting
         'Accounts', 'Journals', 'Cheques', 'Bank Transfers', 'Openings',
-        // Reports (+ the gold ledger's own reports right after them)
-        'Reports', 'Gold Ledger',
+        // Reports
+        'Reports',
         // Administration
         'Users', 'Settings', 'Shopify',
     ];
@@ -105,7 +105,6 @@ class AdminPanelProvider extends PanelProvider
         'Bank Transfers' => Heroicon::OutlinedArrowsRightLeft,
         'Reminders' => Heroicon::OutlinedClock,                     // fa-clock
         'Reports' => Heroicon::OutlinedChartBar,                    // fa-clipboard-check
-        'Gold Ledger' => Heroicon::OutlinedDocumentChartBar,        // port-era group (gold ledger reports), no legacy icon
         'Parties' => Heroicon::OutlinedUsers,                       // fa-people-arrows
         'Cheques' => Heroicon::OutlinedReceiptPercent,              // fa-receipt
         'Journals' => Heroicon::OutlinedBookOpen,                   // fa-book

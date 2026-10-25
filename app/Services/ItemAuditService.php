@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Support\GoldLedger\ItemMetal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -66,7 +65,6 @@ class ItemAuditService extends InvoiceAuditService
                 'party_name' => (string) $row->description,
                 'item_code' => (string) $row->item_code,
                 'karat' => (string) $row->karat,
-                'metal' => ItemMetal::label((int) ($row->metal ?? ItemMetal::UNCLASSIFIED)), // gold ledger
                 'description' => (string) $row->description,
                 'category' => (string) fetchitemcategoryname($row->category_id ?? null),
                 'standard_purity' => $row->standard_purity,
@@ -92,7 +90,6 @@ class ItemAuditService extends InvoiceAuditService
         return [
             ['label' => 'Item code', 'key' => 'item_code', 'type' => 'text'],
             ['label' => 'Karat', 'key' => 'karat', 'type' => 'text'],
-            ['label' => 'Metal', 'key' => 'metal', 'type' => 'text'], // gold ledger
             ['label' => 'Description', 'key' => 'description', 'type' => 'text'],
             ['label' => 'Category', 'key' => 'category', 'type' => 'text'],
             ['label' => 'Standard purity', 'key' => 'standard_purity', 'type' => 'text'],

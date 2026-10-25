@@ -4,8 +4,6 @@ namespace App\Filament\Resources\Invoices\Support;
 
 use App\Filament\Support\InvoiceMath;
 use App\Models\Invoice;
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -115,8 +113,6 @@ class InvoiceSaver
                 self::insertPayments($invoiceId, $payments, $data, $date, $currency, $branch, $userId);
 
                 recordInvoiceAudit($invoiceId, 'Added', $userId);
-
-                GoldLedger::sync(SourceType::INVOICE, $invoiceId); // gold ledger (README "Gold ledger")
             });
         } catch (QueryException $e) {
             if ((string) $e->getCode() === '23000') {
@@ -202,8 +198,6 @@ class InvoiceSaver
             self::insertPayments($id, $payments, $data, $date, $currency, $branch, $userId);
 
             recordInvoiceAudit($id, 'Edited', $userId, $before);
-
-            GoldLedger::sync(SourceType::INVOICE, $id); // gold ledger (README "Gold ledger")
         });
     }
 

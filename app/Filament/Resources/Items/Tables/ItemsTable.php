@@ -5,7 +5,6 @@ namespace App\Filament\Resources\Items\Tables;
 use App\Filament\Pages\Items\NonBarcodeStock;
 use App\Filament\Resources\Barcodes\BarcodeResource;
 use App\Models\Item;
-use App\Support\GoldLedger\ItemMetal;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -61,14 +60,6 @@ class ItemsTable
             ->columns([
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
                 TextColumn::make('karat')->label('Karat')->sortable()->searchable(),
-                TextColumn::make('metal')->label('Metal')->badge()->sortable()
-                    ->formatStateUsing(fn ($state) => ItemMetal::label((int) $state))
-                    ->color(fn ($state) => match ((int) $state) {
-                        ItemMetal::GOLD => 'warning',
-                        ItemMetal::SILVER, ItemMetal::PLATINUM => 'info',
-                        ItemMetal::NON_METAL => 'gray',
-                        default => 'danger', // unclassified: set it before the ledger goes live
-                    }),
                 TextColumn::make('item_code')->label('Item Code')->sortable()->searchable(),
                 TextColumn::make('category.name')->label('Category')->placeholder('-')->sortable()->searchable(),
                 TextColumn::make('description')->label('Description')->searchable()->wrap()->limit(60),
@@ -93,7 +84,6 @@ class ItemsTable
             ->filters([
                 SelectFilter::make('barcodeable')->options([1 => 'Barcodeable', 2 => 'Non-Barcodeable']),
                 SelectFilter::make('taxable')->options([1 => 'Taxable', 2 => 'Non-Taxable']),
-                SelectFilter::make('metal')->label('Metal')->options(ItemMetal::OPTIONS),
                 SelectFilter::make('karat')->options(fn () => Item::query()->distinct()->orderBy('karat')->pluck('karat', 'karat')->all()),
                 SelectFilter::make('category_id')->label('Category')->relationship('category', 'name')->searchable()->preload(),
             ])

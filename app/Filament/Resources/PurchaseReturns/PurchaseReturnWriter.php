@@ -6,8 +6,6 @@ use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Models\PurchaseReturn;
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
 use Illuminate\Support\Facades\DB;
@@ -85,8 +83,6 @@ final class PurchaseReturnWriter
 
         recordPurchaseReturnAudit($id, 'Added', Legacy::userId());
 
-        GoldLedger::sync(SourceType::PURCHASE_RETURN, $id); // gold ledger (README "Gold ledger")
-
         return PurchaseReturn::query()->findOrFail($id);
     }
 
@@ -114,8 +110,6 @@ final class PurchaseReturnWriter
         self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
 
         recordPurchaseReturnAudit($id, 'Edited', Legacy::userId(), $before);
-
-        GoldLedger::sync(SourceType::PURCHASE_RETURN, $id); // gold ledger (README "Gold ledger")
 
         return $record->refresh();
     }

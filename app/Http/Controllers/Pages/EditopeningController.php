@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -83,17 +81,13 @@ class EditopeningController extends PageController
 
         $editopenningbranch = (int) $request->input('editopenningbranch');
 
-        // PORT-ERA ADDITION: gold ledger opening cost — keep on re-port. Blank = NULL = the gold
-        // rate on the books for the opening date.
-        $costperpuregram = trim(str_replace(',', '', (string) $request->input('costperpuregram')));
-
         $opening_id = $id;
 
         DB::transaction(function () use (
             $request, $id, $opening_id, $item_id, $productindetailsid, $productdesc, $productpurity, $productqty,
             $productgweight, $productpweight, $productunitmaking, $producttotalmaking, $productbarcodeable, $dproductid,
             $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation, $dnotavailable, $dbarcode, $did,
-            $editopenningbranch, $costperpuregram
+            $editopenningbranch
         ) {
             $before = captureOpeningState($id);
 
@@ -132,7 +126,6 @@ class EditopeningController extends PageController
                 'totalpweight' => (float) $request->input('totalpweightshow', 0),
                 'subtotalmaking' => array_sum($producttotalmaking),
                 'totalmaking' => array_sum($producttotalmaking),
-                'cost_per_pure_gram' => $costperpuregram === '' ? null : (float) $costperpuregram, // PORT-ERA ADDITION: gold ledger opening cost — keep on re-port
             ]);
 
             for ($i = 0; $i < count($item_id); $i++) {
@@ -232,8 +225,6 @@ class EditopeningController extends PageController
             }
 
             recordOpeningAudit($id, 'Edited', Legacy::userId(), $before);
-
-            GoldLedger::sync(SourceType::OPENING, $id); // PORT-ERA ADDITION: gold ledger — keep on re-port
         });
 
         if (count($dproductid) > 0) {

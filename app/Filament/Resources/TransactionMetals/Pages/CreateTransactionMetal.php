@@ -5,10 +5,7 @@ namespace App\Filament\Resources\TransactionMetals\Pages;
 use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Support\GuardsClosingDateOnCreate;
-use App\Filament\Support\ReportsLedgerRefusal;
 use App\Filament\Support\TransactionMath;
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use App\Support\MetalTransactionKind;
 use Filament\Resources\Pages\CreateRecord;
@@ -21,7 +18,6 @@ use Illuminate\Support\Facades\DB;
 class CreateTransactionMetal extends CreateRecord
 {
     use GuardsClosingDateOnCreate;
-    use ReportsLedgerRefusal;
 
     protected static string $resource = TransactionMetalResource::class;
 
@@ -174,8 +170,6 @@ class CreateTransactionMetal extends CreateRecord
             self::insertLines((int) $record->getKey(), $header, $lines, $branch, $userid);
 
             recordTransactionMetalAudit($record->getKey(), 'Added', $userid);
-
-            GoldLedger::sync(SourceType::VOUCHER, (int) $record->getKey()); // gold ledger (README "Gold ledger")
 
             return $record;
         });

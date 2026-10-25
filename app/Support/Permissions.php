@@ -322,11 +322,8 @@ class Permissions
         'viewitemsbylocation' => 'location',
     ];
 
-    /**
-     * Admin only, never offered as a page permission: role management (classic UI) and — PORT-ERA
-     * ADDITION, keep on re-port — the Gold Ledger's Ledger Reconciliation (README "Gold ledger").
-     */
-    public const ADMIN_ONLY_PAGES = ['viewroles', 'editrole', 'ledgerreconciliation'];
+    /** Role management (classic UI): admin only, never offered as a page permission. */
+    public const ADMIN_ONLY_PAGES = ['viewroles', 'editrole'];
 
     public const PAGE_PREFIX = 'page.';
 

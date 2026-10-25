@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -66,24 +64,18 @@ class UpdateopeningController extends PageController
                 $metal_creditdebit = 0;
             }
 
-            // PORT-ERA ADDITION: gold ledger — keep on re-port (one transaction per party, for the
-            // ledger; the legacy updates ran on their own)
-            DB::transaction(function () use ($party, $currency_creditdebit, $metal_creditdebit) {
-                // every run rewrites real opening balances: log each change under the user who opened the URL
-                $before = capturePartyOpeningState((int) ($party[0] ?? 0));
+            // every run rewrites real opening balances: log each change under the user who opened the URL
+            $before = capturePartyOpeningState((int) ($party[0] ?? 0));
 
-                DB::table('tbl_party')->where('id', (int) ($party[0] ?? 0))->update([
-                    'opening_editor' => 1,
-                    'opening_edit_date' => '2023-01-03',
-                    'metal_opening_balance' => abs((float) ($party[1] ?? 0)),
-                    'currency_opening_balance' => abs((float) ($party[2] ?? 0)),
-                    'currency_opening_creditdebit' => $currency_creditdebit,
-                    'metal_opening_creditdebit' => $metal_creditdebit,
-                ]);
-                recordPartyOpeningAudit((int) ($party[0] ?? 0), 'Edited', \App\Support\Legacy::userId(), $before);
-
-                GoldLedger::sync(SourceType::PARTY_OPENING, (int) ($party[0] ?? 0)); // PORT-ERA ADDITION: gold ledger — keep on re-port
-            });
+            DB::table('tbl_party')->where('id', (int) ($party[0] ?? 0))->update([
+                'opening_editor' => 1,
+                'opening_edit_date' => '2023-01-03',
+                'metal_opening_balance' => abs((float) ($party[1] ?? 0)),
+                'currency_opening_balance' => abs((float) ($party[2] ?? 0)),
+                'currency_opening_creditdebit' => $currency_creditdebit,
+                'metal_opening_creditdebit' => $metal_creditdebit,
+            ]);
+            recordPartyOpeningAudit((int) ($party[0] ?? 0), 'Edited', \App\Support\Legacy::userId(), $before);
         }
 
         // The legacy script printed nothing.

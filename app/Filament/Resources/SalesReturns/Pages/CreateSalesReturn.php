@@ -6,7 +6,6 @@ use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnWriter;
 use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Support\GuardsClosingDateOnCreate;
-use App\Filament\Support\ReportsLedgerRefusal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -22,7 +21,6 @@ use Illuminate\Support\Facades\DB;
 class CreateSalesReturn extends CreateRecord
 {
     use GuardsClosingDateOnCreate;
-    use ReportsLedgerRefusal;
 
     protected static string $resource = SalesReturnResource::class;
 

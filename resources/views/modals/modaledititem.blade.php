@@ -162,28 +162,6 @@
 
     </div>
 
-    {{-- PORT-ERA ADDITION: gold ledger metal — keep on re-port --}}
-    <div class="col-md-6">
-
-                <label>Metal</label>
-                              <div class="input-group mb-3">
-
-                <select  class="form-control" name="metaledititem" id="metaledititem" autocomplete="off">
-                    <option value="" selected disabled>Select Metal</option>
-                    @foreach (\App\Support\GoldLedger\ItemMetal::OPTIONS as $metalvalue => $metallabel)
-                    <option value="{{ $metalvalue }}">{{ $metallabel }}</option>
-                    @endforeach
-                </select>
-
-                <div class="input-group-append">
-                <div class="input-group-text">
-                  <span class="fas fa-coins"></span>
-                </div>
-                </div>
-                </div>
-
-    </div>
-
 </div>
 
                 <input name="edititemid" id="edititemid" value="" style="display:none">

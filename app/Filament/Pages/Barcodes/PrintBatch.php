@@ -7,9 +7,6 @@ use App\Filament\Resources\ExchangeMetals\ExchangeMetalResource;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Support\LegacyOptions;
-use App\Filament\Support\ReportsLedgerRefusal;
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -47,8 +44,6 @@ use Livewire\Attributes\Url;
  */
 class PrintBatch extends Page
 {
-    use ReportsLedgerRefusal;
-
     protected static string|BackedEnum|null $navigationIcon = null;
 
     protected static bool $shouldRegisterNavigation = false;
@@ -326,18 +321,7 @@ class PrintBatch extends Page
             ->map(fn ($id) => (int) $id)
             ->all();
 
-        // gold ledger (README "Gold ledger"): the pieces' gross weights split the document's making, so the
-        // document is reposted
-        $ledgerType = match ($this->documentTable()) {
-            'tbl_bill' => SourceType::BILL,
-            'tbl_exchange_metal' => SourceType::EXCHANGE,
-            'tbl_sales_return' => SourceType::SALES_RETURN,
-            'tbl_opening' => SourceType::OPENING,
-            default => null,
-        };
-        $documentId = (int) $this->recordId;
-
-        DB::transaction(function () use ($state, $variant, $userid, $locked, $ledgerType, $documentId) {
+        DB::transaction(function () use ($state, $variant, $userid, $locked) {
             $batch = 1;
 
             if (! $variant) {
@@ -400,10 +384,6 @@ class PrintBatch extends Page
 
             if (! $variant) {
                 recordLocationChangeAudit($batch, 'Added', $userid);
-            }
-
-            if ($ledgerType !== null) {
-                GoldLedger::sync($ledgerType, $documentId); // gold ledger (README "Gold ledger")
             }
         });
 

@@ -2,8 +2,6 @@
 
 namespace App\Models;
 
-use App\Services\GoldLedger\GoldLedger;
-use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -44,12 +42,6 @@ class Party extends Model
     public $timestamps = false;
 
     protected $guarded = [];
-
-    /** A deleted party takes its metal opening balance out of the gold ledger's obligations (README "Gold ledger"). */
-    protected static function booted(): void
-    {
-        static::deleted(fn (self $party) => GoldLedger::sync(SourceType::PARTY_OPENING, (int) $party->id));
-    }
 
     /** tbl_party.type -> tbl_party_type.id */
     public function partyType(): BelongsTo

@@ -135,13 +135,6 @@ View shape (`resources/views/pages/foo.blade.php`):
   `App\Support\ClosingDateRules::FORMS` (its date, branch and stored document — see the class) so the
   closing date applies; its Filament twin uses `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit`
   or `ClosingDateFields`. See README, "Closing date".
-* A page / modal / ajax endpoint that creates, edits or deletes a document the gold ledger posts
-  (invoice, bill, sales / purchase return, opening, metal exchange, metal voucher, fixing, a party's
-  metal opening balance) ends its transaction with `GoldLedger::sync(SourceType::X, $id)` — after
-  its rows, deletes included, are written — and must not catch `LedgerRefusedException`. On a ported
-  page mark the line `// PORT-ERA ADDITION: gold ledger — keep on re-port`; a legacy sync that
-  rewrites such a controller must put the line back. `php artisan ej:ledger-verify` lists the
-  documents a missing hook left stale. See README, "Gold ledger".
 * A print's stamp image is `stampurl($stamppath)` (the stamp uploaded in Settings > General, else the
   legacy `assets/<$stamppath>.png`), never `asset('assets/logo.png')` directly. See README, "Stamp".
 
