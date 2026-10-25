@@ -726,15 +726,18 @@ $.ajax({
 
                   var vat_rate = {{ $vat_rate }};
                   var grams_per_ounce_rate = {{ $grams_per_ounce_rate }};
+                  // Rate (Ounce) <-> Rate (g) use the plain 31.1035 with the exchange rate (TransactionMath::ozToG /
+                  // gToOz): with grams_per_ounce_rate the gram rate came out $/AED times too big.
+                  var grams_per_ounce = {{ (float) $grams_per_ounce }};
 
 
                   if( $(this).attr("id") == "metalgrate" ){
 
-                    var metalozrate = ( $(this).val().replace(/,/g,'') * grams_per_ounce_rate )   /  $('#metalexchangerate').val().replace(/,/g,'');
+                    var metalozrate = ( $(this).val().replace(/,/g,'') * grams_per_ounce )   /  $('#metalexchangerate').val().replace(/,/g,'');
                     AutoNumeric.getAutoNumericElement('#metalozrate').set(metalozrate);
 
                   }else if( $(this).attr("id") == "metalozrate"){
-                    var metalgrate = ( $(this).val().replace(/,/g,'') / grams_per_ounce_rate )   * $('#metalexchangerate').val().replace(/,/g,'');
+                    var metalgrate = ( $(this).val().replace(/,/g,'') / grams_per_ounce )   * $('#metalexchangerate').val().replace(/,/g,'');
                     AutoNumeric.getAutoNumericElement('#metalgrate').set(metalgrate);
                   }
 

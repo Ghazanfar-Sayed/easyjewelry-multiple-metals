@@ -25,7 +25,9 @@ namespace App\Filament\Pages\Reports\Support;
  * the legacy pages never wrote either summary box and both stayed at their initial 0 —
  * every time, on both pages. metal-position.blade.php therefore prints 0 in both boxes, so
  * the Filament pages show the same figures as the pages they replace; the two rate inputs,
- * which the handler *did* set before it threw, are computed for real.
+ * which the handler *did* set before it threw, are computed for real — the gram rate with the
+ * plain 31.1035 (cfg('grams_per_ounce')): grams_per_ounce_rate already holds the USD -> AED
+ * conversion, so the legacy metalgrate line came out $/AED times too big.
  */
 class LegacyMetalRates
 {
@@ -36,7 +38,7 @@ class LegacyMetalRates
     {
         $accuracy = (int) cfg('exchange_rate_accuracy');
         $exchangerate = (float) cfg('usd_aed_rate');
-        $gramsPerOunce = (float) cfg('grams_per_ounce_rate');
+        $gramsPerOunce = (float) cfg('grams_per_ounce', 31.1035);
 
         $goldrate = fetchgoldrate();
 

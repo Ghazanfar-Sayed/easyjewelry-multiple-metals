@@ -116,6 +116,82 @@ class TradingProfitAndLossTest extends TestCase
     }
 
     /**
+     * The sell side shows the making cost of what it took out of stock next to the making it
+     * charged — a barcode's own making, a non-barcoded item's stock rate on the weight of the
+     * line — for reading only: no total and no profit moves.
+     */
+    public function test_the_sell_side_shows_the_making_cost_of_what_left_stock(): void
+    {
+        $service = app(TradingProfitService::class);
+        $before = $service->summary(self::DATE, self::DATE, self::BRANCH);
+
+        // non-barcoded stock of the seeded item at a known rate: 12.00 per gross gram
+        $itemId = (int) DB::table('tbl_invoice_details as d')
+            ->join('tbl_invoice as h', 'h.id', '=', 'd.invoice_id')
+            ->where('h.branch', self::BRANCH)
+            ->where('h.date', self::DATE)
+            ->where('h.invoicetype', 1)
+            ->value('d.item_id');
+
+        DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', self::BRANCH)->delete();
+        DB::table('tbl_item_nonbarcode')->insert([
+            'item_id' => $itemId, 'rem_qty' => 1, 'rem_gweight' => 200, 'rem_pweight' => 200, 'unitmaking' => 12, 'branch' => self::BRANCH,
+        ]);
+
+        // the fixed sale's line becomes a barcoded piece: 100 g at 30.00 making per gram
+        $barcoded = DB::table('tbl_item')->insertGetId([
+            'karat' => '22', 'item_code' => 'PNLGUIDE-BC', 'description' => 'P&L guidance barcoded piece',
+            'standard_purity' => 0.916, 'actual_purity' => 0.916, 'barcodeable' => 1, 'taxable' => 0,
+        ]);
+        $barcode = DB::table('tbl_item_barcode')->insertGetId([
+            'in_type' => 1, 'in_ref_id' => 0, 'in_ref_details_id' => 0, 'out_type' => 2, 'out_ref_id' => 0, 'out_ref_details_id' => 0,
+            'item_id' => $barcoded, 'barcode' => 'PNLGUIDE-BC', 'description' => 'piece', 'purity' => 0.916,
+            'gweight' => 100, 'gweighttag' => 100, 'remarks' => '', 'pweight' => 91.6, 'unitmaking' => 30,
+            'branch' => self::BRANCH, 'layaway' => 0, 'available' => 1, 'shopifyid' => 0, 'soldtoshopify' => 0, 'location' => 0,
+        ]);
+        $fixSale = DB::table('tbl_invoice')->where('branch', self::BRANCH)->where('date', self::DATE)->where('invoicetype', 2)->value('id');
+        DB::table('tbl_invoice_details')->where('invoice_id', $fixSale)->update(['item_id' => $barcoded, 'item_details_id' => $barcode]);
+
+        $gross = fn (string $table, string $parent, string $typeColumn, int $type) => (float) DB::table($table.' as d')
+            ->join(str_replace('_details', '', $table).' as h', 'h.id', '=', 'd.'.$parent)
+            ->where('h.branch', self::BRANCH)
+            ->where('h.date', self::DATE)
+            ->where('h.'.$typeColumn, $type)
+            ->sum('d.gweight');
+
+        $pnl = $service->summary(self::DATE, self::DATE, self::BRANCH);
+        $rows = $pnl['sell']['rows'];
+
+        $this->assertEqualsWithDelta(3000.0, $rows[0]['making_cost'], 1e-6, 'barcode: 30.00 x 100 g');
+        $this->assertEqualsWithDelta(12 * $gross('tbl_invoice_details', 'invoice_id', 'invoicetype', 1), $rows[1]['making_cost'], 1e-6);
+        $this->assertEqualsWithDelta(12 * $gross('tbl_purchase_return_details', 'purchasereturn_id', 'purchasereturntype', 2), $rows[2]['making_cost'], 1e-6);
+        $this->assertEqualsWithDelta(12 * $gross('tbl_purchase_return_details', 'purchasereturn_id', 'purchasereturntype', 1), $rows[3]['making_cost'], 1e-6);
+        $this->assertSame(0.0, $rows[4]['making_cost'], 'a fixing moves no piece');
+        $this->assertEqualsWithDelta(array_sum(array_column($rows, 'making_cost')), $pnl['sell']['totals']['making_cost'], 1e-6);
+
+        // the buy side has none: the making of a purchase IS its cost
+        $this->assertSame([null, null, null, null, 0.0], array_column($pnl['buy']['rows'], 'making_cost'));
+
+        // the grid under the two sides: grams and totals per side, making sold against its cost
+        $ss = $pnl['sides_summary'];
+        $this->assertEqualsWithDelta(300.0, $ss['sales']['pure'], 1e-9);
+        $this->assertEqualsWithDelta(155000.0, $ss['sales']['amount'], 1e-9);
+        $this->assertEqualsWithDelta(20000.0, $ss['sales']['making'], 1e-9);
+        $this->assertEqualsWithDelta($pnl['sell']['totals']['making_cost'], $ss['sales']['making_cost'], 1e-9);
+        $this->assertEqualsWithDelta(20000.0 - $pnl['sell']['totals']['making_cost'], $ss['sales']['pnl'], 1e-9);
+        $this->assertEqualsWithDelta(300.0, $ss['purchase']['pure'], 1e-9);
+        $this->assertEqualsWithDelta(131000.0, $ss['purchase']['amount'], 1e-9);
+        $this->assertEqualsWithDelta(0.0, $ss['difference']['pure'], 1e-9, 'purchase - sales');
+        $this->assertEqualsWithDelta(24000.0, $ss['difference']['amount'], 1e-9, 'sales - purchase');
+        $this->assertEqualsWithDelta($ss['sales']['pnl'], $ss['difference']['pnl'], 1e-9);
+
+        // for reading only
+        $this->assertSame($this->shape($before['sell']['rows']), $this->shape($rows));
+        $this->assertEqualsWithDelta($before['sell']['totals']['total'], $pnl['sell']['totals']['total'], 1e-9);
+        $this->assertEqualsWithDelta($before['net_profit'], $pnl['net_profit'], 1e-9);
+    }
+
+    /**
      * The summary grid at the foot of the page is the guidance sheet's own one: Sales and
      * Purchase are shown but never summed (they are the inputs of Gross Profit), and the two
      * amount columns of every line below them add up to exactly the net profit — "sum all".
@@ -255,6 +331,8 @@ class TradingProfitAndLossTest extends TestCase
         $this->actingAs($admin)
             ->get('/tradingprofitandloss?fromdate=18/10/2026&todate=18/10/2026&branch='.self::BRANCH)
             ->assertOk()
+            ->assertSee('Making Cost')
+            ->assertSee('Making Sales Amount')
             ->assertSee('Summary Report Profit &amp; Loss', false)
             ->assertSee('Metal Exchange Gain &amp; Loss', false)
             ->assertSee('Revaluation Gain &amp; Loss', false)
@@ -263,6 +341,8 @@ class TradingProfitAndLossTest extends TestCase
         Livewire::actingAs($admin)
             ->test(TradingProfitAndLoss::class, ['filters' => ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH]])
             ->assertOk()
+            ->assertSee('Making Cost')
+            ->assertSee('Making Sales Amount')
             ->assertSee('Summary Report Profit & Loss')
             ->assertSee('Metal Exchange Gain & Loss')
             ->assertSee('Revaluation Gain & Loss');

@@ -438,17 +438,20 @@ $(document).ready (function (){
 
       $(document).on('change keyup','#metalgrate,#metalozrate,#metalexchangerate', function(){
 
-                            var grams_per_ounce_rate = {{ $grams_per_ounce_rate }};
+                            // The plain 31.1035 g per troy ounce: $grams_per_ounce_rate already holds the
+                            // USD -> AED conversion, so with the exchange rate on top the legacy formula
+                            // gave a gram rate $/AED times too big (TransactionMath::ozToG / gToOz).
+                            var grams_per_ounce = {{ (float) $grams_per_ounce }};
 
 
 
                   if( $(this).attr("id") == "metalgrate" ){
 
-                      var metalozrate = ( $(this).val().replace(/,/g,'') * grams_per_ounce_rate )   /  $('#metalexchangerate').val().replace(/,/g,'');
+                      var metalozrate = ( $(this).val().replace(/,/g,'') * grams_per_ounce )   /  $('#metalexchangerate').val().replace(/,/g,'');
                       AutoNumeric.getAutoNumericElement('#metalozrate').set(metalozrate);
 
                       }else if( $(this).attr("id") == "metalozrate"){
-                      var metalgrate = ( $(this).val().replace(/,/g,'') / grams_per_ounce_rate )   * $('#metalexchangerate').val().replace(/,/g,'');
+                      var metalgrate = ( $(this).val().replace(/,/g,'') / grams_per_ounce )   * $('#metalexchangerate').val().replace(/,/g,'');
                       AutoNumeric.getAutoNumericElement('#metalgrate').set(metalgrate);
                     }
 

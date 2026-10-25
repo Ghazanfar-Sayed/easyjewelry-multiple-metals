@@ -34,8 +34,10 @@ namespace App\Filament\Support;
  * vat% is 0 when the invoice is tax-free (invoicetax = 2) or the item is non-taxable
  * (tbl_item.taxable = 2), otherwise cfg('vat_rate').
  *
- * Metal rate conversion (both pages): metalgrate = (metalozrate / grams_per_ounce_rate) ×
- * metalexchangerate and the reverse.
+ * Metal rate conversion (both pages): metalgrate = (metalozrate / grams_per_ounce) ×
+ * metalexchangerate and the reverse, with the plain 31.1035 (cfg('grams_per_ounce')):
+ * grams_per_ounce_rate already holds the USD → AED conversion, so the legacy JS that divided by
+ * it gave a gram rate $/AED times too big.
  */
 class InvoiceMath
 {
@@ -67,6 +69,12 @@ class InvoiceMath
     public static function gramsPerOunceRate(): float
     {
         return (float) cfg('grams_per_ounce_rate', 0);
+    }
+
+    /** Grams in a troy ounce (tbl_config.grams_per_ounce_rate as stored, no USD → AED inside). */
+    public static function gramsPerOunce(): float
+    {
+        return (float) cfg('grams_per_ounce', 31.1035);
     }
 
     public static function vatRate(): float
@@ -144,16 +152,16 @@ class InvoiceMath
         return self::vatRate();
     }
 
-    /** #metalozrate change → metalgrate = (oz / grams_per_ounce_rate) × metalexchangerate */
+    /** #metalozrate change → metalgrate = (oz / grams_per_ounce) × metalexchangerate ($/oz → AED/g) */
     public static function ounceRateToGramRate(mixed $metalozrate, mixed $metalexchangerate): float
     {
-        return self::rate(self::div(self::num($metalozrate), self::gramsPerOunceRate()) * self::num($metalexchangerate));
+        return self::rate(self::div(self::num($metalozrate), self::gramsPerOunce()) * self::num($metalexchangerate));
     }
 
-    /** #metalgrate change → metalozrate = (g × grams_per_ounce_rate) / metalexchangerate */
+    /** #metalgrate change → metalozrate = (g × grams_per_ounce) / metalexchangerate (AED/g → $/oz) */
     public static function gramRateToOunceRate(mixed $metalgrate, mixed $metalexchangerate): float
     {
-        return self::rate(self::div(self::num($metalgrate) * self::gramsPerOunceRate(), self::num($metalexchangerate)));
+        return self::rate(self::div(self::num($metalgrate) * self::gramsPerOunce(), self::num($metalexchangerate)));
     }
 
     /** purity × gross weight = pure weight */

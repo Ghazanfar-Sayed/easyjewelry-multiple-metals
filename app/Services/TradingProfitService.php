@@ -44,6 +44,10 @@ use Illuminate\Support\Facades\DB;
  *  - "Total Pure Fix" must be the same on both sides. When it is not, the difference is metal
  *    that was priced on one side only, so part of the gross profit is an open position rather
  *    than a realised result — `position` reports it.
+ *  - The sell side also shows the **making cost** of what it took out of stock (`makingCost()`),
+ *    next to the making charged for it. It is for reading only and never enters a total: the
+ *    making the company paid is already on the buy side, so taking it off again would count it
+ *    twice.
  *
  * Expenses are the period's movement on the Expense accounts (tbl_account.type = 2), other
  * income the movement on Sales Income / Other Income (types 3 and 4), from the cheque lines
@@ -56,6 +60,12 @@ class TradingProfitService
 
     /** tbl_account.type of the accounts behind the "Other income" line. */
     private const INCOME_TYPES = [3, 4];
+
+    /** Detail table and parent key of the sell-side documents, whose lines take stock out. */
+    private const OUT_DETAILS = [
+        'tbl_invoice' => ['tbl_invoice_details', 'invoice_id'],
+        'tbl_purchase_return' => ['tbl_purchase_return_details', 'purchasereturn_id'],
+    ];
 
     /**
      * @param  string|null  $fromdate  any legacy date format, empty = from the beginning
@@ -94,6 +104,7 @@ class TradingProfitService
         $revaluation = $this->revaluation($range, $branch);
 
         $netProfit = $grossProfit + $exchange['making'] + $revaluation['making'] - $expenses + $otherIncome;
+        $makingPnl = $sellTotals['making'] - $sellTotals['making_cost'];
 
         return [
             'from' => $from,
@@ -109,6 +120,24 @@ class TradingProfitService
             'metal_exchange' => $exchange,
             'revaluation' => $revaluation,
             'net_profit' => $netProfit,
+            // the small grid under the two sides: each side's Total Pure Fix and total, the making
+            // sold against its making cost, and on the last line purchase − sales on the grams and
+            // sales − purchase on the amount (the metal still held and what it was paid for)
+            'sides_summary' => [
+                'sales' => [
+                    'pure' => $sellTotals['pure'],
+                    'amount' => $sellTotals['total'],
+                    'making' => $sellTotals['making'],
+                    'making_cost' => $sellTotals['making_cost'],
+                    'pnl' => $makingPnl,
+                ],
+                'purchase' => ['pure' => $buyTotals['pure'], 'amount' => $buyTotals['total']],
+                'difference' => [
+                    'pure' => $buyTotals['pure'] - $sellTotals['pure'],
+                    'amount' => $grossProfit,
+                    'pnl' => $makingPnl,
+                ],
+            ],
             'summary' => [
                 'rows' => $this->summaryRows($sellTotals, $buyTotals, $exchange, $revaluation, $expenses, $otherIncome),
                 'net_profit' => $netProfit,
@@ -156,8 +185,47 @@ class TradingProfitService
             'pure_counted' => $fix,
             'gold' => $gold,
             'making' => $making,
+            // null on the buy side: the making of a purchase IS its cost
+            'making_cost' => isset(self::OUT_DETAILS[$table])
+                ? $this->makingCost($table, $typeColumn, $typeValue, $range, $branch)
+                : null,
             'total' => $gold + $making,
         ];
+    }
+
+    /**
+     * Making cost of the lines a Sales / Purchase Return document took out of stock: the making
+     * the company carried on that metal, as opposed to the making charged to the party.
+     *
+     *   barcoded      tbl_item_barcode.unitmaking × its gweight (as makingpnlbybarcode.php)
+     *   non-barcoded  the item + branch stock rate (fetchnonbarcodemakingrate()) × the line gweight
+     *
+     * Stock never records the rate a non-barcoded line left at, so that one is today's
+     * weighted-average rate. Stock rates are kept as they were entered, the way "Metal Stock
+     * Making" on the balance sheet reads them, so no exchange rate applies.
+     */
+    private function makingCost(string $table, string $typeColumn, int $typeValue, array $range, int|string|null $branch): float
+    {
+        [$details, $parent] = self::OUT_DETAILS[$table];
+
+        // the aggregate fetchnonbarcodemakingrate() reads, for every item + branch at once
+        $rates = DB::table('tbl_item_nonbarcode')
+            ->groupBy('item_id', 'branch')
+            ->selectRaw('item_id, branch,'
+                .' case when sum(rem_gweight) > 0 then greatest(0, sum(unitmaking * rem_gweight) / sum(rem_gweight)) else 0 end as rate');
+
+        $query = DB::table($details.' as d')
+            ->join($table.' as h', 'h.id', '=', 'd.'.$parent)
+            ->join('tbl_item as i', 'i.id', '=', 'd.item_id')
+            ->leftJoin('tbl_item_barcode as b', 'b.id', '=', 'd.item_details_id')
+            ->leftJoinSub($rates, 'n', fn ($join) => $join->on('n.item_id', '=', 'd.item_id')->on('n.branch', '=', 'd.branch'))
+            ->whereBetween('h.date', $range)
+            ->where('h.'.$typeColumn, $typeValue);
+
+        return (float) branch_scope($query, 'h.branch', $branch)->sum(DB::raw(
+            'case when i.barcodeable = 1 then coalesce(b.unitmaking * b.gweight, 0)'
+            .' else coalesce(n.rate, 0) * d.gweight end'
+        ));
     }
 
     /** A Metal Fixing line: pure weight and the agreed amount, never a making charge. */
@@ -184,6 +252,7 @@ class TradingProfitService
             'pure_counted' => true,
             'gold' => $gold,
             'making' => 0.0,
+            'making_cost' => 0.0,
             'total' => $gold,
         ];
     }
@@ -191,12 +260,13 @@ class TradingProfitService
     /** "Total Pure Fix" of a side: the unfixed pure weights are deliberately left out. */
     private function totals(array $rows): array
     {
-        $totals = ['pure' => 0.0, 'pure_unfixed' => 0.0, 'gold' => 0.0, 'making' => 0.0, 'total' => 0.0];
+        $totals = ['pure' => 0.0, 'pure_unfixed' => 0.0, 'gold' => 0.0, 'making' => 0.0, 'making_cost' => 0.0, 'total' => 0.0];
 
         foreach ($rows as $row) {
             $totals[$row['pure_counted'] ? 'pure' : 'pure_unfixed'] += $row['pure'];
             $totals['gold'] += $row['gold'];
             $totals['making'] += $row['making'];
+            $totals['making_cost'] += $row['making_cost'] ?? 0.0;
             $totals['total'] += $row['total'];
         }
 

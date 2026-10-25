@@ -107,8 +107,8 @@
 
         @php
           $sides = [
-            ['key' => 'sell', 'title' => 'Sales Summary', 'subtitle' => 'metal and making that left the company'],
-            ['key' => 'buy',  'title' => 'Purchase Summary', 'subtitle' => 'metal and making that came in'],
+            ['key' => 'sell', 'title' => 'Sales Summary', 'subtitle' => 'metal and making that left the company', 'cost' => true],
+            ['key' => 'buy',  'title' => 'Purchase Summary', 'subtitle' => 'metal and making that came in', 'cost' => false],
           ];
         @endphp
 
@@ -124,6 +124,9 @@
                 <th class="num">Pure Amount</th>
                 <th class="num">Gold Price</th>
                 <th class="num">Making</th>
+                @if ($side['cost'])
+                  <th class="num" title="The stock making of what went out; for reading only, not part of Total">Making Cost</th>
+                @endif
                 <th class="num">Total</th>
               </tr>
             </thead>
@@ -138,6 +141,9 @@
                   </td>
                   <td class="num">{{ number_format($row['gold'], $amount_accuracy) }}</td>
                   <td class="num">{{ number_format($row['making'], $amount_accuracy) }}</td>
+                  @if ($side['cost'])
+                    <td class="num">{{ number_format($row['making_cost'], $amount_accuracy) }}</td>
+                  @endif
                   <td class="num">{{ number_format($row['total'], $amount_accuracy) }}</td>
                 </tr>
               @endforeach
@@ -148,21 +154,75 @@
                 <td class="num">{{ number_format($totals['pure'], $weight_accuracy) }} <b>g</b></td>
                 <td class="num">{{ number_format($totals['gold'], $amount_accuracy) }}</td>
                 <td class="num">{{ number_format($totals['making'], $amount_accuracy) }}</td>
+                @if ($side['cost'])
+                  <td class="num">{{ number_format($totals['making_cost'], $amount_accuracy) }}</td>
+                @endif
                 <td class="num">{{ number_format($totals['total'], $amount_accuracy) }}</td>
               </tr>
               <tr class="pnl-summary">
                 <td colspan="2">{{ $side['title'] }}</td>
                 <td class="num">{{ number_format($totals['pure'], $weight_accuracy) }} <b>g</b></td>
-                <td class="num" colspan="3">{{ number_format($totals['total'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
+                <td class="num" colspan="{{ $side['cost'] ? 4 : 3 }}">{{ number_format($totals['total'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
               </tr>
             </tbody>
           </table>
           <p class="pnl-note">
             {{ $side['subtitle'] }} &mdash; unfixed pure weight ({{ number_format($totals['pure_unfixed'], $weight_accuracy) }} g, in red)
             is shown but not counted: only its making is earned, the metal is still an open position with the party.
+            @if ($side['cost'])
+              Making Cost is the making the company carried on what went out (a barcode's own making; for non-barcoded
+              items the item's current average stock making rate on the weight sold). It is for comparison with Making
+              and is not taken off Total: the making paid is already on the Purchase side.
+            @endif
           </p>
           <br>
         @endforeach
+
+        {{-- the two sides side by side, and the making sold against its making cost --}}
+        @php($ss = $pnl['sides_summary'])
+        <table class="table table-bordered pnl-table pnl-sum-table" width="100%">
+          <thead>
+            <tr class="pnl-sum-head">
+              <th>&nbsp;</th>
+              <th class="num">Gram</th>
+              <th class="num">Amount</th>
+              <th class="num">Making Sales Amount</th>
+              <th class="num">Making Cost</th>
+              <th class="num">PnL</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="lbl">Sales</td>
+              <td class="num">{{ number_format($ss['sales']['pure'], $weight_accuracy) }} <b>g</b></td>
+              <td class="num">{{ number_format($ss['sales']['amount'], $amount_accuracy) }}</td>
+              <td class="num">{{ number_format($ss['sales']['making'], $amount_accuracy) }}</td>
+              <td class="num">{{ number_format($ss['sales']['making_cost'], $amount_accuracy) }}</td>
+              <td class="num">{{ number_format($ss['sales']['pnl'], $amount_accuracy) }}</td>
+            </tr>
+            <tr>
+              <td class="lbl">Purchase</td>
+              <td class="num">{{ number_format($ss['purchase']['pure'], $weight_accuracy) }} <b>g</b></td>
+              <td class="num">{{ number_format($ss['purchase']['amount'], $amount_accuracy) }}</td>
+              <td>&nbsp;</td>
+              <td>&nbsp;</td>
+              <td>&nbsp;</td>
+            </tr>
+            <tr class="pnl-sum-net">
+              <td>&nbsp;</td>
+              <td class="num">{{ number_format($ss['difference']['pure'], $weight_accuracy) }} <b>g</b></td>
+              <td class="num">{{ number_format($ss['difference']['amount'], $amount_accuracy) }}</td>
+              <td>&nbsp;</td>
+              <td>&nbsp;</td>
+              <td class="num">{{ number_format($ss['difference']['pnl'], $amount_accuracy) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="pnl-note">
+          Gram and Amount are each side's Total Pure Fix and Total; the last line is purchase &minus; sales on the grams
+          and sales &minus; purchase on the amount. PnL is the making sold less its making cost.
+        </p>
+        <br>
 
         {{--
           The old "Result" block: the same figures as the Summary Report at the foot of the page,

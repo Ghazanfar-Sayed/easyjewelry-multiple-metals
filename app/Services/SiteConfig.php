@@ -56,6 +56,9 @@ class SiteConfig
             // in both settings screens, so a 0 (fresh install) falls back to the legacy 31.1035 —
             // every metal-rate conversion divides by this value.
             'grams_per_ounce_rate' => ((float) ($r->grams_per_ounce_rate ?? 0) > 0 ? (float) $r->grams_per_ounce_rate : 31.1035) * 0.27218291,
+            // The plain grams in a troy ounce (no USD -> AED inside), for "Rate (Ounce)" <-> "Rate (g)"
+            // with the form's own exchange rate: metalgrate = metalozrate / grams_per_ounce * metalexchangerate.
+            'grams_per_ounce' => (float) ($r->grams_per_ounce_rate ?? 0) > 0 ? (float) $r->grams_per_ounce_rate : 31.1035,
             'usd_aed_rate' => (float) ($r->usd_aed_rate ?? 3.674),
             'logopicid' => $r->logopicid ?? 0,
             'widelogopicid' => $r->widelogopicid ?? 0,

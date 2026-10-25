@@ -26,7 +26,8 @@ namespace App\Filament\Support;
  *   total        = subtotal + vat
  *
  * Header:
- *   metalgrate   = metalozrate / grams_per_ounce * metalexchangerate   (and the inverse)
+ *   metalgrate   = metalozrate / 31.1035 * metalexchangerate   (and the inverse; gramsInOunce(), not the
+ *                  USD -> AED-scaled gramsPerOunce(), which made the gram rate $/AED times too big)
  *   subtotalmaking = sum(line totalmaking); totalmaking = subtotalmaking * (1 + vat_rate/100) when tax = 1 (store())
  *   total        = sum(line total) - roundoff
  */
@@ -49,9 +50,16 @@ final class ReturnMath
         return is_numeric($value) ? (float) $value : 0.0;
     }
 
+    /** Legacy $grams_per_ounce_rate: 31.1035 x 0.27218291, so dividing by it also converts USD -> AED. */
     public static function gramsPerOunce(): float
     {
         return (float) cfg('grams_per_ounce_rate');
+    }
+
+    /** Grams in a troy ounce (31.1035, no USD -> AED inside), for the ounce <-> gram rate conversion. */
+    public static function gramsInOunce(): float
+    {
+        return (float) cfg('grams_per_ounce', 31.1035);
     }
 
     public static function vatRate(): float
@@ -110,16 +118,16 @@ final class ReturnMath
         return self::w(self::n($gweight) * self::n($purity));
     }
 
-    /** #metalgrate change: ozrate = grate * grams_per_ounce / metalexchangerate */
+    /** #metalgrate change: ozrate = grate * 31.1035 / metalexchangerate (AED/g -> $/oz) */
     public static function ozRateFromGramRate(mixed $metalgrate, mixed $metalexchangerate): float
     {
-        return self::r(self::div(self::n($metalgrate) * self::gramsPerOunce(), self::n($metalexchangerate)));
+        return self::r(self::div(self::n($metalgrate) * self::gramsInOunce(), self::n($metalexchangerate)));
     }
 
-    /** #metalozrate change: grate = ozrate / grams_per_ounce * metalexchangerate */
+    /** #metalozrate change: grate = ozrate / 31.1035 * metalexchangerate ($/oz -> AED/g) */
     public static function gramRateFromOzRate(mixed $metalozrate, mixed $metalexchangerate): float
     {
-        return self::r(self::div(self::n($metalozrate), self::gramsPerOunce()) * self::n($metalexchangerate));
+        return self::r(self::div(self::n($metalozrate), self::gramsInOunce()) * self::n($metalexchangerate));
     }
 
     /** vat_rate, or 0 when the document is tax-free (2) or the item is non-taxable (2). */

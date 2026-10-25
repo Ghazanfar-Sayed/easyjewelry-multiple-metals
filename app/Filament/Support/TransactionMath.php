@@ -15,14 +15,17 @@ use Illuminate\Support\Facades\DB;
  * The formulas are copied from the inline JavaScript of the legacy pages
  * (entertransactionm.php, fixmetal.php, entertransferbt.php, ...):
  *
- *   metalgrate  = ( metalozrate / grams_per_ounce_rate ) * metalexchangerate
- *   metalozrate = ( metalgrate  * grams_per_ounce_rate ) / metalexchangerate
+ *   metalgrate  = ( metalozrate / grams_per_ounce ) * metalexchangerate
+ *   metalozrate = ( metalgrate  * grams_per_ounce ) / metalexchangerate
  *   pweight     = gweight * purity
  *   amount(fix) = ( ( pweight / grams_per_ounce_rate ) * metalozrate ) / exchangeratefixmetal
  *   to_amount   = amount * exchangerate
  *
  * `grams_per_ounce_rate` is the legacy global: tbl_config.grams_per_ounce_rate * 0.27218291
- * (config/main.php), exposed here through cfg('grams_per_ounce_rate').
+ * (config/main.php), exposed here through cfg('grams_per_ounce_rate'). The 0.27218291 (= 1 / 3.674)
+ * already converts USD to AED, so the legacy ounce <-> gram JS, which divided by it AND applied
+ * metalexchangerate, came out $/AED times too big (5000 $/oz gave 2169.9 AED/g instead of 590.61).
+ * Those two conversions use the plain cfg('grams_per_ounce') (31.1035) with the form's exchange rate.
  */
 class TransactionMath
 {
@@ -30,6 +33,12 @@ class TransactionMath
     public static function gramsPerOunceRate(): float
     {
         return (float) cfg('grams_per_ounce_rate', 31.1035 * 0.27218291);
+    }
+
+    /** Grams in a troy ounce (tbl_config.grams_per_ounce_rate as stored, no USD -> AED inside). */
+    public static function gramsPerOunce(): float
+    {
+        return (float) cfg('grams_per_ounce', 31.1035);
     }
 
     /** Legacy $usd_aed_rate: the default "Exchange Rate ($/AED)". */
@@ -78,10 +87,10 @@ class TransactionMath
         return round(self::num($value), self::amountAccuracy());
     }
 
-    /** Legacy JS (#metalozrate change): metalgrate = (metalozrate / grams_per_ounce_rate) * metalexchangerate. */
+    /** #metalozrate change: metalgrate = (metalozrate / grams_per_ounce) * metalexchangerate ($/oz -> AED/g). */
     public static function ozToG(mixed $metalozrate, mixed $metalexchangerate): float
     {
-        $gpo = self::gramsPerOunceRate();
+        $gpo = self::gramsPerOunce();
         if ($gpo == 0.0) {
             return 0.0;
         }
@@ -89,7 +98,7 @@ class TransactionMath
         return self::roundExchange((self::num($metalozrate) / $gpo) * self::num($metalexchangerate));
     }
 
-    /** Legacy JS (#metalgrate change): metalozrate = (metalgrate * grams_per_ounce_rate) / metalexchangerate. */
+    /** #metalgrate change: metalozrate = (metalgrate * grams_per_ounce) / metalexchangerate (AED/g -> $/oz). */
     public static function gToOz(mixed $metalgrate, mixed $metalexchangerate): float
     {
         $rate = self::num($metalexchangerate);
@@ -97,7 +106,7 @@ class TransactionMath
             return 0.0;
         }
 
-        return self::roundExchange((self::num($metalgrate) * self::gramsPerOunceRate()) / $rate);
+        return self::roundExchange((self::num($metalgrate) * self::gramsPerOunce()) / $rate);
     }
 
     /** Legacy JS (.pgweight/.ppurity change): pweight = gweight * purity. */
