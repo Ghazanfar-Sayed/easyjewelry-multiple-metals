@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -254,6 +256,9 @@ class EditinvoiceController extends PageController
             }
 
             recordInvoiceAudit($invoice_id, 'Edited', $userId, $invoiceAuditBefore);
+
+            // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
+            GoldLedger::sync(SourceType::INVOICE, $id);
         });
 
         return redirect('/invoice?id='.$id);

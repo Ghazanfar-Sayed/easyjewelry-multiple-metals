@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use App\Support\MetalTransactionKind;
 use Illuminate\Http\Request;
@@ -210,6 +212,9 @@ class EdittransactionmController extends PageController
             }
 
             recordTransactionMetalAudit($id, 'Edited', $userid, $before);
+
+            // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
+            GoldLedger::sync(SourceType::VOUCHER, $id);
         });
 
         if ($toparty == 0) {

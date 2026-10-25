@@ -7,6 +7,9 @@ use App\Filament\Resources\Openings\Schemas\OpeningForm;
 use App\Filament\Resources\Openings\Tables\OpeningsTable;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\ReportsLedgerRefusal;
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -20,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 class EditOpening extends EditRecord
 {
     use GuardsClosingDateOnEdit;
+    use ReportsLedgerRefusal;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'opening';
@@ -107,6 +111,8 @@ class EditOpening extends EditRecord
             }
 
             recordOpeningAudit($id, 'Edited', Legacy::userId(), $before);
+
+            GoldLedger::sync(SourceType::OPENING, $id);
         });
 
         return $record->refresh();

@@ -6,6 +6,7 @@ use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnWriter;
 use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\ReportsLedgerRefusal;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 class EditSalesReturn extends EditRecord
 {
     use GuardsClosingDateOnEdit;
+    use ReportsLedgerRefusal;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'sales_return';

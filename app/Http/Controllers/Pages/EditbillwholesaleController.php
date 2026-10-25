@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -335,6 +337,9 @@ class EditbillwholesaleController extends PageController
             }
 
             recordBillAudit($id, 'Edited', $userid, $billAuditBefore);
+
+            // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
+            GoldLedger::sync(SourceType::BILL, (int) $id);
         });
 
         if (count($dproductid) > 0) {

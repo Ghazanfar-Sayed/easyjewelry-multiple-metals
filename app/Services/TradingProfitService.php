@@ -361,7 +361,7 @@ class TradingProfitService
      * plus journals into it, minus journals out of it — the same sources fetchaccountbals()
      * uses for an account balance.
      */
-    private function accountMovement(array $accountTypes, array $range, int|string|null $branch): float
+    public function accountMovement(array $accountTypes, array $range, int|string|null $branch): float
     {
         // Accounts are matched on type only, never on their own branch: a cheque belongs to the
         // branch of its document (tbl_expense_main.branch), which is how the daily report and the

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -188,6 +190,9 @@ class ExchangemetalController extends PageController
             }
 
             recordExchangeMetalAudit($exchange_metal_id, 'Added', Legacy::userId());
+
+            // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
+            GoldLedger::sync(SourceType::EXCHANGE, (int) $exchange_metal_id);
 
             return $exchange_metal_id;
         });

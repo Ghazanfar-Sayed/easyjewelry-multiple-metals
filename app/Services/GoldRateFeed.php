@@ -159,7 +159,7 @@ class GoldRateFeed
                 continue;
             }
 
-            MetalRates::set($karat, $rate, $userId);
+            MetalRates::set($karat, $rate, $userId, 'feed');
 
             $changed[] = ['karat' => $karat, 'from' => $was, 'to' => $rate];
         }

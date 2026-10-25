@@ -7,6 +7,7 @@ use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Resources\Bills\Support\BillWriter;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\ReportsLedgerRefusal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Notifications\Notification;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\DB;
 class EditBill extends EditRecord
 {
     use GuardsClosingDateOnEdit;
+    use ReportsLedgerRefusal;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'bill';

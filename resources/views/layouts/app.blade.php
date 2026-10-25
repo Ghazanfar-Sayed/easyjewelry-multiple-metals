@@ -500,6 +500,15 @@
                 'banktransfers'        => $page(['entertransferbt', 'viewtransfersbt']),
                 'openings'             => $page(['partyopenings', 'openmetal', 'viewopeningsm']),
                 'reports'              => $page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'vatreport', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'profitandlosssheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
+                // PORT-ERA ADDITION (Gold Ledger reports: no legacy files, README "Gold ledger") - keep on re-port.
+                // The audience of the P&L pages (EnsureAllowedUrl::ALIASES: profitandlosssheet.php); reconciliation is admin only.
+                'goldledger'           => $page('profitandlosssheet') || $isAdmin,
+                'goldtradingpnl'       => $page('profitandlosssheet'),
+                'goldmakingpnl'        => $page('profitandlosssheet'),
+                'goldinventoryvaluation' => $page('profitandlosssheet'),
+                'goldbusinesssummary'  => $page('profitandlosssheet'),
+                'goldobligations'      => $page('profitandlosssheet'),
+                'ledgerreconciliation' => $isAdmin,
                 'users'                => $can('user.create') || $page('viewusers') || $can('salesman.create') || $page('viewsalesmen') || $isAdmin,
                 'settings'             => $page(['generalset', 'generalbac', 'invoicetemplate', 'viewbranches', 'viewcurrencies']) || $can(['branch.create', 'currency.create']),
                 'shopify'              => $page(['shopifytobeadded', 'shopifyactive', 'shopifyinvalid', ...$priceChangePages, 'shopifypricecheck', 'shopifysyncinventory', 'viewfields']),
@@ -512,7 +521,7 @@
                 'position'      => $nav['fixings'] || $nav['trading'] || $nav['revaluations'],
                 'parties'       => $nav['parties'] || $nav['metaltransactions'] || $nav['currencytransactions'] || $nav['scheme'] || $nav['loan'],
                 'accounting'    => $nav['accounts'] || $nav['journals'] || $nav['cheques'] || $nav['banktransfers'] || $nav['openings'],
-                'reports'       => $nav['reports'],
+                'reports'       => $nav['reports'] || $nav['goldledger'],
                 'admin'         => $nav['users'] || $nav['settings'] || $nav['shopify'],
             ];
         @endphp
@@ -1765,6 +1774,66 @@
               </li>
         @endif
 
+        {{-- PORT-ERA ADDITION (Gold Ledger reports: no legacy files, README "Gold ledger") - keep on re-port --}}
+        @if ($nav['goldledger'])
+              <li class="nav-item">
+                <a  class="nav-link">
+                  <i class="nav-icon fas fa-coins"></i>
+                  <p>Gold Ledger<i class="right fas fa-angle-left"></i></p>
+                </a>
+                <ul class="nav nav-treeview">
+                  @if ($nav['goldtradingpnl'])
+                  <li class="nav-item">
+                    <a href="{{ url('/goldtradingpnl') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Gold Trading P&amp;L</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($nav['goldmakingpnl'])
+                  <li class="nav-item">
+                    <a href="{{ url('/goldmakingpnl') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Making P&amp;L</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($nav['goldinventoryvaluation'])
+                  <li class="nav-item">
+                    <a href="{{ url('/goldinventoryvaluation') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Gold Inventory Valuation</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($nav['goldbusinesssummary'])
+                  <li class="nav-item">
+                    <a href="{{ url('/goldbusinesssummary') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Gold Business Summary</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($nav['goldobligations'])
+                  <li class="nav-item">
+                    <a href="{{ url('/goldobligations') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Gold Obligations</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($nav['ledgerreconciliation'])
+                  <li class="nav-item">
+                    <a href="{{ url('/ledgerreconciliation') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Ledger Reconciliation</p>
+                    </a>
+                  </li>
+                  @endif
+                </ul>
+              </li>
+        @endif
+
 
         @if ($section['admin'])
               <li class="nav-header ej-sidebar-section" data-section="admin" role="button" tabindex="0" aria-expanded="true">Administration<i class="right fas fa-angle-down"></i></li>
@@ -2607,6 +2676,9 @@ $('#deleteconfirmationmodal').modal({
 @endif
 
 @include('partials.closing-date')
+
+{{-- PORT-ERA ADDITION: gold ledger refusals of ajax writers (README "Gold ledger") — keep on re-port --}}
+@include('partials.ledger-refusal')
 
 @stack('scripts')
 

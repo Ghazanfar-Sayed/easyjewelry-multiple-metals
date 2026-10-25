@@ -6,6 +6,7 @@ use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Support\GuardsClosingDateOnCreate;
+use App\Filament\Support\ReportsLedgerRefusal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 class CreatePurchaseReturn extends CreateRecord
 {
     use GuardsClosingDateOnCreate;
+    use ReportsLedgerRefusal;
 
     protected static string $resource = PurchaseReturnResource::class;
 

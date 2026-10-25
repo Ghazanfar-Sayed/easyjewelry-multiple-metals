@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
 use Illuminate\Database\QueryException;
@@ -219,6 +221,9 @@ class Entersalesreturn1Controller extends PageController
                 } else {
                     $url = '/viewsalesreturns';
                 }
+
+                // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
+                GoldLedger::sync(SourceType::SALES_RETURN, (int) $salesreturn_id);
             });
         } catch (QueryException) {
             // Legacy: a failed insert simply re-rendered the page.

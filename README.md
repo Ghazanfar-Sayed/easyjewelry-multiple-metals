@@ -75,6 +75,7 @@ Serve with `php artisan serve` or a virtual host pointing at `public/`.
 | *(new)* `tbl_fix_metal.type` on hedged invoices | the 8 invoice-side inserts (`Createinvoice*`, `Editinvoice*`, `InvoiceSaver::insertFixMetal()`) left `type` out and relied on the implicit 0; the column is `NOT NULL` with no default, so that only works while `config/database.php` has `'strict' => false`. They now pass `'type' => 0` (Buy — the hedge of a sale is a buy-back), like the bill pages already did with `'type' => 1` |
 | *(new)* Profit & Loss Statement | `App\Services\TradingProfitService` — the period trading result of the business guidance sheet: metal **out** (sales, purchase returns, `tbl_fix_metal` type 1 sell positions) against metal **in** (purchases, sales returns, type 0 buy positions), each row split into gold value and making; a **Fix** document (`invoicetype`/`billtype`/`salesreturntype`/`purchasereturntype` = 2) contributes gold + making and its pure weight counts towards "Total Pure Fix", an **Unfix** document (= 1) contributes only its making and its pure weight is shown in red but not counted. Gross profit = sell total − buy total; all VAT free (`subtotal` / `subtotalmaking`) in the base currency. Two results that are not a trade with a party follow it — both are stock the company re-weighed on its own books: **Metal Exchange gain & loss** (`tbl_exchange_metal_details`: the pure weight and making that came back in, `type` = 2, less what went out of stock, `type` = 1; no gold value, an exchange agrees no price) and **Revaluation gain & loss** (`tbl_metal_revaluation`, **posted documents only**, `status` = 2, since a draft has changed no stock: signed `new_pweight − old_pweight` and `amount_difference`). Net profit = gross + metal exchange + revaluation − Expense-account movement (`tbl_expense` + `tbl_journal` on `tbl_account.type` 2) + Other Income (types 3, 4). The page closes with the guidance sheet's own **Summary Report Profit & Loss** grid (`summary` in the service: metal (g) / gold amount / making amount for Sales, Purchase, Gross Profit, Metal Exchange Gain & Loss, Revaluation Gain & Loss, All Expenses, Net Profit) — Sales and Purchase are the inputs of Gross Profit and are never summed (`counted` = false), the metal column of Gross Profit is purchase − sales while its amount columns are sales − purchase, expenses carry their own minus sign, and the two amount columns of the `counted` lines add up to exactly the net profit — the sheet's "sum all". A null cell is a figure that does not exist for the line and stays blank. The summary is the only result block on the page: the earlier line-by-line "Result" table (metal margin / making margin / gross / expenses / net, each with its arithmetic spelled out) is **commented out, not deleted**, in both views — uncomment it to get the long reading back. The position statement (fixed metal out = fixed metal in, or the open position) closes the page, under the summary it refers to. Page `/tradingprofitandloss` (`TradingprofitandlossController`, titled **Profit & Loss Statement**), Filament `Reports\TradingProfitAndLoss` (`/admin/reports/profit-and-loss-calculation`, same title; the slug and route are unchanged so old links keep working), permission alias to `profitandlosssheet.php` in `EnsureAllowedUrl::ALIASES`. The date filter is the preset list of `App\Support\ReportPeriod` (Today / This Month / Last Week / Last Month / Last 3 Months / Last 6 Months / This Year / Last Year / All / Custom Date, `?period=`): it opens on **This Month** with **All** branches, the From / To boxes only drive the range on Custom Date, and a link carrying just the legacy `?fromdate` / `?todate` still lands on Custom Date with those dates (test `tests/Unit/ReportPeriodTest.php`). `php artisan ej:seed-pnl-guidance [--branch=3] [--date=] [--item=] [--mixed] [--extras] [--fresh] [--remove] [--wipe] [--wipe-openings]` writes the guidance sheet into a branch as real documents (`--wipe` empties every document, stock and audit table first, keeping master data, so the sheet is the only data in the database). The lines go on an item that already exists rather than a new one: `--item=CODE` puts every line on one non-barcoded item, `--mixed` spreads them the way a shop would — a 22K and an 18K piece sold, scrap or old gold and a gold bar bought, the exchange melting the scrap into 22K — and gives each of them 150 pure grams of stock first so nothing goes negative (silver items are skipped; roles fall back to any non-barcoded item). Every line carries its item’s own purity, so only the gross weight is derived and the pure weight stays exactly what the sheet says. `--extras` adds the two results that are not a trade with a party — a metal exchange (−2.000 g, 200.00) and a posted revaluation (+1.500 g, 300.00), net profit 20,500.00 — so the Summary Report has a figure on every line; test `tests/Feature/TradingProfitAndLossTest.php` |
 | *(new)* FIFO cost of non-barcoded items | `App\Services\FifoProfitService` over `App\Support\Fifo\*` (`FifoEngine` replays every non-barcode movement in pure grams on each request — nothing stored; `NonBarcodeMovements` = the document sources, `ReferencePrice` / `MarketRate` = valuations without a price). Shown as "Non-barcoded items — FIFO gross profit" on `/profitandlosssheet` and Filament `ProfitAndLossSheet` — both titled **Position & Non-Barcoded Profit** (page heading "Metal & Currency Position"), renamed from "Profit/Loss Sheet" so it is not mistaken for the Profit & Loss Statement; route and slug unchanged; tests `tests/Unit/Fifo` |
+| *(new)* Gold ledger: Gold Trading P&L and Making P&L | perpetual priced-gold FIFO (pure grams, one pool per metal), per-piece / per-item making layers and Unfix obligations, posted by `App\Services\GoldLedger\GoldLedger::sync()` from every document writer in both UIs; reports in the **Gold Ledger** group; `ej:ledger-rebuild` / `ej:ledger-verify` / `ej:ledger-golive`. See "Gold ledger" below |
 | *(new)* Barcode History | `App\Services\BarcodeHistoryService` — every transaction of one barcoded piece, oldest first, from each table that points at it: how each `tbl_item_barcode` row came in (`in_type` 1/3/4/7), `tbl_transfer_metal` (type 1), `tbl_invoice_details`, `tbl_exchange_metal_details` (type 1, the "From" side), `tbl_purchase_return_details`, `tbl_layaway` and its payments (`tbl_transaction_currency.layawayidpaid`), `tbl_location_change`, `tbl_metal_revaluation_details` (draft or posted) and `tbl_metal_stocktaking` (present / missing). The piece is followed by its barcode **number**, since a metal transfer copies the row into the destination branch under the same number; the `*_details` matches are limited to `tbl_item.barcodeable = 1` because non-barcoded lines keep the item id in `item_details_id`. A sales return books the piece back under a new barcode (no line-level link), so the returned piece starts its own history. Opened from the History button on the Metal Barcodes rows: page `/barcodehistory?barcode=` (or `?id=<tbl_item_barcode id>`, `BarcodehistoryController`), Filament `Barcodes\BarcodeHistory` (`/admin/barcodes/history`), both with a box for a typed or scanned barcode; a branch user needs one row of the piece in their branch and then sees the whole chain. Permission alias to `viewbarcodes.php` in `EnsureAllowedUrl::ALIASES`; test `tests/Feature/BarcodeHistoryTest.php` |
 | *(new)* Transaction Search (party history, amount / gram search) | `App\Services\TransactionSearch` — one search over every transaction table: a **party** (every document naming it in any role: journals from / to via the `from_party` / `to_party` flags, the other side of a P2P metal transaction, a cheque line, a scheme participant, loan repayments …; also the tables the Party Statement skips), an **amount ± margin** (every money field, header and lines, matched as *printed* in the document's own currency: `ABS(col)` in `[v − m − h, v + m + h)` with h half of the last printed digit — never `ROUND()`, a zero never matches) and / or **grams ± margin** (gross / pure / both: header totals, lines, barcoded pieces). One SELECT per table (`SOURCES`), UNION ALL of numbers / dates / literals only, grouped to one row per document whose `matched` names every field that hit; names and figures are read for the shown rows only; capped at 5,000 rows. Visibility in SQL on every scan: the role's view permission per document type (`Permissions::RESOURCES`), the branch scope, and the "documents of all users" rule on invoices, bills, layaways and currency transactions. A figure alone is searched in This Year, a party over All dates. Pages `/transactionsearch` (`TransactionsearchController`) and Filament `Pages\FindTransactions` (`/admin/transaction-search`); both sit with Barcode Search (the Barcode History page) in a **Search** group right after Reminders in both sidebars, with a party summary (balances from `fetchpartbal()`, link to the Party Statement); History buttons on View Parties / the Filament parties list and Edit Party, a "Transaction search" button on the Party Statement (both UIs). Permission alias to `viewparties.php` in `EnsureAllowedUrl::ALIASES`; test `tests/Feature/TransactionSearchTest.php` |
 | `includes/backup.php`, `downloadbackupnow.php`, PHPMailer | `App\Services\BackupService`, `App\Mail\BackupMail`, `php artisan ej:backup`, `/downloadbackupnow` |
@@ -392,6 +393,171 @@ same reason. One document therefore holds one kind; the shared view / print / li
   `fetchnonbarcodemakingrate()` / `nonbarcode_blend_rate()` in `app/Support/helpers.php`, tests in
   `tests/Feature/MetalRevaluationTest.php`.
 
+## Gold ledger (Gold Trading P&L and Making P&L)
+
+Port-era feature, no legacy file. A perpetual, **stored** cost ledger behind two P&Ls that the
+business keeps **separate and never adds together**:
+
+* **Gold Trading P&L**: the profit or loss on *priced* gold bought and sold. It is measured in pure
+  grams, at the agreed rates, against the actual FIFO acquisition cost.
+* **Making P&L**: making charges earned, against the making cost of the very piece or weight they
+  were earned on.
+
+It does not replace the guidance-sheet *Profit & Loss Statement* (`TradingProfitService`), the
+replay-only non-barcode FIFO block on *Position & Non-Barcoded Profit*, or the legacy *Making PnL By
+Barcode*. All three are unchanged.
+
+### The business rules (decided with the shop, 2026-10-25)
+
+* **Only priced gold has a FIFO cost.**
+  * Layers are created by the priced gold coming in:
+    * Fix purchases (`billtype` 2, the line's gold = `subtotal − totalmaking`, VAT-free, base
+      currency);
+    * buy fixings (`tbl_fix_metal.type` 0);
+    * openings;
+    * Fix sales returns.
+  * Layers are consumed by the priced gold going out: Fix sales, sell fixings (type 1) and Fix
+    purchase returns.
+  * The pool is **one per metal, company-wide, in pure grams**. Fixings carry no item, so the pool
+    cannot be per item, and branch transfers do not change a cost.
+* **Unfix documents only record weight.** An Unfix document (type 1) creates no layer: its pure
+  grams become an **obligation** with the party (`tbl_ledger_obligation`, `+` the party owes the
+  company, `−` the company owes the party — the signs of `fetchpartbals()`).
+  * Fixings, metal vouchers and Unfix returns settle obligations, matched FIFO
+    (`tbl_ledger_obligation_match`).
+  * A party-to-party voucher moves an obligation between two parties.
+* **A hedged Fix invoice or bill** (with the `tbl_fix_metal` row its writer inserts) is netted to
+  an Unfix one, exactly as party balances net it.
+* **A priced disposal short of priced grams is refused** in both UIs: "Fix the metal first".
+  * The check counts only the layers dated on or before the document.
+  * During the history rebuild such a document is recorded as an `uncovered_gold` exception
+    instead, and excluded from the realised result.
+* **Openings** take `tbl_opening.cost_per_pure_gram` (an optional field on the opening form). When
+  it is blank, the opening is costed at the gold rate on the books for its date
+  (`App\Support\Fifo\MarketRate`, a deemed cost), and that rate is frozen on later reposts.
+* **Making is recognised independently** on Fix and Unfix documents, and is **matched to the sale**.
+  * Every barcode piece gets its own making layer: the line's making split by the pieces' gross
+    weight, found by the barcode number, which survives branch transfers.
+  * Weight stock is FIFO per item by gross gram.
+  * A piece leaves whole even if a revaluation re-weighed it.
+  * An exchange carries the making of what it took out into what it brought in.
+  * A metal revaluation changes the live `unitmaking` but **never** this recorded cost, and the
+    ledger is never given a gold market value: the unrealized gain lives only in the valuation
+    report.
+* **Edits and deletes stay as free as before.**
+  * Each save reverses the document's posting (an exact restore of the layers it took) and posts
+    the new version.
+  * Allocations other documents hold on its layers are re-homed at their frozen cost.
+  * A re-priced layer posts a dated **cost adjustment** or **making variance**.
+  * An edit or delete is refused only when it would take back priced grams a later document
+    already used. The message names that document.
+* **Manufacturing** (WIP, scrap, wastage, production making cost) is not built. Pool kinds 4 and 5
+  are reserved for it.
+
+### How it is wired
+
+* **The call.** Every document writer in both UIs ends its own transaction with
+  `App\Services\GoldLedger\GoldLedger::sync(SourceType::X, $id)`. The Classic hooks are marked
+  `PORT-ERA ADDITION … keep on re-port`.
+* **What sync does.** It maps the document as it is now (`Mapping\*Mapper`; a deleted document maps
+  to nothing). `App\Support\GoldLedger\LedgerPoster` then applies the plan.
+  * The plan is idempotent by fingerprint.
+  * Pools are locked `FOR UPDATE` in id order.
+  * Everything is computed in `BigDecimal` (`Dec`) and stored in `DECIMAL` columns.
+* **When sync fails.** Only a `LedgerRefusedException` (live ledger) aborts the save. Any other
+  ledger failure is rolled back to its savepoint and recorded as a `sync_failed` exception, so a
+  ledger bug never stops invoicing.
+* **Where a refusal shows.** Classic shows a SweetAlert (redirect, or JSON 422 for AJAX); Filament
+  shows a persistent notification (`ReportsLedgerRefusal`).
+* **Item metal.** `tbl_item.metal` (`ItemMetal`) puts an item's metal in the right pool. Existing
+  items were classified from their karat label and description; unclassified ones are reported.
+* **Tables:** `tbl_ledger_document`, `_posting`, `_pool`, `_layer`, `_allocation`, `_event` (the P&L
+  fact table), `_obligation`, `_obligation_match`, `_exception`, `_run`, plus `tbl_metal_rate_history`
+  (written by `MetalRates::set`) and `tbl_ledger_valuation_snapshot` / `_line`. Posted rows are never
+  edited, only re-statused, each change naming the posting that made it.
+
+### Reports
+
+All of them are in the **Gold Ledger** group in both UIs.
+
+* **Gold Trading P&L**: each disposal with its gold value, FIFO cost and result, and the FIFO layers
+  it consumed.
+* **Making P&L**
+* **Gold Inventory Valuation**: unrealized. It shows priced grams left × the current pure rate
+  against their FIFO cost, the making inventory at cost, and an obligations memo. "Save snapshot"
+  stores the figures and touches no layer.
+* **Gold Business Summary**: the blocks side by side, no combined total.
+* **Gold Obligations**
+* **Ledger Reconciliation** (admin): exceptions, runs and verification.
+
+Services: `App\Services\GoldLedger\Reports\*`.
+
+**Filament pages** (group **Gold Ledger**, `App\Filament\Pages\Reports\GoldLedger\*` on the bases
+`GoldLedgerPage` / `EventPnlPage`):
+
+* `/admin/reports/gold-trading-pnl`, `gold-making-pnl`, `gold-inventory-valuation`,
+  `gold-business-summary`, `gold-obligations`, `ledger-reconciliation` (admin);
+* the same `profitandlosssheet` access as the Classic pages;
+* test: `tests/Feature/GoldLedger/FilamentReportsTest.php`.
+
+**Classic pages** (Reports section > Gold Ledger; base `Pages\GoldLedgerReportController`):
+
+* the URLs are `/goldtradingpnl`, `/goldmakingpnl`, `/goldinventoryvaluation` (POST = Save
+  snapshot), `/goldbusinesssummary`, `/goldobligations` and `/ledgerreconciliation` (`?verify=1` runs
+  the verification);
+* each is aliased to `profitandlosssheet.php` in `EnsureAllowedUrl::ALIASES`, the audience of the P&L
+  pages, and `/ledgerreconciliation` is also admin only (`Permissions::ADMIN_ONLY_PAGES`);
+* the FIFO layers and obligation movements modals are filled by `ajax/ajaxgoldledgerlayers` and
+  `ajax/ajaxgoldledgermovements`;
+* the shared filter bar is `pages/partials/gold-ledger-filters`;
+* test: `tests/Feature/GoldLedger/ClassicReportsTest.php`.
+
+### Go-live checklist
+
+1. `php artisan migrate`
+2. Items without a metal (seeded, or restored with `ej:import-backup` — the legacy schema has no
+   such column) are classified from their karat / description by
+   `php artisan ej:ledger-classify-items` (the rebuild runs it too). Correct any wrong one on the
+   item form, and set the ones it cannot tell (the `unclassified_metal` exceptions).
+3. `php artisan ej:ledger-rebuild --dry-run`, then `php artisan ej:ledger-rebuild`. This empties the
+   ledger and replays every document in date order (inflows before outflows on the same day) in
+   soft mode.
+4. Work through the exceptions on **Ledger Reconciliation**:
+   * `uncovered_gold`: Fix sales of gold that was never priced; after go-live these are refused;
+   * `unlinked_return`;
+   * `hedge_mismatch`;
+   * …
+
+   Correct the data, then rebuild again.
+5. `php artisan ej:ledger-verify` must report "consistent". `--repair` reposts stale documents, e.g.
+   ones saved while a rebuild ran.
+6. `php artisan ej:ledger-golive`. Refusals are enforced from then on. `--off` returns to soft mode,
+   and `ej:ledger-rebuild` then needs `--force`.
+
+### Known limitations
+
+* **Hedge positions.** `tbl_position` hedges are not part of priced FIFO. `fetchpartbals()` counts
+  them, so verify reports that difference.
+* **Fixings are gold.** `tbl_fix_metal` has no metal column, and party metal openings are read as
+  gold.
+* **Silver openings.** The book rate is a gold rate, so a silver opening without a cost of its own
+  is costed at 0 and reported.
+* **Karat-rate pricing** puts the karat margin into gold revenue and gold cost.
+* **Foreign-currency wholesale making.** The split inherits `TradingProfitService`'s convention.
+* **No FX remeasurement.**
+* **Same-date FIFO order** is the document rank, then id, then line position. It is not the time of
+  entry (dates have no time).
+* **Classic refusals lose typed lines.** A refused Classic form is redirected back, and lines built
+  in JavaScript must be typed again. There is no advisory pre-check before submit yet.
+* **Classic voucher edit drift.** The Classic metal-voucher edit puts back only the first line's
+  stock (legacy bug, not fixed here), so physical stock can drift from the ledger. Verify shows it
+  as "unexplained".
+* Code: `App\Support\GoldLedger\*` (engine, pure PHP), `App\Services\GoldLedger\*` (mappers, DB
+  store, rebuild / verify, reports). Tests: `tests/Unit/GoldLedger` (DB-free:
+  `vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Unit/GoldLedger`)
+  and `tests/Feature/GoldLedger` (`APP_ENV=testing vendor/bin/phpunit --no-configuration
+  tests/Feature/GoldLedger`).
+
 ## Deploying
 
 See **`DEPLOYMENT.md`** for a step-by-step Hostinger shared-hosting deployment (PHP/extension
@@ -420,6 +586,9 @@ php artisan ej:backup --force   # dump + e-mail the database now
 php artisan ej:backup --dump-only
 php artisan ej:shopify-sync
 php artisan ej:import-backup backup.sql --truncate
+php artisan ej:ledger-rebuild [--dry-run]   # rebuild the gold ledger from every document (see "Gold ledger")
+php artisan ej:ledger-verify [--repair]     # check the gold ledger against the documents and the stock
+php artisan ej:ledger-golive [--off]        # enforce gold-ledger refusals (or back to soft mode)
 ```
 
 ## Roles and permissions

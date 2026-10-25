@@ -8,6 +8,7 @@ use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
+use App\Filament\Support\ReportsLedgerRefusal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\DB;
 class EditInvoice extends EditRecord
 {
     use GuardsClosingDateOnEdit;
+    use ReportsLedgerRefusal;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'invoice';

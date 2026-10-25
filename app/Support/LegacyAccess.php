@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Http\Middleware\EnsureAllowedUrl;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -125,7 +126,11 @@ class LegacyAccess
         $allowed = array_flip(self::allowedPages((int) $user->role));
         $pages = [];
         foreach (Permissions::allPages() as $name) {
-            if (! isset($allowed[$name])) {
+            // a page added after the port is opened through the legacy page it is aliased to
+            // (EnsureAllowedUrl::ALIASES, e.g. the Gold Ledger reports by profitandlosssheet.php);
+            // an admin-only page never is
+            $alias = in_array($name, Permissions::ADMIN_ONLY_PAGES, true) ? $name : (EnsureAllowedUrl::ALIASES[$name] ?? $name);
+            if (! isset($allowed[$name]) && ! isset($allowed[$alias])) {
                 $pages[$name] = true;
             }
         }

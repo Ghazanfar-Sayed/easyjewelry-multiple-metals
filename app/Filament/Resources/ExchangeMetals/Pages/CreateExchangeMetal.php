@@ -6,7 +6,10 @@ use App\Filament\Resources\ExchangeMetals\ExchangeMetalResource;
 use App\Filament\Resources\ExchangeMetals\Schemas\ExchangeMetalForm;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
+use App\Filament\Support\ReportsLedgerRefusal;
 use App\Models\ExchangeMetal;
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 class CreateExchangeMetal extends CreateRecord
 {
     use GuardsClosingDateOnCreate;
+    use ReportsLedgerRefusal;
 
     protected static string $resource = ExchangeMetalResource::class;
 
@@ -51,6 +55,8 @@ class CreateExchangeMetal extends CreateRecord
             }
 
             recordExchangeMetalAudit($id, 'Added', Legacy::userId());
+
+            GoldLedger::sync(SourceType::EXCHANGE, $id); // gold ledger (README "Gold ledger")
 
             return ExchangeMetal::query()->findOrFail($id);
         });

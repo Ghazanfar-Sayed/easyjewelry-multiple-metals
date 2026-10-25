@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The gold rate of each karat, shared by every user (tbl_metal_rate).
@@ -74,8 +75,12 @@ class MetalRates
         return $karats;
     }
 
-    /** Stores one karat's rate; karat 22 also writes tbl_config.metal_rate. */
-    public static function set(string $karat, float $rate, int $userId = 0): void
+    /**
+     * Stores one karat's rate; karat 22 also writes tbl_config.metal_rate. A change is appended to
+     * tbl_metal_rate_history ($source: manual / feed), the record the gold inventory valuation is
+     * reproduced from — tbl_metal_rate itself only ever holds the latest rate.
+     */
+    public static function set(string $karat, float $rate, int $userId = 0, string $source = 'manual'): void
     {
         $karat = trim($karat);
 
@@ -83,10 +88,23 @@ class MetalRates
             return;
         }
 
+        $previous = DB::table('tbl_metal_rate')->where('karat', $karat)->value('rate');
+
         DB::table('tbl_metal_rate')->updateOrInsert(
             ['karat' => $karat],
             ['rate' => $rate, 'editor' => $userId, 'edited_at' => now()],
         );
+
+        if (($previous === null || abs((float) $previous - $rate) > 1e-9) && Schema::hasTable('tbl_metal_rate_history')) {
+            DB::table('tbl_metal_rate_history')->insert([
+                'karat' => $karat,
+                'rate' => sprintf('%.8F', $rate),
+                'previous_rate' => $previous === null ? null : sprintf('%.8F', (float) $previous),
+                'source' => $source,
+                'editor' => $userId,
+                'changed_at' => now(),
+            ]);
+        }
 
         if ($karat === self::PRIMARY_KARAT) {
             DB::table('tbl_config')->where('id', 1)->update(['metal_rate' => $rate]);

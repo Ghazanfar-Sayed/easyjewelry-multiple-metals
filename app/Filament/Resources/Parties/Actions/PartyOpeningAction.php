@@ -4,12 +4,15 @@ namespace App\Filament\Resources\Parties\Actions;
 
 use App\Filament\Resources\Parties\PartyResource;
 use App\Models\Party;
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * "Edit Party Opening" (legacy modals/modaleditpartyopening.php): sets the
@@ -80,18 +83,24 @@ class PartyOpeningAction
                     ->required(),
             ])
             ->action(function (array $data, Party $record): void {
-                $before = capturePartyOpeningState($record->getKey());
+                // Gold ledger: the metal opening balance is the party's oldest obligation, posted in
+                // the same transaction (once the ledger is live a refusal rolls the save back).
+                DB::transaction(function () use ($data, $record) {
+                    $before = capturePartyOpeningState($record->getKey());
 
-                $record->forceFill([
-                    'opening_edit_date' => date('Y-m-d'),
-                    'opening_editor' => Legacy::userId(),
-                    'metal_opening_balance' => (float) $data['metal_opening_balance'],
-                    'currency_opening_balance' => (float) $data['currency_opening_balance'],
-                    'currency' => (int) ($data['currency'] ?? $record->currency),
-                    'currency_opening_creditdebit' => (int) $data['currency_opening_creditdebit'],
-                    'metal_opening_creditdebit' => (int) $data['metal_opening_creditdebit'],
-                ])->save();
-                recordPartyOpeningAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
+                    $record->forceFill([
+                        'opening_edit_date' => date('Y-m-d'),
+                        'opening_editor' => Legacy::userId(),
+                        'metal_opening_balance' => (float) $data['metal_opening_balance'],
+                        'currency_opening_balance' => (float) $data['currency_opening_balance'],
+                        'currency' => (int) ($data['currency'] ?? $record->currency),
+                        'currency_opening_creditdebit' => (int) $data['currency_opening_creditdebit'],
+                        'metal_opening_creditdebit' => (int) $data['metal_opening_creditdebit'],
+                    ])->save();
+                    recordPartyOpeningAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
+
+                    GoldLedger::sync(SourceType::PARTY_OPENING, (int) $record->getKey());
+                });
 
                 Notification::make()->success()->title('Opening balances saved')->send();
             });

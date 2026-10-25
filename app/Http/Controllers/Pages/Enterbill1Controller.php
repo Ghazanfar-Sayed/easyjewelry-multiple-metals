@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -235,6 +237,9 @@ class Enterbill1Controller extends PageController
                 }
 
                 recordBillAudit($bill_id, 'Added', $userid);
+
+                // PORT-ERA ADDITION: gold ledger (README "Gold ledger") — keep on re-port
+                GoldLedger::sync(SourceType::BILL, (int) $bill_id);
             });
         } catch (QueryException) {
             // legacy: a failed "insert into tbl_bill" (duplicate bill number) skipped everything and re-rendered the page

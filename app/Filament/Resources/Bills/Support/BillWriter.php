@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Bills\Support;
 
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Support\BillMath;
+use App\Services\GoldLedger\GoldLedger;
+use App\Support\GoldLedger\SourceType;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -142,6 +144,8 @@ final class BillWriter
 
         recordBillAudit($billId, 'Added', $userId);
 
+        GoldLedger::sync(SourceType::BILL, $billId); // gold ledger (README "Gold ledger")
+
         return ['id' => $billId, 'barcodes' => $barcodes];
     }
 
@@ -191,6 +195,8 @@ final class BillWriter
         $barcodes = self::insertBody($billId, $data, $userId, $branch);
 
         recordBillAudit($billId, 'Edited', $userId, $before);
+
+        GoldLedger::sync(SourceType::BILL, $billId); // gold ledger (README "Gold ledger")
 
         return ['id' => $billId, 'barcodes' => $barcodes];
     }

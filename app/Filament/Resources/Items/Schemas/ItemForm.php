@@ -2,7 +2,10 @@
 
 namespace App\Filament\Resources\Items\Schemas;
 
+use App\Models\Item;
 use App\Models\ItemCategory;
+use App\Support\GoldLedger\ItemMetal;
+use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -97,6 +100,22 @@ class ItemForm
                     ->searchable()
                     ->formatStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null)
                     ->dehydrateStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null),
+
+                // Gold ledger: tbl_item.metal, the priced pool the item's metal belongs to. Left
+                // blank on create it takes the default ItemMetal::derive() reads from the karat /
+                // description (Item::booted()); once the ledger is live an item with ledger history
+                // keeps its metal (Item::metalLocked()).
+                Select::make('metal')
+                    ->label('Metal')
+                    ->options(ItemMetal::OPTIONS)
+                    ->placeholder('Auto (from karat / description)')
+                    ->required(fn (string $operation): bool => $operation === 'edit')
+                    ->formatStateUsing(fn ($state) => $state === null || $state === '' ? null : (int) $state)
+                    ->rule(fn (?Item $record) => function (string $attribute, $value, Closure $fail) use ($record) {
+                        if ($record !== null && (int) $value !== (int) $record->metal && Item::metalLocked((int) $record->getKey())) {
+                            $fail(Item::METAL_LOCKED_MESSAGE);
+                        }
+                    }),
             ]);
     }
 }

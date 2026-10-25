@@ -6,6 +6,7 @@ use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\ReportsLedgerRefusal;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 class EditPurchaseReturn extends EditRecord
 {
     use GuardsClosingDateOnEdit;
+    use ReportsLedgerRefusal;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'purchase_return';
