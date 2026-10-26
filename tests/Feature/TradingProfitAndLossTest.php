@@ -70,27 +70,27 @@ class TradingProfitAndLossTest extends TestCase
         $this->assertEqualsWithDelta(20000.0, $pnl['sell']['totals']['making'], 1e-9);
         $this->assertEqualsWithDelta(155000.0, $pnl['sell']['totals']['total'], 1e-9);
 
-        // ---- buy side: 300 g fixed in, 120,000 gold + 11,000 making = 131,000 ----
+        // ---- buy side: priced gold only, 300 g fixed in = 120,000 (no Unfix line, no making) ----
         $this->assertSame(
             [
-                ['Purchase', 'Fix', 100.0, true, 40000.0, 2500.0, 42500.0],
-                ['Purchase', 'Unfix', 125.0, false, 0.0, 3000.0, 3000.0],
-                ['Sales Return', 'Fix', 50.0, true, 20000.0, 500.0, 20500.0],
-                ['Sales Return', 'Unfix', 125.0, false, 0.0, 5000.0, 5000.0],
+                ['Purchase', 'Fix', 100.0, true, 40000.0, 0.0, 40000.0],
+                ['Sales Return', 'Fix', 50.0, true, 20000.0, 0.0, 20000.0],
                 ['Metal Fixing', 'Buy Position', 150.0, true, 60000.0, 0.0, 60000.0],
             ],
             $this->shape($pnl['buy']['rows'])
         );
 
         $this->assertEqualsWithDelta(300.0, $pnl['buy']['totals']['pure'], 1e-9);
-        $this->assertEqualsWithDelta(131000.0, $pnl['buy']['totals']['total'], 1e-9);
+        $this->assertEqualsWithDelta(0.0, $pnl['buy']['totals']['pure_unfixed'], 1e-9);
+        $this->assertEqualsWithDelta(0.0, $pnl['buy']['totals']['making'], 1e-9);
+        $this->assertEqualsWithDelta(120000.0, $pnl['buy']['totals']['total'], 1e-9);
 
         // ---- result ----
         $this->assertEqualsWithDelta(15000.0, $pnl['metal_margin'], 1e-9);
-        $this->assertEqualsWithDelta(9000.0, $pnl['making_margin'], 1e-9);
-        $this->assertEqualsWithDelta(24000.0, $pnl['gross_profit'], 1e-9);
+        $this->assertEqualsWithDelta(20000.0, $pnl['making_margin'], 1e-9);
+        $this->assertEqualsWithDelta(35000.0, $pnl['gross_profit'], 1e-9);
         $this->assertEqualsWithDelta(4000.0, $pnl['expenses'], 1e-9);
-        $this->assertEqualsWithDelta(20000.0, $pnl['net_profit'], 1e-9);
+        $this->assertEqualsWithDelta(31000.0, $pnl['net_profit'], 1e-9);
 
         $this->assertTrue($pnl['position']['balanced']);
     }
@@ -169,17 +169,23 @@ class TradingProfitAndLossTest extends TestCase
         $this->assertSame(0.0, $rows[4]['making_cost'], 'a fixing moves no piece');
         $this->assertEqualsWithDelta(array_sum(array_column($rows, 'making_cost')), $pnl['sell']['totals']['making_cost'], 1e-6);
 
-        // the buy side has none: the making of a purchase IS its cost
-        $this->assertSame([null, null, null, null, 0.0], array_column($pnl['buy']['rows'], 'making_cost'));
+        // the buy side has none: it carries no making at all
+        $this->assertSame([null, null, 0.0], array_column($pnl['buy']['rows'], 'making_cost'));
 
-        // the grid under the two sides: grams and totals per side, and the difference
-        $ss = $pnl['sides_summary'];
-        $this->assertEqualsWithDelta(300.0, $ss['sales']['pure'], 1e-9);
-        $this->assertEqualsWithDelta(155000.0, $ss['sales']['amount'], 1e-9);
-        $this->assertEqualsWithDelta(300.0, $ss['purchase']['pure'], 1e-9);
-        $this->assertEqualsWithDelta(131000.0, $ss['purchase']['amount'], 1e-9);
-        $this->assertEqualsWithDelta(0.0, $ss['difference']['pure'], 1e-9, 'purchase - sales');
-        $this->assertEqualsWithDelta(24000.0, $ss['difference']['amount'], 1e-9, 'sales - purchase');
+        // Gold Summary under the two sides: grams and gold value per side, and the difference
+        $gs = $pnl['gold_summary'];
+        $this->assertEqualsWithDelta(300.0, $gs['sales']['pure'], 1e-9);
+        $this->assertEqualsWithDelta(135000.0, $gs['sales']['amount'], 1e-9, 'gold only, the making is in the Making Summary');
+        $this->assertEqualsWithDelta(300.0, $gs['purchase']['pure'], 1e-9);
+        $this->assertEqualsWithDelta(120000.0, $gs['purchase']['amount'], 1e-9);
+        $this->assertEqualsWithDelta(0.0, $gs['difference']['pure'], 1e-9, 'purchase - sales');
+        $this->assertEqualsWithDelta(15000.0, $gs['difference']['amount'], 1e-9, 'sales - purchase');
+
+        // Making Summary: the making charged on what went out against its making cost
+        $ms = $pnl['making_summary'];
+        $this->assertEqualsWithDelta($pnl['sell']['totals']['making_cost'], $ms['cost'], 1e-9);
+        $this->assertEqualsWithDelta(20000.0, $ms['sell'], 1e-9);
+        $this->assertEqualsWithDelta(20000.0 - $pnl['sell']['totals']['making_cost'], $ms['pnl'], 1e-9);
 
         // for reading only
         $this->assertSame($this->shape($before['sell']['rows']), $this->shape($rows));
@@ -272,28 +278,37 @@ class TradingProfitAndLossTest extends TestCase
         $this->assertEqualsWithDelta($before + 150.0, $posted['net_profit'], 1e-9);
     }
 
-    /** The page ends with the side-by-side grid: grams and amounts only, no summary grid under it. */
-    public function test_both_pages_render_the_sides_summary_without_the_summary_report(): void
+    /** The page ends with the Gold Summary and the Making Summary, no summary report under them. */
+    public function test_both_pages_render_the_gold_and_making_summaries_without_the_summary_report(): void
     {
         $admin = User::where('role', 1)->firstOrFail();
 
-        $this->actingAs($admin)
+        $classic = $this->actingAs($admin)
             ->get('/tradingprofitandloss?fromdate=18/10/2026&todate=18/10/2026&branch='.self::BRANCH)
             ->assertOk()
             ->assertSee('Making Cost')
-            ->assertSee('Gram')
+            ->assertSee('Gold Summary')
+            ->assertSee('Making Summary')
+            ->assertSee('Profit &amp; Loss</th>', false)
             ->assertDontSee('Making Sales Amount')
             ->assertDontSee('Summary Report Profit')
             ->assertDontSee('All Expenses');
 
-        Livewire::actingAs($admin)
+        // only the sales table has a Total Pure Fix row: on the purchase side it is the Purchase Summary line again
+        $this->assertSame(1, substr_count($classic->getContent(), 'Total Pure Fix</td>'));
+
+        $filament = Livewire::actingAs($admin)
             ->test(TradingProfitAndLoss::class, ['filters' => ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH]])
             ->assertOk()
             ->assertSee('Making Cost')
-            ->assertSee('Gram')
+            ->assertSee('Gold Summary')
+            ->assertSee('Making Summary')
+            ->assertSee('Profit &amp; Loss</th>', false)
             ->assertDontSee('Making Sales Amount')
             ->assertDontSee('Summary Report Profit')
             ->assertDontSee('All Expenses');
+
+        $this->assertSame(1, substr_count($filament->html(), 'Total Pure Fix</td>'));
     }
 
     public function test_both_pages_render_the_side_totals_and_their_difference(): void
@@ -304,15 +319,19 @@ class TradingProfitAndLossTest extends TestCase
             ->get('/tradingprofitandloss?fromdate=18/10/2026&todate=18/10/2026&branch='.self::BRANCH)
             ->assertOk()
             ->assertSee('155,000.00')
-            ->assertSee('131,000.00')
-            ->assertSee('24,000.00');
+            ->assertSee('120,000.00')
+            ->assertSee('15,000.00')
+            ->assertDontSee('>35,000.00<', false)
+            ->assertDontSee('131,000.00');
 
         Livewire::actingAs($admin)
             ->test(TradingProfitAndLoss::class, ['filters' => ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH]])
             ->assertOk()
             ->assertSee('155,000.00')
-            ->assertSee('131,000.00')
-            ->assertSee('24,000.00');
+            ->assertSee('120,000.00')
+            ->assertSee('15,000.00')
+            ->assertDontSee('>35,000.00<', false)
+            ->assertDontSee('131,000.00');
     }
 
     /**

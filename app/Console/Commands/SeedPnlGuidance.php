@@ -23,16 +23,18 @@ use Illuminate\Support\Facades\DB;
  *               Sales Return Fix      50.000 g   20,000.00          500.00           20,500.00
  *               Sales Return Unfix   125.000 g           0.00     5,000.00            5,000.00
  *               Metal Fixing Buy     150.000 g   60,000.00            0.00           60,000.00
- *               Total Pure Fix       300.000 g  120,000.00       11,000.00          131,000.00
  *
- *   Gross profit 24,000.00 − expenses 4,000.00 = net profit 20,000.00
+ *   The report's buy side is priced gold only — the Unfix lines and the making stay out:
+ *               Total Pure Fix       300.000 g  120,000.00                          120,000.00
+ *
+ *   Gross profit 35,000.00 − expenses 4,000.00 = net profit 31,000.00
  *
  * --extras adds the two results that are not a trade with a party, so the metal exchange and the
  * revaluation results of the report have a figure rather than two zeros:
  *
  *   Metal Exchange  50 g out / 48 g in, 700 making out / 900 making in   −2.000 g    200.00
  *   Revaluation     100 g re-weighed to 101.5, making 2,000 to 2,300     +1.500 g    300.00
- *   Net profit                                                                    20,500.00
+ *   Net profit                                                                    31,500.00
  *
  * The lines are written against an item that already exists rather than a new one:
  *
@@ -234,14 +236,14 @@ class SeedPnlGuidance extends Command
             ['Sales summary (pure)', $gram($s['sell']['totals']['pure']), '300.000'],
             ['Sales summary (total)', $money($s['sell']['totals']['total']), '155,000.00'],
             ['Purchase summary (pure)', $gram($s['buy']['totals']['pure']), '300.000'],
-            ['Purchase summary (total)', $money($s['buy']['totals']['total']), '131,000.00'],
-            ['Gross profit', $money($s['gross_profit']), '24,000.00'],
+            ['Purchase summary (total)', $money($s['buy']['totals']['total']), '120,000.00'],
+            ['Gross profit', $money($s['gross_profit']), '35,000.00'],
             ['Expenses', $money($s['expenses']), '4,000.00'],
             // the sheet itself has no exchange and no revaluation: without --extras these two
             // stay 0.00 unless the branch really holds one on this date, and the net profit with them
             ['Metal exchange gain & loss', $money($s['metal_exchange']['making']), $extras ? '200.00' : '0.00'],
             ['Revaluation gain & loss', $money($s['revaluation']['making']), $extras ? '300.00' : '0.00'],
-            ['Net profit', $money($s['net_profit']), $extras ? '20,500.00' : '20,000.00'],
+            ['Net profit', $money($s['net_profit']), $extras ? '31,500.00' : '31,000.00'],
         ]);
 
         $this->line('  metal margin  '.$money($s['metal_margin']).'   making margin  '.$money($s['making_margin']));

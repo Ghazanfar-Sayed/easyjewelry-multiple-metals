@@ -22,9 +22,9 @@ use UnitEnum;
  * "Reports > Profit & Loss Statement" — the period trading result, the way the business
  * guidance sheet works it out (App\Services\TradingProfitService):
  *
- *   metal that left the company (sales, purchase returns, sell fixings) against metal that came
- *   in (purchases, sales returns, buy fixings), each split into gold value and making, Fix
- *   documents carrying both and Unfix documents only their making.
+ *   metal that left the company (sales, purchase returns, sell fixings), split into gold value
+ *   and making — Fix documents carrying both and Unfix documents only their making — against
+ *   the priced gold that came in (Fix purchases, Fix sales returns, buy fixings; no making).
  *
  * "Position & Non-Barcoded Profit" (ProfitAndLossSheet) is a position sheet of openings, stock and
  * balances and is left exactly as it was; this page is the result of the period.

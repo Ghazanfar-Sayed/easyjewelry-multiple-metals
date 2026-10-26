@@ -9,8 +9,8 @@ use Illuminate\Http\Request;
 
 /**
  * Added after the port — "Reports > Profit & Loss Statement": the trading profit of a period
- * the way the business sheet works it out (metal out vs metal in, Fix / Unfix, gold and making
- * split, gross profit, expenses, net profit). See App\Services\TradingProfitService.
+ * the way the business sheet works it out (metal out, Fix / Unfix, gold and making split, against
+ * the priced gold that came in, and the two sides side by side). See App\Services\TradingProfitService.
  *
  * profitandlosssheet.php stays what it always was, a position sheet of openings, stock and
  * balances; this page is the period result the sheet never showed.

@@ -13,6 +13,7 @@
   .pnl-net td { background:#92d050; color:#13203a; font-weight:bold; font-size:1.25rem; }
   .pnl-note { color:#6c757d; font-size:.85rem; }
   .pnl-sum-table th, .pnl-sum-table td { border:1px solid #000 !important; }
+  .pnl-sum-title th { background:#ffff00; color:#000; text-align:center; font-size:1.35rem; font-weight:bold; }
   .pnl-sum-head th { background:#f1f3f6; color:#13203a; }
   .pnl-sum-table td.lbl { font-weight:bold; }
   .pnl-sum-net td { font-weight:bold; font-size:1.25rem; }
@@ -40,7 +41,7 @@
       <div class="card">
         <div class="card-header">
           <h3 class="card-title">Profit &amp; Loss Statement
-            <small class="d-block text-muted" style="font-weight:400">What the business earned in the period: metal and making sold against metal and making bought, less expenses</small>
+            <small class="d-block text-muted" style="font-weight:400">What the business earned in the period: metal and making sold against the priced metal bought</small>
           </h3>
           <h3 class="card-title" style="float:right">{{ $pnl['branch'] }} &nbsp; {{ $periods[$period] }}@if ($period !== 'all') &nbsp; {{ date('d/M/Y', strtotime($pnl['from'])) }} &ndash; {{ date('d/M/Y', strtotime($pnl['to'])) }}@endif</h3>
         </div>
@@ -106,8 +107,9 @@
 
         @php
           $sides = [
-            ['key' => 'sell', 'title' => 'Sales Summary', 'subtitle' => 'metal and making that left the company', 'cost' => true],
-            ['key' => 'buy',  'title' => 'Purchase Summary', 'subtitle' => 'metal and making that came in', 'cost' => false],
+            ['key' => 'sell', 'title' => 'Sales Summary', 'subtitle' => 'metal and making that left the company', 'making' => true],
+            // priced gold only: no making, so no Total either (it would be Gold Price again)
+            ['key' => 'buy',  'title' => 'Purchase Summary', 'subtitle' => 'priced metal that came in', 'making' => false],
           ];
         @endphp
 
@@ -122,11 +124,11 @@
                 <th>Type</th>
                 <th class="num">Pure Amount</th>
                 <th class="num">Gold Price</th>
-                <th class="num">Making</th>
-                @if ($side['cost'])
+                @if ($side['making'])
+                  <th class="num">Making</th>
                   <th class="num" title="The stock making of what went out; for reading only, not part of Total">Making Cost</th>
+                  <th class="num">Total</th>
                 @endif
-                <th class="num">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -139,48 +141,53 @@
                     {{ number_format($row['pure'], $weight_accuracy) }} <b>g</b>
                   </td>
                   <td class="num">{{ number_format($row['gold'], $amount_accuracy) }}</td>
-                  <td class="num">{{ number_format($row['making'], $amount_accuracy) }}</td>
-                  @if ($side['cost'])
+                  @if ($side['making'])
+                    <td class="num">{{ number_format($row['making'], $amount_accuracy) }}</td>
                     <td class="num">{{ number_format($row['making_cost'], $amount_accuracy) }}</td>
+                    <td class="num">{{ number_format($row['total'], $amount_accuracy) }}</td>
                   @endif
-                  <td class="num">{{ number_format($row['total'], $amount_accuracy) }}</td>
                 </tr>
               @endforeach
             </tbody>
             <tbody>
+              {{-- on the purchase side it would repeat the Purchase Summary line below it --}}
+              @if ($side['making'])
               <tr class="pnl-total">
                 <td colspan="2">Total Pure Fix</td>
                 <td class="num">{{ number_format($totals['pure'], $weight_accuracy) }} <b>g</b></td>
                 <td class="num">{{ number_format($totals['gold'], $amount_accuracy) }}</td>
                 <td class="num">{{ number_format($totals['making'], $amount_accuracy) }}</td>
-                @if ($side['cost'])
-                  <td class="num">{{ number_format($totals['making_cost'], $amount_accuracy) }}</td>
-                @endif
+                <td class="num">{{ number_format($totals['making_cost'], $amount_accuracy) }}</td>
                 <td class="num">{{ number_format($totals['total'], $amount_accuracy) }}</td>
               </tr>
+              @endif
               <tr class="pnl-summary">
                 <td colspan="2">{{ $side['title'] }}</td>
                 <td class="num">{{ number_format($totals['pure'], $weight_accuracy) }} <b>g</b></td>
-                <td class="num" colspan="{{ $side['cost'] ? 4 : 3 }}">{{ number_format($totals['total'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
+                <td class="num" colspan="{{ $side['making'] ? 4 : 1 }}">{{ number_format($totals['total'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
               </tr>
             </tbody>
           </table>
           <p class="pnl-note">
-            {{ $side['subtitle'] }} &mdash; unfixed pure weight ({{ number_format($totals['pure_unfixed'], $weight_accuracy) }} g, in red)
-            is shown but not counted: only its making is earned, the metal is still an open position with the party.
-            @if ($side['cost'])
+            @if ($side['making'])
+              {{ $side['subtitle'] }} &mdash; unfixed pure weight ({{ number_format($totals['pure_unfixed'], $weight_accuracy) }} g, in red)
+              is shown but not counted: only its making is earned, the metal is still an open position with the party.
               Making Cost is the making the company carried on what went out (a barcode's own making; for non-barcoded
               items the item's current average stock making rate on the weight sold). It is for comparison with Making
-              and is not taken off Total: the making paid is already on the Purchase side.
+              and is not taken off Total.
+            @else
+              {{ $side['subtitle'] }} &mdash; priced gold only: Unfix purchases and sales returns are left out, and the
+              making on the Fix lines is not counted.
             @endif
           </p>
           <br>
         @endforeach
 
-        {{-- the two sides side by side --}}
-        @php($ss = $pnl['sides_summary'])
+        {{-- the two sides side by side: their priced gold, then the making on its own --}}
+        @php($gs = $pnl['gold_summary'])
         <table class="table table-bordered pnl-table pnl-sum-table" width="100%">
           <thead>
+            <tr class="pnl-sum-title"><th colspan="3">Gold Summary</th></tr>
             <tr class="pnl-sum-head">
               <th>&nbsp;</th>
               <th class="num">Gram</th>
@@ -190,24 +197,65 @@
           <tbody>
             <tr>
               <td class="lbl">Sales</td>
-              <td class="num">{{ number_format($ss['sales']['pure'], $weight_accuracy) }} <b>g</b></td>
-              <td class="num">{{ number_format($ss['sales']['amount'], $amount_accuracy) }}</td>
+              <td class="num">{{ number_format($gs['sales']['pure'], $weight_accuracy) }} <b>g</b></td>
+              <td class="num">{{ number_format($gs['sales']['amount'], $amount_accuracy) }}</td>
             </tr>
             <tr>
               <td class="lbl">Purchase</td>
-              <td class="num">{{ number_format($ss['purchase']['pure'], $weight_accuracy) }} <b>g</b></td>
-              <td class="num">{{ number_format($ss['purchase']['amount'], $amount_accuracy) }}</td>
+              <td class="num">{{ number_format($gs['purchase']['pure'], $weight_accuracy) }} <b>g</b></td>
+              <td class="num">{{ number_format($gs['purchase']['amount'], $amount_accuracy) }}</td>
             </tr>
             <tr class="pnl-sum-net">
               <td>&nbsp;</td>
-              <td class="num">{{ number_format($ss['difference']['pure'], $weight_accuracy) }} <b>g</b></td>
-              <td class="num">{{ number_format($ss['difference']['amount'], $amount_accuracy) }}</td>
+              <td class="num">{{ number_format($gs['difference']['pure'], $weight_accuracy) }} <b>g</b></td>
+              <td class="num">{{ number_format($gs['difference']['amount'], $amount_accuracy) }}</td>
             </tr>
           </tbody>
         </table>
         <p class="pnl-note">
-          Gram and Amount are each side's Total Pure Fix and Total; the last line is purchase &minus; sales on the grams
+          Gram and Amount are each side's fixed pure weight and gold value; the last line is purchase &minus; sales on the grams
           and sales &minus; purchase on the amount.
+        </p>
+
+        @if ($pnl['position']['balanced'])
+          <div class="alert alert-success">
+            <i class="fas fa-check-circle"></i>
+            <b>Position balanced.</b> {{ number_format($pnl['position']['sell_pure'], $weight_accuracy) }} g of fixed metal went out and
+            {{ number_format($pnl['position']['buy_pure'], $weight_accuracy) }} g came in, so the gold difference above is fully realised.
+          </div>
+        @else
+          <div class="alert alert-warning">
+            <i class="fas fa-exclamation-triangle"></i>
+            <b>Open position: {{ number_format($pnl['position']['difference'], $weight_accuracy) }} g.</b>
+            {{ number_format($pnl['position']['sell_pure'], $weight_accuracy) }} g of fixed metal went out against
+            {{ number_format($pnl['position']['buy_pure'], $weight_accuracy) }} g in. The fixed weights of the two sides only match once every
+            open weight has been priced by a Metal Fixing, so part of the gold difference above is still an unrealised metal position,
+            not a trading result.
+          </div>
+        @endif
+        <br>
+
+        @php($ms = $pnl['making_summary'])
+        <table class="table table-bordered pnl-table pnl-sum-table" width="100%">
+          <thead>
+            <tr class="pnl-sum-title"><th colspan="3">Making Summary</th></tr>
+            <tr class="pnl-sum-head">
+              <th class="num">Sell</th>
+              <th class="num">Cost</th>
+              <th class="num">Profit &amp; Loss</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="pnl-sum-net">
+              <td class="num">{{ number_format($ms['sell'], $amount_accuracy) }}</td>
+              <td class="num">{{ number_format($ms['cost'], $amount_accuracy) }}</td>
+              <td class="num">{{ number_format($ms['pnl'], $amount_accuracy) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="pnl-note">
+          Sell is the making charged on what went out (the Making total of the Sales Summary, Fix and Unfix); Cost is the
+          making the company carried on it (its Making Cost total); Profit &amp; Loss is sell &minus; cost.
         </p>
         <br>
 
@@ -264,28 +312,13 @@
 
         <p class="pnl-note">
           Every amount is VAT free and converted to {{ $currency }} with the document's own exchange rate.
-          Fix documents contribute their gold value and their making; Unfix documents contribute only their making,
-          because their metal is settled in weight with the party and gets its price later, on a Metal Fixing.
+          On the sales side Fix documents contribute their gold value and their making; Unfix documents contribute only their
+          making, because their metal is settled in weight with the party and gets its price later, on a Metal Fixing.
           Item-level profit has its own reports: <a href="{{ url('/makingpnlbybarcode') }}">Making PnL</a> for barcoded pieces and the
           FIFO block on <a href="{{ url('/profitandlosssheet') }}">Position &amp; Non-Barcoded Profit</a> for non-barcoded items.
         </p>
 
-        @if ($pnl['position']['balanced'])
-          <div class="alert alert-success">
-            <i class="fas fa-check-circle"></i>
-            <b>Position balanced.</b> {{ number_format($pnl['position']['sell_pure'], $weight_accuracy) }} g of fixed metal went out and
-            {{ number_format($pnl['position']['buy_pure'], $weight_accuracy) }} g came in, so the amount difference above is fully realised.
-          </div>
-        @else
-          <div class="alert alert-warning">
-            <i class="fas fa-exclamation-triangle"></i>
-            <b>Open position: {{ number_format($pnl['position']['difference'], $weight_accuracy) }} g.</b>
-            {{ number_format($pnl['position']['sell_pure'], $weight_accuracy) }} g of fixed metal went out against
-            {{ number_format($pnl['position']['buy_pure'], $weight_accuracy) }} g in. The two "Total Pure Fix" figures only match once every
-            open weight has been priced by a Metal Fixing, so part of the amount difference above is still an unrealised metal position,
-            not a trading result.
-          </div>
-        @endif
+
 
 
         </div>

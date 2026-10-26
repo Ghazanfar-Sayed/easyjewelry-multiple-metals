@@ -34,8 +34,10 @@ use Illuminate\Support\Facades\DB;
  *   Opening balance    Dr/Cr the account or party      the other side to Opening Balance Equity
  *
  * Gold and making are split exactly like App\Services\TradingProfitService (Fix: gold =
- * subtotal − subtotalmaking, making = subtotalmaking; Unfix: making only), so the Sales and
- * Purchases lines are the figures of the Profit & Loss Statement for the same period. VAT is the
+ * subtotal − subtotalmaking, making = subtotalmaking; Unfix: making only), so the Sales lines
+ * are the figures of the Profit & Loss Statement for the same period. The Purchases lines are not:
+ * the statement's purchase side is priced gold only, while the books also carry the Unfix
+ * purchases and the making paid. VAT is the
  * figure the VAT reports use (Fix: total − subtotal + roundoff, Unfix: totalmaking −
  * subtotalmaking, cheques: their vat column), so the expense accounts are VAT-free here.
  *

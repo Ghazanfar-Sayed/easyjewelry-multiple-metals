@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\DB;
  *                  Purchase Return (Fix / Unfix)
  *                  Metal Fixing — Sell Position     (tbl_fix_metal.type = 1)
  *
- *   BUY side       Purchase (Fix / Unfix)
- *                  Sales Return (Fix / Unfix)
+ *   BUY side       Purchase (Fix)                   gold value only, no making
+ *                  Sales Return (Fix)
  *                  Metal Fixing — Buy Position      (tbl_fix_metal.type = 0)
  *
  *   Gross profit = sell total − buy total
@@ -44,10 +44,12 @@ use Illuminate\Support\Facades\DB;
  *  - "Total Pure Fix" must be the same on both sides. When it is not, the difference is metal
  *    that was priced on one side only, so part of the gross profit is an open position rather
  *    than a realised result — `position` reports it.
+ *  - The **buy side is priced gold only** (`goldOnly()`): Unfix purchases and sales returns are
+ *    left out, since they move an open weight and a making but pay no price for metal, and the
+ *    making on the Fix lines is not counted, so every buy line's total is its gold value.
  *  - The sell side also shows the **making cost** of what it took out of stock (`makingCost()`),
- *    next to the making charged for it. It is for reading only and never enters a total: the
- *    making the company paid is already on the buy side, so taking it off again would count it
- *    twice.
+ *    next to the making charged for it. It never enters a side's total; `making_summary` sets
+ *    it against the making charged.
  *
  * Expenses are the period's movement on the Expense accounts (tbl_account.type = 2), other
  * income the movement on Sales Income / Other Income (types 3 and 4), from the cheque lines
@@ -86,13 +88,11 @@ class TradingProfitService
             $this->fixing('Sell Position', 1, $range, $branch),
         ];
 
-        $buy = [
+        $buy = array_map($this->goldOnly(...), [
             $this->document('Purchase', 'Fix', 'tbl_bill', 'billtype', 2, $range, $branch),
-            $this->document('Purchase', 'Unfix', 'tbl_bill', 'billtype', 1, $range, $branch),
             $this->document('Sales Return', 'Fix', 'tbl_sales_return', 'salesreturntype', 2, $range, $branch),
-            $this->document('Sales Return', 'Unfix', 'tbl_sales_return', 'salesreturntype', 1, $range, $branch),
             $this->fixing('Buy Position', 0, $range, $branch),
-        ];
+        ]);
 
         $sellTotals = $this->totals($sell);
         $buyTotals = $this->totals($buy);
@@ -119,16 +119,23 @@ class TradingProfitService
             'metal_exchange' => $exchange,
             'revaluation' => $revaluation,
             'net_profit' => $netProfit,
-            // the small grid under the two sides: each side's Total Pure Fix and total, and on the
-            // last line purchase − sales on the grams and sales − purchase on the amount (the
-            // metal still held and what it was paid for)
-            'sides_summary' => [
-                'sales' => ['pure' => $sellTotals['pure'], 'amount' => $sellTotals['total']],
-                'purchase' => ['pure' => $buyTotals['pure'], 'amount' => $buyTotals['total']],
+            // "Gold Summary" under the two sides: each side's Total Pure Fix and gold value, and on
+            // the last line purchase − sales on the grams and sales − purchase on the amount (the
+            // metal still held and what it was paid for); the making has its own summary below
+            'gold_summary' => [
+                'sales' => ['pure' => $sellTotals['pure'], 'amount' => $sellTotals['gold']],
+                'purchase' => ['pure' => $buyTotals['pure'], 'amount' => $buyTotals['gold']],
                 'difference' => [
                     'pure' => $buyTotals['pure'] - $sellTotals['pure'],
-                    'amount' => $grossProfit,
+                    'amount' => $sellTotals['gold'] - $buyTotals['gold'],
                 ],
+            ],
+            // "Making Summary": the making charged on what went out against the making the
+            // company carried on it (the sell side's Making Cost)
+            'making_summary' => [
+                'cost' => $sellTotals['making_cost'],
+                'sell' => $sellTotals['making'],
+                'pnl' => $sellTotals['making'] - $sellTotals['making_cost'],
             ],
             'position' => [
                 'sell_pure' => $sellTotals['pure'],
@@ -173,7 +180,7 @@ class TradingProfitService
             'pure_counted' => $fix,
             'gold' => $gold,
             'making' => $making,
-            // null on the buy side: the making of a purchase IS its cost
+            // null on the buy side, which carries no making
             'making_cost' => isset(self::OUT_DETAILS[$table])
                 ? $this->makingCost($table, $typeColumn, $typeValue, $range, $branch)
                 : null,
@@ -214,6 +221,12 @@ class TradingProfitService
             'case when i.barcodeable = 1 then coalesce(b.unitmaking * b.gweight, 0)'
             .' else coalesce(n.rate, 0) * d.gweight end'
         ));
+    }
+
+    /** A buy-side line: the price paid for the metal, its making left out. */
+    private function goldOnly(array $row): array
+    {
+        return array_merge($row, ['making' => 0.0, 'total' => $row['gold']]);
     }
 
     /** A Metal Fixing line: pure weight and the agreed amount, never a making charge. */

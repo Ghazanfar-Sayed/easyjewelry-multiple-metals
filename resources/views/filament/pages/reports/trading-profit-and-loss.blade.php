@@ -1,7 +1,7 @@
 {{--
   "Reports > Profit & Loss Statement" (App\Filament\Pages\Reports\TradingProfitAndLoss):
-  the two sides of the business guidance sheet — metal out vs metal in, each split into gold
-  value and making — followed by the gross profit, the expenses and the net profit.
+  the two sides of the business guidance sheet — metal out, split into gold value and making,
+  against the priced metal that came in — followed by the Gold Summary and the Making Summary.
 --}}
 <x-filament-panels::page>
     @include('filament.pages.reports.print')
@@ -29,11 +29,11 @@
     @php($gram = fn ($v) => number_format((float) $v, $w).' g')
     @php($money = fn ($v) => number_format((float) $v, $a))
 
-    @foreach ([['sell', 'Sales Summary', 'Metal and making that left the company'], ['buy', 'Purchase Summary', 'Metal and making that came in']] as [$side, $summary, $subtitle])
+    @foreach ([['sell', 'Sales Summary', 'Metal and making that left the company'], ['buy', 'Purchase Summary', 'Priced metal that came in']] as [$side, $summary, $subtitle])
         @php($rows = $pnl[$side]['rows'])
         @php($totals = $pnl[$side]['totals'])
-        {{-- only what left stock has a making cost of its own; the making of a purchase IS its cost --}}
-        @php($cost = $side === 'sell')
+        {{-- the purchase side is priced gold only: no making, so no Total either (it would be Gold Price again) --}}
+        @php($sell = $side === 'sell')
 
         <x-filament::section>
             <x-slot name="heading">{{ $summary }}</x-slot>
@@ -49,11 +49,11 @@
                         <th>Type</th>
                         <th class="num">Pure Amount</th>
                         <th class="num">Gold Price</th>
-                        <th class="num">Making</th>
-                        @if ($cost)
+                        @if ($sell)
+                            <th class="num">Making</th>
                             <th class="num" title="The stock making of what went out; for reading only, not part of Total">Making Cost</th>
+                            <th class="num">Total</th>
                         @endif
-                        <th class="num">Total</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -66,46 +66,51 @@
                                 {{ $gram($row['pure']) }}
                             </td>
                             <td class="num">{{ $money($row['gold']) }}</td>
-                            <td class="num">{{ $money($row['making']) }}</td>
-                            @if ($cost)
+                            @if ($sell)
+                                <td class="num">{{ $money($row['making']) }}</td>
                                 <td class="num">{{ $money($row['making_cost']) }}</td>
+                                <td class="num">{{ $money($row['total']) }}</td>
                             @endif
-                            <td class="num">{{ $money($row['total']) }}</td>
                         </tr>
                     @endforeach
-                    <tr class="ej-pnl-total">
-                        <td colspan="2">Total Pure Fix</td>
-                        <td class="num">{{ $gram($totals['pure']) }}</td>
-                        <td class="num">{{ $money($totals['gold']) }}</td>
-                        <td class="num">{{ $money($totals['making']) }}</td>
-                        @if ($cost)
+                    {{-- on the purchase side it would repeat the Purchase Summary line below it --}}
+                    @if ($sell)
+                        <tr class="ej-pnl-total">
+                            <td colspan="2">Total Pure Fix</td>
+                            <td class="num">{{ $gram($totals['pure']) }}</td>
+                            <td class="num">{{ $money($totals['gold']) }}</td>
+                            <td class="num">{{ $money($totals['making']) }}</td>
                             <td class="num">{{ $money($totals['making_cost']) }}</td>
-                        @endif
-                        <td class="num">{{ $money($totals['total']) }}</td>
-                    </tr>
+                            <td class="num">{{ $money($totals['total']) }}</td>
+                        </tr>
+                    @endif
                     <tr class="ej-pnl-summary">
                         <td colspan="2">{{ $summary }}</td>
                         <td class="num">{{ $gram($totals['pure']) }}</td>
-                        <td class="num" colspan="{{ $cost ? 4 : 3 }}">{{ $money($totals['total']) }} <b>{{ $abb }}</b></td>
+                        <td class="num" colspan="{{ $sell ? 4 : 1 }}">{{ $money($totals['total']) }} <b>{{ $abb }}</b></td>
                     </tr>
                 </tbody>
             </table>
 
             <p class="ej-pnl-note" style="margin-top:.6rem">
-                Unfixed pure weight ({{ $gram($totals['pure_unfixed']) }}, in red) is shown but not counted:
-                only its making is earned, its metal is still an open position with the party until a Metal Fixing prices it.
-                @if ($cost)
+                @if ($sell)
+                    Unfixed pure weight ({{ $gram($totals['pure_unfixed']) }}, in red) is shown but not counted:
+                    only its making is earned, its metal is still an open position with the party until a Metal Fixing prices it.
                     Making Cost is the making the company carried on what went out (a barcode's own making; for non-barcoded
                     items the item's current average stock making rate on the weight sold). It is for comparison with Making
-                    and is not taken off Total: the making paid is already on the Purchase side.
+                    and is not taken off Total.
+                @else
+                    Priced gold only: Unfix purchases and sales returns are left out, and the making on the Fix lines is not counted.
                 @endif
             </p>
         </x-filament::section>
     @endforeach
 
-    {{-- the two sides side by side --}}
-    @php($ss = $pnl['sides_summary'])
+    {{-- the two sides side by side: their priced gold, then the making on its own --}}
+    @php($gs = $pnl['gold_summary'])
     <x-filament::section>
+        <x-slot name="heading">Gold Summary</x-slot>
+
         <table class="ej-rt ej-pnl ej-pnl-sum">
             <thead>
                 <tr>
@@ -117,25 +122,66 @@
             <tbody>
                 <tr>
                     <td class="ej-lbl">Sales</td>
-                    <td class="num">{{ $gram($ss['sales']['pure']) }}</td>
-                    <td class="num">{{ $money($ss['sales']['amount']) }}</td>
+                    <td class="num">{{ $gram($gs['sales']['pure']) }}</td>
+                    <td class="num">{{ $money($gs['sales']['amount']) }}</td>
                 </tr>
                 <tr>
                     <td class="ej-lbl">Purchase</td>
-                    <td class="num">{{ $gram($ss['purchase']['pure']) }}</td>
-                    <td class="num">{{ $money($ss['purchase']['amount']) }}</td>
+                    <td class="num">{{ $gram($gs['purchase']['pure']) }}</td>
+                    <td class="num">{{ $money($gs['purchase']['amount']) }}</td>
                 </tr>
                 <tr class="ej-pnl-sum-net">
                     <td>&nbsp;</td>
-                    <td class="num">{{ $gram($ss['difference']['pure']) }}</td>
-                    <td class="num">{{ $money($ss['difference']['amount']) }}</td>
+                    <td class="num">{{ $gram($gs['difference']['pure']) }}</td>
+                    <td class="num">{{ $money($gs['difference']['amount']) }}</td>
                 </tr>
             </tbody>
         </table>
 
         <p class="ej-pnl-note" style="margin-top:.6rem">
-            Gram and Amount are each side's Total Pure Fix and Total; the last line is purchase &minus; sales on the grams
+            Gram and Amount are each side's fixed pure weight and gold value; the last line is purchase &minus; sales on the grams
             and sales &minus; purchase on the amount.
+        </p>
+
+        @if ($pnl['position']['balanced'])
+            <p style="margin-top:.75rem" class="ej-rt-pos">
+                <b>Position balanced.</b> {{ $gram($pnl['position']['sell_pure']) }} of fixed metal went out and
+                {{ $gram($pnl['position']['buy_pure']) }} came in, so the gold difference above is fully realised.
+            </p>
+        @else
+            <p style="margin-top:.75rem" class="ej-rt-neg">
+                <b>Open position: {{ $gram($pnl['position']['difference']) }}.</b>
+                {{ $gram($pnl['position']['sell_pure']) }} of fixed metal went out against {{ $gram($pnl['position']['buy_pure']) }} in.
+                The fixed weights of the two sides only match once every open weight has been priced by a Metal Fixing,
+                so part of the gold difference above is still an unrealised metal position rather than a trading result.
+            </p>
+        @endif
+    </x-filament::section>
+
+    @php($ms = $pnl['making_summary'])
+    <x-filament::section>
+        <x-slot name="heading">Making Summary</x-slot>
+
+        <table class="ej-rt ej-pnl ej-pnl-sum">
+            <thead>
+                <tr>
+                    <th class="num">Sell</th>
+                    <th class="num">Cost</th>
+                    <th class="num">Profit &amp; Loss</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="ej-pnl-sum-net">
+                    <td class="num">{{ $money($ms['sell']) }}</td>
+                    <td class="num">{{ $money($ms['cost']) }}</td>
+                    <td class="num">{{ $money($ms['pnl']) }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <p class="ej-pnl-note" style="margin-top:.6rem">
+            Sell is the making charged on what went out (the Making total of the Sales Summary, Fix and Unfix); Cost is the
+            making the company carried on it (its Making Cost total); Profit &amp; Loss is sell &minus; cost.
         </p>
 
         <p class="ej-pnl-note" style="margin-top:.75rem">
@@ -143,21 +189,6 @@
             Item-level profit has its own reports: "Making PnL" for barcoded pieces and the FIFO block on the
             "Profit &amp; Loss" sheet for non-barcoded items.
         </p>
-
-        @if ($pnl['position']['balanced'])
-            <p style="margin-top:.75rem" class="ej-rt-pos">
-                <b>Position balanced.</b> {{ $gram($pnl['position']['sell_pure']) }} of fixed metal went out and
-                {{ $gram($pnl['position']['buy_pure']) }} came in, so the amount difference above is fully realised.
-            </p>
-        @else
-            <p style="margin-top:.75rem" class="ej-rt-neg">
-                <b>Open position: {{ $gram($pnl['position']['difference']) }}.</b>
-                {{ $gram($pnl['position']['sell_pure']) }} of fixed metal went out against {{ $gram($pnl['position']['buy_pure']) }} in.
-                The two "Total Pure Fix" figures only match once every open weight has been priced by a Metal Fixing,
-                so part of the amount difference above is still an unrealised metal position rather than a trading result.
-            </p>
-        @endif
-
     </x-filament::section>
 
     {{--
