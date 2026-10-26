@@ -196,18 +196,24 @@ class TradingProfitService
      *   non-barcoded  the item + branch stock rate (fetchnonbarcodemakingrate()) × the line gweight
      *
      * Stock never records the rate a non-barcoded line left at, so that one is today's
-     * weighted-average rate. Stock rates are kept as they were entered, the way "Metal Stock
-     * Making" on the balance sheet reads them, so no exchange rate applies.
+     * weighted-average rate. Once the item + branch is sold out that average is 0 / 0, so the
+     * rate its stock rows still carry is used instead: a stock OUT leaves the rate alone, so that
+     * is the rate the last of it left at (until new stock arrives and blends a new one). Stock
+     * rates are kept as they were entered, the way "Metal Stock Making" on the balance sheet
+     * reads them, so no exchange rate applies.
      */
     private function makingCost(string $table, string $typeColumn, int $typeValue, array $range, int|string|null $branch): float
     {
         [$details, $parent] = self::OUT_DETAILS[$table];
 
-        // the aggregate fetchnonbarcodemakingrate() reads, for every item + branch at once
+        // the aggregate fetchnonbarcodemakingrate() reads, for every item + branch at once, except
+        // that nothing on hand falls back to the rate left on the rows instead of 0 (that helper
+        // keeps its 0: the stock writers depend on it)
         $rates = DB::table('tbl_item_nonbarcode')
             ->groupBy('item_id', 'branch')
             ->selectRaw('item_id, branch,'
-                .' case when sum(rem_gweight) > 0 then greatest(0, sum(unitmaking * rem_gweight) / sum(rem_gweight)) else 0 end as rate');
+                .' case when sum(rem_gweight) > 0 then greatest(0, sum(unitmaking * rem_gweight) / sum(rem_gweight))'
+                .' else greatest(0, avg(unitmaking)) end as rate');
 
         $query = DB::table($details.' as d')
             ->join($table.' as h', 'h.id', '=', 'd.'.$parent)

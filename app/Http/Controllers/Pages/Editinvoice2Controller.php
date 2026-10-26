@@ -152,8 +152,7 @@ class Editinvoice2Controller extends PageController
 
                     } elseif ((int) ($rowitembarcodeable->barcodeable ?? 0) == 2) {
 
-                        nonbarcode_blend_rate($rowinvoicedetail->item_id, $rowinvoicedetail->branch, (float) $rowinvoicedetail->gweight, (float) $rowinvoicedetail->unitmaking);
-
+                        // back at the rate it left at: the line's making is what the customer was charged, not what the stock cost, so the rate is left alone (nonbarcode_blend_rate())
                         DB::table('tbl_item_nonbarcode')
                             ->where('item_id', $rowinvoicedetail->item_id)
                             ->where('branch', $rowinvoicedetail->branch)

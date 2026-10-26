@@ -97,7 +97,7 @@
                     Unfixed pure weight ({{ $gram($totals['pure_unfixed']) }}, in red) is shown but not counted:
                     only its making is earned, its metal is still an open position with the party until a Metal Fixing prices it.
                     Making Cost is the making the company carried on what went out (a barcode's own making; for non-barcoded
-                    items the item's current average stock making rate on the weight sold). It is for comparison with Making
+                    items the item's current average stock making rate on the weight sold, or its last rate once it is sold out). It is for comparison with Making
                     and is not taken off Total.
                 @else
                     Priced gold only: Unfix purchases and sales returns are left out, and the making on the Fix lines is not counted.

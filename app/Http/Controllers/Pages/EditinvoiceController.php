@@ -107,8 +107,7 @@ class EditinvoiceController extends PageController
                         'available' => 0,
                     ]);
                 } elseif (($rowitembarcodeable->barcodeable ?? null) == 2) {
-                    nonbarcode_blend_rate($rowinvoicedetail->item_id, $rowinvoicedetail->branch, (float) $rowinvoicedetail->gweight, (float) $rowinvoicedetail->unitmaking);
-
+                    // back at the rate it left at: the line's making is what the customer was charged, not what the stock cost, so the rate is left alone (nonbarcode_blend_rate())
                     DB::update(
                         'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
                         [(float) $rowinvoicedetail->quantity, (float) $rowinvoicedetail->gweight, (float) $rowinvoicedetail->pweight, $rowinvoicedetail->item_id, $rowinvoicedetail->branch]

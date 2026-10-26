@@ -124,8 +124,7 @@ class EditpurchasereturnController extends PageController
                         'available' => $zero,
                     ]);
                 } elseif (($rowitembarcodeable->barcodeable ?? null) == 2) {
-                    nonbarcode_blend_rate($rowpurchasereturndetail->item_id, $rowpurchasereturndetail->branch, (float) $rowpurchasereturndetail->gweight, (float) $rowpurchasereturndetail->unitmaking);
-
+                    // back at the rate it left at: the line's making is what the supplier credited, not the stock's rate, so the rate is left alone (nonbarcode_blend_rate())
                     DB::table('tbl_item_nonbarcode')
                         ->where('item_id', $rowpurchasereturndetail->item_id)
                         ->where('branch', $rowpurchasereturndetail->branch)

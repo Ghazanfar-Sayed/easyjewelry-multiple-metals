@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Reports\TradingProfitAndLoss;
+use App\Filament\Resources\Invoices\Support\InvoiceSaver;
+use App\Models\Invoice;
 use App\Models\MetalRevaluation;
 use App\Models\User;
+use App\Services\Deletion\LegacyDeleter;
 use App\Services\TradingProfitService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -191,6 +194,114 @@ class TradingProfitAndLossTest extends TestCase
         $this->assertSame($this->shape($before['sell']['rows']), $this->shape($rows));
         $this->assertEqualsWithDelta($before['sell']['totals']['total'], $pnl['sell']['totals']['total'], 1e-9);
         $this->assertEqualsWithDelta($before['net_profit'], $pnl['net_profit'], 1e-9);
+    }
+
+    /**
+     * Selling the last gram of a non-barcoded item leaves its stock rows at 0 g but still carrying
+     * the rate they had (a stock OUT leaves the rate alone), so the making cost of that sale is
+     * that rate on the weight sold, not 0 / 0 = nothing.
+     */
+    public function test_a_sold_out_item_still_carries_its_making_cost(): void
+    {
+        $itemId = (int) DB::table('tbl_invoice_details as d')
+            ->join('tbl_invoice as h', 'h.id', '=', 'd.invoice_id')
+            ->where('h.branch', self::BRANCH)
+            ->where('h.date', self::DATE)
+            ->where('h.invoicetype', 1)
+            ->value('d.item_id');
+
+        DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', self::BRANCH)->delete();
+        DB::table('tbl_item_nonbarcode')->insert([
+            'item_id' => $itemId, 'rem_qty' => 0, 'rem_gweight' => 0, 'rem_pweight' => 0, 'unitmaking' => 10, 'branch' => self::BRANCH,
+        ]);
+
+        $sold = (float) DB::table('tbl_invoice_details as d')
+            ->join('tbl_invoice as h', 'h.id', '=', 'd.invoice_id')
+            ->where('h.branch', self::BRANCH)
+            ->where('h.date', self::DATE)
+            ->where('h.invoicetype', 1)
+            ->where('d.item_id', $itemId)
+            ->sum('d.gweight');
+
+        $this->assertGreaterThan(0.0, $sold);
+        $this->assertSame(0.0, fetchnonbarcodemakingrate($itemId, self::BRANCH), 'the shared helper still reads 0 on an empty stock');
+
+        $pnl = app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH);
+
+        $this->assertEqualsWithDelta(10 * $sold, $pnl['sell']['rows'][1]['making_cost'], 1e-6, 'Sales Unfix: 10.00 x the grams sold');
+        $this->assertEqualsWithDelta($pnl['sell']['totals']['making_cost'], $pnl['making_summary']['cost'], 1e-9);
+        $this->assertEqualsWithDelta($pnl['making_summary']['sell'] - $pnl['making_summary']['cost'], $pnl['making_summary']['pnl'], 1e-9);
+    }
+
+    /**
+     * Editing or deleting a sale puts its grams back in stock at the rate they left at. Blending in
+     * the line's own making — what the customer was charged — turned a 4.00 stock rate into 10.00:
+     * 10 g bought at 4.00, 5 g sold at 16.00, then the sale edited to 10 g at 6.00, so the making
+     * cost of the sale read 100.00 against the 40.00 the bill paid.
+     */
+    public function test_editing_or_deleting_a_sale_leaves_the_stock_making_rate_alone(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $this->actingAs($admin);
+
+        $invoice = fn (int $type) => (int) DB::table('tbl_invoice')
+            ->where('branch', self::BRANCH)->where('date', self::DATE)->where('invoicetype', $type)->value('id');
+        $itemId = (int) DB::table('tbl_invoice_details')->where('invoice_id', $invoice(1))->value('item_id');
+        // the seeder's own item is written with barcodeable 0, which the stock writers skip
+        DB::table('tbl_item')->where('id', $itemId)->update(['barcodeable' => 2]);
+        $stock = fn () => DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', self::BRANCH)
+            ->selectRaw('sum(rem_gweight) as g, min(unitmaking) as low, max(unitmaking) as high')->first();
+
+        // 10 g bought at 4.00 and 5 g of it sold at 16.00 on the given invoice
+        $sell5At16 = function (int $invoiceId) use ($itemId) {
+            DB::table('tbl_invoice_details')->where('invoice_id', $invoiceId)->delete();
+            DB::table('tbl_invoice_details')->insert([
+                'invoice_id' => $invoiceId, 'item_id' => $itemId, 'item_details_id' => $itemId, 'description' => 'gold bar',
+                'purity' => 1, 'quantity' => 1, 'gweight' => 5, 'pweight' => 5, 'unitmaking' => 16, 'totalmaking' => 80,
+                'subtotal' => 80, 'vat' => 0, 'total' => 80, 'branch' => self::BRANCH,
+            ]);
+            DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', self::BRANCH)->delete();
+            DB::table('tbl_item_nonbarcode')->insert([
+                'item_id' => $itemId, 'rem_qty' => 1, 'rem_gweight' => 5, 'rem_pweight' => 5, 'unitmaking' => 4, 'branch' => self::BRANCH,
+            ]);
+        };
+
+        // ---- Filament edit: the sale becomes 10 g at 6.00 ----
+        $sell5At16($invoice(1));
+        InvoiceSaver::update(Invoice::findOrFail($invoice(1)), [
+            'invoicetype' => 1,
+            'date' => self::DATE,
+            'party' => DB::table('tbl_invoice')->where('id', $invoice(1))->value('party'),
+            'currency' => DB::table('tbl_invoice')->where('id', $invoice(1))->value('currency'),
+            'items' => [[
+                'barcodeable' => 2, 'item_id' => $itemId, 'description' => 'gold bar', 'purity' => 1, 'quantity' => 1,
+                'gweight' => 10, 'pweight' => 10, 'unitmaking' => 6, 'totalmaking' => 60, 'subtotal' => 60, 'vat' => 0, 'total' => 60,
+            ]],
+            'payments' => [],
+        ]);
+
+        $after = $stock();
+        $this->assertEqualsWithDelta(0.0, (float) $after->g, 1e-9, 'all 10 g sold');
+        $this->assertEqualsWithDelta(4.0, (float) $after->low, 1e-9, 'not (5 x 4 + 5 x 16) / 10 = 10.00');
+        $this->assertEqualsWithDelta(4.0, (float) $after->high, 1e-9);
+
+        $pnl = app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH);
+        $this->assertEqualsWithDelta(40.0, $pnl['sell']['rows'][1]['making_cost'], 1e-9, 'the 40.00 the bill paid');
+
+        // ---- Classic delete (ajaxdelete type 9) ----
+        $this->post('/ajax/ajaxdelete', ['id' => $invoice(1), 'type' => 9])->assertOk();
+
+        $after = $stock();
+        $this->assertEqualsWithDelta(10.0, (float) $after->g, 1e-9);
+        $this->assertEqualsWithDelta(4.0, (float) $after->high, 1e-9, 'Classic delete');
+
+        // ---- Filament delete (LegacyDeleter) ----
+        $sell5At16($invoice(2));
+        app(LegacyDeleter::class)->deleteInvoice($invoice(2), (int) $admin->getKey());
+
+        $after = $stock();
+        $this->assertEqualsWithDelta(10.0, (float) $after->g, 1e-9);
+        $this->assertEqualsWithDelta(4.0, (float) $after->high, 1e-9, 'Filament delete');
     }
 
     /**

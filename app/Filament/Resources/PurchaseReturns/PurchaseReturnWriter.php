@@ -195,7 +195,7 @@ final class PurchaseReturnWriter
                     'available' => 0,
                 ]);
             } elseif (($item->barcodeable ?? null) == 2) {
-                nonbarcode_blend_rate($detail->item_id, $detail->branch, (float) $detail->gweight, (float) $detail->unitmaking);
+                // back at the rate it left at: the line's making is what the supplier credited, not the stock's rate, so the rate is left alone (nonbarcode_blend_rate())
                 DB::table('tbl_item_nonbarcode')
                     ->where('item_id', $detail->item_id)
                     ->where('branch', $detail->branch)

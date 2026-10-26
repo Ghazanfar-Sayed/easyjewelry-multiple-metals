@@ -155,7 +155,7 @@ class InvoiceSaver
                         'available' => 0,
                     ]);
                 } elseif ((int) ($item->barcodeable ?? 0) === 2) {
-                    nonbarcode_blend_rate($old->item_id, $old->branch, (float) $old->gweight, (float) $old->unitmaking);
+                    // back at the rate it left at: the line's making is what the customer was charged, not what the stock cost, so the rate is left alone (nonbarcode_blend_rate())
                     DB::update(
                         'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
                         [(float) $old->quantity, (float) $old->gweight, (float) $old->pweight, $old->item_id, $old->branch]

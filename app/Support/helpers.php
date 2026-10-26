@@ -1039,7 +1039,10 @@ if (! function_exists('nonbarcode_blend_rate')) {
      * leaves every existing stock-movement statement in the app byte-identical.
      *
      * A stock OUT does not call this at all: stock leaves at the prevailing rate, so the rate is
-     * simply left alone. The INSERT branch of the legacy signed-delta rule does not call it either
+     * simply left alone. Undoing a stock OUT (editing or deleting a sale or a purchase return)
+     * does not call it either: the grams come back at the rate they left at. Blending in the
+     * line's own making would book a price agreed with the party (a sale's making charge) as
+     * the stock's cost. The INSERT branch of the legacy signed-delta rule does not call it either
      * — there is no row to blend with, so the new row carries the incoming rate for an IN, or
      * fetchnonbarcodemakingrate() for an OUT.
      *

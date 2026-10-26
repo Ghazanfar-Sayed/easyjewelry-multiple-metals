@@ -95,6 +95,13 @@ Decisions / notes — the ones that will bite a future re-port:
   left. Reversing an IN is applied as an OUT, so it removes value at the *current* average rather
   than un-weighting the original contribution — not recoverable once other stock has arrived, and
   the legacy rule has the same property for weight.
+* **Undoing an OUT never blends the line's making** (2026-10-26). Editing or deleting a sale or a
+  purchase return puts the grams back at the rate the stock carries: the line's `unitmaking` is a
+  price agreed with the party, not a cost. Blending it in turned a real 4.00 stock rate into 10.00
+  (10 g bought at 4.00, 5 g sold at 16.00, the sale edited to 10 g at 6.00). Sites: the 3 Classic
+  invoice edits, `EditpurchasereturnController`, `InvoiceSaver::update()`,
+  `PurchaseReturnWriter::reverseDetails()` and `releaseOutDetail()` in `LegacyDeleter` /
+  `AjaxController` (whose `adjustNonBarcode()` now skips the blend on a null rate).
 * **A stored making rate is clamped at 0, on both the write and the read side.** A rate is never
   negative — the revaluation writer refuses a typed negative one and `bulkRate()` already clamped —
   but a *document line* can carry a negative making, and the development database really does have

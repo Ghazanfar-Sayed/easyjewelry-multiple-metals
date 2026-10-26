@@ -448,7 +448,9 @@ class AjaxController extends Controller
         if ($barcodeable === 1) {
             $this->releaseBarcode($itemDetailsId);
         } elseif ($barcodeable === 2) {
-            $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, +$detail->pweight, (float) $detail->unitmaking);
+            // no rate: the grams come back at the rate they left at, never at the line's making,
+            // which is a price agreed with the party (a sale's making is not what the stock cost)
+            $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, +$detail->pweight);
         }
     }
 
@@ -457,12 +459,13 @@ class AjaxController extends Controller
      *
      * $unitmaking is the rate of the stock arriving, and the sign of $gweight is the direction: a
      * stock IN blends that rate into what is on hand, a stock OUT leaves the rate alone because
-     * stock leaves at the prevailing rate. Its own statement, and first — see
+     * stock leaves at the prevailing rate. A null rate leaves it alone on an IN too: undoing a
+     * stock OUT puts the grams back at the rate they left at. Its own statement, and first — see
      * nonbarcode_blend_rate() for why it must not be folded into the array below.
      */
-    protected function adjustNonBarcode($itemId, $branch, $qty, $gweight, $pweight, $unitmaking = 0.0): void
+    protected function adjustNonBarcode($itemId, $branch, $qty, $gweight, $pweight, ?float $unitmaking = null): void
     {
-        if ((float) $gweight > 0) {
+        if ((float) $gweight > 0 && $unitmaking !== null) {
             nonbarcode_blend_rate($itemId, $branch, (float) $gweight, (float) $unitmaking);
         }
 
