@@ -3,8 +3,6 @@
 namespace App\Filament\Resources\TransactionCurrencies;
 
 use App\Filament\Resources\Support\HasPermissions;
-use App\Filament\Resources\TransactionCurrencies\Pages\CreateTransactionCurrency;
-use App\Filament\Resources\TransactionCurrencies\Pages\EditTransactionCurrency;
 use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
 use App\Filament\Resources\TransactionCurrencies\Pages\ViewTransactionCurrency;
 use App\Filament\Resources\TransactionCurrencies\Schemas\TransactionCurrencyForm;
@@ -19,7 +17,8 @@ use UnitEnum;
 
 /**
  * Filament replacement for viewtransactionsc.php ("Currency Transactions > View Transactions"),
- * entertransactionc.php and edittransactionc.php.
+ * entertransactionc.php and edittransactionc.php. Enter and Edit are modals of the list / view pages
+ * (Actions\TransactionCurrencyActions), like "Open Position"; there is no create or edit page.
  */
 class TransactionCurrencyResource extends Resource
 {
@@ -48,6 +47,12 @@ class TransactionCurrencyResource extends Resource
         return LegacyAccess::allows('viewtransactionsc');
     }
 
+    /** The view page with the Edit modal open (the legacy edittransactionc.php?id= links). */
+    public static function editUrl(int|string $id): string
+    {
+        return static::getUrl('view', ['record' => $id, 'action' => 'edit']);
+    }
+
     public static function form(Schema $schema): Schema
     {
         return TransactionCurrencyForm::configure($schema);
@@ -62,9 +67,7 @@ class TransactionCurrencyResource extends Resource
     {
         return [
             'index' => ListTransactionCurrencies::route('/'),
-            'create' => CreateTransactionCurrency::route('/create'),
             'view' => ViewTransactionCurrency::route('/{record}'),
-            'edit' => EditTransactionCurrency::route('/{record}/edit'),
         ];
     }
 }

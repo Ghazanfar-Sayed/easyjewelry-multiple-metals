@@ -4,13 +4,13 @@ namespace App\Filament\Resources\TransactionCurrencies\Pages;
 
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Resources\TransactionCurrencies\Actions\TransactionCurrencyActions;
 use App\Filament\Resources\TransactionCurrencies\Schemas\TransactionCurrencyForm;
 use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Models\TransactionCurrency;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
-use Filament\Actions\EditAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
@@ -66,9 +66,7 @@ class ViewTransactionCurrency extends ViewRecord
             DocumentViewActions::print(url('/admin/print/voucher-currency/'.$record->getKey()))
                 ->disabled($locked)
                 ->tooltip(TransactionCurrenciesTable::lockedTooltip($record)),
-            EditAction::make()->color('warning')
-                ->disabled($locked)
-                ->tooltip(TransactionCurrenciesTable::lockedTooltip($record)),
+            TransactionCurrencyActions::edit(),
             DocumentViewActions::attachments(5, $record->getKey(), url('/viewtransactionsc')),
             \Filament\Actions\Action::make('log')
                 ->label('Audit Log')

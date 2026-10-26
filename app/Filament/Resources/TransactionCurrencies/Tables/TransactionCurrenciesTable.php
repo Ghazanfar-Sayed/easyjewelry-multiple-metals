@@ -3,10 +3,10 @@
 namespace App\Filament\Resources\TransactionCurrencies\Tables;
 
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Resources\TransactionCurrencies\Actions\TransactionCurrencyActions;
 use App\Models\TransactionCurrency;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
-use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -87,9 +87,7 @@ class TransactionCurrenciesTable
                 ViewAction::make()->color('info')
                     ->disabled(fn (TransactionCurrency $record) => self::linked($record))
                     ->tooltip(fn (TransactionCurrency $record) => self::lockedTooltip($record)),
-                EditAction::make()->color('warning')
-                    ->disabled(fn (TransactionCurrency $record) => self::linked($record))
-                    ->tooltip(fn (TransactionCurrency $record) => self::lockedTooltip($record)),
+                TransactionCurrencyActions::edit(),
                 LegacyList::deleteAction(LegacyDeleter::TRANSACTION_CURRENCY, 'transaction')
                     ->disabled(fn (TransactionCurrency $record) => self::linked($record))
                     ->tooltip(fn (TransactionCurrency $record) => self::lockedTooltip($record)),

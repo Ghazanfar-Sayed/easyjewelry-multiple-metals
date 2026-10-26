@@ -1,0 +1,714 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\PartyType;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * "Reports > Trial Balance" — every balance of the books on one date, Debit against Credit, the
+ * way QuickBooks prints it.
+ *
+ * The app keeps no general ledger: an account balance (fetchaccountbals()) and a party balance
+ * (fetchpartbals()) are each added up from the documents on their own, and a sales invoice only
+ * ever moves the party. This report therefore builds the ledger the documents stand for: every
+ * row is turned into the postings it implies, both sides of it, in the base currency — so the two
+ * columns always agree. A positive figure is a Debit, a negative one a Credit, the same sign both
+ * helpers already use (an account or a party with a positive balance has money in / owes us).
+ *
+ *   Sales invoice      Dr party            Cr Sales — Gold (Fix only), Sales — Making, VAT, Round Off
+ *   Purchase return    Dr party            Cr Purchase Returns — Gold / Making, VAT, Round Off
+ *   Bill               Cr party            Dr Purchases — Gold (Fix only) / Making, VAT, Round Off
+ *   Sales return       Cr party            Dr Sales Returns — Gold / Making, VAT, Round Off
+ *   Metal fixing       sell: Dr party      Cr Metal Fixing — Sell     (buy: the other way round)
+ *   Position           buy: Cr party       Dr Gold Positions          (sell and closing reverse it)
+ *   Payment            Dr party            Cr bank      (no party: Dr VAT Payable — a VAT payment)
+ *   Receipt            Dr bank             Cr party     (a scheme instalment whose scheme detail is
+ *                                                         not status 1 yet: Cr Scheme Deposits)
+ *   Cheque / expense   Dr expense account  Dr VAT       Cr bank
+ *   Bank transfer      Dr to-bank          Cr from-bank (a cross-currency difference: Exchange Difference)
+ *   Journal            Dr to side          Cr from side (an account or a party each)
+ *   Loan               Dr Loans to Customers           Cr bank
+ *   Loan repayment     Dr bank             Cr Loans to Customers (type 2, interest: Loan Interest Income)
+ *   Opening balance    Dr/Cr the account or party      the other side to Opening Balance Equity
+ *
+ * Gold and making are split exactly like App\Services\TradingProfitService (Fix: gold =
+ * subtotal − subtotalmaking, making = subtotalmaking; Unfix: making only), so the Sales and
+ * Purchases lines are the figures of the Profit & Loss Statement for the same period. VAT is the
+ * figure the VAT reports use (Fix: total − subtotal + roundoff, Unfix: totalmaking −
+ * subtotalmaking, cheques: their vat column), so the expense accounts are VAT-free here.
+ *
+ * Amounts convert to the base currency with the document's own exchangerate where it has one
+ * (invoices, bills, returns, fixings, cheques, journals) and with today's rate of the currency
+ * otherwise (currency transactions, transfers, loans, positions, openings). Both sides of a
+ * posting always use the same rate; the one exception is a transfer between two currencies,
+ * whose two amounts were typed separately — what they do not agree on is Exchange Difference.
+ * Metal (grams) is not part of a trial balance: the unfixed weight of a party and the metal
+ * stock stay on the metal reports.
+ *
+ * The period, as in QuickBooks: balance-sheet lines are the balance as of the To date, income
+ * and expense lines the movement from the From date to the To date, and everything income and
+ * expense did before the From date is Retained Earnings. Without a From date the income and
+ * expense lines run from the beginning and Retained Earnings is empty.
+ *
+ * Branch: a posting belongs to the branch of its document (tbl_expense_main.branch for a cheque),
+ * an opening to the branch of its account / party, a position to its party's branch and a loan to
+ * its bank account's branch, so a single branch balances on its own too.
+ */
+class TrialBalanceService
+{
+    /** Earliest date the balance helpers read (they use BETWEEN '1970-01-01' AND the to-date). */
+    private const EPOCH = '1970-01-01';
+
+    /** USD per troy ounce → AED per gram, as fetchpartbals() prices a position. */
+    private const POSITION_FACTOR = 3.674;
+
+    /** tbl_account.type => [sort order, income / expense line?] */
+    private const ACCOUNT_TYPES = [
+        1 => [10, false],   // Bank
+        6 => [30, false],   // Current Asset
+        7 => [40, false],   // Fix/Deposit Asset
+        5 => [50, false],   // Liability
+        8 => [60, false],   // Long Term Liability
+        9 => [65, false],   // Loan
+        10 => [71, false],  // Opening Balance Equities
+        3 => [85, true],    // Sales Income
+        2 => [100, true],   // Expense
+        4 => [110, true],   // Other Income
+    ];
+
+    /** Sort order of an account whose type is none of the above. */
+    private const OTHER_ACCOUNT_ORDER = 66;
+
+    private const PARTIES_ORDER = 20;
+
+    private const PARTNERS_ORDER = 70;
+
+    /** The lines no table holds: key => [label, sort order, income / expense line?] */
+    private const SYSTEM = [
+        'loans' => ['Loans to Customers', 31, false],
+        'vat' => ['VAT Payable', 51, false],
+        'scheme_deposits' => ['Scheme Deposits', 52, false],
+        'opening_equity' => ['Opening Balance Equity', 72, false],
+        'retained_earnings' => ['Retained Earnings', 73, false],
+        'sales_gold' => ['Sales — Gold', 80, true],
+        'sales_making' => ['Sales — Making', 81, true],
+        'sales_return_gold' => ['Sales Returns — Gold', 82, true],
+        'sales_return_making' => ['Sales Returns — Making', 83, true],
+        'fixing_sell' => ['Metal Fixing — Sell', 84, true],
+        'purchase_gold' => ['Purchases — Gold', 90, true],
+        'purchase_making' => ['Purchases — Making', 91, true],
+        'purchase_return_gold' => ['Purchase Returns — Gold', 92, true],
+        'purchase_return_making' => ['Purchase Returns — Making', 93, true],
+        'fixing_buy' => ['Metal Fixing — Buy', 94, true],
+        'positions' => ['Gold Positions', 95, true],
+        'loan_interest' => ['Loan Interest Income', 111, true],
+        'round_off' => ['Round Off', 120, true],
+        'exchange_difference' => ['Exchange Difference', 121, true],
+        'suspense' => ['Suspense (entries with a missing account)', 130, false],
+    ];
+
+    /**
+     * The four party documents: table => [type column, party sign, gold line, making line].
+     * The sign is +1 where the document debits the party (fetchpartbals() adds it).
+     */
+    private const DOCUMENTS = [
+        'tbl_invoice' => ['invoicetype', 1, 'sales_gold', 'sales_making'],
+        'tbl_purchase_return' => ['purchasereturntype', 1, 'purchase_return_gold', 'purchase_return_making'],
+        'tbl_bill' => ['billtype', -1, 'purchase_gold', 'purchase_making'],
+        'tbl_sales_return' => ['salesreturntype', -1, 'sales_return_gold', 'sales_return_making'],
+    ];
+
+    private string $from;
+
+    private string $to;
+
+    private int|string|null $branch;
+
+    /** @var array<string, array{0: float, 1: float}> line key => [before the From date, in the period] */
+    private array $lines = [];
+
+    /** @var array<int, object>|null */
+    private ?array $accounts = null;
+
+    /** @var array<int, float>|null currency id => today's exchange rate */
+    private ?array $rates = null;
+
+    /**
+     * @param  string|null  $fromdate  any legacy date format, empty = from the beginning
+     * @param  string|null  $todate  any legacy date format, empty = today
+     * @param  int|string|null  $branch  branch id, or 'branch' / 0 / null for every branch
+     * @param  bool  $partyDetail  every party on its own line instead of one line per party type
+     * @param  bool  $showZero  keep the lines whose balance is zero
+     */
+    public function build(?string $fromdate, ?string $todate, int|string|null $branch = null, bool $partyDetail = false, bool $showZero = false): array
+    {
+        $this->from = todbdate($fromdate, self::EPOCH);
+        $this->to = todbdate($todate, date('Y-m-d'));
+        $this->branch = $branch;
+        $this->lines = [];
+
+        $this->documents();
+        $this->fixings();
+        $this->positions();
+        $this->currencyTransactions();
+        $this->expenses();
+        $this->bankTransfers();
+        $this->journals();
+        $this->loans();
+        $this->openings();
+
+        $accuracy = (int) cfg('amount_accuracy');
+        $rows = $this->rows($partyDetail, $showZero, $accuracy);
+
+        $debit = 0.0;
+        $credit = 0.0;
+        foreach ($rows as $row) {
+            $debit += $row['debit'] ?? 0.0;
+            $credit += $row['credit'] ?? 0.0;
+        }
+
+        return [
+            'from' => $this->from === self::EPOCH ? null : $this->from,
+            'to' => $this->to,
+            'branch' => $this->branchLabel(),
+            'rows' => $rows,
+            'debit' => $debit,
+            'credit' => $credit,
+            'difference' => $debit - $credit,
+            'balanced' => round($debit - $credit, $accuracy) == 0,
+        ];
+    }
+
+    // ------------------------------------------------------------------ sources
+
+    /** Invoices, bills and both returns: the party against sales / purchases, VAT and round off. */
+    private function documents(): void
+    {
+        foreach (self::DOCUMENTS as $table => [$type, $sign, $goldLine, $makingLine]) {
+            $rate = 'coalesce(exchangerate, 1)';
+            $fix = "{$type} = 2";
+            $unfix = "{$type} = 1";
+
+            $rows = $this->split(
+                branch_scope(DB::table($table), 'branch', $this->branch),
+                'date',
+                [
+                    // what fetchpartbals() moves the party by: the total of a Fix document, the
+                    // making of an Unfix one
+                    'party' => "(case when {$fix} then coalesce(total, 0) when {$unfix} then coalesce(totalmaking, 0) else 0 end) * {$rate}",
+                    'gold' => "(case when {$fix} then coalesce(subtotal, 0) - coalesce(subtotalmaking, 0) else 0 end) * {$rate}",
+                    'making' => "(case when {$fix} or {$unfix} then coalesce(subtotalmaking, 0) else 0 end) * {$rate}",
+                    'vat' => "(case when {$fix} then coalesce(total, 0) - coalesce(subtotal, 0) + coalesce(roundoff, 0)"
+                        ." when {$unfix} then coalesce(totalmaking, 0) - coalesce(subtotalmaking, 0) else 0 end) * {$rate}",
+                    'roundoff' => "(case when {$fix} then coalesce(roundoff, 0) else 0 end) * {$rate}",
+                ],
+                ['party' => 'party'],
+            );
+
+            // party = gold + making + vat − roundoff, so the contra lines take exactly what the
+            // party was moved by
+            foreach ($rows as $row) {
+                $this->post('party:'.(int) $row['party'], $row['v']['party'], $sign);
+                $this->post($goldLine, $row['v']['gold'], -$sign);
+                $this->post($makingLine, $row['v']['making'], -$sign);
+                $this->post('vat', $row['v']['vat'], -$sign);
+                $this->post('round_off', $row['v']['roundoff'], $sign);
+            }
+        }
+    }
+
+    /** Metal fixings: type 1 sells metal to the party for money, type 0 buys it. */
+    private function fixings(): void
+    {
+        $rows = $this->split(
+            branch_scope(DB::table('tbl_fix_metal'), 'branch', $this->branch),
+            'date',
+            [
+                'sell' => '(case when type = 1 then coalesce(amount, 0) else 0 end) * coalesce(exchangerate, 1)',
+                'buy' => '(case when type = 0 then coalesce(amount, 0) else 0 end) * coalesce(exchangerate, 1)',
+            ],
+            ['party' => 'party'],
+        );
+
+        foreach ($rows as $row) {
+            $party = 'party:'.(int) $row['party'];
+            $this->post($party, $row['v']['sell']);
+            $this->post('fixing_sell', $row['v']['sell'], -1);
+            $this->post($party, $row['v']['buy'], -1);
+            $this->post('fixing_buy', $row['v']['buy']);
+        }
+    }
+
+    /**
+     * Positions, priced the way fetchpartbals() prices them (quantity × oz rate × 3.674): an open
+     * buy credits the party and closing it debits the party back; a sell the other way round.
+     */
+    private function positions(): void
+    {
+        $value = 'coalesce(%s.quantity, 0) * coalesce(%s.metalozrate, 0) * '.self::POSITION_FACTOR;
+
+        $open = $this->split(
+            branch_scope(DB::table('tbl_position as o')->join('tbl_party as p', 'p.id', '=', 'o.party'), 'p.branch', $this->branch),
+            'o.date',
+            [
+                'buy' => '(case when o.type = 1 then '.sprintf($value, 'o', 'o').' else 0 end)',
+                'sell' => '(case when o.type = 2 then '.sprintf($value, 'o', 'o').' else 0 end)',
+            ],
+            ['party' => 'o.party', 'currency' => 'p.currency'],
+        );
+
+        $closed = $this->split(
+            branch_scope(
+                DB::table('tbl_closed_position as c')
+                    ->join('tbl_position as o', 'o.id', '=', 'c.positionid')
+                    ->join('tbl_party as p', 'p.id', '=', 'o.party'),
+                'p.branch',
+                $this->branch
+            ),
+            'c.date',
+            [
+                'buy' => '(case when o.type = 1 then '.sprintf($value, 'c', 'c').' else 0 end)',
+                'sell' => '(case when o.type = 2 then '.sprintf($value, 'c', 'c').' else 0 end)',
+            ],
+            ['party' => 'o.party', 'currency' => 'p.currency'],
+        );
+
+        foreach ([[$open, 1], [$closed, -1]] as [$rows, $sign]) {
+            foreach ($rows as $row) {
+                $rate = $this->rate($row['currency']);
+                $party = 'party:'.(int) $row['party'];
+                $this->post($party, $row['v']['buy'], -$sign, $rate);
+                $this->post('positions', $row['v']['buy'], $sign, $rate);
+                $this->post($party, $row['v']['sell'], $sign, $rate);
+                $this->post('positions', $row['v']['sell'], -$sign, $rate);
+            }
+        }
+    }
+
+    /**
+     * Currency payments (type 1) and receipts (type 2) between a bank account and a party. A
+     * scheme instalment only reaches the party once its tbl_scheme_details row is status 1
+     * (fetchpartbals()); until then it is a deposit the company holds. No party: a VAT payment
+     * or refund, the way every VAT report reads it.
+     */
+    private function currencyTransactions(): void
+    {
+        $rows = $this->split(
+            branch_scope(
+                DB::table('tbl_transaction_currency as tc')->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'tc.schemedetailsidpaid'),
+                'tc.branch',
+                $this->branch
+            ),
+            'tc.date',
+            [
+                'pay' => '(case when tc.type = 1 then coalesce(tc.amount, 0) else 0 end)',
+                'receive' => '(case when tc.type = 2 then coalesce(tc.amount, 0) else 0 end)',
+                'receive_party' => '(case when tc.type = 2 and (tc.schemedetailsidpaid = 0 or sd.status = 1) then coalesce(tc.amount, 0) else 0 end)',
+            ],
+            ['bank' => 'tc.bank_account', 'party' => 'tc.party', 'currency' => 'tc.currency'],
+        );
+
+        foreach ($rows as $row) {
+            $rate = $this->rate($row['currency']);
+            $v = $row['v'];
+
+            $this->post($this->accountKey($row['bank']), $v['receive'], 1, $rate);
+            $this->post($this->accountKey($row['bank']), $v['pay'], -1, $rate);
+
+            if ((int) $row['party'] === 0) {
+                $this->post('vat', $v['pay'], 1, $rate);
+                $this->post('vat', $v['receive'], -1, $rate);
+
+                continue;
+            }
+
+            $party = 'party:'.(int) $row['party'];
+            $this->post($party, $v['pay'], 1, $rate);
+            $this->post($party, $v['receive_party'], -1, $rate);
+            $this->post('scheme_deposits', self::minus($v['receive'], $v['receive_party']), -1, $rate);
+        }
+    }
+
+    /**
+     * Cheques / expenses. tbl_expense names its two columns the opposite way round to what they
+     * hold: `expense_account` is the BANK the cheque is drawn on, `bank_account` the expense
+     * account charged (see TradingProfitService::accountMovement()).
+     */
+    private function expenses(): void
+    {
+        $rows = $this->split(
+            branch_scope(DB::table('tbl_expense as e')->leftJoin('tbl_expense_main as m', 'm.id', '=', 'e.expense_id'), 'm.branch', $this->branch),
+            'e.date',
+            [
+                'total' => 'coalesce(e.total, 0) * coalesce(e.exchangerate, 1)',
+                'vat' => 'coalesce(e.vat, 0) * coalesce(e.exchangerate, 1)',
+            ],
+            ['bank' => 'e.expense_account', 'account' => 'e.bank_account'],
+        );
+
+        foreach ($rows as $row) {
+            $this->post($this->accountKey($row['bank']), $row['v']['total'], -1);
+            $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
+            $this->post('vat', $row['v']['vat']);
+        }
+    }
+
+    /** Bank transfers: `amount` leaves the from-account, `to_amount` reaches the to-account. */
+    private function bankTransfers(): void
+    {
+        $rows = $this->split(
+            branch_scope(DB::table('tbl_bank_transfer'), 'branch', $this->branch),
+            'date',
+            [
+                'out' => 'coalesce(amount, 0)',
+                'in' => 'coalesce(to_amount, 0)',
+            ],
+            ['from_account' => 'from_bank_account', 'to_account' => 'to_bank_account'],
+        );
+
+        foreach ($rows as $row) {
+            $out = self::scale($row['v']['out'], $this->accountRate($row['from_account']));
+            $in = self::scale($row['v']['in'], $this->accountRate($row['to_account']));
+
+            $this->post($this->accountKey($row['from_account']), $out, -1);
+            $this->post($this->accountKey($row['to_account']), $in);
+            $this->post('exchange_difference', self::minus($out, $in));
+        }
+    }
+
+    /** Journals: the from side is credited, the to side debited, each an account or a party. */
+    private function journals(): void
+    {
+        $rows = $this->split(
+            branch_scope(DB::table('tbl_journal'), 'branch', $this->branch),
+            'date',
+            ['amount' => 'coalesce(amount, 0) * coalesce(exchangerate, 1)'],
+            ['from_id' => 'from_account', 'from_party' => 'from_party', 'to_id' => 'to_account', 'to_party' => 'to_party'],
+        );
+
+        foreach ($rows as $row) {
+            $this->post($this->sideKey($row['from_id'], $row['from_party']), $row['v']['amount'], -1);
+            $this->post($this->sideKey($row['to_id'], $row['to_party']), $row['v']['amount']);
+        }
+    }
+
+    /** Loans paid out of a bank account, and their repayments (type 2 is the interest). */
+    private function loans(): void
+    {
+        $loans = $this->split(
+            branch_scope(DB::table('tbl_loan as l')->leftJoin('tbl_account as a', 'a.id', '=', 'l.bank'), 'a.branch', $this->branch),
+            'l.date',
+            ['amount' => 'coalesce(l.amount, 0)'],
+            ['bank' => 'l.bank'],
+        );
+
+        foreach ($loans as $row) {
+            $amount = self::scale($row['v']['amount'], $this->accountRate($row['bank']));
+            $this->post($this->accountKey($row['bank']), $amount, -1);
+            $this->post('loans', $amount);
+        }
+
+        $repayments = $this->split(
+            branch_scope(DB::table('tbl_loan_repayment as r')->leftJoin('tbl_account as a', 'a.id', '=', 'r.bank'), 'a.branch', $this->branch),
+            'r.date',
+            [
+                'principal' => '(case when r.type = 2 then 0 else coalesce(r.amount, 0) end)',
+                'interest' => '(case when r.type = 2 then coalesce(r.amount, 0) else 0 end)',
+            ],
+            ['bank' => 'r.bank'],
+        );
+
+        foreach ($repayments as $row) {
+            $rate = $this->accountRate($row['bank']);
+            $this->post($this->accountKey($row['bank']), $row['v']['principal'], 1, $rate);
+            $this->post('loans', $row['v']['principal'], -1, $rate);
+            $this->post($this->accountKey($row['bank']), $row['v']['interest'], 1, $rate);
+            $this->post('loan_interest', $row['v']['interest'], -1, $rate);
+        }
+    }
+
+    /**
+     * Opening balances of accounts and parties (the currency side only), against Opening
+     * Balance Equity. They carry no date, so they sit before any period: with a From date an
+     * income / expense account's opening is part of Retained Earnings.
+     */
+    private function openings(): void
+    {
+        $bucket = fn (float $amount): array => $this->from === self::EPOCH ? [0.0, $amount] : [$amount, 0.0];
+
+        $accounts = branch_scope(DB::table('tbl_account'), 'branch', $this->branch)
+            ->where('currency_opening_balance', '!=', 0)
+            ->get(['id', 'currency', 'currency_opening_balance']);
+
+        foreach ($accounts as $account) {
+            $amount = $bucket((float) $account->currency_opening_balance * $this->rate($account->currency));
+            $this->post('account:'.(int) $account->id, $amount);
+            $this->post('opening_equity', $amount, -1);
+        }
+
+        $parties = branch_scope(DB::table('tbl_party'), 'branch', $this->branch)
+            ->where('currency_opening_balance', '!=', 0)
+            ->get(['id', 'currency', 'currency_opening_balance', 'currency_opening_creditdebit']);
+
+        foreach ($parties as $party) {
+            // fetchpartbals(): creditdebit 0 is a credit opening
+            $sign = (int) $party->currency_opening_creditdebit === 0 ? -1 : 1;
+            $amount = $bucket($sign * (float) $party->currency_opening_balance * $this->rate($party->currency));
+            $this->post('party:'.(int) $party->id, $amount);
+            $this->post('opening_equity', $amount, -1);
+        }
+    }
+
+    // ------------------------------------------------------------------ rows
+
+    /** @return array<int, array<string, mixed>> */
+    private function rows(bool $partyDetail, bool $showZero, int $accuracy): array
+    {
+        $accounts = $this->accounts();
+        $multiBranch = ($this->branch === null || $this->branch === '' || ! is_numeric($this->branch) || (int) $this->branch === 0)
+            && DB::table('tbl_branch')->count() > 1;
+
+        $lines = [];
+        $retained = 0.0;
+
+        $add = function (string $key, array $meta, float $amount) use (&$lines) {
+            $lines[$key] ??= $meta + ['amount' => 0.0];
+            $lines[$key]['amount'] += $amount;
+        };
+
+        // what is known even at zero, for "Show zero balances"
+        if ($showZero) {
+            foreach (self::SYSTEM as $key => $_) {
+                $this->lines[$key] ??= [0.0, 0.0];
+            }
+            foreach (branch_scope(DB::table('tbl_account'), 'branch', $this->branch)->pluck('id') as $id) {
+                $this->lines['account:'.(int) $id] ??= [0.0, 0.0];
+            }
+            foreach (branch_scope(DB::table('tbl_party')->whereIn('type', PartyType::partnerIds()), 'branch', $this->branch)->pluck('id') as $id) {
+                $this->lines['party:'.(int) $id] ??= [0.0, 0.0];
+            }
+        }
+
+        $parties = $this->parties(array_map(
+            fn (string $key) => (int) substr($key, 6),
+            array_filter(array_keys($this->lines), fn (string $key) => str_starts_with($key, 'party:')),
+        ));
+        $partners = array_flip(PartyType::partnerIds());
+
+        foreach ($this->lines as $key => [$before, $period]) {
+            [$kind, $id] = array_pad(explode(':', $key, 2), 2, null);
+
+            if ($kind === 'account') {
+                $account = $accounts[(int) $id] ?? null;
+                [$order, $pnl] = self::ACCOUNT_TYPES[(int) ($account->type ?? 0)] ?? [self::OTHER_ACCOUNT_ORDER, false];
+                $note = array_filter([
+                    $multiBranch && $account ? fetchbranchname($account->branch) : null,
+                    $account && (int) $account->currency !== 1 ? fetchcurrencyabb($account->currency) : null,
+                ]);
+                $meta = [
+                    'label' => $account ? (string) $account->name : 'Account #'.(int) $id.' (deleted)',
+                    'note' => implode(' · ', $note),
+                    'order' => $order,
+                    'pnl' => $pnl,
+                    'link' => ['account', (int) $id, $pnl],
+                ];
+            } elseif ($kind === 'party') {
+                $party = $parties[(int) $id] ?? null;
+                $partner = $party && isset($partners[(int) $party->type]);
+
+                if ($partner || $partyDetail) {
+                    $note = array_filter([
+                        $partner ? null : PartyType::name($party->type ?? 0),
+                        $multiBranch && $party ? fetchbranchname($party->branch) : null,
+                        $party && (int) $party->currency !== 1 ? fetchcurrencyabb($party->currency) : null,
+                    ]);
+                    $meta = [
+                        'label' => $party ? (string) $party->party_name : 'Party #'.(int) $id.' (deleted)',
+                        'note' => implode(' · ', $note),
+                        'order' => $partner ? self::PARTNERS_ORDER : self::PARTIES_ORDER,
+                        'pnl' => false,
+                        'link' => ['party', (int) $id, false],
+                    ];
+                } else {
+                    // one line per party type, the way QuickBooks has one Accounts Receivable
+                    $type = (int) ($party->type ?? 0);
+                    $key = 'parties:'.$type;
+                    $meta = [
+                        'label' => 'Parties — '.PartyType::name($type),
+                        'note' => '',
+                        'order' => self::PARTIES_ORDER,
+                        'pnl' => false,
+                        'link' => ['parties', $type, false],
+                    ];
+                }
+            } else {
+                [$label, $order, $pnl] = self::SYSTEM[$key];
+                $meta = ['label' => $label, 'note' => '', 'order' => $order, 'pnl' => $pnl, 'link' => [$key, null, $pnl]];
+            }
+
+            if ($meta['pnl']) {
+                $retained += $before;
+                $add($key, $meta, $period);
+            } else {
+                $add($key, $meta, $before + $period);
+            }
+        }
+
+        if ($retained != 0.0 || $showZero) {
+            [$label, $order] = self::SYSTEM['retained_earnings'];
+            $add('retained_earnings', ['label' => $label, 'note' => '', 'order' => $order, 'pnl' => false, 'link' => ['retained_earnings', null, false]], $retained);
+        }
+
+        $rows = [];
+        foreach ($lines as $key => $line) {
+            $amount = $line['amount'];
+
+            if (! $showZero && round($amount, $accuracy) == 0) {
+                continue;
+            }
+
+            $rows[] = [
+                'key' => $key,
+                'label' => $line['label'],
+                'note' => $line['note'],
+                'order' => $line['order'],
+                'pnl' => $line['pnl'],
+                'link' => $line['link'],
+                'debit' => $amount > 0 ? $amount : null,
+                'credit' => $amount < 0 ? -$amount : null,
+            ];
+        }
+
+        usort($rows, fn (array $a, array $b) => [$a['order'], mb_strtolower($a['label'])] <=> [$b['order'], mb_strtolower($b['label'])]);
+
+        return $rows;
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /**
+     * sum() of every expression, split into what is dated before the From date and what falls
+     * in the period, grouped by the given columns; nothing after the To date is read.
+     *
+     * @param  array<string, string>  $exprs  alias => SQL expression
+     * @param  array<string, string>  $groups  alias => column
+     * @return array<int, array<string, mixed>> each row: the group aliases + 'v' => [alias => [before, period]]
+     */
+    private function split(Builder $query, string $date, array $exprs, array $groups): array
+    {
+        $select = [];
+        $bindings = [];
+
+        foreach ($groups as $alias => $column) {
+            $select[] = $column.' as '.$alias;
+        }
+        foreach ($exprs as $alias => $expr) {
+            $select[] = "coalesce(sum(case when {$date} < ? then {$expr} else 0 end), 0) as b_{$alias}";
+            $select[] = "coalesce(sum(case when {$date} >= ? then {$expr} else 0 end), 0) as p_{$alias}";
+            array_push($bindings, $this->from, $this->from);
+        }
+
+        $rows = $query->whereBetween($date, [self::EPOCH, $this->to])
+            ->selectRaw(implode(', ', $select), $bindings)
+            ->groupBy(array_values($groups))
+            ->get();
+
+        $out = [];
+        foreach ($rows as $row) {
+            $item = [];
+            foreach ($groups as $alias => $_) {
+                $item[$alias] = $row->{$alias};
+            }
+            foreach ($exprs as $alias => $_) {
+                $item['v'][$alias] = [(float) $row->{'b_'.$alias}, (float) $row->{'p_'.$alias}];
+            }
+            $out[] = $item;
+        }
+
+        return $out;
+    }
+
+    /** @param  array{0: float, 1: float}  $amount */
+    private function post(string $key, array $amount, float $sign = 1, float $rate = 1): void
+    {
+        $this->lines[$key] ??= [0.0, 0.0];
+        $this->lines[$key][0] += $sign * $rate * $amount[0];
+        $this->lines[$key][1] += $sign * $rate * $amount[1];
+    }
+
+    /** @return array{0: float, 1: float} */
+    private static function minus(array $a, array $b): array
+    {
+        return [$a[0] - $b[0], $a[1] - $b[1]];
+    }
+
+    /** @return array{0: float, 1: float} */
+    private static function scale(array $a, float $rate): array
+    {
+        return [$a[0] * $rate, $a[1] * $rate];
+    }
+
+    /** An account id, or the suspense line when the document has none. */
+    private function accountKey(mixed $id): string
+    {
+        return (int) $id > 0 ? 'account:'.(int) $id : 'suspense';
+    }
+
+    /** One side of a journal: a party when its *_party flag is 1, an account otherwise. */
+    private function sideKey(mixed $id, mixed $isParty): string
+    {
+        if ((int) $id <= 0) {
+            return 'suspense';
+        }
+
+        return (int) $isParty === 1 ? 'party:'.(int) $id : 'account:'.(int) $id;
+    }
+
+    /** @return array<int, object> every account by id (a document may post to another branch's) */
+    private function accounts(): array
+    {
+        return $this->accounts ??= DB::table('tbl_account')->get(['id', 'name', 'type', 'currency', 'branch'])->keyBy('id')->all();
+    }
+
+    /**
+     * @param  array<int>  $ids
+     * @return array<int, object>
+     */
+    private function parties(array $ids): array
+    {
+        $parties = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach (DB::table('tbl_party')->whereIn('id', $chunk)->get(['id', 'party_name', 'type', 'currency', 'branch']) as $party) {
+                $parties[(int) $party->id] = $party;
+            }
+        }
+
+        return $parties;
+    }
+
+    /** Today's rate of a currency; 1 for an unknown one, so its amount is shown rather than lost. */
+    private function rate(mixed $currency): float
+    {
+        $this->rates ??= DB::table('tbl_currency')->pluck('exchange_rate', 'id')->map(fn ($r) => (float) $r)->all();
+
+        return $this->rates[(int) $currency] ?? 1.0;
+    }
+
+    private function accountRate(mixed $accountId): float
+    {
+        return $this->rate($this->accounts()[(int) $accountId]->currency ?? 1);
+    }
+
+    private function branchLabel(): string
+    {
+        $branch = $this->branch;
+
+        if ($branch === null || $branch === '' || ! is_numeric($branch) || (int) $branch === 0) {
+            return 'All branches';
+        }
+
+        return (string) fetchbranchname((int) $branch);
+    }
+}

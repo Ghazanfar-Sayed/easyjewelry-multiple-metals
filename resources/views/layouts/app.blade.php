@@ -1762,6 +1762,17 @@
                   </li>
                 </ul>
                 @endif
+                {{-- Added after the port: every balance on one date, Debit against Credit (TrialBalanceService) --}}
+                @if ($page('profitandlosssheet'))
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a  href="{{ url('/trialbalance') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Trial Balance</p>
+                    </a>
+                  </li>
+                </ul>
+                @endif
               </li>
         @endif
 

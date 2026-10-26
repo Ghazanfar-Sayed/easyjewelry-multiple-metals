@@ -172,71 +172,19 @@ class TradingProfitAndLossTest extends TestCase
         // the buy side has none: the making of a purchase IS its cost
         $this->assertSame([null, null, null, null, 0.0], array_column($pnl['buy']['rows'], 'making_cost'));
 
-        // the grid under the two sides: grams and totals per side, making sold against its cost
+        // the grid under the two sides: grams and totals per side, and the difference
         $ss = $pnl['sides_summary'];
         $this->assertEqualsWithDelta(300.0, $ss['sales']['pure'], 1e-9);
         $this->assertEqualsWithDelta(155000.0, $ss['sales']['amount'], 1e-9);
-        $this->assertEqualsWithDelta(20000.0, $ss['sales']['making'], 1e-9);
-        $this->assertEqualsWithDelta($pnl['sell']['totals']['making_cost'], $ss['sales']['making_cost'], 1e-9);
-        $this->assertEqualsWithDelta(20000.0 - $pnl['sell']['totals']['making_cost'], $ss['sales']['pnl'], 1e-9);
         $this->assertEqualsWithDelta(300.0, $ss['purchase']['pure'], 1e-9);
         $this->assertEqualsWithDelta(131000.0, $ss['purchase']['amount'], 1e-9);
         $this->assertEqualsWithDelta(0.0, $ss['difference']['pure'], 1e-9, 'purchase - sales');
         $this->assertEqualsWithDelta(24000.0, $ss['difference']['amount'], 1e-9, 'sales - purchase');
-        $this->assertEqualsWithDelta($ss['sales']['pnl'], $ss['difference']['pnl'], 1e-9);
 
         // for reading only
         $this->assertSame($this->shape($before['sell']['rows']), $this->shape($rows));
         $this->assertEqualsWithDelta($before['sell']['totals']['total'], $pnl['sell']['totals']['total'], 1e-9);
         $this->assertEqualsWithDelta($before['net_profit'], $pnl['net_profit'], 1e-9);
-    }
-
-    /**
-     * The summary grid at the foot of the page is the guidance sheet's own one: Sales and
-     * Purchase are shown but never summed (they are the inputs of Gross Profit), and the two
-     * amount columns of every line below them add up to exactly the net profit — "sum all".
-     */
-    public function test_the_summary_amount_columns_add_up_to_the_net_profit(): void
-    {
-        $pnl = app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH);
-        $rows = collect($pnl['summary']['rows'])->keyBy('label');
-
-        $this->assertSame(
-            ['Sales', 'Purchase', 'Gross Profit', 'Metal Exchange Gain & Loss', 'Revaluation Gain & Loss', 'All Expenses'],
-            $rows->keys()->all()
-        );
-
-        // Sales / Purchase are the two sides of the report, unchanged
-        $this->assertEqualsWithDelta(300.0, $rows['Sales']['metal'], 1e-9);
-        $this->assertEqualsWithDelta(135000.0, $rows['Sales']['gold'], 1e-9);
-        $this->assertEqualsWithDelta(20000.0, $rows['Sales']['amount'], 1e-9);
-        $this->assertEqualsWithDelta(300.0, $rows['Purchase']['metal'], 1e-9);
-        $this->assertEqualsWithDelta(120000.0, $rows['Purchase']['gold'], 1e-9);
-        $this->assertEqualsWithDelta(11000.0, $rows['Purchase']['amount'], 1e-9, 'the making paid on purchases');
-        $this->assertFalse($rows['Sales']['counted']);
-        $this->assertFalse($rows['Purchase']['counted']);
-
-        // Gross Profit: amounts are sales - purchase, the metal is purchase - sales
-        $this->assertEqualsWithDelta(0.0, $rows['Gross Profit']['metal'], 1e-9);
-        $this->assertEqualsWithDelta(15000.0, $rows['Gross Profit']['gold'], 1e-9);
-        $this->assertEqualsWithDelta(9000.0, $rows['Gross Profit']['amount'], 1e-9);
-
-        // the expense line carries its own minus sign, so the column really does sum
-        $this->assertEqualsWithDelta(-4000.0, $rows['All Expenses']['amount'], 1e-9);
-        $this->assertNull($rows['All Expenses']['metal'], 'a cheque has no weight');
-        $this->assertNull($rows['Metal Exchange Gain & Loss']['gold'], 'an exchange has no gold value');
-        $this->assertNull($rows['Revaluation Gain & Loss']['gold'], 'a revaluation has no gold value');
-
-        $sum = 0.0;
-
-        foreach ($pnl['summary']['rows'] as $row) {
-            if ($row['counted']) {
-                $sum += (float) $row['gold'] + (float) $row['amount'];
-            }
-        }
-
-        $this->assertEqualsWithDelta($pnl['net_profit'], $sum, 1e-9);
-        $this->assertEqualsWithDelta(20000.0, $pnl['summary']['net_profit'], 1e-9);
     }
 
     /**
@@ -324,7 +272,8 @@ class TradingProfitAndLossTest extends TestCase
         $this->assertEqualsWithDelta($before + 150.0, $posted['net_profit'], 1e-9);
     }
 
-    public function test_both_pages_render_the_summary(): void
+    /** The page ends with the side-by-side grid: grams and amounts only, no summary grid under it. */
+    public function test_both_pages_render_the_sides_summary_without_the_summary_report(): void
     {
         $admin = User::where('role', 1)->firstOrFail();
 
@@ -332,38 +281,38 @@ class TradingProfitAndLossTest extends TestCase
             ->get('/tradingprofitandloss?fromdate=18/10/2026&todate=18/10/2026&branch='.self::BRANCH)
             ->assertOk()
             ->assertSee('Making Cost')
-            ->assertSee('Making Sales Amount')
-            ->assertSee('Summary Report Profit &amp; Loss', false)
-            ->assertSee('Metal Exchange Gain &amp; Loss', false)
-            ->assertSee('Revaluation Gain &amp; Loss', false)
-            ->assertSee('All Expenses');
+            ->assertSee('Gram')
+            ->assertDontSee('Making Sales Amount')
+            ->assertDontSee('Summary Report Profit')
+            ->assertDontSee('All Expenses');
 
         Livewire::actingAs($admin)
             ->test(TradingProfitAndLoss::class, ['filters' => ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH]])
             ->assertOk()
             ->assertSee('Making Cost')
-            ->assertSee('Making Sales Amount')
-            ->assertSee('Summary Report Profit & Loss')
-            ->assertSee('Metal Exchange Gain & Loss')
-            ->assertSee('Revaluation Gain & Loss');
+            ->assertSee('Gram')
+            ->assertDontSee('Making Sales Amount')
+            ->assertDontSee('Summary Report Profit')
+            ->assertDontSee('All Expenses');
     }
 
-    public function test_both_pages_render_the_net_profit(): void
+    public function test_both_pages_render_the_side_totals_and_their_difference(): void
     {
         $admin = User::where('role', 1)->firstOrFail();
 
         $this->actingAs($admin)
             ->get('/tradingprofitandloss?fromdate=18/10/2026&todate=18/10/2026&branch='.self::BRANCH)
             ->assertOk()
-            ->assertSee('Net Profit')
-            ->assertSee('20,000.00');
+            ->assertSee('155,000.00')
+            ->assertSee('131,000.00')
+            ->assertSee('24,000.00');
 
         Livewire::actingAs($admin)
             ->test(TradingProfitAndLoss::class, ['filters' => ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH]])
             ->assertOk()
             ->assertSee('155,000.00')
             ->assertSee('131,000.00')
-            ->assertSee('20,000.00');
+            ->assertSee('24,000.00');
     }
 
     /**

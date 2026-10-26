@@ -56,7 +56,7 @@ class MetalTransactions extends ReportSection
     protected function sectionRowActions(): array
     {
         return [
-            self::open('Edit', fn (array $record) => TransactionMetalResource::getUrl('edit', ['record' => $record['_id']])),
+            self::open('Edit', fn (array $record) => TransactionMetalResource::editUrl($record['_id'])),
         ];
     }
 }

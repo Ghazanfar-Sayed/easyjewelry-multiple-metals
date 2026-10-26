@@ -3,23 +3,25 @@
 namespace App\Filament\Resources\TransactionCurrencies\Schemas;
 
 use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
+use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\Rule;
 
 /**
- * Enter / Edit Currency Transaction (legacy entertransactionc.php / edittransactionc.php).
+ * Enter / Edit Currency Transaction modal (legacy entertransactionc.php / edittransactionc.php, see
+ * Actions\TransactionCurrencyActions).
  *
  * Legacy behaviours reproduced:
- *  - branch comes from ?branch= (or the user's branch); a user who sees every branch picks it first
+ *  - branch = the user's branch; a user who sees every branch picks it first
  *    (the legacy "choose branch" modal) and the branch is fixed on edit;
  *  - party list = fetchselectparty($branch) + "Federal Tax Authority" (party 0, currency 1);
  *  - the currency follows the party (ajaxgetpartybal) and is read-only;
@@ -42,8 +44,7 @@ class TransactionCurrencyForm
         return $schema
             ->columns(1)
             ->components([
-                Section::make(fn (string $operation) => $operation === 'edit' ? 'Edit Transaction' : 'Enter Transaction')
-                    ->columns(6)
+                Grid::make(6)
                     ->components([
                         Select::make('branch')
                             ->label('Branch')
@@ -172,6 +173,8 @@ class TransactionCurrencyForm
                     ]),
 
                 TransactionMath::partyBalanceSection(),
+
+                ClosingDateFields::passwordField(),
             ]);
     }
 }

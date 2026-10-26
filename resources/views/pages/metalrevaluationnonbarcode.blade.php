@@ -253,15 +253,15 @@
                         <td><input class="form-control autonumericamount rvoldmaking" value="{{ $row->making }}" readonly tabindex="-1"></td>
                         <td style="background-color:#fffdf5">
                           <input class="form-control autonumericweight rvnewgweight" name="revalnbnewgweight[]"
-                                 value="{{ $line->new_gweight ?? '' }}" autocomplete="off">
+                                 value="{{ $line->new_gweight ?? '' }}" placeholder="New G.Weight" autocomplete="off">
                         </td>
                         <td style="background-color:#fffbe8">
                           <input class="form-control autonumericamount rvnewunitmaking" name="revalnbnewunitmaking[]"
-                                 value="{{ $line && (int) $line->making_overridden === 1 ? $line->new_unitmaking : '' }}" autocomplete="off">
+                                 value="{{ $line && (int) $line->making_overridden === 1 ? $line->new_unitmaking : '' }}" placeholder="New Unit Making" autocomplete="off">
                         </td>
                         <td style="background-color:#fffbe8">
                           <input class="form-control autonumericamount rvnewamount" name="revalnbnewamount[]"
-                                 value="{{ $line && (int) $line->making_overridden === 1 ? $line->new_making : '' }}" autocomplete="off">
+                                 value="{{ $line && (int) $line->making_overridden === 1 ? $line->new_making : '' }}" placeholder="New Amount" autocomplete="off">
                         </td>
                         <td><input class="form-control autonumericweightsigned rvweightdiff" value="{{ $line->weight_difference ?? 0 }}" readonly tabindex="-1"></td>
                         <td><input class="form-control autonumericamountsigned rvamountdiff" value="{{ $line->amount_difference ?? 0 }}" readonly tabindex="-1"></td>

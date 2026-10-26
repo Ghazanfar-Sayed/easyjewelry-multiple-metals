@@ -302,6 +302,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/partystatement1', [Pages\Partystatement1Controller::class, 'index'])->name('partystatement1');
         Route::get('/profitandlosssheet', [Pages\ProfitandlosssheetController::class, 'index'])->name('profitandlosssheet');
         Route::get('/tradingprofitandloss', [Pages\TradingprofitandlossController::class, 'index'])->name('tradingprofitandloss');
+        Route::get('/trialbalance', [Pages\TrialbalanceController::class, 'index'])->name('trialbalance');
         Route::get('/purchasereportbybranch', [Pages\PurchasereportbybranchController::class, 'index'])->name('purchasereportbybranch');
         Route::get('/purchasereportbybranchdetail', [Pages\PurchasereportbybranchdetailController::class, 'index'])->name('purchasereportbybranchdetail');
         Route::get('/purchasereportbyitem', [Pages\PurchasereportbyitemController::class, 'index'])->name('purchasereportbyitem');

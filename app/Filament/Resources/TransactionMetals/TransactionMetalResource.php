@@ -3,14 +3,11 @@
 namespace App\Filament\Resources\TransactionMetals;
 
 use App\Filament\Resources\Support\HasPermissions;
-use App\Filament\Resources\TransactionMetals\Pages\CreateTransactionMetal;
-use App\Filament\Resources\TransactionMetals\Pages\EditTransactionMetal;
 use App\Filament\Resources\TransactionMetals\Pages\ListTransactionMetals;
 use App\Filament\Resources\TransactionMetals\Pages\ViewTransactionMetal;
 use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
 use App\Filament\Resources\TransactionMetals\Tables\TransactionMetalsTable;
 use App\Models\TransactionMetalMain;
-use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTransactionKind;
 use BackedEnum;
@@ -20,11 +17,10 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use UnitEnum;
 
-use function Filament\Support\original_request;
-
 /**
  * Filament replacement for viewtransactionsm.php ("Metal Transactions > View Transactions"),
- * entertransactionm.php and edittransactionm.php.
+ * entertransactionm.php and edittransactionm.php. Enter and Edit are modals of the list / view pages
+ * (Actions\TransactionMetalActions), like "Open Position"; there is no create or edit page.
  */
 class TransactionMetalResource extends Resource
 {
@@ -63,23 +59,22 @@ class TransactionMetalResource extends Resource
                 ->group(static::getNavigationGroup())
                 ->sort($kind === MetalTransactionKind::P2P ? 2 : 1)
                 ->url(fn () => static::createUrl($kind))
-                ->isActiveWhen(fn (): bool => original_request()->routeIs(CreateTransactionMetal::getRouteName())
-                    && MetalTransactionKind::requested(original_request()->query('kind')) === $kind)
                 ->visible(fn () => LegacyAccess::allows('entertransactionm'));
         }
 
         return $items;
     }
 
-    /** entertransactionm.php?branch= (the user's branch), with ?kind=p2p for a party-to-party transaction. */
+    /** The list with the Enter Transaction modal open (?action=create, ?action=createP2p for a party-to-party transaction). */
     public static function createUrl(string $kind = MetalTransactionKind::NORMAL): string
     {
-        $query = ['branch' => Legacy::branch()];
-        if ($kind === MetalTransactionKind::P2P) {
-            $query['kind'] = MetalTransactionKind::P2P;
-        }
+        return static::getUrl('index', ['action' => $kind === MetalTransactionKind::P2P ? 'createP2p' : 'create']);
+    }
 
-        return static::getUrl('create', $query);
+    /** The view page with the Edit modal open (the legacy edittransactionm.php?id= links). */
+    public static function editUrl(int|string $id): string
+    {
+        return static::getUrl('view', ['record' => $id, 'action' => 'edit']);
     }
 
     public static function form(Schema $schema): Schema
@@ -96,9 +91,7 @@ class TransactionMetalResource extends Resource
     {
         return [
             'index' => ListTransactionMetals::route('/'),
-            'create' => CreateTransactionMetal::route('/create'),
             'view' => ViewTransactionMetal::route('/{record}'),
-            'edit' => EditTransactionMetal::route('/{record}/edit'),
         ];
     }
 }

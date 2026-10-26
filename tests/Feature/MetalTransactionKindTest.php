@@ -2,11 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\TransactionMetals\Pages\CreateTransactionMetal;
-use App\Filament\Resources\TransactionMetals\Pages\EditTransactionMetal;
+use App\Filament\Resources\TransactionMetals\Pages\ListTransactionMetals;
+use App\Filament\Resources\TransactionMetals\Pages\ViewTransactionMetal;
 use App\Models\User;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\MetalTransactionKind;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ use Tests\TestCase;
 /**
  * The two kinds of metal transaction (App\Support\MetalTransactionKind): a normal one (company <-> party,
  * moves the non-barcoded stock) and a P2P one (From Party -> To Party, two different parties, stored as
- * type 2 / party = From, never moves the stock), in the classic controllers and the panel pages.
+ * type 2 / party = From, never moves the stock), in the classic controllers and the panel modals.
  *
  * Runs against the development MySQL database inside a transaction that is always rolled back:
  *
@@ -94,9 +95,8 @@ class MetalTransactionKindTest extends TestCase
     {
         Repeater::fake();
 
-        return Livewire::test(CreateTransactionMetal::class)
-            ->fillForm($data)
-            ->call('create');
+        return Livewire::test(ListTransactionMetals::class)
+            ->callAction($data['kind'] === MetalTransactionKind::P2P ? 'createP2p' : 'create', $data);
     }
 
     private function lastVoucher(): object
@@ -171,9 +171,10 @@ class MetalTransactionKindTest extends TestCase
         $id = $this->legacyP2p();
 
         Repeater::fake();
-        Livewire::test(EditTransactionMetal::class, ['record' => $id])
-            ->assertFormSet(['kind' => 'p2p', 'party' => $this->from, 'to_party' => $this->to])
-            ->call('save')
+        Livewire::test(ListTransactionMetals::class)
+            ->mountAction(TestAction::make('edit')->table($id))
+            ->assertSchemaStateSet(['kind' => 'p2p', 'party' => $this->from, 'to_party' => $this->to])
+            ->callMountedAction()
             ->assertHasNoFormErrors();
 
         $voucher = DB::table('tbl_transaction_metal_main')->where('id', $id)->first();
@@ -249,7 +250,11 @@ class MetalTransactionKindTest extends TestCase
             ->assertSee("setValue({$this->from});", false)->assertSee("setValue({$this->to});", false);
 
         $this->get('/admin/transaction-metals')->assertOk()->assertSee('Enter P2P Transaction');
-        $this->get('/admin/transaction-metals/create?branch='.self::BRANCH.'&kind=p2p')->assertOk()->assertSee('From Party');
+        Livewire::test(ListTransactionMetals::class)->mountAction('createP2p')
+            ->assertSchemaStateSet(['kind' => 'p2p'])
+            ->assertMountedActionModalSee('From Party');
+        Livewire::test(ViewTransactionMetal::class, ['record' => $id])->mountAction('edit')
+            ->assertSchemaStateSet(['kind' => 'p2p', 'party' => $this->from, 'to_party' => $this->to]);
         $this->get('/admin/transaction-metals/'.$id)->assertOk()
             ->assertSeeInOrder(['From Party', $fromName, 'To Party', $toName]);
     }

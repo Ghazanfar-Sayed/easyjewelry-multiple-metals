@@ -104,7 +104,6 @@ class TradingProfitService
         $revaluation = $this->revaluation($range, $branch);
 
         $netProfit = $grossProfit + $exchange['making'] + $revaluation['making'] - $expenses + $otherIncome;
-        $makingPnl = $sellTotals['making'] - $sellTotals['making_cost'];
 
         return [
             'from' => $from,
@@ -120,27 +119,16 @@ class TradingProfitService
             'metal_exchange' => $exchange,
             'revaluation' => $revaluation,
             'net_profit' => $netProfit,
-            // the small grid under the two sides: each side's Total Pure Fix and total, the making
-            // sold against its making cost, and on the last line purchase − sales on the grams and
-            // sales − purchase on the amount (the metal still held and what it was paid for)
+            // the small grid under the two sides: each side's Total Pure Fix and total, and on the
+            // last line purchase − sales on the grams and sales − purchase on the amount (the
+            // metal still held and what it was paid for)
             'sides_summary' => [
-                'sales' => [
-                    'pure' => $sellTotals['pure'],
-                    'amount' => $sellTotals['total'],
-                    'making' => $sellTotals['making'],
-                    'making_cost' => $sellTotals['making_cost'],
-                    'pnl' => $makingPnl,
-                ],
+                'sales' => ['pure' => $sellTotals['pure'], 'amount' => $sellTotals['total']],
                 'purchase' => ['pure' => $buyTotals['pure'], 'amount' => $buyTotals['total']],
                 'difference' => [
                     'pure' => $buyTotals['pure'] - $sellTotals['pure'],
                     'amount' => $grossProfit,
-                    'pnl' => $makingPnl,
                 ],
-            ],
-            'summary' => [
-                'rows' => $this->summaryRows($sellTotals, $buyTotals, $exchange, $revaluation, $expenses, $otherIncome),
-                'net_profit' => $netProfit,
             ],
             'position' => [
                 'sell_pure' => $sellTotals['pure'],
@@ -338,91 +326,6 @@ class TradingProfitService
             'gross' => (float) $row->gross,
             'making' => (float) $row->making,
         ];
-    }
-
-    /**
-     * The "Summary Report — Profit & Loss" grid at the foot of the page: one line per figure of
-     * the business guidance sheet, each with a metal weight, a gold amount and a making / money
-     * amount.
-     *
-     * The two amount columns of the lines marked `counted` add up to exactly the net profit,
-     * which is what "sum all" means on the sheet: Sales and Purchase are the inputs of Gross
-     * Profit, not addends of their own, so they are shown but never summed.
-     *
-     * A null cell is a figure that does not exist for that line and the sheet leaves it blank:
-     * an exchange and a revaluation have no gold value, and an expense or an income has no
-     * weight at all (tbl_expense and tbl_journal are money only).
-     *
-     * The metal column of Gross Profit is purchase − sales, the other way round from the two
-     * amount columns: what the company is left with is the metal it bought and did not sell.
-     */
-    private function summaryRows(array $sell, array $buy, array $exchange, array $revaluation, float $expenses, float $otherIncome): array
-    {
-        $rows = [
-            [
-                'label' => 'Sales',
-                'note' => 'metal and making that left the company',
-                'metal' => $sell['pure'],
-                'gold' => $sell['gold'],
-                'amount' => $sell['making'],
-                'counted' => false,
-            ],
-            [
-                'label' => 'Purchase',
-                'note' => 'metal and making that came in',
-                'metal' => $buy['pure'],
-                'gold' => $buy['gold'],
-                'amount' => $buy['making'],
-                'counted' => false,
-            ],
-            [
-                'label' => 'Gross Profit',
-                'note' => 'metal: purchase − sales · gold and making: sales − purchase',
-                'metal' => $buy['pure'] - $sell['pure'],
-                'gold' => $sell['gold'] - $buy['gold'],
-                'amount' => $sell['making'] - $buy['making'],
-                'counted' => true,
-            ],
-            [
-                'label' => 'Metal Exchange Gain & Loss',
-                'note' => 'metal in − metal out on the exchanges of the period',
-                'metal' => $exchange['pure'],
-                'gold' => null,
-                'amount' => $exchange['making'],
-                'counted' => true,
-            ],
-            [
-                'label' => 'Revaluation Gain & Loss',
-                'note' => 'posted metal revaluations: the new weight and making less the old',
-                'metal' => $revaluation['pure'],
-                'gold' => null,
-                'amount' => $revaluation['making'],
-                'counted' => true,
-            ],
-            [
-                'label' => 'All Expenses',
-                'note' => 'cheques and journals on Expense accounts, VAT free',
-                'metal' => null,
-                'gold' => null,
-                'amount' => -1 * $expenses,
-                'counted' => true,
-            ],
-        ];
-
-        // the sheet has no Other Income line; it only appears when the period has one, because
-        // leaving it out would stop the amount columns adding up to the net profit below them
-        if (abs($otherIncome) > 0) {
-            $rows[] = [
-                'label' => 'Other Income',
-                'note' => 'Sales Income / Other Income accounts',
-                'metal' => null,
-                'gold' => null,
-                'amount' => $otherIncome,
-                'counted' => true,
-            ];
-        }
-
-        return $rows;
     }
 
     /**

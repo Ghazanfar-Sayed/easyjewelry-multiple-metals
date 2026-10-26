@@ -27,8 +27,8 @@ use Illuminate\Support\Facades\DB;
  *
  *   Gross profit 24,000.00 − expenses 4,000.00 = net profit 20,000.00
  *
- * --extras adds the two results that are not a trade with a party, so the Summary Report at the
- * foot of the page has a figure on every line rather than two zeros:
+ * --extras adds the two results that are not a trade with a party, so the metal exchange and the
+ * revaluation results of the report have a figure rather than two zeros:
  *
  *   Metal Exchange  50 g out / 48 g in, 700 making out / 900 making in   −2.000 g    200.00
  *   Revaluation     100 g re-weighed to 101.5, making 2,000 to 2,300     +1.500 g    300.00
@@ -60,7 +60,7 @@ class SeedPnlGuidance extends Command
         {--branch=3 : branch the demo documents belong to}
         {--item= : item code or id of an existing non-barcoded item to write every line against, instead of the PNLGUIDE999 demo item}
         {--mixed : spread the lines over the non-barcoded items the database already has — jewellery sold, scrap and bars bought}
-        {--extras : also write a metal exchange and a posted metal revaluation, so every line of the summary has a figure}
+        {--extras : also write a metal exchange and a posted metal revaluation, so the two stock results have a figure}
         {--date= : document date (d/m/Y or Y-m-d), default today}
         {--fresh : delete a previous run of this command first}
         {--remove : only delete a previous run, write nothing}
@@ -678,7 +678,7 @@ class SeedPnlGuidance extends Command
 
     /**
      * Metal Exchange (--extras): scrap melted into pieces, 50 pure grams out against 48 back in and
-     * 700 making out against 900 in, so the summary's "Metal Exchange Gain & Loss" line reads
+     * 700 making out against 900 in, so the report's metal exchange result reads
      * −2.000 g and 200.00 — a melting loss on the metal, a gain on the making.
      */
     private function exchange(int $branch, string $date, int $userId, int $outItemId, int $inItemId, int $party): void
@@ -721,7 +721,7 @@ class SeedPnlGuidance extends Command
     /**
      * Metal Revaluation (--extras), POSTED (status 2, the only status the report counts): 100 pure
      * grams of stock re-weighed to 101.5 and its making re-stated from 2,000 to 2,300, so the
-     * summary's "Revaluation Gain & Loss" line reads +1.500 g and 300.00.
+     * report's revaluation result reads +1.500 g and 300.00.
      */
     private function revaluation(int $branch, string $date, int $userId, int $itemId): void
     {

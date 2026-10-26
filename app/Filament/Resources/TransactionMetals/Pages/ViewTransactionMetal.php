@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\TransactionMetals\Pages;
 
 use App\Filament\Resources\Support\DocumentViewActions;
+use App\Filament\Resources\TransactionMetals\Actions\TransactionMetalActions;
 use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
 use App\Filament\Resources\TransactionMetals\Tables\TransactionMetalsTable;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
@@ -11,7 +12,6 @@ use App\Models\TransactionMetalMain;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTransactionKind;
-use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
@@ -70,7 +70,7 @@ class ViewTransactionMetal extends ViewRecord
             // /voucherm?id= page is untouched and still reachable.
             DocumentViewActions::print(url('/admin/print/voucher-metal/'.$record->getKey()))
                 ->visible((int) $record->to_party === 0),
-            EditAction::make()->color('warning'),
+            TransactionMetalActions::edit(),
             DocumentViewActions::attachments(6, $record->getKey(), url('/viewtransactionsm')),
             \Filament\Actions\Action::make('log')
                 ->label('Audit Log')

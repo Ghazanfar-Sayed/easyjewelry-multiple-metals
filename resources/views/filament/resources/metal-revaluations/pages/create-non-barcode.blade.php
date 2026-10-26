@@ -223,13 +223,13 @@
                                     <td><input type="text" value="{{ number_format((float) $row->pweight, $weightAccuracy, '.', '') }}" readonly tabindex="-1"></td>
                                     <td><input type="text" value="{{ number_format((float) $row->making, $amountAccuracy, '.', '') }}" readonly tabindex="-1"></td>
                                     <td class="ej-rv-in">
-                                        <input type="text" inputmode="decimal" wire:model.blur="rows.{{ $row->id }}.new_gweight">
+                                        <input type="text" inputmode="decimal" wire:model.blur="rows.{{ $row->id }}.new_gweight" placeholder="New G.Weight">
                                     </td>
                                     <td class="ej-rv-in">
-                                        <input type="text" inputmode="decimal" wire:model.blur="rows.{{ $row->id }}.new_unitmaking">
+                                        <input type="text" inputmode="decimal" wire:model.blur="rows.{{ $row->id }}.new_unitmaking" placeholder="New Unit Making">
                                     </td>
                                     <td class="ej-rv-in">
-                                        <input type="text" inputmode="decimal" wire:model.blur="rows.{{ $row->id }}.new_amount">
+                                        <input type="text" inputmode="decimal" wire:model.blur="rows.{{ $row->id }}.new_amount" placeholder="New Amount">
                                     </td>
                                     <td>
                                         @if ($diff['touched'])

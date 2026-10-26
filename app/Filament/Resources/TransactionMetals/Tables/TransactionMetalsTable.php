@@ -3,12 +3,12 @@
 namespace App\Filament\Resources\TransactionMetals\Tables;
 
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Resources\TransactionMetals\Actions\TransactionMetalActions;
 use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
 use App\Models\TransactionMetalMain;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\MetalTransactionKind;
-use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -102,7 +102,7 @@ class TransactionMetalsTable
                 LegacyList::printLink(fn (TransactionMetalMain $record) => url('/admin/print/voucher-metal/'.$record->id))
                     ->visible(fn (TransactionMetalMain $record) => (int) $record->to_party === 0),
                 ViewAction::make()->color('info'),
-                EditAction::make()->color('warning'),
+                TransactionMetalActions::edit(),
                 LegacyList::deleteAction(LegacyDeleter::TRANSACTION_METAL, 'transaction'),
             ]);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TransactionMetals\Schemas;
 
+use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use App\Support\MetalTransactionKind;
@@ -12,6 +13,7 @@ use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -20,10 +22,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * Enter / Edit Metal Transaction (legacy entertransactionm.php / edittransactionm.php).
+ * Enter / Edit Metal Transaction modal (legacy entertransactionm.php / edittransactionm.php, see
+ * Actions\TransactionMetalActions).
  *
  * Legacy behaviours reproduced:
- *  - branch from ?branch= (or the user's branch), chosen first by all-branch users, fixed on edit;
+ *  - branch = the user's branch, chosen first by all-branch users, fixed on edit;
  *  - Rate (Ounce) preset with fetchgoldrate(); ounce <-> gram conversion through the $/AED rate
  *    (TransactionMath::ozToG / gToOz), exchange rate preset with $usd_aed_rate;
  *  - party / to-party lists = fetchselectparty($branch);
@@ -32,7 +35,7 @@ use Illuminate\Validation\Rule;
  *    (read-only); every input rounded like the legacy AutoNumeric fields (weight accuracy, qty integer);
  *  - party balance box (includes/partybalance.php).
  *
- * Kind (App\Support\MetalTransactionKind, ?kind=p2p presets it, fixed on edit): a normal transaction asks
+ * Kind (App\Support\MetalTransactionKind, "Enter P2P Transaction" presets it, fixed on edit): a normal transaction asks
  * Type + Party (the company is the other side); a P2P asks From Party (`party`) -> To Party (`to_party`),
  * no Type, and the To list never offers the From party.
  */
@@ -54,14 +57,13 @@ class TransactionMetalForm
         return $schema
             ->columns(1)
             ->components([
-                Section::make(fn (string $operation) => $operation === 'edit' ? 'Edit Transaction' : 'Enter Transaction')
-                    ->columns(6)
+                Grid::make(6)
                     ->components([
                         ToggleButtons::make('kind')
                             ->label('Kind')
                             ->options(MetalTransactionKind::OPTIONS)
                             ->inline()
-                            ->default(fn () => MetalTransactionKind::requested(request()->query('kind')))
+                            ->default(MetalTransactionKind::NORMAL)
                             ->required()
                             ->live()
                             ->disabled(fn (string $operation): bool => $operation === 'edit')
@@ -248,6 +250,8 @@ class TransactionMetalForm
                     ]),
 
                 TransactionMath::partyBalanceSection(),
+
+                ClosingDateFields::passwordField(),
             ]);
     }
 

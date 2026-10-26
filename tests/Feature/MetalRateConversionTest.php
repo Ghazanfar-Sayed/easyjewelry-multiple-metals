@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Reports\Support\LegacyMetalRates;
-use App\Filament\Resources\TransactionMetals\Pages\CreateTransactionMetal;
+use App\Filament\Resources\TransactionMetals\Pages\ListTransactionMetals;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ReturnMath;
@@ -77,12 +77,13 @@ class MetalRateConversionTest extends TestCase
 
     public function test_the_panel_form_fills_the_gram_rate_from_the_ounce_rate(): void
     {
-        Livewire::test(CreateTransactionMetal::class)
-            ->set('data.metalexchangerate', 3.674)
-            ->set('data.metalozrate', 5000)
-            ->assertSet('data.metalgrate', TransactionMath::roundExchange(5000 / 31.1035 * 3.674))
-            ->set('data.metalgrate', 590.6088)
-            ->assertSet('data.metalozrate', TransactionMath::roundExchange(590.6088 * 31.1035 / 3.674));
+        Livewire::test(ListTransactionMetals::class)
+            ->mountAction('create')
+            ->set('mountedActions.0.data.metalexchangerate', 3.674)
+            ->set('mountedActions.0.data.metalozrate', 5000)
+            ->assertSet('mountedActions.0.data.metalgrate', TransactionMath::roundExchange(5000 / 31.1035 * 3.674))
+            ->set('mountedActions.0.data.metalgrate', 590.6088)
+            ->assertSet('mountedActions.0.data.metalozrate', TransactionMath::roundExchange(590.6088 * 31.1035 / 3.674));
     }
 
     public function test_the_classic_pages_convert_with_the_plain_grams_per_ounce(): void
