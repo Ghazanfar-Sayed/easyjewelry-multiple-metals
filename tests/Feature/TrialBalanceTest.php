@@ -12,6 +12,7 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
@@ -30,6 +31,8 @@ use Tests\TestCase;
  */
 class TrialBalanceTest extends TestCase
 {
+    use InsertsLegacyRows;
+
     private const USD_RATE = 3.6725;
 
     private int $branch;
@@ -363,28 +366,6 @@ class TrialBalanceTest extends TestCase
     private function journal(string $date, int $from, int $fromParty, int $to, int $toParty, float $amount): void
     {
         $this->row('tbl_journal', ['date' => $date, 'from_account' => $from, 'from_party' => $fromParty, 'to_account' => $to, 'to_party' => $toParty, 'currency' => 1, 'exchangerate' => 1, 'amount' => $amount, 'branch' => $this->branch]);
-    }
-
-    /** Insert a row, giving every NOT NULL column without a default an empty value of its type. */
-    private function row(string $table, array $values): int
-    {
-        $row = [];
-        foreach (DB::select("show columns from {$table}") as $column) {
-            // a few legacy tables (tbl_invoice) number their rows themselves
-            if ($column->Field === 'id' && $column->Extra !== 'auto_increment') {
-                $row['id'] = (int) DB::table($table)->max('id') + 1;
-            } elseif ($column->Null === 'NO' && $column->Default === null && $column->Extra !== 'auto_increment') {
-                $type = strtolower($column->Type);
-                $row[$column->Field] = match (true) {
-                    str_starts_with($type, 'datetime'), str_starts_with($type, 'timestamp') => '2026-01-01 00:00:00',
-                    str_starts_with($type, 'date') => '2026-01-01',
-                    (bool) preg_match('/int|decimal|double|float/', $type) => 0,
-                    default => '',
-                };
-            }
-        }
-
-        return (int) DB::table($table)->insertGetId(array_merge($row, $values));
     }
 
     // ------------------------------------------------------------------ helpers

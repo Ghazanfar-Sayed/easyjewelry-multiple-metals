@@ -1,0 +1,460 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\MetalRevaluation;
+use App\Support\MetalTransactionKind;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The Gold sheet of "Reports > Trial Balance": every record that moved gold, oldest first, in pure
+ * grams, with two pairs of In / Out columns side by side, each with its own running balance:
+ *
+ *  - PHYSICAL — gold that came into or left the company: purchases, sales and their returns (Fix
+ *    and Unfix alike), metal received / paid, metal exchanges, posted revaluations, and the
+ *    transfers between branches when one branch is shown;
+ *  - PARTY — the parties' gold account, the unfixed balance fetchpartbals() keeps for every party:
+ *    In when a party gave gold or is owed it, Out when it took gold or owes it.
+ *
+ *                       Physical        Party
+ *   Purchase  Unfix     In              In          the supplier is owed the gold
+ *             Fix       In              —           paid in money
+ *   Sales     Unfix     Out             Out         the customer owes the gold
+ *             Fix       Out             —
+ *   Returns             the reverse of the document they return
+ *   Metal Received      In              In
+ *   Metal Paid          Out             Out
+ *   P2P                 —               In for the party it comes from, Out for the one it goes to
+ *   Fixing    Sell      —               In          the party's gold debt is priced
+ *             Buy       —               Out
+ *   Position  Sell      —               In          (closing reverses the position)
+ *             Buy       —               Out
+ *   Party Opening       —               In credit, Out debit
+ *   Exchange            In / Out        —
+ *   Revaluation         gain In, loss Out
+ *   Transfer            In / Out        —           (a single branch only; across all they cancel)
+ *
+ * so nothing is counted twice: an Unfix purchase that is bought-fixed later is In twice on no
+ * column. The Metal Opening of the stock (tbl_opening) is on neither. Physical balance = gold in −
+ * gold out over the rows; Party balance = In − Out: positive, the company holds that much of the
+ * parties' gold; negative, the parties owe it to the company — always −Σ fetchpartbal()[1].
+ *
+ * Every metal the app records is gold, as it is everywhere else in the app (there are no metal
+ * types yet): a record's whole pure weight is on the sheet.
+ *
+ * Dates as on the currency sheet: nothing after the To date is read, and a record dated before the
+ * From date is part of the balance brought forward. A party opening has no date: it is always
+ * listed, first, so every opening is on the sheet whatever the period. Branch: a record's own
+ * branch; an opening and a position follow their party's.
+ */
+class MetalLedgerService
+{
+    /**
+     * The sheet tabs of the Trial Balance.
+     *
+     * @return array<string, array{0: string}> sheet => [label]
+     */
+    public static function sheets(): array
+    {
+        return ['currency' => ['Currency'], 'gold' => ['Gold']];
+    }
+
+    /** An unknown / missing sheet is the currency one. */
+    public static function sheet(mixed $sheet): string
+    {
+        return is_string($sheet) && array_key_exists($sheet, self::sheets()) ? $sheet : 'currency';
+    }
+
+    /** Earliest date the balance helpers read (they use BETWEEN '1970-01-01' AND the to-date). */
+    private const EPOCH = '1970-01-01';
+
+    /** Grams in a troy ounce, as fetchpartbals() turns a position quantity into grams. */
+    private const OZ = 31.1035;
+
+    /**
+     * The four party documents: table => [type column, reference column, direction, label,
+     * classic edit page]. The direction is the way the gold goes: +1 into the company (a purchase,
+     * a sales return), −1 out of it.
+     */
+    private const DOCUMENTS = [
+        'tbl_bill' => ['billtype', 'billrefnumber', 1, 'Purchase', 'editbillwholesale'],
+        'tbl_invoice' => ['invoicetype', 'invoicerefnumber', -1, 'Sales', 'editinvoice'],
+        'tbl_sales_return' => ['salesreturntype', 'salesreturnrefnumber', 1, 'Sales Return', 'editsalesreturn'],
+        'tbl_purchase_return' => ['purchasereturntype', 'purchasereturnrefnumber', -1, 'Purchase Return', 'editpurchasereturn'],
+    ];
+
+    /** Order of the record kinds within one day. */
+    private const ORDER = ['opening' => 0, 'document' => 1, 'transaction' => 2, 'exchange' => 3, 'fixing' => 4, 'position' => 5, 'revaluation' => 6, 'transfer' => 7];
+
+    private string $from;
+
+    private string $to;
+
+    private int|string|null $branch;
+
+    /** @var array<int, array<string, mixed>> */
+    private array $records = [];
+
+    /**
+     * @param  string|null  $fromdate  any legacy date format, empty = from the beginning
+     * @param  string|null  $todate  any legacy date format, empty = today
+     * @param  int|string|null  $branch  branch id, or 'branch' / 0 / null for every branch
+     */
+    public function build(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    {
+        $this->from = todbdate($fromdate, self::EPOCH);
+        $this->to = todbdate($todate, date('Y-m-d'));
+        $this->branch = $branch;
+        $this->records = [];
+
+        $this->openings();
+        $this->documents();
+        $this->transactions();
+        $this->exchanges();
+        $this->fixings();
+        $this->positions();
+        $this->revaluations();
+        $this->transfers();
+
+        $accuracy = (int) cfg('weight_accuracy');
+        $names = $this->partyNames(array_column($this->records, 'party'));
+        $name = fn (int $id): string => $names[$id] ?? ($id > 0 ? 'Party #'.$id.' (deleted)' : '');
+
+        // by date, kind and number; the In / Out of one exchange by their label (a P2P's two sides
+        // share both, so they keep the from-then-to order they were added in)
+        usort($this->records, fn (array $a, array $b) => [$a['date'] ?? '', self::ORDER[$a['kind']], $a['id'], $a['type']]
+            <=> [$b['date'] ?? '', self::ORDER[$b['kind']], $b['id'], $b['type']]);
+
+        $zero = fn (float $v): bool => round($v, $accuracy) == 0;
+
+        // the two sides: record key => prefix of the row / totals keys
+        $sides = ['physical' => 'physical', 'party_amount' => 'party'];
+
+        // dated records before the From date: their sum on each side
+        $broughtForward = ['physical' => 0.0, 'party' => 0.0];
+        $totals = ['physical_in' => 0.0, 'physical_out' => 0.0, 'party_in' => 0.0, 'party_out' => 0.0];
+        $rows = [];
+
+        foreach ($this->records as $record) {
+            if ($zero($record['physical']) && $zero($record['party_amount'])) {
+                continue;
+            }
+
+            // a party opening has no date, so it is always listed (first)
+            if ($record['date'] !== null && $record['date'] < $this->from) {
+                $broughtForward['physical'] += $record['physical'];
+                $broughtForward['party'] += $record['party_amount'];
+
+                continue;
+            }
+
+            $row = $record + ['party_name' => $name($record['party'])];
+            $row['note'] = match (true) {
+                isset($record['other']['to']) => 'to '.$name($record['other']['to']),
+                isset($record['other']['from']) => 'from '.$name($record['other']['from']),
+                default => $record['other']['note'] ?? '',
+            };
+
+            foreach ($sides as $key => $side) {
+                $amount = $zero($record[$key]) ? 0.0 : $record[$key];
+                $row[$side.'_in'] = $amount > 0 ? $amount : null;
+                $row[$side.'_out'] = $amount < 0 ? -$amount : null;
+                $totals[$side.'_in'] += max($amount, 0);
+                $totals[$side.'_out'] += max(-$amount, 0);
+            }
+
+            $rows[] = $row;
+        }
+
+        // the openings come first, then what was brought forward, then the period
+        $balance = ['physical' => 0.0, 'party' => 0.0];
+        $broughtForwardBalance = null;
+
+        $carry = function () use (&$balance, &$broughtForwardBalance, $broughtForward) {
+            $balance['physical'] += $broughtForward['physical'];
+            $balance['party'] += $broughtForward['party'];
+            $broughtForwardBalance = $balance;
+        };
+
+        foreach ($rows as &$row) {
+            if ($row['kind'] !== 'opening' && $broughtForwardBalance === null) {
+                $carry();
+            }
+            $balance['physical'] += $row['physical'];
+            $balance['party'] += $row['party_amount'];
+            $row['physical_balance'] = $balance['physical'];
+            $row['party_balance'] = $balance['party'];
+        }
+        unset($row);
+
+        if ($broughtForwardBalance === null) {
+            $carry();
+        }
+
+        return [
+            'label' => 'Gold',
+            'from' => $this->from === self::EPOCH ? null : $this->from,
+            'to' => $this->to,
+            'branch' => $this->branchLabel(),
+            // dated records before the From date, and the running balances once they are added
+            'brought_forward' => $broughtForward,
+            'brought_forward_balance' => $broughtForwardBalance,
+            'rows' => $rows,
+            'totals' => $totals,
+            'closing' => $balance,
+        ];
+    }
+
+    // ------------------------------------------------------------------ sources
+
+    /** Party metal openings; a credit opening (creditdebit 0) is gold held for the party. */
+    private function openings(): void
+    {
+        $parties = branch_scope(DB::table('tbl_party'), 'branch', $this->branch)
+            ->where('metal_opening_balance', '!=', 0)
+            ->get(['id', 'metal_opening_balance', 'metal_opening_creditdebit']);
+
+        foreach ($parties as $party) {
+            $weight = (float) $party->metal_opening_balance;
+
+            $this->add('opening', null, (int) $party->id, 'Party Opening', '', (int) $party->id,
+                0.0, (int) $party->metal_opening_creditdebit === 0 ? $weight : -$weight, ['partyopenings', null]);
+        }
+    }
+
+    /**
+     * Invoices, bills and returns, Fix and Unfix, by their header weight. Both move the gold
+     * physically; only an Unfix one moves the party's gold account.
+     */
+    private function documents(): void
+    {
+        foreach (self::DOCUMENTS as $table => [$typeColumn, $refColumn, $direction, $label, $page]) {
+            $rows = branch_scope(DB::table($table.' as h'), 'h.branch', $this->branch)
+                ->whereIn('h.'.$typeColumn, [1, 2])
+                ->whereBetween('h.date', [self::EPOCH, $this->to])
+                ->get(['h.id', 'h.date', 'h.party', 'h.'.$typeColumn.' as type', 'h.'.$refColumn.' as ref', DB::raw('coalesce(h.totalpweight, 0) as total')]);
+
+            foreach ($rows as $row) {
+                $unfix = (int) $row->type === 1;
+                $metal = $direction * (float) $row->total;
+
+                $this->add('document', $row->date, (int) $row->id, $label.($unfix ? ' (Unfix)' : ' (Fix)'), (string) $row->ref,
+                    (int) $row->party, $metal, $unfix ? $metal : 0.0, [$page, (int) $row->id]);
+            }
+        }
+    }
+
+    /**
+     * Metal receipts / payments (type 2 / 1 with a party: physical and party alike) and
+     * party-to-party transfers (party only, one record per side), one record per voucher.
+     * fetchpartbals() mirrors `type` for the to_party side.
+     */
+    private function transactions(): void
+    {
+        $voucher = 'coalesce(nullif(t.transaction_metal_id, 0), -t.id)';
+
+        $rows = branch_scope(DB::table('tbl_transaction_metal as t'), 't.branch', $this->branch)
+            ->whereIn('t.type', [1, 2])
+            ->whereBetween('t.date', [self::EPOCH, $this->to])
+            ->groupBy(DB::raw($voucher), 't.date', 't.type', 't.party', 't.to_party')
+            ->get([
+                DB::raw($voucher.' as voucher'), 't.date', 't.type', 't.party', 't.to_party',
+                DB::raw('max(t.transactionrefnumber) as ref'),
+                DB::raw('coalesce(sum(t.pweight), 0) as total'),
+            ]);
+
+        foreach ($rows as $row) {
+            $weight = (float) $row->total;
+            $type = (int) $row->type;
+            $link = (int) $row->voucher > 0 ? ['edittransactionm', (int) $row->voucher] : null;
+
+            if (MetalTransactionKind::movesStock($row->to_party)) {
+                // the company pays gold to the party (Out) or receives it (In)
+                $metal = $type === 1 ? -$weight : $weight;
+                $this->add('transaction', $row->date, (int) $row->voucher, $type === 1 ? 'Metal Paid' : 'Metal Received',
+                    (string) $row->ref, (int) $row->party, $metal, $metal, $link);
+
+                continue;
+            }
+
+            [$from, $to] = MetalTransactionKind::fromTo($type, (int) $row->party, (int) $row->to_party);
+            $this->add('transaction', $row->date, (int) $row->voucher, 'Metal P2P', (string) $row->ref, $from, 0.0, $weight, $link, ['to' => $to]);
+            $this->add('transaction', $row->date, (int) $row->voucher, 'Metal P2P', (string) $row->ref, $to, 0.0, -$weight, $link, ['from' => $from]);
+        }
+    }
+
+    /** Metal exchanges: what came back in (type 2) and what went out of stock (type 1), physical only. */
+    private function exchanges(): void
+    {
+        $rows = branch_scope(
+            DB::table('tbl_exchange_metal_details as d')->join('tbl_exchange_metal as m', 'm.id', '=', 'd.exchange_metal_id'),
+            'm.branch',
+            $this->branch
+        )
+            ->whereIn('d.type', [1, 2])
+            ->whereBetween('m.date', [self::EPOCH, $this->to])
+            ->groupBy('m.id', 'm.date', 'm.party', 'd.type')
+            ->get(['m.id', 'm.date', 'm.party', 'd.type', DB::raw('coalesce(sum(d.pweight), 0) as total')]);
+
+        foreach ($rows as $row) {
+            $in = (int) $row->type === 2;
+            $weight = (float) $row->total;
+
+            $this->add('exchange', $row->date, (int) $row->id, $in ? 'Exchange — In' : 'Exchange — Out', '',
+                (int) $row->party, $in ? $weight : -$weight, 0.0, ['editexchangemetal', (int) $row->id]);
+        }
+    }
+
+    /** Metal fixings: a Buy (type 0) takes the gold off the party's account, a Sell (type 1) puts it on; no gold moves. */
+    private function fixings(): void
+    {
+        $rows = branch_scope(DB::table('tbl_fix_metal as f'), 'f.branch', $this->branch)
+            ->whereIn('f.type', [0, 1])
+            ->whereBetween('f.date', [self::EPOCH, $this->to])
+            ->get(['f.id', 'f.date', 'f.type', 'f.party', 'f.fixingrefnumber as ref', DB::raw('coalesce(f.pweight, 0) as pweight')]);
+
+        foreach ($rows as $row) {
+            $weight = (float) $row->pweight;
+            $buy = (int) $row->type === 0;
+
+            $this->add('fixing', $row->date, (int) $row->id, $buy ? 'Metal Fixing — Buy' : 'Metal Fixing — Sell',
+                (string) $row->ref, (int) $row->party, 0.0, $buy ? -$weight : $weight, ['editfixing', (int) $row->id]);
+        }
+    }
+
+    /** Positions in ounces: a buy puts the gold on the party's account (Out), closing it takes it off. */
+    private function positions(): void
+    {
+        $open = branch_scope(DB::table('tbl_position as o')->join('tbl_party as p', 'p.id', '=', 'o.party'), 'p.branch', $this->branch)
+            ->whereIn('o.type', [1, 2])
+            ->whereBetween('o.date', [self::EPOCH, $this->to])
+            ->get(['o.id', 'o.date', 'o.type', 'o.party', 'o.reference as ref', DB::raw('coalesce(o.quantity, 0) as quantity')]);
+
+        foreach ($open as $row) {
+            $grams = (float) $row->quantity * self::OZ;
+            $buy = (int) $row->type === 1;
+            $this->add('position', $row->date, (int) $row->id, $buy ? 'Position — Buy' : 'Position — Sell',
+                (string) $row->ref, (int) $row->party, 0.0, $buy ? -$grams : $grams, ['viewpositions', null]);
+        }
+
+        $closed = branch_scope(
+            DB::table('tbl_closed_position as c')
+                ->join('tbl_position as o', 'o.id', '=', 'c.positionid')
+                ->join('tbl_party as p', 'p.id', '=', 'o.party'),
+            'p.branch',
+            $this->branch
+        )
+            ->whereIn('o.type', [1, 2])
+            ->whereBetween('c.date', [self::EPOCH, $this->to])
+            ->get(['c.id', 'c.date', 'o.type', 'o.party', 'c.reference as ref', DB::raw('coalesce(c.quantity, 0) as quantity')]);
+
+        foreach ($closed as $row) {
+            $grams = (float) $row->quantity * self::OZ;
+            $this->add('position', $row->date, (int) $row->id, 'Position Closed', (string) $row->ref, (int) $row->party,
+                0.0, (int) $row->type === 1 ? $grams : -$grams, ['closedpositions', null]);
+        }
+    }
+
+    /** Posted metal revaluations: the stock re-weighed, new − old pure weight (a draft moved nothing). */
+    private function revaluations(): void
+    {
+        $rows = branch_scope(
+            DB::table('tbl_metal_revaluation_details as d')->join('tbl_metal_revaluation as r', 'r.id', '=', 'd.revaluation_id'),
+            'r.branch',
+            $this->branch
+        )
+            ->where('r.status', MetalRevaluation::STATUS_POSTED)
+            ->whereBetween('r.date', [self::EPOCH, $this->to])
+            ->groupBy('r.id', 'r.date', 'r.reference')
+            ->get(['r.id', 'r.date', 'r.reference as ref', DB::raw('coalesce(sum(d.new_pweight - d.old_pweight), 0) as total')]);
+
+        foreach ($rows as $row) {
+            $this->add('revaluation', $row->date, (int) $row->id, 'Revaluation', (string) $row->ref, 0,
+                (float) $row->total, 0.0, ['viewmetalrevaluations', null]);
+        }
+    }
+
+    /** Gold transferred to / from the branch shown; across every branch a transfer cancels out. */
+    private function transfers(): void
+    {
+        $branch = $this->branch;
+
+        if ($branch === null || $branch === '' || ! is_numeric($branch) || (int) $branch === 0) {
+            return;
+        }
+
+        $branch = (int) $branch;
+
+        $rows = DB::table('tbl_transfer_metal as t')
+            ->where(fn (Builder $q) => $q->where('t.from_branch', $branch)->orWhere('t.to_branch', $branch))
+            ->whereBetween('t.date', [self::EPOCH, $this->to])
+            ->groupBy('t.date', 't.from_branch', 't.to_branch')
+            ->get([DB::raw('min(t.id) as id'), 't.date', 't.from_branch', 't.to_branch', DB::raw('coalesce(sum(t.pweight), 0) as total')]);
+
+        foreach ($rows as $row) {
+            $weight = (float) $row->total;
+            $out = (int) $row->from_branch === $branch;
+
+            $this->add('transfer', $row->date, (int) $row->id, $out ? 'Transfer Out' : 'Transfer In', '', 0,
+                $out ? -$weight : $weight, 0.0, null,
+                ['note' => $out ? 'to '.fetchbranchname($row->to_branch) : 'from '.fetchbranchname($row->from_branch)]);
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /**
+     * @param  float  $physical  signed pure grams into (+) or out of (−) the company
+     * @param  float  $party  signed pure grams on the parties' gold account, In (+) / Out (−)
+     * @param  array{0: string, 1: ?int}|null  $link  classic page and id of the record
+     * @param  array<string, mixed>  $other  the other party of a P2P (['to' => id] / ['from' => id]) or a ['note']
+     */
+    private function add(string $kind, ?string $date, int $id, string $type, string $reference, int $party, float $physical, float $partyAmount, ?array $link, array $other = []): void
+    {
+        $this->records[] = [
+            'kind' => $kind,
+            'date' => $date,
+            'id' => $id,
+            'type' => $type,
+            'reference' => trim($reference),
+            'party' => $party,
+            'physical' => $physical,
+            'party_amount' => $partyAmount,
+            'link' => $link,
+            'other' => $other,
+        ];
+    }
+
+    /**
+     * @param  array<int>  $ids
+     * @return array<int, string>
+     */
+    private function partyNames(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_merge(
+            $ids,
+            ...array_map(fn (array $r) => array_values(array_filter($r['other'], 'is_int')), $this->records),
+        ))));
+
+        $names = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach (DB::table('tbl_party')->whereIn('id', $chunk)->get(['id', 'party_name']) as $party) {
+                $names[(int) $party->id] = (string) $party->party_name;
+            }
+        }
+
+        return $names;
+    }
+
+    private function branchLabel(): string
+    {
+        $branch = $this->branch;
+
+        if ($branch === null || $branch === '' || ! is_numeric($branch) || (int) $branch === 0) {
+            return 'All branches';
+        }
+
+        return (string) fetchbranchname((int) $branch);
+    }
+}

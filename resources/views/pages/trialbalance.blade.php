@@ -5,7 +5,7 @@
 <style>
   .tb-options label { font-weight: 400; margin-right: 1.25rem; cursor: pointer; }
   @media print {
-    .main-header, .main-sidebar, .main-footer, .content-header, .card-header, .daterangefilter, .tb-options { display: none !important; }
+    .main-header, .main-sidebar, .main-footer, .content-header, .card-header, .daterangefilter, .tb-options, .tb-sheets { display: none !important; }
     .content-wrapper { margin-left: 0 !important; background: #fff !important; }
     .card { box-shadow: none !important; border: 0 !important; }
   }
@@ -95,7 +95,8 @@
 
           </div>
 
-          <div class="tb-options mt-2">
+          {{-- these two only shape the currency sheet --}}
+          <div class="tb-options mt-2" @if ($sheet !== 'currency') style="display:none" @endif>
             <label><input type="checkbox" id="zero" @checked($zero)> Show zero balances</label>
             <label><input type="checkbox" id="parties" @checked($parties)> Each party on its own line</label>
           </div>
@@ -103,12 +104,30 @@
 
         <br>
 
-        @include('partials.trial-balance', [
-            'tb' => $tb,
-            'accuracy' => $amount_accuracy,
-            'all' => $all,
-            'link' => fn (array $row) => \App\Http\Controllers\Pages\TrialbalanceController::link($row, $tb, $branch),
-        ])
+        {{-- the sheets, like the tabs of a workbook: the same dates and branch on each --}}
+        <ul class="nav nav-tabs tb-sheets mb-3">
+          @foreach ($sheets as $key => [$label])
+            <li class="nav-item">
+              <a class="nav-link @if ($sheet === $key) active @endif"
+                 href="{{ url('/trialbalance').'?'.http_build_query(array_merge(request()->query(), ['sheet' => $key])) }}">{{ $label }}</a>
+            </li>
+          @endforeach
+        </ul>
+
+        @if ($sheet === 'currency')
+          @include('partials.trial-balance', [
+              'tb' => $tb,
+              'accuracy' => $amount_accuracy,
+              'all' => $all,
+              'link' => fn (array $row) => \App\Http\Controllers\Pages\TrialbalanceController::link($row, $tb, $branch),
+          ])
+        @else
+          @include('partials.metal-ledger', [
+              'ledger' => $ledger,
+              'accuracy' => $weight_accuracy,
+              'all' => $all,
+          ])
+        @endif
 
         </div>
         <!-- /.card-body -->
@@ -151,6 +170,9 @@ $(document).ready(function () {
     }
 
     query += "&branch=" + encodeURIComponent($('#branch').val());
+
+    // stay on the sheet that is open
+    query += "&sheet={{ $sheet }}";
 
     if ($("#zero").is(":checked")) {
       query += "&zero=1";

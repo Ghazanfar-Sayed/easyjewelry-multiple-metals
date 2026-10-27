@@ -4,16 +4,19 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
+use App\Services\MetalLedgerService;
 use App\Services\TrialBalanceService;
 use App\Support\DateMacro;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Url;
@@ -26,6 +29,10 @@ use UnitEnum;
  * The date filter is the QuickBooks "Dates" list (App\Support\DateMacro) with the From / To
  * boxes always on show: picking an entry fills them, a date typed into either box turns the list
  * to Custom. Branch opens on All.
+ *
+ * The Currency / Gold tabs (filters.sheet) switch between the currency sheet and the gold
+ * account — every record that moved it, In / Out in pure grams
+ * (App\Services\MetalLedgerService) — for the same dates and branch.
  */
 class TrialBalance extends Page
 {
@@ -70,8 +77,11 @@ class TrialBalance extends Page
                 'branch' => ((int) request()->query('branch', 0)) ?: null,
                 'zero' => request()->boolean('zero') ?: null,
                 'parties' => request()->boolean('parties') ?: null,
+                'sheet' => request()->query('sheet'),
             ], fn ($value) => $value !== null);
         }
+
+        $this->filters['sheet'] = MetalLedgerService::sheet($this->filters['sheet'] ?? null);
 
         // dates but no entry (an old bookmark, a link from another report) is a custom range;
         // any other entry is worked out again, so a bookmark of "This Month" stays this month
@@ -121,8 +131,12 @@ class TrialBalance extends Page
                 ->placeholder('All');
         }
 
-        $components[] = Toggle::make('zero')->label('Show zero balances');
-        $components[] = Toggle::make('parties')->label('Each party on its own line');
+        // these two only shape the currency sheet
+        $currency = fn (Get $get): bool => MetalLedgerService::sheet($get('sheet')) === 'currency';
+        $components[] = Toggle::make('zero')->label('Show zero balances')->visible($currency);
+        $components[] = Toggle::make('parties')->label('Each party on its own line')->visible($currency);
+        // set by the sheet tabs under the form
+        $components[] = Hidden::make('sheet')->default('currency');
 
         return $schema
             ->components([
@@ -153,6 +167,37 @@ class TrialBalance extends Page
             (bool) ($this->filters['parties'] ?? false),
             (bool) ($this->filters['zero'] ?? false),
         );
+    }
+
+    /** The sheet tabs: Currency and Gold. */
+    public function sheets(): array
+    {
+        return MetalLedgerService::sheets();
+    }
+
+    /** The open tab: 'currency' or 'gold'. */
+    public function sheet(): string
+    {
+        return MetalLedgerService::sheet($this->filters['sheet'] ?? null);
+    }
+
+    /** A sheet tab was clicked. */
+    public function setSheet(string $sheet): void
+    {
+        $this->filters['sheet'] = MetalLedgerService::sheet($sheet);
+    }
+
+    /** The Gold sheet of the applied filter state. */
+    public function ledger(): array
+    {
+        [$from, $to] = $this->range();
+
+        return app(MetalLedgerService::class)->build($from, $to, $this->branch());
+    }
+
+    public static function weightAccuracy(): int
+    {
+        return (int) cfg('weight_accuracy');
     }
 
     /** No dates at all: the sheet is headed "All Transactions". */

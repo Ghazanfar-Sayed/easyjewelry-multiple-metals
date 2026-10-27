@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\MetalLedgerService;
 use App\Services\TrialBalanceService;
 use App\Support\DateMacro;
 use App\Support\Legacy;
@@ -13,6 +14,9 @@ use Illuminate\Http\Request;
  *
  * The date filter is the QuickBooks "Dates" list (App\Support\DateMacro): picking an entry fills
  * From / To, a date typed into either box turns the list to Custom. Branch opens on All.
+ *
+ * Next to the currency sheet, ?sheet=gold shows the gold account — every record that moved gold, In / Out in pure grams (App\Services\MetalLedgerService) — for the
+ * same dates and branch.
  */
 class TrialbalanceController extends PageController
 {
@@ -42,14 +46,28 @@ class TrialbalanceController extends PageController
         $zero = $request->boolean('zero');
         $parties = $request->boolean('parties');
 
-        $tb = app(TrialBalanceService::class)->build($fromdate, $todate, $branch, $parties, $zero);
+        // the sheet tabs: the currency trial balance, or the Gold sheet
+        $sheets = MetalLedgerService::sheets();
+        $sheet = MetalLedgerService::sheet($request->query('sheet'));
+
+        $tb = null;
+        $ledger = null;
+
+        if ($sheet === 'currency') {
+            $tb = app(TrialBalanceService::class)->build($fromdate, $todate, $branch, $parties, $zero);
+        } else {
+            $ledger = app(MetalLedgerService::class)->build($fromdate, $todate, $branch);
+        }
+
+        $weight_accuracy = (int) cfg('weight_accuracy');
 
         $all = $fromdate === null && $todate === null;
 
         $presets = DateMacro::PRESETS;
 
         return view('pages.trialbalance', compact(
-            'amount_accuracy', 'dates', 'presets', 'getfromdate', 'gettodate', 'branch', 'zero', 'parties', 'tb', 'all'
+            'amount_accuracy', 'weight_accuracy', 'dates', 'presets', 'getfromdate', 'gettodate', 'branch', 'zero', 'parties',
+            'sheets', 'sheet', 'tb', 'ledger', 'all'
         ));
     }
 
