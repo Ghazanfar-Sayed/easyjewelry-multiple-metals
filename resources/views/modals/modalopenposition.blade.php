@@ -22,7 +22,7 @@
 
         <div class="row">
 
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label>Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
                   <input type="text" class="form-control" name="dateopenposition" id="dateopenposition"  autocomplete="off" placeholder="dd/mm/yyyy" required  >
@@ -33,7 +33,7 @@
           </div>
 
 
-        <div class="col-md-4">
+        <div class="col-md-3">
 
             <label>Type</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
 
@@ -51,6 +51,18 @@
                           <span class="input-group-text"><i class="fas fa-text-height" style="color:black"></i></span>
                         </div>
                 </div>
+
+      </div>
+
+      {{-- Gold or Silver: which sheet of the Trial Balance the position is on (App\Support\Metal) --}}
+      <div class="col-md-2">
+
+            <label>Metal</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                      <select class="form-control" name="metalopenposition" id="metalopenposition" required>
+                        @foreach (\App\Support\Metal::options() as $value => $label)
+                          <option value="{{ $value }}" @selected($value === \App\Support\Metal::GOLD)>{{ $label }}</option>
+                        @endforeach
+                      </select>
 
       </div>
 

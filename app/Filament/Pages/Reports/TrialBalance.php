@@ -30,8 +30,8 @@ use UnitEnum;
  * boxes always on show: picking an entry fills them, a date typed into either box turns the list
  * to Custom. Branch opens on All.
  *
- * The Currency / Gold tabs (filters.sheet) switch between the currency sheet and the gold
- * account — every record that moved it, In / Out in pure grams
+ * The Currency / Gold / Silver tabs (filters.sheet) switch between the currency sheet and that
+ * metal's party account — every record that moved it, In / Out in pure grams
  * (App\Services\MetalLedgerService) — for the same dates and branch.
  */
 class TrialBalance extends Page
@@ -169,30 +169,30 @@ class TrialBalance extends Page
         );
     }
 
-    /** The sheet tabs: Currency and Gold. */
+    /** The sheet tabs: Currency and the metal types the branch shown trades (every one for all branches). */
     public function sheets(): array
     {
-        return MetalLedgerService::sheets();
+        return MetalLedgerService::sheets($this->branch());
     }
 
-    /** The open tab: 'currency' or 'gold'. */
+    /** The open tab: 'currency', 'gold' or 'metal-<metal type id>'. */
     public function sheet(): string
     {
-        return MetalLedgerService::sheet($this->filters['sheet'] ?? null);
+        return MetalLedgerService::sheet($this->filters['sheet'] ?? null, $this->branch());
     }
 
     /** A sheet tab was clicked. */
     public function setSheet(string $sheet): void
     {
-        $this->filters['sheet'] = MetalLedgerService::sheet($sheet);
+        $this->filters['sheet'] = MetalLedgerService::sheet($sheet, $this->branch());
     }
 
-    /** The Gold sheet of the applied filter state. */
+    /** The metal sheet of the applied filter state. */
     public function ledger(): array
     {
         [$from, $to] = $this->range();
 
-        return app(MetalLedgerService::class)->build($from, $to, $this->branch());
+        return app(MetalLedgerService::class)->build(MetalLedgerService::metalOf($this->sheet()), $from, $to, $this->branch());
     }
 
     public static function weightAccuracy(): int

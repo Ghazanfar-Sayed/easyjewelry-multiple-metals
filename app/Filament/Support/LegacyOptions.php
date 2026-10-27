@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -98,6 +99,10 @@ class LegacyOptions
         $query = DB::table('tbl_item_barcode')
             ->where('gweight', '!=', 0)->where('available', 0)->where('layaway', 0)->where('soldtoshopify', 0);
         Legacy::scope($query, 'branch', $branch);
+        // added after the port: only the metals the branch trades (App\Support\Metal)
+        if (($traded = Metal::tradedItemIds($branch)) !== null) {
+            $query->whereIn('item_id', $traded);
+        }
 
         return $query;
     }
@@ -117,10 +122,10 @@ class LegacyOptions
     }
 
     /** Non-barcodeable items as the legacy "00<id>" => "*code*" options (getavailableitems tail / getavailableitemsforloan). */
-    public static function nonBarcodeItems(string $prefix = '00'): array
+    public static function nonBarcodeItems(string $prefix = '00', int|string|null $branch = null): array
     {
         $out = [];
-        foreach (DB::table('tbl_item')->where('barcodeable', 2)->orderBy('id')->get() as $row) {
+        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->orderBy('id')->get() as $row) {
             $out[$prefix.$row->id] = '*'.$row->item_code.'*';
         }
 

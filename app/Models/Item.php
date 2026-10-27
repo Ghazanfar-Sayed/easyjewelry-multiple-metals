@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -30,12 +31,19 @@ class Item extends Model
         return $this->belongsTo(ItemCategory::class, 'category_id');
     }
 
+    /** Required (App\Support\Metal; DEFAULT 1 = Gold). */
+    public function metalType(): BelongsTo
+    {
+        return $this->belongsTo(MetalType::class, 'metal_type_id');
+    }
+
     /** @var array<int, array|null> item snapshots taken before an Eloquent update / delete */
     protected static array $auditBefore = [];
 
     protected static function booted(): void
     {
         static::created(fn (Item $item) => recordItemAudit($item->getKey(), 'Added', Legacy::userId()));
+        static::saved(fn () => Metal::flush());
 
         static::updating(function (Item $item) {
             static::$auditBefore[$item->getKey()] = captureItemState($item->getKey());

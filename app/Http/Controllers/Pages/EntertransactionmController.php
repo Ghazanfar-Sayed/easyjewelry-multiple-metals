@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\MetalTransactionKind;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ class EntertransactionmController extends PageController
         $rowtransactionid = DB::select("SHOW TABLE STATUS LIKE 'tbl_transaction_metal_main'")[0] ?? null;
         $nexttransactionid = $rowtransactionid->Auto_increment ?? '';
 
-        $availableitems = $this->getavailableitemsfortransaction();
+        $availableitems = $this->getavailableitemsfortransaction($branch);
 
         $kind = MetalTransactionKind::requested($request->query('kind'));
 
@@ -59,11 +60,11 @@ class EntertransactionmController extends PageController
     }
 
     /** Legacy getavailableitemsfortransaction($pdo): every non-barcodeable item as <option>s (value prefixed with "0"). */
-    private function getavailableitemsfortransaction(): string
+    private function getavailableitemsfortransaction(int|string|null $branch = null): string
     {
         $output = '';
 
-        foreach (DB::table('tbl_item')->where('barcodeable', 2)->get() as $rownonbarcode) {
+        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->get() as $rownonbarcode) {
             $output .= '<option  value="0'.$rownonbarcode->id.'">*'.$rownonbarcode->item_code.'*</option>';
         }
 

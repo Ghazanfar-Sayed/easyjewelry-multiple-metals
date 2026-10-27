@@ -91,6 +91,19 @@
 
               </div>
 
+            {{-- Metal types the branch trades (new, App\Support\Metal): one or more; its documents only offer their items --}}
+            <div class="col-md-6">
+
+                <label>Metal Types</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <select class="form-control" name="metaltypesaddbranch[]" id="metaltypesaddbranch" multiple required>
+                    @foreach (\App\Support\Metal::options() as $metalId => $metalName)
+                    <option value="{{ $metalId }}" @selected($metalId === \App\Support\Metal::GOLD)>{{ $metalName }}</option>
+                    @endforeach
+                </select>
+                <small style="color:#6c757d">The branch's invoices, bills and returns only offer the items of these metals.</small>
+
+          </div>
+
             {{-- Closing date (new, App\Support\ClosingDate) --}}
             <div class="col-md-6">
 
@@ -127,6 +140,9 @@ $(document).ready (function (){
 
      // closing date (new): day and month only
      $('#closingdateaddbranch').mask('99/99');
+
+     // metal types (new): one or more
+     $('#metaltypesaddbranch').selectize({ maxItems: null });
 
 });
 </script>

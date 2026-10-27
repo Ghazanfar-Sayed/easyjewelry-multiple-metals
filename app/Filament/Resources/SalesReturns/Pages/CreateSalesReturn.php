@@ -8,6 +8,7 @@ use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -53,6 +54,9 @@ class CreateSalesReturn extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        Metal::assertTradedAt($data['branch'] ?? null, array_column((array) ($data['details'] ?? []), 'item_id'));
+
         return SalesReturnWriter::recompute($data);
     }
 

@@ -550,7 +550,7 @@ var party = {{ (int) $party }};
         html+='<tbody>';
 
         html+='<tr style="border-bottom:2px solid green">';
-        html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required readonly><option value="" disabled selected>Select Item</option>{!! fetchselectoption('tbl_item', 'id', 'item_code') !!}</select></td>';
+        html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required readonly><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch) !!}</select></td>';
         html+='<td><input type="text" class="form-control  pdesc " name="productdesc[]" autocomplete="off" placeholder="Description" required readonly></td>';
         html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required readonly></td>';
         html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity" required readonly></td>';
@@ -560,7 +560,7 @@ var party = {{ (int) $party }};
         html+='<td><input type="text"   class="form-control psubtotal autonumericamountrow'+count+'" name="productsubtotal[]" autocomplete="off" placeholder="Subtotal" readonly ></td>';
         html+='<td><input type="text"   class="form-control pvat autonumericamountrow'+count+'" name="productvat[]" autocomplete="off" placeholder="VAT"   readonly></td>';
         html+='<td><input type="text"   class="form-control ptotal autonumericamountrow'+count+'" name="producttotal[]" autocomplete="off" placeholder="Total"  readonly></td>';
-        html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" name="producttaxable" class="ptaxable"><input style="display:none" class="pbarcodeable" name="productbarcodeable[]"><input style="display:none" class="pkarat"><input style="display:none" class="ppreviousbarcode ppreviousbarcode'+count+'" name="productpreviousbarcode[]"><input style="display:none" class="ppreviousinvoiceid ppreviousinvoiceid'+count+'" name="productpreviousinvoiceid[]"></td>';
+        html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" name="producttaxable" class="ptaxable"><input style="display:none" class="pbarcodeable" name="productbarcodeable[]"><input style="display:none" class="pkarat"><input style="display:none" class="pmetaltype"><input style="display:none" class="ppreviousbarcode ppreviousbarcode'+count+'" name="productpreviousbarcode[]"><input style="display:none" class="ppreviousinvoiceid ppreviousinvoiceid'+count+'" name="productpreviousinvoiceid[]"></td>';
 
         html+='</tr>';
 
@@ -604,6 +604,7 @@ var party = {{ (int) $party }};
                         tbody.find('.ppurity').trigger("change");
                         tbody.find('.ptaxable').val(data['taxable']);
                         tbody.find('.pkarat').val(data['karat'] || '');   // karat rate of this line (navbar)
+                        tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal: only a Gold line takes a karat rate
                         tbody.find('.pbarcodeable').val(data['barcodeable'])
 
 

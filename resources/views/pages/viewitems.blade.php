@@ -31,6 +31,7 @@
             <thead>
                 <tr>
                     <th>ID</th>
+                    <th>Metal Type</th>
                     <th>Karat</th>
                     <th>Item Code</th>
                     <th>Category</th>
@@ -54,6 +55,7 @@
                 @php($rowitem = $row['item'])
                 <tr>
                     <td><b>{{ $rowitem->id }}<b></td>
+                    <td>{{ \App\Support\Metal::label($rowitem->metal_type_id) }}</td>
                     <td>{{ $rowitem->karat }}</td>
                     <td>{{ $rowitem->item_code }}</td>
                     <td>{{ $row['category'] }}</td>
@@ -82,6 +84,7 @@
             </tbody>
             <tfoot>
               <tr>
+                  <th></th>
                   <th></th>
                   <th></th>
                   <th></th>
@@ -122,11 +125,11 @@ $(document).ready (function (){
         "scrollX": true,
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true},
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true},
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true}
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Items', footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Items', footer : true },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Items', footer : true},
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Items', footer : true},
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Items', footer : true}
 ]
     });
 
@@ -149,6 +152,8 @@ $(document).ready (function (){
                             $('#barcodeableedititem').val(data['barcodeable']);
                             $('#descriptionedititem').val(data['description']);
                             $('#categoryedititem').val(data['category_id'] || '');
+                            $('#metaltypeedititem').val(data['metal_type_id'] || {{ \App\Support\Metal::GOLD }});
+                            window.ejItemMetalToggle('#metaltypeedititem', data['karat']);
                           }
                     })
 

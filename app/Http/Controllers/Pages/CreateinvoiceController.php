@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,11 @@ class CreateinvoiceController extends PageController
 
         if (! $request->has('savecreateinvoice')) {
             return back();
+        }
+
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        if (($untraded = Metal::untradedItems($request->input('createinvoicebranch'), (array) $request->input('item_id', []))) !== []) {
+            return swal_redirect('Please try again !', Metal::untradedMessage($request->input('createinvoicebranch'), $untraded));
         }
 
         $userId = Legacy::userId();

@@ -50,7 +50,17 @@
 
             </div>
 
+              {{-- Gold or Silver (App\Support\Metal); a fixing raised from an invoice / a bill follows that document's items --}}
               <div class="col-md-3">
+                @if ((int) ($roweditfixmetal->invoice_id ?? 0) > 0 || (int) ($roweditfixmetal->bill_id ?? 0) > 0)
+                  <span class="text-muted" style="line-height:38px">Metal follows {{ (int) ($roweditfixmetal->invoice_id ?? 0) > 0 ? 'Invoice #'.(int) $roweditfixmetal->invoice_id : 'Bill #'.(int) $roweditfixmetal->bill_id }}</span>
+                @else
+                  <select class="form-control" name="metal" id="metalfixmetal" style="width:60%" required>
+                    @foreach (\App\Support\Metal::options($branch) + array_intersect_key(\App\Support\Metal::options(), [(int) ($roweditfixmetal->metal_type_id ?? 0) => true]) as $value => $label)
+                      <option value="{{ $value }}" @selected($value === \App\Support\Metal::normalise($roweditfixmetal->metal_type_id ?? null))>{{ $label }}</option>
+                    @endforeach
+                  </select>
+                @endif
                 </div>
 
             <div class="col-md-2">

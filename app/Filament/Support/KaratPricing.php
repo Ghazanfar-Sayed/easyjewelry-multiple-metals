@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Services\MetalRates;
+use App\Support\Metal;
 
 /**
  * Added after the port — the per-karat gold rate applied to one document line, which is the
@@ -27,6 +28,10 @@ use App\Services\MetalRates;
  * the party's exchange rate pass that rate here and the others leave it out — exactly as the
  * classic pages do (retail invoices, bills and sales returns divide; the wholesale pages and
  * purchase returns do not).
+ *
+ * Only a Gold line takes a karat rate (added with the metal types, App\Support\Metal): a line whose
+ * item is of another metal is valued at pure weight × that metal's own rate, and at 0 while the
+ * metal has no rate — never at a gold rate, whatever its karat says.
  */
 class KaratPricing
 {
@@ -34,25 +39,47 @@ class KaratPricing
      * The line's metal value from its karat rate, or null when the karat rate does not apply
      * and the caller must fall back to its own formula.
      *
-     * @param  array<string, mixed>  $line  the line's form state; 'karat' and 'gweight' are read
+     * @param  array<string, mixed>  $line  the line's form state; 'item_id', 'karat' and 'gweight' are
+     *                                     read ('pweight' / 'purity' for a non-gold line)
+     * @param  mixed  $pweight  the line's pure weight when the caller has just worked it out
      */
-    public static function metalValue(array $line, mixed $metalozrate, mixed $exchangerate = null): ?float
+    public static function metalValue(array $line, mixed $metalozrate, mixed $exchangerate = null, mixed $pweight = null): ?float
     {
-        // an Unfix document prices no gold, whatever the navbar says
+        // an Unfix document prices no metal, whatever the navbar says
         if (! (self::num($metalozrate) > 0)) {
             return null;
         }
 
-        $rate = MetalRates::for(trim((string) ($line['karat'] ?? '')));
+        $metal = Metal::ofItem($line['item_id'] ?? 0);
 
-        if (! ($rate > 0)) {
-            return null;
+        if ($metal !== Metal::GOLD) {
+            // another metal never takes a gold rate: its own rate per pure gram (0 = not priced)
+            $value = self::pureWeight($line, $pweight) * Metal::rate($metal);
+        } else {
+            $rate = MetalRates::for(trim((string) ($line['karat'] ?? '')));
+
+            if (! ($rate > 0)) {
+                return null;
+            }
+
+            $value = self::num($line['gweight'] ?? 0) * $rate;
         }
-
-        $value = self::num($line['gweight'] ?? 0) * $rate;
         $exchangerate = $exchangerate === null ? 0.0 : self::num($exchangerate);
 
         return $exchangerate > 0 ? $value / $exchangerate : $value;
+    }
+
+    /** The pure weight a non-gold line is priced by: the caller's, the line's, else gweight × purity. */
+    private static function pureWeight(array $line, mixed $pweight): float
+    {
+        if ($pweight !== null && $pweight !== '') {
+            return self::num($pweight);
+        }
+        if (($line['pweight'] ?? '') !== '' && ($line['pweight'] ?? null) !== null) {
+            return self::num($line['pweight']);
+        }
+
+        return self::num($line['gweight'] ?? 0) * self::num($line['purity'] ?? 0);
     }
 
     /** The same parsing of a displayed number the maths classes do (AutoNumeric writes "1,234.56"). */

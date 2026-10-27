@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -64,6 +65,7 @@ class PartyOpeningAuditService extends InvoiceAuditService
                 'currency_type' => static::creditDebit($row->currency_opening_creditdebit),
                 'metal_opening' => $row->metal_opening_balance,
                 'metal_type' => static::creditDebit($row->metal_opening_creditdebit),
+                'metal' => Metal::label($row->metal_opening_metal_type_id ?? null),
                 'branch_id' => (int) $row->branch,
                 'branch_name' => (string) (DB::table('tbl_branch')->where('id', $row->branch)->value('name') ?? ''),
                 'lines' => [],
@@ -90,6 +92,7 @@ class PartyOpeningAuditService extends InvoiceAuditService
             ['label' => 'Currency type', 'key' => 'currency_type', 'type' => 'text'],
             ['label' => 'Metal opening balance', 'key' => 'metal_opening', 'type' => 'weight'],
             ['label' => 'Metal type', 'key' => 'metal_type', 'type' => 'text'],
+            ['label' => 'Metal', 'key' => 'metal', 'type' => 'text'],
         ];
     }
 }

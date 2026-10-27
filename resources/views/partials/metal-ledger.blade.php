@@ -1,8 +1,8 @@
 {{--
-  The Gold sheet of the Trial Balance (App\Services\MetalLedgerService), shared by the Classic
-  page (pages/trialbalance) and the Filament one (filament/pages/reports/trial-balance): every
-  record that moved gold, oldest first, in pure grams, with the Physical pair (gold into / out of
-  the company) and the Party pair (the parties' gold account) side by side, each with its
+  The Gold / Silver sheet of the Trial Balance (App\Services\MetalLedgerService), shared by the
+  Classic page (pages/trialbalance) and the Filament one (filament/pages/reports/trial-balance):
+  every record that moved the metal, oldest first, in pure grams, with the Physical pair (metal into /
+  out of the company) and the Party pair (the parties' metal account) side by side, each with its
   running balance, in the frame of the currency sheet (partials/trial-balance).
 
   Expects: $ledger (MetalLedgerService::build()), $accuracy (weight accuracy) and $all (no dates
@@ -11,6 +11,8 @@
 <style>
     .ej-ml-wrap { --ej-tb-line: #1f2937; --ej-tb-title: #fff2cc; --ej-tb-total: #bdd7ee; --ej-tb-muted: #6b7280; --ej-ml-neg: #b91c1c; --ej-ml-phys: rgba(234, 179, 8, .10); --ej-ml-party: rgba(59, 130, 246, .07); width: 100%; overflow-x: auto; }
     .dark .ej-ml-wrap { --ej-tb-line: rgba(148, 163, 184, .45); --ej-tb-title: rgba(250, 204, 21, .16); --ej-tb-total: rgba(96, 165, 250, .22); --ej-tb-muted: #9ca3af; --ej-ml-neg: #fca5a5; --ej-ml-phys: rgba(250, 204, 21, .06); --ej-ml-party: rgba(96, 165, 250, .07); }
+    .ej-ml-wrap.ej-ml-other { --ej-tb-title: #e5e7eb; }
+    .dark .ej-ml-wrap.ej-ml-other { --ej-tb-title: rgba(203, 213, 225, .14); }
     .ej-ml { width: 100%; border-collapse: collapse; color: inherit; font-size: .875rem; }
     .ej-ml th, .ej-ml td { border: 1px solid var(--ej-tb-line); padding: .4rem .5rem; vertical-align: middle; }
     .ej-ml tr.ej-ml-title th { background: var(--ej-tb-title); font-family: Cambria, Georgia, 'Times New Roman', serif; font-size: 1.9rem; font-weight: 400; text-align: center; padding: .35rem; }
@@ -60,7 +62,7 @@
         .'<td class="ej-ml-num ej-ml-q">'.$signed($ledger['brought_forward_balance']['party']).'</td></tr>';
 @endphp
 
-<div class="ej-ml-wrap">
+<div class="ej-ml-wrap {{ $ledger['metal'] !== \App\Support\Metal::GOLD ? 'ej-ml-other' : '' }}">
     <table class="ej-ml">
         <thead>
             <tr class="ej-ml-title"><th colspan="11">{{ $ledger['label'] }} Trial Balance</th></tr>
@@ -139,6 +141,8 @@
         so it moves the Party pair only. Party balance: positive, the company holds that much of the parties' {{ $metal }}; negative
         (red), the parties owe it to the company.
         Party openings have no date and are always listed first; records dated before the From date are added up in "Balance brought
-        forward" (the In / Out totals are of the rows listed). Every metal recorded in the app is counted as gold.
+        forward" (the In / Out totals are of the rows listed). Each metal type (Settings &gt; Metal Types) has a sheet of its own: a
+        record is on this sheet by the metal type of its items; a stand-alone fixing, a position and a party opening by the metal
+        picked on its form.
     </p>
 </div>

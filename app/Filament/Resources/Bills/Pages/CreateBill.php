@@ -10,6 +10,7 @@ use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Bill;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Schema;
@@ -89,6 +90,9 @@ class CreateBill extends CreateRecord
             $data['branch'] = Legacy::branch();
         }
         validatepermission(Legacy::sessionBranch(), $data['branch'] ?? null);
+
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        Metal::assertTradedAt($data['branch'] ?? null, array_column((array) ($data['details'] ?? []), 'item_id'));
 
         return BillWriter::normalize($data, static::$variant, 'create');
     }

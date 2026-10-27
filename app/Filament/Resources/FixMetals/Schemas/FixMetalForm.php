@@ -3,11 +3,14 @@
 namespace App\Filament\Resources\FixMetals\Schemas;
 
 use App\Filament\Support\TransactionMath;
+use App\Models\FixMetal;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -69,6 +72,23 @@ class FixMetalForm
                             ->placeholder('Select Type')
                             ->default(0)
                             ->required()
+                            ->columnSpan(2),
+
+                        // the metal type (App\Support\Metal; one the branch trades): which sheet of the Trial Balance this fixing is on
+                        Select::make('metal_type_id')
+                            ->label('Metal')
+                            ->options(fn (Get $get, $state) => Metal::options($get('branch')) + array_intersect_key(Metal::options(), [(int) $state => true]))
+                            ->default(Metal::GOLD)
+                            ->selectablePlaceholder(false)
+                            ->required()
+                            ->visible(fn (?FixMetal $record): bool => self::linkedTo($record) === null)
+                            ->columnSpan(2),
+
+                        // a fixing raised from an invoice / a bill follows that document's items
+                        TextEntry::make('metal_follows')
+                            ->label('Metal')
+                            ->state(fn (?FixMetal $record): string => 'Follows '.self::linkedTo($record))
+                            ->visible(fn (?FixMetal $record): bool => self::linkedTo($record) !== null)
                             ->columnSpan(2),
 
                         TextInput::make('id')
@@ -197,6 +217,17 @@ class FixMetalForm
             'memo' => (string) ($data['memo'] ?? ''),
             'pweight' => TransactionMath::roundWeight($data['pweight'] ?? 0),
             'amount' => TransactionMath::roundAmount($data['amount'] ?? 0),
-        ];
+        ] + (array_key_exists('metal_type_id', $data) ? ['metal_type_id' => Metal::normalise($data['metal_type_id'])] : []);
+        // no Metal select on a fixing raised from a document: its stored metal is left alone
+    }
+
+    /** "Invoice #12" / "Bill #7" for a fixing raised from a document, null for a stand-alone one. */
+    public static function linkedTo(?FixMetal $record): ?string
+    {
+        return match (true) {
+            (int) ($record?->invoice_id ?? 0) > 0 => 'Invoice #'.(int) $record->invoice_id,
+            (int) ($record?->bill_id ?? 0) > 0 => 'Bill #'.(int) $record->bill_id,
+            default => null,
+        };
     }
 }

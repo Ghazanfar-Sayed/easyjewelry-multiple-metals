@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -274,11 +275,16 @@ class TransactionMath
         return (int) (DB::table('tbl_account')->where('id', (int) $accountId)->value('currency') ?? 0);
     }
 
-    /** Legacy getavailableitemsfortransaction(): every non-barcodeable item as "*item_code*". */
-    public static function nonBarcodeItemOptions(): array
+    /**
+     * Legacy getavailableitemsfortransaction(): every non-barcodeable item as "*item_code*" — of the
+     * metals $branch trades (App\Support\Metal; all for a user who sees all branches) plus the line's own item.
+     */
+    public static function nonBarcodeItemOptions(int|string|null $branch = null, mixed $current = null): array
     {
         $out = [];
-        foreach (DB::table('tbl_item')->where('barcodeable', 2)->orderBy('item_code')->get(['id', 'item_code']) as $row) {
+        $items = Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)
+            ->when((int) $current > 0, fn ($q) => $q->orWhere('id', (int) $current));
+        foreach ($items->orderBy('item_code')->get(['id', 'item_code']) as $row) {
             $out[$row->id] = '*'.$row->item_code.'*';
         }
 

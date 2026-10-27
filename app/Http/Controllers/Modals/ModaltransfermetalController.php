@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -14,6 +15,12 @@ class ModaltransfermetalController extends Controller
     {
         if (! $request->has('savetransfermetal')) {
             return back();
+        }
+
+        // App\Support\Metal: the receiving branch must trade the item's metal
+        $tobranch = $request->input('tobranchtransfermetal');
+        if (($untraded = Metal::untradedItems($tobranch, [$request->input('itemidtransfermetal')])) !== []) {
+            return swal_redirect('Please try again !', Metal::untradedMessage($tobranch, $untraded));
         }
 
         DB::transaction(function () use ($request) {

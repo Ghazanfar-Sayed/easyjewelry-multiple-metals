@@ -53,7 +53,13 @@
 
             </div>
 
+              {{-- the metal type (App\Support\Metal; one the branch trades): which sheet of the Trial Balance this fixing is on --}}
               <div class="col-md-3">
+                <select class="form-control" name="metal" id="metalfixmetal" style="width:60%" required>
+                  @foreach (\App\Support\Metal::options($branch) as $value => $label)
+                    <option value="{{ $value }}" @selected($value === \App\Support\Metal::GOLD)>{{ $label }}</option>
+                  @endforeach
+                </select>
                 </div>
 
             <div class="col-md-2">

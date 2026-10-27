@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -67,6 +68,8 @@ class FixMetalAuditService extends InvoiceAuditService
                 'date' => (string) $row->date,
                 'party_name' => static::partyName($row->party),
                 'type' => ((int) $row->type === 1) ? 'Sell (Metal to Currency)' : 'Buy (Currency to Metal)',
+                // a fixing raised from a document follows that document's items (see 'linked')
+                'metal' => $linked !== '' ? 'Follows '.$linked : Metal::label($row->metal_type_id ?? null),
                 'currency' => (string) (DB::table('tbl_currency')->where('id', $row->currency)->value('currency_abbreviation') ?? ''),
                 'exchange_rate' => $row->exchangerate,
                 'metal_oz_rate' => $row->metalozrate,
@@ -96,6 +99,7 @@ class FixMetalAuditService extends InvoiceAuditService
             ['label' => 'Reference', 'key' => 'ref', 'type' => 'text'],
             ['label' => 'Party', 'key' => 'party_name', 'type' => 'text'],
             ['label' => 'Type', 'key' => 'type', 'type' => 'text'],
+            ['label' => 'Metal', 'key' => 'metal', 'type' => 'text'],
             ['label' => 'Currency', 'key' => 'currency', 'type' => 'text'],
             ['label' => 'Exchange rate', 'key' => 'exchange_rate', 'type' => 'rate'],
             ['label' => 'Gold oz rate', 'key' => 'metal_oz_rate', 'type' => 'rate'],

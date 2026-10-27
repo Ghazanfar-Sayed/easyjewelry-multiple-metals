@@ -79,6 +79,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/modaladdcurrency', [Modals\ModaladdcurrencyController::class, 'store'])->name('modaladdcurrency');
         Route::post('/modaladdfield', [Modals\ModaladdfieldController::class, 'store'])->name('modaladdfield');
         Route::post('/modaladditem', [Modals\ModaladditemController::class, 'store'])->name('modaladditem');
+        Route::post('/modaladdmetaltype', [Modals\ModaladdmetaltypeController::class, 'store'])->name('modaladdmetaltype');
         Route::post('/modaladditemcategory', [Modals\ModaladditemcategoryController::class, 'store'])->name('modaladditemcategory');
         Route::post('/modaladdlocation', [Modals\ModaladdlocationController::class, 'store'])->name('modaladdlocation');
         Route::post('/modaladdparty', [Modals\ModaladdpartyController::class, 'store'])->name('modaladdparty');
@@ -103,6 +104,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/modaleditcurrency', [Modals\ModaleditcurrencyController::class, 'store'])->name('modaleditcurrency');
         Route::post('/modaleditfield', [Modals\ModaleditfieldController::class, 'store'])->name('modaleditfield');
         Route::post('/modaledititem', [Modals\ModaledititemController::class, 'store'])->name('modaledititem');
+        Route::post('/modaleditmetaltype', [Modals\ModaleditmetaltypeController::class, 'store'])->name('modaleditmetaltype');
         Route::post('/modaledititemcategory', [Modals\ModaledititemcategoryController::class, 'store'])->name('modaledititemcategory');
         Route::post('/modaleditlocation', [Modals\ModaleditlocationController::class, 'store'])->name('modaleditlocation');
         Route::post('/modaleditparty', [Modals\ModaleditpartyController::class, 'store'])->name('modaleditparty');
@@ -356,6 +358,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/viewbills', [Pages\ViewbillsController::class, 'index'])->name('viewbills');
         Route::get('/viewbillwholesale', [Pages\ViewbillwholesaleController::class, 'index'])->name('viewbillwholesale');
         Route::get('/viewbranches', [Pages\ViewbranchesController::class, 'index'])->name('viewbranches');
+        Route::get('/viewmetaltypes', [Pages\ViewmetaltypesController::class, 'index'])->name('viewmetaltypes');
         Route::get('/viewchecksbylocation', [Pages\ViewchecksbylocationController::class, 'index'])->name('viewchecksbylocation');
         Route::get('/viewcurrencies', [Pages\ViewcurrenciesController::class, 'index'])->name('viewcurrencies');
         Route::get('/viewexchangemetal', [Pages\ViewexchangemetalController::class, 'index'])->name('viewexchangemetal');

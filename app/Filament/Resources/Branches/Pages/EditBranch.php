@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Branches\Pages;
 
 use App\Filament\Resources\Branches\BranchResource;
 use App\Filament\Resources\Branches\Schemas\BranchForm;
+use App\Support\Metal;
 use App\Filament\Resources\Branches\Tables\BranchesTable;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
@@ -22,6 +23,12 @@ class EditBranch extends EditRecord
         BranchForm::guardClosingDate((int) $this->getRecord()->getKey(), $data);
 
         return BranchForm::normalize($data);
+    }
+
+    /** The metal types (a relationship) are saved after the record. */
+    protected function afterSave(): void
+    {
+        Metal::flush();
     }
 
     /** The legacy modals reloaded the list after saving. */

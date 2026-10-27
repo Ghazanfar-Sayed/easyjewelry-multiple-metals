@@ -501,7 +501,7 @@
                 'openings'             => $page(['partyopenings', 'openmetal', 'viewopeningsm']),
                 'reports'              => $page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'vatreport', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'profitandlosssheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
                 'users'                => $can('user.create') || $page('viewusers') || $can('salesman.create') || $page('viewsalesmen') || $isAdmin,
-                'settings'             => $page(['generalset', 'generalbac', 'invoicetemplate', 'viewbranches', 'viewcurrencies']) || $can(['branch.create', 'currency.create']),
+                'settings'             => $page(['generalset', 'generalbac', 'invoicetemplate', 'viewbranches', 'viewmetaltypes', 'viewcurrencies']) || $can(['branch.create', 'metal_type.create', 'currency.create']),
                 'shopify'              => $page(['shopifytobeadded', 'shopifyactive', 'shopifyinvalid', ...$priceChangePages, 'shopifypricecheck', 'shopifysyncinventory', 'viewfields']),
             ];
 
@@ -1889,6 +1889,32 @@
                     </ul>
                   </li>
                   @endif
+                  @if ($can('metal_type.create') || $page('viewmetaltypes'))
+                  <li class="nav-item">
+                    <a  class="nav-link">
+                      <i class="nav-icon fas fa-coins"></i>
+                      <p>Metal Types<i class="right fas fa-angle-left"></i></p>
+                    </a>
+                    <ul class="nav nav-treeview">
+                      @if ($can('metal_type.create'))
+                      <li class="nav-item">
+                        <a data-toggle="modal" data-target="#addmetaltypemodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
+                          <i class="far fa-circle nav-icon"></i>
+                          <p>Add Metal Type</p>
+                        </a>
+                      </li>
+                      @endif
+                      @if ($page('viewmetaltypes'))
+                      <li class="nav-item">
+                        <a href="{{ url('/viewmetaltypes') }}" class="nav-link">
+                          <i class="far fa-circle nav-icon"></i>
+                          <p>View Metal Types</p>
+                        </a>
+                      </li>
+                      @endif
+                    </ul>
+                  </li>
+                  @endif
                   @if ($can('currency.create') || $page('viewcurrencies'))
                   <li class="nav-item">
                     <a  class="nav-link">
@@ -2186,6 +2212,11 @@ $(document).ready(function(){
       return window.ejNum(fallback);
     }
 
+    // only a Gold line takes a karat rate (App\Support\Metal); see ejMetalValue()
+    if (! window.ejIsGoldRow($row)) {
+      return window.ejMetalValue($row, fallback, arguments.length > 2 ? exchangerate : undefined);
+    }
+
     var rate = window.ejKaratRate($row.find('.pkarat').val());
 
     if (!(rate > 0)) {
@@ -2194,6 +2225,39 @@ $(document).ready(function(){
 
     var value = window.ejNum($row.find('.pgweight').val()) * rate;
     var ex = arguments.length > 2 ? window.ejNum(exchangerate) : 0;
+
+    return ex > 0 ? value / ex : value;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Metal types (App\Support\Metal, added after the port). window.ejMetalTypeRates maps a
+  // non-gold metal type to the base-currency price of one PURE gram. A line carries its item's
+  // metal in a hidden .pmetaltype (filled wherever .pkarat is); a line without one is Gold.
+  // ejMetalValue() is what a page asks for a line's metal value when it has no karat rate to
+  // offer: a Gold line keeps the page's own value, any other metal is pure weight × its own
+  // rate — 0 while that metal has no rate, never the gold ounce rate.
+  // ---------------------------------------------------------------------------
+  window.ejGoldMetal = {{ \App\Support\Metal::GOLD }};
+  window.ejMetalTypeRates = {!! json_encode(collect(\App\Support\Metal::all())->except(\App\Support\Metal::GOLD)->map(fn ($metal) => $metal->rate)->all(), JSON_FORCE_OBJECT) !!};
+
+  window.ejIsGoldRow = function ($row) {
+    var metal = $row.find('.pmetaltype').val();
+    return metal === undefined || metal === null || metal === '' || Number(metal) === window.ejGoldMetal;
+  };
+
+  window.ejMetalValue = function ($row, fallback, exchangerate) {
+    if (window.ejIsGoldRow($row)) {
+      return window.ejNum(fallback);
+    }
+
+    var $ounce = $('#metalozrate');
+    if ($ounce.length && ! (window.ejNum($ounce.val()) > 0)) {
+      return window.ejNum(fallback); // Unfix: no metal is valued
+    }
+
+    var rate = Number(window.ejMetalTypeRates[String($row.find('.pmetaltype').val())] || 0);
+    var value = window.ejNum($row.find('.ppweight').val()) * rate;
+    var ex = exchangerate === undefined ? 0 : window.ejNum(exchangerate);
 
     return ex > 0 ? value / ex : value;
   };

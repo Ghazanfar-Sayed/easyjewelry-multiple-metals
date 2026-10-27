@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Branches\Pages;
 
 use App\Filament\Resources\Branches\BranchResource;
 use App\Filament\Resources\Branches\Schemas\BranchForm;
+use App\Support\Metal;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 
@@ -46,6 +47,12 @@ class CreateBranch extends CreateRecord
         BranchForm::guardClosingDate(null, $data);
 
         return BranchForm::normalize($data);
+    }
+
+    /** The metal types (a relationship) are saved after the record. */
+    protected function afterCreate(): void
+    {
+        Metal::flush();
     }
 
     /** The legacy modals reloaded the list after saving. */

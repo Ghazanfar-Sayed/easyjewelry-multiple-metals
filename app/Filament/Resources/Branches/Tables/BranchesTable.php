@@ -31,6 +31,7 @@ class BranchesTable
             ->columns([
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
                 TextColumn::make('name')->label('Name')->sortable()->searchable(),
+                TextColumn::make('metalTypes.name')->label('Metal Types')->badge(),
                 TextColumn::make('email')->label('Email')->searchable(),
                 TextColumn::make('landline_number')->label('Landline Number')->searchable(),
                 TextColumn::make('mobile_number')->label('Mobile Number')->searchable(),

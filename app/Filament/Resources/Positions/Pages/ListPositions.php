@@ -9,6 +9,7 @@ use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\PositionMath;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -44,6 +45,12 @@ class ListPositions extends ListRecords
                         ->options([1 => 'Buy (Long)', 2 => 'Sell (Short)'])
                         ->default(1)
                         ->required(),
+                    // Gold or Silver: which sheet of the Trial Balance the position is on
+                    Select::make('metalopenposition')->label('Metal')
+                        ->options(fn () => Metal::options())
+                        ->default(Metal::GOLD)
+                        ->selectablePlaceholder(false)
+                        ->required(),
                     TextInput::make('metalozrateopenposition')->label('Rate (Ounce)')
                         ->numeric()->minValue(0)->step(1 / (10 ** $rateAccuracy))->suffix('USD')->required()
                         ->live(onBlur: true),
@@ -74,6 +81,7 @@ class ListPositions extends ListRecords
                         'quantity' => (float) ($data['quantityopenposition'] ?? 0),
                         // the legacy total input was AutoNumeric-rounded to amount_accuracy
                         'total' => round(PositionMath::openTotal($data['quantityopenposition'] ?? 0, $data['metalozrateopenposition'] ?? 0), $amountAccuracy),
+                        'metal_type_id' => Metal::normalise($data['metalopenposition'] ?? null),
                     ]);
                     Notification::make()->success()->title('Position opened')->send();
                 }),

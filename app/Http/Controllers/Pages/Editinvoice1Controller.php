@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -56,13 +57,13 @@ class Editinvoice1Controller extends PageController
             $output .= '<option value="'.($rowitem->id ?? '').'">'.($rowitem->barcode ?? '').'</option>';
         }
 
-        $selectavailablebarcodes = DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)->where('branch', (int) $branch)->get();
+        $selectavailablebarcodes = DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)->where('branch', (int) $branch)->when(Metal::tradedItemIds($branch), fn ($q, $ids) => $q->whereIn('item_id', $ids))->get();
 
         foreach ($selectavailablebarcodes as $rowavailablebarcodes) {
             $output .= '<option value="'.$rowavailablebarcodes->id.'">'.$rowavailablebarcodes->barcode.'</option>';
         }
 
-        foreach (DB::table('tbl_item')->where('barcodeable', 2)->get() as $rownonbarcode) {
+        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->get() as $rownonbarcode) {
             $output .= '<option value="0'.$rownonbarcode->id.'">*'.$rownonbarcode->item_code.'*</option>';
         }
 

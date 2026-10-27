@@ -10,6 +10,7 @@ use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\InvoiceMath;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
@@ -107,7 +108,12 @@ class CreateInvoice extends CreateRecord
     /** Recompute every line and the totals on the server (the browser only previews them). */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        return InvoiceMath::recompute($data, $this->mathMode());
+        $data = InvoiceMath::recompute($data, $this->mathMode());
+
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        Metal::assertTradedAt($data['branch'] ?? null, array_column((array) ($data['items'] ?? []), 'item_id'));
+
+        return $data;
     }
 
     protected function handleRecordCreation(array $data): Model

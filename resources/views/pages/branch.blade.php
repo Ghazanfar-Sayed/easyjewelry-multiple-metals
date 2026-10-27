@@ -233,6 +233,8 @@ $(document).ready(function () {
                 $('#barcodeableedititem').val(data['barcodeable']);
                 $('#descriptionedititem').val(data['description']);
                 $('#categoryedititem').val(data['category_id'] || '');
+                $('#metaltypeedititem').val(data['metal_type_id'] || {{ \App\Support\Metal::GOLD }});
+                window.ejItemMetalToggle('#metaltypeedititem', data['karat']);
             }
         });
 

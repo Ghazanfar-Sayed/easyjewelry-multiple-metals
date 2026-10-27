@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Support\Metal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -19,6 +20,7 @@ class ModalopenpositionController extends Controller
             'metalozrate' => (float) $request->input('metalozrateopenposition', 0),
             'quantity' => (float) $request->input('quantityopenposition', 0),
             'total' => (float) $request->input('totalopenposition', 0),
+            'metal_type_id' => Metal::normalise($request->input('metalopenposition')),
         ]);
 
         // legacy: header('Location: '.basename($_SERVER['REQUEST_URI']));

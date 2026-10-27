@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\MetalTransactionKind;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,7 @@ class EdittransactionmController extends PageController
         // Legacy referenced $rowtransactionid->Auto_increment without ever defining it (empty value).
         $nexttransactionid = '';
 
-        $availableitems = $this->getavailableitemsfortransaction();
+        $availableitems = $this->getavailableitemsfortransaction($branch);
 
         // The kind is fixed on edit; a P2P is shown as From Party -> To Party whatever type it was stored with.
         $kind = MetalTransactionKind::of($rowedittransactionm);
@@ -39,11 +40,11 @@ class EdittransactionmController extends PageController
     }
 
     /** Legacy getavailableitemsfortransaction($pdo): every non-barcodeable item as <option>s (value prefixed with "0"). */
-    private function getavailableitemsfortransaction(): string
+    private function getavailableitemsfortransaction(int|string|null $branch = null): string
     {
         $output = '';
 
-        foreach (DB::table('tbl_item')->where('barcodeable', 2)->get() as $rownonbarcode) {
+        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->get() as $rownonbarcode) {
             $output .= '<option  value="0'.$rownonbarcode->id.'">*'.$rownonbarcode->item_code.'*</option>';
         }
 

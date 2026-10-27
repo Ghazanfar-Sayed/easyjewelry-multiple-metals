@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Utilities\Get;
@@ -27,10 +28,15 @@ final class BillItemPicker
     /** @var array<int, array> */
     private static array $partyBalances = [];
 
-    /** @return array<int, string> id => item_code */
-    public static function itemOptions(): array
+    /**
+     * @return array<int, string> id => item_code — the items of the metals $branch trades (App\Support\Metal,
+     *                             every item for a user who sees all branches) plus the line's own item
+     */
+    public static function itemOptions(int|string|null $branch = null, mixed $current = null): array
     {
-        return DB::table('tbl_item')->orderBy('item_code')->pluck('item_code', 'id')->all();
+        return Metal::whereTraded(DB::table('tbl_item'), $branch)
+            ->when((int) $current > 0, fn ($q) => $q->orWhere('id', (int) $current))
+            ->orderBy('item_code')->pluck('item_code', 'id')->all();
     }
 
     public static function item(int|string|null $id): ?object
@@ -51,7 +57,7 @@ final class BillItemPicker
     {
         return Select::make($name)
             ->label('Item')
-            ->options(fn () => self::itemOptions())
+            ->options(fn (Get $get, $state) => self::itemOptions($get('../../branch'), $state))
             ->searchable()
             ->required()
             ->live()

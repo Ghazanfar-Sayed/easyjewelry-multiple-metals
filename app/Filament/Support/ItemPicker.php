@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Forms\Components\Select;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -139,6 +140,11 @@ class ItemPicker
                 }
             });
         Legacy::scope($query, 'branch', $branch);
+        // added after the port: only the metals the branch trades (App\Support\Metal), plus the
+        // barcodes already on the document
+        if (($traded = Metal::tradedItemIds($branch)) !== null) {
+            $query->where(fn ($q) => $includeBarcodeIds === [] ? $q->whereIn('item_id', $traded) : $q->whereIn('item_id', $traded)->orWhereIn('id', $includeBarcodeIds));
+        }
         if ($search !== '') {
             $query->where(fn ($q) => $q->where('barcode', 'like', $like)
                 ->orWhere('description', 'like', $like)
@@ -158,8 +164,8 @@ class ItemPicker
             return $results;
         }
 
-        $items = function (int $barcodeable, string $kind) use ($search, $like, $limit, $excludedItems) {
-            $query = DB::table('tbl_item')->where('barcodeable', $barcodeable);
+        $items = function (int $barcodeable, string $kind) use ($search, $like, $limit, $excludedItems, $branch) {
+            $query = Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', $barcodeable), $branch);
             if ($search !== '') {
                 $query->where(fn ($q) => $q->where('item_code', 'like', $like)->orWhere('description', 'like', $like));
             }

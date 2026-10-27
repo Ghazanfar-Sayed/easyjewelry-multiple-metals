@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -29,6 +30,7 @@ class ModaleditpartyopeningController extends Controller
                 'currency' => (string) $request->input('currencypartyopening'),
                 'currency_opening_creditdebit' => (string) $request->input('currencyopeningcreditdebitpartyopening'),
                 'metal_opening_creditdebit' => (string) $request->input('metalopeningcreditdebitpartyopening'),
+                'metal_opening_metal_type_id' => Metal::normalise($request->input('metalopeningmetalpartyopening')),
             ]);
         recordPartyOpeningAudit($id, 'Edited', Legacy::userId(), $before);
 

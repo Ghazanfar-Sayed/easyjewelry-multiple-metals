@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\ReturnNote;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,11 @@ class EnterpurchasereturnController extends PageController
 
         if (! $request->has('savecreatepurchasereturn')) {
             return back();
+        }
+
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        if (($untraded = Metal::untradedItems($request->input('createpurchasereturnbranch'), (array) $request->input('item_id', []))) !== []) {
+            return swal_redirect('Please try again !', Metal::untradedMessage($request->input('createpurchasereturnbranch'), $untraded));
         }
 
         $vat_rate = (float) cfg('vat_rate');

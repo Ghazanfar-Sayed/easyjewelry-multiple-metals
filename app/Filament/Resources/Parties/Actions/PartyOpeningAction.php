@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Parties\Actions;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Models\Party;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -37,6 +38,7 @@ class PartyOpeningAction
                 'currency_opening_creditdebit' => (int) $record->currency_opening_creditdebit,
                 'metal_opening_balance' => (float) $record->metal_opening_balance,
                 'metal_opening_creditdebit' => (int) $record->metal_opening_creditdebit,
+                'metal_opening_metal_type_id' => Metal::normalise($record->metal_opening_metal_type_id),
             ])
             ->schema([
                 TextInput::make('party_name')
@@ -78,6 +80,13 @@ class PartyOpeningAction
                     ->label('Type')
                     ->options([0 => 'Credit', 1 => 'Debit'])
                     ->required(),
+
+                // Gold or Silver: which sheet of the Trial Balance the metal opening is on
+                Select::make('metal_opening_metal_type_id')
+                    ->label('Metal')
+                    ->options(fn () => Metal::options())
+                    ->selectablePlaceholder(false)
+                    ->required(),
             ])
             ->action(function (array $data, Party $record): void {
                 $before = capturePartyOpeningState($record->getKey());
@@ -90,6 +99,7 @@ class PartyOpeningAction
                     'currency' => (int) ($data['currency'] ?? $record->currency),
                     'currency_opening_creditdebit' => (int) $data['currency_opening_creditdebit'],
                     'metal_opening_creditdebit' => (int) $data['metal_opening_creditdebit'],
+                    'metal_opening_metal_type_id' => Metal::normalise($data['metal_opening_metal_type_id'] ?? null),
                 ])->save();
                 recordPartyOpeningAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
 

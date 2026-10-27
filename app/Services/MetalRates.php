@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -54,14 +55,16 @@ class MetalRates
     }
 
     /**
-     * Every karat that needs a rate: the ones the items use plus any already stored, natural
+     * Every karat that needs a rate: the ones the Gold items use plus any already stored, natural
      * order so "18, 21, 22, 24-995, 24-999, 24-9999, 999" reads the way the trade writes it.
+     * Another metal's fineness (a silver "925") is no gold karat: that metal has its own rate
+     * (App\Support\Metal::rate()).
      *
      * @return list<string>
      */
     public static function karats(): array
     {
-        $karats = DB::table('tbl_item')->distinct()->pluck('karat')->all();
+        $karats = DB::table('tbl_item')->where('metal_type_id', Metal::GOLD)->distinct()->pluck('karat')->all();
 
         if (self::available()) {
             $karats = array_merge($karats, DB::table('tbl_metal_rate')->pluck('karat')->all());

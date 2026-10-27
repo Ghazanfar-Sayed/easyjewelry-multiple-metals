@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -19,6 +20,12 @@ class ModaltransfermetalmultipleController extends Controller
         $ids = (array) $request->input('itemdetailsidtransfermetalmultiple', []);
         $tobranch = (int) $request->input('tobranchtransfermetalmultiple');
         $date = todbdate($request->input('transfermetalmultipledate'), '1970-01-01');
+
+        // App\Support\Metal: the receiving branch must trade the metal of every item
+        $itemIds = DB::table('tbl_item_barcode')->whereIn('id', array_map('intval', $ids))->pluck('item_id')->all();
+        if (($untraded = Metal::untradedItems($tobranch, $itemIds)) !== []) {
+            return swal_redirect('Please try again !', Metal::untradedMessage($tobranch, $untraded));
+        }
 
         DB::transaction(function () use ($ids, $tobranch, $date) {
             for ($i = 0; $i < count($ids); $i++) {

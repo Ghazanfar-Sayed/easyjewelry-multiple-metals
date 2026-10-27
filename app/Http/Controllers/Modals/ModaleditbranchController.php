@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Support\ClosingDate;
+use App\Support\Metal;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of the POST handler (saveeditbranch) in modals/modaleditbranch.php (+ the new closing date). */
+/** Port of the POST handler (saveeditbranch) in modals/modaleditbranch.php (+ the new closing date and metal types). */
 class ModaleditbranchController extends Controller
 {
     public function store(Request $request)
@@ -18,6 +19,11 @@ class ModaleditbranchController extends Controller
         // closing less (an earlier closing date) / clearing it needs the closing-date password
         if (($error = ClosingDate::instance()->branchDateError($id, $request->input('closingdateeditbranch'), $request->input('closingpasswordeditbranch'))) !== null) {
             return swal_redirect('Please try again !', $error);
+        }
+
+        $metals = Metal::fromInput($request->input('metaltypeseditbranch'));
+        if ($metals === []) {
+            return swal_redirect('Please try again !', 'Choose at least one metal type');
         }
 
         try {
@@ -34,6 +40,8 @@ class ModaleditbranchController extends Controller
         } catch (QueryException) {
             return swal_redirect('Please try again !', 'Duplicate Branch');
         }
+
+        Metal::syncBranch($id, $metals);
 
         return back();
     }

@@ -19,6 +19,8 @@
 @include('modals.modaleditcurrency')
 @include('modals.modaladdbranch')
 @include('modals.modaleditbranch')
+@include('modals.modaladdmetaltype')
+@include('modals.modaleditmetaltype')
 @include('modals.modaladdparty')
 @include('modals.modaleditparty')
 @include('modals.modaladdpartytype')

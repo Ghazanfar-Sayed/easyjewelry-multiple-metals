@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -56,6 +57,8 @@ class EditfixingController extends PageController
             'memo' => (string) $request->input('memo', ''),
             'pweight' => (float) $request->input('pweight', 0),
             'amount' => (float) $request->input('amount', 0),
+            // no select for a fixing raised from an invoice / a bill: its stored metal is kept
+            'metal_type_id' => $request->has('metal') ? Metal::normalise($request->input('metal')) : Metal::normalise($roweditfixmetal->metal_type_id ?? null),
             'branch' => (int) $request->input('fixmetalbranch', 0),
             'creator' => Legacy::userId(),
         ]);

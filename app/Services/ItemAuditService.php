@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -64,6 +65,7 @@ class ItemAuditService extends InvoiceAuditService
                 'date' => '',
                 'party_name' => (string) $row->description,
                 'item_code' => (string) $row->item_code,
+                'metal_type' => Metal::label($row->metal_type_id ?? null),
                 'karat' => (string) $row->karat,
                 'description' => (string) $row->description,
                 'category' => (string) fetchitemcategoryname($row->category_id ?? null),
@@ -89,6 +91,7 @@ class ItemAuditService extends InvoiceAuditService
     {
         return [
             ['label' => 'Item code', 'key' => 'item_code', 'type' => 'text'],
+            ['label' => 'Metal type', 'key' => 'metal_type', 'type' => 'text'],
             ['label' => 'Karat', 'key' => 'karat', 'type' => 'text'],
             ['label' => 'Description', 'key' => 'description', 'type' => 'text'],
             ['label' => 'Category', 'key' => 'category', 'type' => 'text'],

@@ -552,7 +552,7 @@ $.ajax({
             html+='<td ><input type="text"   class="form-control psubtotal autonumericamountrow'+count+'" name="productsubtotal[]" autocomplete="off" placeholder="Subtotal"  required></td>';
             html+='<td ><input type="text"   class="form-control pvat autonumericamountrow'+count+'" name="productvat[]" autocomplete="off" placeholder="VAT"   readonly></td>';
             html+='<td ><input type="text"   class="form-control ptotal autonumericamountrow'+count+'" name="producttotal[]" autocomplete="off" placeholder="Total"  required></td>';
-            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" class="ptaxable ptaxable'+count+'"><input style="display:none"  class="pidreal pidreal'+count+'" name="item_id[]"/><input style="display:none" class="pbarcodeable pbarcodeable'+count+'" name="productbarcodeable[]"> <input style="display:none" class="pgroupable pgroupable'+count+'" name="productgroupable[]"><input style="display:none" class="pgroupableachgweight pgroupableachgweight'+count+'"/ ></td>';
+            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" class="ptaxable ptaxable'+count+'"><input style="display:none" class="pmetaltype pmetaltype'+count+'"><input style="display:none"  class="pidreal pidreal'+count+'" name="item_id[]"/><input style="display:none" class="pbarcodeable pbarcodeable'+count+'" name="productbarcodeable[]"> <input style="display:none" class="pgroupable pgroupable'+count+'" name="productgroupable[]"><input style="display:none" class="pgroupableachgweight pgroupableachgweight'+count+'"/ ></td>';
 
             html+='</tr>';
 
@@ -618,6 +618,7 @@ $.ajax({
                         tbody.find('.pdesc').val(data['description']);
                         AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['actual_purity']);
                         tbody.find('.ptaxable').val(data['taxable']);
+                        tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal (App\Support\Metal)
                         tbody.find('.pidreal').val(data['id']);
                         tbody.find('.pbarcodeable').val(2);
 
@@ -659,6 +660,7 @@ $.ajax({
                                                                 tbody.find('.pdesc').val(data['description']);
                                                                 AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['purity']);
                                                                 tbody.find('.ptaxable').val(data['taxable']);
+                                                                tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal (App\Support\Metal)
                                                                 tbody.find('.pidreal').val(data['item_id']);
                                                                 tbody.find('.pbarcodeable').val(1);
                                                                 tbody.find('.pgroupable').val(1);
@@ -714,6 +716,7 @@ $.ajax({
                                                                 tbody.find('.pgweight').attr("tabindex","-1");
 
                                                                 tbody.find('.ptaxable').val(data['taxable']);
+                                                                tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal (App\Support\Metal)
                                                                 tbody.find('.pidreal').val(data['item_id']);
                                                                 tbody.find('.pbarcodeable').val(1);
                                                                 tbody.find('.groupable').val(2);
@@ -876,7 +879,8 @@ $.ajax({
                       var tbody = $(this);
                       var rowcount  = tbody.find(".pid").attr("id");
 
-                      var metalvalue = ( ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  ) ) / $('#exchangerateeditinvoice').val().replace(/,/g,'');
+                      // a non-gold line is priced by its own metal's rate (window.ejMetalValue)
+                      var metalvalue = window.ejMetalValue(tbody, ( ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  ) ) / $('#exchangerateeditinvoice').val().replace(/,/g,''), $('#exchangerateeditinvoice').val());
 
 
                       var totalmaking = Number(tbody.find(".psubtotal").val().replace(/,/g,'')) - Number(metalvalue);
@@ -1025,6 +1029,7 @@ $.ajax({
 @php($roweditinvoicedetails = $d['row'])
                 $('.btnadd').click();
                 editcount++;
+                $('.pmetaltype'+editcount).val('{{ \App\Support\Metal::ofItem($roweditinvoicedetails->item_id) }}'); // its metal (App\Support\Metal)
 
 
                 $('.pdesc'+editcount).val(@json((string) $roweditinvoicedetails->description));
