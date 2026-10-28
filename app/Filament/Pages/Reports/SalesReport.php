@@ -2,7 +2,10 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\AnalysisTabs;
 use App\Models\PartyType;
+use App\Services\SalesAnalysisService;
+use App\Services\TradeAnalysis;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -28,15 +31,28 @@ use Illuminate\Support\Facades\DB;
  * the table, **including the legacy footer bugs** — they are marked with
  * "legacy bug" comments below and must not be "fixed" here without fixing the
  * classic page too.
+ *
+ * Added after the port (Support\AnalysisTabs on SalesAnalysisService): By Supplier / By Purity /
+ * By Month / Item Summary (allowed by salesreportbyitem.php), By Customer Type (salesreportbyparty.php),
+ * Profit By Customer (profitandlosssheet.php) and Expenses By Customer (viewexpenses.php).
  */
 class SalesReport extends TabbedReportPage
 {
-    /** tab key => [label, legacy page it replaces]. */
+    use AnalysisTabs;
+
+    /** tab key => [label, legacy page it replaces (or, for a tab added after the port, that allows it)]. */
     public const TABS = [
         'branch' => ['By Branch', 'salesreportbybranch'],
         'item' => ['By Item', 'salesreportbyitem'],
         'party' => ['By Party', 'salesreportbyparty'],
         'salesman' => ['By Salesman', 'salesreportbysalesman'],
+        'supplier' => ['By Supplier', 'salesreportbyitem'],
+        'purity' => ['By Purity', 'salesreportbyitem'],
+        'month' => ['By Month', 'salesreportbyitem'],
+        'itemsummary' => ['Item Summary', 'salesreportbyitem'],
+        'partytype' => ['By Customer Type', 'salesreportbyparty'],
+        'profit' => ['Profit By Customer', 'profitandlosssheet'],
+        'expenses' => ['Expenses By Customer', 'viewexpenses'],
     ];
 
     protected static ?string $navigationLabel = 'Sales Report';
@@ -88,8 +104,32 @@ class SalesReport extends TabbedReportPage
         }
     }
 
+    protected function analysis(): TradeAnalysis
+    {
+        return app(SalesAnalysisService::class);
+    }
+
+    protected static function analysisItemDetail(): string
+    {
+        return SalesReportItemDetail::class;
+    }
+
+    protected static function partyDetail(): string
+    {
+        return SalesReportPartyDetail::class;
+    }
+
+    protected static function partyTab(): string
+    {
+        return 'profit';
+    }
+
     public function getSubheading(): string|Htmlable|null
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisSubheading();
+        }
+
         return match ($this->currentTab()) {
             'item' => 'Sales Report By Item & Month',
             'party' => 'Sales Report By Party',
@@ -100,6 +140,10 @@ class SalesReport extends TabbedReportPage
 
     protected function filterComponents(): array
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisFilters();
+        }
+
         $components = [
             self::fromDatePicker()->helperText('Empty = 1970-01-01, like the legacy page.'),
             self::toDatePicker()->helperText('Empty = today.'),
@@ -120,6 +164,10 @@ class SalesReport extends TabbedReportPage
 
     public function table(Table $table): Table
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisTable($table);
+        }
+
         $tab = $this->currentTab();
 
         return $table

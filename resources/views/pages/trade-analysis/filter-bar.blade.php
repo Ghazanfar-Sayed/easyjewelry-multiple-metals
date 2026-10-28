@@ -1,0 +1,77 @@
+{{-- The filter bar of the TradeAnalysis pages: From / To (left out when $noDates: the stock is what is on hand now),
+     then the selects the page asks for — $measure (By Month: "Compare on"), $suppliers, $types (party types),
+     $karats. The Filter button reloads the page with every input that is on it (see script.blade.php). --}}
+@php($extras = isset($measure) || isset($suppliers) || isset($types))
+        <div class="daterangefilter">
+          <div class="row">
+            @if (empty($noDates))
+            <div class="{{ $extras ? 'col-md-2' : 'col-md-5' }}">
+              <div class="input-group">
+                  <div class="input-group-prepend">
+                    <span class="input-group-text bg-primary text-white"><b>From</b></span>
+                  </div>
+                  <input type="text" class="form-control" id="fromdate" value="{{ request('fromdate') ?? '' }}" autocomplete="off" placeholder="dd/mm/yyyy">
+              </div>
+            </div>
+
+            <div class="{{ $extras ? 'col-md-2' : 'col-md-5' }}">
+              <div class="input-group">
+                  <input type="text" class="form-control" id="todate" value="{{ request('todate') ?? '' }}" autocomplete="off" placeholder="dd/mm/yyyy">
+                  <div class="input-group-append">
+                    <span class="input-group-text bg-primary text-white"><b>To</b></span>
+                  </div>
+              </div>
+            </div>
+            @endif
+
+            @isset($measure)
+            <div class="col-md-2">
+              <select class="form-control" id="measure" data-filter="measure" autocomplete="off" title="Compare on">
+                  @foreach ($analysis::measures() as $key => $label)
+                      <option value="{{ $key }}" @selected($key === $measure)>Compare on {{ $label }}</option>
+                  @endforeach
+              </select>
+            </div>
+            @endisset
+
+            @isset($suppliers)
+            <div class="{{ isset($measure) ? 'col-md-2' : 'col-md-3' }}">
+              <select class="form-control" id="supplier" data-filter="supplier" autocomplete="off">
+                  <option value="">All suppliers</option>
+                  @foreach ($suppliers as $id => $name)
+                      <option value="{{ $id }}" @selected((string) $id === (string) request('supplier'))>{{ $name }}</option>
+                  @endforeach
+              </select>
+            </div>
+            @endisset
+
+            @isset($types)
+            <div class="col-md-3">
+              <select class="form-control" id="type" data-filter="type" autocomplete="off">
+                  <option value="">All {{ strtolower($analysis::ROLE) }} types</option>
+                  @foreach ($types as $id => $name)
+                      <option value="{{ $id }}" @selected((string) $id === (string) request('type'))>{{ $name }}</option>
+                  @endforeach
+              </select>
+            </div>
+            @endisset
+
+            @isset($karats)
+            <div class="{{ isset($measure) ? 'col-md-2' : 'col-md-3' }}">
+              <select class="form-control" id="karat" data-filter="karat" autocomplete="off">
+                  <option value="">All karats</option>
+                  @foreach ($karats as $karat)
+                      <option value="{{ $karat }}" @selected((string) $karat === (string) request('karat'))>{{ $karat }}</option>
+                  @endforeach
+              </select>
+            </div>
+            @endisset
+
+            <div class="col-md-1">
+                <button type="button" class="btn bg-gradient-warning btn-block text-white font-weight-bold" id="filterbydate"><i class="fas fa-search"></i> Filter</button>
+            </div>
+            <div class="col-md-1">
+                <button type="button" class="btn bg-gradient-danger btn-block font-weight-bold" onclick="window.location = window.location.pathname;"><i class="fas fa-redo"></i> Clear</button>
+            </div>
+          </div>
+        </div>

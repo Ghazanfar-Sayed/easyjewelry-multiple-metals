@@ -1,0 +1,685 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\PartyType;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * What one side of the trade moved in a period — the invoices (SalesAnalysisService) or the
+ * purchase bills (PurchaseAnalysisService) — summed by supplier, by purity (karat), by month, by
+ * item, by the party of the document (customer / supplier) or its party type, and the expenses paid
+ * to those parties: the tabs added after the port to the Sales Report and the Purchase Report, in
+ * both UIs.
+ *
+ * Every figure comes from the document lines and follows the money rules of TradingProfitService:
+ *
+ *  - VAT free: gold value = subtotal − totalmaking, making = totalmaking (the line subtotal is
+ *    metal value + making on the retail and the wholesale pages alike, see InvoiceMath / BillMath);
+ *  - the gold value counts on Fix documents only (type 2): an Unfix document prices no metal, it
+ *    settles its making and leaves the weight as an open position with the party;
+ *  - in the base currency at the document's own exchangerate.
+ *
+ * A subclass names its tables (tables()) and works out the supplier of a line (supplierColumns()
+ * adds what the query needs, supplierOf() turns it into a party id or a NO_SUPPLIER key); the
+ * sales side also costs the making it sold (makingCostColumn()).
+ */
+abstract class TradeAnalysis
+{
+    /** Supplier ids of the lines no party can be named for. */
+    public const NON_BARCODED = -1;
+
+    public const OPENING = -4;
+
+    public const SALES_RETURN = -7;
+
+    public const UNKNOWN = -9;
+
+    /** The rows of the lines without a supplier, in the order they close the By Supplier list. */
+    public const NO_SUPPLIER = [self::UNKNOWN => 'Source not found'];
+
+    /** The report the tabs belong to: "Sales" / "Purchase". */
+    public const NOUN = '';
+
+    /** The total the reports sum: "Net Sales" / "Net Purchases". */
+    public const NET_LABEL = '';
+
+    /** One document, in a sentence: "invoice" / "bill". */
+    public const DOCUMENT = '';
+
+    /** How the supplier of a line is found, in a sentence for the page. */
+    public const SUPPLIER_RULE = '';
+
+    /** The party of a document: "Customer" / "Supplier". */
+    public const ROLE = '';
+
+    /** The row of the documents without a party. */
+    public const NO_PARTY = '';
+
+    /** Which payees expensesByParty() lists, in a sentence for the page. */
+    public const PAYEE_RULE = '';
+
+    /** How each figure of a report row is measured, so both UIs print it alike. */
+    public const FIGURE_UNITS = [
+        'qty' => 'pieces', 'parties' => 'count', 'documents' => 'count', 'cheques' => 'count',
+        'gweight' => 'g', 'pweight' => 'g', 'fix_gweight' => 'g', 'fix_pweight' => 'g', 'unfix_gweight' => 'g', 'unfix_pweight' => 'g',
+        'gold' => 'money', 'making' => 'money', 'net' => 'money', 'making_cost' => 'money', 'making_profit' => 'money',
+        'fix_gold' => 'money', 'fix_making' => 'money', 'unfix_making' => 'money', 'amount' => 'money', 'vat' => 'money', 'total' => 'money',
+        'making_per_g' => 'per_g', 'cost_per_g' => 'per_g',
+        'share' => 'percent', 'margin' => 'percent', 'fixed_share' => 'percent',
+    ];
+
+    private const FIGURES = ['qty', 'gweight', 'pweight', 'gold', 'making'];
+
+    /** byParty() / byPartyType(): FIGURES, the making cost, and the Fix / Unfix split. */
+    private const PARTY_FIGURES = [
+        'documents', 'qty', 'gweight', 'pweight', 'gold', 'making', 'making_cost',
+        'fix_gweight', 'fix_pweight', 'fix_gold', 'fix_making', 'unfix_gweight', 'unfix_pweight', 'unfix_making',
+    ];
+
+    /** @return array{0: string, 1: string, 2: string, 3: string} details table, header table, header key on a line, Fix / Unfix column */
+    abstract protected function tables(): array;
+
+    /**
+     * Join and select (as src_*) what supplierOf() reads, and group on it. The lines are "d", their
+     * header "h", the item "i".
+     */
+    abstract protected function supplierColumns(Builder $query): Builder;
+
+    /** The party id (> 0) or NO_SUPPLIER key of one summed group of lines. */
+    abstract protected function supplierOf(object $group, mixed $context): int;
+
+    /**
+     * The choices of the supplier filter, parties first (by name), then the NO_SUPPLIER rows.
+     *
+     * @return array<int, string>
+     */
+    abstract public function supplierOptions(): array;
+
+    /** Whether a payee with / without invoices and bills is one of this side's parties (expensesByParty()). */
+    abstract protected function isOwnPayee(bool $hasInvoices, bool $hasBills): bool;
+
+    /** Whatever supplierOf() needs to know about all the groups at once. */
+    protected function supplierContext(Collection $groups): mixed
+    {
+        return null;
+    }
+
+    /** Select (summed, as making_cost) the making cost of the lines; none on this side. */
+    protected function makingCostColumn(Builder $query): Builder
+    {
+        return $query->selectRaw('0 as making_cost');
+    }
+
+    /**
+     * The column title of every figure of FIGURE_UNITS.
+     *
+     * @return array<string, string>
+     */
+    public static function figureLabels(): array
+    {
+        return [
+            'qty' => 'Quantity', 'parties' => static::ROLE.'s', 'documents' => ucfirst(static::DOCUMENT).'s', 'cheques' => 'Cheques',
+            'gweight' => 'G.Weight', 'pweight' => 'P.Weight', 'gold' => 'Gold Value', 'making' => 'Making', 'net' => static::NET_LABEL,
+            'making_per_g' => 'Making / g', 'share' => 'Share',
+            'making_cost' => 'Making Cost', 'cost_per_g' => 'Making / g', 'making_profit' => 'Making Profit', 'margin' => 'Margin',
+            'fix_gweight' => 'Fix G.Weight', 'fix_pweight' => 'Fix P.Weight', 'fix_gold' => 'Fix Gold Value', 'fix_making' => 'Fix Making',
+            'unfix_gweight' => 'Unfix G.Weight', 'unfix_pweight' => 'Unfix P.Weight', 'unfix_making' => 'Unfix Making', 'fixed_share' => 'Fixed %',
+            'amount' => 'Expenses', 'vat' => 'VAT', 'total' => 'Total',
+        ];
+    }
+
+    /**
+     * What the By Month report can compare on: figure => label.
+     *
+     * @return array<string, string>
+     */
+    public static function measures(): array
+    {
+        return [
+            'net' => static::NET_LABEL,
+            'gweight' => 'G.Weight',
+            'pweight' => 'P.Weight',
+            'making' => 'Making',
+            'qty' => 'Quantity',
+        ];
+    }
+
+    /**
+     * One row per supplier, biggest first, then the NO_SUPPLIER rows.
+     *
+     * @param  string|null  $fromdate  any legacy date format, empty = from the beginning
+     * @param  string|null  $todate  any legacy date format, empty = today
+     * @param  int|string|null  $branch  branch id, or 'branch' / 0 / null for every branch
+     * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
+     */
+    public function bySupplier(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    {
+        $rows = [];
+        foreach ($this->groups($fromdate, $todate, $branch) as $group) {
+            $this->add($rows, $group['supplier'], $group);
+        }
+
+        $names = fetchpartynames(array_filter(array_keys($rows), fn ($id) => $id > 0));
+        foreach ($rows as $id => &$row) {
+            $row['id'] = $id;
+            $row['label'] = $id > 0 ? trim($names[$id] ?? '') : (static::NO_SUPPLIER[$id] ?? '');
+        }
+        unset($row);
+
+        $order = array_flip(array_keys(static::NO_SUPPLIER));
+
+        return $this->finish($rows, fn (array $a, array $b) => [$a['id'] < 0, $order[$a['id']] ?? 0, -$a['net'], $a['label']]
+            <=> [$b['id'] < 0, $order[$b['id']] ?? 0, -$b['net'], $b['label']]);
+    }
+
+    /**
+     * One row per karat (tbl_item.karat: 18, 21, 22, 24-995 …) in karat order, with the purity
+     * actually moved (pure weight ÷ gross weight).
+     *
+     * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
+     */
+    public function byPurity(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    {
+        $rows = [];
+        foreach ($this->groups($fromdate, $todate, $branch) as $group) {
+            $this->add($rows, $group['karat'], $group);
+        }
+
+        foreach ($rows as $karat => &$row) {
+            $row['id'] = (string) $karat;
+            $row['label'] = (string) $karat;
+        }
+        unset($row);
+
+        return $this->finish($rows, fn (array $a, array $b) => strnatcmp($a['label'], $b['label']));
+    }
+
+    /**
+     * One row per item, biggest first; optionally only the lines of one supplier (a party id or a
+     * NO_SUPPLIER key) and / or one karat — the drill-down of the other reports.
+     *
+     * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
+     */
+    public function byItem(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $supplier = null, ?string $karat = null): array
+    {
+        $rows = [];
+        foreach ($this->groups($fromdate, $todate, $branch, $karat) as $group) {
+            if ($supplier !== null && $group['supplier'] !== $supplier) {
+                continue;
+            }
+
+            $this->add($rows, $group['item_id'], $group);
+            $rows[$group['item_id']] += [
+                'id' => $group['item_id'],
+                'label' => $group['item_code'],
+                'description' => $group['description'],
+                'karat' => $group['karat'],
+            ];
+        }
+
+        return $this->finish($rows, fn (array $a, array $b) => [-$a['net'], $a['label']] <=> [-$b['net'], $b['label']]);
+    }
+
+    /**
+     * One row per calendar month of the range, oldest first, each compared on $measure (a
+     * measures() key) with the row before — the first row with the whole month before it — and
+     * with the same days a year earlier; optionally only one supplier (as byItem()) and / or one
+     * karat.
+     *
+     * A month the range covers only in part (its first or last) is summed over the covered days and
+     * labelled with them, and last year's figure covers exactly those days too, so a month to date
+     * is never set against a whole month of last year.
+     *
+     * @param  string|null  $fromdate  any legacy date format, empty = the 1st of the month eleven
+     *                                 months before To (the last 12 months)
+     * @param  string|null  $todate  any legacy date format, empty = today
+     * @return array{rows: array<int, array<string, mixed>>, totals: array<string, mixed>, measure: string, from: string, to: string}
+     */
+    public function byMonth(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $supplier = null, ?string $karat = null, string $measure = 'net'): array
+    {
+        $measure = isset(static::measures()[$measure]) ? $measure : 'net';
+        $to = todbdate($todate, date('Y-m-d'));
+        $from = todbdate($fromdate, null) ?? Carbon::parse($to)->startOfMonth()->subMonthsNoOverflow(11)->toDateString();
+
+        $result = ['rows' => [], 'totals' => [], 'measure' => $measure, 'from' => $from, 'to' => $to];
+        if ($from > $to) {
+            return $result;
+        }
+
+        $first = Carbon::parse($from)->startOfMonth();
+        $current = $this->monthlySums($from, $to, $branch, $supplier, $karat);
+        $lastYear = $this->monthlySums(self::yearBefore($from), self::yearBefore($to), $branch, $supplier, $karat);
+        $before = $this->monthlySums($first->copy()->subMonthNoOverflow()->toDateString(), $first->copy()->subDay()->toDateString(), $branch, $supplier, $karat);
+
+        $previous = $this->derive(reset($before) ?: $this->zero());
+        $totals = $this->zero();
+
+        for ($month = $first; $month->toDateString() <= $to; $month = $month->copy()->addMonthNoOverflow()) {
+            $start = max($from, $month->toDateString());
+            $end = min($to, $month->copy()->endOfMonth()->toDateString());
+            $partial = $start !== $month->toDateString() || $end !== $month->copy()->endOfMonth()->toDateString();
+
+            $sums = $current[$month->format('Y-m')] ?? $this->zero();
+            foreach (self::FIGURES as $figure) {
+                $totals[$figure] += $sums[$figure];
+            }
+
+            $row = $this->derive($sums);
+            $ago = $this->derive($lastYear[$month->copy()->subYearNoOverflow()->format('Y-m')] ?? $this->zero());
+
+            $result['rows'][] = $row + [
+                'id' => $month->format('Y-m'),
+                'label' => $month->format('F Y').($partial ? ' ('.(int) substr($start, 8).'–'.(int) substr($end, 8).')' : ''),
+                'from' => $start,
+                'to' => $end,
+                'previous' => $previous[$measure],
+                'previous_change' => self::change($row[$measure], $previous[$measure]),
+                'last_year' => $ago[$measure],
+                'last_year_change' => self::change($row[$measure], $ago[$measure]),
+            ];
+
+            $previous = $row;
+        }
+
+        $totals = $this->derive($totals);
+        $agoTotals = $this->zero();
+        foreach ($lastYear as $sums) {
+            foreach (self::FIGURES as $figure) {
+                $agoTotals[$figure] += $sums[$figure];
+            }
+        }
+        $agoTotals = $this->derive($agoTotals);
+
+        foreach ($result['rows'] as &$row) {
+            $row['share'] = $totals['net'] != 0 ? $row['net'] / $totals['net'] : 0.0;
+        }
+        unset($row);
+
+        $result['totals'] = $totals + [
+            'share' => $totals['net'] != 0 ? 1.0 : 0.0,
+            'last_year' => $agoTotals[$measure],
+            'last_year_change' => self::change($totals[$measure], $agoTotals[$measure]),
+        ];
+
+        return $result;
+    }
+
+    /** "+12.5 %" / "−8.0 %", "new" when there was nothing to compare with, "—" when neither moved. */
+    public static function changeLabel(?float $change, float|int $current): string
+    {
+        if ($change === null) {
+            return $current != 0 ? 'new' : '—';
+        }
+
+        return ($change < 0 ? '−' : '+').number_format(abs($change) * 100, 1).' %';
+    }
+
+    /** The relative change from $base to $current, null when $base is 0. */
+    public static function change(float $current, float $base): ?float
+    {
+        return $base != 0 ? ($current - $base) / abs($base) : null;
+    }
+
+    /** @return array<string, string> karat => karat */
+    public function karatOptions(): array
+    {
+        $karats = DB::table('tbl_item')->distinct()->pluck('karat')->map(fn ($k) => (string) $k)->all();
+        natsort($karats);
+
+        return array_combine($karats, $karats);
+    }
+
+    /** The label of a supplier filter value (party name or NO_SUPPLIER row). */
+    public function supplierLabel(int $supplier): string
+    {
+        return $supplier > 0 ? trim((string) fetchpartyname($supplier)) : (static::NO_SUPPLIER[$supplier] ?? '');
+    }
+
+    /**
+     * One row per party of the documents (the customer of an invoice, the supplier of a bill),
+     * optionally only those of one party type (tbl_party.type), biggest first — on $order: 'net' or
+     * 'making_profit'. Next to the usual figures every row has its documents, the Fix / Unfix
+     * split (fix_* / unfix_*, Fixed % = fix P.Weight ÷ P.Weight), and the making cost of what it
+     * took out of stock with the making profit and margin (sales; 0 on the purchase side).
+     *
+     * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
+     */
+    public function byParty(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $type = null, string $order = 'net'): array
+    {
+        $parties = $this->partySums($fromdate, $todate, $branch);
+        $types = self::partyTypes(array_keys($parties));
+
+        $rows = [];
+        foreach ($parties as $party => $sums) {
+            if ($type === null || ($types[$party] ?? 0) === $type) {
+                $rows[$party] = $sums;
+            }
+        }
+
+        $names = fetchpartynames(array_filter(array_keys($rows)));
+        foreach ($rows as $party => &$row) {
+            $row['id'] = $party;
+            $row['label'] = $party > 0 ? trim($names[$party] ?? '') : static::NO_PARTY;
+            $row['type'] = self::typeName($types[$party] ?? 0);
+        }
+        unset($row);
+
+        return $this->finish($rows, fn (array $a, array $b) => [-$a[$order], $a['label']] <=> [-$b[$order], $b['label']], self::PARTY_FIGURES);
+    }
+
+    /**
+     * One row per party type of the documents' parties (Retail, Business …, "No type"), biggest
+     * first, with the number of parties behind it; the same figures as byParty().
+     *
+     * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
+     */
+    public function byPartyType(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    {
+        $parties = $this->partySums($fromdate, $todate, $branch);
+        $types = self::partyTypes(array_keys($parties));
+
+        $rows = [];
+        foreach ($parties as $party => $sums) {
+            $type = $types[$party] ?? 0;
+            $rows[$type] ??= array_fill_keys([...self::PARTY_FIGURES, 'parties'], 0.0);
+            foreach (self::PARTY_FIGURES as $figure) {
+                $rows[$type][$figure] += $sums[$figure];
+            }
+            $rows[$type]['parties']++;
+        }
+
+        foreach ($rows as $type => &$row) {
+            $row['id'] = $type;
+            $row['label'] = self::typeName($type);
+        }
+        unset($row);
+
+        return $this->finish($rows, fn (array $a, array $b) => [-$a['net'], $a['label']] <=> [-$b['net'], $b['label']], [...self::PARTY_FIGURES, 'parties']);
+    }
+
+    /**
+     * The expenses paid to each of this side's parties in the range (isOwnPayee(): customers on the
+     * sales side, suppliers on the purchase side), biggest first: the cheque lines (tbl_expense)
+     * whose payee is the party and whose account is an Expense account (tbl_account.type 2 — the
+     * account a cheque charges is `bank_account`, see TradingProfitService::accountMovement()),
+     * VAT free in the base currency at the cheque's rate, in the branch of the cheque. A cheque
+     * without a party is on no list.
+     *
+     * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
+     */
+    public function expensesByParty(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    {
+        $figures = ['cheques', 'amount', 'vat'];
+        $accounts = DB::table('tbl_account')->where('type', 2)->pluck('id')->all();
+
+        $query = DB::table('tbl_expense as e')
+            ->join('tbl_expense_main as m', 'm.id', '=', 'e.expense_id')
+            ->whereBetween('e.date', $this->range($fromdate, $todate))
+            ->whereIn('e.bank_account', $accounts)
+            ->where('e.party', '>', 0)
+            ->groupBy('e.party')
+            ->selectRaw('e.party, count(distinct e.expense_id) as cheques,'
+                .' sum(e.subtotal * e.exchangerate) as amount, sum(e.vat * e.exchangerate) as vat');
+
+        $groups = $accounts === [] ? collect() : branch_scope($query, 'm.branch', $branch)->get();
+        $ids = $groups->pluck('party')->map(fn ($id) => (int) $id)->all();
+        $invoiced = self::partiesIn('tbl_invoice', $ids);
+        $billed = self::partiesIn('tbl_bill', $ids);
+        $types = self::partyTypes($ids);
+        $names = fetchpartynames($ids);
+
+        $rows = [];
+        foreach ($groups as $group) {
+            $party = (int) $group->party;
+            if (! $this->isOwnPayee(isset($invoiced[$party]), isset($billed[$party]))) {
+                continue;
+            }
+
+            $rows[$party] = array_map('floatval', array_intersect_key((array) $group, array_flip($figures))) + [
+                'id' => $party,
+                'label' => trim($names[$party] ?? ''),
+                'type' => self::typeName($types[$party] ?? 0),
+            ];
+        }
+
+        return $this->finish($rows, fn (array $a, array $b) => [-$a['amount'], $a['label']] <=> [-$b['amount'], $b['label']], $figures, 'amount');
+    }
+
+    /** The parties of $ids by name, then the NO_SUPPLIER rows: what supplierOptions() returns. */
+    protected function partyOptions(Collection $ids): array
+    {
+        $ids = $ids->map(fn ($id) => (int) $id)->filter(fn (int $id) => $id > 0)->unique();
+
+        $names = array_map('trim', fetchpartynames($ids));
+        asort($names, SORT_NATURAL | SORT_FLAG_CASE);
+
+        return $names + static::NO_SUPPLIER;
+    }
+
+    // ---------------------------------------------------------------- the lines
+
+    /** [from, to] as Y-m-d: empty From = from the beginning, empty To = today. */
+    protected function range(?string $fromdate, ?string $todate): array
+    {
+        return [todbdate($fromdate, '1970-01-01'), todbdate($todate, date('Y-m-d'))];
+    }
+
+    /**
+     * The document lines of the range summed per item and per whatever supplierColumns() groups
+     * on, each with its supplier resolved.
+     *
+     * @param  bool  $monthly  also split per calendar month ('month' => 'Y-m')
+     * @return array<int, array<string, mixed>>
+     */
+    private function groups(?string $fromdate, ?string $todate, int|string|null $branch, ?string $karat = null, bool $monthly = false): array
+    {
+        [$details, $header, $parent, $type] = $this->tables();
+
+        $query = DB::table($details.' as d')
+            ->join($header.' as h', 'h.id', '=', 'd.'.$parent)
+            ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
+            ->whereBetween('h.date', $this->range($fromdate, $todate))
+            ->when($karat !== null, fn ($query) => $query->where('i.karat', $karat))
+            ->groupBy('d.item_id', 'src_month')
+            ->selectRaw('d.item_id,'
+                .($monthly ? " date_format(h.date, '%Y-%m')" : " ''").' as src_month,'
+                .' max(i.item_code) as item_code, max(i.description) as description, max(i.karat) as karat,'
+                .' sum(d.quantity) as qty, sum(d.gweight) as gweight, sum(d.pweight) as pweight,'
+                ." sum(case when h.{$type} = 2 then (d.subtotal - d.totalmaking) * h.exchangerate else 0 end) as gold,"
+                .' sum(d.totalmaking * h.exchangerate) as making');
+
+        $groups = branch_scope($this->supplierColumns($query), 'h.branch', $branch)->get();
+        $context = $this->supplierContext($groups);
+
+        return $groups->map(fn (object $group): array => [
+            'item_id' => (int) $group->item_id,
+            'item_code' => (string) ($group->item_code ?? ''),
+            'description' => (string) ($group->description ?? ''),
+            'karat' => (string) ($group->karat ?? ''),
+            'month' => (string) $group->src_month,
+            'supplier' => $this->supplierOf($group, $context),
+        ] + array_map('floatval', array_intersect_key((array) $group, array_flip(self::FIGURES))))->all();
+    }
+
+    /**
+     * party => the PARTY_FIGURES of the lines of the range (the party of the document; 0 = none).
+     *
+     * @return array<int, array<string, float>>
+     */
+    private function partySums(?string $fromdate, ?string $todate, int|string|null $branch): array
+    {
+        [$details, $header, $parent, $type] = $this->tables();
+
+        $query = DB::table($details.' as d')
+            ->join($header.' as h', 'h.id', '=', 'd.'.$parent)
+            ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
+            ->whereBetween('h.date', $this->range($fromdate, $todate))
+            ->groupBy('h.party', 'doctype')
+            ->selectRaw("h.party, h.{$type} as doctype, count(distinct h.id) as documents,"
+                .' sum(d.quantity) as qty, sum(d.gweight) as gweight, sum(d.pweight) as pweight,'
+                .' sum((d.subtotal - d.totalmaking) * h.exchangerate) as metal,'
+                .' sum(d.totalmaking * h.exchangerate) as making');
+
+        $sums = [];
+        foreach (branch_scope($this->makingCostColumn($query), 'h.branch', $branch)->get() as $group) {
+            $party = (int) $group->party;
+            $fix = (int) $group->doctype === 2;
+            $gold = $fix ? (float) $group->metal : 0.0;
+
+            $sums[$party] ??= array_fill_keys(self::PARTY_FIGURES, 0.0);
+            foreach (['documents', 'qty', 'gweight', 'pweight', 'making', 'making_cost'] as $figure) {
+                $sums[$party][$figure] += (float) $group->{$figure};
+            }
+            $sums[$party]['gold'] += $gold;
+
+            $side = $fix ? 'fix' : 'unfix';
+            $sums[$party][$side.'_gweight'] += (float) $group->gweight;
+            $sums[$party][$side.'_pweight'] += (float) $group->pweight;
+            $sums[$party][$side.'_making'] += (float) $group->making;
+            $sums[$party]['fix_gold'] += $gold;
+        }
+
+        return $sums;
+    }
+
+    /**
+     * party => tbl_party.type of $ids (a party without a row is left out).
+     *
+     * @return array<int, int>
+     */
+    protected static function partyTypes(array $ids): array
+    {
+        $types = [];
+        foreach (array_chunk(array_filter($ids), 1000) as $chunk) {
+            foreach (DB::table('tbl_party')->whereIn('id', $chunk)->pluck('type', 'id') as $id => $type) {
+                $types[(int) $id] = (int) $type;
+            }
+        }
+
+        return $types;
+    }
+
+    /** The name of a party type, "No type" for none. */
+    protected static function typeName(int $type): string
+    {
+        return $type > 0 ? PartyType::name($type) : 'No type';
+    }
+
+    /**
+     * party => true for each of $ids that has a document in $table.
+     *
+     * @return array<int, true>
+     */
+    private static function partiesIn(string $table, array $ids): array
+    {
+        $found = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach (DB::table($table)->whereIn('party', $chunk)->distinct()->pluck('party') as $party) {
+                $found[(int) $party] = true;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * month ('Y-m') => the summed figures of the lines of the range.
+     *
+     * @return array<string, array<string, float>>
+     */
+    private function monthlySums(string $from, string $to, int|string|null $branch, ?int $supplier, ?string $karat): array
+    {
+        $sums = [];
+        foreach ($this->groups($from, $to, $branch, $karat, monthly: true) as $group) {
+            if ($supplier === null || $group['supplier'] === $supplier) {
+                $this->add($sums, $group['month'], $group);
+            }
+        }
+
+        return $sums;
+    }
+
+    /** The same day a year earlier (29 Feb → 28 Feb). */
+    private static function yearBefore(string $date): string
+    {
+        return Carbon::parse($date)->subYearNoOverflow()->toDateString();
+    }
+
+    // ---------------------------------------------------------------- summing
+
+    /** @return array<string, float> */
+    private function zero(): array
+    {
+        return array_fill_keys(self::FIGURES, 0.0);
+    }
+
+    private function add(array &$rows, int|string $key, array $group): void
+    {
+        $rows[$key] ??= $this->zero();
+
+        foreach (self::FIGURES as $figure) {
+            $rows[$key][$figure] += $group[$figure];
+        }
+    }
+
+    /**
+     * The derived figures and the share (of $shareOf) of every row, the rows in $order, and the
+     * totals row (the sum of $figures, derived the same way).
+     *
+     * @param  array<int|string, array<string, mixed>>  $rows
+     * @param  array<int, string>  $figures
+     * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
+     */
+    protected function finish(array $rows, callable $order, array $figures = self::FIGURES, string $shareOf = 'net'): array
+    {
+        $totals = array_fill_keys($figures, 0.0);
+        foreach ($rows as $row) {
+            foreach ($figures as $figure) {
+                $totals[$figure] += $row[$figure];
+            }
+        }
+        $totals = $this->derive($totals);
+
+        $rows = array_map(function (array $row) use ($totals, $shareOf): array {
+            $row = $this->derive($row);
+            $row['share'] = $totals[$shareOf] != 0 ? $row[$shareOf] / $totals[$shareOf] : 0.0;
+
+            return $row;
+        }, $rows);
+
+        usort($rows, $order);
+
+        return ['rows' => $rows, 'totals' => $totals + ['share' => $totals[$shareOf] != 0 ? 1.0 : 0.0]];
+    }
+
+    /** The figures worked out from the summed ones a row has. */
+    private function derive(array $row): array
+    {
+        $ratio = fn (string $of, string $to): float => ($row[$to] ?? 0) != 0 ? ($row[$of] ?? 0) / $row[$to] : 0.0;
+
+        if (isset($row['gold'], $row['making'])) {
+            $row['net'] = $row['gold'] + $row['making'];
+        }
+        if (isset($row['gweight'])) {
+            $row['making_per_g'] = $ratio('making', 'gweight');
+            $row['cost_per_g'] = $ratio('making_cost', 'gweight');
+            $row['purity'] = $ratio('pweight', 'gweight');
+        }
+        if (isset($row['making'], $row['making_cost'])) {
+            $row['making_profit'] = $row['making'] - $row['making_cost'];
+            $row['margin'] = $row['making'] != 0 ? $row['making_profit'] / $row['making'] : 0.0;
+        }
+        if (isset($row['fix_pweight'])) {
+            $row['fixed_share'] = $ratio('fix_pweight', 'pweight');
+        }
+        if (isset($row['amount'])) {
+            $row['total'] = $row['amount'] + $row['vat'];
+        }
+
+        return $row;
+    }
+}

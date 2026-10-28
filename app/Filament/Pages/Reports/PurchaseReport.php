@@ -2,6 +2,9 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\AnalysisTabs;
+use App\Services\PurchaseAnalysisService;
+use App\Services\TradeAnalysis;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Tables\Columns\TextColumn;
@@ -21,15 +24,30 @@ use Illuminate\Support\Facades\DB;
  * The legacy <tfoot> is the last row of the table, **including the legacy footer
  * bugs** (see the "legacy bug" comments); fixing one here means fixing the
  * classic page too.
+ *
+ * Added after the port (Support\AnalysisTabs on PurchaseAnalysisService): By Supplier / By Purity /
+ * By Month / Item Summary (allowed by purchasereportbyitem.php), By Supplier Type and Fix / Unfix
+ * (purchasereportbyparty.php), Expenses By Supplier (viewexpenses.php) and Stock By Supplier
+ * (branch.php, the stock page).
  */
 class PurchaseReport extends TabbedReportPage
 {
-    /** tab key => [label, legacy page it replaces]. */
+    use AnalysisTabs;
+
+    /** tab key => [label, legacy page it replaces (or, for a tab added after the port, that allows it)]. */
     public const TABS = [
         'branch' => ['By Branch', 'purchasereportbybranch'],
         'item' => ['By Item', 'purchasereportbyitem'],
         'party' => ['By Party', 'purchasereportbyparty'],
         'purchaser' => ['By Purchaser', 'purchasereportbypurchaser'],
+        'supplier' => ['By Supplier', 'purchasereportbyitem'],
+        'purity' => ['By Purity', 'purchasereportbyitem'],
+        'month' => ['By Month', 'purchasereportbyitem'],
+        'itemsummary' => ['Item Summary', 'purchasereportbyitem'],
+        'partytype' => ['By Supplier Type', 'purchasereportbyparty'],
+        'fixunfix' => ['Fix / Unfix', 'purchasereportbyparty'],
+        'expenses' => ['Expenses By Supplier', 'viewexpenses'],
+        'stock' => ['Stock By Supplier', 'branch'],
     ];
 
     protected static ?string $navigationLabel = 'Purchase Report';
@@ -80,8 +98,32 @@ class PurchaseReport extends TabbedReportPage
         }
     }
 
+    protected function analysis(): TradeAnalysis
+    {
+        return app(PurchaseAnalysisService::class);
+    }
+
+    protected static function analysisItemDetail(): string
+    {
+        return PurchaseReportItemDetail::class;
+    }
+
+    protected static function partyDetail(): string
+    {
+        return PurchaseReportPartyDetail::class;
+    }
+
+    protected static function partyTab(): string
+    {
+        return 'fixunfix';
+    }
+
     public function getSubheading(): string|Htmlable|null
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisSubheading();
+        }
+
         return match ($this->currentTab()) {
             'item' => 'Purchase Report By Item',
             'party' => 'Purchase Report By Party',
@@ -92,6 +134,10 @@ class PurchaseReport extends TabbedReportPage
 
     protected function filterComponents(): array
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisFilters();
+        }
+
         return [
             self::fromDatePicker()->helperText('Empty = 1970-01-01, like the legacy page.'),
             self::toDatePicker()->helperText('Empty = today.'),
@@ -102,6 +148,10 @@ class PurchaseReport extends TabbedReportPage
 
     public function table(Table $table): Table
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisTable($table);
+        }
+
         $tab = $this->currentTab();
 
         return $table

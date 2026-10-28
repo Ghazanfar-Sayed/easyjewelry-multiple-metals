@@ -24,7 +24,28 @@ class EnsureAllowedUrl
         'trialbalance' => 'profitandlosssheet',
         'barcodehistory' => 'viewbarcodes',
         'transactionsearch' => 'viewparties',
+        'salesreportbysupplier' => 'salesreportbyitem',
+        'salesreportbypurity' => 'salesreportbyitem',
+        'salesreportbymonth' => 'salesreportbyitem',
+        'salesreportbyitemsummary' => 'salesreportbyitem',
+        'purchasereportbysupplier' => 'purchasereportbyitem',
+        'purchasereportbypurity' => 'purchasereportbyitem',
+        'purchasereportbymonth' => 'purchasereportbyitem',
+        'purchasereportbyitemsummary' => 'purchasereportbyitem',
+        'salesreportbycustomertype' => 'salesreportbyparty',
+        'salesreportprofitbycustomer' => 'profitandlosssheet',
+        'salesreportexpensesbycustomer' => 'viewexpenses',
+        'purchasereportbysuppliertype' => 'purchasereportbyparty',
+        'purchasereportfixunfix' => 'purchasereportbyparty',
+        'purchasereportexpensesbysupplier' => 'viewexpenses',
+        'purchasereportstockbysupplier' => 'branch',
     ];
+
+    /** The legacy page (without ".php") whose permission opens "/$page". */
+    public static function legacyPage(string $page): string
+    {
+        return self::ALIASES[$page] ?? $page;
+    }
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -43,7 +64,7 @@ class EnsureAllowedUrl
 
         $path = trim($request->path(), '/');
         $page = $path === '' ? 'index' : basename($path);
-        $legacyName = (self::ALIASES[$page] ?? $page).'.php';
+        $legacyName = self::legacyPage($page).'.php';
 
         if (! in_array($legacyName, $allowed, true)) {
             return redirect('/');

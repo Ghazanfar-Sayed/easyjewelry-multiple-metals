@@ -40,6 +40,49 @@
             <a type="button" class="btn btn-outline-danger" style="width:100%;" href="{{ url('/salesreportbyitem') }}">Sales Report By Item</a>
           </div>
 
+          {{-- added after the port (SalesAnalysisService), each shown to the roles that may open it --}}
+          @if (\App\Support\LegacyAccess::allows('salesreportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportbysupplier') }}">Sales Report By Supplier</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('salesreportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportbypurity') }}">Sales Report By Purity</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('salesreportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportbymonth') }}">Sales Report By Month</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('salesreportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportbyitemsummary') }}">Sales Report Item Summary</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('salesreportbyparty'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportbycustomertype') }}">Sales Report By Customer Type</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('profitandlosssheet'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportprofitbycustomer') }}">Profit By Customer</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('viewexpenses'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportexpensesbycustomer') }}">Expenses By Customer</a>
+          </div>
+          @endif
           </div>
 
 
