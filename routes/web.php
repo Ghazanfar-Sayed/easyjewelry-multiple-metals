@@ -364,6 +364,11 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/updateopening', [Pages\UpdateopeningController::class, 'index'])->name('updateopening');
         Route::get('/vatreport', [Pages\VatreportController::class, 'index'])->name('vatreport');
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
+        Route::get('/vatreportexpenses', [Pages\VatreportexpensesController::class, 'index'])->name('vatreportexpenses');
+        Route::get('/vatreportpaid', [Pages\VatreportpaidController::class, 'index'])->name('vatreportpaid');
+        Route::get('/vatreportpurchases', [Pages\VatreportpurchasesController::class, 'index'])->name('vatreportpurchases');
+        Route::get('/vatreportsales', [Pages\VatreportsalesController::class, 'index'])->name('vatreportsales');
+        Route::get('/vatreportzerorated', [Pages\VatreportzeroratedController::class, 'index'])->name('vatreportzerorated');
         Route::get('/viewaccounts', [Pages\ViewaccountsController::class, 'index'])->name('viewaccounts');
         Route::get('/viewbarcodes', [Pages\ViewbarcodesController::class, 'index'])->name('viewbarcodes');
         Route::get('/barcodehistory', [Pages\BarcodehistoryController::class, 'index'])->name('barcodehistory');

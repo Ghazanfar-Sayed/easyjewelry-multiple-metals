@@ -69,7 +69,9 @@ public const TOTAL_TYPE = 'amount';             // amount|weight|qty|rate (forma
 `captureState()` returns: `id, ref, date, party_name, …header keys…, total, currency, branch_id,
 branch_name, lines[], payments[]`. Line keys: `item_id` / `item_details_id`, `description`,
 `barcode`, `purity, quantity, gweight, pweight, unit_making, total_making, subtotal, vat, total`.
-Payments via `static::paymentRow($row, 'Payment' | 'VAT payment')`. Keep every value the header
+Payments via `static::paymentRow($row, 'Payment' | 'VAT payment')`, plus
+`'payment_states' => static::linkedPaymentStates($id, ['Xidpaid', 'Xidpaidvat'])` so `record()` also
+logs them in the currency transaction audit (invoices and bills do; the key is never saved). Keep every value the header
 fields reference; wrap in try/catch + `Log::error` like the others. `branch_id` decides who can
 see the event (branch users only see their branch) — use the branch the list page scopes by.
 

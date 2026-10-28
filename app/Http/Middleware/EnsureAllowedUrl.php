@@ -39,6 +39,11 @@ class EnsureAllowedUrl
         'purchasereportfixunfix' => 'purchasereportbyparty',
         'purchasereportexpensesbysupplier' => 'viewexpenses',
         'purchasereportstockbysupplier' => 'branch',
+        'vatreportsales' => 'vatreport',
+        'vatreportzerorated' => 'vatreport',
+        'vatreportpurchases' => 'vatreport',
+        'vatreportexpenses' => 'vatreport',
+        'vatreportpaid' => 'vatreport',
     ];
 
     /** The legacy page (without ".php") whose permission opens "/$page". */

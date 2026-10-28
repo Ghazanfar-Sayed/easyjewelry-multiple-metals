@@ -1689,6 +1689,15 @@
                     </a>
                   </li>
                 </ul>
+                {{-- Added after the port: the document registers behind the VAT Report lines (VatRegisterService) --}}
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a  href="{{ url('/vatreportsales') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>VAT Registers</p>
+                    </a>
+                  </li>
+                </ul>
                 @endif
                 @if ($page('stockaging'))
                 <ul class="nav nav-treeview">

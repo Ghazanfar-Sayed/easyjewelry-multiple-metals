@@ -96,6 +96,7 @@ class BillAuditService extends InvoiceAuditService
                 'branch_name' => (string) (DB::table('tbl_branch')->where('id', $row->branch)->value('name') ?? ''),
                 'lines' => $lines,
                 'payments' => $payments,
+                'payment_states' => static::linkedPaymentStates($id, ['billidpaid', 'billidpaidvat']),
             ];
         } catch (Throwable $e) {
             Log::error('Bill audit snapshot failed: '.$e->getMessage());
