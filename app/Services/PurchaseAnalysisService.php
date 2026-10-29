@@ -24,6 +24,8 @@ class PurchaseAnalysisService extends TradeAnalysis
 
     public const NO_PARTY = 'No party on the bill';
 
+    public const PAYMENT = ['billidpaid', 1];
+
     public const PAYEE_RULE = 'Payees who have sold to you (who have purchase bills), or who have neither sold to you nor bought from you.';
 
     public const SUPPLIER_RULE = 'The supplier is the party of the bill.';
@@ -38,7 +40,7 @@ class PurchaseAnalysisService extends TradeAnalysis
 
     protected function tables(): array
     {
-        return ['tbl_bill_details', 'tbl_bill', 'bill_id', 'billtype'];
+        return ['tbl_bill_details', 'tbl_bill', 'bill_id', 'billtype', 'billtax'];
     }
 
     protected function supplierColumns(Builder $query): Builder

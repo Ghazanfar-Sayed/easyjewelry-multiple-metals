@@ -30,11 +30,25 @@ class Item extends Model
         return $this->belongsTo(ItemCategory::class, 'category_id');
     }
 
+    /** Optional (vat_code_id NULL, or 0 after a backup restore); sets the taxable flag. */
+    public function vatCode(): BelongsTo
+    {
+        return $this->belongsTo(VatCode::class, 'vat_code_id');
+    }
+
     /** @var array<int, array|null> item snapshots taken before an Eloquent update / delete */
     protected static array $auditBefore = [];
 
     protected static function booted(): void
     {
+        // an item with a VAT code is taxable exactly when its code is
+        static::saving(function (Item $item) {
+            $taxable = VatCode::taxableFor($item->vat_code_id);
+            if ($taxable !== null) {
+                $item->taxable = $taxable;
+            }
+        });
+
         static::created(fn (Item $item) => recordItemAudit($item->getKey(), 'Added', Legacy::userId()));
 
         static::updating(function (Item $item) {

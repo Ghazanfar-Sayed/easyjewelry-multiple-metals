@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Item;
 use App\Models\ItemCategory;
+use App\Models\VatCode;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,8 @@ class ItemSeeder extends Seeder
                 $item['category_id'] = $category === null
                     ? null
                     : ItemCategory::firstOrCreate(['name' => $category])->id;
+                // SR / ZR from the taxable flag, as the tbl_vat_code migration gave the existing items
+                $item['vat_code_id'] ??= VatCode::presetFor((int) $item['taxable']);
 
                 // Match by business key; source database IDs are deliberately not copied.
                 Item::firstOrCreate(['item_code' => $item['item_code']], $item);

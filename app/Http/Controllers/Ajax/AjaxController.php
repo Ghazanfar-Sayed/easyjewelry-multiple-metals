@@ -77,6 +77,7 @@ class AjaxController extends Controller
         40 => 'party_type.delete',
         41 => 'salesman.delete',
         42 => 'metal_revaluation.delete', // a DRAFT only; a posted revaluation is immutable
+        43 => 'vat_code.delete',
     ];
 
     /** ajax/ajaxedit.php — fetch one row for the edit modals. */
@@ -99,6 +100,7 @@ class AjaxController extends Controller
             39 => ['tbl_item_category', 'id'],
             40 => ['tbl_party_type', 'id'],
             41 => ['tbl_salesman', 'id'],
+            43 => ['tbl_vat_code', 'id'],
             166 => ['tbl_exchange_metal', 'id'],
         ];
 
@@ -401,6 +403,13 @@ class AjaxController extends Controller
                     // A category still given to an item is kept (the list disables its button too).
                     if (! DB::table('tbl_item')->where('category_id', $id)->exists()) {
                         DB::table('tbl_item_category')->where('id', $id)->delete();
+                    }
+                    break;
+
+                case 43:
+                    // A VAT code still given to an item is kept (the list disables its button too).
+                    if (! DB::table('tbl_item')->where('vat_code_id', $id)->exists()) {
+                        DB::table('tbl_vat_code')->where('id', $id)->delete();
                     }
                     break;
 

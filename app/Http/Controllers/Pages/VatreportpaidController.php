@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
-/** Added after the port: the VAT register of the VAT paid and refunded (VatRegisterController). */
+/** Added after the port: the VAT paid to the authority (VatRegisterController). */
 class VatreportpaidController extends VatRegisterController
 {
     protected function register(): string

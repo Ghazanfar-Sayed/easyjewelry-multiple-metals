@@ -68,6 +68,7 @@ abstract class CurrencyTransactions extends ReportSection
     protected function sectionRowActions(): array
     {
         return [
+            self::open('View', fn (array $record) => TransactionCurrencyResource::getUrl('view', ['record' => $record['_id']])),
             self::open('Edit', fn (array $record) => TransactionCurrencyResource::editUrl($record['_id'])),
         ];
     }

@@ -3,15 +3,19 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\PrintsReport;
+use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Filament\Support\LegacyOptions;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\VatPeriods;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for vatreport.php (VatreportController) — "Reports > VAT Report":
@@ -21,7 +25,8 @@ use Illuminate\Support\Facades\DB;
  * Legacy rules and quirks reproduced 1:1:
  *  - the four quarter buttons (Nov-Dec-Jan … Aug-Sep-Oct) fill the date range with the
  *    same dynamic dates the legacy page rendered (Nov-Dec-Jan starts in the *previous*
- *    calendar year);
+ *    calendar year) — added after the port: those are the default; the "VAT Quarter" action
+ *    picks the company's own quarters or months (App\Support\VatPeriods);
  *  - the branch picker only appears for a user whose session branch is 0, and 0/"All"
  *    means "every branch" (branch_sql sentinel);
  *  - "Zero Rated Sales" prints the literal string 0.00 in the VAT Amount column
@@ -49,7 +54,10 @@ class VatReport extends ReportPage
 
     protected static ?string $title = 'VAT Report';
 
-    protected static ?int $navigationSort = 8;
+    /** First of the VAT Reports group, above the page of each of its lines (Vat\VatRegisterPage). */
+    protected static string|UnitEnum|null $navigationGroup = 'VAT Reports';
+
+    protected static ?int $navigationSort = 0;
 
     protected static ?string $slug = 'reports/vat';
 
@@ -63,18 +71,10 @@ class VatReport extends ReportPage
         return LegacyAccess::allows('vatreport');
     }
 
-    /** The legacy quarter buttons, [label, from (Y-m-d), to (Y-m-d)]. */
+    /** The period buttons, [label, from (Y-m-d), to (Y-m-d)]: the configured VAT quarters or months (VatPeriods). */
     public static function quarters(): array
     {
-        $current = (int) date('Y');
-        $last = $current - 1;
-
-        return [
-            ['Nov-Dec-Jan', $last.'-11-01', $current.'-01-31'],
-            ['Feb-Mar-Apr', $current.'-02-01', $current.'-04-30'],
-            ['May-Jun-Jul', $current.'-05-01', $current.'-07-31'],
-            ['Aug-Sep-Oct', $current.'-08-01', $current.'-10-31'],
-        ];
+        return VatPeriods::periods();
     }
 
     protected function getHeaderActions(): array
@@ -84,13 +84,35 @@ class VatReport extends ReportPage
         foreach (self::quarters() as $i => [$label, $from, $to]) {
             $actions[] = Action::make('quarter'.$i)
                 ->label($label)
-                ->color(['info', 'success', 'primary', 'danger'][$i])
+                ->color(['info', 'success', 'primary', 'danger'][$i % 4])
                 ->action(function () use ($from, $to): void {
                     $this->filters['fromdate'] = $from;
                     $this->filters['todate'] = $to;
                     $this->filtersForm->fill($this->filters);
                 });
         }
+
+        // added after the port: the company's VAT periods (tbl_config.vat_period)
+        $actions[] = Action::make('vatPeriod')
+            ->label('VAT Quarter')
+            ->icon(Heroicon::OutlinedCog6Tooth)
+            ->color('gray')
+            ->visible(fn (): bool => VatPeriods::canChange())
+            ->modalHeading('VAT Quarter')
+            ->modalDescription('The VAT return periods of the company, as the tax authority gave them. The period buttons of the VAT Report and of every VAT Reports page follow it.')
+            ->fillForm(fn (): array => ['vat_period' => VatPeriods::setting()])
+            ->schema([
+                Select::make('vat_period')
+                    ->label('Periods')
+                    ->options(VatPeriods::OPTIONS)
+                    ->required()
+                    ->selectablePlaceholder(false),
+            ])
+            ->action(function (array $data): void {
+                VatPeriods::save((int) $data['vat_period']);
+                Notification::make()->success()->title('VAT quarter saved')->send();
+                $this->redirect(static::getUrl().($this->filters ? '?'.http_build_query(['filters' => array_filter($this->filters, fn ($v) => filled($v))]) : ''));
+            });
 
         $actions[] = $this->printAction();
 
@@ -284,6 +306,13 @@ class VatReport extends ReportPage
                 TextColumn::make('submitted')->label('SUBMITED')->weight('bold'),
             ])
             ->recordActions([
+                // added after the port: the line's own page under VAT Reports, every document behind it
+                Action::make('register')
+                    ->label('Details')
+                    ->icon(Heroicon::OutlinedListBullet)
+                    ->color('gray')
+                    ->url(fn (array $record): ?string => $record['type'] === '' ? null : VatRegisterPage::urlFor($record['type'], $this->filters))
+                    ->visible(fn (array $record): bool => $record['type'] !== '' && VatRegisterPage::urlFor($record['type']) !== null),
                 Action::make('view')
                     ->label('View')
                     ->icon(Heroicon::OutlinedEye)

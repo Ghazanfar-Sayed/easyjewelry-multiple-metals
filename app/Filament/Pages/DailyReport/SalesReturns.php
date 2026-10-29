@@ -20,6 +20,7 @@ class SalesReturns extends DocumentSection
     protected function sectionRowActions(): array
     {
         return [
+            self::open('View', fn (array $record) => SalesReturnResource::getUrl('view', ['record' => $record['_id']])),
             self::open('Edit', fn (array $record) => SalesReturnResource::getUrl('edit', ['record' => $record['_id']])),
         ];
     }

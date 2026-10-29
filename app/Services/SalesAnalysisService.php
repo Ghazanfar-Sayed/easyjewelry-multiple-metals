@@ -35,13 +35,15 @@ class SalesAnalysisService extends TradeAnalysis
 
     public const NO_PARTY = 'No party on the invoice';
 
+    public const PAYMENT = ['invoiceidpaid', 2];
+
     public const PAYEE_RULE = 'Payees who have bought from you (who have sales invoices).';
 
     public const SUPPLIER_RULE = 'The supplier is the party of the purchase bill or metal exchange the sold piece came in with (traced through branch transfers).';
 
     protected function tables(): array
     {
-        return ['tbl_invoice_details', 'tbl_invoice', 'invoice_id', 'invoicetype'];
+        return ['tbl_invoice_details', 'tbl_invoice', 'invoice_id', 'invoicetype', 'invoicetax'];
     }
 
     protected function supplierColumns(Builder $query): Builder

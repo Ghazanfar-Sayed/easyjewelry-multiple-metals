@@ -1,7 +1,8 @@
 {{-- The filter bar of the TradeAnalysis pages: From / To (left out when $noDates: the stock is what is on hand now),
-     then the selects the page asks for — $measure (By Month: "Compare on"), $suppliers, $types (party types),
-     $karats. The Filter button reloads the page with every input that is on it (see script.blade.php). --}}
-@php($extras = isset($measure) || isset($suppliers) || isset($types))
+     then the inputs the page asks for — $measure (By Month: "Compare on"), $suppliers, $types (party types),
+     $numbers ([name => [label, placeholder]]), $nationalities, $karats. The Filter button reloads the page with
+     every input that is on it (see script.blade.php). --}}
+@php($extras = isset($measure) || isset($suppliers) || isset($types) || isset($numbers) || isset($nationalities))
         <div class="daterangefilter">
           <div class="row">
             @if (empty($noDates))
@@ -51,6 +52,30 @@
                   <option value="">All {{ strtolower($analysis::ROLE) }} types</option>
                   @foreach ($types as $id => $name)
                       <option value="{{ $id }}" @selected((string) $id === (string) request('type'))>{{ $name }}</option>
+                  @endforeach
+              </select>
+            </div>
+            @endisset
+
+            @isset($numbers)
+            @foreach ($numbers as $name => [$label, $placeholder])
+            <div class="col-md-2">
+              <div class="input-group">
+                  <div class="input-group-prepend">
+                    <span class="input-group-text"><b>{{ $label }}</b></span>
+                  </div>
+                  <input type="number" min="0" class="form-control" id="{{ $name }}" data-filter="{{ $name }}" value="{{ request($name) }}" placeholder="{{ $placeholder }}" autocomplete="off">
+              </div>
+            </div>
+            @endforeach
+            @endisset
+
+            @isset($nationalities)
+            <div class="col-md-3">
+              <select class="form-control" id="nationality" data-filter="nationality" autocomplete="off">
+                  <option value="">All nationalities</option>
+                  @foreach ($nationalities as $nationality)
+                      <option value="{{ $nationality }}" @selected($nationality === (string) request('nationality'))>{{ $nationality }}</option>
                   @endforeach
               </select>
             </div>

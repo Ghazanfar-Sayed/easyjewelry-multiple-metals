@@ -44,6 +44,14 @@ class EnsureAllowedUrl
         'vatreportpurchases' => 'vatreport',
         'vatreportexpenses' => 'vatreport',
         'vatreportpaid' => 'vatreport',
+        'vatreportsalesreturns' => 'vatreport',
+        'vatreportpurchasereturns' => 'vatreport',
+        'vatreportreceived' => 'vatreport',
+        'salesreportfixinvoices' => 'salesreportbyitem',
+        'salesreportunfixinvoices' => 'salesreportbyitem',
+        'salesreportover55000' => 'salesreportbyparty',
+        'salesreportrepeatcustomers' => 'salesreportbyparty',
+        'salesreportbynationality' => 'salesreportbyparty',
     ];
 
     /** The legacy page (without ".php") whose permission opens "/$page". */

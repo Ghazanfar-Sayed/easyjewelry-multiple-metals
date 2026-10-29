@@ -50,6 +50,7 @@ class Cheques extends ReportSection
     protected function sectionRowActions(): array
     {
         return [
+            self::open('View', fn (array $record) => ExpenseResource::getUrl('view', ['record' => $record['_id']])),
             self::open('Edit', fn (array $record) => ExpenseResource::getUrl('edit', ['record' => $record['_id']])),
         ];
     }

@@ -3,11 +3,14 @@
 namespace App\Filament\Pages\Reports\Support;
 
 use App\Filament\Pages\Reports\PartyStatement;
+use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Models\PartyType;
 use App\Services\TradeAnalysis;
+use App\Services\VatRegisterService;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -33,7 +36,13 @@ use Filament\Tables\Table;
  *    detail (partyDetail());
  *  - Expenses By Customer / Supplier → the expense cheques paid to those parties, "Statement"
  *    opens the party statement;
- *  - Stock By Supplier (purchases) → the stock on hand now by the party it came in from.
+ *  - Stock By Supplier (purchases) → the stock on hand now by the party it came in from;
+ *  - Fix / Unfix Invoices → one row per document of that type; Over 55,000 → the documents worth
+ *    at least the threshold (default AED 55,000) with the party's nationality, ID and residence
+ *    and the cash received against them; "View" opens the document;
+ *  - Zero Rated / Tax Paid → the VAT registers of VatRegisterService (VatRegisterPage draws them);
+ *  - Repeat Customers → the parties with at least N documents (default 2), filterable by
+ *    nationality; By Nationality → one row per nationality, the button opens its customers.
  *
  * The page lists the tabs it shows in its TABS (with the legacy page that allows each) and hands
  * its getSubheading(), filterComponents() and table() to this trait when isAnalysisTab().
@@ -41,7 +50,13 @@ use Filament\Tables\Table;
 trait AnalysisTabs
 {
     /** The tab keys this trait draws (their labels are the page's TABS). */
-    public const ANALYSIS_TABS = ['supplier', 'purity', 'month', 'itemsummary', 'partytype', 'profit', 'fixunfix', 'expenses', 'stock'];
+    public const ANALYSIS_TABS = [
+        'supplier', 'purity', 'month', 'itemsummary', 'partytype', 'profit', 'fixunfix', 'expenses', 'stock',
+        'fixinvoices', 'unfixinvoices', 'zerorated', 'taxpaid', 'over55k', 'repeat', 'nationality',
+    ];
+
+    /** The VatRegisterService register a VAT tab draws. */
+    private const VAT_TABS = ['zerorated' => 'zerorated', 'taxpaid' => 'sales'];
 
     abstract protected function analysis(): TradeAnalysis;
 
@@ -73,6 +88,12 @@ trait AnalysisTabs
             'fixunfix' => [$title, 'Fixed % = Fix P.Weight ÷ P.Weight', ...$this->narrowedTo()],
             'expenses' => [$title, 'cheques on Expense accounts paid to '.strtolower($analysis::ROLE).'s, VAT free'],
             'stock' => [$title, 'on hand now, by the party each piece came in from', ...$this->narrowedTo()],
+            'fixinvoices' => [$title, 'one row per Fix '.$analysis::DOCUMENT.', its gold priced at the agreed rate; Amount = its total with VAT'],
+            'unfixinvoices' => [$title, 'one row per Unfix '.$analysis::DOCUMENT.': only the making is charged, the weight stays open; Amount = its making with VAT'],
+            'zerorated', 'taxpaid' => [$title, VatRegisterService::REGISTERS[self::VAT_TABS[$tab]]['note']],
+            'over55k' => [$title, $analysis::DOCUMENT.'s of '.fetchcurrencyabb(1).' '.number_format($this->threshold()).' or more (the cash-transaction reporting threshold for dealers in precious metals and stones), with the cash received against them'],
+            'repeat' => [$title, ...$this->narrowedTo()],
+            'nationality' => [$title, $money],
             default => [$title, ...$this->narrowedTo()],
         }));
     }
@@ -96,6 +117,27 @@ trait AnalysisTabs
             self::fromDatePicker()->helperText($tab === 'month' ? 'Empty = the last 12 months.' : 'Empty = 1970-01-01, like the legacy page.'),
             self::toDatePicker()->helperText('Empty = today.'),
         ];
+
+        if ($tab === 'over55k') {
+            $components[] = TextInput::make('threshold')
+                ->label('At least ('.fetchcurrencyabb(1).')')
+                ->numeric()
+                ->minValue(0)
+                ->placeholder('55,000');
+        }
+
+        if ($tab === 'repeat') {
+            $components[] = TextInput::make('mininvoices')
+                ->label('At least … '.$this->analysis()::DOCUMENT.'s')
+                ->integer()
+                ->minValue(1)
+                ->placeholder('2');
+            $components[] = Select::make('nationality')
+                ->label('Nationality')
+                ->placeholder('All nationalities')
+                ->searchable()
+                ->options(fn () => $this->analysis()->nationalityOptions());
+        }
 
         if (in_array($tab, ['profit', 'fixunfix'], true)) {
             $components[] = Select::make('type')
@@ -145,6 +187,10 @@ trait AnalysisTabs
                 'profit', 'fixunfix' => $this->partySummaryRows(),
                 'expenses' => $this->expenseRows(),
                 'stock' => $this->stockRows(),
+                'fixinvoices', 'unfixinvoices', 'over55k' => $this->documentRows(),
+                'zerorated', 'taxpaid' => VatRegisterPage::registerRows(self::VAT_TABS[$tab], $this->dateFilter('fromdate'), $this->dateFilter('todate'), Legacy::sessionBranch()),
+                'repeat' => $this->partySummaryRows(),
+                'nationality' => $this->nationalityRows(),
                 default => $this->itemSummaryRows(),
             })
             ->paginated(false)
@@ -187,6 +233,38 @@ trait AnalysisTabs
                     self::cell('type', 'Type'),
                     ...$this->figureColumns(['qty', 'gweight', 'pweight', 'making_cost', 'cost_per_g', 'share']),
                 ],
+                'fixinvoices', 'unfixinvoices' => [
+                    self::cell('date', 'Date'),
+                    self::cell('document', ucfirst($this->analysis()::DOCUMENT)),
+                    self::cell('label', $role)->wrap(),
+                    ...$this->figureColumns($tab === 'fixinvoices'
+                        ? ['qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value']
+                        : ['qty', 'gweight', 'pweight', 'making', 'vat', 'value']),
+                ],
+                'over55k' => [
+                    self::cell('date', 'Date'),
+                    self::cell('document', ucfirst($this->analysis()::DOCUMENT)),
+                    self::cell('label', $role)->wrap(),
+                    self::cell('nationality', 'Nationality'),
+                    self::cell('pid', 'ID / Passport No.'),
+                    self::cell('residence', 'Residence'),
+                    self::cell('fix', 'Fix / Unfix'),
+                    ...$this->figureColumns(['value', 'cash', 'received']),
+                ],
+                'zerorated', 'taxpaid' => VatRegisterPage::registerColumns(self::VAT_TABS[$tab]),
+                'repeat' => [
+                    self::cell('label', $role)->wrap(),
+                    self::cell('nationality', 'Nationality'),
+                    self::cell('type', 'Type'),
+                    ...$this->figureColumns(['documents']),
+                    self::cell('first', 'First'),
+                    self::cell('last', 'Last'),
+                    ...$this->figureColumns(['qty', 'gweight', 'net', 'average']),
+                ],
+                'nationality' => [
+                    self::cell('label', 'Nationality'),
+                    ...$this->figureColumns(['parties', 'documents', 'qty', 'gweight', 'pweight', 'gold', 'making', 'net', 'share']),
+                ],
                 default => [
                     self::cell('label', 'Item Code'),
                     self::cell('description', 'Item Description')->wrap(),
@@ -196,8 +274,10 @@ trait AnalysisTabs
             })
             ->recordActions(match ($tab) {
                 'itemsummary' => [$this->viewAction(static::analysisItemDetail())],
-                'profit', 'fixunfix' => [$this->viewAction(static::partyDetail())],
-                'partytype' => [$link($role.'s', Heroicon::OutlinedUserGroup)],
+                'profit', 'fixunfix', 'repeat' => [$this->viewAction(static::partyDetail())],
+                'partytype', 'nationality' => [$link($role.'s', Heroicon::OutlinedUserGroup)],
+                'fixinvoices', 'unfixinvoices', 'over55k' => [$link('View', Heroicon::OutlinedEye)],
+                'zerorated', 'taxpaid' => [VatRegisterPage::documentAction()],
                 'expenses' => [$link('Statement', Heroicon::OutlinedDocumentText)],
                 'stock' => [],
                 default => [$link('Items', Heroicon::OutlinedListBullet)],
@@ -288,23 +368,35 @@ trait AnalysisTabs
         ]);
     }
 
-    /** Profit By Customer / Fix-Unfix. @return array<array<string, mixed>> */
+    /** Profit By Customer / Fix-Unfix / Repeat Customers. @return array<array<string, mixed>> */
     public function partySummaryRows(): array
     {
         $type = $this->filter('type');
+
+        $repeat = $this->currentTab() === 'repeat';
+        $nationality = $this->filter('nationality');
 
         $report = $this->analysis()->byParty(
             $this->fromDate(),
             $this->toDate(),
             Legacy::sessionBranch(),
-            filled($type) ? (int) $type : null,
-            $this->currentTab() === 'profit' ? 'making_profit' : 'net',
+            ! $repeat && filled($type) ? (int) $type : null,
+            match ($this->currentTab()) {
+                'profit' => 'making_profit',
+                'repeat' => 'documents',
+                default => 'net',
+            },
+            $repeat ? $this->minInvoices() : 0,
+            $repeat && filled($nationality) ? (string) $nationality : null,
         );
 
         return $this->analysisRows($report, fn (array $row): array => [
             '_detail' => $row['id'] ?: null,
             'label' => self::partyLabel($row),
             'type' => e($row['type']),
+            'nationality' => e($row['nationality']),
+            'first' => e(date('d/m/Y', strtotime($row['first']))),
+            'last' => e(date('d/m/Y', strtotime($row['last']))),
             'making_profit_negative' => $row['making_profit'] < 0,
         ]);
     }
@@ -334,6 +426,64 @@ trait AnalysisTabs
             'label' => self::partyLabel($row),
             'type' => e($row['type']),
         ]);
+    }
+
+    /** Fix Invoices / Unfix Invoices / Over 55,000. @return array<array<string, mixed>> */
+    public function documentRows(): array
+    {
+        $tab = $this->currentTab();
+
+        $report = $this->analysis()->byDocument(
+            $this->fromDate(),
+            $this->toDate(),
+            Legacy::sessionBranch(),
+            match ($tab) {
+                'fixinvoices' => 2,
+                'unfixinvoices' => 1,
+                default => null,
+            },
+            $tab === 'over55k' ? $this->threshold() : null,
+        );
+
+        return $this->analysisRows($report, fn (array $row): array => [
+            '_link' => $this->analysis()::DOCUMENT === 'invoice' ? self::invoiceUrl($row['id']) : self::billUrl($row['id']),
+            'date' => e(date('d/m/Y', strtotime($row['date']))),
+            'document' => self::bold(e($row['document'])),
+            'label' => $row['party'] > 0 ? e($row['label']) : '<i>'.e($row['label']).'</i>',
+            'nationality' => e($row['nationality']),
+            'pid' => e($row['pid']),
+            'residence' => e($row['residence']),
+            'fix' => e($row['fix']),
+        ]);
+    }
+
+    /** @return array<array<string, mixed>> */
+    public function nationalityRows(): array
+    {
+        $report = $this->analysis()->byNationality($this->fromDate(), $this->toDate(), Legacy::sessionBranch());
+
+        return $this->analysisRows($report, fn (array $row): array => [
+            '_link' => $row['id'] !== '' && isset(static::tabDefinitions()['repeat'])
+                ? $this->tabUrl('repeat', ['nationality' => $row['id'], 'mininvoices' => 1])
+                : null,
+            'label' => $row['id'] !== '' ? self::bold(e($row['label'])) : '<i>'.e($row['label']).'</i>',
+        ]);
+    }
+
+    /** The Over 55,000 threshold: the filter, AED 55,000 when empty. */
+    protected function threshold(): float
+    {
+        $value = $this->filter('threshold');
+
+        return is_numeric($value) && (float) $value > 0 ? (float) $value : 55000.0;
+    }
+
+    /** Repeat Customers: at least this many documents, 2 when empty. */
+    protected function minInvoices(): int
+    {
+        $value = $this->filter('mininvoices');
+
+        return is_numeric($value) && (int) $value >= 1 ? (int) $value : 2;
     }
 
     /** A party in bold, a row that is no party (no supplier, no party on the document) in italics. */
@@ -434,6 +584,8 @@ trait AnalysisTabs
                 ? 'Karat: '.$this->filter('karat') : null,
             in_array($tab, ['profit', 'fixunfix'], true) && filled($type)
                 ? 'Type: '.((int) $type > 0 ? PartyType::name($type) : 'No type') : null,
+            $tab === 'repeat' ? 'at least '.$this->minInvoices().' '.$this->analysis()::DOCUMENT.'s' : null,
+            $tab === 'repeat' && filled($this->filter('nationality')) ? 'Nationality: '.$this->filter('nationality') : null,
         ]);
     }
 

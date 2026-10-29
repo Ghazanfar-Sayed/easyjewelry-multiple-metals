@@ -206,7 +206,7 @@ final class BillMath
      * quantity, gweight and — retail: subtotal / wholesale: totalmaking).
      *
      * @param  array<string, mixed>  $line
-     * @param  array<string, mixed>  $header  billtax, metalozrate, exchangerate
+     * @param  array<string, mixed>  $header  billtax, metalozrate, exchangerate, karatrates (bool, default true)
      * @return array<string, mixed>
      */
     public static function recomputeLine(array $line, array $header, string $variant, bool $divideMetalByExchangeRate): array
@@ -222,11 +222,14 @@ final class BillMath
         // only when it carries no rate does the pure-weight formula below price it. The karat
         // rate is in the base currency, so it is converted on the pages whose own formula
         // divides by the exchange rate — see App\Filament\Support\KaratPricing.
-        $metalvalue = KaratPricing::metalValue(
+        // The form's "Karat Rates" toggle (header 'karatrates' = false) disconnects them for this
+        // bill, so every line prices from the bill's own (manual) Rate (Ounce).
+        $karatValue = ($header['karatrates'] ?? true) ? KaratPricing::metalValue(
             $line,
             $header['metalozrate'] ?? 0,
             $divideMetalByExchangeRate ? ($header['exchangerate'] ?? 1) : null,
-        ) ?? self::metalValue($line['pweight'], $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $divideMetalByExchangeRate);
+        ) : null;
+        $metalvalue = $karatValue ?? self::metalValue($line['pweight'], $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $divideMetalByExchangeRate);
 
         if ($variant === self::WHOLESALE) {
             $line['totalmaking'] = self::a(self::n($line['totalmaking'] ?? 0));

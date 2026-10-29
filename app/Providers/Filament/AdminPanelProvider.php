@@ -66,7 +66,7 @@ class AdminPanelProvider extends PanelProvider
         // Accounting
         'Accounts', 'Journals', 'Cheques', 'Bank Transfers', 'Openings',
         // Reports
-        'Reports',
+        'Reports', 'VAT Reports',
         // Administration
         'Users', 'Settings', 'Shopify',
     ];
@@ -105,6 +105,7 @@ class AdminPanelProvider extends PanelProvider
         'Bank Transfers' => Heroicon::OutlinedArrowsRightLeft,
         'Reminders' => Heroicon::OutlinedClock,                     // fa-clock
         'Reports' => Heroicon::OutlinedChartBar,                    // fa-clipboard-check
+        'VAT Reports' => Heroicon::OutlinedCalculator,             // added after the port
         'Parties' => Heroicon::OutlinedUsers,                       // fa-people-arrows
         'Cheques' => Heroicon::OutlinedReceiptPercent,              // fa-receipt
         'Journals' => Heroicon::OutlinedBookOpen,                   // fa-book

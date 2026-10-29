@@ -185,6 +185,8 @@
 
         <div class="input-group-append">
           <span class="input-group-text"><b>$</b></span>
+          {{-- connect / disconnect the navbar karat rates for this bill (layouts/app: .ej-karat-link) --}}
+          <button type="button" class="btn btn-success btn-sm ej-karat-link" style="white-space:nowrap"><i class="fas fa-link"></i> Karat Rates</button>
         </div>
       </div>
 

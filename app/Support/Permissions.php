@@ -135,6 +135,12 @@ class Permissions
             'edit' => [],
             'delete' => [],
         ]],
+        'vat_code' => ['VAT Codes', 'Metal Items', [
+            'view' => ['viewvatcodes'],
+            'create' => [],
+            'edit' => [],
+            'delete' => [],
+        ]],
         'fix_metal' => ['Fixings', 'Metal Fixings', [
             'view' => ['viewfixings', 'viewfixing'],
             'create' => ['fixmetal'],
@@ -285,6 +291,8 @@ class Permissions
         'modaledititem' => ['edititemmodal', 'item.edit'],
         'modaladditemcategory' => ['additemcategorymodal', 'item_category.create'],
         'modaledititemcategory' => ['edititemcategorymodal', 'item_category.edit'],
+        'modaladdvatcode' => ['addvatcodemodal', 'vat_code.create'],
+        'modaleditvatcode' => ['editvatcodemodal', 'vat_code.edit'],
         'modaladdlocation' => ['addlocationmodal', 'location.create'],
         'modaleditlocation' => ['editlocationmodal', 'location.edit'],
         'modalchangelocation' => ['changelocationmodal', 'location.edit'],

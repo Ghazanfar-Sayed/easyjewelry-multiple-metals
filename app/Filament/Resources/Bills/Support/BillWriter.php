@@ -41,7 +41,9 @@ final class BillWriter
             'billtax' => (int) ($data['billtax'] ?? 2),
             'metalozrate' => BillMath::n($data['metalozrate'] ?? 0),
             'exchangerate' => BillMath::n($data['exchangerate'] ?? 1),
+            'karatrates' => (bool) ($data['karatrates'] ?? true),
         ];
+        unset($data['karatrates']);   // a form switch for this save only, not a tbl_bill column
         $divide = BillForm::dividesMetalByExchangeRate($variant, $operation);
 
         $details = [];

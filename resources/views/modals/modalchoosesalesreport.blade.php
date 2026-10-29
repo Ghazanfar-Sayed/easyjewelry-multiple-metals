@@ -83,6 +83,48 @@
             <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportexpensesbycustomer') }}">Expenses By Customer</a>
           </div>
           @endif
+          @if (\App\Support\LegacyAccess::allows('salesreportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportfixinvoices') }}">Fix Invoices</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('salesreportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportunfixinvoices') }}">Unfix Invoices</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('vatreport'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/vatreportzerorated') }}">Zero Rated Sales</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('vatreport'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/vatreportsales') }}">Tax Paid (VAT on Sales)</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('salesreportbyparty'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportover55000') }}">Over 55,000</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('salesreportbyparty'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportrepeatcustomers') }}">Repeat Customers</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('salesreportbyparty'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/salesreportbynationality') }}">Sales Report By Nationality</a>
+          </div>
+          @endif
           </div>
 
 

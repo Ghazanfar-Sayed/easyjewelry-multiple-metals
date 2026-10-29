@@ -20,6 +20,7 @@ class PurchaseReturns extends DocumentSection
     protected function sectionRowActions(): array
     {
         return [
+            self::open('View', fn (array $record) => PurchaseReturnResource::getUrl('view', ['record' => $record['_id']])),
             self::open('Edit', fn (array $record) => PurchaseReturnResource::getUrl('edit', ['record' => $record['_id']])),
         ];
     }

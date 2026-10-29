@@ -480,7 +480,7 @@
                 'layaway'              => $can('layaway.create') || $page('viewlayaways'),
                 'purchases'            => $page(['enterbill', 'enterbillwholesale', 'viewbills']),
                 'debitnotes'           => $page(['enterpurchasereturn', 'viewpurchasereturns']),
-                'items'                => $can('item.create') || $page('viewitems') || $can('item_category.create') || $page('viewitemcategories'),
+                'items'                => $can('item.create') || $page('viewitems') || $can('item_category.create') || $page('viewitemcategories') || $can('vat_code.create') || $page('viewvatcodes'),
                 'barcodes'             => $page('viewbarcodes'),
                 'transfers'            => $can('transfer_metal.create') || $page('viewtransfersmt') || $isAdmin,
                 'exchanges'            => $page(['exchangemetal', 'viewexchangesem']),
@@ -499,7 +499,9 @@
                 'cheques'              => $page(['enterexpense', 'viewexpenses']),
                 'banktransfers'        => $page(['entertransferbt', 'viewtransfersbt']),
                 'openings'             => $page(['partyopenings', 'openmetal', 'viewopeningsm']),
-                'reports'              => $page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'vatreport', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'profitandlosssheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
+                'reports'              => $page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'profitandlosssheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
+                // added after the port: the VAT Report and the page of each of its lines (VatRegisterController)
+                'vatreports'           => $page('vatreport'),
                 'users'                => $can('user.create') || $page('viewusers') || $can('salesman.create') || $page('viewsalesmen') || $isAdmin,
                 'settings'             => $page(['generalset', 'generalbac', 'invoicetemplate', 'viewbranches', 'viewcurrencies']) || $can(['branch.create', 'currency.create']),
                 'shopify'              => $page(['shopifytobeadded', 'shopifyactive', 'shopifyinvalid', ...$priceChangePages, 'shopifypricecheck', 'shopifysyncinventory', 'viewfields']),
@@ -512,7 +514,7 @@
                 'position'      => $nav['fixings'] || $nav['trading'] || $nav['revaluations'],
                 'parties'       => $nav['parties'] || $nav['metaltransactions'] || $nav['currencytransactions'] || $nav['scheme'] || $nav['loan'],
                 'accounting'    => $nav['accounts'] || $nav['journals'] || $nav['cheques'] || $nav['banktransfers'] || $nav['openings'],
-                'reports'       => $nav['reports'],
+                'reports'       => $nav['reports'] || $nav['vatreports'],
                 'admin'         => $nav['users'] || $nav['settings'] || $nav['shopify'],
             ];
         @endphp
@@ -867,6 +869,23 @@
                     <a href="{{ url('/viewitemcategories') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Categories</p>
+                    </a>
+                  </li>
+                  @endif
+                  {{-- Added after the port: the VAT code of an item (App\Models\VatCode) --}}
+                  @if ($can('vat_code.create'))
+                  <li class="nav-item">
+                    <a data-toggle="modal" data-target="#addvatcodemodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Add VAT Code</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('viewvatcodes'))
+                  <li class="nav-item">
+                    <a href="{{ url('/viewvatcodes') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>View VAT Codes</p>
                     </a>
                   </li>
                   @endif
@@ -1680,25 +1699,6 @@
                   </li>
                 </ul>
                 @endif
-                @if ($page('vatreport'))
-                <ul class="nav nav-treeview">
-                  <li class="nav-item">
-                    <a  href="{{ url('/vatreport') }}"  class="nav-link">
-                      <i class="far fa-circle nav-icon"></i>
-                      <p>VAT Report</p>
-                    </a>
-                  </li>
-                </ul>
-                {{-- Added after the port: the document registers behind the VAT Report lines (VatRegisterService) --}}
-                <ul class="nav nav-treeview">
-                  <li class="nav-item">
-                    <a  href="{{ url('/vatreportsales') }}"  class="nav-link">
-                      <i class="far fa-circle nav-icon"></i>
-                      <p>VAT Registers</p>
-                    </a>
-                  </li>
-                </ul>
-                @endif
                 @if ($page('stockaging'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
@@ -1782,6 +1782,32 @@
                   </li>
                 </ul>
                 @endif
+              </li>
+        @endif
+
+        {{-- Added after the port: the VAT Report (moved out of Reports) and one page per VAT line (VatRegisterService) --}}
+        @if ($nav['vatreports'])
+              <li class="nav-item">
+                <a  class="nav-link">
+                  <i class="nav-icon fas fa-percent"></i>
+                  <p>VAT Reports<i class="right fas fa-angle-left"></i></p>
+                </a>
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a  href="{{ url('/vatreport') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>VAT Report</p>
+                    </a>
+                  </li>
+                  @foreach (\App\Services\VatRegisterService::REGISTERS as $vatRegister => $vatMeta)
+                  <li class="nav-item">
+                    <a  href="{{ url('/vatreport'.$vatRegister) }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>{{ $vatMeta['title'] }}</p>
+                    </a>
+                  </li>
+                  @endforeach
+                </ul>
               </li>
         @endif
 
@@ -2195,6 +2221,11 @@ $(document).ready(function(){
       return window.ejNum(fallback);
     }
 
+    // the page's "Karat Rates" button disconnected them: this document prices from its own Rate (Ounce)
+    if (! window.ejKaratRatesLinked) {
+      return window.ejNum(fallback);
+    }
+
     var rate = window.ejKaratRate($row.find('.pkarat').val());
 
     if (!(rate > 0)) {
@@ -2212,6 +2243,40 @@ $(document).ready(function(){
     $('.pgweight').first().trigger('change');
     $('#metalozrate').trigger('change');
   };
+
+  // ---------------------------------------------------------------------------
+  // Connect / disconnect the navbar karat rates for the document being entered
+  // (a .ej-karat-link button next to Rate (Ounce)). Disconnected, every line prices
+  // at the page's own pure-weight formula from a manually typed Rate (Ounce); the
+  // navbar rates themselves are not touched. Only this page load is affected: the
+  // next document starts connected again.
+  // ---------------------------------------------------------------------------
+  window.ejKaratRatesLinked = true;
+
+  window.ejShowKaratLink = function () {
+    var linked = window.ejKaratRatesLinked;
+
+    $('.ej-karat-link')
+      .toggleClass('btn-success', linked)
+      .toggleClass('btn-warning', ! linked)
+      .attr('title', linked
+        ? 'Lines are priced at the Karat Rates. Click to disconnect and price from a manual Rate (Ounce).'
+        : 'Lines are priced from this bill\'s Rate (Ounce). Click to connect the Karat Rates again.')
+      .html(linked ? '<i class="fas fa-link"></i> Karat Rates' : '<i class="fas fa-unlink"></i> Manual Rate');
+  };
+
+  $(document).on('click', '.ej-karat-link', function (e) {
+    e.preventDefault();
+    window.ejKaratRatesLinked = ! window.ejKaratRatesLinked;
+    window.ejShowKaratLink();
+    window.ejRepriceRows();
+
+    if (! window.ejKaratRatesLinked) {
+      $('#metalozrate').trigger('focus').trigger('select');
+    }
+  });
+
+  window.ejShowKaratLink();
 
   // ---------------------------------------------------------------------------
   // Fix / Unfix (tbl_*.invoicetype / billtype / salesreturntype / purchasereturntype:
@@ -2253,6 +2318,7 @@ $(document).ready(function(){
     }
 
     $('#metalozrate, #metalgrate').prop('readonly', unfix).toggleClass('ej-rate-locked', unfix);
+    $('.ej-karat-link').prop('disabled', unfix);   // an Unfix document prices no gold either way
 
     $oz.trigger('change');   // recomputes Rate (g) and every line of the document
   };

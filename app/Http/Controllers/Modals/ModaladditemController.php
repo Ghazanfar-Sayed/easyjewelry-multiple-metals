@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Models\VatCode;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,9 +20,11 @@ class ModaladditemController extends Controller
                 'standard_purity' => (float) $request->input('standard_purityadditem'),
                 'actual_purity' => (float) $request->input('actual_purityadditem'),
                 'description' => (string) $request->input('descriptionadditem'),
-                'taxable' => (int) $request->input('taxableadditem'),
+                // a VAT code decides the taxable flag (App\Models\VatCode)
+                'taxable' => VatCode::taxableFor($request->input('vatcodeadditem')) ?? (int) $request->input('taxableadditem'),
                 'barcodeable' => (int) $request->input('barcodeableadditem'),
                 'category_id' => (int) $request->input('categoryadditem') ?: null,
+                'vat_code_id' => VatCode::taxableFor($request->input('vatcodeadditem')) === null ? null : (int) $request->input('vatcodeadditem'),
             ]);
             recordItemAudit($id, 'Added', $request->user()->userid ?? 0);
         } catch (QueryException) {

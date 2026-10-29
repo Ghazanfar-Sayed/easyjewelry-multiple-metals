@@ -14,10 +14,12 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
@@ -121,6 +123,24 @@ class BillForm
                                 $set('metalgrate', BillMath::gramRateFromOzRate($state, $get('metalexchangerate')));
                                 self::recomputeAllLines($get, $set, $variant, $operation);
                             }),
+
+                        // Added after the port: connect / disconnect the navbar karat rates for this bill
+                        // only. Off, every line prices from the Rate (Ounce) above, typed by hand
+                        // (BillMath::recomputeLine, header 'karatrates'); not stored on tbl_bill.
+                        Toggle::make('karatrates')
+                            ->label('Karat Rates')
+                            ->helperText(fn (Get $get) => $get('karatrates') ? 'Lines priced at the Karat Rates' : 'Manual: lines priced from Rate (Ounce)')
+                            ->onIcon(Heroicon::Link)
+                            ->offIcon(Heroicon::LinkSlash)
+                            ->onColor('success')
+                            ->offColor('warning')
+                            ->default(true)
+                            // the edit page fills from tbl_bill, which has no such column
+                            ->afterStateHydrated(fn (Toggle $component, $state) => $state === null ? $component->state(true) : null)
+                            ->dehydrated()
+                            ->inline(false)
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
 
                         // legacy: visibility:hidden but posted; computed from the ounce rate (and vice versa)
                         TextInput::make('metalgrate')
@@ -511,6 +531,7 @@ class BillForm
             'billtax' => $get('../../billtax'),
             'metalozrate' => $get('../../metalozrate'),
             'exchangerate' => $get('../../exchangerate'),
+            'karatrates' => (bool) ($get('../../karatrates') ?? true),
         ], $variant, self::dividesMetalByExchangeRate($variant, $operation));
 
         foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {
@@ -521,7 +542,7 @@ class BillForm
     /** Header change (rates, tax, party): recompute every line from the root. */
     public static function recomputeAllLines(Get $get, Set $set, string $variant, string $operation): void
     {
-        $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate')];
+        $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true)];
         $divide = self::dividesMetalByExchangeRate($variant, $operation);
 
         foreach ((array) $get('details') as $key => $line) {

@@ -88,46 +88,55 @@
 }
 
 /* Expanded sidebar / mobile drawer: a slim 6px scrollbar (default 15px) with little
-   padding beside it, so labels keep their width (sidebarWidth 17rem). */
+   padding beside it, so labels keep their width (sidebarWidth 17rem). The report tab bar
+   (filament/pages/reports/report-tabs.blade.php, .ej-report-tabs) scrolls sideways with the same one. */
 .fi-sidebar.fi-sidebar-open .fi-sidebar-nav {
     padding-inline-end: var(--ej-space-1);
 }
 
 .fi-sidebar-nav::-webkit-scrollbar,
-.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar {
+.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar,
+.ej-report-tabs::-webkit-scrollbar {
     width: 6px;
+    height: 6px;
 }
 
 .fi-sidebar-nav::-webkit-scrollbar-track,
-.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-track {
+.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-track,
+.ej-report-tabs::-webkit-scrollbar-track {
     background: transparent;
 }
 
 .fi-sidebar-nav::-webkit-scrollbar-thumb,
-.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb {
+.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb,
+.ej-report-tabs::-webkit-scrollbar-thumb {
     background-color: rgb(86 101 124 / 0.35);
     border-radius: 9999px;
 }
 
 .fi-sidebar-nav::-webkit-scrollbar-thumb:hover,
-.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb:hover {
+.fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb:hover,
+.ej-report-tabs::-webkit-scrollbar-thumb:hover {
     background-color: rgb(86 101 124 / 0.6);
 }
 
 .dark .fi-sidebar-nav::-webkit-scrollbar-thumb,
-.dark .fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb {
+.dark .fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb,
+.dark .ej-report-tabs::-webkit-scrollbar-thumb {
     background-color: rgb(255 255 255 / 0.18);
 }
 
 .dark .fi-sidebar-nav::-webkit-scrollbar-thumb:hover,
-.dark .fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb:hover {
+.dark .fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb:hover,
+.dark .ej-report-tabs::-webkit-scrollbar-thumb:hover {
     background-color: rgb(255 255 255 / 0.32);
 }
 
 /* Firefox has no ::-webkit-scrollbar; its standard thin scrollbar is the closest match. */
 @supports not selector(::-webkit-scrollbar) {
     .fi-sidebar-nav,
-    .fi-main-sidebar .fi-dropdown-panel {
+    .fi-main-sidebar .fi-dropdown-panel,
+    .ej-report-tabs {
         scrollbar-width: thin;
     }
 }

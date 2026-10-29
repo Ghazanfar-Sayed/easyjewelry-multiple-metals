@@ -37,6 +37,7 @@
                     <th>Description</th>
                     <th>Standard Purity</th>
                     <th>Actual Purity</th>
+                    <th>VAT Code</th>
                     <th>Taxable</th>
                     <th>Barcodeable</th>
                     <th>Total Quantity</th>
@@ -60,6 +61,7 @@
                     <td>{{ $rowitem->description }}</td>
                     <td>{{ number_format($rowitem->standard_purity, $weight_accuracy) }}</td>
                     <td>{{ number_format($rowitem->actual_purity, $weight_accuracy) }}</td>
+                    <td>{{ $row['vatcode'] }}</td>
                     <td><b>{{ $row['taxable'] }}</b></td>
                     <td><b>{{ $row['barcodeable'] }}</b></td>
                     <td>{{ number_format($row['quantity'], 0) }} <b>Pc(s)</b></td>
@@ -82,6 +84,7 @@
             </tbody>
             <tfoot>
               <tr>
+                  <th></th>
                   <th></th>
                   <th></th>
                   <th></th>
@@ -122,11 +125,11 @@ $(document).ready (function (){
         "scrollX": true,
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true},
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true},
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Items', footer : true}
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Items', footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Items', footer : true },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Items', footer : true},
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Items', footer : true},
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Items', footer : true}
 ]
     });
 
@@ -149,6 +152,7 @@ $(document).ready (function (){
                             $('#barcodeableedititem').val(data['barcodeable']);
                             $('#descriptionedititem').val(data['description']);
                             $('#categoryedititem').val(data['category_id'] || '');
+                            $('#vatcodeedititem').val(data['vat_code_id'] || '');
                           }
                     })
 

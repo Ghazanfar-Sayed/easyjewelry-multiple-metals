@@ -2,9 +2,17 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Pages\Reports\VatRegisters;
+use App\Filament\Pages\Reports\Vat\VatOnExpense;
+use App\Filament\Pages\Reports\Vat\VatOnPurchaseReturn;
+use App\Filament\Pages\Reports\Vat\VatOnSales;
+use App\Filament\Pages\Reports\Vat\VatOnSalesReturn;
+use App\Filament\Pages\Reports\Vat\VatPaid;
+use App\Filament\Pages\Reports\Vat\VatReceived;
+use App\Filament\Pages\Reports\Vat\VatRegisterPage;
+use App\Filament\Pages\Reports\Vat\ZeroRatedSales;
 use App\Filament\Pages\Reports\VatReport;
 use App\Models\User;
+use App\Providers\Filament\AdminPanelProvider;
 use App\Services\VatRegisterService;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
@@ -52,9 +60,9 @@ class VatRegisterTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_vat_on_sales_lists_the_invoices_with_vat_and_the_sales_returns(): void
+    public function test_vat_on_sales_lists_the_invoices_with_vat(): void
     {
-        $report = app(VatRegisterService::class)->sales(self::DATE, self::DATE, self::BRANCH);
+        $report = app(VatRegisterService::class)->report('sales', self::DATE, self::DATE, self::BRANCH);
 
         $this->assertSame(
             [
@@ -62,16 +70,26 @@ class VatRegisterTest extends TestCase
                 ['invoice', $this->id['mixed'], 'VR Customer 0501', 'TRN-C-100', 'Fix', 1000.0, 50.0, 1050.0],
                 // Unfix: the making (300), not the line subtotal that still carries a metal value
                 ['invoice', $this->id['unfix'], 'VR Customer 0501', 'TRN-C-100', 'Unfix', 300.0, 15.0, 315.0],
-                ['salesreturn', $this->id['salesreturn'], 'VR Customer 0501', 'TRN-C-100', 'Fix', -200.0, -10.0, -210.0],
             ],
             $this->shape($report['rows'], ['kind', 'id', 'label', 'trn', 'fix', 'standard', 'vat', 'total'])
         );
+        $this->assertSame(['standard' => 1300.0, 'vat' => 65.0, 'total' => 1365.0], $report['totals']['net']);
 
-        $this->assertSame(['standard' => 1300.0, 'vat' => 65.0, 'total' => 1365.0], $report['totals']['documents']);
-        $this->assertSame(['standard' => 1100.0, 'vat' => 55.0, 'total' => 1155.0], $report['totals']['net']);
+        // = VAT on Sales of the VAT Report
+        $this->assertSame(65.0, $this->vatReport('VAT on Sales'));
+    }
 
-        // = VAT on Sales and VAT on Sales Return of the VAT Report
-        $this->assertSame([65.0, 10.0], [$this->vatReport('VAT on Sales'), $this->vatReport('VAT on Sales Return')]);
+    public function test_vat_on_sales_return_lists_the_credit_notes_with_vat(): void
+    {
+        $report = app(VatRegisterService::class)->report('salesreturns', self::DATE, self::DATE, self::BRANCH);
+
+        // positive, as the VAT Report's line
+        $this->assertSame(
+            [['salesreturn', $this->id['salesreturn'], 'VR Customer 0501', 'TRN-C-100', 200.0, 10.0, 210.0]],
+            $this->shape($report['rows'], ['kind', 'id', 'label', 'trn', 'standard', 'vat', 'total'])
+        );
+        $this->assertSame(10.0, $report['totals']['net']['vat']);
+        $this->assertSame(10.0, $this->vatReport('VAT on Sales Return'));
     }
 
     public function test_zero_rated_sales_take_the_lines_without_vat(): void
@@ -88,19 +106,27 @@ class VatRegisterTest extends TestCase
         $this->assertSame(['zero' => 4172.5], $report['totals']['net']);
     }
 
-    public function test_vat_on_purchases_lists_the_bills_with_vat_and_the_purchase_returns(): void
+    public function test_vat_on_purchases_lists_the_bills_with_vat(): void
     {
-        $report = app(VatRegisterService::class)->purchases(self::DATE, self::DATE, self::BRANCH);
+        $report = app(VatRegisterService::class)->report('purchases', self::DATE, self::DATE, self::BRANCH);
 
+        // the tax-free bill is left out
         $this->assertSame(
-            [
-                ['bill', $this->id['bill'], 'VR Supplier 0601', 'TRN-S-200', 2000.0, 100.0],
-                ['purchasereturn', $this->id['purchasereturn'], 'VR Supplier 0601', 'TRN-S-200', -400.0, -20.0],
-            ],
+            [['bill', $this->id['bill'], 'VR Supplier 0601', 'TRN-S-200', 2000.0, 100.0]],
             $this->shape($report['rows'], ['kind', 'id', 'label', 'trn', 'standard', 'vat'])
         );
-        $this->assertSame(80.0, $report['totals']['net']['vat']);
-        $this->assertSame([100.0, 20.0], [$this->vatReport('VAT on Purchase'), $this->vatReport('VAT on Purchase Return')]);
+        $this->assertSame(100.0, $this->vatReport('VAT on Purchase'));
+    }
+
+    public function test_vat_on_purchase_return_lists_the_debit_notes_with_vat(): void
+    {
+        $report = app(VatRegisterService::class)->report('purchasereturns', self::DATE, self::DATE, self::BRANCH);
+
+        $this->assertSame(
+            [['purchasereturn', $this->id['purchasereturn'], 'VR Supplier 0601', 'TRN-S-200', 400.0, 20.0, 420.0]],
+            $this->shape($report['rows'], ['kind', 'id', 'label', 'trn', 'standard', 'vat', 'total'])
+        );
+        $this->assertSame(20.0, $this->vatReport('VAT on Purchase Return'));
     }
 
     public function test_vat_on_expenses_lists_the_cheques_with_vat(): void
@@ -114,19 +140,100 @@ class VatRegisterTest extends TestCase
         $this->assertSame(25.0, $this->vatReport('VAT on Expense'));
     }
 
-    public function test_vat_paid_lists_the_payments_and_refunds_without_a_party(): void
+    public function test_vat_paid_and_vat_received_list_the_payments_without_a_party(): void
     {
-        $report = app(VatRegisterService::class)->payments(self::DATE, self::DATE, self::BRANCH);
+        $service = app(VatRegisterService::class);
+        $paid = $service->report('paid', self::DATE, self::DATE, self::BRANCH);
+        $received = $service->report('received', self::DATE, self::DATE, self::BRANCH);
+
+        // the receipt from the customer has a party: not VAT
+        $this->assertSame(
+            [['VAT Payment #'.$this->id['payment'], 'VR Bank', 'Cheque', 'CHQ-77', 1000.0]],
+            $this->shape($paid['rows'], ['document', 'bank', 'method', 'cheque', 'amount'])
+        );
+        $this->assertSame(
+            [['VAT Refund #'.$this->id['refund'], 'VR Bank', 200.0]],
+            $this->shape($received['rows'], ['document', 'bank', 'amount'])
+        );
+        $this->assertSame([1000.0, 200.0], [$paid['totals']['net']['amount'], $received['totals']['net']['amount']]);
+        $this->assertSame([1000.0, 200.0], [$this->vatReport('VAT Paid'), $this->vatReport('VAT Received')]);
+    }
+
+    /** Every register's title is its VAT Report line, in the VAT Report's order. */
+    public function test_there_is_one_register_per_line_of_the_vat_report(): void
+    {
+        $lines = array_column(array_filter(VatReport::build(self::DATE, self::DATE, self::BRANCH)['rows'], fn (array $row) => $row['type'] !== ''), 'type');
+
+        $this->assertSame($lines, array_column(VatRegisterService::REGISTERS, 'title'));
+        $this->assertSame(array_keys(VatRegisterService::REGISTERS), array_keys(VatRegisterPage::PAGES));
+    }
+
+    /** One row per item line, adding up to the documents; the item and its VAT rate on each. */
+    public function test_the_line_view_adds_up_to_the_documents(): void
+    {
+        $service = app(VatRegisterService::class);
+
+        foreach (['sales', 'zerorated', 'salesreturns', 'purchases', 'purchasereturns', 'expenses'] as $register) {
+            $this->assertSame(
+                array_map(fn ($sum) => round($sum, 6), $service->report($register, self::DATE, self::DATE, self::BRANCH)['totals']['net']),
+                array_map(fn ($sum) => round($sum, 6), $service->lines($register, self::DATE, self::DATE, self::BRANCH)['totals']['net']),
+                $register
+            );
+        }
 
         $this->assertSame(
             [
-                ['VAT Payment', 'VR Bank', 1000.0, 0.0],
-                ['VAT Refund', 'VR Bank', 0.0, 200.0],
+                [$this->id['mixed'], 'VR-22', '5%', 1000.0, 50.0],
+                [$this->id['unfix'], 'VR-22', '5%', 300.0, 15.0],
             ],
-            $this->shape($report['rows'], ['document', 'bank', 'paid', 'refunded'])
+            $this->shape($service->lines('sales', self::DATE, self::DATE, self::BRANCH)['rows'], ['id', 'item', 'vatrate', 'standard', 'vat'])
         );
-        $this->assertSame(['paid' => 1000.0, 'refunded' => 200.0, 'net' => 800.0], $report['totals']['net']);
-        $this->assertSame([1000.0, 200.0], [$this->vatReport('VAT Paid'), $this->vatReport('VAT Received')]);
+
+        // the mixed invoice's non-taxable line and the tax-free USD invoice
+        $this->assertSame(
+            [[$this->id['mixed'], 500.0], [$this->id['taxfree'], 3672.5]],
+            $this->shape($service->lines('zerorated', self::DATE, self::DATE, self::BRANCH)['rows'], ['id', 'zero'])
+        );
+
+        // one row per account the cheque charged
+        $this->assertSame(
+            [['VR Rent', 300.0, 15.0], ['VR Utilities', 200.0, 10.0]],
+            $this->shape($service->lines('expenses', self::DATE, self::DATE, self::BRANCH)['rows'], ['account', 'net', 'vat'])
+        );
+    }
+
+    /** A Fix invoice whose VAT carries a roundoff: one adjustment row keeps the line view on the document VAT. */
+    public function test_the_line_view_adds_the_roundoff_of_a_document(): void
+    {
+        $customer = (int) DB::table('tbl_party')->where('trn', 'TRN-C-100')->value('id');
+        $item = (int) DB::table('tbl_item')->where('item_code', 'VR-22')->value('id');
+        $id = $this->document('invoice', $customer, 2, 1, 1.0, $item, [[100, 0, 5], [100, 0, 5]], '2031-07-01');
+        DB::table('tbl_invoice')->where('id', $id)->update(['roundoff' => 0.4]);
+
+        $service = app(VatRegisterService::class);
+        $lines = $service->lines('sales', '2031-07-01', '2031-07-01', self::BRANCH);
+
+        $this->assertSame(
+            [['VR-22', 100.0, 5.0], ['VR-22', 100.0, 5.0], ['', 0.0, 0.4]],
+            $this->shape($lines['rows'], ['item', 'standard', 'vat'])
+        );
+        $this->assertSame(10.4, round($lines['totals']['net']['vat'], 6));
+        $this->assertSame(10.4, round($service->report('sales', '2031-07-01', '2031-07-01', self::BRANCH)['totals']['net']['vat'], 6));
+    }
+
+    public function test_the_summary_adds_the_register_up_by_month_and_by_type(): void
+    {
+        $service = app(VatRegisterService::class);
+        $rows = $service->report('sales', self::DATE, '2031-06-16', self::BRANCH)['rows'];
+
+        $this->assertSame(
+            ['2031-06' => ['label' => 'Jun 2031', 'count' => 3, 'standard' => 2299.0, 'vat' => 114.95, 'total' => 2413.95]],
+            array_map(fn (array $month) => array_map(fn ($value) => is_float($value) ? round($value, 6) : $value, $month), $service->byMonth($rows, ['standard', 'vat', 'total']))
+        );
+        $this->assertSame(
+            ['Fix' => 2, 'Unfix' => 1],
+            array_map(fn (array $group) => $group['count'], $service->breakdown($rows, 'fix', ['vat']))
+        );
     }
 
     public function test_the_classic_pages_render_the_registers(): void
@@ -138,40 +245,111 @@ class VatRegisterTest extends TestCase
             ->get('/vatreportsales?'.$query)
             ->assertOk()
             ->assertSee('TRN-C-100')
-            ->assertSee('<i>Sales Return #'.$this->id['salesreturn'].'</i>', false)
-            ->assertSee('1,155.00')
+            ->assertDontSee('Sales Return #'.$this->id['salesreturn'])
+            ->assertSee('1,365.00')
             ->assertSee('viewinvoice?id='.$this->id['mixed'], false)
-            ->assertSee('vatreportzerorated?fromdate=15%2F06%2F2031&amp;todate=15%2F06%2F2031&amp;branch='.self::BRANCH, false);
+            ->assertSee('By Month')
+            ->assertSee('Jun 2031')
+            ->assertSee('adds up to <b>VAT on Sales</b>', false);
+
+        $this->actingAs($admin)->get('/vatreportsales?'.$query.'&show=lines')->assertOk()->assertSee('<td>VR-22</td>', false)->assertSee('5%')->assertSee('1,365.00');
 
         $this->actingAs($admin)->get('/vatreportzerorated?'.$query)->assertOk()->assertSee('4,172.50')->assertSee('Tax-free invoice');
-        $this->actingAs($admin)->get('/vatreportpurchases?'.$query)->assertOk()->assertSee('TRN-S-200')->assertSee('viewpurchasereturn?id='.$this->id['purchasereturn'], false);
+        $this->actingAs($admin)->get('/vatreportsalesreturns?'.$query)->assertOk()->assertSee('Sales Return #'.$this->id['salesreturn'])->assertSee('210.00')->assertSee('viewsalesreturn?id='.$this->id['salesreturn'], false);
+        $this->actingAs($admin)->get('/vatreportpurchases?'.$query)->assertOk()->assertSee('TRN-S-200')->assertSee('viewbill?id='.$this->id['bill'], false);
+        $this->actingAs($admin)->get('/vatreportpurchasereturns?'.$query)->assertOk()->assertSee('420.00')->assertSee('viewpurchasereturn?id='.$this->id['purchasereturn'], false);
         $this->actingAs($admin)->get('/vatreportexpenses?'.$query)->assertOk()->assertSee('VR Rent, VR Utilities')->assertSee('viewexpense?id='.$this->id['cheque'], false);
-        $this->actingAs($admin)->get('/vatreportpaid?'.$query)->assertOk()->assertSee('VAT Refund')->assertSee('800.00');
+        $this->actingAs($admin)->get('/vatreportpaid?'.$query)->assertOk()->assertSee('VAT Payment #'.$this->id['payment'])->assertDontSee('VAT Refund #')->assertSee('1,000.00');
+        $this->actingAs($admin)->get('/vatreportreceived?'.$query)->assertOk()->assertSee('VAT Refund #'.$this->id['refund'])->assertDontSee('VAT Payment #');
+
+        // the VAT Report's lines open their pages
+        $this->actingAs($admin)->get('/vatreport?'.$query)->assertOk()->assertSee('vatreportreceived?fromdate=15%2F06%2F2031', false);
     }
 
-    public function test_the_filament_page_renders_the_registers(): void
+    /** "VAT Reports" next to "Reports" in the Reports section of both sidebars. */
+    public function test_the_sidebars_have_a_vat_reports_group(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $html = $this->actingAs($admin)->get('/vatreportsales')->assertOk()->getContent();
+        $group = strpos($html, '<p>VAT Reports<i');
+        $this->assertNotFalse($group);
+        $this->assertGreaterThan(strpos($html, '<p>Reports<i'), $group);
+        $this->assertLessThan(strpos($html, 'data-section="admin"'), $group);
+        foreach (array_keys(VatRegisterService::REGISTERS) as $register) {
+            $this->assertStringContainsString(url('/vatreport'.$register).'"', substr($html, $group, 6000), $register);
+        }
+
+        $this->assertSame('VAT Reports', VatReport::getNavigationGroup());
+        foreach (VatRegisterPage::PAGES as $page) {
+            $this->assertSame('VAT Reports', $page::getNavigationGroup());
+        }
+        $at = array_search('Reports', AdminPanelProvider::GROUPS, true);
+        $this->assertSame(['Reports', 'VAT Reports'], array_slice(AdminPanelProvider::GROUPS, $at, 2));
+    }
+
+    public function test_the_filament_pages_render_the_registers(): void
     {
         $admin = User::where('role', 1)->firstOrFail();
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $filters = ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH];
 
         Livewire::actingAs($admin)
-            ->test(VatRegisters::class, ['tab' => 'sales', 'filters' => $filters])
+            ->test(VatOnSales::class, ['filters' => $filters])
             ->assertOk()
             ->assertSee('TRN-C-100')
-            ->assertSee('1,155.00');
+            ->assertSee('1,365.00')
+            ->assertSee('Jun 2031')
+            ->assertSee('Lines (every item)');
 
         Livewire::actingAs($admin)
-            ->test(VatRegisters::class, ['tab' => 'zerorated', 'filters' => $filters])
+            ->test(VatOnSales::class, ['filters' => $filters, 'show' => 'lines'])
+            ->assertOk()
+            ->assertSee('VR-22')
+            ->assertSee('5%')
+            ->assertSee('1,365.00');
+
+        Livewire::actingAs($admin)
+            ->test(VatOnSalesReturn::class, ['filters' => $filters])
+            ->assertOk()
+            ->assertSee('Sales Return #'.$this->id['salesreturn'])
+            ->assertSee('210.00');
+
+        Livewire::actingAs($admin)
+            ->test(VatOnPurchaseReturn::class, ['filters' => $filters])
+            ->assertOk()
+            ->assertSee('Purchase Return #'.$this->id['purchasereturn'])
+            ->assertSee('420.00');
+
+        Livewire::actingAs($admin)
+            ->test(ZeroRatedSales::class, ['filters' => $filters])
             ->assertOk()
             ->assertSee('Non-taxable items')
             ->assertSee('4,172.50');
 
         Livewire::actingAs($admin)
-            ->test(VatRegisters::class, ['tab' => 'paid', 'filters' => $filters])
+            ->test(VatOnExpense::class, ['filters' => $filters])
             ->assertOk()
-            ->assertSee('VR Bank')
-            ->assertSee('800.00');
+            ->assertSee('By Account')
+            ->assertSee('VR Utilities');
+
+        Livewire::actingAs($admin)
+            ->test(VatPaid::class, ['filters' => $filters])
+            ->assertOk()
+            ->assertSee('VAT Payment #'.$this->id['payment'])
+            ->assertSee('CHQ-77')
+            ->assertDontSee('VAT Refund #');
+
+        Livewire::actingAs($admin)
+            ->test(VatReceived::class, ['filters' => $filters])
+            ->assertOk()
+            ->assertSee('VAT Refund #'.$this->id['refund'])
+            ->assertSee('200.00');
+
+        // the old tabbed page's links still land on the register
+        $this->actingAs($admin)
+            ->get('/admin/reports/vat-registers?tab=paid')
+            ->assertRedirect(VatPaid::getUrl());
     }
 
     // ------------------------------------------------------------------ data
@@ -212,8 +390,11 @@ class VatRegisterTest extends TestCase
         $this->id['cheque'] = $this->cheque($supplier, $bank, [[$rent, 300, 15], [$utilities, 200, 10]]);
         $this->cheque($supplier, $bank, [[$rent, 50, 0]]);
 
-        foreach ([[1, 0, 1000], [2, 0, 200], [2, $customer, 5000]] as [$type, $party, $amount]) {
-            $this->row('tbl_transaction_currency', ['type' => $type, 'party' => $party, 'amount' => $amount, 'currency' => 1, 'bank_account' => $bank, 'date' => self::DATE, 'branch' => self::BRANCH]);
+        foreach (['payment' => [1, 0, 1000, 4], 'refund' => [2, 0, 200, 5], 'receipt' => [2, $customer, 5000, 1]] as $key => [$type, $party, $amount, $method]) {
+            $this->id[$key] = $this->row('tbl_transaction_currency', [
+                'type' => $type, 'party' => $party, 'amount' => $amount, 'currency' => 1, 'method' => $method,
+                'chequenumber' => $method === 4 ? 'CHQ-77' : '', 'bank_account' => $bank, 'date' => self::DATE, 'branch' => self::BRANCH,
+            ]);
         }
     }
 

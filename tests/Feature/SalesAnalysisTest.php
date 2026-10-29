@@ -48,6 +48,9 @@ class SalesAnalysisTest extends TestCase
     /** @var array<string, int> */
     private array $type = [];
 
+    /** @var array<string, int> the invoices on DATE and BRANCH */
+    private array $invoice = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -240,6 +243,63 @@ class SalesAnalysisTest extends TestCase
         $this->assertEqualsWithDelta(667.25, $report['totals']['amount'], 1e-9);
     }
 
+    public function test_fix_and_unfix_invoices_list_one_row_per_invoice(): void
+    {
+        $sales = app(Sales::class);
+
+        $this->assertSame(
+            [
+                // gold 3,000 + 1,500 + 2,000 + 500 + 300 + 1,200; making 1,340; no VAT (not a taxable invoice)
+                [$this->invoice['fix'], 'Fix', 8.0, 29.0, 24.86, 8500.0, 1340.0, 0.0, 9840.0, 6000.0, 4000.0],
+                [$this->invoice['usd'], 'Fix', 1.0, 2.0, 1.5, 367.25, 36.725, 0.0, 403.975, 0.0, 0.0],
+            ],
+            $this->shape($sales->byDocument(self::DATE, self::DATE, self::BRANCH, 2)['rows'], ['id', 'fix', 'qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value', 'received', 'cash'])
+        );
+
+        // Unfix: no gold value, and its amount is its making (160), not its line subtotal
+        $this->assertSame(
+            [[$this->invoice['unfix'], 'Unfix', 0.0, 160.0, 160.0]],
+            $this->shape($sales->byDocument(self::DATE, self::DATE, self::BRANCH, 1)['rows'], ['id', 'fix', 'gold', 'making', 'value'])
+        );
+    }
+
+    public function test_over_a_threshold_lists_the_big_invoices_with_the_customer_kyc_details(): void
+    {
+        $sales = app(Sales::class);
+
+        $this->assertSame(
+            [[$this->invoice['fix'], 'SA Customer 0800', 'SA-Land A', 'SA-P-1', 'SA Resident', 9840.0, 4000.0]],
+            $this->shape($sales->byDocument(self::DATE, self::DATE, self::BRANCH, null, 5000)['rows'], ['id', 'label', 'nationality', 'pid', 'residence', 'value', 'cash'])
+        );
+        $this->assertSame([], $sales->byDocument(self::DATE, self::DATE, self::BRANCH, null, 55000)['rows']);
+    }
+
+    public function test_repeat_customers_are_those_with_at_least_n_invoices(): void
+    {
+        $sales = app(Sales::class);
+
+        $this->assertSame(
+            [[$this->party['customer'], 'SA Customer 0800', 'SA-Land A', 2.0, self::DATE, self::DATE, 10000.0, 5000.0]],
+            $this->shape($sales->byParty(self::DATE, self::DATE, self::BRANCH, null, 'documents', 2)['rows'], ['id', 'label', 'nationality', 'documents', 'first', 'last', 'net', 'average'])
+        );
+
+        $this->assertSame(
+            [$this->party['business']],
+            array_column($sales->byParty(self::DATE, self::DATE, self::BRANCH, null, 'documents', 1, 'SA-Land B')['rows'], 'id')
+        );
+    }
+
+    public function test_by_nationality_sums_the_customers_of_each_nationality(): void
+    {
+        $this->assertSame(
+            [
+                ['SA-Land A', 1.0, 2.0, 10000.0],
+                ['SA-Land B', 1.0, 1.0, 403.975],
+            ],
+            $this->shape(app(Sales::class)->byNationality(self::DATE, self::DATE, self::BRANCH)['rows'], ['label', 'parties', 'documents', 'net'])
+        );
+    }
+
     public function test_the_totals_equal_the_sales_rows_of_the_profit_and_loss(): void
     {
         $pnl = app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH);
@@ -320,6 +380,31 @@ class SalesAnalysisTest extends TestCase
             ->assertSee('<td><b>SA Business 0900</b></td>', false)
             ->assertSee('367.25')
             ->assertDontSee('<td><b>SA Supplier A 0500</b></td>', false);
+
+        $this->actingAs($admin)
+            ->get('/salesreportover55000?'.$dates.'&threshold=5000')
+            ->assertOk()
+            ->assertSee('SA-P-1')
+            ->assertSee('4,000.00')
+            ->assertSee('viewinvoice?id='.$this->invoice['fix'], false);
+
+        $this->actingAs($admin)
+            ->get('/salesreportfixinvoices?'.$dates)
+            ->assertOk()
+            ->assertSee('Invoice #'.$this->invoice['usd'])
+            ->assertDontSee('Invoice #'.$this->invoice['unfix'].'<');
+
+        $this->actingAs($admin)
+            ->get('/salesreportrepeatcustomers?'.$dates)
+            ->assertOk()
+            ->assertSee('<td><b>SA Customer 0800</b></td>', false)
+            ->assertDontSee('<td><b>SA Business 0900</b></td>', false);
+
+        $this->actingAs($admin)
+            ->get('/salesreportbynationality?'.$dates)
+            ->assertOk()
+            ->assertSee('SA-Land A')
+            ->assertSee('salesreportrepeatcustomers?fromdate=15%2F03%2F2031&amp;todate=15%2F03%2F2031&amp;nationality=SA-Land+B&amp;mininvoices=1', false);
     }
 
     public function test_the_filament_tabs_render_the_reports(): void
@@ -367,6 +452,34 @@ class SalesAnalysisTest extends TestCase
             ->assertSee('367.25');
 
         Livewire::actingAs($admin)
+            ->test(SalesReport::class, ['tab' => 'over55k', 'filters' => $filters + ['threshold' => 5000]])
+            ->assertOk()
+            ->assertSee('SA-P-1')
+            ->assertSee('4,000.00');
+
+        Livewire::actingAs($admin)
+            ->test(SalesReport::class, ['tab' => 'fixinvoices', 'filters' => $filters])
+            ->assertOk()
+            ->assertSee('Invoice #'.$this->invoice['usd']);
+
+        Livewire::actingAs($admin)
+            ->test(SalesReport::class, ['tab' => 'repeat', 'filters' => $filters])
+            ->assertOk()
+            ->assertSee('SA Customer 0800');
+
+        Livewire::actingAs($admin)
+            ->test(SalesReport::class, ['tab' => 'nationality', 'filters' => $filters])
+            ->assertOk()
+            ->assertSee('SA-Land B');
+
+        Livewire::actingAs($admin)
+            ->test(SalesReport::class, ['tab' => 'zerorated', 'filters' => $filters])
+            ->assertOk()
+            // none of these invoices is taxable, so each is zero rated whole (the mixed case is in VatRegisterTest)
+            ->assertSee('Tax-free invoice')
+            ->assertSee('Invoice #'.$this->invoice['fix']);
+
+        Livewire::actingAs($admin)
             ->test(SalesReport::class, ['tab' => 'itemsummary', 'filters' => $filters + ['karat' => '21']])
             ->assertOk()
             ->assertSee('SA-21-NB')
@@ -388,8 +501,8 @@ class SalesAnalysisTest extends TestCase
             'a' => $this->row('tbl_party', ['party_name' => 'SA Supplier A', 'contact_number' => '0500', 'currency' => 1]),
             'b' => $this->row('tbl_party', ['party_name' => 'SA Supplier B', 'contact_number' => '0600', 'currency' => 1]),
             'c' => $this->row('tbl_party', ['party_name' => 'SA Supplier C', 'contact_number' => '0700', 'currency' => 1]),
-            'customer' => $this->row('tbl_party', ['party_name' => 'SA Customer', 'contact_number' => '0800', 'currency' => 1, 'type' => $this->type['walkin']]),
-            'business' => $this->row('tbl_party', ['party_name' => 'SA Business', 'contact_number' => '0900', 'currency' => 1, 'type' => $this->type['trade']]),
+            'customer' => $this->row('tbl_party', ['party_name' => 'SA Customer', 'contact_number' => '0800', 'currency' => 1, 'type' => $this->type['walkin'], 'nationality' => 'SA-Land A', 'pid' => 'SA-P-1', 'resedentialstatus' => 'SA Resident']),
+            'business' => $this->row('tbl_party', ['party_name' => 'SA Business', 'contact_number' => '0900', 'currency' => 1, 'type' => $this->type['trade'], 'nationality' => 'SA-Land B']),
         ];
 
         $this->item = [
@@ -424,7 +537,7 @@ class SalesAnalysisTest extends TestCase
         }
 
         // [item, item_details_id, qty, gweight, pweight, making, subtotal]
-        $this->invoice(2, 1.0, self::DATE, self::BRANCH, [
+        $this->invoice['fix'] = $this->invoice(2, 1.0, self::DATE, self::BRANCH, [
             ['22', $bought, 1, 10, 9.2, 500, 3500],
             ['22', $transferred, 1, 5, 4.6, 200, 1700],
             ['18', $exchanged, 1, 8, 6, 400, 2400],
@@ -432,12 +545,17 @@ class SalesAnalysisTest extends TestCase
             ['22', $returned, 1, 1, 0.92, 50, 350],
             ['21', $this->item['21'], 3, 3, 2.64, 90, 1290],
         ]);
-        $this->invoice(1, 1.0, self::DATE, self::BRANCH, [
+        $this->invoice['unfix'] = $this->invoice(1, 1.0, self::DATE, self::BRANCH, [
             ['22', $unfixed, 1, 4, 3.68, 160, 1360],
         ]);
-        $this->invoice(2, self::USD_RATE, self::DATE, self::BRANCH, [
+        $this->invoice['usd'] = $this->invoice(2, self::USD_RATE, self::DATE, self::BRANCH, [
             ['18', $exchangedUsd, 1, 2, 1.5, 10, 110],
         ], $this->party['business']);
+
+        // received against the Fix invoice: 4,000 in cash and 2,000 by card; a payment out is not "received"
+        foreach ([[2, 1, 4000], [2, 2, 2000], [1, 1, 999]] as [$type, $method, $amount]) {
+            $this->row('tbl_transaction_currency', ['type' => $type, 'method' => $method, 'amount' => $amount, 'currency' => 1, 'party' => $this->party['customer'], 'invoiceidpaid' => $this->invoice['fix'], 'date' => self::DATE, 'branch' => self::BRANCH]);
+        }
 
         // expense cheques: to the customer (300 + 15 VAT), to the business in USD (100), to supplier A,
         // who never bought (not a customer), and two that are no customer expense at all

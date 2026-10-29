@@ -1,5 +1,7 @@
 <?php
 
+use App\Filament\Pages\Reports\Vat\VatOnSales;
+use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Http\Controllers\Ajax\AjaxController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\LoginController;
@@ -80,6 +82,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/modaladdfield', [Modals\ModaladdfieldController::class, 'store'])->name('modaladdfield');
         Route::post('/modaladditem', [Modals\ModaladditemController::class, 'store'])->name('modaladditem');
         Route::post('/modaladditemcategory', [Modals\ModaladditemcategoryController::class, 'store'])->name('modaladditemcategory');
+        Route::post('/modaladdvatcode', [Modals\ModaladdvatcodeController::class, 'store'])->name('modaladdvatcode');
         Route::post('/modaladdlocation', [Modals\ModaladdlocationController::class, 'store'])->name('modaladdlocation');
         Route::post('/modaladdparty', [Modals\ModaladdpartyController::class, 'store'])->name('modaladdparty');
         Route::post('/modaladdparty1', [Modals\Modaladdparty1Controller::class, 'store'])->name('modaladdparty1');
@@ -104,6 +107,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/modaleditfield', [Modals\ModaleditfieldController::class, 'store'])->name('modaleditfield');
         Route::post('/modaledititem', [Modals\ModaledititemController::class, 'store'])->name('modaledititem');
         Route::post('/modaledititemcategory', [Modals\ModaledititemcategoryController::class, 'store'])->name('modaledititemcategory');
+        Route::post('/modaleditvatcode', [Modals\ModaleditvatcodeController::class, 'store'])->name('modaleditvatcode');
         Route::post('/modaleditlocation', [Modals\ModaleditlocationController::class, 'store'])->name('modaleditlocation');
         Route::post('/modaleditparty', [Modals\ModaleditpartyController::class, 'store'])->name('modaleditparty');
         Route::post('/modaleditpartyopening', [Modals\ModaleditpartyopeningController::class, 'store'])->name('modaleditpartyopening');
@@ -331,13 +335,18 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/salesreportbyitemsummary', [Pages\SalesreportbyitemsummaryController::class, 'index'])->name('salesreportbyitemsummary');
         Route::get('/salesreportbyparty', [Pages\SalesreportbypartyController::class, 'index'])->name('salesreportbyparty');
         Route::get('/salesreportbymonth', [Pages\SalesreportbymonthController::class, 'index'])->name('salesreportbymonth');
+        Route::get('/salesreportbynationality', [Pages\SalesreportbynationalityController::class, 'index'])->name('salesreportbynationality');
         Route::get('/salesreportbypartydetail', [Pages\SalesreportbypartydetailController::class, 'index'])->name('salesreportbypartydetail');
         Route::get('/salesreportbypurity', [Pages\SalesreportbypurityController::class, 'index'])->name('salesreportbypurity');
         Route::get('/salesreportbysalesman', [Pages\SalesreportbysalesmanController::class, 'index'])->name('salesreportbysalesman');
         Route::get('/salesreportbysalesmandetail', [Pages\SalesreportbysalesmandetailController::class, 'index'])->name('salesreportbysalesmandetail');
         Route::get('/salesreportbysupplier', [Pages\SalesreportbysupplierController::class, 'index'])->name('salesreportbysupplier');
         Route::get('/salesreportexpensesbycustomer', [Pages\SalesreportexpensesbycustomerController::class, 'index'])->name('salesreportexpensesbycustomer');
+        Route::get('/salesreportfixinvoices', [Pages\SalesreportfixinvoicesController::class, 'index'])->name('salesreportfixinvoices');
+        Route::get('/salesreportover55000', [Pages\Salesreportover55000Controller::class, 'index'])->name('salesreportover55000');
         Route::get('/salesreportprofitbycustomer', [Pages\SalesreportprofitbycustomerController::class, 'index'])->name('salesreportprofitbycustomer');
+        Route::get('/salesreportrepeatcustomers', [Pages\SalesreportrepeatcustomersController::class, 'index'])->name('salesreportrepeatcustomers');
+        Route::get('/salesreportunfixinvoices', [Pages\SalesreportunfixinvoicesController::class, 'index'])->name('salesreportunfixinvoices');
         Route::get('/schemeparticipantdetail', [Pages\SchemeparticipantdetailController::class, 'index'])->name('schemeparticipantdetail');
         Route::post('/schemeparticipantdetail', [Pages\SchemeparticipantdetailController::class, 'store']);
         Route::get('/schemeparticipants', [Pages\SchemeparticipantsController::class, 'index'])->name('schemeparticipants');
@@ -363,11 +372,15 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/stockaging', [Pages\StockagingController::class, 'index'])->name('stockaging');
         Route::get('/updateopening', [Pages\UpdateopeningController::class, 'index'])->name('updateopening');
         Route::get('/vatreport', [Pages\VatreportController::class, 'index'])->name('vatreport');
+        Route::post('/vatreport', [Pages\VatreportController::class, 'store']);
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
         Route::get('/vatreportexpenses', [Pages\VatreportexpensesController::class, 'index'])->name('vatreportexpenses');
         Route::get('/vatreportpaid', [Pages\VatreportpaidController::class, 'index'])->name('vatreportpaid');
         Route::get('/vatreportpurchases', [Pages\VatreportpurchasesController::class, 'index'])->name('vatreportpurchases');
+        Route::get('/vatreportpurchasereturns', [Pages\VatreportpurchasereturnsController::class, 'index'])->name('vatreportpurchasereturns');
+        Route::get('/vatreportreceived', [Pages\VatreportreceivedController::class, 'index'])->name('vatreportreceived');
         Route::get('/vatreportsales', [Pages\VatreportsalesController::class, 'index'])->name('vatreportsales');
+        Route::get('/vatreportsalesreturns', [Pages\VatreportsalesreturnsController::class, 'index'])->name('vatreportsalesreturns');
         Route::get('/vatreportzerorated', [Pages\VatreportzeroratedController::class, 'index'])->name('vatreportzerorated');
         Route::get('/viewaccounts', [Pages\ViewaccountsController::class, 'index'])->name('viewaccounts');
         Route::get('/viewbarcodes', [Pages\ViewbarcodesController::class, 'index'])->name('viewbarcodes');
@@ -392,6 +405,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/viewinvoice1', [Pages\Viewinvoice1Controller::class, 'index'])->name('viewinvoice1');
         Route::get('/viewinvoices', [Pages\ViewinvoicesController::class, 'index'])->name('viewinvoices');
         Route::get('/viewitemcategories', [Pages\ViewitemcategoriesController::class, 'index'])->name('viewitemcategories');
+        Route::get('/viewvatcodes', [Pages\ViewvatcodesController::class, 'index'])->name('viewvatcodes');
         Route::get('/viewitems', [Pages\ViewitemsController::class, 'index'])->name('viewitems');
         Route::get('/viewitemsbylocation', [Pages\ViewitemsbylocationController::class, 'index'])->name('viewitemsbylocation');
         Route::get('/viewjournal', [Pages\ViewjournalController::class, 'index'])->name('viewjournal');
@@ -438,6 +452,12 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/xreport', [Pages\XreportController::class, 'index'])->name('xreport');
     });
 });
+
+// The tabbed VAT Registers page became one page per register under "VAT Reports" (bookmarks).
+Route::get('/admin/reports/vat-registers', fn () => redirect(
+    VatRegisterPage::urlFor((string) request()->query('tab', 'sales'), (array) request()->query('filters', []))
+        ?? VatOnSales::getUrl()
+));
 
 // ---- Legacy *.php URLs (bookmarks, old links) ----
 Route::any('/ajax/{name}.php', fn (string $name) => redirect('/ajax/'.$name.(request()->getQueryString() ? '?'.request()->getQueryString() : '')));

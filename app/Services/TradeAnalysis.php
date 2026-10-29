@@ -62,12 +62,16 @@ abstract class TradeAnalysis
     /** Which payees expensesByParty() lists, in a sentence for the page. */
     public const PAYEE_RULE = '';
 
+    /** The tbl_transaction_currency column that ties a payment to a document, and the type of that payment. */
+    public const PAYMENT = ['', 0];
+
     /** How each figure of a report row is measured, so both UIs print it alike. */
     public const FIGURE_UNITS = [
         'qty' => 'pieces', 'parties' => 'count', 'documents' => 'count', 'cheques' => 'count',
         'gweight' => 'g', 'pweight' => 'g', 'fix_gweight' => 'g', 'fix_pweight' => 'g', 'unfix_gweight' => 'g', 'unfix_pweight' => 'g',
         'gold' => 'money', 'making' => 'money', 'net' => 'money', 'making_cost' => 'money', 'making_profit' => 'money',
         'fix_gold' => 'money', 'fix_making' => 'money', 'unfix_making' => 'money', 'amount' => 'money', 'vat' => 'money', 'total' => 'money',
+        'value' => 'money', 'cash' => 'money', 'received' => 'money', 'average' => 'money',
         'making_per_g' => 'per_g', 'cost_per_g' => 'per_g',
         'share' => 'percent', 'margin' => 'percent', 'fixed_share' => 'percent',
     ];
@@ -80,7 +84,7 @@ abstract class TradeAnalysis
         'fix_gweight', 'fix_pweight', 'fix_gold', 'fix_making', 'unfix_gweight', 'unfix_pweight', 'unfix_making',
     ];
 
-    /** @return array{0: string, 1: string, 2: string, 3: string} details table, header table, header key on a line, Fix / Unfix column */
+    /** @return array{0: string, 1: string, 2: string, 3: string, 4: string} details table, header table, header key on a line, Fix / Unfix column, tax column (1 = taxable) */
     abstract protected function tables(): array;
 
     /**
@@ -129,6 +133,7 @@ abstract class TradeAnalysis
             'fix_gweight' => 'Fix G.Weight', 'fix_pweight' => 'Fix P.Weight', 'fix_gold' => 'Fix Gold Value', 'fix_making' => 'Fix Making',
             'unfix_gweight' => 'Unfix G.Weight', 'unfix_pweight' => 'Unfix P.Weight', 'unfix_making' => 'Unfix Making', 'fixed_share' => 'Fixed %',
             'amount' => 'Expenses', 'vat' => 'VAT', 'total' => 'Total',
+            'value' => 'Amount', 'cash' => 'Cash Received', 'received' => 'Received', 'average' => 'Avg / '.ucfirst(static::DOCUMENT),
         ];
     }
 
@@ -344,27 +349,36 @@ abstract class TradeAnalysis
      * optionally only those of one party type (tbl_party.type), biggest first — on $order: 'net' or
      * 'making_profit'. Next to the usual figures every row has its documents, the Fix / Unfix
      * split (fix_* / unfix_*, Fixed % = fix P.Weight ÷ P.Weight), and the making cost of what it
-     * took out of stock with the making profit and margin (sales; 0 on the purchase side).
+     * took out of stock with the making profit and margin (sales; 0 on the purchase side), its
+     * first and last document date, and the party's nationality.
+     *
+     * Repeat parties: $minDocuments keeps the parties with at least that many documents (the
+     * documents without a party are then left out), $nationality those of one nationality.
      *
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
      */
-    public function byParty(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $type = null, string $order = 'net'): array
+    public function byParty(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $type = null, string $order = 'net', int $minDocuments = 0, ?string $nationality = null): array
     {
         $parties = $this->partySums($fromdate, $todate, $branch);
-        $types = self::partyTypes(array_keys($parties));
+        $details = self::partyDetails(array_keys($parties));
 
         $rows = [];
         foreach ($parties as $party => $sums) {
-            if ($type === null || ($types[$party] ?? 0) === $type) {
+            $detail = $details[$party] ?? null;
+            if (($type === null || (int) ($detail->type ?? 0) === $type)
+                && ($minDocuments === 0 || ($party > 0 && $sums['documents'] >= $minDocuments))
+                && ($nationality === null || self::nationalityOf($detail) === $nationality)) {
                 $rows[$party] = $sums;
             }
         }
 
         $names = fetchpartynames(array_filter(array_keys($rows)));
         foreach ($rows as $party => &$row) {
+            $detail = $details[$party] ?? null;
             $row['id'] = $party;
             $row['label'] = $party > 0 ? trim($names[$party] ?? '') : static::NO_PARTY;
-            $row['type'] = self::typeName($types[$party] ?? 0);
+            $row['type'] = self::typeName((int) ($detail->type ?? 0));
+            $row['nationality'] = self::nationalityOf($detail);
         }
         unset($row);
 
@@ -399,6 +413,142 @@ abstract class TradeAnalysis
         unset($row);
 
         return $this->finish($rows, fn (array $a, array $b) => [-$a['net'], $a['label']] <=> [-$b['net'], $b['label']], [...self::PARTY_FIGURES, 'parties']);
+    }
+
+    /**
+     * One row per nationality of the documents' parties (tbl_party.nationality, as typed; "" when
+     * none is recorded), biggest first, with the number of parties behind it.
+     *
+     * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
+     */
+    public function byNationality(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    {
+        $parties = $this->partySums($fromdate, $todate, $branch);
+        $details = self::partyDetails(array_keys($parties));
+
+        $rows = [];
+        foreach ($parties as $party => $sums) {
+            $nationality = self::nationalityOf($details[$party] ?? null);
+            $rows[$nationality] ??= array_fill_keys([...self::PARTY_FIGURES, 'parties'], 0.0);
+            foreach (self::PARTY_FIGURES as $figure) {
+                $rows[$nationality][$figure] += $sums[$figure];
+            }
+            $rows[$nationality]['parties']++;
+        }
+
+        foreach ($rows as $nationality => &$row) {
+            $row['id'] = (string) $nationality;
+            $row['label'] = $nationality !== '' ? (string) $nationality : 'Not recorded';
+        }
+        unset($row);
+
+        return $this->finish($rows, fn (array $a, array $b) => [$a['id'] === '', -$a['net'], $a['label']] <=> [$b['id'] === '', -$b['net'], $b['label']], [...self::PARTY_FIGURES, 'parties']);
+    }
+
+    /** The nationalities recorded on the parties, for the nationality filter. @return array<string, string> */
+    public function nationalityOptions(): array
+    {
+        $nationalities = DB::table('tbl_party')->distinct()->pluck('nationality')
+            ->map(fn ($n) => trim((string) $n))->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+
+        return array_combine($nationalities, $nationalities);
+    }
+
+    /**
+     * One row per document of the range, oldest first, optionally only Fix (2) or Unfix (1) ones
+     * ($type) and only those worth at least $minValue: its figures (as byParty()), its VAT (the VAT
+     * Report's figure, see VatRegisterService), its value — what the party is charged, the Fix
+     * document's total and the Unfix document's total making, in the base currency — what was
+     * received / paid against it (PAYMENT, any currency at today's rate) and how much of that in
+     * cash (method 1), and the party's nationality, ID and residence.
+     *
+     * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
+     */
+    public function byDocument(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $type = null, ?float $minValue = null): array
+    {
+        [$details, $header, $parent, $typeColumn, $taxColumn] = $this->tables();
+
+        $query = DB::table($details.' as d')
+            ->join($header.' as h', 'h.id', '=', 'd.'.$parent)
+            ->whereBetween('h.date', $this->range($fromdate, $todate))
+            ->when($type !== null, fn ($query) => $query->where('h.'.$typeColumn, $type))
+            ->groupBy('h.id')
+            ->selectRaw("h.id, max(h.date) as date, max(h.party) as party, max(h.{$typeColumn}) as doctype, max(h.exchangerate) as rate,"
+                .' sum(d.quantity) as qty, sum(d.gweight) as gweight, sum(d.pweight) as pweight,'
+                ." sum(case when h.{$typeColumn} = 2 then d.subtotal - d.totalmaking else 0 end) as gold,"
+                .' sum(d.totalmaking) as making,'
+                ." max(case when h.{$taxColumn} <> 1 then 0 when h.{$typeColumn} = 2 then h.total - h.subtotal + h.roundoff else h.totalmaking - h.subtotalmaking end) as vat,"
+                ." max(case when h.{$typeColumn} = 2 then h.total else h.totalmaking end) as value");
+
+        $documents = branch_scope($query, 'h.branch', $branch)->orderBy('date')->orderBy('h.id')->get()
+            ->map(function (object $document): array {
+                $row = ['id' => (int) $document->id, 'date' => (string) $document->date, 'party' => (int) $document->party, 'fix' => (int) $document->doctype === 2 ? 'Fix' : 'Unfix'];
+                foreach (['qty', 'gweight', 'pweight'] as $figure) {
+                    $row[$figure] = (float) $document->{$figure};
+                }
+                foreach (['gold', 'making', 'vat', 'value'] as $figure) {
+                    $row[$figure] = (float) $document->{$figure} * (float) $document->rate;
+                }
+
+                return $row;
+            })
+            ->filter(fn (array $row): bool => $minValue === null || $row['value'] >= $minValue)
+            ->values()->all();
+
+        $payments = $this->documentPayments(array_column($documents, 'id'));
+        $details = self::partyDetails(array_column($documents, 'party'));
+        $names = fetchpartynames(array_filter(array_column($documents, 'party')));
+
+        $rows = [];
+        foreach ($documents as $row) {
+            $detail = $details[$row['party']] ?? null;
+            $rows[] = $row + ($payments[$row['id']] ?? ['received' => 0.0, 'cash' => 0.0]) + [
+                'document' => ucfirst(static::DOCUMENT).' #'.$row['id'],
+                'label' => $row['party'] > 0 ? trim($names[$row['party']] ?? '') : static::NO_PARTY,
+                'nationality' => self::nationalityOf($detail),
+                'pid' => trim((string) ($detail->pid ?? '')),
+                'residence' => trim((string) ($detail->resedentialstatus ?? '')),
+            ];
+        }
+
+        return $this->finish(
+            $rows,
+            fn (array $a, array $b): int => [$a['date'], $a['id']] <=> [$b['date'], $b['id']],
+            ['qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value', 'received', 'cash'],
+            'value',
+        );
+    }
+
+    /**
+     * document => ['received' => …, 'cash' => …]: the payments tied to the documents (PAYMENT), in
+     * the base currency at today's rate, and the part of them made in cash (method 1).
+     *
+     * @return array<int, array{received: float, cash: float}>
+     */
+    private function documentPayments(array $ids): array
+    {
+        [$column, $type] = static::PAYMENT;
+        $payments = [];
+        if ($column === '') {
+            return $payments;
+        }
+
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $rows = DB::table('tbl_transaction_currency as tc')
+                ->leftJoin('tbl_currency as c', 'c.id', '=', 'tc.currency')
+                ->whereIn('tc.'.$column, $chunk)
+                ->where('tc.type', $type)
+                ->groupBy('tc.'.$column)
+                ->selectRaw("tc.{$column} as document,"
+                    .' sum(tc.amount * coalesce(c.exchange_rate, 1)) as received,'
+                    .' sum(case when tc.method = 1 then tc.amount * coalesce(c.exchange_rate, 1) else 0 end) as cash')
+                ->get();
+            foreach ($rows as $row) {
+                $payments[(int) $row->document] = ['received' => (float) $row->received, 'cash' => (float) $row->cash];
+            }
+        }
+
+        return $payments;
     }
 
     /**
@@ -519,7 +669,7 @@ abstract class TradeAnalysis
             ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
             ->whereBetween('h.date', $this->range($fromdate, $todate))
             ->groupBy('h.party', 'doctype')
-            ->selectRaw("h.party, h.{$type} as doctype, count(distinct h.id) as documents,"
+            ->selectRaw("h.party, h.{$type} as doctype, count(distinct h.id) as documents, min(h.date) as first, max(h.date) as last,"
                 .' sum(d.quantity) as qty, sum(d.gweight) as gweight, sum(d.pweight) as pweight,'
                 .' sum((d.subtotal - d.totalmaking) * h.exchangerate) as metal,'
                 .' sum(d.totalmaking * h.exchangerate) as making');
@@ -530,7 +680,9 @@ abstract class TradeAnalysis
             $fix = (int) $group->doctype === 2;
             $gold = $fix ? (float) $group->metal : 0.0;
 
-            $sums[$party] ??= array_fill_keys(self::PARTY_FIGURES, 0.0);
+            $sums[$party] ??= array_fill_keys(self::PARTY_FIGURES, 0.0) + ['first' => (string) $group->first, 'last' => (string) $group->last];
+            $sums[$party]['first'] = min($sums[$party]['first'], (string) $group->first);
+            $sums[$party]['last'] = max($sums[$party]['last'], (string) $group->last);
             foreach (['documents', 'qty', 'gweight', 'pweight', 'making', 'making_cost'] as $figure) {
                 $sums[$party][$figure] += (float) $group->{$figure};
             }
@@ -561,6 +713,29 @@ abstract class TradeAnalysis
         }
 
         return $types;
+    }
+
+    /**
+     * party => (object) type, nationality, pid, resedentialstatus of $ids (a party without a row is left out).
+     *
+     * @return array<int, object>
+     */
+    protected static function partyDetails(array $ids): array
+    {
+        $details = [];
+        foreach (array_chunk(array_values(array_unique(array_filter(array_map('intval', $ids)))), 1000) as $chunk) {
+            foreach (DB::table('tbl_party')->whereIn('id', $chunk)->get(['id', 'type', 'nationality', 'pid', 'resedentialstatus']) as $row) {
+                $details[(int) $row->id] = $row;
+            }
+        }
+
+        return $details;
+    }
+
+    /** The nationality of a partyDetails() row as typed, "" when none is recorded. */
+    protected static function nationalityOf(?object $detail): string
+    {
+        return trim((string) ($detail->nationality ?? ''));
     }
 
     /** The name of a party type, "No type" for none. */
@@ -672,6 +847,9 @@ abstract class TradeAnalysis
         if (isset($row['making'], $row['making_cost'])) {
             $row['making_profit'] = $row['making'] - $row['making_cost'];
             $row['margin'] = $row['making'] != 0 ? $row['making_profit'] / $row['making'] : 0.0;
+        }
+        if (isset($row['documents'], $row['net'])) {
+            $row['average'] = $row['documents'] != 0 ? $row['net'] / $row['documents'] : 0.0;
         }
         if (isset($row['fix_pweight'])) {
             $row['fixed_share'] = $ratio('fix_pweight', 'pweight');

@@ -74,6 +74,7 @@ class Journals extends ReportSection
     protected function sectionRowActions(): array
     {
         return [
+            self::open('View', fn (array $record) => JournalResource::getUrl('view', ['record' => $record['_id']])),
             self::open('Edit', fn (array $record) => JournalResource::getUrl('edit', ['record' => $record['_id']])),
         ];
     }

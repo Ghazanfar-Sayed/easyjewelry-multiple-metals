@@ -12,6 +12,7 @@ use App\Filament\Pages\DailyReport\Paid;
 use App\Filament\Pages\DailyReport\Purchases;
 use App\Filament\Pages\DailyReport\PurchaseReturns;
 use App\Filament\Pages\DailyReport\Received;
+use App\Filament\Pages\DailyReport\Revaluations;
 use App\Filament\Pages\DailyReport\Sales;
 use App\Filament\Pages\DailyReport\SalesReturns;
 use App\Filament\Support\LegacyOptions;
@@ -36,7 +37,8 @@ use UnitEnum;
  * order, each rendered by a TableWidget under app/Filament/Pages/DailyReport:
  *
  *   Sales, Received, Purchases, Paid, Sales Returns, Purchase Returns,
- *   Cheques, Journals, Bank Transfer, Exchanges, Metal Transactions, Fixings.
+ *   Cheques, Journals, Bank Transfer, Exchanges, Metal Transactions, Fixings,
+ *   and the port-era Metal Revaluations.
  *
  * The header form holds the legacy filters: a single date (?fromdate, which the
  * legacy page used as both from- and to-date) and — for users whose session
@@ -75,6 +77,7 @@ class DailyReport extends Page
         Exchanges::class,
         MetalTransactions::class,
         Fixings::class,
+        Revaluations::class,
     ];
 
     public static function canAccess(): bool

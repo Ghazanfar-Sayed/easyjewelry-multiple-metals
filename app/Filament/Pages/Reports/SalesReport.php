@@ -34,7 +34,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Added after the port (Support\AnalysisTabs on SalesAnalysisService): By Supplier / By Purity /
  * By Month / Item Summary (allowed by salesreportbyitem.php), By Customer Type (salesreportbyparty.php),
- * Profit By Customer (profitandlosssheet.php) and Expenses By Customer (viewexpenses.php).
+ * Profit By Customer (profitandlosssheet.php), Expenses By Customer (viewexpenses.php), Fix / Unfix
+ * Invoices (salesreportbyitem.php), Zero Rated / Tax Paid (vatreport.php), and Over 55,000, Repeat
+ * Customers and By Nationality (salesreportbyparty.php).
  */
 class SalesReport extends TabbedReportPage
 {
@@ -53,6 +55,13 @@ class SalesReport extends TabbedReportPage
         'partytype' => ['By Customer Type', 'salesreportbyparty'],
         'profit' => ['Profit By Customer', 'profitandlosssheet'],
         'expenses' => ['Expenses By Customer', 'viewexpenses'],
+        'fixinvoices' => ['Fix Invoices', 'salesreportbyitem'],
+        'unfixinvoices' => ['Unfix Invoices', 'salesreportbyitem'],
+        'zerorated' => ['Zero Rated', 'vatreport'],
+        'taxpaid' => ['Tax Paid', 'vatreport'],
+        'over55k' => ['Over 55,000', 'salesreportbyparty'],
+        'repeat' => ['Repeat Customers', 'salesreportbyparty'],
+        'nationality' => ['By Nationality', 'salesreportbyparty'],
     ];
 
     protected static ?string $navigationLabel = 'Sales Report';

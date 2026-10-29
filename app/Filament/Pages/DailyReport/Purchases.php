@@ -20,6 +20,7 @@ class Purchases extends DocumentSection
     protected function sectionRowActions(): array
     {
         return [
+            self::open('View', fn (array $record) => BillResource::getUrl('view', ['record' => $record['_id']])),
             self::open('Edit', fn (array $record) => BillResource::getUrl('edit', ['record' => $record['_id']])),
         ];
     }

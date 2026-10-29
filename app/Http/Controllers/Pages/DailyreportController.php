@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\MetalRevaluation;
 use App\Models\PartyType;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
@@ -301,6 +302,27 @@ class DailyreportController extends PageController
             ];
         }
 
+        // ================= Metal Revaluations (port-era, no legacy section) =================
+        // totals add up posted revaluations only: a draft has not moved any stock yet
+        $revaluations = [];
+        $revaluationtotalweight = 0;
+        $revaluationtotalamount = 0;
+
+        $rvs = branch_scope(DB::table('tbl_metal_revaluation')->whereBetween('date', $range), 'branch', $branch)->orderBy('id')->get();
+        foreach ($rvs as $rowrevaluation) {
+            $posted = (int) $rowrevaluation->status === MetalRevaluation::STATUS_POSTED;
+
+            if ($posted) {
+                $revaluationtotalweight += (float) $rowrevaluation->weight_difference;
+                $revaluationtotalamount += (float) $rowrevaluation->amount_difference;
+            }
+
+            $revaluations[] = [
+                'row' => $rowrevaluation,
+                'posted' => $posted,
+            ];
+        }
+
         $basecurrencyabb = fetchcurrencyabb(1);
 
         return view('pages.dailyreport', compact(
@@ -314,7 +336,8 @@ class DailyreportController extends PageController
             'cheques', 'chequetotalamount',
             'journals', 'journaltotalamount',
             'transfers', 'exchanges', 'metaltransactions',
-            'fixings', 'fixingtotalquanity', 'fixingtotalamount'
+            'fixings', 'fixingtotalquanity', 'fixingtotalamount',
+            'revaluations', 'revaluationtotalweight', 'revaluationtotalamount'
         ));
     }
 
