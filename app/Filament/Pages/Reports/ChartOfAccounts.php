@@ -22,9 +22,14 @@ use Illuminate\Support\Facades\DB;
  * quirks:
  *  - "showzero" is inverted here: 1 lists *only* the zero-balance rows, the
  *    default (0 / absent) lists only the non-zero ones;
- *  - the party balances are fetched with fetchpartbal($id, $fromdate) — the
- *    legacy call passed the *from* date where the helper expects a to-date;
- *  - the account balances use fetchaccountbal($id, $fromdate, $todate);
+ *  - with a From date the party balances are fetched with fetchpartbal($id, $fromdate) — the
+ *    legacy call passed the *from* date where the helper expects a to-date — and the account
+ *    balances with fetchaccountbal($id, $fromdate, $todate), which leaves their openings out;
+ *
+ * Deviation: with no From date the legacy page read from 1970-01-01, so accounts lost their openings
+ * and parties stopped at theirs. Both are now the whole balance up to the To date.
+ *
+ * Legacy rules, continued:
  *  - accounts of type 10 (Opening Balance Equities) are skipped;
  *  - four of the VAT queries select "exchange_rate" from tables that only have
  *    "exchangerate"; they failed silently in the legacy app and contribute 0;
@@ -103,9 +108,13 @@ class ChartOfAccounts extends ReportPage
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
 
+        // no From date: the whole balance up to the To date, openings included
+        $accountfrom = todbdate($getfromdate);
+        $partydate = $accountfrom ?? $todate;
+
         // every party / account balance of this report in a few grouped queries
-        BalanceCache::warmParties($fromdate);
-        BalanceCache::warmAccounts($fromdate, $todate);
+        BalanceCache::warmParties($partydate);
+        BalanceCache::warmAccounts($accountfrom, $todate);
 
         $rows = [];
         $grandtotal = 0;
@@ -116,7 +125,7 @@ class ChartOfAccounts extends ReportPage
         foreach (DB::table('tbl_party')->whereNotIn('type', PartyType::partnerIds())->get() as $rowparty) {
             // legacy: fetchpartbal($pdo, $id, $fromdate, $todate) — the helper only
             // takes a to-date, so the from-date acted as the to-date.
-            $currencybalance = $this->partyBalCache[$rowparty->id] ??= (float) fetchpartbal($rowparty->id, $fromdate)[2];
+            $currencybalance = $this->partyBalCache[$rowparty->id] ??= (float) fetchpartbal($rowparty->id, $partydate)[2];
 
             if ($showZero && (float) $currencybalance != 0) {
                 continue;
@@ -158,7 +167,7 @@ class ChartOfAccounts extends ReportPage
                 $type = accounttypename($rowaccount->type);
             }
 
-            $balance = $this->accountBalCache[$rowaccount->id] ??= (float) fetchaccountbal($rowaccount->id, (int) $rowaccount->type === Account::SHAREHOLDERS ? null : $fromdate, $todate)[1];
+            $balance = $this->accountBalCache[$rowaccount->id] ??= (float) fetchaccountbal($rowaccount->id, (int) $rowaccount->type === Account::SHAREHOLDERS ? null : $accountfrom, $todate)[1];
 
             if ($showZero && (float) $balance != 0) {
                 continue;

@@ -78,8 +78,13 @@ class ChartofaccountsController extends PageController
         $todate = todbdate($gettodate, date('Y-m-d'));
 
         // every party / account balance of this page in a few grouped queries
-        BalanceCache::warmParties($fromdate);
-        BalanceCache::warmAccounts($fromdate, $todate);
+        // no From date: the whole balance up to the To date, openings included (the legacy page read
+        // from 1970-01-01, so accounts lost their openings and parties stopped at theirs)
+        $accountfrom = todbdate($getfromdate);
+        $partydate = $accountfrom ?? $todate;
+
+        BalanceCache::warmParties($partydate);
+        BalanceCache::warmAccounts($accountfrom, $todate);
 
         // Build query params to preserve date filters on toggle
         $queryParams = [];
@@ -106,7 +111,7 @@ class ChartofaccountsController extends PageController
             if (! isset($this->party_bal_cache[$rowparty->id])) {
                 // Legacy called fetchpartbal($pdo,$id,$fromdate,$todate); the helper only takes a to-date,
                 // so the from-date acted as the to-date.
-                $this->party_bal_cache[$rowparty->id] = (float) fetchpartbal($rowparty->id, $fromdate)[2];
+                $this->party_bal_cache[$rowparty->id] = (float) fetchpartbal($rowparty->id, $partydate)[2];
             }
             $currencybalance = $this->party_bal_cache[$rowparty->id];
 
@@ -174,7 +179,7 @@ class ChartofaccountsController extends PageController
             }
 
             if (! isset($this->account_bal_cache[$rowaccount->id])) {
-                $this->account_bal_cache[$rowaccount->id] = (float) fetchaccountbal($rowaccount->id, (int) $rowaccount->type === Account::SHAREHOLDERS ? null : $fromdate, $todate)[1];
+                $this->account_bal_cache[$rowaccount->id] = (float) fetchaccountbal($rowaccount->id, (int) $rowaccount->type === Account::SHAREHOLDERS ? null : $accountfrom, $todate)[1];
             }
             $balance = $this->account_bal_cache[$rowaccount->id];
 

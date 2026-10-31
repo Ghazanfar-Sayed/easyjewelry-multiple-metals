@@ -351,16 +351,28 @@ class ShareholdersAccountTest extends TestCase
 
     public function test_the_chart_of_accounts_moves_the_partners_out_of_party_balance(): void
     {
-        DB::table('tbl_party')->where('id', '<>', 0)->whereNotIn('id', [$this->partner, $this->secondPartner])->update(['currency_opening_balance' => 0]);
+        $party = function (): float {
+            BalanceCache::flush();
+            $row = collect((new ChartOfAccounts)->rows(null, null, false))->first(fn ($r) => str_contains((string) ($r['name'] ?? ''), 'Party Balance (AED)'));
+
+            return (float) str_replace([',', ' ', 'AED'], '', strip_tags((string) $row['balance']));
+        };
+
+        $before = $party();
         $this->customer(70);
-        BalanceCache::flush();
+
+        // a customer moves the Party Balance; the partners above are not in it
+        $this->assertEqualsWithDelta(-70, $party() - $before, 0.01);
+
+        $expected = 0.0;
+        foreach (DB::table('tbl_party')->whereNotIn('type', PartyType::partnerIds())->get(['id', 'currency']) as $row) {
+            $expected += (float) fetchpartbal($row->id)[2] * (float) DB::table('tbl_currency')->where('id', $row->currency)->value('exchange_rate');
+        }
+        $this->assertEqualsWithDelta($expected, $party(), 0.01);
 
         $rows = (new ChartOfAccounts)->rows(null, null, false);
-
-        $party = collect($rows)->first(fn ($r) => str_contains((string) ($r['name'] ?? ''), 'Party Balance (AED)'));
         $shareholders = collect($rows)->first(fn ($r) => (int) ($r['_id'] ?? 0) === $this->account);
 
-        $this->assertStringContainsString('-70.00', strip_tags((string) $party['balance']));
         $this->assertNotNull($shareholders, 'the Shareholders account is on the chart');
         $this->assertStringContainsString('-800.00', strip_tags((string) $shareholders['balance']));
     }
