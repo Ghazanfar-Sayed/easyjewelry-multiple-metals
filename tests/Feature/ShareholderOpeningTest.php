@@ -101,7 +101,7 @@ class ShareholderOpeningTest extends TestCase
     {
         $party = DB::table('tbl_party')->where('id', $this->shareholder)->first();
 
-        $this->assertSame(Party::DEFAULT_SHAREHOLDER_NAME, $party->party_name);
+        $this->assertSame('Shareholders - Shareholder Test Branch', $party->party_name);
         $this->assertSame(PartyType::PARTNERS, (int) $party->type);
         $this->assertSame($this->branch, (int) $party->branch);
         $this->assertSame(1, (int) $party->is_system);
@@ -204,7 +204,7 @@ class ShareholderOpeningTest extends TestCase
 
         $party = DB::table('tbl_party')->where('id', $this->shareholder)->first();
         $this->assertSame(PartyType::PARTNERS, (int) $party->type);
-        $this->assertSame(Party::DEFAULT_SHAREHOLDER_NAME, $party->party_name);
+        $this->assertSame('Shareholders - Shareholder Test Branch', $party->party_name);
 
         $post(PartyType::PARTNERS);
 
@@ -512,6 +512,6 @@ class ShareholderOpeningTest extends TestCase
     {
         $id = $this->opening();
 
-        $this->assertSame(Party::DEFAULT_SHAREHOLDER_NAME, captureOpeningState($id)['from']);
+        $this->assertSame('Shareholders - Shareholder Test Branch', captureOpeningState($id)['from']);
     }
 }

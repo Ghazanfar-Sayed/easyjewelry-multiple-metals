@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,11 @@ class AccountstatementController extends PageController
 
         $branch = $rowaccount->branch;
         validatepermission($sessionbranch, $branch);
+
+        // a Shareholders account has no entries of its own: its detail is the partners on the Balance Sheet
+        if ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+            return redirect(url('/balancesheet1'));
+        }
 
         $getfromdate = $request->query('fromdate');
         $gettodate = $request->query('todate');

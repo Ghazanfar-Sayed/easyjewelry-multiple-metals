@@ -43,6 +43,10 @@ class AccountsTable
     {
         static $cache = [];
 
+        if ($account->isShareholders()) {
+            return true;
+        }
+
         if (isset($cache[$account->id])) {
             return $cache[$account->id];
         }
@@ -57,6 +61,16 @@ class AccountsTable
                 ->exists();
 
         return $cache[$account->id] = $inUse;
+    }
+
+    /** Why the delete action is disabled. */
+    public static function deleteTip(Account $account): ?string
+    {
+        if ($account->isShareholders()) {
+            return 'The total of the partner parties: it can be edited but not deleted';
+        }
+
+        return self::inUse($account) ? 'Account is in use and cannot be deleted' : null;
     }
 
     public static function configure(Table $table): Table
@@ -96,7 +110,7 @@ class AccountsTable
                 AccountOpeningAction::make(),
                 DeleteAction::make()
                     ->disabled(fn (Account $record) => self::inUse($record))
-                    ->tooltip(fn (Account $record) => self::inUse($record) ? 'Account is in use and cannot be deleted' : null)
+                    ->tooltip(fn (Account $record) => self::deleteTip($record))
                     ->successNotification(Notification::make()->success()->title('Account deleted')),
             ]);
     }

@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Models\Account;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -75,6 +76,13 @@ class AccountStatement extends Page implements HasTable
 
         // legacy validatepermission($sessionbranch, $rowaccount->branch)
         validatepermission(Legacy::sessionBranch(), $row->branch);
+
+        // a Shareholders account has no entries of its own: its detail is the partners on the Balance Sheet
+        if ((int) $row->type === Account::SHAREHOLDERS) {
+            $this->redirect(BalanceSheet::getUrl());
+
+            return;
+        }
 
         $this->initialFrom = todbdate(request()->query('fromdate'), null);
         $this->initialTo = todbdate(request()->query('todate'), null);

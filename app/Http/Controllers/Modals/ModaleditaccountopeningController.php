@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Models\Account;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,12 @@ class ModaleditaccountopeningController extends Controller
     public function store(Request $request)
     {
         $id = (int) $request->input('editaccountopeningid');
+
+        // a Shareholders account is a total: the openings are on its partner parties
+        if ((int) DB::table('tbl_account')->where('id', $id)->value('type') === Account::SHAREHOLDERS) {
+            return swal_redirect('Please try again !', 'Shareholders is the total of the partner parties: enter the opening on the party.');
+        }
+
         $before = captureAccountOpeningState($id);
 
         DB::table('tbl_account')

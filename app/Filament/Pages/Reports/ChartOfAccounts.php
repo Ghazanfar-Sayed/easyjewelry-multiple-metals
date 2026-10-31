@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Models\Account;
+use App\Models\PartyType;
 use App\Support\BalanceCache;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -110,7 +112,8 @@ class ChartOfAccounts extends ReportPage
         $totalcurrencybalance = 0;
 
         // ---------------- Party balances ----------------
-        foreach (DB::table('tbl_party')->get() as $rowparty) {
+        // the partner parties are the Shareholders account below
+        foreach (DB::table('tbl_party')->whereNotIn('type', PartyType::partnerIds())->get() as $rowparty) {
             // legacy: fetchpartbal($pdo, $id, $fromdate, $todate) — the helper only
             // takes a to-date, so the from-date acted as the to-date.
             $currencybalance = $this->partyBalCache[$rowparty->id] ??= (float) fetchpartbal($rowparty->id, $fromdate)[2];
@@ -155,7 +158,7 @@ class ChartOfAccounts extends ReportPage
                 $type = accounttypename($rowaccount->type);
             }
 
-            $balance = $this->accountBalCache[$rowaccount->id] ??= (float) fetchaccountbal($rowaccount->id, $fromdate, $todate)[1];
+            $balance = $this->accountBalCache[$rowaccount->id] ??= (float) fetchaccountbal($rowaccount->id, (int) $rowaccount->type === Account::SHAREHOLDERS ? null : $fromdate, $todate)[1];
 
             if ($showZero && (float) $balance != 0) {
                 continue;
@@ -183,7 +186,9 @@ class ChartOfAccounts extends ReportPage
                 'type' => self::bold(e($type)),
                 'subtype' => $issub ? self::bold(e((string) $this->cachedSubAccountName($rowaccount->parentcategory))) : '-',
                 'account' => self::bold((string) $rowaccount->id),
-                'name' => e((string) $rowaccount->name).' ('.e((string) $accAbb).')',
+                // the Shareholders accounts share one name, one per branch
+                'name' => ((int) $rowaccount->type === Account::SHAREHOLDERS ? e((string) fetchbranchname($rowaccount->branch)).' : ' : '')
+                    .e((string) $rowaccount->name).' ('.e((string) $accAbb).')',
                 'balance' => self::amount($balance, $amountAccuracy, $accAbb),
                 'balance_negative' => $balance < 0,
             ];

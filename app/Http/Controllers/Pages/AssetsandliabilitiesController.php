@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
@@ -142,8 +143,8 @@ class AssetsandliabilitiesController extends PageController
                 $type = 'Long Term Liability';
             } elseif ($rowaccount->type == 9) {
                 $type = 'Loan';
-            } elseif ($rowaccount->type == 10) {
-                continue;
+            } elseif ($rowaccount->type == 10 || $rowaccount->type == Account::SHAREHOLDERS) {
+                continue; // a Shareholders account is partners the Party Balance already has
             }
 
             $balance = (float) fetchaccountbal($rowaccount->id, $getfromdate, $gettodate)[1];
@@ -211,8 +212,8 @@ class AssetsandliabilitiesController extends PageController
                 continue;
             } elseif ($rowaccount->type == 9) {
                 continue;
-            } elseif ($rowaccount->type == 10) {
-                continue;
+            } elseif ($rowaccount->type == 10 || $rowaccount->type == Account::SHAREHOLDERS) {
+                continue; // a Shareholders account is partners the Party Balance already has
             }
 
             $balance = (float) fetchaccountbal($rowaccount->id, $getfromdate, $gettodate)[1];

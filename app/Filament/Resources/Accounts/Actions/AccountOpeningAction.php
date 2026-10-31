@@ -29,6 +29,8 @@ class AccountOpeningAction
             ->modalHeading('Edit Account Opening')
             ->modalSubmitActionLabel('Save')
             ->modalWidth('lg')
+            // a Shareholders account is a total: the openings are on its partner parties
+            ->hidden(fn (Account $record): bool => $record->isShareholders())
             ->fillForm(fn (Account $record): array => [
                 'name' => $record->name,
                 'currency_opening_balance' => (float) $record->currency_opening_balance,

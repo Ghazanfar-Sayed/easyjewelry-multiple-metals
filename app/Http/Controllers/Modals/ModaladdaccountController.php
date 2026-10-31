@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Models\Account;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,11 @@ class ModaladdaccountController extends Controller
         } else {
             $type = $typeaddaccount;
             $parentcategory = $typeaddaccount;
+        }
+
+        // every branch has its one Shareholders account already
+        if ((int) $type === Account::SHAREHOLDERS) {
+            return swal_redirect('Please try again !', 'Select another type');
         }
 
         try {

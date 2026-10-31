@@ -46,7 +46,7 @@ class AccountResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
-    /** Type codes offered by the legacy add/edit modals (3 = Sales Income is system-only). */
+    /** Type codes offered by the legacy add/edit modals (3 = Sales Income and 11 = Shareholders' Equity are system-only). */
     public const TYPE_OPTION_CODES = [1, 2, 4, 5, 6, 7, 8, 9, 10];
 
     /** Same rule as the legacy sidebar: admins, or roles whose allowedurls include viewaccounts.php. */
@@ -78,7 +78,7 @@ class AccountResource extends Resource
     public static function allTypeOptions(): array
     {
         $options = [];
-        foreach (range(1, 10) as $code) {
+        foreach (range(1, Account::SHAREHOLDERS) as $code) {
             $options[$code] = accounttypename($code);
         }
 

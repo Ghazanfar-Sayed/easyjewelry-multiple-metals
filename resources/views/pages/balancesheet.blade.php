@@ -64,7 +64,8 @@
             <tfoot>
 
                     <tr>
-                    <th colspan="1"></th>
+                    {{-- the partners above are the breakdown of the Shareholders account --}}
+                    <th>{{ \App\Models\Account::shareholdersLabel() }}</th>
                     <th>{{ number_format((float) $totalmetalbalance, $weight_accuracy) }} <b>g</b></th>
                     <th>{{ number_format((float) $totalcurrencybalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></th>
                     <th></th>

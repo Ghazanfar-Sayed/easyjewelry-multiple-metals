@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\PrintsReport;
+use App\Models\Account;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use BackedEnum;
@@ -249,8 +250,8 @@ class AssetsAndLiabilities extends Page
                 $type = 'Long Term Liability';
             } elseif ($rowaccount->type == 9) {
                 $type = 'Loan';
-            } elseif ($rowaccount->type == 10) {
-                continue;
+            } elseif ($rowaccount->type == 10 || $rowaccount->type == Account::SHAREHOLDERS) {
+                continue; // a Shareholders account is partners the Party Balance below already has
             }
 
             $balance = (float) $this->accountBal($rowaccount->id, $getfromdate, $gettodate)[1];

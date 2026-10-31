@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Models\Account;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,22 @@ class ModaleditaccountController extends Controller
 {
     public function store(Request $request)
     {
+        $id = (int) $request->input('editaccountid');
+
+        // a Shareholders account keeps its type, currency and branch
+        if ((int) DB::table('tbl_account')->where('id', $id)->value('type') === Account::SHAREHOLDERS) {
+            try {
+                DB::table('tbl_account')->where('id', $id)->update([
+                    'name' => (string) $request->input('nameeditaccount'),
+                    'description' => (string) $request->input('descriptioneditaccount'),
+                ]);
+            } catch (QueryException) {
+                return swal_redirect('Please try again !', 'Duplicate Account ');
+            }
+
+            return back();
+        }
+
         $typeeditaccount = (string) $request->input('typeeditaccount');
 
         // "type-subaccountid" selects a sub account, a plain number a main category.
@@ -21,6 +38,10 @@ class ModaleditaccountController extends Controller
         } else {
             $type = $typeeditaccount;
             $parentcategory = $typeeditaccount;
+        }
+
+        if ((int) $type === Account::SHAREHOLDERS) {
+            return swal_redirect('Please try again !', 'Select another type');
         }
 
         try {

@@ -15,7 +15,8 @@
         <table class="ej-rt" style="margin-top:.75rem">
             <tfoot>
                 <tr>
-                    <th></th>
+                    {{-- the partners above are the breakdown of the Shareholders account --}}
+                    <th>{{ \App\Models\Account::shareholdersLabel() }}</th>
                     <th class="num">{!! $totals['metal'] !!}</th>
                     <th class="num">{!! $totals['currency'] !!}</th>
                 </tr>

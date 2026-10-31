@@ -6,6 +6,7 @@ use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
+use App\Models\Account;
 use App\Support\Legacy;
 use Closure;
 use Filament\Forms\Components\DatePicker;
@@ -838,7 +839,7 @@ class InvoiceForm
             return $cache[$key];
         }
 
-        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4]);
+        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
         Legacy::scope($query, 'branch', $branch);
 
         $options = [];

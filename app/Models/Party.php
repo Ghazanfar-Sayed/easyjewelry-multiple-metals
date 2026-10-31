@@ -16,15 +16,16 @@ use Illuminate\Support\Facades\DB;
  * branch can be changed only while it has no records there (branchLocked()).
  *
  * Shareholders: a shareholder is a party of a partner type, because a party holds metal and money
- * and an account only money. Every branch has a default one (is_system, ensureShareholders()): it
- * can be edited but not deleted, and it stays in its branch and its partner type.
+ * and an account only money; the branch's Shareholders account (App\Models\Account) is their total.
+ * Every branch has a default one (is_system, ensureShareholders()): it can be edited but not deleted,
+ * and it stays in its branch and its partner type.
  */
 class Party extends Model
 {
     /** "All Branches" option value of the add forms' branch multi-select. */
     public const ALL_BRANCHES = 0;
 
-    /** Name of the default shareholder added to a branch that has no partner party. */
+    /** Start of the name of the default shareholder added to a branch that has no partner party. */
     public const DEFAULT_SHAREHOLDER_NAME = 'Shareholders';
 
     /**
@@ -121,14 +122,15 @@ class Party extends Model
     }
 
     /**
-     * Give every branch without one a default shareholder: its first partner party, or a new one.
-     * Safe to run again; called by the migration, the seeder and both "add branch" forms.
+     * Give every branch without one a default shareholder (its first partner party, or a new one)
+     * and a Shareholders account. Safe to run again; called by the migrations, the seeder and both
+     * "add branch" forms.
      */
     public static function ensureShareholders(): void
     {
         $partnerTypes = DB::table('tbl_party_type')->where('is_partner', 1)->pluck('id')->all();
 
-        foreach (DB::table('tbl_branch')->orderBy('id')->pluck('id') as $branch) {
+        foreach (DB::table('tbl_branch')->orderBy('id')->pluck('name', 'id') as $branch => $branchName) {
             $branch = (int) $branch;
 
             if (DB::table('tbl_party')->where('branch', $branch)->where('is_system', 1)->exists()) {
@@ -145,7 +147,7 @@ class Party extends Model
 
             DB::table('tbl_party')->insert([
                 'type' => PartyType::PARTNERS,
-                'party_name' => self::DEFAULT_SHAREHOLDER_NAME,
+                'party_name' => self::DEFAULT_SHAREHOLDER_NAME.' - '.$branchName,
                 'description' => '',
                 'contact_number' => self::freeContactNumber($branch),
                 'email' => '',
@@ -171,6 +173,8 @@ class Party extends Model
                 'is_system' => 1,
             ]);
         }
+
+        Account::ensureShareholders();
     }
 
     /** A placeholder number for the unique key (contact_number, currency, branch); the form's tel rule accepts it. */
@@ -252,9 +256,11 @@ class Party extends Model
         return (int) $party->id;
     }
 
-    /** Deleting a branch: its untouched default shareholder goes too (the only way one is ever deleted). */
+    /** Deleting a branch: its Shareholders account and untouched default shareholder go too (the only way either is ever deleted). */
     public static function removeUntouchedShareholder(int|string $branch): void
     {
+        DB::table('tbl_account')->where('branch', (int) $branch)->where('type', Account::SHAREHOLDERS)->delete();
+
         if ($id = self::untouchedShareholder($branch)) {
             DB::table('tbl_party')->where('id', $id)->delete();
         }

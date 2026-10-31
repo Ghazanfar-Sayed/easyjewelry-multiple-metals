@@ -220,6 +220,7 @@ class TrialBalance extends Page
             ])),
             $kind === 'party' => PartyStatement::getUrl().'?'.http_build_query(['party' => $id, 'todate' => $tb['to']]),
             $kind === 'parties' => PartyBalances::getUrl(),
+            $kind === 'shareholders' => BalanceSheet::getUrl(),
             str_starts_with($kind, 'sales_') || str_starts_with($kind, 'purchase_') || str_starts_with($kind, 'fixing_') => TradingProfitAndLoss::getUrl().'?'.http_build_query(['filters' => array_filter([
                 'period' => 'custom', 'fromdate' => $tb['from'], 'todate' => $tb['to'], 'branch' => $this->branch(),
             ])]),

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Models\Account;
 use App\Support\Legacy;
 use Closure;
 use Filament\Forms\Components\Select;
@@ -115,7 +116,7 @@ final class BillItemPicker
     /** fetchselectaccount($branch, 1): non bank/cash-excluded account types, branch scoped. */
     public static function bankAccountOptions(int|string|null $branch): array
     {
-        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4]);
+        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
         Legacy::scope($query, 'branch', $branch);
 
         $out = [];

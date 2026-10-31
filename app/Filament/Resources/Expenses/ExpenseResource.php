@@ -9,6 +9,7 @@ use App\Filament\Resources\Expenses\Pages\ViewExpense;
 use App\Filament\Resources\Expenses\Schemas\ExpenseForm;
 use App\Filament\Resources\Expenses\Tables\ExpensesTable;
 use App\Filament\Resources\Support\HasPermissions;
+use App\Models\Account;
 use App\Models\ExpenseMain;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -140,7 +141,7 @@ class ExpenseResource extends Resource
         if (! isset($cache[$key])) {
             $query = DB::table('tbl_account');
             if ($type == 1) {
-                $query->whereNotIn('type', [2, 3, 4]);
+                $query->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
             } else {
                 $query->whereIn('type', [2, 3, 4]);
             }

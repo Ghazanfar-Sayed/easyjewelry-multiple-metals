@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Reports;
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
+use App\Models\Account;
 use App\Models\PartyType;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
@@ -144,7 +145,8 @@ class BalanceSheet extends Page implements HasTable
         $tttmetalbalance = $totalmetalbalance;
         $tttcurrencybalance = $totalcurrencybalance;
 
-        $rows[] = self::totalRow($weight($totalmetalbalance), $money($totalcurrencybalance));
+        // the partners above are the breakdown of the Shareholders account
+        $rows[] = self::totalRow($weight($totalmetalbalance), $money($totalcurrencybalance), Account::shareholdersLabel());
 
         // ---------------- Stock & Liabilities ----------------
         $rows[] = self::sectionRow('Stock & Liabilities');
@@ -279,9 +281,9 @@ class BalanceSheet extends Page implements HasTable
     }
 
     /** @return array<string, mixed> */
-    protected static function totalRow(string $metal, string $currency): array
+    protected static function totalRow(string $metal, string $currency, string $label = ''): array
     {
-        return ['type' => '', 'metal' => $metal, 'currency' => $currency, 'url' => null, 'section' => false, 'total' => true];
+        return ['type' => $label === '' ? '' : '<b>'.e($label).'</b>', 'metal' => $metal, 'currency' => $currency, 'url' => null, 'section' => false, 'total' => true];
     }
 
     /** @return array<string, mixed> */

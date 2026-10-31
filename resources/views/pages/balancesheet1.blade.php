@@ -76,7 +76,8 @@
 
 
                     <tr>
-                    <td colspan="1"></td>
+                    {{-- the partners above are the breakdown of the Shareholders account --}}
+                    <td><b>{{ \App\Models\Account::shareholdersLabel() }}</b></td>
                     <td>{{ number_format((float) $pemetalbalance, $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) $pecurrencybalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                     <td></td>

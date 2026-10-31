@@ -48,7 +48,7 @@ class EditAccount extends EditRecord
             AccountOpeningAction::make(),
             DeleteAction::make()
                 ->disabled(fn (Account $record) => AccountsTable::inUse($record))
-                ->tooltip(fn (Account $record) => AccountsTable::inUse($record) ? 'Account is in use and cannot be deleted' : null),
+                ->tooltip(fn (Account $record) => AccountsTable::deleteTip($record)),
         ];
     }
 }

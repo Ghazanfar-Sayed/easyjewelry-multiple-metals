@@ -8,6 +8,7 @@
  * Example: fetchusername($pdo, $id)  ->  fetchusername($id)
  */
 
+use App\Models\Account;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
@@ -226,6 +227,7 @@ if (! function_exists('accounttypename')) {
             8 => 'Long Term Liability',
             9 => 'Loan',
             10 => 'Opening Balance Equities',
+            Account::SHAREHOLDERS => "Shareholders' Equity",
             default => '',
         };
     }
@@ -238,7 +240,7 @@ if (! function_exists('fetchselectaccount')) {
 
         $query = DB::table('tbl_account');
         if ($type == 1) {
-            $query->whereNotIn('type', [2, 3, 4]);
+            $query->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
         } else {
             $query->whereIn('type', [2, 3, 4]);
         }
@@ -554,8 +556,9 @@ if (! function_exists('validatedelete')) {
 
 if (! function_exists('validatedeletebranch')) {
     /**
-     * validatedelete('branch', $id), except that a default shareholder nothing was posted to does
-     * not keep the branch in use: every branch gets one, and it is removed with the branch.
+     * validatedelete('branch', $id), except that neither a default shareholder nothing was posted
+     * to nor the Shareholders account keeps the branch in use: every branch gets both, and they are
+     * removed with the branch.
      */
     function validatedeletebranch(int|string $branchid): bool
     {
@@ -572,6 +575,11 @@ if (! function_exists('validatedeletebranch')) {
 
             if ($table === 'tbl_party' && $shareholder) {
                 $query->where('id', '<>', $shareholder);
+            }
+
+            // every branch has a Shareholders account; it holds nothing and goes with the branch
+            if ($table === 'tbl_account') {
+                $query->where('type', '<>', Account::SHAREHOLDERS);
             }
 
             if ($query->exists()) {
@@ -697,6 +705,11 @@ if (! function_exists('fetchaccountbals')) {
             $balance = $opening - $v('expense') + $v('expenseout') - $v('loan') + $v('loanrepayment')
                 + ($v('receive') - $v('pay')) + ($v('transferto') - $v('transferfrom')) + ($v('journalin') - $v('journalout'));
 
+            // a Shareholders account holds nothing itself: it is the total of its branch's partners
+            if ((int) ($account->type ?? 0) === Account::SHAREHOLDERS) {
+                $balance = fetchshareholdersbal($account->branch, $fromdate, $todate);
+            }
+
             $currency = $currencies[(int) ($account->currency ?? 0)] ?? null;
 
             $result[$accountid] = [
@@ -708,6 +721,35 @@ if (! function_exists('fetchaccountbals')) {
         }
 
         return $result;
+    }
+}
+
+if (! function_exists('fetchshareholdersbal')) {
+    /**
+     * The balance of a Shareholders account: the money of the partner parties of the branch, in the
+     * base currency. Like any account, a from-date leaves the opening out and gives what moved since.
+     */
+    function fetchshareholdersbal(int|string $branch, ?string $fromdate = null, ?string $todate = null): float
+    {
+        $parties = DB::table('tbl_party')->where('branch', (int) $branch)->whereIn('type', PartyType::partnerIds())->get(['id', 'currency']);
+        if ($parties->isEmpty()) {
+            return 0.0;
+        }
+
+        $ids = $parties->pluck('id');
+        $rates = DB::table('tbl_currency')->pluck('exchange_rate', 'id');
+        $now = fetchpartbals($ids, todbdate($todate, date('Y-m-d')));
+        $before = ($fromdate === null || $fromdate === '')
+            ? []
+            : fetchpartbals($ids, date('Y-m-d', (int) strtotime('-1 day', (int) strtotime((string) todbdate($fromdate, '1970-01-01')))));
+
+        $total = 0.0;
+        foreach ($parties as $party) {
+            $money = (float) $now[(int) $party->id][2] - (float) ($before[(int) $party->id][2] ?? 0);
+            $total += $money * (float) ($rates[(int) $party->currency] ?? 1);
+        }
+
+        return $total;
     }
 }
 

@@ -51,6 +51,8 @@
                           <option value="8">Long Term Liability</option>
                           <option value="9">Loan</option>
                           <option value="10">Opening Balance Equities</option>
+                          {{-- shown for the Shareholders account only; never a choice --}}
+                          <option value="11" disabled>Shareholders' Equity</option>
 
 
                           <option value="" disabled>----------</option>

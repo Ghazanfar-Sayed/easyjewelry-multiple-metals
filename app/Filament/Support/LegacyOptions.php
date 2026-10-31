@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Models\Account;
 use App\Support\Legacy;
 use Illuminate\Support\Facades\DB;
 
@@ -55,7 +56,7 @@ class LegacyOptions
     {
         $allBranches = ($branch === 0 || $branch === '0' || $branch === null || $branch === '' || ! is_numeric($branch));
 
-        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4]);
+        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
         Legacy::scope($query, 'branch', $branch);
 
         $out = [];

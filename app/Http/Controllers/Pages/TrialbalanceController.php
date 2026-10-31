@@ -86,6 +86,7 @@ class TrialbalanceController extends PageController
             ])),
             $kind === 'party' => url('/partystatement').'?'.http_build_query(['id' => $id, 'todate' => $to]),
             $kind === 'parties' => url('/partybalances'),
+            $kind === 'shareholders' => url('/balancesheet1'),
             str_starts_with($kind, 'sales_') || str_starts_with($kind, 'purchase_') || str_starts_with($kind, 'fixing_') => url('/tradingprofitandloss').'?'.http_build_query(array_filter([
                 'period' => 'custom', 'fromdate' => $from, 'todate' => $to, 'branch' => is_int($branch) ? $branch : null,
             ])),

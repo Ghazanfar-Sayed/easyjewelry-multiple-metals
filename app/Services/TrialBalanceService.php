@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Account;
 use App\Models\PartyType;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,9 @@ use Illuminate\Support\Facades\DB;
  *   Loan repayment     Dr bank             Cr Loans to Customers (type 2, interest: Loan Interest Income)
  *   Opening balance    Dr/Cr the account or party      the other side to Opening Balance Equity
  *   Metal opening      Dr Metal Stock Making           Cr the shareholder in its "From"
+ *
+ * The partner parties show as one Shareholders line, the balance of the branch's Shareholders
+ * account (App\Models\Account), which posts nothing itself; $partyDetail lists them one by one.
  *
  * Gold and making are split exactly like App\Services\TradingProfitService (Fix: gold =
  * subtotal − subtotalmaking, making = subtotalmaking; Unfix: making only), so the Sales lines
@@ -515,7 +519,7 @@ class TrialBalanceService
             foreach (self::SYSTEM as $key => $_) {
                 $this->lines[$key] ??= [0.0, 0.0];
             }
-            foreach (branch_scope(DB::table('tbl_account'), 'branch', $this->branch)->pluck('id') as $id) {
+            foreach (branch_scope(DB::table('tbl_account')->where('type', '<>', Account::SHAREHOLDERS), 'branch', $this->branch)->pluck('id') as $id) {
                 $this->lines['account:'.(int) $id] ??= [0.0, 0.0];
             }
             foreach (branch_scope(DB::table('tbl_party')->whereIn('type', PartyType::partnerIds()), 'branch', $this->branch)->pluck('id') as $id) {
@@ -550,7 +554,17 @@ class TrialBalanceService
                 $party = $parties[(int) $id] ?? null;
                 $partner = $party && isset($partners[(int) $party->type]);
 
-                if ($partner || $partyDetail) {
+                if ($partner && ! $partyDetail) {
+                    // one line: the Shareholders account is the total of the partner parties
+                    $key = 'shareholders';
+                    $meta = [
+                        'label' => Account::shareholdersLabel($this->branch),
+                        'note' => '',
+                        'order' => self::PARTNERS_ORDER,
+                        'pnl' => false,
+                        'link' => ['shareholders', null, false],
+                    ];
+                } elseif ($partner || $partyDetail) {
                     $note = array_filter([
                         $partner ? null : PartyType::name($party->type ?? 0),
                         $multiBranch && $party ? fetchbranchname($party->branch) : null,

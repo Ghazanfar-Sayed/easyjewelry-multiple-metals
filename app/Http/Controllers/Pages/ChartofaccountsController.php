@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
+use App\Models\PartyType;
 use App\Support\BalanceCache;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -99,7 +101,8 @@ class ChartofaccountsController extends PageController
         $grandtotal = 0;
         $totalcurrencybalance = 0;
 
-        foreach (DB::table('tbl_party')->get() as $rowparty) {
+        // the partner parties are the Shareholders account below
+        foreach (DB::table('tbl_party')->whereNotIn('type', PartyType::partnerIds())->get() as $rowparty) {
             if (! isset($this->party_bal_cache[$rowparty->id])) {
                 // Legacy called fetchpartbal($pdo,$id,$fromdate,$todate); the helper only takes a to-date,
                 // so the from-date acted as the to-date.
@@ -166,10 +169,12 @@ class ChartofaccountsController extends PageController
                 $type = 'Loan';
             } elseif ($rowaccount->type == 10) {
                 continue;
+            } elseif ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+                $type = accounttypename($rowaccount->type);
             }
 
             if (! isset($this->account_bal_cache[$rowaccount->id])) {
-                $this->account_bal_cache[$rowaccount->id] = (float) fetchaccountbal($rowaccount->id, $fromdate, $todate)[1];
+                $this->account_bal_cache[$rowaccount->id] = (float) fetchaccountbal($rowaccount->id, (int) $rowaccount->type === Account::SHAREHOLDERS ? null : $fromdate, $todate)[1];
             }
             $balance = $this->account_bal_cache[$rowaccount->id];
 
@@ -210,7 +215,8 @@ class ChartofaccountsController extends PageController
             if ($rowaccount->type == $rowaccount->parentcategory) {
                 $html .= '<td>-</td>';
                 $html .= '<td><b>'.$rowaccount->id.'</b></td>';
-                $html .= '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$rowaccount->name.' ('.$acc_curr_abb.') </td>';
+                // the Shareholders accounts share one name, one per branch
+                $html .= '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.((int) $rowaccount->type === Account::SHAREHOLDERS ? fetchbranchname($rowaccount->branch).' : ' : '').$rowaccount->name.' ('.$acc_curr_abb.') </td>';
             } else {
                 $parent_name = $this->getCachedSubAccountName($rowaccount->parentcategory);
                 $html .= '<td><b>'.$parent_name.'</b></td>';

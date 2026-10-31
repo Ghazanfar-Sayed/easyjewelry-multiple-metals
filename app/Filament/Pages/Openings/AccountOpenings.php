@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Openings;
 use App\Filament\Pages\Reports\ReportPage;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Accounts\AccountResource;
+use App\Models\Account;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -104,8 +105,8 @@ class AccountOpenings extends ReportPage
         $rows = [];
 
         foreach ($accounts as $account) {
-            // legacy: type 10 rows were skipped with continue
-            if ((int) $account->type === 10) {
+            // legacy: type 10 rows were skipped with continue; a Shareholders account is a total
+            if (in_array((int) $account->type, [10, Account::SHAREHOLDERS], true)) {
                 continue;
             }
 
