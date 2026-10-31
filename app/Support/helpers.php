@@ -97,6 +97,19 @@ if (! function_exists('branch_sql')) {
     }
 }
 
+if (! function_exists('report_row_is_zero')) {
+    /**
+     * Whether a report row would print nothing but zeros: every figure rounds to 0 at the accuracy
+     * it is printed with, so the residue of a float sum does not keep a row on the page.
+     */
+    function report_row_is_zero(array $weights, array $amounts): bool
+    {
+        $printsZero = fn (array $figures, int $accuracy): bool => array_filter($figures, fn ($figure) => round((float) $figure, $accuracy) != 0) === [];
+
+        return $printsZero($weights, (int) cfg('weight_accuracy')) && $printsZero($amounts, (int) cfg('amount_accuracy'));
+    }
+}
+
 if (! function_exists('todbdate')) {
     /** Legacy date normalisation: date("Y-m-d", strtotime(str_replace('/', '-', $d))). */
     function todbdate(?string $date, ?string $default = null): ?string

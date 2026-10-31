@@ -332,11 +332,163 @@ class PurchaseAnalysisTest extends TestCase
             ->assertSee('SP Supplier B 0610')
             ->assertSee('Non-barcoded stock (not traceable)');
 
-        // the legacy tabs are untouched
+        // a legacy tab
         Livewire::actingAs($admin)
             ->test(PurchaseReport::class, ['tab' => 'item', 'filters' => $filters])
             ->assertOk()
             ->assertSee('Purchase Report By Item');
+    }
+
+    public function test_by_party_lists_only_the_parties_with_something_in_the_period(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $response = $this->actingAs($admin)->get('/purchasereportbyparty?fromdate=15/03/2031&todate=15/03/2031')->assertOk();
+
+        $this->assertEqualsCanonicalizing(
+            [$this->party['a'], $this->party['b'], $this->party['c']],
+            array_map(fn (array $row) => (int) $row['rowparty']->id, $response->viewData('rows')),
+            'the payee and the customer have no bill, and neither does any other party of the database'
+        );
+
+        // the totals are worked out by hand from the bills, so a left-out row cannot have moved them
+        $this->assertEqualsWithDelta(9.2, $response->viewData('totalmetalpurchase'), 1e-9);
+        $this->assertEqualsWithDelta(13020.0, $response->viewData('totalcurrencypurchase'), 1e-9);
+        $this->assertEqualsWithDelta(17020.0, $response->viewData('totaltotalpurchase'), 1e-9);
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::actingAs($admin)
+            ->test(PurchaseReport::class, ['tab' => 'party', 'filters' => ['fromdate' => self::DATE, 'todate' => self::DATE]])
+            ->assertOk()
+            ->assertSee('SP Supplier A 0510')
+            ->assertSee('SP Supplier C 0710')
+            ->assertDontSee('SP Utility')
+            ->assertDontSee('SP Customer')
+            ->assertSee('9.200')
+            ->assertSee('13,020.00')
+            ->assertSee('17,020.00');
+    }
+
+    public function test_the_same_party_comes_and_goes_with_the_period(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $rows = $this->actingAs($admin)->get('/purchasereportbyparty?fromdate=25/03/2030&todate=25/03/2030')->assertOk()->viewData('rows');
+
+        $this->assertSame([$this->party['b']], array_map(fn (array $row) => (int) $row['rowparty']->id, $rows));
+    }
+
+    /** Whatever the bill would print decides: metal with no money stays, a bill of nothing does not. */
+    public function test_a_party_stays_on_any_figure_and_goes_when_its_bills_add_up_to_nothing(): void
+    {
+        $date = '2031-05-01';
+        $metalOnly = $this->row('tbl_party', ['party_name' => 'SP Metal Only', 'contact_number' => '1010', 'currency' => 1]);
+        $nothing = $this->row('tbl_party', ['party_name' => 'SP Nothing', 'contact_number' => '1110', 'currency' => 1]);
+
+        $this->bill($metalOnly, 1, 1.0, $date, self::BRANCH, [['22', 1, 5, 4.6, 0, 0]]);
+        $this->row('tbl_bill', ['billtype' => 2, 'date' => $date, 'party' => $nothing, 'currency' => 1, 'exchangerate' => 1, 'branch' => self::BRANCH]);
+
+        $rows = $this->actingAs(User::where('role', 1)->firstOrFail())
+            ->get('/purchasereportbyparty?fromdate=01/05/2031&todate=01/05/2031')
+            ->assertOk()
+            ->viewData('rows');
+
+        $this->assertSame([$metalOnly], array_map(fn (array $row) => (int) $row['rowparty']->id, $rows));
+    }
+
+    public function test_by_item_lists_only_the_items_bought_in_the_period(): void
+    {
+        $this->row('tbl_item', ['item_code' => 'SP-IDLE', 'description' => 'SP never bought', 'karat' => '22', 'standard_purity' => 0.92, 'actual_purity' => 0.92, 'barcodeable' => 2, 'taxable' => 1]);
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $rows = $this->actingAs($admin)->get('/purchasereportbyitem?fromdate=15/03/2031&todate=15/03/2031')->assertOk()->viewData('rows');
+
+        $this->assertEqualsCanonicalizing(
+            ['SP-22-BC', 'SP-18-NB', 'SP-21-NB'],
+            array_map(fn (array $row) => $row['rowitem']->item_code, $rows)
+        );
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::actingAs($admin)
+            ->test(PurchaseReport::class, ['tab' => 'item', 'filters' => ['fromdate' => self::DATE, 'todate' => self::DATE]])
+            ->assertOk()
+            ->assertSee('SP-22-BC')
+            ->assertDontSee('SP-IDLE');
+    }
+
+    public function test_by_branch_lists_only_the_branches_that_bought_in_the_period(): void
+    {
+        // Housekeeping deletes branches beyond the licence limit after every request
+        config(['legacy.branch_limit' => 100]);
+
+        $active = $this->row('tbl_branch', ['name' => 'SP Active Branch']);
+        $this->row('tbl_branch', ['name' => 'SP Idle Branch']);
+        $this->bill($this->party['a'], 2, 1.0, '2031-04-01', $active, [['22', 1, 1, 0.92, 10, 100]]);
+        $admin = User::where('role', 1)->firstOrFail();
+
+        $rows = $this->actingAs($admin)->get('/purchasereportbybranch?fromdate=01/04/2031&todate=01/04/2031')->assertOk()->viewData('rows');
+
+        $this->assertSame(['SP Active Branch'], array_map(fn (array $row) => $row['rowbranch']->name, $rows));
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::actingAs($admin)
+            ->test(PurchaseReport::class, ['tab' => 'branch', 'filters' => ['fromdate' => '2031-04-01', 'todate' => '2031-04-01']])
+            ->assertOk()
+            ->assertSee('SP Active Branch')
+            ->assertDontSee('SP Idle Branch');
+    }
+
+    public function test_by_purchaser_lists_only_the_users_who_bought_in_the_period(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $this->row('tbl_user', ['username' => 'SP Idle Buyer']);
+        $bill = $this->bill($this->party['a'], 2, 1.0, '2031-04-02', self::BRANCH, [['22', 1, 1, 0.92, 10, 100]]);
+        DB::table('tbl_bill')->where('id', $bill)->update(['purchaser' => $admin->userid]);
+
+        $rows = $this->actingAs($admin)->get('/purchasereportbypurchaser?fromdate=02/04/2031&todate=02/04/2031')->assertOk()->viewData('rows');
+
+        $this->assertSame([(int) $admin->userid], array_map(fn (array $row) => (int) $row['rowpurchaser']->userid, $rows));
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::actingAs($admin)
+            ->test(PurchaseReport::class, ['tab' => 'purchaser', 'filters' => ['fromdate' => '2031-04-02', 'todate' => '2031-04-02']])
+            ->assertOk()
+            ->assertSee(e((string) $admin->username), false)
+            ->assertDontSee('SP Idle Buyer');
+    }
+
+    /** With no row left there is nothing to total: Filament's footer is a row, so it goes too. */
+    public function test_a_period_without_purchases_shows_an_empty_table(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        foreach (['party', 'item', 'branch', 'purchaser'] as $tab) {
+            $this->assertSame(
+                [],
+                $this->actingAs($admin)->get('/purchasereportby'.$tab.'?fromdate=01/01/2035&todate=01/01/2035')->assertOk()->viewData('rows'),
+                'Classic '.$tab
+            );
+
+            Livewire::actingAs($admin)
+                ->test(PurchaseReport::class, ['tab' => $tab, 'filters' => ['fromdate' => '2035-01-01', 'todate' => '2035-01-01']])
+                ->assertOk()
+                ->assertSee('No purchases in this period')
+                ->assertDontSee('0.00');
+        }
+    }
+
+    public function test_a_row_is_zero_only_when_every_figure_prints_as_zero(): void
+    {
+        $gram = 10 ** -(int) cfg('weight_accuracy');
+        $money = 10 ** -(int) cfg('amount_accuracy');
+
+        $this->assertTrue(report_row_is_zero([0, 0.0], [0]));
+        $this->assertTrue(report_row_is_zero([1e-13], [-1e-13]), 'the residue of a float sum');
+        $this->assertTrue(report_row_is_zero([0.4 * $gram], [0.4 * $money]), 'both print as zero');
+        $this->assertFalse(report_row_is_zero([$gram], [0]), 'the smallest weight it prints');
+        $this->assertFalse(report_row_is_zero([0], [$money]), 'the smallest amount it prints');
+        $this->assertFalse(report_row_is_zero([-5], [0]), 'a negative figure is a figure');
     }
 
     // ------------------------------------------------------------------ data

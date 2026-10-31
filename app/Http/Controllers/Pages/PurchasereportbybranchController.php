@@ -53,6 +53,10 @@ class PurchasereportbybranchController extends PageController
             $totalpurchase = (float) ($rowpurchase->stotal ?? 0);
             $totaltotalpurchase = $totaltotalpurchase + $totalpurchase;
 
+            if (report_row_is_zero([$metalpurchase], [$currencypurchase, $totalpurchase])) {
+                continue;
+            }
+
             $rows[] = compact('rowbranch', 'metalpurchase', 'currencypurchase', 'totalpurchase');
         }
 
