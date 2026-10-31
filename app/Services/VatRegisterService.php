@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Filament\Support\LegacyOptions;
+use App\Models\VatCode;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -32,6 +33,12 @@ use Illuminate\Support\Facades\DB;
  * VAT (the roundoff of a Fix document), the line view adds one adjustment row, so both views have
  * the same totals.
  *
+ * VAT codes (tbl_vat_code) belong to items: a line shows the code of its item, a document the codes
+ * of its lines on the register (the standard-rated ones on the VAT registers, the zero-rated ones on
+ * Zero Rated Sales), and the summary adds the register up per code ("No VAT code" for an item
+ * without one); byVatCode() splits the VAT Report's sales and purchases the same way. Expense
+ * cheques and VAT payments carry no items, so no codes.
+ *
  * The sales returns (credit notes) and the purchase returns (debit notes) have registers of their
  * own, as positive figures, like the report's VAT on Sales Return / VAT on Purchase Return.
  * Zero Rated Sales keeps the zero-rated returns in, negative; its totals give the invoices, the
@@ -41,8 +48,11 @@ class VatRegisterService
 {
     /** The party, item and weight columns of a line of an invoice, a bill or a return. */
     private const ITEM_LINE = [
-        'item' => 'Item', 'description' => 'Description', 'purity' => 'Karat', 'quantity' => 'Qty', 'vatrate' => 'VAT %',
+        'item' => 'Item', 'description' => 'Description', 'purity' => 'Karat', 'quantity' => 'Qty', 'vatcode' => 'VAT Code', 'vatrate' => 'VAT %',
     ];
+
+    /** The breakdown label of the lines whose item has no VAT code. */
+    public const NO_VAT_CODE = 'No VAT code';
 
     private const WEIGHTS = ['gweight' => 'Gross Wt', 'pweight' => 'Pure Wt'];
 
@@ -56,45 +66,45 @@ class VatRegisterService
         'sales' => [
             'title' => 'VAT on Sales',
             'line' => 'VAT on Sales',
-            'text' => ['label' => 'Customer', 'trn' => 'TRN', 'ref' => 'Ref No', 'fix' => 'Fix / Unfix', 'currency' => 'Currency', 'branchname' => 'Branch'],
+            'text' => ['label' => 'Customer', 'trn' => 'TRN', 'ref' => 'Ref No', 'fix' => 'Fix / Unfix', 'vatcodes' => 'VAT Codes', 'currency' => 'Currency', 'branchname' => 'Branch'],
             'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total'],
-            'breakdown' => ['fix' => 'Fix / Unfix'],
+            'breakdown' => ['fix' => 'Fix / Unfix', 'vatcode' => 'VAT Code'],
             'lines' => ['text' => ['label' => 'Customer'] + self::ITEM_LINE, 'weights' => self::WEIGHTS, 'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total']],
             'note' => 'Every invoice that carried VAT. Taxable Amount = its lines that carry VAT; its other lines are on Zero Rated Sales. The VAT equals VAT on Sales on the VAT Report.',
         ],
         'zerorated' => [
             'title' => 'Zero Rated Sales',
             'line' => null,
-            'text' => ['label' => 'Customer', 'trn' => 'TRN', 'ref' => 'Ref No', 'fix' => 'Fix / Unfix', 'reason' => 'Zero Rated Because', 'currency' => 'Currency', 'branchname' => 'Branch'],
+            'text' => ['label' => 'Customer', 'trn' => 'TRN', 'ref' => 'Ref No', 'fix' => 'Fix / Unfix', 'reason' => 'Zero Rated Because', 'zerocodes' => 'VAT Codes', 'currency' => 'Currency', 'branchname' => 'Branch'],
             'figures' => ['zero' => 'Zero-Rated Amount'],
-            'breakdown' => ['reason' => 'Zero Rated Because'],
+            'breakdown' => ['reason' => 'Zero Rated Because', 'vatcode' => 'VAT Code'],
             'lines' => ['text' => ['label' => 'Customer'] + self::ITEM_LINE, 'weights' => self::WEIGHTS, 'figures' => ['zero' => 'Zero-Rated Amount']],
             'note' => 'The sales without VAT: every line of a tax-free invoice, and the non-taxable items of a taxable one (so a mixed invoice is on both registers), with the sales returns negative.',
         ],
         'salesreturns' => [
             'title' => 'VAT on Sales Return',
             'line' => 'VAT on Sales Return',
-            'text' => ['label' => 'Customer', 'trn' => 'TRN', 'ref' => 'Ref No', 'fix' => 'Fix / Unfix', 'currency' => 'Currency', 'branchname' => 'Branch'],
+            'text' => ['label' => 'Customer', 'trn' => 'TRN', 'ref' => 'Ref No', 'fix' => 'Fix / Unfix', 'vatcodes' => 'VAT Codes', 'currency' => 'Currency', 'branchname' => 'Branch'],
             'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total'],
-            'breakdown' => ['fix' => 'Fix / Unfix'],
+            'breakdown' => ['fix' => 'Fix / Unfix', 'vatcode' => 'VAT Code'],
             'lines' => ['text' => ['label' => 'Customer'] + self::ITEM_LINE, 'weights' => self::WEIGHTS, 'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total']],
             'note' => 'Every sales return (credit note) that carried VAT: the VAT given back to customers. The VAT equals VAT on Sales Return on the VAT Report, and is taken off VAT on Sales.',
         ],
         'purchases' => [
             'title' => 'VAT on Purchase',
             'line' => 'VAT on Purchase',
-            'text' => ['label' => 'Supplier', 'trn' => 'TRN', 'ref' => 'Ref No', 'fix' => 'Fix / Unfix', 'currency' => 'Currency', 'branchname' => 'Branch'],
+            'text' => ['label' => 'Supplier', 'trn' => 'TRN', 'ref' => 'Ref No', 'fix' => 'Fix / Unfix', 'vatcodes' => 'VAT Codes', 'currency' => 'Currency', 'branchname' => 'Branch'],
             'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total'],
-            'breakdown' => ['fix' => 'Fix / Unfix'],
+            'breakdown' => ['fix' => 'Fix / Unfix', 'vatcode' => 'VAT Code'],
             'lines' => ['text' => ['label' => 'Supplier'] + self::ITEM_LINE, 'weights' => self::WEIGHTS, 'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total']],
             'note' => 'Every bill that carried VAT. The VAT equals VAT on Purchase on the VAT Report.',
         ],
         'purchasereturns' => [
             'title' => 'VAT on Purchase Return',
             'line' => 'VAT on Purchase Return',
-            'text' => ['label' => 'Supplier', 'trn' => 'TRN', 'ref' => 'Ref No', 'fix' => 'Fix / Unfix', 'currency' => 'Currency', 'branchname' => 'Branch'],
+            'text' => ['label' => 'Supplier', 'trn' => 'TRN', 'ref' => 'Ref No', 'fix' => 'Fix / Unfix', 'vatcodes' => 'VAT Codes', 'currency' => 'Currency', 'branchname' => 'Branch'],
             'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total'],
-            'breakdown' => ['fix' => 'Fix / Unfix'],
+            'breakdown' => ['fix' => 'Fix / Unfix', 'vatcode' => 'VAT Code'],
             'lines' => ['text' => ['label' => 'Supplier'] + self::ITEM_LINE, 'weights' => self::WEIGHTS, 'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total']],
             'note' => 'Every purchase return (debit note) that carried VAT: the input VAT given back to suppliers. The VAT equals VAT on Purchase Return on the VAT Report, and is taken off VAT on Purchase.',
         ],
@@ -206,12 +216,73 @@ class VatRegisterService
      */
     public function breakdown(array $rows, string $column, array $figures): array
     {
-        $groups = $this->summarize($rows, fn (array $row): string => (string) ($row[$column] ?? '') !== '' ? (string) $row[$column] : '—', $figures);
+        $empty = $column === 'vatcode' ? self::NO_VAT_CODE : '—';
+        $groups = $this->summarize($rows, fn (array $row): string => (string) ($row[$column] ?? '') !== '' ? (string) $row[$column] : $empty, $figures);
+        $labels = $column === 'vatcode' ? $this->vatCodeLabels() : [];
         foreach ($groups as $label => &$sums) {
-            $sums = ['label' => (string) $label] + $sums;
+            $sums = ['label' => $labels[$label] ?? (string) $label] + $sums;
         }
 
         return $groups;
+    }
+
+    /**
+     * The register added up by each of its 'breakdown' columns (title => groups): from the
+     * documents when they carry the column, otherwise from the lines ($lines() is read only then).
+     *
+     * @param  callable(): array{rows: array}  $lines
+     * @return array<string, array<string, array<string, mixed>>>
+     */
+    public function breakdowns(string $register, array $report, callable $lines): array
+    {
+        $meta = self::REGISTERS[$register];
+        $figures = array_keys($meta['figures']);
+
+        $result = [];
+        foreach ($meta['breakdown'] as $column => $title) {
+            $source = isset($meta['text'][$column]) ? $report : $lines();
+            $result[$title] = $this->breakdown($source['rows'], $column, $figures);
+        }
+
+        return $result;
+    }
+
+    /**
+     * The VAT Report's sales and purchases per VAT code: code => ['label', 'sales', 'sales_vat',
+     * 'purchases', 'purchases_vat'] — every line of the invoices less the sales returns and of the
+     * bills less the purchase returns, standard and zero rated (VAT-free amounts), with their VAT;
+     * the VAT adds up to VAT on Sales − VAT on Sales Return and VAT on Purchase − VAT on Purchase
+     * Return. Codes in the order of tbl_vat_code.code, "No VAT code" last.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function byVatCode(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    {
+        $labels = $this->vatCodeLabels();
+        $codes = [];
+        foreach (array_keys($labels) as $code) {
+            $codes[$code] = ['label' => $labels[$code], 'sales' => 0.0, 'sales_vat' => 0.0, 'purchases' => 0.0, 'purchases_vat' => 0.0];
+        }
+
+        foreach (['sales' => ['invoice', 'salesreturn'], 'purchases' => ['bill', 'purchasereturn']] as $side => $kinds) {
+            foreach ($this->documentLines($kinds, $fromdate, $todate, $branch, signed: true) as $line) {
+                $code = $line['vatcode'] !== '' ? $line['vatcode'] : self::NO_VAT_CODE;
+                $codes[$code] ??= ['label' => $labels[$code] ?? $code, 'sales' => 0.0, 'sales_vat' => 0.0, 'purchases' => 0.0, 'purchases_vat' => 0.0];
+                $codes[$code][$side] += $line['standard'] + $line['zero'];
+                $codes[$code][$side.'_vat'] += $line['vat'];
+            }
+        }
+
+        // a code nothing used in the period is left out
+        return array_filter($codes, fn (array $sums): bool => $sums['sales'] != 0 || $sums['sales_vat'] != 0 || $sums['purchases'] != 0 || $sums['purchases_vat'] != 0);
+    }
+
+    /** code => "SR — Standard Rated (5%)", by code. */
+    private function vatCodeLabels(): array
+    {
+        return DB::table('tbl_vat_code')->orderBy('code')->get()
+            ->mapWithKeys(fn (object $code): array => [(string) $code->code => VatCode::label($code)])
+            ->all();
     }
 
     /**
@@ -338,6 +409,8 @@ class VatRegisterService
 
             $query = DB::table($header.' as h')
                 ->join($details.' as d', 'd.'.$parent, '=', 'h.id')
+                ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
+                ->leftJoin('tbl_vat_code as vc', 'vc.id', '=', 'i.vat_code_id')
                 ->whereBetween('h.date', $this->range($fromdate, $todate))
                 ->groupBy('h.id')
                 ->selectRaw('h.id, max(h.date) as date, max(h.party) as party,'
@@ -345,7 +418,10 @@ class VatRegisterService
                     ." max(h.{$ref}) as ref, max(h.currency) as currency, max(h.branch) as branch,"
                     .' '.$this->documentVat($type).' as docvat,'
                     ." sum(case when d.vat <> 0 then {$base} else 0 end) as standard,"
-                    ." sum(case when d.vat = 0 then {$base} else 0 end) as zero");
+                    ." sum(case when d.vat = 0 then {$base} else 0 end) as zero,"
+                    // the codes of the standard-rated lines, and of the zero-rated ones (every line of a tax-free document)
+                    ." group_concat(distinct case when h.{$tax} = 1 and d.vat <> 0 then vc.code end order by vc.code separator ', ') as vatcodes,"
+                    ." group_concat(distinct case when h.{$tax} <> 1 or d.vat = 0 then vc.code end order by vc.code separator ', ') as zerocodes");
 
             foreach (branch_scope($query, 'h.branch', $branch)->get() as $document) {
                 $taxable = (int) $document->tax === 1;
@@ -356,6 +432,8 @@ class VatRegisterService
                 $rows[] = $this->documentColumns($kind, $document, $sign) + [
                     // a tax-free document is zero rated whole; on a taxable one, the lines without VAT
                     'reason' => $taxable ? 'Non-taxable items' : 'Tax-free '.strtolower($label),
+                    'vatcodes' => (string) $document->vatcodes,
+                    'zerocodes' => (string) $document->zerocodes,
                     'standard' => $standard,
                     'zero' => ((float) $document->zero + ($taxable ? 0.0 : (float) $document->standard)) * $rate,
                     'vat' => $vat,
@@ -384,10 +462,11 @@ class VatRegisterService
             $query = DB::table($details.' as d')
                 ->join($header.' as h', 'h.id', '=', 'd.'.$parent)
                 ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
+                ->leftJoin('tbl_vat_code as vc', 'vc.id', '=', 'i.vat_code_id')
                 ->whereBetween('h.date', $this->range($fromdate, $todate))
                 ->select([
                     'h.id', 'h.date', 'h.party', "h.{$type} as doctype", "h.{$tax} as tax", 'h.exchangerate as rate',
-                    "h.{$ref} as ref", 'h.currency', 'h.branch', 'i.item_code', 'd.id as line', 'd.description', 'd.purity',
+                    "h.{$ref} as ref", 'h.currency', 'h.branch', 'i.item_code', 'vc.code as vatcode', 'd.id as line', 'd.description', 'd.purity',
                     'd.quantity', 'd.gweight', 'd.pweight', 'd.totalmaking', 'd.subtotal', 'd.vat',
                 ])
                 ->selectRaw($this->documentVat($type, 'h', false).' as docvat')
@@ -409,6 +488,7 @@ class VatRegisterService
                     'description' => (string) $line->description,
                     'purity' => (string) $line->purity,
                     'quantity' => (float) $line->quantity,
+                    'vatcode' => (string) $line->vatcode,
                     'gweight' => (float) $line->gweight * $sign,
                     'pweight' => (float) $line->pweight * $sign,
                     'vatrate' => $standardRated && $base != 0 ? round((float) $line->vat / $base * 100, 2).'%' : '0%',
@@ -420,12 +500,16 @@ class VatRegisterService
 
                 $documentVat[$line->id] ??= ['row' => count($rows) - 1, 'vat' => $taxable ? (float) $line->docvat * $rate : 0.0, 'lines' => 0.0];
                 $documentVat[$line->id]['lines'] += $vat;
+                // the adjustment takes the code of the first standard-rated line (its VAT is that VAT's rounding)
+                if ($standardRated && ! isset($documentVat[$line->id]['standardRow'])) {
+                    $documentVat[$line->id]['standardRow'] = count($rows) - 1;
+                }
             }
 
             foreach ($documentVat as $sums) {
                 $difference = $sums['vat'] - $sums['lines'];
                 if (abs($difference) >= 0.005) {
-                    $first = $rows[$sums['row']];
+                    $first = $rows[$sums['standardRow'] ?? $sums['row']];
                     $rows[] = array_merge($first, [
                         'line' => PHP_INT_MAX,
                         'item' => '',

@@ -12,7 +12,8 @@ use Illuminate\Http\Request;
  * vatreportpurchases, vatreportpurchasereturns, vatreportexpenses, vatreportpaid, vatreportreceived.
  * Each page controller names its register; the filters are the VAT Report's (?fromdate / ?todate,
  * and ?branch for a user who sees every branch), ?show=lines lists every line instead of every
- * document. Above the register: its totals, by month and by its breakdown column.
+ * document. Above the register: its totals, by month and by each of its breakdown columns (the
+ * VAT codes of the items among them).
  */
 abstract class VatRegisterController extends PageController
 {
@@ -32,13 +33,12 @@ abstract class VatRegisterController extends PageController
         $shown = $lines ? $registers->lines($register, $from, $to, $branch) : $report;
 
         $figures = array_keys($meta['figures']);
-        $column = (string) array_key_first($meta['breakdown']);
         $summary = [
             'months' => $registers->byMonth($report['rows'], $figures),
-            'breakdown' => $registers->breakdown(
-                (isset($meta['text'][$column]) ? $report : ($lines ? $shown : $registers->lines($register, $from, $to, $branch)))['rows'],
-                $column,
-                $figures,
+            'breakdowns' => $registers->breakdowns(
+                $register,
+                $report,
+                fn (): array => $lines ? $shown : $registers->lines($register, $from, $to, $branch),
             ),
         ];
 

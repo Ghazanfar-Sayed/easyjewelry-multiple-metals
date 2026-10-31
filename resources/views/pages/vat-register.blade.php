@@ -96,7 +96,7 @@
 
         <hr class="my-3">
 
-        {{-- Summary: the totals, then by month and by the register's breakdown column --}}
+        {{-- Summary: the totals, then by month and by each of the register's breakdown columns (Fix / Unfix, VAT Code, …) --}}
         <h5 class="text-bold mb-1">Summary</h5>
         <p class="text-muted small">
           {{ $period }}@if ($meta['line']) &mdash; adds up to <b>{{ $meta['line'] }}</b> on the VAT Report @endif
@@ -113,7 +113,7 @@
         </div>
 
         <div class="row">
-          @foreach ([['By Month', 'Month', $summary['months']], ['By '.reset($meta['breakdown']), reset($meta['breakdown']), $summary['breakdown']]] as [$heading, $first, $groups])
+          @foreach ([['By Month', 'Month', $summary['months']], ...array_map(fn ($title, $groups) => ['By '.$title, $title, $groups], array_keys($summary['breakdowns']), $summary['breakdowns'])] as [$heading, $first, $groups])
           <div class="col-lg-6">
             <h6 class="text-bold">{{ $heading }}</h6>
             <table class="table table-sm table-bordered table-striped">

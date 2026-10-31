@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Reports;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Filament\Support\LegacyOptions;
+use App\Services\VatRegisterService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\VatPeriods;
@@ -163,6 +164,16 @@ class VatReport extends ReportPage
         );
     }
 
+    /** Added after the port: the sales and purchases of the applied filters per VAT code (VatRegisterService::byVatCode()). */
+    public function vatCodes(): array
+    {
+        return app(VatRegisterService::class)->byVatCode(
+            is_string($this->filter('fromdate')) ? $this->filter('fromdate') : null,
+            is_string($this->filter('todate')) ? $this->filter('todate') : null,
+            self::branchOf($this->filters),
+        );
+    }
+
     /** VatreportController::index(). */
     public static function build(?string $getfromdate, ?string $gettodate, int|string $branch): array
     {
@@ -242,7 +253,8 @@ class VatReport extends ReportPage
 
         $rows[] = self::row('VAT on Sales', $money($sales_amount), $money($net($sales_amount)), $money($sales_amount + $net($sales_amount)), $submitted_text, 1, $fromdate, $todate);
         // legacy printed the literal "0.00" here and the same figure in Net and Total
-        $rows[] = self::row('Zero Rated Sales', '0.00 <b>'.$abb.'</b>', $money($zero_sales_row_total), $money($zero_sales_row_total), $submitted_text, null, $fromdate, $todate);
+        // added after the port: its View opens detail type 8 (the legacy row had none)
+        $rows[] = self::row('Zero Rated Sales', '0.00 <b>'.$abb.'</b>', $money($zero_sales_row_total), $money($zero_sales_row_total), $submitted_text, 8, $fromdate, $todate);
         $rows[] = self::row('VAT on Sales Return', $money($sales_return_amount), $money($net($sales_return_amount)), $money($sales_return_amount + $net($sales_return_amount)), $submitted_text, 6, $fromdate, $todate);
         $rows[] = self::row('VAT on Purchase', $money($purchase_amount), $money($net($purchase_amount)), $money($purchase_amount + $net($purchase_amount)), $submitted_text, 2, $fromdate, $todate);
         $rows[] = self::row('VAT on Purchase Return', $money($purchase_return_amount), $money($net($purchase_return_amount)), $money($purchase_return_amount + $net($purchase_return_amount)), $submitted_text, 7, $fromdate, $todate);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\VatRegisterService;
 use App\Support\Legacy;
 use App\Support\VatPeriods;
 use Illuminate\Http\Request;
@@ -140,9 +141,12 @@ class VatreportController extends PageController
         $vat_received_net_amount = ($vat_received_amount != 0) ? ($vat_received_amount / 0.05) : 0;
         $vat_received_total_amount = $vat_received_amount + $vat_received_net_amount;
 
+        // added after the port: the sales and purchases per VAT code of the items
+        $vatCodes = app(VatRegisterService::class)->byVatCode($getfromdate, $gettodate, $branch);
+
         return view('pages.vatreport', compact(
             'amount_accuracy', 'getfromdate', 'gettodate', 'fromdate', 'todate', 'branch',
-            'quarters',
+            'quarters', 'vatCodes',
             'box1_total_sales', 'box2_vat_credited', 'box3_sales_amount', 'box4_zero_rated',
             'submitted_text', 'vatbalance',
             'sales_amount', 'sales_net_amount', 'sales_total_amount',

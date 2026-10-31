@@ -24,4 +24,17 @@
             @endforeach
         </div>
     </x-filament::section>
+
+    {{-- added after the port: the sales and purchases per VAT code of the items --}}
+    <x-filament::section>
+        <x-slot name="heading">By VAT Code</x-slot>
+        <x-slot name="description">Every line of the sales and purchases (VAT free, returns taken off) by the VAT code of its item; the VAT columns add up to VAT on Sales − VAT on Sales Return and VAT on Purchase − VAT on Purchase Return.</x-slot>
+
+        @include('partials.vat-by-code-table', [
+            'vatCodes' => $this->vatCodes(),
+            'money' => fn (float $value): string => \App\Filament\Pages\Reports\VatReport::baseMoney($value),
+            'tableClass' => 'ej-rt',
+            'numClass' => 'num',
+        ])
+    </x-filament::section>
 </x-filament-panels::page>

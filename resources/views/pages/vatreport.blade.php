@@ -144,7 +144,7 @@
                         <td style="background-color: #f4fcf4; font-weight: bold; color: #198754;">{{ number_format($zero_sales_net_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #fffaf0; font-weight: bold; color: #b78103;">{{ number_format($zero_sales_row_total, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #f8f9fa; font-weight: bold; color: #333;">{{ $submitted_text }}</td>
-                        <td align="center">-</td>
+                        <td align="center"><a type="button" class="btn btn-primary btn-lg px-3" href="{{ url('/vatreportdetail?fromdate='.$fromdate.'&todate='.$todate.'&type=8') }}"><i class="fas fa-eye"></i></a></td>
                         </tr>
 
                         {{-- Row 3: VAT on Sales Return --}}
@@ -274,6 +274,15 @@
             </div>
           </div>
         </div>
+
+        {{-- added after the port: the sales and purchases per VAT code of the items (VatRegisterService::byVatCode()) --}}
+        <h5 class="font-weight-bold mt-3">By VAT Code</h5>
+        <p class="text-muted small">Every line of the sales and purchases (VAT free, returns taken off) by the VAT code of its item; the VAT columns add up to VAT on Sales &minus; VAT on Sales Return and VAT on Purchase &minus; VAT on Purchase Return.</p>
+        @include('partials.vat-by-code-table', [
+            'money' => fn (float $value): string => number_format($value, $amount_accuracy).' <b>'.e(fetchcurrencyabb(1)).'</b>',
+            'tableClass' => 'table table-bordered table-striped table-sm',
+            'numClass' => 'text-right',
+        ])
 
         </div>
       </div>

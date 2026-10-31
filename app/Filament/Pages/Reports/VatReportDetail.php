@@ -15,10 +15,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * Filament replacement for vatreportdetail.php (VatreportdetailController) — the
  * per-document breakdown behind one line of the VAT Report. Opened from the VAT Report's
- * "View" action (?type=1..7 + the date range), never from the sidebar.
+ * "View" action (?type=1..8 + the date range), never from the sidebar.
  *
  *   1 Metal Sales · 2 Metal Purchase · 3 Expense · 4 VAT Paid · 5 VAT Received
  *   6 Metal Sales Return · 7 Metal Purchase Return
+ *   8 Zero Rated Sales (added after the port: the legacy row had no View button)
  *
  * Legacy rules and quirks reproduced 1:1:
  *  - an unknown / missing ?type shows an empty table (the legacy switch had no default);
@@ -50,7 +51,7 @@ class VatReportDetail extends ReportPage
 
     protected string $view = 'filament.pages.reports.vat-report-detail';
 
-    /** ?type=1..7 */
+    /** ?type=1..8 */
     public ?int $type = null;
 
     /** Rows + totals of the applied filter state, built once per request. */
@@ -65,6 +66,7 @@ class VatReportDetail extends ReportPage
         5 => 'VAT Received',
         6 => 'Metal Sales Return',
         7 => 'Metal Purchase Return',
+        8 => 'Zero Rated Sales',
     ];
 
     public static function canAccess(): bool
@@ -279,6 +281,14 @@ class VatReportDetail extends ReportPage
                     $report_data[] = self::detailRow($row->date, 'Metal Purchase Return', $row->id, $money($ctotal), $vat_debit, $vat_credit);
                 }
                 break;
+
+            case 8: // Zero Rated Sales — added after the port, the invoices of the VAT Report's row
+                foreach (self::zeroRatedInvoices($range, $scope) as [$row, $ctotal, $invoicetype]) {
+                    $total += $ctotal;
+
+                    $report_data[] = self::detailRow($row->date, 'Zero Rated Sales ('.$invoicetype.')', $row->id, $money($ctotal), 0, 0);
+                }
+                break;
         }
 
         // legacy usort + DataTables "order": [[5, "desc"]] — by VAT Credit descending
@@ -299,6 +309,28 @@ class VatReportDetail extends ReportPage
             'total' => $total,
             'vatbalance' => $vatbalance,
         ];
+    }
+
+    /**
+     * The invoices behind the VAT Report's "Zero Rated Sales" row, by the row's own rule: tax-free
+     * (invoicetax = 0) or carrying no VAT; an Unfix one counts its totalmaking, a Fix one its total,
+     * at its rate — so the detail adds up to the row. [row, amount, "Fix" / "Unfix" html] each.
+     *
+     * @return array<int, array{0: object, 1: float, 2: string}>
+     */
+    public static function zeroRatedInvoices(array $range, callable $scope): array
+    {
+        $invoices = $scope(DB::table('tbl_invoice')->whereBetween('date', $range)
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('invoicetype', 1)->where(fn ($q) => $q->where('invoicetax', 0)->orWhereRaw('(totalmaking - subtotalmaking) = 0')))
+                ->orWhere(fn ($q) => $q->where('invoicetype', 2)->where(fn ($q) => $q->where('invoicetax', 0)->orWhereRaw('(total - subtotal + roundoff) = 0')))))
+            ->orderBy('date')->orderBy('id')->get();
+
+        return $invoices->map(fn (object $row): array => [
+            $row,
+            ((int) $row->invoicetype === 1 ? (float) $row->totalmaking : (float) $row->total) * (float) $row->exchangerate,
+            (int) $row->invoicetype === 2 ? "<font color='green'>Fix</font>" : "<font color='red'>Unfix</font>",
+        ])->all();
     }
 
     /** @return array<string, mixed> */

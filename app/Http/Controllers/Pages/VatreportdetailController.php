@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Pages\Reports\VatReportDetail;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of vatreportdetail.php — per-document VAT detail for a given type (1..7). */
+/** Port of vatreportdetail.php — per-document VAT detail for a given type (1..7; added after the port: 8 Zero Rated Sales). */
 class VatreportdetailController extends PageController
 {
     public function index(Request $request)
@@ -228,6 +229,22 @@ class VatreportdetailController extends PageController
                         'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
                         'vat_debit' => $vat_debit,
                         'vat_credit' => $vat_credit,
+                    ];
+                }
+                break;
+
+            case 8: // Zero Rated Sales — added after the port, the invoices of the VAT Report's row
+                foreach (VatReportDetail::zeroRatedInvoices($range, $scope) as [$row, $ctotal, $invoicetype]) {
+                    $total += $ctotal;
+
+                    $report_data[] = [
+                        'raw_date' => strtotime($row->date),
+                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'type' => 'Zero Rated Sales ('.$invoicetype.')',
+                        'id' => $row->id,
+                        'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
+                        'vat_debit' => 0,
+                        'vat_credit' => 0,
                     ];
                 }
                 break;

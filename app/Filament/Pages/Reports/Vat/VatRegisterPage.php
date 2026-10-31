@@ -216,8 +216,9 @@ abstract class VatRegisterPage extends ReportPage
     }
 
     /**
-     * The summary above the register: its totals, and the register added up by month and by its
-     * breakdown column (taken from the lines when only they carry it, e.g. the expense accounts).
+     * The summary above the register: its totals, and the register added up by month and by each
+     * of its breakdown columns (taken from the lines when only they carry it: the expense accounts,
+     * the VAT codes of the items).
      *
      * @return array<string, mixed>
      */
@@ -227,9 +228,6 @@ abstract class VatRegisterPage extends ReportPage
         $figures = array_keys($meta['figures']);
         $service = app(VatRegisterService::class);
         $report = $this->registerReport();
-
-        $column = (string) array_key_first($meta['breakdown']);
-        $source = isset($meta['text'][$column]) ? $report : $this->registerReport(lines: true);
 
         $from = is_string($this->filter('fromdate')) ? $this->filter('fromdate') : null;
         $to = is_string($this->filter('todate')) ? $this->filter('todate') : null;
@@ -244,8 +242,7 @@ abstract class VatRegisterPage extends ReportPage
             'period' => date('d/m/Y', strtotime(todbdate($from, '1970-01-01'))).' to '.date('d/m/Y', strtotime(todbdate($to, date('Y-m-d')))),
             'branch' => $branch === 'branch' ? 'All branches' : (LegacyOptions::branches()[$branch] ?? ''),
             'months' => $service->byMonth($report['rows'], $figures),
-            'breakdownTitle' => $meta['breakdown'][$column],
-            'breakdown' => $service->breakdown($source['rows'], $column, $figures),
+            'breakdowns' => $service->breakdowns(static::register(), $report, fn (): array => $this->registerReport(lines: true)),
             'money' => fn (float $value): string => self::baseMoney($value),
         ];
     }

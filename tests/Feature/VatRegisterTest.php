@@ -11,6 +11,7 @@ use App\Filament\Pages\Reports\Vat\VatReceived;
 use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Filament\Pages\Reports\Vat\ZeroRatedSales;
 use App\Filament\Pages\Reports\VatReport;
+use App\Filament\Pages\Reports\VatReportDetail;
 use App\Models\User;
 use App\Providers\Filament\AdminPanelProvider;
 use App\Services\VatRegisterService;
@@ -352,6 +353,84 @@ class VatRegisterTest extends TestCase
             ->assertRedirect(VatPaid::getUrl());
     }
 
+    /** The VAT code of the item on every line, the codes of its lines on every document, and a breakdown per code. */
+    public function test_the_registers_show_the_vat_codes_of_the_items(): void
+    {
+        $service = app(VatRegisterService::class);
+
+        $sales = $service->report('sales', self::DATE, self::DATE, self::BRANCH);
+        $this->assertSame(['VR-SR', 'VR-SR'], array_column($sales['rows'], 'vatcodes'));
+        $this->assertSame(['VR-SR', 'VR-SR'], array_column($service->report('zerorated', self::DATE, self::DATE, self::BRANCH)['rows'], 'zerocodes'));
+        $this->assertSame(['VR-SR', 'VR-SR'], array_column($service->lines('sales', self::DATE, self::DATE, self::BRANCH)['rows'], 'vatcode'));
+
+        $byCode = $service->breakdowns('sales', $sales, fn () => $service->lines('sales', self::DATE, self::DATE, self::BRANCH))['VAT Code'];
+        $this->assertSame(['VR-SR'], array_keys($byCode));
+        $this->assertSame(['VR-SR — VR Standard (5%)', 2, 65.0], [$byCode['VR-SR']['label'], $byCode['VR-SR']['count'], round($byCode['VR-SR']['vat'], 6)]);
+
+        // an item without a code
+        DB::table('tbl_item')->where('item_code', 'VR-22')->update(['vat_code_id' => null]);
+        $this->assertSame(
+            [VatRegisterService::NO_VAT_CODE],
+            array_keys($service->breakdowns('sales', $sales, fn () => $service->lines('sales', self::DATE, self::DATE, self::BRANCH))['VAT Code'])
+        );
+    }
+
+    /** The VAT Report per VAT code: sales and purchases net of their returns, the VAT on its lines. */
+    public function test_the_vat_report_splits_sales_and_purchases_by_vat_code(): void
+    {
+        $byCode = app(VatRegisterService::class)->byVatCode(self::DATE, self::DATE, self::BRANCH);
+
+        $this->assertSame(['VR-SR'], array_keys($byCode));
+        $this->assertSame(
+            // sales: 1000 + 500 (mixed) + 300 (Unfix making) + 3672.5 (tax-free USD) − 200 (return); purchases: 2000 + 700 − 400
+            ['label' => 'VR-SR — VR Standard (5%)', 'sales' => 5272.5, 'sales_vat' => 55.0, 'purchases' => 2300.0, 'purchases_vat' => 80.0],
+            array_map(fn ($value) => is_float($value) ? round($value, 6) : $value, $byCode['VR-SR'])
+        );
+        // = VAT on Sales − VAT on Sales Return, VAT on Purchase − VAT on Purchase Return
+        $this->assertSame(
+            [55.0, 80.0],
+            [$this->vatReport('VAT on Sales') - $this->vatReport('VAT on Sales Return'), $this->vatReport('VAT on Purchase') - $this->vatReport('VAT on Purchase Return')]
+        );
+
+        $admin = User::where('role', 1)->firstOrFail();
+        $query = 'fromdate=15/06/2031&todate=15/06/2031&branch='.self::BRANCH;
+        $this->actingAs($admin)->get('/vatreport?'.$query)->assertOk()->assertSee('By VAT Code')->assertSee('VR-SR — VR Standard (5%)')->assertSee('5,272.50');
+        $this->actingAs($admin)->get('/vatreportsales?'.$query)->assertOk()->assertSee('By VAT Code')->assertSee('VR-SR — VR Standard (5%)');
+        $this->actingAs($admin)->get('/vatreportsales?'.$query.'&show=lines')->assertOk()->assertSee('<td>VR-SR</td>', false);
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::actingAs($admin)
+            ->test(VatReport::class, ['filters' => ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH]])
+            ->assertOk()
+            ->assertSee('By VAT Code')
+            ->assertSee('5,272.50');
+        Livewire::actingAs($admin)
+            ->test(VatOnSales::class, ['filters' => ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH]])
+            ->assertOk()
+            ->assertSee('By VAT Code')
+            ->assertSee('VR-SR — VR Standard (5%)');
+    }
+
+    /** Zero Rated Sales has a View too: detail type 8 lists the invoices of the row and adds up to it. */
+    public function test_the_zero_rated_line_opens_its_detail(): void
+    {
+        $vatReport = VatReport::build(self::DATE, self::DATE, self::BRANCH);
+        $row = collect($vatReport['rows'])->firstWhere('type', 'Zero Rated Sales');
+        $this->assertNotNull($row['url']);
+        $this->assertStringContainsString('type=8', $row['url']);
+
+        $detail = VatReportDetail::build(8, self::DATE, self::DATE, self::BRANCH);
+        // the tax-free USD invoice (1000 x 3.6725); the mixed invoice carries VAT, so the row leaves it out
+        $this->assertSame([$this->id['taxfree']], array_map('intval', array_column($detail['rows'], 'id')));
+        $this->assertSame(3672.5, round($detail['total'], 6));
+        $this->assertSame(0.0, (float) $detail['vatbalance']);
+        $this->assertSame('3,672.50', explode(' ', strip_tags($row['net']))[0]);
+
+        $admin = User::where('role', 1)->firstOrFail();
+        $this->actingAs($admin)->get('/vatreport?fromdate=15/06/2031&todate=15/06/2031&branch='.self::BRANCH)->assertOk()->assertSee('type=8', false);
+        $this->actingAs($admin)->get('/vatreportdetail?fromdate=2031-06-15&todate=2031-06-15&branch='.self::BRANCH.'&type=8')->assertOk()->assertSee('Zero Rated Sales')->assertSee('3,672.50');
+    }
+
     // ------------------------------------------------------------------ data
 
     /** The VAT Amount of one line of the VAT Report on DATE and BRANCH. */
@@ -370,7 +449,8 @@ class VatRegisterTest extends TestCase
     {
         $customer = $this->row('tbl_party', ['party_name' => 'VR Customer', 'contact_number' => '0501', 'trn' => 'TRN-C-100', 'currency' => 1]);
         $supplier = $this->row('tbl_party', ['party_name' => 'VR Supplier', 'contact_number' => '0601', 'trn' => 'TRN-S-200', 'currency' => 1]);
-        $item = $this->row('tbl_item', ['item_code' => 'VR-22', 'description' => 'VR item', 'karat' => '22', 'barcodeable' => 2, 'taxable' => 1]);
+        $this->id['vatcode'] = $this->row('tbl_vat_code', ['code' => 'VR-SR', 'name' => 'VR Standard', 'rate' => 5]);
+        $item = $this->row('tbl_item', ['item_code' => 'VR-22', 'description' => 'VR item', 'karat' => '22', 'barcodeable' => 2, 'taxable' => 1, 'vat_code_id' => $this->id['vatcode']]);
 
         // [subtotal, totalmaking, vat] per line; the header carries their sums
         $this->id['mixed'] = $this->document('invoice', $customer, 2, 1, 1.0, $item, [[1000, 200, 50], [500, 100, 0]]);

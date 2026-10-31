@@ -1,6 +1,7 @@
 {{--
     VAT Reports (App\Filament\Pages\Reports\Vat\VatRegisterPage): the totals of the register, and the
-    register added up by month and by its breakdown column. $summary = VatRegisterPage::summary().
+    register added up by month and by each of its breakdown columns (Fix / Unfix, VAT Code, …).
+    $summary = VatRegisterPage::summary().
 --}}
 @php
     $money = $summary['money'];
@@ -33,7 +34,7 @@
     </div>
 
     <div class="mt-6 grid gap-6 lg:grid-cols-2">
-        @foreach ([['By Month', 'Month', $summary['months']], ['By '.$summary['breakdownTitle'], $summary['breakdownTitle'], $summary['breakdown']]] as [$heading, $first, $groups])
+        @foreach ([['By Month', 'Month', $summary['months']], ...array_map(fn ($title, $groups) => ['By '.$title, $title, $groups], array_keys($summary['breakdowns']), $summary['breakdowns'])] as [$heading, $first, $groups])
             <div>
                 <h3 class="mb-2 text-sm font-semibold text-gray-950 dark:text-white">{{ $heading }}</h3>
                 <table class="ej-rt">
