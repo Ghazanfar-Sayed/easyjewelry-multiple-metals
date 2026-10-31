@@ -9,8 +9,10 @@ use App\Models\MetalRevaluation;
 use App\Models\User;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\TradingProfitService;
+use App\Services\TrialBalanceService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
@@ -27,6 +29,8 @@ use Tests\TestCase;
  */
 class TradingProfitAndLossTest extends TestCase
 {
+    use InsertsLegacyRows;
+
     /** A branch of its own, so the figures cannot be disturbed by other data. */
     private const BRANCH = 3;
 
@@ -389,7 +393,7 @@ class TradingProfitAndLossTest extends TestCase
         $this->assertEqualsWithDelta($before + 150.0, $posted['net_profit'], 1e-9);
     }
 
-    /** The page ends with the Gold Summary and the Making Summary, no summary report under them. */
+    /** The page has the Gold Summary and the Making Summary, and no summary report. */
     public function test_both_pages_render_the_gold_and_making_summaries_without_the_summary_report(): void
     {
         $admin = User::where('role', 1)->firstOrFail();
@@ -443,6 +447,99 @@ class TradingProfitAndLossTest extends TestCase
             ->assertSee('15,000.00')
             ->assertDontSee('>35,000.00<', false)
             ->assertDontSee('131,000.00');
+    }
+
+    /** Under the Making Summary: each figure on its own row, on both pages. */
+    public function test_both_pages_render_revaluation_metal_exchange_and_total_expenses_in_their_own_section(): void
+    {
+        $this->seedExtras();
+
+        foreach ($this->bothPages() as $page => $html) {
+            $this->assertSame(
+                [
+                    'Revaluation Gain & Loss '.$this->grams(1.5).' 300.00',
+                    'Metal Exchange Gain & Loss '.$this->grams(-2).' 200.00',
+                    'Total Expenses 4,000.00',
+                ],
+                $this->sectionRows($html),
+                $page
+            );
+
+            $this->assertLessThan(
+                strpos($html, 'Revaluation, Metal Exchange &amp; Expenses'),
+                strpos($html, 'Making Summary'),
+                $page.': it comes after the Making Summary'
+            );
+        }
+    }
+
+    /** Both stock results are signed; the expenses are a plain total, not a minus. */
+    public function test_a_loss_reads_negative_and_the_expenses_stay_a_plain_total(): void
+    {
+        $this->seedExtras();
+
+        $this->row('tbl_metal_revaluation', [
+            'reference' => 'PNL-GUIDE', 'date' => self::DATE, 'branch' => self::BRANCH, 'status' => MetalRevaluation::STATUS_POSTED,
+            'old_pweight' => 100.0, 'new_pweight' => 97.5, 'old_gweight' => 100.0, 'new_gweight' => 97.5,
+            'old_making' => 1000.0, 'new_making' => 200.0, 'amount_difference' => -800.0, 'created_at' => now(),
+        ]);
+
+        foreach ($this->bothPages() as $page => $html) {
+            $this->assertSame(
+                [
+                    'Revaluation Gain & Loss '.$this->grams(-1).' -500.00',
+                    'Metal Exchange Gain & Loss '.$this->grams(-2).' 200.00',
+                    'Total Expenses 4,000.00',
+                ],
+                $this->sectionRows($html),
+                $page
+            );
+        }
+    }
+
+    /** The Trial Balance reads the same period and branch: VAT left out, a cheque at its own rate, journals both ways. */
+    public function test_total_expenses_agrees_with_the_expense_lines_of_the_trial_balance(): void
+    {
+        $cheque = DB::table('tbl_expense as e')
+            ->join('tbl_expense_main as m', 'm.id', '=', 'e.expense_id')
+            ->where('m.branch', self::BRANCH)
+            ->select('e.expense_id', 'e.expense_account as bank', 'e.bank_account as account')
+            ->firstOrFail();
+
+        $this->row('tbl_expense', [
+            'expense_id' => $cheque->expense_id, 'date' => self::DATE, 'expense_account' => $cheque->bank, 'bank_account' => $cheque->account,
+            'currency' => 1, 'exchangerate' => 3.67, 'subtotal' => 100, 'vat' => 5, 'total' => 105,
+        ]);
+
+        foreach ([[$cheque->bank, $cheque->account, 500], [$cheque->account, $cheque->bank, 100]] as [$from, $to, $amount]) {
+            $this->row('tbl_journal', [
+                'date' => self::DATE, 'from_account' => $from, 'from_party' => 0, 'to_account' => $to, 'to_party' => 0,
+                'currency' => 1, 'exchangerate' => 1, 'amount' => $amount, 'branch' => self::BRANCH,
+            ]);
+        }
+
+        $expenses = app(TradingProfitService::class)->summary(self::DATE, self::DATE, self::BRANCH)['expenses'];
+
+        $this->assertEqualsWithDelta(4000 + 367 + 500 - 100, $expenses, 0.01);
+
+        $names = DB::table('tbl_account')->where('type', 2)->pluck('name')->all();
+        $lines = collect((new TrialBalanceService)->build(self::DATE, self::DATE, self::BRANCH)['rows'])
+            ->filter(fn (array $row) => in_array($row['label'], $names, true));
+
+        $this->assertEqualsWithDelta($expenses, $lines->sum('debit') - $lines->sum('credit'), 0.01);
+    }
+
+    /** An opening on an Expense account is a balance brought forward, not a cost of the period. */
+    public function test_the_opening_of_an_expense_account_is_not_part_of_the_total(): void
+    {
+        $service = app(TradingProfitService::class);
+        $period = $service->summary(self::DATE, self::DATE, self::BRANCH)['expenses'];
+        $everything = $service->summary(null, null, self::BRANCH)['expenses'];
+
+        DB::table('tbl_account')->where('type', 2)->update(['currency_opening_balance' => 9999]);
+
+        $this->assertEqualsWithDelta($period, $service->summary(self::DATE, self::DATE, self::BRANCH)['expenses'], 0.01);
+        $this->assertEqualsWithDelta($everything, $service->summary(null, null, self::BRANCH)['expenses'], 0.01);
     }
 
     /**
@@ -531,6 +628,54 @@ class TradingProfitAndLossTest extends TestCase
         // another branch's report must not pick it up
         $other = DB::table('tbl_branch')->where('id', '<>', self::BRANCH)->value('id');
         $this->assertEqualsWithDelta(0.0, $service->summary(self::DATE, self::DATE, $other)['expenses'], 0.01);
+    }
+
+    /** The guidance sheet again, with its metal exchange and posted revaluation. */
+    private function seedExtras(): void
+    {
+        $this->artisan('ej:seed-pnl-guidance', [
+            '--branch' => self::BRANCH,
+            '--date' => self::DATE,
+            '--fresh' => true,
+            '--extras' => true,
+        ])->assertSuccessful();
+    }
+
+    /** @return array{classic: string, filament: string} the rendered HTML of the report on each page */
+    private function bothPages(): array
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+
+        return [
+            'classic' => (string) $this->actingAs($admin)
+                ->get('/tradingprofitandloss?fromdate=18/10/2026&todate=18/10/2026&branch='.self::BRANCH)
+                ->assertOk()
+                ->getContent(),
+            'filament' => Livewire::actingAs($admin)
+                ->test(TradingProfitAndLoss::class, ['filters' => ['fromdate' => self::DATE, 'todate' => self::DATE, 'branch' => self::BRANCH]])
+                ->assertOk()
+                ->html(),
+        ];
+    }
+
+    /** @return list<string> the body rows of the section, each as its label and figures in plain text */
+    private function sectionRows(string $html): array
+    {
+        $start = strpos($html, 'Revaluation, Metal Exchange &amp; Expenses');
+        $this->assertNotFalse($start, 'the section is on the page');
+
+        $table = substr($html, $start, strpos($html, '</table>', $start) - $start);
+        preg_match_all('#<tr\b.*?</tr>#s', substr($table, (int) strpos($table, '<tbody>')), $rows);
+
+        return array_map(
+            fn (string $row) => trim(preg_replace('/\s+/', ' ', str_replace("\u{A0}", ' ', html_entity_decode(strip_tags($row))))),
+            $rows[0]
+        );
+    }
+
+    private function grams(float $weight): string
+    {
+        return number_format($weight, (int) cfg('weight_accuracy')).' g';
     }
 
     /** @return list<array{0:string,1:string,2:float,3:bool,4:float,5:float,6:float}> */

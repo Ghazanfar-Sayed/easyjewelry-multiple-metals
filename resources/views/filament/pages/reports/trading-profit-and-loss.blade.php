@@ -1,7 +1,8 @@
 {{--
   "Reports > Profit & Loss Statement" (App\Filament\Pages\Reports\TradingProfitAndLoss):
   the two sides of the business guidance sheet — metal out, split into gold value and making,
-  against the priced metal that came in — followed by the Gold Summary and the Making Summary.
+  against the priced metal that came in — followed by the Gold Summary, the Making Summary and
+  the revaluation, metal exchange and expenses section.
 --}}
 <x-filament-panels::page>
     @include('filament.pages.reports.print')
@@ -182,6 +183,45 @@
         <p class="ej-pnl-note" style="margin-top:.6rem">
             Sell is the making charged on what went out (the Making total of the Sales Summary, Fix and Unfix); Cost is the
             making the company carried on it (its Making Cost total); Profit &amp; Loss is sell &minus; cost.
+        </p>
+    </x-filament::section>
+
+    {{-- outside the two sides: the two stock results of the period and what it spent --}}
+    <x-filament::section>
+        <x-slot name="heading">Revaluation, Metal Exchange &amp; Expenses</x-slot>
+
+        <table class="ej-rt ej-pnl ej-pnl-sum">
+            <thead>
+                <tr>
+                    <th>&nbsp;</th>
+                    <th class="num">Gram</th>
+                    <th class="num">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="ej-lbl">Revaluation Gain &amp; Loss</td>
+                    <td class="num">{{ $gram($pnl['revaluation']['pure']) }}</td>
+                    <td class="num">{{ $money($pnl['revaluation']['making']) }}</td>
+                </tr>
+                <tr>
+                    <td class="ej-lbl">Metal Exchange Gain &amp; Loss</td>
+                    <td class="num">{{ $gram($pnl['metal_exchange']['pure']) }}</td>
+                    <td class="num">{{ $money($pnl['metal_exchange']['making']) }}</td>
+                </tr>
+                <tr>
+                    <td class="ej-lbl">Total Expenses</td>
+                    <td class="num">&nbsp;</td>
+                    <td class="num">{{ $money($pnl['expenses']) }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <p class="ej-pnl-note" style="margin-top:.6rem">
+            Revaluation is the posted metal revaluations of the period, their new pure weight and making less the old. Metal Exchange
+            is the pure weight and making that came in less what went out on the exchanges of the period. On both, a positive figure
+            is a gain and a negative one a loss. Total Expenses is the cheques and journals on Expense accounts in the period, VAT free;
+            the opening balances of those accounts are not part of it.
         </p>
 
         <p class="ej-pnl-note" style="margin-top:.75rem">
