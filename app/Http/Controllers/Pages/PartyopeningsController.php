@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Party;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,7 @@ class PartyopeningsController extends PageController
                 'currencyabb' => fetchcurrencyabb($rowparty->currency),
                 'metal_type' => $metal_type,
                 'currency_type' => $currency_type,
+                'from' => (int) $rowparty->opening_from_party !== 0 ? Party::nameOf($rowparty->opening_from_party) : '-',
             ];
         }
 

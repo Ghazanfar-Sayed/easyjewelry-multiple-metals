@@ -6,6 +6,7 @@ use App\Filament\Pages\Reports\ReportPage;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Pages\Support\PaginatesArrayRecords;
 use App\Filament\Resources\Parties\PartyResource;
+use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -112,6 +113,7 @@ class PartyOpenings extends ReportPage
                 // legacy: the metal balance is printed with the amount accuracy, not the weight one
                 'metal_balance' => number_format((float) $metal_opening_balance, $amountAccuracy).' <b>g</b>',
                 'metal_type' => ((int) $party->metal_opening_creditdebit === 1) ? 'Debit' : 'Credit',
+                'from' => (int) $party->opening_from_party !== 0 ? Party::nameOf($party->opening_from_party) : '-',
             ];
         }
 
@@ -145,6 +147,7 @@ class PartyOpenings extends ReportPage
                 self::cell('metal_balance', 'Metal Opening Balance')->alignEnd(),
                 TextColumn::make('metal_type')->label('Type')->badge()
                     ->color(fn (array $record): string => $record['metal_type'] === 'Debit' ? 'danger' : 'success'),
+                TextColumn::make('from')->label('From')->wrap(),
             ])
             ->recordActions([
                 Action::make('log')

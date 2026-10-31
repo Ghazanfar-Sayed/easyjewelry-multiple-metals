@@ -117,6 +117,17 @@ class AjaxController extends Controller
             $row->branchlocked = Party::branchLocked($row);
         }
 
+        if ($row && ($type === 5 || $type === 13)) {
+            // the "From" of the opening modals; a partner's own opening names no other shareholder
+            $row->shareholders = $type === 5 && ! Party::takesOpeningFrom($row) ? [] : array_map(
+                fn ($id, $name) => ['id' => $id, 'name' => $name],
+                array_keys($options = Party::shareholderOptions($row->branch)),
+                $options
+            );
+            $row->openingfromdefault = Party::openingFromDefault($row);
+            $row->openingfromneeded = Party::openingNeedsFrom($row);
+        }
+
         if ($row && $type === 8) {
             // a barcode row carries no karat of its own; the entry pages need it to pick the
             // karat rate of the line (App\Services\MetalRates)

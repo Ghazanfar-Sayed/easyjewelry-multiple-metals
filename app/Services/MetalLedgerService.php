@@ -210,18 +210,28 @@ class MetalLedgerService
 
     // ------------------------------------------------------------------ sources
 
-    /** Party metal openings; a credit opening (creditdebit 0) is gold held for the party. */
+    /**
+     * Party metal openings; a credit opening (creditdebit 0) is gold held for the party. The
+     * shareholder in its "From" takes the other side, so no gold moves and the two lines cancel.
+     */
     private function openings(): void
     {
         $parties = branch_scope(DB::table('tbl_party'), 'branch', $this->branch)
             ->where('metal_opening_balance', '!=', 0)
-            ->get(['id', 'metal_opening_balance', 'metal_opening_creditdebit']);
+            ->get(['id', 'metal_opening_balance', 'metal_opening_creditdebit', 'opening_from_party']);
 
         foreach ($parties as $party) {
             $weight = (float) $party->metal_opening_balance;
+            $amount = (int) $party->metal_opening_creditdebit === 0 ? $weight : -$weight;
+            $from = (int) $party->opening_from_party;
 
             $this->add('opening', null, (int) $party->id, 'Party Opening', '', (int) $party->id,
-                0.0, (int) $party->metal_opening_creditdebit === 0 ? $weight : -$weight, ['partyopenings', null]);
+                0.0, $amount, ['partyopenings', null], $from !== 0 ? ['from' => $from] : []);
+
+            if ($from !== 0) {
+                $this->add('opening', null, (int) $party->id, 'Party Opening', '', $from,
+                    0.0, -$amount, ['partyopenings', null], ['to' => (int) $party->id]);
+            }
         }
     }
 

@@ -905,8 +905,8 @@ class SeedPnlGuidance extends Command
             }
 
             if ($this->option('wipe-openings')) {
-                DB::table('tbl_party')->update(['metal_opening_balance' => 0, 'currency_opening_balance' => 0]);
-                DB::table('tbl_account')->update(['currency_opening_balance' => 0]);
+                DB::table('tbl_party')->update(['metal_opening_balance' => 0, 'currency_opening_balance' => 0, 'opening_from_party' => 0]);
+                DB::table('tbl_account')->update(['currency_opening_balance' => 0, 'opening_from_party' => 0]);
             }
         });
 

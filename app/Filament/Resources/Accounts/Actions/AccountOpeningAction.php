@@ -4,17 +4,20 @@ namespace App\Filament\Resources\Accounts\Actions;
 
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Models\Account;
+use App\Models\Party;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 
 /**
  * "Edit Account Opening" (legacy modals/modaleditaccountopening.php): sets
  * currency_opening_balance (+ currency) and stamps opening_edit_date and
- * opening_editor with the current user.
+ * opening_editor with the current user. Its "From" names the shareholder on the
+ * other side, as on a metal opening (Party::openingsFrom()).
  */
 class AccountOpeningAction
 {
@@ -35,6 +38,7 @@ class AccountOpeningAction
                 'name' => $record->name,
                 'currency_opening_balance' => (float) $record->currency_opening_balance,
                 'currency' => $record->currency,
+                'opening_from_party' => Party::openingFromDefault($record) ?: null,
             ])
             ->schema([
                 TextInput::make('name')
@@ -57,6 +61,14 @@ class AccountOpeningAction
                     ->disabled()
                     ->dehydrated()
                     ->required(),
+
+                Select::make('opening_from_party')
+                    ->label('From')
+                    ->options(fn (Account $record): array => Party::shareholderOptions($record->branch))
+                    ->helperText('The shareholder on the other side: a debit (positive) here credits them, a credit (negative) here debits them.')
+                    ->visible(fn (Account $record): bool => Party::shareholderOptions($record->branch) !== [])
+                    ->required(fn (Get $get, Account $record): bool => Party::openingNeedsFrom($record) && (float) $get('currency_opening_balance') != 0)
+                    ->native(false),
             ])
             ->action(function (array $data, Account $record): void {
                 $before = captureAccountOpeningState($record->getKey());
@@ -66,6 +78,7 @@ class AccountOpeningAction
                     'opening_editor' => Legacy::userId(),
                     'currency_opening_balance' => (float) $data['currency_opening_balance'],
                     'currency' => (int) ($data['currency'] ?? $record->currency),
+                    'opening_from_party' => (float) $data['currency_opening_balance'] != 0 ? (int) ($data['opening_from_party'] ?? 0) : 0,
                 ])->save();
                 recordAccountOpeningAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
 

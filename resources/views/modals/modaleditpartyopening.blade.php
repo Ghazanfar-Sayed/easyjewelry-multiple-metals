@@ -120,6 +120,18 @@
 
             </div>
 
+           <div class="col-md-12" id="openingfromrowpartyopening">
+                            <label>From</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                                <div class="input-group">
+                                <select class="form-control" name="openingfrompartyopening" id="openingfrompartyopening">
+                                </select>
+                                <div class="input-group-append">
+                                    <span class="input-group-text"><i class="fas fa-user-tie" style="color:black"></i></span>
+                                </div>
+                        </div>
+                        <small class="text-muted">The shareholder on the other side: a debit here credits them, a credit here debits them.</small>
+            </div>
+
 
 
     </div>
@@ -173,6 +185,13 @@
                 };
 
             AutoNumeric.multiple("#currencyopeningbalance",null, autonumericamount);
+
+            // "From" is required once the opening has an amount; zero has no other side
+            $('#currencyopeningbalance,#metalopeningbalance,#openingfrompartyopening').on('keyup change openingfrom', function() {
+                    var hasamount = Number(AutoNumeric.getNumber('#currencyopeningbalance')) !== 0 || Number(AutoNumeric.getNumber('#metalopeningbalance')) !== 0;
+                    var from = $('#openingfrompartyopening');
+                    from.prop('required', from.data('needed') === true && $('#openingfromrowpartyopening').is(':visible') && hasamount);
+            });
 
             $('#currencypartyopening').on('change', function() {
                     var ptype = 2;

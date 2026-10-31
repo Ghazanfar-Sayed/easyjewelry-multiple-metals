@@ -32,7 +32,8 @@ use Illuminate\Support\Facades\DB;
  *   Journal            Dr to side          Cr from side (an account or a party each)
  *   Loan               Dr Loans to Customers           Cr bank
  *   Loan repayment     Dr bank             Cr Loans to Customers (type 2, interest: Loan Interest Income)
- *   Opening balance    Dr/Cr the account or party      the other side to Opening Balance Equity
+ *   Opening balance    Dr/Cr the account or party      the other side to the shareholder in its "From",
+ *                                                      with none to Opening Balance Equity
  *   Metal opening      Dr Metal Stock Making           Cr the shareholder in its "From"
  *
  * The partner parties show as one Shareholders line, the balance of the branch's Shareholders
@@ -439,34 +440,35 @@ class TrialBalanceService
     }
 
     /**
-     * Opening balances of accounts and parties (the currency side only), against Opening
-     * Balance Equity. They carry no date, so they sit before any period: with a From date an
-     * income / expense account's opening is part of Retained Earnings.
+     * Opening balances of accounts and parties (the currency side only), against the shareholder
+     * in their "From" or, with none, Opening Balance Equity. They carry no date, so they sit before
+     * any period: with a From date an income / expense account's opening is part of Retained Earnings.
      */
     private function openings(): void
     {
         $bucket = fn (float $amount): array => $this->from === self::EPOCH ? [0.0, $amount] : [$amount, 0.0];
+        $otherSide = fn (object $row): string => (int) $row->opening_from_party !== 0 ? 'party:'.(int) $row->opening_from_party : 'opening_equity';
 
         $accounts = branch_scope(DB::table('tbl_account'), 'branch', $this->branch)
             ->where('currency_opening_balance', '!=', 0)
-            ->get(['id', 'currency', 'currency_opening_balance']);
+            ->get(['id', 'currency', 'currency_opening_balance', 'opening_from_party']);
 
         foreach ($accounts as $account) {
             $amount = $bucket((float) $account->currency_opening_balance * $this->rate($account->currency));
             $this->post('account:'.(int) $account->id, $amount);
-            $this->post('opening_equity', $amount, -1);
+            $this->post($otherSide($account), $amount, -1);
         }
 
         $parties = branch_scope(DB::table('tbl_party'), 'branch', $this->branch)
             ->where('currency_opening_balance', '!=', 0)
-            ->get(['id', 'currency', 'currency_opening_balance', 'currency_opening_creditdebit']);
+            ->get(['id', 'currency', 'currency_opening_balance', 'currency_opening_creditdebit', 'opening_from_party']);
 
         foreach ($parties as $party) {
             // fetchpartbals(): creditdebit 0 is a credit opening
             $sign = (int) $party->currency_opening_creditdebit === 0 ? -1 : 1;
             $amount = $bucket($sign * (float) $party->currency_opening_balance * $this->rate($party->currency));
             $this->post('party:'.(int) $party->id, $amount);
-            $this->post('opening_equity', $amount, -1);
+            $this->post($otherSide($party), $amount, -1);
         }
     }
 

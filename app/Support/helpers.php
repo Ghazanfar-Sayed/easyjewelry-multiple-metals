@@ -884,6 +884,13 @@ if (! function_exists('fetchpartbals')) {
             'openingfix' => 'od.totalmaking',
         ], fn ($q) => $q->join('tbl_opening as o', 'o.id', '=', 'od.opening_id'), 'o.date');
 
+        // a party or account opening takes the shareholder in its "From" the other way
+        $openingsfrom = [];
+        foreach (Party::openingsFrom($ids) as $opening) {
+            $openingsfrom[$opening->shareholder]['metal'] = ($openingsfrom[$opening->shareholder]['metal'] ?? 0.0) + $opening->metal;
+            $openingsfrom[$opening->shareholder]['money'] = ($openingsfrom[$opening->shareholder]['money'] ?? 0.0) + $opening->money;
+        }
+
         $parties = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
             foreach (DB::table('tbl_party')->whereIn('id', $chunk)->get() as $party) {
@@ -905,6 +912,8 @@ if (! function_exists('fetchpartbals')) {
             if ((int) ($party->currency_opening_creditdebit ?? 0) === 0) {
                 $fixopening = -1 * $fixopening;
             }
+            $unfixopening -= $openingsfrom[$partyid]['metal'] ?? 0.0;
+            $fixopening -= $openingsfrom[$partyid]['money'] ?? 0.0;
 
             // ---- unfix (pure weight) balance ----
             $unfix_balance = $unfixopening
@@ -1192,6 +1201,7 @@ if (! function_exists('partyhasrecords')) {
             ['tbl_transaction_metal_main', 'party'], ['tbl_transaction_metal_main', 'to_party'], ['tbl_loan', 'party'],
             ['tbl_expense_main', 'party'], ['tbl_fix_metal', 'party'], ['tbl_journal', 'to_party'], ['tbl_journal', 'from_party'],
             ['tbl_sold_metal_fixing', 'party'], ['tbl_position', 'party'], ['tbl_opening', 'from_party'],
+            ['tbl_party', 'opening_from_party'], ['tbl_account', 'opening_from_party'],
         ];
         foreach ($checks as [$table, $column]) {
             if (DB::table($table)->where($column, $partyid)->exists()) {

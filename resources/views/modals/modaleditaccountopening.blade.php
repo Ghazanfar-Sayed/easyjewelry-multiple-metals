@@ -72,6 +72,18 @@
 
             </div>
 
+            <div class="col-md-12" id="openingfromrowaccountopening">
+                            <label>From</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                                <div class="input-group">
+                                <select class="form-control" name="openingfromaccountopening" id="openingfromaccountopening">
+                                </select>
+                                <div class="input-group-append">
+                                    <span class="input-group-text"><i class="fas fa-user-tie" style="color:black"></i></span>
+                                </div>
+                        </div>
+                        <small class="text-muted">The shareholder on the other side: a debit (positive) here credits them, a credit (negative) here debits them.</small>
+            </div>
+
 
 
 
@@ -112,6 +124,12 @@
                 };
 
             AutoNumeric.multiple("#currencyopeningbalance_ao",null, autonumericamount);
+
+            // "From" is required once the opening has an amount; zero has no other side
+            $('#currencyopeningbalance_ao,#openingfromaccountopening').on('keyup change openingfrom', function() {
+                    var from = $('#openingfromaccountopening');
+                    from.prop('required', from.data('needed') === true && $('#openingfromrowaccountopening').is(':visible') && Number(AutoNumeric.getNumber('#currencyopeningbalance_ao')) !== 0);
+            });
 
             $('#currencyaccountopening_ao').on('change', function() {
                     var ptype = 2;

@@ -39,6 +39,7 @@ class Party extends Model
         ['tbl_transaction_metal_main', 'party'], ['tbl_transaction_metal_main', 'to_party'],
         ['tbl_expense_main', 'party'], ['tbl_fix_metal', 'party'], ['tbl_journal', 'to_party'], ['tbl_journal', 'from_party'],
         ['tbl_sold_metal_fixing', 'party'], ['tbl_opening', 'from_party'],
+        ['tbl_party', 'opening_from_party'], ['tbl_account', 'opening_from_party'],
     ];
 
     protected $table = 'tbl_party';
@@ -239,6 +240,96 @@ class Party extends Model
     }
 
     /**
+     * The party and account openings that name these shareholders in their "From", one row each.
+     * The shareholder takes the other side, so a debit opening credits them and a credit opening
+     * debits them. An opening has no date: like the shareholder's own, it counts on every date.
+     *
+     * metal and money are signed the way the opening itself is, positive a debit; money is already
+     * in the shareholder's currency, at today's rates (the way the Trial Balance values an opening).
+     *
+     * @param  iterable<int|string>  $shareholders
+     * @return \Illuminate\Support\Collection<int, object{shareholder: int, source: string, id: int, name: string, metal: float, money: float}>
+     */
+    public static function openingsFrom(iterable $shareholders)
+    {
+        $ids = array_map('intval', [...$shareholders]);
+        $rates = DB::table('tbl_currency')->pluck('exchange_rate', 'id');
+        $rate = fn ($currency): float => (float) ($rates[(int) $currency] ?? 0) ?: 1.0;
+        $rows = collect();
+
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $parties = DB::table('tbl_party as t')
+                ->join('tbl_party as s', 's.id', '=', 't.opening_from_party')
+                ->whereIn('t.opening_from_party', $chunk)
+                ->orderBy('t.id')
+                ->get(['t.id', 't.party_name', 't.currency', 't.metal_opening_balance', 't.metal_opening_creditdebit', 't.currency_opening_balance', 't.currency_opening_creditdebit', 't.opening_from_party', 's.currency as shareholder_currency']);
+
+            foreach ($parties as $party) {
+                // fetchpartbals(): creditdebit 0 is a credit opening
+                $metal = ((int) $party->metal_opening_creditdebit === 0 ? -1 : 1) * (float) $party->metal_opening_balance;
+                $money = ((int) $party->currency_opening_creditdebit === 0 ? -1 : 1) * (float) $party->currency_opening_balance;
+
+                $rows->push((object) [
+                    'shareholder' => (int) $party->opening_from_party, 'source' => 'party', 'id' => (int) $party->id, 'name' => (string) $party->party_name,
+                    'metal' => $metal, 'money' => $money * $rate($party->currency) / $rate($party->shareholder_currency),
+                ]);
+            }
+
+            $accounts = DB::table('tbl_account as t')
+                ->join('tbl_party as s', 's.id', '=', 't.opening_from_party')
+                ->whereIn('t.opening_from_party', $chunk)
+                ->orderBy('t.id')
+                ->get(['t.id', 't.name', 't.currency', 't.currency_opening_balance', 't.opening_from_party', 's.currency as shareholder_currency']);
+
+            foreach ($accounts as $account) {
+                $rows->push((object) [
+                    'shareholder' => (int) $account->opening_from_party, 'source' => 'account', 'id' => (int) $account->id, 'name' => (string) $account->name,
+                    'metal' => 0.0, 'money' => (float) $account->currency_opening_balance * $rate($account->currency) / $rate($account->shareholder_currency),
+                ]);
+            }
+        }
+
+        return $rows;
+    }
+
+    /** A partner party's own opening is already Shareholders, so it names no other shareholder. */
+    public static function takesOpeningFrom(object $party): bool
+    {
+        return ! in_array((int) $party->type, PartyType::partnerIds(), true);
+    }
+
+    /**
+     * Whether saving this party or account opening needs a "From". As on a metal opening, an opening
+     * from before "From" existed may stay without one, and a branch without a shareholder has none to give.
+     */
+    public static function openingNeedsFrom(object $row): bool
+    {
+        $hadOpening = (float) ($row->currency_opening_balance ?? 0) != 0 || (float) ($row->metal_opening_balance ?? 0) != 0;
+
+        return ((int) ($row->opening_from_party ?? 0) !== 0 || ! $hadOpening) && self::shareholderOptions($row->branch) !== [];
+    }
+
+    /** What the "From" of an opening form starts on: its own, or the default shareholder when one has to be chosen. */
+    public static function openingFromDefault(object $row): int
+    {
+        return (int) ($row->opening_from_party ?? 0) ?: (self::openingNeedsFrom($row) ? (int) self::defaultShareholder($row->branch) : 0);
+    }
+
+    /** Why this "From" cannot be saved on the opening of $row, null when it can. $hasAmount: the opening is not zero. */
+    public static function openingFromError(int $from, object $row, bool $hasAmount): ?string
+    {
+        if (! $hasAmount) {
+            return null;
+        }
+
+        if ($from !== 0) {
+            return self::isShareholderOf($from, $row->branch) ? null : 'From must be a shareholder of this branch.';
+        }
+
+        return self::openingNeedsFrom($row) ? 'Please choose the shareholder on the other side of this opening.' : null;
+    }
+
+    /**
      * The branch's default shareholder while nothing has been posted to it (no opening, no record):
      * such a row does not keep the branch in use (validatedeletebranch()) and goes with it.
      */
@@ -271,6 +362,11 @@ class Party extends Model
     {
         // a default shareholder stays where it is, records or not
         if (! empty($party->is_system)) {
+            return true;
+        }
+
+        // the shareholder in the "From" of its opening belongs to this branch
+        if (! empty($party->opening_from_party)) {
             return true;
         }
 

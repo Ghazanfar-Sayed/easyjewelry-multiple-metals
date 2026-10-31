@@ -313,8 +313,15 @@ class PartyStatement extends Page implements HasTable
         $title = $branchname.' : '.$partyname.' ('.$currencyabb.')';
 
         // ---- opening balance ----
+        // from the beginning, the openings this shareholder takes through their "From" get rows of
+        // their own; with a From date they are in what was brought forward, like everything earlier
+        $openingsfrom = collect();
+
         if ($getfromdate === null) {
             $fetchbal = fetchpartbal($id, '01/01/1970');
+            $openingsfrom = Party::openingsFrom([$id]);
+            $fetchbal[1] += $openingsfrom->sum('metal');
+            $fetchbal[2] += $openingsfrom->sum('money');
         } else {
             $fetchbal = fetchpartbal($id, date('d/m/Y', (int) strtotime('-1 day', (int) strtotime(str_replace('/', '-', $getfromdate)))));
         }
@@ -347,7 +354,7 @@ class PartyStatement extends Page implements HasTable
             'currency_debit', 'currency_credit', 'metal_balance', 'currency_balance'
         );
 
-        $ledger = self::ledgerRows($id, $range, $grams_per_ounce_rate_raw, $amount_accuracy);
+        $ledger = self::ledgerRows($id, $range, $grams_per_ounce_rate_raw, $amount_accuracy, $openingsfrom);
 
         // Legacy: DataTables sorted by the date column ascending (the opening row carried
         // data-sort="0" and therefore led), then the page walked the sorted rows and
@@ -408,7 +415,7 @@ class PartyStatement extends Page implements HasTable
      * @param  array{0: string, 1: string}  $range
      * @return array<int, array<string, mixed>>
      */
-    protected static function ledgerRows(int $id, array $range, float $grams_per_ounce_rate_raw, int $amount_accuracy): array
+    protected static function ledgerRows(int $id, array $range, float $grams_per_ounce_rate_raw, int $amount_accuracy, iterable $openingsfrom = []): array
     {
         $rows = [];
 
@@ -637,6 +644,20 @@ class PartyStatement extends Page implements HasTable
                 'g_metal_credit' => (float) $rowopening->gweight,
                 'currency_credit' => (float) $rowopening->making,
                 'edit_url' => $editUrl('editopening', $rowopening->id),
+            ]);
+        }
+
+        // Party / Account Opening: this shareholder is in its "From", on the other side of it
+        foreach ($openingsfrom as $opening) {
+            $add([
+                'date' => null, 'type' => $opening->source === 'party' ? 'Party Opening' : 'Account Opening', 'doc_id' => $opening->id, 'reference' => $opening->name,
+                'metal_debit' => max(-$opening->metal, 0.0),
+                'g_metal_debit' => max(-$opening->metal, 0.0),
+                'metal_credit' => max($opening->metal, 0.0),
+                'g_metal_credit' => max($opening->metal, 0.0),
+                'currency_debit' => max(-$opening->money, 0.0),
+                'currency_credit' => max($opening->money, 0.0),
+                'edit_url' => $editUrl($opening->source === 'party' ? 'partyopenings' : 'accountopenings', $opening->id),
             ]);
         }
 

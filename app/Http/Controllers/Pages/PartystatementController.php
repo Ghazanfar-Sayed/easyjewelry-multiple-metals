@@ -61,8 +61,15 @@ class PartystatementController extends PageController
         $title = $branchname.' : '.$partyname.' ('.$currencyabb.')';
 
         // ---- opening balance ----
+        // from the beginning, the openings this shareholder takes through their "From" get rows of
+        // their own; with a From date they are in what was brought forward, like everything earlier
+        $openingsfrom = collect();
+
         if ($getfromdate === null || $getfromdate === '') {
             $fetchbal = fetchpartbal($id, '01/01/1970');
+            $openingsfrom = Party::openingsFrom([$id]);
+            $fetchbal[1] += $openingsfrom->sum('metal');
+            $fetchbal[2] += $openingsfrom->sum('money');
         } else {
             $fetchbal = fetchpartbal($id, date('d/m/Y', strtotime('-1 day', strtotime(str_replace('/', '-', $getfromdate)))));
         }
@@ -92,7 +99,7 @@ class PartystatementController extends PageController
 
         $opening = compact('metal_debit', 'g_metal_debit', 'metal_credit', 'g_metal_credit', 'currency_debit', 'currency_credit', 'metal_balance', 'currency_balance');
 
-        $rows = $this->ledgerRows($id, $range, $grams_per_ounce_rate_raw, $amount_accuracy);
+        $rows = $this->ledgerRows($id, $range, $grams_per_ounce_rate_raw, $amount_accuracy, $openingsfrom);
 
         // ---- closing balance (tfoot) ----
         $balance = fetchpartbal($id, $gettodate);
@@ -109,7 +116,7 @@ class PartystatementController extends PageController
      * Each row: date, type, id, reference, g_metal_debit, metal_debit, g_metal_credit, metal_credit,
      * currency_debit, currency_credit, edit (HTML for the Edit cell, '' for none).
      */
-    protected function ledgerRows(int $id, array $range, float $grams_per_ounce_rate_raw, int $amount_accuracy): array
+    protected function ledgerRows(int $id, array $range, float $grams_per_ounce_rate_raw, int $amount_accuracy, iterable $openingsfrom = []): array
     {
         $rows = [];
 
@@ -343,6 +350,20 @@ class PartystatementController extends PageController
                 'g_metal_credit' => (float) $rowopening->gweight,
                 'currency_credit' => (float) $rowopening->making,
                 'edit' => $editbtn('editopening', $rowopening->id),
+            ]);
+        }
+
+        // Party / Account Opening: this shareholder is in its "From", on the other side of it
+        foreach ($openingsfrom as $opening) {
+            $add([
+                'date' => null, 'type' => $opening->source === 'party' ? 'Party Opening' : 'Account Opening', 'id' => $opening->id, 'reference' => $opening->name,
+                'metal_debit' => max(-$opening->metal, 0),
+                'g_metal_debit' => max(-$opening->metal, 0),
+                'metal_credit' => max($opening->metal, 0),
+                'g_metal_credit' => max($opening->metal, 0),
+                'currency_debit' => max(-$opening->money, 0),
+                'currency_credit' => max($opening->money, 0),
+                'edit' => $editbtn($opening->source === 'party' ? 'partyopenings' : 'accountopenings', $opening->id),
             ]);
         }
 
