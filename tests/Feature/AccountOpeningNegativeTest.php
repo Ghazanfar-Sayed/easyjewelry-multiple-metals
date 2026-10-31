@@ -104,6 +104,16 @@ class AccountOpeningNegativeTest extends TestCase
         $this->assertStringNotContainsString('minimumValue', substr($html, max(0, $call - 300), 300));
     }
 
+    /** Bound through the table: a button bound directly works only on the rows of the table's first page. */
+    public function test_the_edit_button_works_on_every_page_of_the_table(): void
+    {
+        $this->get('/accountopenings')
+            ->assertOk()
+            ->assertSee("$('#table').on('click','.btneditaccountopening'", false)
+            ->assertDontSee("$('.btneditaccountopening').on('click'", false)
+            ->assertSee('Edit Account Opening');
+    }
+
     public function test_both_openings_pages_show_it_negative(): void
     {
         $this->opening(-1500.25);

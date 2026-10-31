@@ -18,7 +18,7 @@
       </div>
       <div class="modal-body">
 
-      <h3 style="text-align:center"><b>Edit Party Opening</b></h3>
+      <h3 style="text-align:center"><b>Edit Account Opening</b></h3>
 
 
 

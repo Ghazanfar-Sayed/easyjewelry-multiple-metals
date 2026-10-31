@@ -113,7 +113,8 @@ $(document).ready (function (){
     table.column(2).visible(false)
 
 
-    $('.btneditaccountopening').on('click', function() {
+    // through the table: the rows of its other pages are not on the page yet
+    $('#table').on('click','.btneditaccountopening', function() {
                 var ptype = 13;
                 var pid = $(this).attr("id");
 
