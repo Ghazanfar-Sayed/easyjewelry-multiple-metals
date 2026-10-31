@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Party;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -331,6 +332,17 @@ class PartystatementController extends PageController
                 'date' => $rowjournal->date, 'type' => 'Journal (To)', 'id' => $rowjournal->id, 'reference' => $rowjournal->memo,
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit' => $editbtnjournal($rowjournal->id),
+            ]);
+        }
+
+        // Metal Opening: the stock came from this shareholder (its "From")
+        foreach (Party::openingCredits($id, $range) as $rowopening) {
+            $add([
+                'date' => $rowopening->date, 'type' => 'Metal Opening', 'id' => $rowopening->id, 'reference' => '',
+                'metal_credit' => (float) $rowopening->pweight,
+                'g_metal_credit' => (float) $rowopening->gweight,
+                'currency_credit' => (float) $rowopening->making,
+                'edit' => $editbtn('editopening', $rowopening->id),
             ]);
         }
 

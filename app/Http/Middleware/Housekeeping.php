@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Party;
 use App\Services\BackupService;
 use App\Services\ShopifyService;
 use Closure;
@@ -37,6 +38,9 @@ class Housekeeping
             // includes/branchlimit.php — never keep more branches than the licence allows.
             $limit = (int) config('legacy.branch_limit', 4);
             $keep = DB::table('tbl_branch')->orderBy('id')->limit($limit)->pluck('id');
+            foreach (DB::table('tbl_branch')->whereNotIn('id', $keep)->pluck('id') as $extra) {
+                Party::removeUntouchedShareholder($extra);
+            }
             DB::table('tbl_branch')->whereNotIn('id', $keep)->delete();
         } catch (Throwable $e) {
             Log::warning('Housekeeping failed: '.$e->getMessage());

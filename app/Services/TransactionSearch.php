@@ -162,7 +162,7 @@ class TransactionSearch
         ],
         'opening' => [
             'label' => 'Metal Opening', 'color' => 'info', 'subject' => 'opening',
-            'from' => 'tbl_opening as h', 'doc' => 'h.id', 'date' => 'h.date', 'party' => [],
+            'from' => 'tbl_opening as h', 'doc' => 'h.id', 'date' => 'h.date', 'party' => ['h.from_party'],
             'branch' => 'h.branch', 'creator' => 'h.creator',
             'money' => ['h.totalmaking' => 'Making', 'h.subtotalmaking' => 'Subtotal Making'], 'weight' => self::DOC_WEIGHT,
             'parts' => [['from' => 'tbl_opening_details as d', 'joins' => [['tbl_opening as h', 'h.id', 'd.opening_id']], 'money' => ['d.totalmaking' => 'Line Making'], 'weight' => self::LINE_WEIGHT]],

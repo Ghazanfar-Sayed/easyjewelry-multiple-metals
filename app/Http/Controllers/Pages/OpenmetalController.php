@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Party;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,10 @@ class OpenmetalController extends PageController
         $entersubdetailstype = 4;
         $id = null; // modalentersubdetails reads $id; openmetal.php never defined it
 
-        return view('pages.openmetal', compact('branch', 'rowopeningid', 'entersubdetailstype', 'id') + ['pagebranch' => $branch]);
+        $shareholders = Party::shareholderOptions($branch);
+        $defaultshareholder = Party::defaultShareholder($branch);
+
+        return view('pages.openmetal', compact('branch', 'rowopeningid', 'entersubdetailstype', 'id', 'shareholders', 'defaultshareholder') + ['pagebranch' => $branch]);
     }
 
     public function store(Request $request)
@@ -49,15 +53,22 @@ class OpenmetalController extends PageController
         $openmetalbranch = (int) $request->input('openmetalbranch');
         $userid = Legacy::userId();
 
+        // the shareholder the stock came from: credited with it (fetchpartbals())
+        $from_party = (int) $request->input('from_party');
+        if (! Party::isShareholderOf($from_party, $openmetalbranch)) {
+            return swal_redirect('Please try again !', 'Please choose the shareholder this metal came from.');
+        }
+
         $opening_id = 0;
 
         DB::transaction(function () use (
             $request, $item_id, $productdesc, $productpurity, $productqty, $productgweight, $productpweight,
             $productunitmaking, $producttotalmaking, $productbarcodeable, $dproductid, $countrowtypes,
-            $dgweight, $dgweighttag, $dremarks, $dlocation, $openmetalbranch, $userid, &$opening_id
+            $dgweight, $dgweighttag, $dremarks, $dlocation, $openmetalbranch, $userid, $from_party, &$opening_id
         ) {
             $opening_id = DB::table('tbl_opening')->insertGetId([
                 'date' => todbdate($request->input('date')),
+                'from_party' => $from_party,
                 'totalquantity' => (float) $request->input('totalquantityshow', 0),
                 'totalgweight' => (float) $request->input('totalgweightshow', 0),
                 'totalpweight' => (float) $request->input('totalpweightshow', 0),

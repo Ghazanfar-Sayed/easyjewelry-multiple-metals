@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Models\Party;
 use App\Support\ClosingDate;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -29,6 +30,9 @@ class ModaladdbranchController extends Controller
         } catch (QueryException) {
             return swal_redirect('Please try again !', 'Duplicate Branch');
         }
+
+        // every branch has a default shareholder
+        Party::ensureShareholders();
 
         return back();
     }

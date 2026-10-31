@@ -234,6 +234,11 @@ class LegacyDeleter
     /** ajaxdelete type 14 (metal opening: drop created barcodes, reverse non-barcode stock). */
     public function deleteOpening(int $id, int $userId = 0): void
     {
+        // an opening holding tagged stock is locked
+        if (DB::table('tbl_opening')->where('id', $id)->value('locked')) {
+            return;
+        }
+
         $before = captureOpeningState($id);
         foreach (DB::table('tbl_opening_details')->where('opening_id', $id)->get() as $d) {
             $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');

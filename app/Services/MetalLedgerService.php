@@ -31,12 +31,13 @@ use Illuminate\Support\Facades\DB;
  *   Position  Sell      —               In          (closing reverses the position)
  *             Buy       —               Out
  *   Party Opening       —               In credit, Out debit
+ *   Metal Opening       In              In          only with a shareholder in its "From"
  *   Exchange            In / Out        —
  *   Revaluation         gain In, loss Out
  *   Transfer            In / Out        —           (a single branch only; across all they cancel)
  *
  * so nothing is counted twice: an Unfix purchase that is bought-fixed later is In twice on no
- * column. The Metal Opening of the stock (tbl_opening) is on neither. Physical balance = gold in −
+ * column. A Metal Opening without a "From" is on neither. Physical balance = gold in −
  * gold out over the rows; Party balance = In − Out: positive, the company holds that much of the
  * parties' gold; negative, the parties owe it to the company — always −Σ fetchpartbal()[1].
  *
@@ -85,7 +86,7 @@ class MetalLedgerService
     ];
 
     /** Order of the record kinds within one day. */
-    private const ORDER = ['opening' => 0, 'document' => 1, 'transaction' => 2, 'exchange' => 3, 'fixing' => 4, 'position' => 5, 'revaluation' => 6, 'transfer' => 7];
+    private const ORDER = ['opening' => 0, 'metal_opening' => 1, 'document' => 2, 'transaction' => 3, 'exchange' => 4, 'fixing' => 5, 'position' => 6, 'revaluation' => 7, 'transfer' => 8];
 
     private string $from;
 
@@ -109,6 +110,7 @@ class MetalLedgerService
         $this->records = [];
 
         $this->openings();
+        $this->metalOpenings();
         $this->documents();
         $this->transactions();
         $this->exchanges();
@@ -220,6 +222,22 @@ class MetalLedgerService
 
             $this->add('opening', null, (int) $party->id, 'Party Opening', '', (int) $party->id,
                 0.0, (int) $party->metal_opening_creditdebit === 0 ? $weight : -$weight, ['partyopenings', null]);
+        }
+    }
+
+    /** A Metal Opening with a shareholder in its "From": the stock comes in and that shareholder is owed it. */
+    private function metalOpenings(): void
+    {
+        $rows = branch_scope(DB::table('tbl_opening as h')->join('tbl_opening_details as d', 'd.opening_id', '=', 'h.id'), 'h.branch', $this->branch)
+            ->where('h.from_party', '<>', 0)
+            ->whereBetween('h.date', [self::EPOCH, $this->to])
+            ->groupBy('h.id', 'h.date', 'h.from_party')
+            ->get(['h.id', 'h.date', 'h.from_party', DB::raw('coalesce(sum(d.pweight), 0) as total')]);
+
+        foreach ($rows as $row) {
+            $metal = (float) $row->total;
+
+            $this->add('metal_opening', $row->date, (int) $row->id, 'Metal Opening', '', (int) $row->from_party, $metal, $metal, ['viewopening', (int) $row->id]);
         }
     }
 

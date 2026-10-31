@@ -18,4 +18,9 @@ class Branch extends Model
     public $timestamps = false;
 
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        static::deleting(fn (Branch $branch) => Party::removeUntouchedShareholder($branch->id));
+    }
 }

@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\DB;
  *   Loan               Dr Loans to Customers           Cr bank
  *   Loan repayment     Dr bank             Cr Loans to Customers (type 2, interest: Loan Interest Income)
  *   Opening balance    Dr/Cr the account or party      the other side to Opening Balance Equity
+ *   Metal opening      Dr Metal Stock Making           Cr the shareholder in its "From"
  *
  * Gold and making are split exactly like App\Services\TradingProfitService (Fix: gold =
  * subtotal − subtotalmaking, making = subtotalmaking; Unfix: making only), so the Sales lines
@@ -90,6 +91,7 @@ class TrialBalanceService
     /** The lines no table holds: key => [label, sort order, income / expense line?] */
     private const SYSTEM = [
         'loans' => ['Loans to Customers', 31, false],
+        'stock_making' => ['Metal Stock Making (Metal Openings)', 32, false],
         'vat' => ['VAT Payable', 51, false],
         'scheme_deposits' => ['Scheme Deposits', 52, false],
         'opening_equity' => ['Opening Balance Equity', 72, false],
@@ -160,6 +162,7 @@ class TrialBalanceService
         $this->journals();
         $this->loans();
         $this->openings();
+        $this->metalOpenings();
 
         $accuracy = (int) cfg('amount_accuracy');
         $rows = $this->rows($partyDetail, $showZero, $accuracy);
@@ -460,6 +463,33 @@ class TrialBalanceService
             $amount = $bucket($sign * (float) $party->currency_opening_balance * $this->rate($party->currency));
             $this->post('party:'.(int) $party->id, $amount);
             $this->post('opening_equity', $amount, -1);
+        }
+    }
+
+    /**
+     * A metal opening with a shareholder in its "From": the making of the stock against that
+     * shareholder, exactly what fetchpartbals() credits (the weight stays on the metal reports).
+     * An opening without one moves no party and has no money side here.
+     */
+    private function metalOpenings(): void
+    {
+        $rows = $this->split(
+            branch_scope(
+                DB::table('tbl_opening_details as d')
+                    ->join('tbl_opening as o', 'o.id', '=', 'd.opening_id')
+                    ->join('tbl_party as p', 'p.id', '=', 'o.from_party'),
+                'o.branch',
+                $this->branch
+            ),
+            'o.date',
+            ['making' => 'coalesce(d.totalmaking, 0)'],
+            ['party' => 'o.from_party', 'currency' => 'p.currency'],
+        );
+
+        foreach ($rows as $row) {
+            $rate = $this->rate($row['currency']);
+            $this->post('party:'.(int) $row['party'], $row['v']['making'], -1, $rate);
+            $this->post('stock_making', $row['v']['making'], 1, $rate);
         }
     }
 

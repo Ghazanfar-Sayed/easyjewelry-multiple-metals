@@ -27,7 +27,7 @@ class CreateOpening extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        OpeningForm::validate($data);
+        OpeningForm::validate($data, isNew: true);
 
         return $data;
     }

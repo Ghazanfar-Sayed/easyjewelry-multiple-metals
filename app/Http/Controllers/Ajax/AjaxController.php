@@ -134,6 +134,10 @@ class AjaxController extends Controller
         abort_unless(LegacyAccess::can(self::DELETE_PERMISSIONS[$type] ?? []), 403);
         // Only an admin may delete an admin account.
         abort_if($type === 1 && Legacy::role() !== 1 && (int) DB::table('tbl_user')->where('userid', $id)->value('role') === 1, 403);
+        // An opening holding tagged stock is locked.
+        abort_if($type === 14 && (int) DB::table('tbl_opening')->where('id', $id)->value('locked') === 1, 403);
+        // A default shareholder can be edited but never deleted.
+        abort_if($type === 5 && (int) DB::table('tbl_party')->where('id', $id)->value('is_system') === 1, 403);
 
         DB::transaction(function () use ($id, $type, $request) {
             switch ($type) {
@@ -160,6 +164,7 @@ class AjaxController extends Controller
                     break;
 
                 case 6:
+                    Party::removeUntouchedShareholder($id);
                     DB::table('tbl_branch')->where('id', $id)->delete();
                     break;
 

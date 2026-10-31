@@ -51,6 +51,10 @@ class PartyForm
                             ->default(PartyType::RETAIL)
                             ->required()
                             ->live()
+                            // a default shareholder stays a partner party (value still submitted)
+                            ->disabled(fn (?Party $record): bool => (bool) $record?->is_system)
+                            ->dehydrated()
+                            ->helperText(fn (?Party $record): ?string => $record?->is_system ? 'Default shareholder: it can be edited but not deleted, and it stays this type.' : null)
                             ->afterStateUpdated(function ($state, Set $set) {
                                 if (PartyType::hasNoTrn($state)) {
                                     $set('trn', '');
@@ -120,7 +124,11 @@ class PartyForm
                             ->live()
                             // Read-only in the legacy edit modal; now while the party has records in it (value still submitted).
                             ->disabled(fn (?Party $record): bool => ! Party::canChooseBranches() || self::branchLocked($record))
-                            ->helperText(fn (?Party $record): ?string => self::branchLocked($record) ? 'Has records in this branch, so it cannot be moved.' : null)
+                            ->helperText(fn (?Party $record): ?string => match (true) {
+                                (bool) $record?->is_system => 'Default shareholder: it stays in this branch.',
+                                self::branchLocked($record) => 'Has records in this branch, so it cannot be moved.',
+                                default => null,
+                            })
                             ->dehydrated()
                             ->visibleOn('edit'),
                     ]),

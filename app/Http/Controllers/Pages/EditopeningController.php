@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Resources\Openings\Tables\OpeningsTable;
+use App\Models\Party;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -19,6 +21,10 @@ class EditopeningController extends PageController
         $branch = $roweditopening->branch ?? null;
 
         validatepermission(Legacy::sessionBranch(), $branch);
+
+        if (! empty($roweditopening->locked)) {
+            return swal_redirect('Locked', OpeningsTable::LOCKED_REASON, 'warning', url('/viewopening?id='.$id));
+        }
 
         $entersubdetailstype = 44;
 
@@ -43,7 +49,9 @@ class EditopeningController extends PageController
             ];
         }
 
-        return view('pages.editopening', compact('id', 'roweditopening', 'branch', 'entersubdetailstype', 'details') + ['pagebranch' => $branch]);
+        $shareholders = Party::shareholderOptions($branch);
+
+        return view('pages.editopening', compact('id', 'roweditopening', 'branch', 'entersubdetailstype', 'details', 'shareholders') + ['pagebranch' => $branch]);
     }
 
     public function store(Request $request)
@@ -54,8 +62,18 @@ class EditopeningController extends PageController
         $branch = $roweditopening->branch ?? null;
         validatepermission(Legacy::sessionBranch(), $branch);
 
+        if (! empty($roweditopening->locked)) {
+            return swal_redirect('Locked', OpeningsTable::LOCKED_REASON, 'warning', url('/viewopening?id='.$id));
+        }
+
         if (! $request->has('saveeditopenning')) {
             return back();
+        }
+
+        // an opening from before "From" existed may stay without one
+        $from_party = (int) $request->input('from_party');
+        if ($from_party !== 0 ? ! Party::isShareholderOf($from_party, $branch) : (int) ($roweditopening->from_party ?? 0) !== 0) {
+            return swal_redirect('Please try again !', 'Please choose the shareholder this metal came from.');
         }
 
         $item_id = (array) $request->input('item_id', []);
@@ -121,6 +139,7 @@ class EditopeningController extends PageController
 
             DB::table('tbl_opening')->where('id', $id)->update([
                 'date' => todbdate($request->input('date')),
+                'from_party' => $from_party,
                 'totalquantity' => (float) $request->input('totalquantityshow', 0),
                 'totalgweight' => (float) $request->input('totalgweightshow', 0),
                 'totalpweight' => (float) $request->input('totalpweightshow', 0),

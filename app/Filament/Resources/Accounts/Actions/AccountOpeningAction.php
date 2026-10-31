@@ -42,8 +42,8 @@ class AccountOpeningAction
 
                 TextInput::make('currency_opening_balance')
                     ->label('Currency Opening Balance')
+                    // signed, as fetchaccountbals() reads it: negative is a credit opening
                     ->numeric()
-                    ->minValue(0)
                     ->step(1 / (10 ** $amountAccuracy))
                     ->required()
                     ->suffix(fn (Account $record) => (string) fetchcurrencyabb($record->currency)),

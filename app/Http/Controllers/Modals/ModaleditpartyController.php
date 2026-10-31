@@ -28,6 +28,12 @@ class ModaleditpartyController extends Controller
         }
 
         $branch = (int) $request->input('brancheditparty');
+
+        // a default shareholder stays a partner party in its branch
+        if ($party->is_system && ($branch !== (int) $party->branch || (int) $request->input('typeeditparty') !== (int) $party->type)) {
+            return swal_redirect('Please try again !', 'This is the default shareholder of its branch: its type and branch cannot be changed.');
+        }
+
         if ($branch !== (int) $party->branch) {
             if (! Party::canChooseBranches() || ! DB::table('tbl_branch')->where('id', $branch)->exists()) {
                 $branch = (int) $party->branch;

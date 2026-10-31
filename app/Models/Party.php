@@ -14,11 +14,18 @@ use Illuminate\Support\Facades\DB;
  * or to "All Branches" creates one row per branch with the same details, each with its own id and
  * balance (createInBranches(), as the legacy modaladdparty1.php did for every branch). A party's
  * branch can be changed only while it has no records there (branchLocked()).
+ *
+ * Shareholders: a shareholder is a party of a partner type, because a party holds metal and money
+ * and an account only money. Every branch has a default one (is_system, ensureShareholders()): it
+ * can be edited but not deleted, and it stays in its branch and its partner type.
  */
 class Party extends Model
 {
     /** "All Branches" option value of the add forms' branch multi-select. */
     public const ALL_BRANCHES = 0;
+
+    /** Name of the default shareholder added to a branch that has no partner party. */
+    public const DEFAULT_SHAREHOLDER_NAME = 'Shareholders';
 
     /**
      * Documents that name a party and carry their own branch: [table, party column]. The tables of
@@ -30,7 +37,7 @@ class Party extends Model
         ['tbl_layaway', 'party'], ['tbl_sales_return', 'party'], ['tbl_purchase_return', 'party'],
         ['tbl_transaction_metal_main', 'party'], ['tbl_transaction_metal_main', 'to_party'],
         ['tbl_expense_main', 'party'], ['tbl_fix_metal', 'party'], ['tbl_journal', 'to_party'], ['tbl_journal', 'from_party'],
-        ['tbl_sold_metal_fixing', 'party'],
+        ['tbl_sold_metal_fixing', 'party'], ['tbl_opening', 'from_party'],
     ];
 
     protected $table = 'tbl_party';
@@ -42,6 +49,14 @@ class Party extends Model
     public $timestamps = false;
 
     protected $guarded = [];
+
+    protected $casts = ['is_system' => 'boolean'];
+
+    protected static function booted(): void
+    {
+        // false cancels the delete: a default shareholder can never go
+        static::deleting(fn (Party $party) => ! $party->is_system);
+    }
 
     /** tbl_party.type -> tbl_party_type.id */
     public function partyType(): BelongsTo
@@ -105,9 +120,154 @@ class Party extends Model
         });
     }
 
+    /**
+     * Give every branch without one a default shareholder: its first partner party, or a new one.
+     * Safe to run again; called by the migration, the seeder and both "add branch" forms.
+     */
+    public static function ensureShareholders(): void
+    {
+        $partnerTypes = DB::table('tbl_party_type')->where('is_partner', 1)->pluck('id')->all();
+
+        foreach (DB::table('tbl_branch')->orderBy('id')->pluck('id') as $branch) {
+            $branch = (int) $branch;
+
+            if (DB::table('tbl_party')->where('branch', $branch)->where('is_system', 1)->exists()) {
+                continue;
+            }
+
+            $partner = DB::table('tbl_party')->where('branch', $branch)->whereIn('type', $partnerTypes)->orderBy('id')->value('id');
+
+            if ($partner) {
+                DB::table('tbl_party')->where('id', $partner)->update(['is_system' => 1]);
+
+                continue;
+            }
+
+            DB::table('tbl_party')->insert([
+                'type' => PartyType::PARTNERS,
+                'party_name' => self::DEFAULT_SHAREHOLDER_NAME,
+                'description' => '',
+                'contact_number' => self::freeContactNumber($branch),
+                'email' => '',
+                'trn' => '',
+                'currency' => 1,
+                'branch' => $branch,
+                'opening_edit_date' => date('Y-m-d'),
+                'opening_editor' => 0,
+                'metal_opening_balance' => 0,
+                'currency_opening_balance' => 0,
+                'currency_opening_creditdebit' => 0,
+                'metal_opening_creditdebit' => 0,
+                'placeofbirth' => '',
+                'birthday' => '0000-00-00',
+                'pid' => '',
+                'nationality' => '',
+                'resedentialstatus' => '',
+                'address' => '',
+                'sourceoffund' => '',
+                'politicalconnection' => '',
+                'employmentstatus' => '',
+                'employmentdetails' => '',
+                'is_system' => 1,
+            ]);
+        }
+    }
+
+    /** A placeholder number for the unique key (contact_number, currency, branch); the form's tel rule accepts it. */
+    protected static function freeContactNumber(int $branch): string
+    {
+        $number = 0;
+        do {
+            $contact = sprintf('%010d', $number++);
+        } while (self::branchesWithParty($contact, 1, [$branch]) !== []);
+
+        return $contact;
+    }
+
+    /** The branch's default shareholder, if it has one. */
+    public static function defaultShareholder(int|string|null $branch): ?int
+    {
+        $id = DB::table('tbl_party')->where('branch', (int) $branch)->where('is_system', 1)->value('id');
+
+        return $id ? (int) $id : null;
+    }
+
+    /**
+     * The "From" list of a metal opening: the partner parties of its branch, default shareholder first.
+     *
+     * @return array<int, string> party id => name
+     */
+    public static function shareholderOptions(int|string|null $branch): array
+    {
+        return DB::table('tbl_party')
+            ->where('branch', (int) $branch)
+            ->whereIn('type', PartyType::partnerIds())
+            ->orderByDesc('is_system')->orderBy('party_name')
+            ->pluck('party_name', 'id')
+            ->all();
+    }
+
+    public static function isShareholderOf(int|string|null $party, int|string|null $branch): bool
+    {
+        return array_key_exists((int) $party, self::shareholderOptions($branch));
+    }
+
+    /** The party name alone (fetchpartyname() adds the contact number), "-" for none. */
+    public static function nameOf(int|string|null $party): string
+    {
+        return (string) (DB::table('tbl_party')->where('id', (int) $party)->value('party_name') ?? '-');
+    }
+
+    /**
+     * What metal openings credited to a shareholder in a date range, one row per opening.
+     *
+     * @return \Illuminate\Support\Collection<int, object{id: int, date: string, pweight: float, gweight: float, making: float}>
+     */
+    public static function openingCredits(int $party, array $range)
+    {
+        return DB::table('tbl_opening as o')
+            ->join('tbl_opening_details as d', 'd.opening_id', '=', 'o.id')
+            ->where('o.from_party', $party)
+            ->whereBetween('o.date', $range)
+            ->groupBy('o.id', 'o.date')
+            ->orderBy('o.date')->orderBy('o.id')
+            ->get(['o.id', 'o.date', DB::raw('sum(d.pweight) as pweight'), DB::raw('sum(d.gweight) as gweight'), DB::raw('sum(d.totalmaking) as making')]);
+    }
+
+    /**
+     * The branch's default shareholder while nothing has been posted to it (no opening, no record):
+     * such a row does not keep the branch in use (validatedeletebranch()) and goes with it.
+     */
+    public static function untouchedShareholder(int|string $branch): ?int
+    {
+        $party = DB::table('tbl_party')->where('branch', (int) $branch)->where('is_system', 1)->first();
+
+        if (! $party
+            || (float) $party->metal_opening_balance != 0
+            || (float) $party->currency_opening_balance != 0
+            || partyhasrecords($party->id)) {
+            return null;
+        }
+
+        return (int) $party->id;
+    }
+
+    /** Deleting a branch: its untouched default shareholder goes too (the only way one is ever deleted). */
+    public static function removeUntouchedShareholder(int|string $branch): void
+    {
+        if ($id = self::untouchedShareholder($branch)) {
+            DB::table('tbl_party')->where('id', $id)->delete();
+        }
+    }
+
     /** The party (row with id + branch) has records in its branch, so the branch cannot be changed. */
     public static function branchLocked(object $party): bool
     {
+        // a default shareholder stays where it is, records or not
+        if (! empty($party->is_system)) {
+            return true;
+        }
+
         $id = (int) $party->id;
         $branch = (int) $party->branch;
 

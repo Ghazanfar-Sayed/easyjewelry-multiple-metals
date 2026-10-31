@@ -498,7 +498,7 @@
                 'journals'             => $page(['enterjournal', 'viewjournals']),
                 'cheques'              => $page(['enterexpense', 'viewexpenses']),
                 'banktransfers'        => $page(['entertransferbt', 'viewtransfersbt']),
-                'openings'             => $page(['partyopenings', 'openmetal', 'viewopeningsm']),
+                'openings'             => $page(['partyopenings', 'accountopenings', 'openmetal', 'viewopeningsm']),
                 'reports'              => $page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'profitandlosssheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
                 // added after the port: the VAT Report and the page of each of its lines (VatRegisterController)
                 'vatreports'           => $page('vatreport'),
@@ -1573,6 +1573,14 @@
                     <a href="{{ url('/partyopenings') }}" class="nav-link">
                       <i class="fas fa-people-arrows nav-icon"></i>
                       <p>Party Openings</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('accountopenings'))
+                  <li class="nav-item">
+                    <a href="{{ url('/accountopenings') }}" class="nav-link">
+                      <i class="fas fa-university nav-icon"></i>
+                      <p>Account Openings</p>
                     </a>
                   </li>
                   @endif

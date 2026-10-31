@@ -8,6 +8,7 @@
  * Example: fetchusername($pdo, $id)  ->  fetchusername($id)
  */
 
+use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
 use App\Services\AccountOpeningAuditService;
@@ -551,9 +552,45 @@ if (! function_exists('validatedelete')) {
     }
 }
 
+if (! function_exists('validatedeletebranch')) {
+    /**
+     * validatedelete('branch', $id), except that a default shareholder nothing was posted to does
+     * not keep the branch in use: every branch gets one, and it is removed with the branch.
+     */
+    function validatedeletebranch(int|string $branchid): bool
+    {
+        $shareholder = Party::untouchedShareholder($branchid);
+
+        $tables = DB::table('INFORMATION_SCHEMA.COLUMNS')
+            ->where('TABLE_SCHEMA', DB::getDatabaseName())
+            ->where('COLUMN_NAME', 'branch')
+            ->orderBy('TABLE_NAME')
+            ->pluck('TABLE_NAME');
+
+        foreach ($tables as $table) {
+            $query = DB::table($table)->where('branch', $branchid);
+
+            if ($table === 'tbl_party' && $shareholder) {
+                $query->where('id', '<>', $shareholder);
+            }
+
+            if ($query->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
 if (! function_exists('validateeditanddeletein')) {
     function validateeditanddeletein(int|string $in_type, int|string $in_id): bool
     {
+        // in_type 4 = metal opening: one holding tagged stock stays as it is
+        if ((int) $in_type === 4 && DB::table('tbl_opening')->where('id', (int) $in_id)->value('locked')) {
+            return true;
+        }
+
         return DB::table('tbl_item_barcode')
             ->where(fn ($q) => $q->where('available', 1)->orWhere('layaway', 1)->orWhere('soldtoshopify', 1))
             ->where('in_type', (int) $in_type)
@@ -785,6 +822,12 @@ if (! function_exists('fetchpartbals')) {
         ], fn ($q) => $q->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'tc.schemedetailsidpaid'), 'tc.date');
         $collect('tbl_journal', 'to_account', ['journalin' => 'amount'], fn ($q) => $q->where('to_party', 1));
         $collect('tbl_journal', 'from_account', ['journalout' => 'amount'], fn ($q) => $q->where('from_party', 1));
+        // a metal opening credits the shareholder in its "From" with what it brought in
+        $collect('tbl_opening_details as od', 'o.from_party', [
+            'openingunfix' => 'od.pweight',
+            'openingunfixg' => 'od.gweight',
+            'openingfix' => 'od.totalmaking',
+        ], fn ($q) => $q->join('tbl_opening as o', 'o.id', '=', 'od.opening_id'), 'o.date');
 
         $parties = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
@@ -811,19 +854,19 @@ if (! function_exists('fetchpartbals')) {
             // ---- unfix (pure weight) balance ----
             $unfix_balance = $unfixopening
                 + ($v('salesunfix') + $v('payunfix') + $v('payunfix1') + $v('fixmetalunfix') + $v('purchasereturnunfix') + ($v('positionunfix') * $OZ) + ($v('positionunfix1sell') * $OZ))
-                - ($v('purchaseunfix') + $v('receiveunfix') + $v('receiveunfix1') + $v('salesreturnunfix') + $v('fixmetalunfix1') + ($v('positionunfix1') * $OZ) + ($v('positionunfixsell') * $OZ));
+                - ($v('purchaseunfix') + $v('receiveunfix') + $v('receiveunfix1') + $v('salesreturnunfix') + $v('fixmetalunfix1') + ($v('positionunfix1') * $OZ) + ($v('positionunfixsell') * $OZ) + $v('openingunfix'));
 
             // ---- fix (currency) balance ----
             $fix_balance = $fixopening
                 + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin'))
-                - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout'));
+                - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix'));
 
             // ---- unfix gross-weight balance ----
             // tbl_fix_metal has no gweight column; the legacy query failed silently
             // (PDO silent error mode) and contributed 0, so it is left out here.
             $unfix_balance_g = $unfixopening
                 + ($v('salesunfixg') + $v('payunfixg') + $v('payunfix1g') + $v('purchasereturnunfixg'))
-                - ($v('purchaseunfixg') + $v('receiveunfixg') + $v('receiveunfix1g') + $v('salesreturnunfixg'));
+                - ($v('purchaseunfixg') + $v('receiveunfixg') + $v('receiveunfix1g') + $v('salesreturnunfixg') + $v('openingunfixg'));
 
             $currency = $currencies[(int) ($party->currency ?? 0)] ?? null;
 
@@ -1073,6 +1116,15 @@ if (! function_exists('nonbarcode_blend_rate')) {
 if (! function_exists('validatedeleteparty')) {
     function validatedeleteparty(int|string $partyid): bool
     {
+        // a default shareholder can be edited but never deleted
+        return (bool) DB::table('tbl_party')->where('id', (int) $partyid)->value('is_system') || partyhasrecords($partyid);
+    }
+}
+
+if (! function_exists('partyhasrecords')) {
+    /** The party is named on a document. */
+    function partyhasrecords(int|string $partyid): bool
+    {
         $partyid = (int) $partyid;
 
         if (DB::table('tbl_transaction_currency')->where('party', $partyid)->exists()) {
@@ -1084,7 +1136,7 @@ if (! function_exists('validatedeleteparty')) {
             ['tbl_layaway', 'party'], ['tbl_sales_return', 'party'], ['tbl_purchase_return', 'party'],
             ['tbl_transaction_metal_main', 'party'], ['tbl_transaction_metal_main', 'to_party'], ['tbl_loan', 'party'],
             ['tbl_expense_main', 'party'], ['tbl_fix_metal', 'party'], ['tbl_journal', 'to_party'], ['tbl_journal', 'from_party'],
-            ['tbl_sold_metal_fixing', 'party'], ['tbl_position', 'party'],
+            ['tbl_sold_metal_fixing', 'party'], ['tbl_position', 'party'], ['tbl_opening', 'from_party'],
         ];
         foreach ($checks as [$table, $column]) {
             if (DB::table($table)->where($column, $partyid)->exists()) {

@@ -6,6 +6,7 @@ use App\Filament\Resources\ExchangeMetals\Schemas\ExchangeMetalForm;
 use App\Filament\Support\ExchangeItemPicker;
 use App\Filament\Support\ExchangeMath;
 use App\Models\Opening;
+use App\Models\Party;
 use App\Support\Legacy;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -33,6 +34,9 @@ use Illuminate\Validation\ValidationException;
  *  - pure weight = gross x purity, total making = unit making x gross, unit making = total / gross;
  *  - totals of quantity, gross weight, pure weight (and making, stored as subtotal/total making);
  *  - "Next" disabled while the table is empty.
+ *
+ * New: "From", the shareholder (a partner party of the branch) the stock came from. It credits that
+ * party (fetchpartbals()). Required on a new opening; an older one may stay without.
  */
 class OpeningForm
 {
@@ -42,7 +46,7 @@ class OpeningForm
             ->columns(1)
             ->components([
                 Section::make('Open Metal')
-                    ->columns(['md' => 3])
+                    ->columns(['md' => 4])
                     ->components([
                         Select::make('branch')
                             ->label('Branch')
@@ -51,8 +55,17 @@ class OpeningForm
                             ->required()
                             ->native(false)
                             ->live()
+                            ->afterStateUpdated(fn ($state, Set $set) => $set('from_party', Party::defaultShareholder($state)))
                             ->disabled(fn (string $operation): bool => $operation === 'edit' || Legacy::branch() !== 0)
                             ->dehydrated(),
+
+                        Select::make('from_party')
+                            ->label('From')
+                            ->options(fn (Get $get) => Party::shareholderOptions($get('branch')))
+                            ->default(fn () => Party::defaultShareholder(ExchangeMetalForm::defaultBranch()))
+                            ->helperText('The shareholder this metal came from. Their balance is credited.')
+                            ->required(fn (string $operation, ?Opening $record): bool => $operation === 'create' || (int) $record?->from_party !== 0)
+                            ->native(false),
 
                         TextEntry::make('opening_number')
                             ->label('Opening #')
@@ -182,8 +195,8 @@ class OpeningForm
             ]);
     }
 
-    /** Legacy JavaScript guards, server side: a branch, at least one line, an item per line, pieces = quantity. */
-    public static function validate(array $data): void
+    /** Legacy JavaScript guards, server side: a branch, at least one line, an item per line, pieces = quantity. New: a shareholder of the branch in "From". */
+    public static function validate(array $data, bool $isNew = false): void
     {
         $errors = [];
         $branch = (int) ($data['branch'] ?? 0);
@@ -192,6 +205,13 @@ class OpeningForm
             $errors['data.branch'] = 'Please choose a branch.';
         } elseif (Legacy::branch() !== 0 && $branch !== Legacy::branch()) {
             $errors['data.branch'] = 'You cannot use another branch.';
+        }
+
+        $from = (int) ($data['from_party'] ?? 0);
+        if ($from === 0 && $isNew) {
+            $errors['data.from_party'] = 'Please choose the shareholder this metal came from.';
+        } elseif ($from !== 0 && $branch !== 0 && ! Party::isShareholderOf($from, $branch)) {
+            $errors['data.from_party'] = 'From must be a shareholder of this branch.';
         }
 
         $lines = array_values((array) ($data['lines'] ?? []));
@@ -230,6 +250,7 @@ class OpeningForm
 
         return [
             'date' => todbdate($data['date'] ?? null, date('Y-m-d')),
+            'from_party' => (int) ($data['from_party'] ?? 0),
             'totalquantity' => $totals['quantity'],
             'totalgweight' => $totals['gweight'],
             'totalpweight' => $totals['pweight'],

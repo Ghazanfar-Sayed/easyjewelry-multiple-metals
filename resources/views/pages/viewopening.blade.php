@@ -59,7 +59,7 @@
 
         <div class="row">
 
-          <div class="col-md-6">
+          <div class="col-md-4">
 
             <label>Opening #</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                     <div class="input-group">
@@ -71,7 +71,19 @@
 
           </div>
 
-          <div class="col-md-6">
+          <div class="col-md-4">
+
+          <label>From</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <input type="text" class="form-control" value="{{ \App\Models\Party::nameOf($roweditopening->from_party ?? 0) }}" readonly>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-user-tie" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+
+          <div class="col-md-4">
 
           <label>Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">

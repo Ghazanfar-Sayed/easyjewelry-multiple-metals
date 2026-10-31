@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Reports;
 use App\Filament\Pages\FindTransactions;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -625,6 +626,17 @@ class PartyStatement extends Page implements HasTable
                 'date' => $rowjournal->date, 'type' => 'Journal (To)', 'doc_id' => $rowjournal->id, 'reference' => $rowjournal->memo,
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit_url' => $editUrl('editjournal', $rowjournal->id),
+            ]);
+        }
+
+        // Metal Opening: the stock came from this shareholder (its "From")
+        foreach (Party::openingCredits($id, $range) as $rowopening) {
+            $add([
+                'date' => $rowopening->date, 'type' => 'Metal Opening', 'doc_id' => $rowopening->id,
+                'metal_credit' => (float) $rowopening->pweight,
+                'g_metal_credit' => (float) $rowopening->gweight,
+                'currency_credit' => (float) $rowopening->making,
+                'edit_url' => $editUrl('editopening', $rowopening->id),
             ]);
         }
 
