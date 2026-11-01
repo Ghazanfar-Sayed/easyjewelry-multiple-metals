@@ -176,6 +176,12 @@ class ChartOfAccounts extends ReportPage
                 continue;
             }
 
+            // capital prints as capital, and the grand total of what the company has and owes leaves it out
+            $isCapital = (int) $rowaccount->type === Account::SHAREHOLDERS;
+            if ($isCapital) {
+                $balance = Account::capital($balance);
+            }
+
             $convertedBalance = $balance * $this->cachedExchangeRate($rowaccount->currency);
 
             if ($currenttype !== null && $currenttype !== $type && ($showZero || $typeTotal != 0)) {
@@ -185,7 +191,9 @@ class ChartOfAccounts extends ReportPage
 
             $currenttype = $type;
             $typeTotal += $convertedBalance;
-            $grandtotal += $convertedBalance;
+            if (! $isCapital) {
+                $grandtotal += $convertedBalance;
+            }
 
             $accAbb = $this->cachedCurrencyAbb($rowaccount->currency);
             $issub = $rowaccount->type != $rowaccount->parentcategory;
@@ -243,7 +251,7 @@ class ChartOfAccounts extends ReportPage
             'type' => self::bold('Grand Total'),
             'subtype' => '-',
             'account' => '-',
-            'name' => self::bold('GRAND TOTAL'),
+            'name' => self::bold('GRAND TOTAL (without capital)'),
             'balance' => self::bold(number_format($grandtotal, $amountAccuracy).' '.e((string) $this->cachedCurrencyAbb(1))),
             'balance_negative' => $grandtotal < 0,
         ];

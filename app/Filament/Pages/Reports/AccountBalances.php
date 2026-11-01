@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Models\Account;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -78,7 +79,12 @@ class AccountBalances extends ReportPage
 
             $balance = fetchaccountbal($rowaccount->id, $fromdate, $todate)[1];
 
-            $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowaccount->currency), $amountAccuracy));
+            // capital prints as capital, and the total of what the company has and owes leaves it out
+            if ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+                $balance = Account::capital((float) $balance);
+            } else {
+                $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowaccount->currency), $amountAccuracy));
+            }
 
             if (! $showzero && (float) number_format((float) $balance, $amountAccuracy) == 0) {
                 continue;
@@ -102,7 +108,7 @@ class AccountBalances extends ReportPage
             'type' => '',
             'subtype' => '',
             'account' => '',
-            'name' => self::bold('GRAND TOTAL'),
+            'name' => self::bold('GRAND TOTAL (without capital)'),
             'balance' => self::bold(self::baseMoney($totalbalance)),
         ];
 

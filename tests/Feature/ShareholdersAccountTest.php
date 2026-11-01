@@ -9,6 +9,7 @@ use App\Filament\Pages\Reports\BalanceSheet;
 use App\Filament\Pages\Reports\ChartOfAccounts;
 use App\Filament\Resources\Accounts\Pages\EditAccount;
 use App\Filament\Resources\Accounts\Pages\ListAccounts;
+use App\Filament\Resources\Accounts\Tables\AccountsTable;
 use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\TransactionMath;
 use App\Http\Middleware\Housekeeping;
@@ -374,14 +375,16 @@ class ShareholdersAccountTest extends TestCase
         $shareholders = collect($rows)->first(fn ($r) => (int) ($r['_id'] ?? 0) === $this->account);
 
         $this->assertNotNull($shareholders, 'the Shareholders account is on the chart');
-        $this->assertStringContainsString('-800.00', strip_tags((string) $shareholders['balance']));
+        $this->assertStringStartsWith('800.00', strip_tags((string) $shareholders['balance']));
+        $this->assertFalse($shareholders['balance_negative']);
     }
 
     public function test_the_classic_chart_of_accounts_shows_it(): void
     {
         $this->get('/chartofaccounts')->assertOk()
             ->assertSee("<td><b>Shareholders' Equity</b></td>", false)
-            ->assertSee('-800.00');
+            ->assertSee('800.00')
+            ->assertDontSee('-800.00');
     }
 
     public function test_account_balances_lists_it(): void
@@ -389,13 +392,166 @@ class ShareholdersAccountTest extends TestCase
         $row = collect(AccountBalances::rows(null, null, false))->first(fn ($r) => (int) ($r['_id'] ?? 0) === $this->account);
 
         $this->assertNotNull($row);
-        $this->assertStringContainsString('-800.00', strip_tags((string) $row['balance']));
+        $this->assertStringStartsWith('800.00', strip_tags((string) $row['balance']));
 
         $classic = collect($this->get('/accountbalances')->assertOk()->viewData('rows'))
             ->first(fn (array $r) => (int) $r['row']->id === $this->account);
 
         $this->assertSame("Shareholders' Equity", $classic['type']);
-        $this->assertEqualsWithDelta(-800, $classic['balance'], 0.001);
+        $this->assertEqualsWithDelta(800, $classic['balance'], 0.001);
+    }
+
+    // ------------------------------------------------------------------ capital on the reports
+
+    /** The number in a report's figure, without its markup and thousands separators. */
+    private function figure(?string $value): float
+    {
+        return (float) preg_replace('/[^0-9.\-]/', '', strip_tags(html_entity_decode((string) $value)));
+    }
+
+    /** Every party's money balance in the base currency, as the Assets & Liabilities page converts it. */
+    private function ledgerMoney(bool $partners): float
+    {
+        $accuracy = (int) cfg('amount_accuracy');
+        $query = DB::table('tbl_party');
+        $partners ? $query->whereIn('type', PartyType::partnerIds()) : $query->whereNotIn('type', PartyType::partnerIds());
+
+        return (float) $query->get(['id', 'currency'])->sum(
+            fn ($row) => (float) fetchpartbal($row->id)[2] * (float) number_format((float) fetchcurrencyexchangerate($row->currency), $accuracy)
+        );
+    }
+
+    public function test_capital_never_prints_a_negative_zero(): void
+    {
+        $this->assertSame('0.00', number_format(Account::capital(0.0), 2));
+        $this->assertSame('0.00', number_format(Account::capital(-0.0), 2));
+        $this->assertSame('1,000.00', number_format(Account::capital(-1000.0), 2));
+        $this->assertSame('-200.00', number_format(Account::capital(200.0), 2));
+    }
+
+    public function test_assets_and_liabilities_keeps_capital_out_of_the_liabilities(): void
+    {
+        $this->customer(70);
+        BalanceCache::flush();
+
+        $report = (new AssetsAndLiabilities)->build(null, null);
+
+        $partyBalance = collect($report['liabilityrows'])->first(fn (array $r) => $r[0] === 'Party Balance');
+        $this->assertEqualsWithDelta($this->ledgerMoney(false), $this->figure($partyBalance[3]), 0.01);
+        $this->assertEqualsWithDelta(-$this->ledgerMoney(true), $this->figure($report['totalcapital']), 0.01);
+
+        // a partner's credit is positive capital, a partner's debit a shortfall
+        $rows = collect($report['capitalrows'])->keyBy(fn (array $r) => (int) $r[1]);
+        $this->assertSame(1000.0, $this->figure($rows[$this->partner][3]));
+        $this->assertSame(-200.0, $this->figure($rows[$this->secondPartner][3]));
+
+        // ... and the Company Balance total is what the company has and owes, without it
+        $company = collect($report['companyrows'])->keyBy(fn (array $r) => $r[2]);
+        $this->assertEqualsWithDelta(
+            $this->figure($report['totalassets']) + $this->figure($report['totalliabilities']) + $this->figure($company['Expenses'][3]),
+            $this->figure($company['Total'][3]),
+            0.01
+        );
+    }
+
+    public function test_the_classic_assets_and_liabilities_keeps_capital_out_too(): void
+    {
+        $this->customer(70);
+        BalanceCache::flush();
+
+        $response = $this->get('/assetsandliabilities')->assertOk()->assertSee('<b>Capital</b>', false)->assertSee('id="tablecapital"', false);
+
+        $this->assertEqualsWithDelta(-$this->ledgerMoney(true), $response->viewData('totalcapital'), 0.01);
+        $this->assertEqualsWithDelta($this->ledgerMoney(false), $this->figure($response->viewData('liabilityrows')[0]['balance']), 0.01);
+
+        $rows = collect($response->viewData('capitalrows'))->keyBy(fn (array $r) => (int) $r['id']);
+        $this->assertSame(1000.0, $this->figure($rows[$this->partner]['balance']));
+        $this->assertSame(-200.0, $this->figure($rows[$this->secondPartner]['balance']));
+    }
+
+    public function test_the_filament_assets_and_liabilities_page_has_the_capital_section(): void
+    {
+        $this->get('/admin/reports/assets-and-liabilities')->assertOk()->assertSee('Capital')->assertSee('Second Partner');
+    }
+
+    public function test_the_balance_sheet_prints_capital_positive_and_shows_the_difference(): void
+    {
+        $rows = (new BalanceSheet)->build(null, null);
+
+        $row = fn (string $name) => collect($rows)->first(fn ($r) => str_contains((string) $r['type'], $name));
+        $this->assertNotNull(collect($rows)->first(fn ($r) => $r['section'] && str_contains((string) $r['type'], 'Capital (Partners')));
+        $this->assertNotNull(collect($rows)->first(fn ($r) => $r['section'] && $r['type'] === 'Difference'));
+
+        $this->assertSame(-200.0, $this->figure($row('Second Partner')['currency']));
+
+        // the partners' total is capital, the next total the stock and everything else, the last their difference
+        [$capital, $stock, $difference] = array_values(collect($rows)->filter(fn ($r) => $r['total'])->all());
+        $this->assertEqualsWithDelta(-$this->ledgerMoney(true), $this->figure($capital['currency']), 0.01);
+        $this->assertEqualsWithDelta($this->figure($stock['currency']) - $this->figure($capital['currency']), $this->figure($difference['currency']), 0.01);
+        $this->assertEqualsWithDelta($this->figure($stock['metal']) - $this->figure($capital['metal']), $this->figure($difference['metal']), 0.01);
+    }
+
+    public function test_the_classic_balance_sheet_prints_capital_positive_too(): void
+    {
+        $response = $this->get('/balancesheet1')->assertOk()->assertSee('Capital (Partners & Equities)', false)->assertSee('>Difference<', false);
+
+        $rows = collect($response->viewData('partyrows'))->keyBy(fn (array $r) => (int) $r['party']->id);
+        $this->assertEqualsWithDelta(1000, $rows[$this->partner]['currencybalance'], 0.001);
+        $this->assertEqualsWithDelta(50, $rows[$this->partner]['metalbalance'], 0.001);
+        $this->assertEqualsWithDelta(-200, $rows[$this->secondPartner]['currencybalance'], 0.001);
+        $this->assertEqualsWithDelta(-$this->ledgerMoney(true), $response->viewData('pecurrencybalance'), 0.01);
+    }
+
+    public function test_the_older_balance_sheets_print_capital_positive_too(): void
+    {
+        $response = $this->get('/balancesheet')->assertOk()->assertSee('Capital (Partners & Equities)', false);
+        $rows = collect($response->viewData('partyrows'))->keyBy(fn (array $r) => (int) $r['party']->id);
+        $this->assertEqualsWithDelta(1000, $rows[$this->partner]['currencybalance'], 0.001);
+        $this->assertEqualsWithDelta(-200, $rows[$this->secondPartner]['currencybalance'], 0.001);
+
+        $this->get('/admin/reports/balance-sheet-legacy')->assertOk()->assertSee('Capital (Partners &amp; Equities)', false);
+    }
+
+    public function test_the_accounts_list_prints_it_as_capital_too(): void
+    {
+        $this->assertEqualsWithDelta(800, AccountsTable::shown(Account::findOrFail($this->account)), 0.001);
+
+        // every other account keeps its own sign
+        $other = Account::query()->where('type', '<>', Account::SHAREHOLDERS)->firstOrFail();
+        $this->assertEqualsWithDelta((float) fetchaccountbal($other->id)[1], AccountsTable::shown($other), 0.001);
+    }
+
+    public function test_capital_does_not_move_the_chart_of_accounts_grand_total(): void
+    {
+        $grandTotal = function (): float {
+            BalanceCache::flush();
+            $row = collect((new ChartOfAccounts)->rows(null, null, false))->first(fn ($r) => str_contains((string) ($r['name'] ?? ''), 'GRAND TOTAL'));
+
+            return $this->figure($row['balance']);
+        };
+        $before = $grandTotal();
+
+        DB::table('tbl_party')->where('id', $this->partner)->update(['currency_opening_balance' => 5000]);
+        $this->assertEqualsWithDelta($before, $grandTotal(), 0.001);
+
+        $this->get('/chartofaccounts')->assertSee('GRAND TOTAL (without capital)');
+    }
+
+    public function test_capital_does_not_move_the_account_balances_total(): void
+    {
+        $total = function (): float {
+            BalanceCache::flush();
+            $row = collect(AccountBalances::rows(null, null, true))->last();
+
+            return $this->figure($row['balance']);
+        };
+        $before = $total();
+
+        DB::table('tbl_party')->where('id', $this->partner)->update(['currency_opening_balance' => 5000]);
+        $this->assertEqualsWithDelta($before, $total(), 0.001);
+
+        BalanceCache::flush();
+        $this->assertEqualsWithDelta($before, $this->get('/accountbalances')->assertOk()->assertSee('Total without capital')->viewData('totalbalance'), 0.001);
     }
 
     public function test_assets_and_liabilities_does_not_add_it_to_the_assets(): void
@@ -404,7 +560,7 @@ class ShareholdersAccountTest extends TestCase
 
         $this->assertNotContains($this->account, array_map('intval', $ids()));
 
-        // the partners stay where they were: in the page's Party Balance, untouched by the account
+        // the partners are the page's Capital table, untouched by the account
         $with = (new AssetsAndLiabilities)->build(null, null)['totalassets'];
         DB::table('tbl_account')->where('type', Account::SHAREHOLDERS)->delete();
         BalanceCache::flush();

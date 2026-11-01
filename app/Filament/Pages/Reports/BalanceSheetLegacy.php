@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\PrintsReport;
+use App\Models\Account;
 use App\Models\PartyType;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
@@ -19,7 +20,7 @@ use UnitEnum;
 
 /**
  * Filament replacement for balancesheet.php (BalancesheetController) — the *older*
- * balance sheet: "Partners & Equities", "Sales", "Inventory" and "Sales + Inventory".
+ * balance sheet: "Capital (Partners & Equities)", "Sales", "Inventory" and "Sales + Inventory".
  *
  * The legacy sidebar entry for this file was commented out (balancesheet1.php took its
  * place, see App\Filament\Pages\Reports\BalanceSheet), so the page carries no navigation
@@ -119,8 +120,8 @@ class BalanceSheetLegacy extends Page implements HasTable
 
         foreach ($parties as $rowparty) {
             $balances = $this->partBal($rowparty->id, $gettodate);
-            $metalbalance = (float) $balances[1];
-            $currencybalance = (float) $balances[2];
+            $metalbalance = Account::capital((float) $balances[1]);
+            $currencybalance = Account::capital((float) $balances[2]);
 
             $totalmetalbalance += $metalbalance;
             $totalcurrencybalance += ($currencybalance * $rate($rowparty->currency));

@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Models\PartyType;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of balancesheet1.php — single-table balance sheet (Partners & Equities / Stock & Liabilities / Total). */
+/** Port of balancesheet1.php — single-table balance sheet (Capital (Partners & Equities) / Stock & Liabilities / Difference). */
 class Balancesheet1Controller extends PageController
 {
     public function index(Request $request)
@@ -38,16 +39,16 @@ class Balancesheet1Controller extends PageController
 
             $partyrows[] = [
                 'party' => $rowparty,
-                'metalbalance' => $metalbalance,
-                'currencybalance' => $currencybalance,
+                'metalbalance' => Account::capital($metalbalance),
+                'currencybalance' => Account::capital($currencybalance),
             ];
         }
 
         $tttmetalbalance = $totalmetalbalance;
         $tttcurrencybalance = $totalcurrencybalance;
 
-        $pemetalbalance = $totalmetalbalance;
-        $pecurrencybalance = $totalcurrencybalance;
+        $pemetalbalance = Account::capital($totalmetalbalance);
+        $pecurrencybalance = Account::capital($totalcurrencybalance);
 
         // ---------------- Stock & Liabilities ----------------
         $tquantity = 0;

@@ -372,8 +372,9 @@ class ShareholderOpeningTest extends TestCase
         $row = collect($rows)->first(fn ($r) => str_contains((string) $r['type'], Party::DEFAULT_SHAREHOLDER_NAME) && str_contains((string) $r['type'], 'Shareholder Test Branch'));
 
         $this->assertNotNull($row);
-        $this->assertStringContainsString('-50', (string) $row['metal']);
-        $this->assertStringContainsString('-300', (string) $row['currency']);
+        // the credit is capital, so it prints positive
+        $this->assertStringStartsWith('50', (string) $row['metal']);
+        $this->assertStringStartsWith('300', (string) $row['currency']);
     }
 
     // ------------------------------------------------------------------ the forms

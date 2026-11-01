@@ -34,6 +34,14 @@ class AccountsTable
         return $cache[$account->id] ??= fetchaccountbal($account->id);
     }
 
+    /** The Balance column: a Shareholders account prints as capital. */
+    public static function shown(Account $account): float
+    {
+        $balance = (float) self::balance($account)[1];
+
+        return $account->isShareholders() ? Account::capital($balance) : $balance;
+    }
+
     /**
      * viewaccounts.php / ajaxdelete type 13 rule: the delete button is disabled
      * when tbl_expense (expense_account | bank_account) or tbl_bank_transfer
@@ -89,8 +97,8 @@ class AccountsTable
                 TextColumn::make('description')->label('Description')->searchable()->wrap()->limit(60)
                     ->state(fn (Account $record) => new HtmlString((string) $record->description))->html(),
                 TextColumn::make('balance')->label('Balance')->alignEnd()
-                    ->state(fn (Account $record) => number_format((float) self::balance($record)[1], $amountAccuracy).' '.self::balance($record)[3])
-                    ->color(fn (Account $record) => self::balance($record)[1] < 0 ? 'danger' : null),
+                    ->state(fn (Account $record) => number_format(self::shown($record), $amountAccuracy).' '.self::balance($record)[3])
+                    ->color(fn (Account $record) => self::shown($record) < 0 ? 'danger' : null),
                 TextColumn::make('currency')->label('Currency')
                     ->state(fn (Account $record) => (string) fetchcurrencyabb($record->currency)),
                 TextColumn::make('branch')->label('Branch')->weight('bold')

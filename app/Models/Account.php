@@ -43,6 +43,15 @@ class Account extends Model
         return (int) $this->type === self::SHAREHOLDERS;
     }
 
+    /**
+     * What a report prints for a partner's or Shareholders balance: what the company owes its owners
+     * is positive, a shortfall negative. Statements and the Trial Balance keep the ledger's sign.
+     */
+    public static function capital(float $balance): float
+    {
+        return 0.0 - $balance; // not -$balance: number_format() prints a negative zero as -0.00
+    }
+
     /** Give every branch without one a Shareholders account. Safe to run again. */
     public static function ensureShareholders(): void
     {

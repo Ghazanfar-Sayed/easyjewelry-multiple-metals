@@ -112,7 +112,7 @@
 
 
                     <tr >
-                    <th colspan="4"></th>
+                    <th colspan="4">Total without capital</th>
                     <th>{{ number_format($totalbalance, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
                     <th></th>
                     </tr>

@@ -8,7 +8,7 @@
     @php($totals = $this->report()['totals'])
 
     <x-filament::section>
-        <x-slot name="heading">Partners &amp; Equities</x-slot>
+        <x-slot name="heading">Capital (Partners &amp; Equities)</x-slot>
 
         {{ $this->table }}
 

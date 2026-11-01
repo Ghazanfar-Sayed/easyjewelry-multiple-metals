@@ -190,6 +190,12 @@ class ChartofaccountsController extends PageController
                 continue;
             }
 
+            // capital prints as capital, and the grand total of what the company has and owes leaves it out
+            $iscapital = (int) $rowaccount->type === Account::SHAREHOLDERS;
+            if ($iscapital) {
+                $balance = Account::capital($balance);
+            }
+
             $converted_balance = $balance * $this->getCachedExchangeRate($rowaccount->currency);
 
             // Output section total when account type changes
@@ -209,7 +215,9 @@ class ChartofaccountsController extends PageController
 
             $currenttype = $type;
             $type_total += $converted_balance;
-            $grandtotal += $converted_balance;
+            if (! $iscapital) {
+                $grandtotal += $converted_balance;
+            }
 
             $balance_red = ($balance < 0) ? 'text-red' : '';
             $acc_curr_abb = $this->getCachedCurrencyAbb($rowaccount->currency);
@@ -300,7 +308,7 @@ class ChartofaccountsController extends PageController
                   <td><b>Grand Total</b></td>
                   <td>-</td>
                   <td>-</td>
-                  <td><i class="fas fa-coins mr-2"></i>GRAND TOTAL</td>
+                  <td><i class="fas fa-coins mr-2"></i>GRAND TOTAL (without capital)</td>
                   <td class="grandtotal-balance '.$grandtotal_red.'">'.number_format($grandtotal, $amount_accuracy).' '.$base_curr_abb.'</td>
                   <td></td>
                 </tr>';

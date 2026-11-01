@@ -210,6 +210,47 @@
 
 </br>
 
+<h3 style="text-align:center"><b>Capital</b></h3>
+
+</br>
+
+<table class="table table-bordered" id="tablecapital" width="100%" >
+
+    <thead>
+        <tr>
+            <th>Type</th>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Balance</th>
+            <th>View</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        @foreach ($capitalrows as $row)
+        <tr>
+        <td><b>{{ $row['type'] }}</b></td>
+        <td><b>{{ $row['id'] }}</b></td>
+        <td>{{ $row['name'] }}</td>
+        <td>{!! $row['balance'] !!}</td>
+        <td align="center">{!! $row['view'] !!}</td>
+        </tr>
+        @endforeach
+    </tbody>
+
+    <tfoot>
+        <tr >
+        <th colspan="3"></th>
+        <th>{{ number_format((float) $totalcapital, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></th>
+        <th></th>
+        </tr>
+    </tfoot>
+
+</table>
+
+
+</br>
+
 <h3 style="text-align:center"><b>Company Balance</b></h3>
 
 </br>
@@ -336,6 +377,28 @@ $(document).ready (function (){
     { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2]}, title : 'Liabilities', footer : true  },
     { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2]}, title : 'Liabilities', footer : true   },
     { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2]}, title : 'Liabilities', footer : true   }
+]
+    });
+
+    table.column(0).visible(false)
+
+
+
+    var table = $('#tablecapital').DataTable( {
+        "scrollX": true,
+        dom: 'Bfrtip',
+        paging : false,
+        info : false,
+
+        rowGroup: {
+        dataSrc:0
+    },
+        buttons: [
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2]}, title : 'Capital', footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2]}, title : 'Capital', footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2]}, title : 'Capital', footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2]}, title : 'Capital', footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2]}, title : 'Capital', footer : true   }
 ]
     });
 

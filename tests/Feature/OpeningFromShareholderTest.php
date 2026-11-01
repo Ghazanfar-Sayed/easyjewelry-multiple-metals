@@ -298,9 +298,9 @@ class OpeningFromShareholderTest extends TestCase
         $after = $this->balanceSheet();
 
         // the opening and its shareholder cancel out: both sides are on the sheet
-        $this->assertEqualsWithDelta($before['TOTAL Total'][0], $after['TOTAL Total'][0], 0.01);
-        $this->assertEqualsWithDelta($before['TOTAL Total'][1], $after['TOTAL Total'][1], 0.01);
-        $this->assertEqualsWithDelta($before['TOTAL Partners & Equities'][1] - 1500, $after['TOTAL Partners & Equities'][1], 0.01);
+        $this->assertEqualsWithDelta($before['TOTAL Difference'][0], $after['TOTAL Difference'][0], 0.01);
+        $this->assertEqualsWithDelta($before['TOTAL Difference'][1], $after['TOTAL Difference'][1], 0.01);
+        $this->assertEqualsWithDelta($before['TOTAL Capital (Partners & Equities)'][1] + 1500, $after['TOTAL Capital (Partners & Equities)'][1], 0.01);
     }
 
     // ------------------------------------------------------------------ statements

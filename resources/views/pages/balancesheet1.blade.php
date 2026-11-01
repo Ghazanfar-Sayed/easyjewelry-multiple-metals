@@ -53,7 +53,7 @@
 
 
            <tr>
-            <td  style="text-align:left;font-size:20px;font-weight:bold">Partners & Equities</td>
+            <td  style="text-align:left;font-size:20px;font-weight:bold">Capital (Partners & Equities)</td>
             <td></td>
             <td></td>
             <td></td>
@@ -154,7 +154,7 @@
 
 
                   <tr>
-            <td style="text-align:left;font-size:20px;font-weight:bold">Total</td>
+            <td style="text-align:left;font-size:20px;font-weight:bold">Difference</td>
             <td></td>
             <td></td>
             <td></td>

@@ -59,7 +59,12 @@ class AccountbalancesController extends PageController
 
             $balance = fetchaccountbal($rowaccount->id, $getfromdate, $gettodate)[1];
 
-            $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowaccount->currency), $amount_accuracy));
+            // capital prints as capital, and the total of what the company has and owes leaves it out
+            if ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+                $balance = Account::capital((float) $balance);
+            } else {
+                $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowaccount->currency), $amount_accuracy));
+            }
 
             $rows[] = [
                 'row' => $rowaccount,

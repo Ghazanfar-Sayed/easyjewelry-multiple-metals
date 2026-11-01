@@ -1,6 +1,6 @@
 {{--
-  assetsandliabilities.php: the four legacy tables (Openings, Assets, Liabilities,
-  Company Balance), each with its own <tfoot> total. Plain tables like the legacy page,
+  assetsandliabilities.php: the legacy tables (Openings, Assets, Liabilities, Company Balance)
+  and Capital, each with its own <tfoot> total. Plain tables like the legacy page,
   which used <table class="table table-bordered"> without any DataTables feature.
 --}}
 <x-filament-panels::page>
@@ -14,6 +14,7 @@
         ['Openings', 'openingrows', 'totalopenings'],
         ['Assets', 'assetrows', 'totalassets'],
         ['Liabilities', 'liabilityrows', 'totalliabilities'],
+        ['Capital', 'capitalrows', 'totalcapital'],
     ] as [$heading, $rowsKey, $totalKey])
         <x-filament::section>
             <x-slot name="heading">{{ $heading }}</x-slot>
