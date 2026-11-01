@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\BalanceSheetDifference;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
@@ -163,6 +164,8 @@ class Balancesheet1Controller extends PageController
         $vatbalance = -1 * $vatbalance;
         $ttotalcurrencybalance += $vatbalance;
 
+        $differencelines = app(BalanceSheetDifference::class)->lines($ttotalcurrencybalance + $tttcurrencybalance, $vatbalance, $gettodate);
+
         return view('pages.balancesheet1', compact(
             'weight_accuracy', 'amount_accuracy',
             'partyrows', 'pemetalbalance', 'pecurrencybalance',
@@ -170,7 +173,8 @@ class Balancesheet1Controller extends PageController
             'partymetalbalance', 'partycurrencybalance',
             'accountgroups', 'vatbalance',
             'ttotalmetalbalance', 'ttotalcurrencybalance',
-            'tttmetalbalance', 'tttcurrencybalance'
+            'tttmetalbalance', 'tttcurrencybalance',
+            'differencelines'
         ));
     }
 }

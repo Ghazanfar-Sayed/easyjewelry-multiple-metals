@@ -188,6 +188,13 @@ class TradingProfitService
         ];
     }
 
+    /** What the pieces on the invoices of a period cost in making, Fix and Unfix together (see makingCost()). */
+    public function salesMakingCost(array $range, int|string|null $branch = null): float
+    {
+        return $this->makingCost('tbl_invoice', 'invoicetype', 1, $range, $branch)
+            + $this->makingCost('tbl_invoice', 'invoicetype', 2, $range, $branch);
+    }
+
     /**
      * Making cost of the lines a Sales / Purchase Return document took out of stock: the making
      * the company carried on that metal, as opposed to the making charged to the party.

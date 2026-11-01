@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\BalanceSheetDifference;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use BackedEnum;
@@ -48,6 +49,7 @@ use UnitEnum;
  *
  * Deviation: capital prints positive (Account::capital()), not with the ledger's minus, so the
  * legacy "Total" block is now "Difference": "Stock & Liabilities" less capital, 0 when the books agree.
+ * Added: under it, how the amount received on sales, tax included, becomes that Difference (App\Services\BalanceSheetDifference).
  */
 class BalanceSheet extends Page implements HasTable
 {
@@ -271,6 +273,19 @@ class BalanceSheet extends Page implements HasTable
         $rows[] = self::totalRow(
             $weight($ttotalmetalbalance + $tttmetalbalance),
             $money($ttotalcurrencybalance + $tttcurrencybalance),
+        );
+
+        // ---------------- How the Difference is made up ----------------
+        $rows[] = self::sectionRow(BalanceSheetDifference::TITLE);
+
+        foreach (app(BalanceSheetDifference::class)->lines($ttotalcurrencybalance + $tttcurrencybalance, $vatbalance, $gettodate) as $line) {
+            $rows[] = self::figureRow($line['label'], '', $money($line['amount']), null);
+        }
+
+        $rows[] = self::totalRow(
+            $weight($ttotalmetalbalance + $tttmetalbalance),
+            $money($ttotalcurrencybalance + $tttcurrencybalance),
+            'Difference',
         );
 
         return $rows;
