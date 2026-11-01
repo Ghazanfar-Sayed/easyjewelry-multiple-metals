@@ -120,7 +120,7 @@
           <div class="col-md-2">
             <label>Bill #</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                     <div class="input-group">
-                      <input type="text" class="form-control" name="billnumber" id="billnumber"  value="@if ($pagebranch == 1){{ $rowbillid->branch_1 ?? '' }}@elseif ($pagebranch == 2){{ $rowbillid->branch_2 ?? '' }}@elseif ($pagebranch == 3){{ $rowbillid->branch_3 ?? '' }}@elseif ($pagebranch == 4){{ $rowbillid->branch_4 ?? '' }}@endif" autocomplete="off" readonly>
+                      <input type="text" class="form-control" name="billnumber" id="billnumber"  value="{{ \App\Models\BillNumber::next($pagebranch) }}" autocomplete="off" readonly>
                         <div class="input-group-append">
                         <span class="input-group-text"><i class="fas fa-list-ol" style="color:black"></i></span>
                       </div>

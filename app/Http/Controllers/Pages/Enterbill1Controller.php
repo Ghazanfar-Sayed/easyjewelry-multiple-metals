@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\BillNumber;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -21,10 +22,8 @@ class Enterbill1Controller extends PageController
         $entersubdetailstype = 1;
         $id = ''; // modalentersubdetails prints $id (undefined on this page in the legacy app)
 
-        $rowbillid = DB::table('tbl_bill_number')->where('id', 1)->first();
-
         // 'branch' is clobbered by the global view composer (Legacy::vars()), so the page branch travels as $pagebranch too
-        return view('pages.enterbill1', compact('branch', 'entersubdetailstype', 'id', 'rowbillid', 'sessionbranch') + ['pagebranch' => $branch]);
+        return view('pages.enterbill1', compact('branch', 'entersubdetailstype', 'id', 'sessionbranch') + ['pagebranch' => $branch]);
     }
 
     public function store(Request $request)
@@ -66,15 +65,15 @@ class Enterbill1Controller extends PageController
             $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
         }
 
-        $bill_id = $request->input('billnumber');
-
         try {
-            DB::transaction(function () use (
-                $request, $branch, $userid, $enterbillbranch, $date, $producttotalmaking, $totalmaking, $bill_id,
+            $bill_id = DB::transaction(function () use (
+                $request, $branch, $userid, $enterbillbranch, $date, $producttotalmaking, $totalmaking,
                 $item_id, $productdesc, $productpurity, $productqty, $productgweight, $productpweight, $productunitmaking,
                 $productsubtotal, $productvat, $producttotal, $productbarcodeable, $dproductid, $countrowtypes,
                 $dgweight, $dgweighttag, $paymentmethod, $paymentbank, $paymentamount
             ) {
+                $bill_id = BillNumber::take($enterbillbranch, $request->input('billnumber'));
+
                 DB::table('tbl_bill')->insert([
                     'id' => $bill_id,
                     'billtype' => $request->input('billtype'),
@@ -101,18 +100,6 @@ class Enterbill1Controller extends PageController
                     'creator' => $userid,
                     'branch' => $enterbillbranch,
                 ]);
-
-                $branch_name = match ((int) $enterbillbranch) {
-                    1 => 'branch_1',
-                    2 => 'branch_2',
-                    3 => 'branch_3',
-                    4 => 'branch_4',
-                    default => null,
-                };
-
-                if ($branch_name !== null) {
-                    DB::table('tbl_bill_number')->where('id', 1)->increment($branch_name);
-                }
 
                 for ($i = 0; $i < count($item_id); $i++) {
                     $bill_id_details = DB::table('tbl_bill_details')->insertGetId([
@@ -235,10 +222,14 @@ class Enterbill1Controller extends PageController
                 }
 
                 recordBillAudit($bill_id, 'Added', $userid);
+
+                return $bill_id;
             });
-        } catch (QueryException) {
-            // legacy: a failed "insert into tbl_bill" (duplicate bill number) skipped everything and re-rendered the page
-            return back();
+        } catch (QueryException $e) {
+            // legacy re-rendered the page in silence: the bill was gone and nothing said so
+            report($e);
+
+            return swal_redirect('Bill not saved', 'The bill could not be saved and nothing was changed. Please enter it again; if this keeps happening, tell your administrator.');
         }
 
         if (count($dproductid) > 0) {

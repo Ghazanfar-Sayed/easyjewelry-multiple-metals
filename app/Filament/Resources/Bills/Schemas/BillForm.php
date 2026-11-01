@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Bills\Schemas;
 
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
+use App\Models\BillNumber;
 use App\Support\Legacy;
 use Closure;
 use Filament\Actions\Action;
@@ -491,26 +492,10 @@ class BillForm
 
     // ---- reactive helpers ---------------------------------------------------
 
-    /** Next number of tbl_bill_number for a branch (legacy $rowbillid->branch_N). */
+    /** The number the next bill of a branch gets (legacy $rowbillid->branch_N, skipping used ones). */
     public static function nextBillNumber(int|string|null $branch): ?int
     {
-        $column = self::billNumberColumn($branch);
-        if ($column === null) {
-            return null;
-        }
-
-        return (int) DB::table('tbl_bill_number')->where('id', 1)->value($column);
-    }
-
-    public static function billNumberColumn(int|string|null $branch): ?string
-    {
-        return match ((int) $branch) {
-            1 => 'branch_1',
-            2 => 'branch_2',
-            3 => 'branch_3',
-            4 => 'branch_4',
-            default => null,
-        };
+        return BillNumber::next($branch);
     }
 
     /**
