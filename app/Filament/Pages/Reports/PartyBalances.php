@@ -26,6 +26,8 @@ use Illuminate\Support\Facades\DB;
  *  - the grand currency total converts every balance with
  *    number_format(fetchcurrencyexchangerate(), amount_accuracy), while the
  *    per-type TOTAL row adds the raw currency balances up.
+ *
+ * Deviation: a party type with no party listed prints no TOTAL row; legacy printed one of zeros.
  */
 class PartyBalances extends ReportPage
 {
@@ -85,6 +87,7 @@ class PartyBalances extends ReportPage
         $nextpartytype = '';
         $rowpartytotalg = 0;
         $rowpartytotalc = 0;
+        $rowpartylisted = false;
 
         foreach ($parties as $rowparty) {
             $totaltr = ($nextpartytype != $rowparty->type && $nextpartytype !== '');
@@ -97,9 +100,12 @@ class PartyBalances extends ReportPage
             $totalcurrencybalance += ($currencybalance * (float) number_format((float) ($currencies[(int) $rowparty->currency]->exchange_rate ?? 0), $amountAccuracy));
 
             if ($totaltr) {
-                $rows[] = self::totalRow(self::typeName($nextpartytype), $rowpartytotalg, $rowpartytotalc);
+                if ($rowpartylisted) {
+                    $rows[] = self::totalRow(self::typeName($nextpartytype), $rowpartytotalg, $rowpartytotalc);
+                }
                 $rowpartytotalg = 0;
                 $rowpartytotalc = 0;
+                $rowpartylisted = false;
             }
 
             $nextpartytype = $rowparty->type;
@@ -112,6 +118,8 @@ class PartyBalances extends ReportPage
                 && (float) number_format($metalbalance, $weightAccuracy) == 0) {
                 continue;
             }
+
+            $rowpartylisted = true;
 
             $currencyabb = $currencies[(int) $rowparty->currency]->currency_abbreviation ?? null;
 
@@ -126,7 +134,7 @@ class PartyBalances extends ReportPage
         }
 
         // legacy printed the last type's TOTAL only when one of its sums was > 0
-        if ($rowpartytotalg > 0 || $rowpartytotalc > 0) {
+        if ($rowpartylisted && ($rowpartytotalg > 0 || $rowpartytotalc > 0)) {
             $rows[] = self::totalRow(self::typeName($nextpartytype), $rowpartytotalg, $rowpartytotalc);
         }
 
