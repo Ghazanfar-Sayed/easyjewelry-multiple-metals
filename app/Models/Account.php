@@ -22,6 +22,11 @@ class Account extends Model
     /** Name a new Shareholders account gets, and the reports' label when a branch has none. */
     public const SHAREHOLDERS_NAME = 'Shareholders';
 
+    /** The two Chart of Accounts sections that are not an account type. */
+    public const CHART_PARTY = 'party';
+
+    public const CHART_VAT = 'vat';
+
     protected $table = 'tbl_account';
 
     protected $primaryKey = 'id';
@@ -41,6 +46,31 @@ class Account extends Model
     public function isShareholders(): bool
     {
         return (int) $this->type === self::SHAREHOLDERS;
+    }
+
+    /** The type of a sub account, which every account under it takes. Null when there is no such sub account. */
+    public static function subAccountType(int|string|null $id): ?int
+    {
+        $type = DB::table('tbl_subaccount')->where('id', (int) $id)->value('type');
+
+        return $type === null ? null : (int) $type;
+    }
+
+    /**
+     * The Type filter of the Chart of Accounts: its sections in report order. Opening Balance
+     * Equities (type 10) is not there, as the report never lists it.
+     *
+     * @return array<int|string, string>
+     */
+    public static function chartTypeOptions(): array
+    {
+        $options = [self::CHART_PARTY => 'Party Balance'];
+
+        foreach ([1, 2, 3, 4, 5, 6, 7, 8, 9, self::SHAREHOLDERS] as $type) {
+            $options[$type] = accounttypename($type);
+        }
+
+        return $options + [self::CHART_VAT => 'Federal Tax Authority'];
     }
 
     /**

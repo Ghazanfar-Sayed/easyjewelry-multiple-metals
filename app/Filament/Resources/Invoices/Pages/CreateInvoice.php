@@ -6,6 +6,7 @@ use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Support\DuplicateInvoiceNumberException;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
+use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\InvoiceMath;
@@ -30,6 +31,7 @@ class CreateInvoice extends CreateRecord
 {
     use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
+    use ShowsPartyBalance;
 
     protected static string $resource = InvoiceResource::class;
 

@@ -80,3 +80,19 @@
   </div>
   </div>
   </form>
+
+@push('scripts')
+<script>
+$(document).ready(function () {
+  // Opened from Add Account (its only button): a type chosen there is this sub account's type, and read-only.
+  $('#addsubaccountmodal').on('show.bs.modal', function () {
+    var type = ($('#typeaddaccount').val() || '').split('-')[0];
+
+    $('#typeaddsubaccount').val(type)
+      .css('pointer-events', type ? 'none' : '')
+      .attr('tabindex', type ? '-1' : null)
+      .prop('readonly', type !== '');
+  });
+});
+</script>
+@endpush

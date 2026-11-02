@@ -7,6 +7,7 @@ use App\Models\PartyType;
 use App\Support\BalanceCache;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
@@ -28,6 +29,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Deviation: with no From date the legacy page read from 1970-01-01, so accounts lost their openings
  * and parties stopped at theirs. Both are now the whole balance up to the To date.
+ *
+ * Additions: a Type filter that shows one section with its own total and no Grand Total, and a
+ * last-movement column, with the accounts of a type newest first (fetchaccountsbylastmovement()).
  *
  * Legacy rules, continued:
  *  - accounts of type 10 (Opening Balance Equities) are skipped;
@@ -66,6 +70,10 @@ class ChartOfAccounts extends ReportPage
         return [
             self::fromDatePicker(),
             self::toDatePicker(),
+            Select::make('accounttype')
+                ->label('Account Type')
+                ->options(Account::chartTypeOptions())
+                ->placeholder('All types'),
             Toggle::make('showzero')
                 ->label('Show only zero balances')
                 ->helperText('Legacy "Show Zero": lists the rows whose balance is exactly zero instead of the others.')
@@ -101,7 +109,7 @@ class ChartOfAccounts extends ReportPage
     }
 
     /** @return array<array<string, mixed>> */
-    public function rows(?string $getfromdate, ?string $gettodate, bool $showZero): array
+    public function rows(?string $getfromdate, ?string $gettodate, bool $showZero, int|string|null $accountType = null): array
     {
         $amountAccuracy = self::amountAccuracy();
 
@@ -112,9 +120,19 @@ class ChartOfAccounts extends ReportPage
         $accountfrom = todbdate($getfromdate);
         $partydate = $accountfrom ?? $todate;
 
+        // one section of the report, or all of them when the type is empty or unknown
+        $filtered = $accountType !== null && array_key_exists($accountType, Account::chartTypeOptions());
+        $showParty = ! $filtered || (string) $accountType === Account::CHART_PARTY;
+        $showVat = ! $filtered || (string) $accountType === Account::CHART_VAT;
+        $showAccounts = ! $filtered || is_numeric($accountType);
+
         // every party / account balance of this report in a few grouped queries
-        BalanceCache::warmParties($partydate);
-        BalanceCache::warmAccounts($accountfrom, $todate);
+        if ($showParty) {
+            BalanceCache::warmParties($partydate);
+        }
+        if ($showAccounts) {
+            BalanceCache::warmAccounts($accountfrom, $todate);
+        }
 
         $rows = [];
         $grandtotal = 0;
@@ -122,7 +140,7 @@ class ChartOfAccounts extends ReportPage
 
         // ---------------- Party balances ----------------
         // the partner parties are the Shareholders account below
-        foreach (DB::table('tbl_party')->whereNotIn('type', PartyType::partnerIds())->get() as $rowparty) {
+        foreach ($showParty ? DB::table('tbl_party')->whereNotIn('type', PartyType::partnerIds())->get() : [] as $rowparty) {
             // legacy: fetchpartbal($pdo, $id, $fromdate, $todate) — the helper only
             // takes a to-date, so the from-date acted as the to-date.
             $currencybalance = $this->partyBalCache[$rowparty->id] ??= (float) fetchpartbal($rowparty->id, $partydate)[2];
@@ -138,7 +156,7 @@ class ChartOfAccounts extends ReportPage
         }
 
         $showPartySection = $showZero ? ((float) $totalcurrencybalance == 0) : ((float) $totalcurrencybalance != 0);
-        if ($showPartySection) {
+        if ($showParty && $showPartySection) {
             $grandtotal += $totalcurrencybalance;
             $baseAbb = $this->cachedCurrencyAbb(1);
 
@@ -148,6 +166,7 @@ class ChartOfAccounts extends ReportPage
                 'subtype' => '-',
                 'account' => self::bold('-'),
                 'name' => 'Party Balance (AED)',
+                'last_movement' => '-',
                 'balance' => self::amount($totalcurrencybalance, $amountAccuracy, $baseAbb),
                 'balance_negative' => $totalcurrencybalance < 0,
             ];
@@ -159,7 +178,9 @@ class ChartOfAccounts extends ReportPage
         $typeTotal = 0;
         $type = null; // legacy: an unknown type keeps the previous row's label
 
-        foreach (DB::table('tbl_account')->orderBy('type', 'asc')->get() as $rowaccount) {
+        $accounts = $showAccounts ? fetchaccountsbylastmovement($accountfrom, $todate, $filtered ? (int) $accountType : null) : [];
+
+        foreach ($accounts as $rowaccount) {
             if ((int) $rowaccount->type == 10) {
                 continue;
             }
@@ -206,6 +227,7 @@ class ChartOfAccounts extends ReportPage
                 // the Shareholders accounts share one name, one per branch
                 'name' => ((int) $rowaccount->type === Account::SHAREHOLDERS ? e((string) fetchbranchname($rowaccount->branch)).' : ' : '')
                     .e((string) $rowaccount->name).' ('.e((string) $accAbb).')',
+                'last_movement' => $rowaccount->lastmovement ?: '-',
                 'balance' => self::amount($balance, $amountAccuracy, $accAbb),
                 'balance_negative' => $balance < 0,
             ];
@@ -221,16 +243,18 @@ class ChartOfAccounts extends ReportPage
 
         // NOTE: the legacy queries below use "exchange_rate" but tbl_invoice / tbl_sales_return /
         // tbl_bill / tbl_purchase_return only have "exchangerate"; those queries failed silently.
-        $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_invoice where (date between ? and ?)', $range);
-        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_sales_return where (date between ? and ?)', $range);
-        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_bill where (date between ? and ?)', $range);
-        $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_purchase_return where (date between ? and ?)', $range);
-        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense where (date between ? and ?)', $range);
-        $vatbalance += $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1', $range);
-        $vatbalance -= $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1', $range);
+        if ($showVat) {
+            $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_invoice where (date between ? and ?)', $range);
+            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_sales_return where (date between ? and ?)', $range);
+            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_bill where (date between ? and ?)', $range);
+            $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_purchase_return where (date between ? and ?)', $range);
+            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense where (date between ? and ?)', $range);
+            $vatbalance += $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1', $range);
+            $vatbalance -= $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1', $range);
+        }
 
         $showVatSection = $showZero ? ((float) $vatbalance == 0) : ((float) $vatbalance != 0);
-        if ($showVatSection) {
+        if ($showVat && $showVatSection) {
             $grandtotal += $vatbalance;
             $baseAbb = $this->cachedCurrencyAbb(1);
 
@@ -240,6 +264,7 @@ class ChartOfAccounts extends ReportPage
                 'subtype' => '-',
                 'account' => self::bold('-'),
                 'name' => 'VAT Balance (AED)',
+                'last_movement' => '-',
                 'balance' => self::amount($vatbalance, $amountAccuracy, $baseAbb),
                 'balance_negative' => $vatbalance < 0,
             ];
@@ -247,14 +272,18 @@ class ChartOfAccounts extends ReportPage
         }
 
         // ---------------- Grand total ----------------
-        $rows[] = [
-            'type' => self::bold('Grand Total'),
-            'subtype' => '-',
-            'account' => '-',
-            'name' => self::bold('GRAND TOTAL (without capital)'),
-            'balance' => self::bold(number_format($grandtotal, $amountAccuracy).' '.e((string) $this->cachedCurrencyAbb(1))),
-            'balance_negative' => $grandtotal < 0,
-        ];
+        // one section has its own total: this one would not be the grand total of the business
+        if (! $filtered) {
+            $rows[] = [
+                'type' => self::bold('Grand Total'),
+                'subtype' => '-',
+                'account' => '-',
+                'name' => self::bold('GRAND TOTAL (without capital)'),
+                'last_movement' => '-',
+                'balance' => self::bold(number_format($grandtotal, $amountAccuracy).' '.e((string) $this->cachedCurrencyAbb(1))),
+                'balance_negative' => $grandtotal < 0,
+            ];
+        }
 
         return $rows;
     }
@@ -267,6 +296,7 @@ class ChartOfAccounts extends ReportPage
             'subtype' => '-',
             'account' => '-',
             'name' => self::bold(e($label)),
+            'last_movement' => '-',
             'balance' => self::bold(number_format($total, $amountAccuracy).' '.e((string) $baseAbb)),
             'balance_negative' => $total < 0,
         ];
@@ -279,6 +309,7 @@ class ChartOfAccounts extends ReportPage
                 is_string($this->filter('fromdate')) ? $this->filter('fromdate') : null,
                 is_string($this->filter('todate')) ? $this->filter('todate') : null,
                 (bool) $this->filter('showzero'),
+                is_string($this->filter('accounttype')) ? $this->filter('accounttype') : null,
             ))
             ->paginated(false)
             ->striped()
@@ -287,6 +318,7 @@ class ChartOfAccounts extends ReportPage
                 self::cell('subtype', 'Subtype'),
                 self::cell('account', 'ID'),
                 self::cell('name', 'Name')->wrap(),
+                self::cell('last_movement', 'Last Movement Date & Time'),
                 self::signedCell('balance', 'Balance'),
             ])
             ->recordActions([

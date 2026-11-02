@@ -101,14 +101,12 @@ class AccountResource extends Resource
         return $options;
     }
 
-    /** Sub accounts (tbl_subaccount) of one type: id => name. */
-    public static function subAccountOptions(int|string|null $type): array
+    /** Every sub account (tbl_subaccount): id => "Type > name". */
+    public static function subAccountOptions(): array
     {
-        if (! $type) {
-            return [];
-        }
-
-        return DB::table('tbl_subaccount')->where('type', (int) $type)->orderBy('name')->pluck('name', 'id')->all();
+        return DB::table('tbl_subaccount')->orderBy('type')->orderBy('name')->get()
+            ->mapWithKeys(fn ($row) => [(int) $row->id => accounttypename($row->type).' > '.$row->name])
+            ->all();
     }
 
     /** id => abbreviation, as fetchselectoption($pdo,"tbl_currency","id","currency_abbreviation"). */
@@ -141,15 +139,17 @@ class AccountResource extends Resource
     /**
      * Legacy modal: the type select posted "type" or "type-subaccountid";
      * parentcategory is the sub account id, or the type itself when none.
+     * An account under a sub account always takes the sub account's type.
      */
     public static function applyParentCategory(array $data): array
     {
-        $type = (int) ($data['type'] ?? 0);
         $sub = (int) ($data['subaccount'] ?? 0);
+        $subType = Account::subAccountType($sub);
+        $type = $subType ?? (int) ($data['type'] ?? 0);
         unset($data['subaccount']);
 
         $data['type'] = $type;
-        $data['parentcategory'] = $sub > 0 ? $sub : $type;
+        $data['parentcategory'] = $subType !== null ? $sub : $type;
         $data['currency'] = (int) ($data['currency'] ?? 0);
         $data['branch'] = (int) ($data['branch'] ?? 0);
         $data['description'] = (string) ($data['description'] ?? '');

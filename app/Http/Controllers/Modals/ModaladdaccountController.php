@@ -16,9 +16,10 @@ class ModaladdaccountController extends Controller
         $typeaddaccount = (string) $request->input('typeaddaccount');
 
         // "type-subaccountid" selects a sub account, a plain number a main category.
+        // An account under a sub account always takes the sub account's type.
         if (substr_count($typeaddaccount, '-') > 0) {
-            $type = explode('-', $typeaddaccount)[0];
             $parentcategory = explode('-', $typeaddaccount)[1];
+            $type = Account::subAccountType($parentcategory) ?? explode('-', $typeaddaccount)[0];
         } else {
             $type = $typeaddaccount;
             $parentcategory = $typeaddaccount;

@@ -41,9 +41,10 @@ use Illuminate\Support\Str;
  *   edit       editinvoice.php
  *
  * Layout follows the legacy page top to bottom: header selects (type, hedge, tax, salesman,
- * branch), invoice number / ref / metal rate, date / party / currency (+ the party balance
- * strip from includes/partybalance.php), the line-item table, the totals block and — retail
- * and edit only — the payment rows with "Apply Credit" and "Total Payment".
+ * branch), invoice number / ref / metal rate, date / party / currency, the line-item table,
+ * the totals block and — retail and edit only — the payment rows with "Apply Credit" and
+ * "Total Payment". The party balance strip of includes/partybalance.php is the page's
+ * Widgets\PartyBalance.
  *
  * Every JavaScript formula of the old pages lives in App\Filament\Support\InvoiceMath and is
  * wired here through live() + afterStateUpdated(). Field names keep the legacy $_POST names
@@ -147,8 +148,6 @@ class InvoiceForm
         $wholesale = $mode === self::WHOLESALE;
         $edit = $mode === self::EDIT;
         $math = self::math($mode);
-        $weightAccuracy = InvoiceMath::weightAccuracy();
-        $amountAccuracy = InvoiceMath::amountAccuracy();
 
         return [
             'party' => AddPartyOption::on(Select::make('party')
@@ -159,17 +158,7 @@ class InvoiceForm
                 ->required()
                 ->live()
                 ->default(fn ($livewire) => self::pageProperty($livewire, 'presetParty'))
-                ->afterStateUpdated(fn ($state, Get $get, Set $set, $record) => self::applyParty($state, $get, $set, $mode, $record))
-                // includes/partybalance.php: the party's metal and currency balances.
-                ->helperText(function (Get $get) use ($weightAccuracy, $amountAccuracy) {
-                    if (! $get('party')) {
-                        return 'Balances appear after choosing a customer.';
-                    }
-                    $balance = self::partyBalance((int) $get('party'));
-
-                    return 'Metal balance '.number_format($balance[1], $weightAccuracy).' g  ·  Currency balance '
-                        .number_format($balance[2], $amountAccuracy).' '.$balance[4];
-                })),
+                ->afterStateUpdated(fn ($state, Get $get, Set $set, $record) => self::applyParty($state, $get, $set, $mode, $record))),
 
             'branch' => Select::make('branch')
                 ->label('Branch')

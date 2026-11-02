@@ -13,6 +13,7 @@ use Illuminate\Validation\Rules\Unique;
 /**
  * Add Sub Account form (legacy modals/modaladdsubaccount.php).
  * Unique key (name, type) -> "Duplicate Sub Account".
+ * The type is chosen once: its accounts take it, so it cannot change afterwards.
  */
 class SubAccountForm
 {
@@ -35,7 +36,8 @@ class SubAccountForm
                     ->label('Type')
                     ->options(fn (?SubAccount $record) => SubAccountResource::typeOptions($record ? (int) $record->type : null))
                     ->required()
-                    ->live(),
+                    ->live()
+                    ->disabled(fn (string $operation): bool => $operation === 'edit'),
             ]);
     }
 }

@@ -17,9 +17,10 @@ class EditSubAccount extends EditRecord
         return $this->getResource()::getUrl('index');
     }
 
+    /** The type is not editable: whatever the form holds, it stays the record's own. */
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        $data['type'] = (int) $data['type'];
+        unset($data['type']);
 
         return $data;
     }

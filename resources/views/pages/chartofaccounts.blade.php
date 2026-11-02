@@ -3,10 +3,6 @@
 
 @push('head')
 <style>
-  thead {
-    display: none;
-  }
-
   /* Utility Class for Negative Numbers */
   .text-red {
     color: #dc3545 !important;
@@ -133,7 +129,7 @@
           <div class="daterangefilter">
             <div class="row">
 
-              <div class="col-md-5">
+              <div class="col-md-4">
                 <div class="input-group">
                   <div class="input-group-prepend">
                     <span class="input-group-text"><b>From</b></span>
@@ -145,7 +141,7 @@
                 </div>
               </div>
 
-              <div class="col-md-5">
+              <div class="col-md-4">
                 <div class="input-group">
                   <div class="input-group-prepend">
                     <span class="input-group-text"><i class="fas fa-calendar-alt" style="color:#64748b"></i></span>
@@ -155,6 +151,15 @@
                     <span class="input-group-text"><b>To&nbsp;&nbsp;</b></span>
                   </div>
                 </div>
+              </div>
+
+              <div class="col-md-2">
+                <select class="form-control" id="accounttype" title="Account Type">
+                  <option value="">All types</option>
+                  @foreach ($account_types as $value => $label)
+                    <option value="{{ $value }}" @selected((string) $value === $account_type)>{{ $label }}</option>
+                  @endforeach
+                </select>
               </div>
 
               <div class="col-md-1">
@@ -176,6 +181,7 @@
                 <th>Subtype</th>
                 <th>ID</th>
                 <th>Name</th>
+                <th>Last Movement Date &amp; Time</th>
                 <th>Balance</th>
                 <th>View</th>
               </tr>
@@ -207,15 +213,17 @@ $(document).ready(function (){
         "scrollX": true,
         dom: 'Bfrtip',
         paging: false,
+        // the server's order: types with their subtotals, the newest account first within a type
+        ordering: false,
         rowGroup: {
             dataSrc: [0, 1]
         },
         buttons: [
-            { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4]}, title : 'Chart of Accounts', footer : true },
-            { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4]}, title : 'Chart of Accounts', footer : true },
-            { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4]}, title : 'Chart of Accounts', footer : true },
-            { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4]}, title : 'Chart of Accounts', footer : true },
-            { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4]}, title : 'Chart of Accounts', footer : true }
+            { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Chart of Accounts', footer : true },
+            { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Chart of Accounts', footer : true },
+            { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Chart of Accounts', footer : true },
+            { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Chart of Accounts', footer : true },
+            { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Chart of Accounts', footer : true }
         ]
     });
 
@@ -235,6 +243,9 @@ $(document).ready(function (){
         var url = window.location.pathname + "?fromdate=" + $('#fromdate').val() + "&todate=" + $('#todate').val();
         if(showzeroVal !== "") {
             url += "&showzero=" + showzeroVal;
+        }
+        if($('#accounttype').val() !== "") {
+            url += "&accounttype=" + $('#accounttype').val();
         }
         window.location = url;
     });

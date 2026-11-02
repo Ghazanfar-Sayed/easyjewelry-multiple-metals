@@ -56,7 +56,7 @@
 
                           <option value="" disabled>----------</option>
                           @foreach (\Illuminate\Support\Facades\DB::table('tbl_subaccount')->get() as $rowsubcategory)
-                            <option value="{{ $rowsubcategory->type }}-{{ $rowsubcategory->id }}" >{{ $rowsubcategory->name }}</option>
+                            <option value="{{ $rowsubcategory->type }}-{{ $rowsubcategory->id }}" >{{ accounttypename($rowsubcategory->type) }} &gt; {{ $rowsubcategory->name }}</option>
                           @endforeach
 
                       </select>

@@ -30,11 +30,17 @@ class ModaleditaccountController extends Controller
         }
 
         $typeeditaccount = (string) $request->input('typeeditaccount');
+        $current = DB::table('tbl_account')->where('id', $id)->first();
+        $currenttype = $current && (int) $current->type !== (int) $current->parentcategory ? Account::subAccountType($current->parentcategory) : null;
 
+        // an account under a sub account stays there, with the sub account's type
+        if ($currenttype !== null) {
+            $type = $currenttype;
+            $parentcategory = $current->parentcategory;
         // "type-subaccountid" selects a sub account, a plain number a main category.
-        if (substr_count($typeeditaccount, '-') > 0) {
-            $type = explode('-', $typeeditaccount)[0];
+        } elseif (substr_count($typeeditaccount, '-') > 0) {
             $parentcategory = explode('-', $typeeditaccount)[1];
+            $type = Account::subAccountType($parentcategory) ?? explode('-', $typeeditaccount)[0];
         } else {
             $type = $typeeditaccount;
             $parentcategory = $typeeditaccount;

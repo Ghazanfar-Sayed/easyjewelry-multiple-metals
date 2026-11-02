@@ -28,6 +28,7 @@ use App\Services\PartyOpeningAuditService;
 use App\Services\PurchaseReturnAuditService;
 use App\Services\SalesReturnAuditService;
 use App\Services\ShopifyService;
+use Illuminate\Support\Collection;
 use App\Services\TransactionCurrencyAuditService;
 use App\Services\TransactionMetalAuditService;
 use App\Services\TransferMetalAuditService;
@@ -761,6 +762,71 @@ if (! function_exists('fetchaccountbals')) {
         }
 
         return $result;
+    }
+}
+
+if (! function_exists('fetchaccountsbylastmovement')) {
+    /**
+     * The accounts in type order, the most recently moved first within a type, each carrying
+     * `lastmovement`: when it last moved, as d/m/Y plus h:i A where that is known ('' if never).
+     *
+     * It reads the documents of fetchaccountbals() over the same range, so the date always belongs
+     * to a figure in the balance. Expenses and loans store a date only, and a document entered after
+     * its own date shows no time, as its entry time would belong to another day. An account with
+     * nothing but its opening shows the day the opening was entered, while a from-date has not left
+     * that opening out. A Shareholders account holds no documents of its own, so it shows nothing.
+     */
+    function fetchaccountsbylastmovement(?string $fromdate = null, ?string $todate = null, ?int $type = null): Collection
+    {
+        $accounts = DB::table('tbl_account')->when($type !== null, fn ($q) => $q->where('type', $type))->orderBy('id')->get();
+        $range = [todbdate($fromdate, '1970-01-01'), todbdate($todate, date('Y-m-d'))];
+        $ids = $accounts->pluck('id')->all();
+
+        $sameday = "concat(date, ' ', ifnull(if(date(created_at) = date, time(created_at), null), ''))";
+        $dateonly = "concat(date, ' ')";
+
+        $latest = [];
+        foreach ([
+            ['tbl_expense', 'expense_account', $dateonly, null],
+            ['tbl_expense', 'bank_account', $dateonly, null],
+            ['tbl_transaction_currency', 'bank_account', $sameday, null],
+            ['tbl_bank_transfer', 'from_bank_account', $sameday, null],
+            ['tbl_bank_transfer', 'to_bank_account', $sameday, null],
+            ['tbl_loan', 'bank', $dateonly, null],
+            ['tbl_loan_repayment', 'bank', $dateonly, null],
+            ['tbl_journal', 'to_account', $sameday, 'to_party'],
+            ['tbl_journal', 'from_account', $sameday, 'from_party'],
+        ] as [$table, $column, $moment, $noparty]) {
+            foreach (array_chunk($ids, 1000) as $chunk) {
+                $rows = DB::table($table)->whereBetween('date', $range)->whereIn($column, $chunk)
+                    ->when($noparty, fn ($q) => $q->where($noparty, 0))
+                    ->selectRaw($column.' as aid, max('.$moment.') as moment')->groupBy($column)->get();
+
+                foreach ($rows as $row) {
+                    $latest[(int) $row->aid] = max($latest[(int) $row->aid] ?? '', (string) $row->moment);
+                }
+            }
+        }
+
+        $withOpening = ($fromdate === null || $fromdate === '');
+
+        foreach ($accounts as $account) {
+            $moment = $latest[(int) $account->id] ?? '';
+            $opening = (string) $account->opening_edit_date;
+
+            if ($moment === '' && $withOpening && (float) $account->currency_opening_balance != 0 && ! str_starts_with($opening, '0000-00-00')) {
+                $moment = $opening.' ';
+            }
+
+            if ((int) $account->type === Account::SHAREHOLDERS) {
+                $moment = '';
+            }
+
+            $account->movedat = $moment;
+            $account->lastmovement = $moment === '' ? '' : date(strlen(trim($moment)) > 10 ? 'd/m/Y h:i A' : 'd/m/Y', strtotime(trim($moment)));
+        }
+
+        return $accounts->sort(fn ($a, $b) => [(int) $a->type, $b->movedat, (int) $a->id] <=> [(int) $b->type, $a->movedat, (int) $b->id])->values();
     }
 }
 
