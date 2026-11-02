@@ -74,6 +74,15 @@ class DraftTransaction extends Tool
         return false;
     }
 
+    /**
+     * With draft_purchase_bill, the strict schemas together are "too complex" for the API; both
+     * draft tools read every value defensively (missing = "" / 0, cast, capped) instead.
+     */
+    public function strict(): bool
+    {
+        return false;
+    }
+
     public function status(array $input): string
     {
         return 'Preparing a draft for you to review…';
@@ -89,7 +98,7 @@ class DraftTransaction extends Tool
             throw new RuntimeException('This user\'s role may not create a '.mb_strtolower(AiDrafts::KINDS[$kind][0]).' (permission '.AiDrafts::KINDS[$kind][1].'). Tell the user to ask an admin.');
         }
 
-        [$party, $branch] = $this->party((string) ($input['party'] ?? ''), $context->branch(((int) ($input['branch'] ?? 0)) ?: null));
+        [$party, $branch] = AiDrafts::party((string) ($input['party'] ?? ''), $context->branch(((int) ($input['branch'] ?? 0)) ?: null));
         $date = filled($input['date'] ?? '') ? $context->period($input['date'], $input['date'])[0] : date('Y-m-d');
         $notes = [];
 
@@ -105,30 +114,6 @@ class DraftTransaction extends Tool
         return 'Draft prepared (nothing saved): '.$summary.'.'
             .($notes !== [] ? "\nLeft for the user to complete in the form: ".implode('; ', $notes).'.' : '')
             ."\nThe user now sees a \"Review & save\" card: the form opens filled in and they save it themselves. Tell them that, and what is still to complete.";
-    }
-
-    /** @return array{0: object, 1: int} the party row and the branch of the document */
-    private function party(string $name, ?int $branch): array
-    {
-        $name = trim($name);
-        if ($name === '') {
-            throw new RuntimeException('Which customer / supplier? Ask the user for the party name.');
-        }
-
-        $query = fn () => DB::table('tbl_party')->when($branch !== null, fn ($q) => $q->where('branch', $branch));
-        $exact = $query()->whereRaw('LOWER(party_name) = ?', [mb_strtolower($name)])->get(['id', 'party_name', 'branch', 'currency']);
-        $found = $exact->isNotEmpty() ? $exact : $query()->where('party_name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $name).'%')->limit(9)->get(['id', 'party_name', 'branch', 'currency']);
-
-        if ($found->isEmpty()) {
-            throw new RuntimeException("No party matches \"$name\"".($branch !== null ? ' in branch '.fetchbranchname($branch) : '').'. Ask the user for the exact name, or to add the party first.');
-        }
-        if ($found->count() > 1) {
-            throw new RuntimeException("\"$name\" matches several parties: ".$found->take(8)->map(fn ($p) => $p->party_name.' ('.fetchbranchname($p->branch).')')->implode('; ').'. Ask the user which one.');
-        }
-
-        $party = $found->first();
-
-        return [$party, $branch ?? (int) $party->branch];
     }
 
     private function money(string $kind, array $input, object $party, int $branch, string $date, array &$notes): array

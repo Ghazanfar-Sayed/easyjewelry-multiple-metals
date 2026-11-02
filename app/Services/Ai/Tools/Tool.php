@@ -29,6 +29,16 @@ abstract class Tool
         return true;
     }
 
+    /**
+     * Strict (grammar-constrained) input. The API caps how complex all the tool schemas may be
+     * together ("Schema is too complex"), so the tools with large nested schemas (the two draft
+     * tools) say false and read their input defensively in run().
+     */
+    public function strict(): bool
+    {
+        return true;
+    }
+
     /** The line the chat shows while the tool runs. */
     public function status(array $input): string
     {
@@ -49,7 +59,7 @@ abstract class Tool
                 'required' => array_keys($properties),
                 'additionalProperties' => false,
             ],
-            'strict' => true,
+            'strict' => $this->strict(),
         ];
     }
 

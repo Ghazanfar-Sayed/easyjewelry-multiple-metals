@@ -5,17 +5,22 @@ namespace App\Filament\Resources\Bills\Pages;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Resources\Bills\Support\BillWriter;
+use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Bill;
+use App\Services\Ai\AiDrafts;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 
 /**
  * "Metal Purchases > Enter Bill" (legacy enterbill.php).
@@ -42,6 +47,12 @@ class CreateBill extends CreateRecord
     /** Set by handleRecordCreation: legacy redirected to the barcode page when piece rows were posted. */
     public int $createdBarcodes = 0;
 
+    /** PORT-ERA ADDITION: the AI Assistant draft this form was opened with (?ai_draft=), linked on save. */
+    public ?string $aiDraft = null;
+
+    /** The draft's payload while the form is first filled (mount only). */
+    protected ?array $aiDraftPayload = null;
+
     public static function canAccess(array $parameters = []): bool
     {
         return LegacyAccess::allows(static::$legacyPage);
@@ -51,6 +62,16 @@ class CreateBill extends CreateRecord
     {
         $branch = $branch ?? request()->query('branch');
         $branch = ($branch === null || $branch === '' || (int) $branch === 0) ? null : (int) $branch;
+
+        // PORT-ERA ADDITION: a purchase bill the AI Assistant read from a supplier's invoice
+        // (App\Services\Ai\Tools\DraftPurchaseBill), on the page of its kind (wholesale / retail)
+        $uuid = request()->query('ai_draft');
+        $found = AiDrafts::find(is_string($uuid) ? $uuid : null, 'purchase_bill');
+        if ($found !== null && ($found->payload['form'] ?? 'wholesale') === (static::$variant === BillMath::WHOLESALE ? 'wholesale' : 'retail')) {
+            $this->aiDraftPayload = AiDrafts::open($uuid, ['purchase_bill']);
+            $this->aiDraft = $uuid;
+            $branch = (int) $this->aiDraftPayload['branch'];
+        }
 
         if (Legacy::branch() !== 0) {
             // legacy validatepermission(): a branch user cannot open another branch's page
@@ -77,7 +98,94 @@ class CreateBill extends CreateRecord
             ]);
         }
 
+        if ($this->aiDraftPayload !== null) {
+            $this->fillFromAiDraft($this->aiDraftPayload);
+        }
+
         $this->callHook('afterFill');
+    }
+
+    /**
+     * The supplier's invoice as the assistant read it, on top of the form's defaults. Every derived
+     * figure (pure weight, unit making, metal value, VAT, totals) is then computed by BillMath
+     * exactly as when a person types the line; the checks Laravel made against the printed figures
+     * and anything left to complete are shown to the user, who saves the bill themselves.
+     */
+    protected function fillFromAiDraft(array $draft): void
+    {
+        $state = $this->form->getRawState();
+        $balance = BillItemPicker::partyBalance($draft['party']);
+
+        $state['party'] = (int) $draft['party'];
+        $state['currency'] = $balance[3] ?? null;
+        $state['exchangerate'] = $balance ? BillMath::r((float) $balance[5]) : 1;
+        $state['date'] = $draft['date'];
+        $state['billtype'] = (int) $draft['billtype'];
+        $state['billtax'] = (int) $draft['billtax'];
+        $state['billrefnumber'] = (string) ($draft['billrefnumber'] ?? '');
+        if (! empty($draft['metalgrate'])) {
+            // the rate printed on a fix invoice prices every line (the navbar karat rates are disconnected)
+            $state['metalgrate'] = BillMath::r((float) $draft['metalgrate']);
+            $state['metalozrate'] = BillMath::ozRateFromGramRate($state['metalgrate'], $state['metalexchangerate'] ?? 1);
+            $state['karatrates'] = false;
+        }
+
+        $header = ['billtax' => $state['billtax'], 'metalozrate' => $state['metalozrate'] ?? 0, 'exchangerate' => $state['exchangerate'], 'karatrates' => (bool) ($state['karatrates'] ?? true)];
+        $divide = BillForm::dividesMetalByExchangeRate(static::$variant, 'create');
+        $details = [];
+        foreach ((array) ($draft['lines'] ?? []) as $line) {
+            $item = BillItemPicker::item($line['item_id'] ?? null);
+            $quantity = (int) ($line['quantity'] ?? 0);
+            $pieces = [];
+            if ($item !== null && (int) $item->barcodeable === 1) {
+                $weights = array_values((array) ($line['pieces'] ?? []));
+                for ($i = 0; $i < $quantity; $i++) {
+                    // one row per piece; a single piece carries the line's weight (as the form does)
+                    $weight = $weights[$i] ?? ($quantity === 1 ? ($line['gweight'] ?? null) : null);
+                    $pieces[(string) Str::uuid()] = ['dgweight' => $weight, 'dgweighttag' => $weight] + BillForm::blankPiece();
+                }
+            }
+            $row = [
+                'item_id' => $item?->id,
+                'description' => (string) ($line['description'] ?? ''),
+                'purity' => $line['purity'] ?? ($item !== null ? (float) $item->actual_purity : null),
+                'quantity' => $quantity,
+                'gweight' => $line['gweight'] ?? null,
+                'totalmaking' => $line['totalmaking'] ?? null,
+                'subtotal' => $line['subtotal'] ?? null,
+                'taxable' => $item !== null ? (int) $item->taxable : null,
+                'karat' => $item !== null ? (string) $item->karat : null,
+                'barcodeable' => $item !== null ? (int) $item->barcodeable : null,
+                'indetailsid' => null,
+                'tid' => 0,
+            ];
+            $details[(string) Str::uuid()] = BillForm::computeLine($row, $header, static::$variant, $divide) + ['pieces' => $pieces];
+        }
+        if ($details !== []) {
+            $state['details'] = $details;
+        }
+
+        $this->form->fill($state);
+        // fill() rebuilds the repeater from its default row; the lines go into the state as they are
+        if ($details !== []) {
+            $this->data['details'] = $details;
+        }
+
+        $list = fn (array $items) => '<ul style="margin:.25rem 0 .5rem 1rem;list-style:disc">'.implode('', array_map(fn ($i) => '<li>'.e($i).'</li>', $items)).'</ul>';
+        $body = 'Read from '.e($draft['source_name'] ?? 'the supplier\'s invoice').'. Check every line against the invoice, complete what is empty, then save. Nothing is saved until you do.'
+            .(! empty($draft['checks']) ? '<br><b>Printed figures that do not agree:</b>'.$list($draft['checks']) : '')
+            .(! empty($draft['notes']) ? '<b>Still to complete:</b>'.$list($draft['notes']) : '')
+            .(! empty($draft['printed_total']) ? 'The invoice total is <b>'.e(BillMath::fmt((float) $draft['printed_total'], BillMath::amountAccuracy())).'</b>: compare it with the bill total.' : '');
+
+        Notification::make()
+            ->title('Filled in by the AI Assistant')
+            ->body(new HtmlString($body))
+            ->status(empty($draft['checks']) ? 'info' : 'warning')
+            ->actions(! empty($draft['source_file']) ? [
+                Action::make('aiSource')->label('Open the supplier\'s invoice')->url(url('/ai/files/'.$draft['source_file']), shouldOpenInNewTab: true),
+            ] : [])
+            ->persistent()
+            ->send();
     }
 
     public function form(Schema $schema): Schema
@@ -98,6 +206,7 @@ class CreateBill extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         $result = DB::transaction(fn () => BillWriter::create($data, Legacy::userId()));
+        AiDrafts::saved($this->aiDraft, 'tbl_bill', $result['id']);
 
         $this->createdBarcodes = $result['barcodes'];
 

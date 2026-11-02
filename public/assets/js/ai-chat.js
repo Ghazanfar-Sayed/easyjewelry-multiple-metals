@@ -1,7 +1,8 @@
 /*
  * AI Assistant chat (resources/views/ai/partials/chat.blade.php) — classic page and Filament page.
  * Talks to App\Http\Controllers\Ai\AiChatController; POST /ai/chat answers as server-sent events:
- * conversation · status · delta · report · usage · error · done.
+ * conversation · status · delta · retract · report · draft · usage · error · done. A supplier's invoice
+ * (PDF / photo) is uploaded when picked (POST /ai/files) and sent with the next question by id.
  */
 (function () {
   'use strict';
@@ -25,7 +26,11 @@
   // the pop-up's bar already says "AI Assistant", so its chat header names the chat instead
   var defaultTitle = root.classList.contains('compact') ? 'New chat' : 'AI Assistant';
 
-  var state = { conversation: null, busy: false, turnsWarning: 20, conversations: [] };
+  var fileInput = form.querySelector('.ejai-file-input');
+  var filesBox = root.querySelector('.ejai-files');
+
+  // files picked for the next question: { key, name, size, status: uploading | ready | error, uuid, url, error }
+  var state = { conversation: null, busy: false, turnsWarning: 20, conversations: [], files: [], pendingBill: false };
 
   function money(v, digits) {
     v = Number(v || 0);
@@ -107,11 +112,21 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  function addUser(text) {
+  function addUser(text, files) {
     empty.style.display = 'none';
     var div = document.createElement('div');
     div.className = 'ejai-msg user';
     div.textContent = text;
+    if (files && files.length) {
+      var box = document.createElement('div');
+      box.className = 'ejai-msg-files';
+      box.innerHTML = files.map(function (f) {
+        return f.url
+          ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">📎 ' + esc(f.name) + '</a>'
+          : '<span title="No longer kept on the server">📎 ' + esc(f.name) + '</span>';
+      }).join('');
+      div.appendChild(box);
+    }
     log.appendChild(div);
     scroll();
   }
@@ -153,6 +168,12 @@
       setText: function (t) {
         this.text = t || '';
         div.querySelector('.ejai-body').innerHTML = markdown(this.text);
+      },
+      // the server takes back what the model wrote on its way to a tool call (a working note)
+      retract: function (t) {
+        if (t && this.text.slice(-t.length) === t) {
+          this.setText(this.text.slice(0, this.text.length - t.length));
+        }
       },
       report: function (r) {
         var card = document.createElement('div');
@@ -213,7 +234,7 @@
     api('/ai/conversations/' + id).then(function (data) {
       title.textContent = data.conversation.title || defaultTitle;
       (data.turns || []).forEach(function (turn) {
-        addUser(turn.question);
+        addUser(turn.question, turn.files);
         var bot = addBot();
         bot.setText(turn.answer);
         (turn.reports || []).forEach(bot.report);
@@ -240,7 +261,12 @@
 
   function ask(text) {
     text = (text || '').trim();
-    if (!text || state.busy || !ready) { return; }
+    if (state.files.some(function (f) { return f.status === 'uploading'; })) {
+      flashFiles('Wait until the file has been uploaded.');
+      return;
+    }
+    var files = state.files.filter(function (f) { return f.status === 'ready'; });
+    if ((!text && !files.length) || state.busy || !ready) { return; }
 
     var current = state.conversations.filter(function (c) { return c.id === state.conversation; })[0];
     if (current && current.turns >= state.turnsWarning) {
@@ -255,16 +281,18 @@
     send.disabled = true;
     input.value = '';
     autosize();
-    addUser(text);
+    addUser(text || (files.length === 1 ? 'Read this file' : 'Read these files'), files);
+    state.files = [];
+    renderFiles();
     var bot = addBot();
-    bot.status('Thinking…');
+    bot.status(files.length ? 'Reading the attached file…' : 'Thinking…');
     var turnCost = 0;
 
     fetch(base + '/ai/chat', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
-      body: JSON.stringify({ message: text, conversation_id: state.conversation })
+      body: JSON.stringify({ message: text, conversation_id: state.conversation, files: files.map(function (f) { return f.uuid; }) })
     }).then(function (response) {
       var type = response.headers.get('Content-Type') || '';
       if (type.indexOf('text/event-stream') === -1) {
@@ -290,6 +318,8 @@
           bot.status(data.text);
         } else if (event === 'delta') {
           bot.delta(data.text);
+        } else if (event === 'retract') {
+          bot.retract(data.text);
         } else if (event === 'report') {
           bot.report(data);
         } else if (event === 'draft') {
@@ -344,6 +374,105 @@
     input.style.height = 'auto';
     input.style.height = Math.min(180, input.scrollHeight) + 'px';
   }
+
+  // ---------------------------------------------------------------- attached files
+  // A supplier's invoice (PDF or photo) for the assistant to read: uploaded when picked (POST /ai/files),
+  // sent with the next question by id. Photos are reduced here first: smaller uploads, fewer tokens,
+  // still sharp enough to read the figures.
+
+  var MAX_SIDE = 2400;
+  var maxBytes = Number(fileInput && fileInput.dataset.maxMb || 10) * 1024 * 1024;
+  var maxFiles = Number(fileInput && fileInput.dataset.maxFiles || 4);
+  var fileKey = 0;
+
+  function flashFiles(text) {
+    renderFiles(text);
+  }
+
+  function renderFiles(message) {
+    if (!filesBox) { return; }
+    filesBox.innerHTML = state.files.map(function (f) {
+      var note = f.status === 'uploading' ? 'uploading…' : f.status === 'error' ? f.error : (f.size / 1024 / 1024).toFixed(1) + ' MB';
+      return '<span class="ejai-file ' + f.status + '">📎 <span class="n">' + esc(f.name) + '</span><small>' + esc(note) + '</small>' +
+        '<button type="button" data-unattach="' + f.key + '" aria-label="Remove ' + esc(f.name) + '">✕</button></span>';
+    }).join('') + (message ? '<span class="ejai-file-msg">' + esc(message) + '</span>' : '');
+    filesBox.hidden = !state.files.length && !message;
+  }
+
+  /** A photo larger than MAX_SIDE (or than 1.5 MB) as a JPEG of at most MAX_SIDE px on its long side. */
+  function shrink(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { return Promise.resolve(file); }
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var side = Math.max(img.naturalWidth, img.naturalHeight);
+        if (side <= MAX_SIDE && file.size <= 1.5 * 1024 * 1024) { URL.revokeObjectURL(url); resolve(file); return; }
+        var scale = Math.min(1, MAX_SIDE / side);
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff'; // a transparent PNG would turn black as a JPEG
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob(function (blob) {
+          resolve(blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file);
+        }, 'image/jpeg', 0.88);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+
+  function upload(entry, file) {
+    var data = new FormData();
+    data.append('file', file);
+    return fetch(base + '/ai/files', {
+      method: 'POST', credentials: 'same-origin', body: data,
+      headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+    }).then(function (r) {
+      return r.json().catch(function () { return { error: r.status === 413 ? 'The file is too large for the server.' : 'Upload failed (HTTP ' + r.status + ').' }; });
+    }).then(function (json) {
+      if (json.file) {
+        entry.status = 'ready'; entry.uuid = json.file.uuid; entry.url = json.file.url; entry.size = json.file.size; entry.name = json.file.name;
+      } else {
+        entry.status = 'error'; entry.error = json.error || 'Upload failed.';
+      }
+    }, function () {
+      entry.status = 'error'; entry.error = 'Upload failed: check the connection.';
+    });
+  }
+
+  function addFiles(list) {
+    if (!ready || !list || !list.length) { return; }
+    var jobs = [];
+    Array.prototype.forEach.call(list, function (file) {
+      if (state.files.length >= maxFiles) { flashFiles('At most ' + maxFiles + ' files per question.'); return; }
+      if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(file.type)) { flashFiles(file.name + ': attach a PDF or a photo (JPG, PNG).'); return; }
+      var entry = { key: ++fileKey, name: file.name, size: file.size, status: 'uploading' };
+      state.files.push(entry);
+      jobs.push(shrink(file).then(function (small) {
+        if (small.size > maxBytes) {
+          entry.status = 'error'; entry.error = 'larger than ' + (maxBytes / 1024 / 1024) + ' MB';
+          return null;
+        }
+        return upload(entry, small);
+      }).then(function () { renderFiles(); }));
+    });
+    renderFiles();
+    Promise.all(jobs).then(function () {
+      var waiting = state.files.some(function (f) { return f.status === 'uploading'; });
+      if (state.pendingBill && !waiting && state.files.some(function (f) { return f.status === 'ready'; })) {
+        var prompt = state.pendingBill;
+        state.pendingBill = false;
+        ask(prompt);
+      }
+    });
+  }
+
+  var BILL_PROMPT = 'Read the attached supplier\'s invoice and prepare a purchase bill from it.';
 
   // ---------------------------------------------------------------- "/" commands
   // Built-in: /go /new /report /usage /help; the company's own come from Settings (AiCommands).
@@ -505,6 +634,19 @@
       return;
     }
     if (cmd.name === 'new') { newChat(); return; }
+    if (cmd.name === 'bill') {
+      var prompt = BILL_PROMPT + (cmd.rest ? '\n\n' + cmd.rest : '');
+      if (state.files.some(function (f) { return f.status === 'uploading'; })) {
+        state.pendingBill = prompt; // sent once the upload finishes
+      } else if (state.files.some(function (f) { return f.status === 'ready'; })) {
+        ask(prompt);
+      } else {
+        // pick the invoice; the question goes as soon as it is uploaded
+        state.pendingBill = prompt;
+        if (fileInput) { fileInput.click(); }
+      }
+      return;
+    }
     if (cmd.name === 'usage' && root.dataset.usageUrl) { window.location.href = root.dataset.usageUrl; return; }
     if (cmd.name === 'report') {
       if (!cmd.rest) { localMessage('Say what the report should show, e.g. `/report sales per customer this month`.'); return; }
@@ -570,9 +712,52 @@
     if (el) { e.preventDefault(); pick(items[Number(el.dataset.pal)]); }
   });
 
+  if (fileInput) {
+    fileInput.addEventListener('change', function () {
+      addFiles(fileInput.files);
+      fileInput.value = '';
+      input.focus();
+    });
+    // a file dropped on the chat, or a screenshot pasted into the box
+    root.addEventListener('dragover', function (e) {
+      if (ready && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') !== -1) {
+        e.preventDefault();
+        root.classList.add('dropping');
+      }
+    });
+    root.addEventListener('dragleave', function (e) {
+      if (!root.contains(e.relatedTarget)) { root.classList.remove('dropping'); }
+    });
+    root.addEventListener('drop', function (e) {
+      root.classList.remove('dropping');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        e.preventDefault();
+        addFiles(e.dataTransfer.files);
+      }
+    });
+    input.addEventListener('paste', function (e) {
+      var files = e.clipboardData && e.clipboardData.files;
+      if (files && files.length) {
+        e.preventDefault();
+        addFiles(files);
+      }
+    });
+  }
+
   root.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-action],[data-ask],[data-id],[data-delete],[data-discard]');
+    var t = e.target.closest('[data-action],[data-ask],[data-id],[data-delete],[data-discard],[data-unattach]');
     if (!t) { return; }
+    if (t.dataset.unattach) {
+      var key = Number(t.dataset.unattach);
+      state.files = state.files.filter(function (f) { return f.key !== key; });
+      renderFiles();
+      return;
+    }
+    if (t.dataset.action === 'attach') {
+      if (fileInput) { fileInput.click(); }
+      return;
+    }
+    if (t.dataset.action === 'bill') { runCommand('/bill'); return; }
     if (t.dataset.discard) {
       var card = t.closest('[data-draft]');
       t.disabled = true;

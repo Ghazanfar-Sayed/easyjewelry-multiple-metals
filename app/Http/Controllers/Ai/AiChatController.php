@@ -7,6 +7,7 @@ use App\Services\Ai\AgentService;
 use App\Services\Ai\AiAudit;
 use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiDrafts;
+use App\Services\Ai\AiFiles;
 use App\Services\Ai\AiSettings;
 use App\Services\Ai\KnowledgeGraph;
 use App\Services\Ai\ResultStore;
@@ -16,6 +17,8 @@ use App\Support\LegacyAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -60,7 +63,14 @@ class AiChatController extends Controller
         $turns = [];
         foreach ($messages as $message) {
             if ($message->role === 'user' && $message->display_text !== null) {
-                $turns[] = ['question' => $message->display_text, 'answer' => '', 'from' => $message->created_at];
+                // the files sent with the question, as links (a pruned file is no longer offered)
+                $files = [];
+                foreach ((array) json_decode($message->content, true) as $block) {
+                    if (($block['type'] ?? '') === 'ej_file' && ($file = AiFiles::row((string) $block['uuid'])) !== null) {
+                        $files[] = $file->purged_at === null ? AiFiles::card($file) : ['name' => $file->name, 'url' => ''];
+                    }
+                }
+                $turns[] = ['question' => $message->display_text, 'files' => $files, 'answer' => '', 'from' => $message->created_at];
             } elseif ($message->role === 'assistant' && $message->display_text !== null && $turns !== []) {
                 $turns[count($turns) - 1]['answer'] = trim($turns[count($turns) - 1]['answer']."\n\n".$message->display_text);
             }
@@ -110,6 +120,35 @@ class AiChatController extends Controller
         AiAudit::log('conversation.deleted', $conversation->title, null, 'ok', $id);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** The paperclip: a PDF or photo picked for the next question (a supplier's invoice to read). */
+    public function upload(Request $request): JsonResponse
+    {
+        $this->guard();
+        $upload = $request->file('file');
+        if ($upload === null || ! $upload->isValid()) {
+            return response()->json(['error' => 'The file did not arrive. It may be larger than the server accepts; try a smaller photo.'], 422);
+        }
+
+        try {
+            return response()->json(['file' => AiFiles::store($upload)]);
+        } catch (RuntimeException $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+    }
+
+    /** An attached file, shown in the browser (its owner, or whoever may read the AI audit trail). */
+    public function file(string $uuid)
+    {
+        $this->guard();
+        $file = AiFiles::row($uuid);
+        abort_if($file === null || $file->purged_at !== null || ! AiFiles::mayView($file), 404);
+        if ((int) $file->userid !== Legacy::userId()) {
+            AiAudit::log('file.opened', $file->name, ['uuid' => $file->uuid], 'ok', $file->conversation_id);
+        }
+
+        return Storage::disk('local')->response($file->path, $file->name, ['Content-Type' => $file->mime, 'X-Content-Type-Options' => 'nosniff'], 'inline');
     }
 
     /** "Discard" on a draft card: the draft can no longer be opened (recorded in the audit trail). */
@@ -164,6 +203,10 @@ class AiChatController extends Controller
         $this->guard();
 
         $message = trim((string) $request->input('message'));
+        $fileIds = array_values((array) $request->input('files', []));
+        if ($message === '' && $fileIds !== []) {
+            $message = 'Read the attached file. If it is a supplier\'s invoice, prepare a purchase bill from it.';
+        }
         if ($message === '' || mb_strlen($message) > 4000) {
             return response()->json(['error' => 'Write a question of up to 4000 characters.'], 422);
         }
@@ -176,7 +219,12 @@ class AiChatController extends Controller
         $id = (int) $request->input('conversation_id');
         if ($id > 0) {
             $this->own($id);
-        } else {
+        }
+        $files = AiFiles::forQuestion($fileIds, max(0, $id));
+        if (count($files) < count($fileIds)) {
+            return response()->json(['error' => 'An attached file is no longer available (or more than '.config('ai.limits.files_per_question').' were attached). Attach it again.'], 422);
+        }
+        if ($id <= 0) {
             $id = (int) DB::table('tbl_ai_conversation')->insertGetId([
                 'userid' => Legacy::userId(),
                 'title' => 'New chat',
@@ -185,8 +233,9 @@ class AiChatController extends Controller
                 'updated_at' => now(),
             ]);
         }
+        AiFiles::bind($files, $id);
 
-        return response()->stream(function () use ($agent, $id, $message) {
+        return response()->stream(function () use ($agent, $id, $message, $files) {
             @set_time_limit(300);
             ignore_user_abort(true); // finish and save the answer even if the tab is closed
             // PHP's own output buffer would hold the events back; tests capture the stream in one
@@ -203,7 +252,7 @@ class AiChatController extends Controller
             };
 
             $send('conversation', ['id' => $id]);
-            $agent->ask($id, $message, $send);
+            $agent->ask($id, $message, $send, $files);
         }, 200, [
             'Content-Type' => 'text/event-stream; charset=UTF-8',
             'Cache-Control' => 'no-cache, no-transform',

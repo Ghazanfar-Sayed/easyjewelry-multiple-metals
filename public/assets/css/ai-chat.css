@@ -262,3 +262,23 @@
 .ejai-draft-saved { border-style: solid; border-color: #1f7a4d; background: transparent; }
 .ejai-draft-saved small { color: #1f7a4d; font-weight: 600; }
 .ejai-draft-discarded, .ejai-draft-expired { opacity: .6; background: transparent; }
+
+/* attached files: the paperclip, the files picked for the next question, the ones sent with a question */
+.ejai-attach { display: inline-flex; align-items: center; justify-content: center; width: 38px; flex: 0 0 38px; border: 1px solid var(--ejai-line); border-radius: 8px; background: var(--ejai-bg); color: var(--ejai-mute); }
+.ejai-attach:hover:not(:disabled) { color: var(--ejai-acc); border-color: var(--ejai-acc); }
+.ejai-attach:disabled { opacity: .5; cursor: not-allowed; }
+.ejai-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 0; }
+.ejai-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 6px 4px 10px; border: 1px solid var(--ejai-line); border-radius: 16px; background: var(--ejai-side); font-size: 13px; }
+.ejai-file .n { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ejai-file small { color: var(--ejai-mute); }
+.ejai-file.uploading small { color: var(--ejai-acc); }
+.ejai-file.error { border-color: var(--ejai-err); background: var(--ejai-errbg); }
+.ejai-file.error small { color: var(--ejai-err); }
+.ejai-file button { border: 0; background: transparent; color: var(--ejai-mute); padding: 0 4px; line-height: 1; }
+.ejai-file-msg { align-self: center; font-size: 12px; color: var(--ejai-warn); }
+.ejai-msg-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; white-space: normal; }
+.ejai-msg-files a, .ejai-msg-files span { font-size: 12.5px; padding: 2px 8px; border-radius: 10px; background: var(--ejai-bg); border: 1px solid var(--ejai-line); color: var(--ejai-ink); text-decoration: none; }
+.ejai-msg-files a:hover { border-color: var(--ejai-acc); }
+.ejai.dropping .ejai-main { outline: 2px dashed var(--ejai-acc); outline-offset: -6px; }
+.ejai.compact .ejai-files { padding: 6px 10px 0; }
+.ejai.compact .ejai-attach { width: 34px; flex-basis: 34px; }

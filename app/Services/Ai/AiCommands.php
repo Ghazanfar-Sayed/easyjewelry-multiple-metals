@@ -25,6 +25,7 @@ class AiCommands
         'go' => ['/go <page>', 'Open a page: /go create invoice, /go purchase, /go new customer'],
         'new' => ['/new', 'Start a new chat'],
         'report' => ['/report <what>', 'Ask for a printable report: /report sales per customer this month'],
+        'bill' => ['/bill', 'Attach a supplier\'s invoice (PDF or photo) and get a purchase bill to review and save'],
         'usage' => ['/usage', 'Open the AI usage & cost page'],
         'help' => ['/help', 'List the commands'],
     ];
@@ -51,7 +52,7 @@ class AiCommands
     {
         $out = [];
         foreach (self::BUILT_IN as $name => [$hint, $description]) {
-            if ($name === 'usage' && ! LegacyAccess::allows('aiusage')) {
+            if (($name === 'usage' && ! LegacyAccess::allows('aiusage')) || ($name === 'bill' && ! AiDrafts::mayCreate('purchase_bill'))) {
                 continue;
             }
             $out[] = ['name' => $name, 'hint' => $hint, 'description' => $description, 'type' => 'builtin', 'template' => ''];

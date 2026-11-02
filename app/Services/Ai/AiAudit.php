@@ -33,6 +33,8 @@ class AiAudit
         'draft.opened' => 'Draft opened in its form',
         'draft.saved' => 'Draft saved by the user',
         'draft.discarded' => 'Draft discarded',
+        'file.uploaded' => 'File attached',
+        'file.opened' => 'Attached file viewed',
         'conversation.deleted' => 'Chat deleted (hidden)',
         'settings.changed' => 'AI settings changed',
         'policy.changed' => 'Privacy & policy changed',

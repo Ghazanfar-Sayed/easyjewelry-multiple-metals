@@ -10,3 +10,5 @@ Schedule::command('ej:shopify-sync')->everyFiveMinutes()->withoutOverlapping();
 
 // AI Assistant (port-era): drop the reports past their expiry (config('ai.limits.report_days')).
 Schedule::call(fn () => App\Services\Ai\AiReports::prune())->daily()->name('ai-reports-prune');
+// ... and the attached files past config('ai.limits.file_days') (a copy saved with a bill stays there).
+Schedule::call(fn () => App\Services\Ai\AiFiles::prune())->daily()->name('ai-files-prune');

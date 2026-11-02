@@ -19,7 +19,8 @@ use Throwable;
  * included) and replayed unchanged, which keeps the prompt cache valid turn after turn.
  *
  * $emit receives the events the chat streams to the browser:
- *   status {text}  ·  delta {text}  ·  report {uuid, title, rows}  ·  usage {cost, turn_cost}  ·  error {text}  ·  done {...}
+ *   status {text}  ·  delta {text}  ·  retract {text} (take back text written before a tool call)
+ *   report {uuid, title, rows}  ·  draft {…}  ·  usage {cost, turn_cost}  ·  error {text}  ·  done {...}
  */
 class AgentService
 {
@@ -27,8 +28,11 @@ class AgentService
 
     public function __construct(private AiClient $client) {}
 
-    /** @param  callable(string, array<string, mixed>): void  $emit */
-    public function ask(int $conversationId, string $question, callable $emit): void
+    /**
+     * @param  callable(string, array<string, mixed>): void  $emit
+     * @param  array<int, object>  $files  tbl_ai_file rows sent with the question (AiFiles::forQuestion)
+     */
+    public function ask(int $conversationId, string $question, callable $emit, array $files = []): void
     {
         $userId = Legacy::userId();
         $context = new ToolContext($conversationId, $userId);
@@ -47,11 +51,15 @@ class AgentService
             }
         }
 
-        $userMessage = ['role' => 'user', 'content' => [['type' => 'text', 'text' => PromptBuilder::context()."\n\n".$question]]];
-        $history[] = $userMessage;
+        // attached files go first (the model reads images / documents best before the question); the
+        // stored message keeps a reference to each, the request carries the file itself
+        $attached = array_map(fn ($f) => ['type' => 'ej_file', 'uuid' => $f->uuid], $files);
+        $list = implode("\n", array_map(fn ($f, $i) => ($i + 1).'. '.$f->name.' (file id '.$f->uuid.')', $files, array_keys($files)));
+        $userMessage = ['role' => 'user', 'content' => [...$attached, ['type' => 'text', 'text' => PromptBuilder::context()."\n\n".$question.($files !== [] ? "\n\n[Attached files]\n".$list : '')]]];
+        $history[] = $this->expand($userMessage);
         $this->store($conversationId, $userMessage, $question);
         $this->touch($conversationId, $question);
-        AiAudit::log('question', null, ['text' => $question], 'ok', $conversationId);
+        AiAudit::log('question', null, ['text' => $question, 'files' => array_map(fn ($f) => $f->name.' ('.$f->uuid.')', $files) ?: null], 'ok', $conversationId);
 
         $request = [
             'model' => AiSettings::model(),
@@ -75,6 +83,8 @@ class AgentService
 
         $spent = 0.0;
         $answered = false;
+        $wrote = false;
+        $paragraph = false;
         $rounds = (int) config('ai.limits.max_rounds');
 
         for ($round = 1; $round <= $rounds; $round++) {
@@ -86,7 +96,25 @@ class AgentService
             }
 
             try {
-                $response = $this->client->send([...$request, 'messages' => $history], fn (string $text) => $emit('delta', ['text' => $text]));
+                // text of a later round starts a new paragraph (the saved chat joins them the same way)
+                $roundText = '';
+                $response = $this->client->send([...$request, 'messages' => $history], function (string $text) use ($emit, &$paragraph, &$roundText) {
+                    if ($paragraph) {
+                        $emit('delta', ['text' => "\n\n"]);
+                        $roundText .= "\n\n";
+                        $paragraph = false;
+                    }
+                    $emit('delta', ['text' => $text]);
+                    $roundText .= $text;
+                });
+                // text written on the way to a tool call is the model's working note, not the answer:
+                // the chat takes it back (the status lines already say what is being done)
+                if ($roundText !== '' && ($response['stop_reason'] ?? '') === 'tool_use') {
+                    $emit('retract', ['text' => $roundText]);
+                } elseif ($roundText !== '') {
+                    $wrote = true;
+                }
+                $paragraph = $wrote;
             } catch (Throwable $e) {
                 report($e);
                 // a 4xx is a refusal of the request (key, workspace, settings), not an outage; admins see why
@@ -109,9 +137,9 @@ class AgentService
             $assistant = ['role' => 'assistant', 'content' => $response['content']];
             $history[] = $assistant;
             $text = trim(implode("\n\n", array_map(fn ($b) => (string) $b['text'], array_filter($response['content'], fn ($b) => ($b['type'] ?? '') === 'text'))));
-            $this->store($conversationId, $assistant, $text !== '' ? $text : null);
-
             $stop = $response['stop_reason'];
+            // only the answer is shown again when the chat is reopened (not a note before a tool call)
+            $this->store($conversationId, $assistant, $text !== '' && $stop !== 'tool_use' ? $text : null);
             if ($text !== '' && $stop !== 'tool_use') {
                 AiAudit::log('answer', $response['model'], ['text' => $text, 'cost_this_question' => round($spent, 6)], 'ok', $conversationId);
             }
@@ -207,8 +235,19 @@ class AgentService
     private function history(int $conversationId): array
     {
         return DB::table('tbl_ai_message')->where('conversation_id', $conversationId)->orderBy('id')->get()
-            ->map(fn ($m) => ['role' => $m->role, 'content' => json_decode($m->content, true)])
+            ->map(fn ($m) => $this->expand(['role' => $m->role, 'content' => json_decode($m->content, true)]))
             ->all();
+    }
+
+    /** A stored message as the API takes it: each file reference becomes the image / PDF it points to. */
+    private function expand(array $message): array
+    {
+        if ($message['role'] !== 'user' || ! is_array($message['content'])) {
+            return $message;
+        }
+        $message['content'] = array_map(fn ($b) => ($b['type'] ?? '') === 'ej_file' ? AiFiles::block((string) $b['uuid']) : $b, $message['content']);
+
+        return $message;
     }
 
     private function store(int $conversationId, array $message, ?string $display): void

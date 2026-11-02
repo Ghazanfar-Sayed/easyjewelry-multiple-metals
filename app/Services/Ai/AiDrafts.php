@@ -2,12 +2,15 @@
 
 namespace App\Services\Ai;
 
+use App\Filament\Resources\Bills\Pages\CreateBill;
+use App\Filament\Resources\Bills\Pages\CreateBillWholesale;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -24,7 +27,11 @@ class AiDrafts
         'receive_money' => ['Receive money', 'transaction_currency.create', 'transaction'],
         'pay_money' => ['Pay money', 'transaction_currency.create', 'transaction'],
         'sales_invoice' => ['Sales invoice', 'invoice.create', 'invoice'],
+        'purchase_bill' => ['Purchase bill', 'bill.create', 'bill'],
     ];
+
+    /** Words a supplier's printed name carries that say nothing about which party it is. */
+    private const NAME_NOISE = ['gold', 'jewellery', 'jewelry', 'jewellers', 'jewelers', 'trading', 'llc', 'l.l.c', 'ltd', 'co', 'company', 'est', 'establishment', 'fze', 'fzc', 'fzco', 'dmcc', 'the', 'and', 'for', 'of', 'general', 'refinery', 'international', 'group'];
 
     public const DAYS = 7;
 
@@ -89,6 +96,8 @@ class AiDrafts
                 return;
             }
             DB::table('tbl_ai_draft')->where('id', $draft->id)->update(['status' => 'saved', 'decided_at' => now(), 'document_table' => $table, 'document_id' => (int) $id]);
+            // a draft read from a supplier's invoice: the original goes with the document's attachments
+            AiFiles::attachToDocument($draft->payload['source_file'] ?? null, $table, $id);
             AiAudit::log('draft.saved', $draft->kind, ['uuid' => $draft->uuid, 'document' => $table.'#'.$id], 'ok', $draft->conversation_id);
         } catch (Throwable $e) {
             report($e); // never break the user's save
@@ -113,6 +122,51 @@ class AiDrafts
     }
 
     /**
+     * The party a draft is for, from the name the user said or the supplier printed: an exact name,
+     * then a name containing it, then (for a printed company name) every distinctive word of it.
+     * Several or none is an error the assistant passes on, so it asks the user instead of guessing.
+     *
+     * @return array{0: object, 1: int} the party row and the branch of the document
+     */
+    public static function party(string $name, ?int $branch): array
+    {
+        $name = trim($name);
+        if ($name === '') {
+            throw new RuntimeException('Which customer / supplier? Ask the user for the party name.');
+        }
+
+        $columns = ['id', 'party_name', 'branch', 'currency'];
+        $query = fn () => DB::table('tbl_party')->when($branch !== null, fn ($q) => $q->where('branch', $branch));
+        $like = fn (string $s) => '%'.str_replace(['%', '_'], ['\%', '\_'], $s).'%';
+
+        $found = $query()->whereRaw('LOWER(party_name) = ?', [mb_strtolower($name)])->get($columns);
+        if ($found->isEmpty()) {
+            $found = $query()->where('party_name', 'like', $like($name))->limit(9)->get($columns);
+        }
+        if ($found->isEmpty()) {
+            $words = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($name)) ?: [], fn ($w) => mb_strlen($w) >= 3 && ! in_array($w, self::NAME_NOISE, true)));
+            if ($words !== []) {
+                $found = $query()->where(function ($q) use ($words, $like) {
+                    foreach ($words as $word) {
+                        $q->where('party_name', 'like', $like($word));
+                    }
+                })->limit(9)->get($columns);
+            }
+        }
+
+        if ($found->isEmpty()) {
+            throw new RuntimeException("No party matches \"$name\"".($branch !== null ? ' in branch '.fetchbranchname($branch) : '').'. Ask the user for the exact name, or to add the party first.');
+        }
+        if ($found->count() > 1) {
+            throw new RuntimeException("\"$name\" matches several parties: ".$found->take(8)->map(fn ($p) => $p->party_name.' ('.fetchbranchname($p->branch).')')->implode('; ').'. Ask the user which one.');
+        }
+
+        $party = $found->first();
+
+        return [$party, $branch ?? (int) $party->branch];
+    }
+
+    /**
      * What the chat shows: the summary, the state and where "Review & save" goes in each UI.
      *
      * @return array{uuid: string, kind: string, label: string, summary: string, status: string, urls: array{classic: string, filament: string}, document: ?string}
@@ -125,6 +179,13 @@ class AiDrafts
         if ($form === 'invoice') {
             // the panel's invoice form computes every line and total itself; both UIs use it
             $url = CreateInvoice::getUrl(['branch' => $draft->branch, 'ai_draft' => $uuid]);
+            $urls = ['classic' => $url, 'filament' => $url];
+        } elseif ($form === 'bill') {
+            // Enter Bill Wholesale (making per gram) or Enter Bill (a price per line), in the panel for both UIs
+            $wholesale = (json_decode((string) $draft->payload, true)['form'] ?? 'wholesale') === 'wholesale';
+            $url = $wholesale
+                ? CreateBillWholesale::getUrl(['branch' => $draft->branch, 'ai_draft' => $uuid])
+                : CreateBill::getUrl(['branch' => $draft->branch, 'ai_draft' => $uuid]);
             $urls = ['classic' => $url, 'filament' => $url];
         } else {
             $urls = [
@@ -150,6 +211,7 @@ class AiDrafts
     {
         return match ($table) {
             'tbl_invoice' => 'Invoice #'.$id,
+            'tbl_bill' => 'Bill #'.$id,
             'tbl_transaction_currency' => 'Transaction #'.$id,
             default => $table.' #'.$id,
         };

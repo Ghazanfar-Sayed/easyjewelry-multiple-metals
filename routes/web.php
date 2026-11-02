@@ -84,6 +84,8 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/commands', [Ai\AiChatController::class, 'commands'])->name('commands');
         Route::get('/go', [Ai\AiChatController::class, 'go'])->name('go');
         Route::post('/drafts/{uuid}/discard', [Ai\AiChatController::class, 'discardDraft'])->name('draft.discard');
+        Route::post('/files', [Ai\AiChatController::class, 'upload'])->name('file.upload');
+        Route::get('/files/{uuid}', [Ai\AiChatController::class, 'file'])->name('file');
         Route::get('/reports/{uuid}', [Ai\AiReportController::class, 'print'])->name('report');
         Route::get('/reports/{uuid}/csv', [Ai\AiReportController::class, 'csv'])->name('report.csv');
         Route::get('/reports/{uuid}/xlsx', [Ai\AiReportController::class, 'xlsx'])->name('report.xlsx');

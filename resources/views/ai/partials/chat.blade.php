@@ -37,13 +37,23 @@
           <button type="button" data-ask="Give me a printable report of the top 20 customers by sales this year.">Top 20 customers this year (report)</button>
           <button type="button" data-ask="Which customers owe us the most money right now?">Who owes us the most?</button>
           <button type="button" data-ask="What is in stock, by karat, and how much has been in stock for over 180 days?">Stock by karat and aging</button>
+          @if (\App\Services\Ai\AiDrafts::mayCreate('purchase_bill'))
+            <button type="button" data-action="bill">📎 Enter a supplier's invoice (PDF or photo)</button>
+          @endif
           <button type="button" data-ask="How do I add a new customer and make a sales invoice for them?">How do I make a sales invoice?</button>
           <button type="button" data-ask="How is the profit on the Profit & Loss Statement calculated?">How is profit calculated?</button>
         </div>
       </div>
     </div>
 
+    <div class="ejai-files" hidden></div>
     <form class="ejai-input" autocomplete="off">
+      {{-- a supplier's invoice (PDF or photo) for the assistant to read; photos are reduced in the browser first --}}
+      <input type="file" class="ejai-file-input" accept="application/pdf,image/jpeg,image/png,image/webp" multiple hidden
+             data-max-mb="{{ config('ai.limits.file_mb') }}" data-max-files="{{ config('ai.limits.files_per_question') }}">
+      <button type="button" class="ejai-attach" data-action="attach" title="Attach a supplier's invoice (PDF or photo)" aria-label="Attach a file" @disabled(! $aiReady)>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
+      </button>
       <textarea name="message" rows="1" maxlength="4000" placeholder="{{ $compact ? 'Ask, or type / for commands…' : 'Ask the assistant, or type / for commands (/go create invoice, /help)…' }}" @disabled(! $aiReady)></textarea>
       <button type="submit" class="ejai-send" @disabled(! $aiReady)>Send</button>
     </form>

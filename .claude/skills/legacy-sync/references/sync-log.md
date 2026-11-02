@@ -29,6 +29,11 @@ files must keep:
   `ai.partials.draft-fill` after `@stack('scripts')`. The Filament `TransactionCurrencyActions::create()`,
   `ListTransactionCurrencies::mount()` and `CreateInvoice` (mount / `fillFromAiDraft()` / save) do the same
   for the panel. Keep these on any re-port (marker `PORT-ERA ADDITION`).
+* `enterbill.php` / `enterbillwholesale.php` → the panel's `CreateBill` (and `CreateBillWholesale`, which
+  extends it): `mount()` reads `?ai_draft=` (a supplier's invoice read by the assistant), `fillForm()`
+  calls `fillFromAiDraft()`, `handleRecordCreation()` calls `AiDrafts::saved(..., 'tbl_bill', $id)`, which
+  also copies the supplier's file into the bill's attachments. The classic `EnterbillController` is
+  untouched (the draft card opens the panel form from both UIs).
 
 Grep marker: `PORT-ERA ADDITION` next to "AI Assistant".
 

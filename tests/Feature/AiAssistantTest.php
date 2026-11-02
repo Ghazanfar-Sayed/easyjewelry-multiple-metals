@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\Bills\Pages\CreateBillWholesale;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
 use App\Models\User;
 use App\Services\Ai\AiClient;
 use App\Services\Ai\AiCommands;
+use App\Services\Ai\AiFiles;
 use App\Services\Ai\AiReports;
 use App\Services\Ai\AiSettings;
 use App\Services\Ai\KnowledgeGraph;
@@ -15,6 +17,7 @@ use App\Services\Ai\ReadOnlyGuard;
 use App\Services\Ai\ResultStore;
 use App\Services\Ai\ToolRegistry;
 use App\Services\Ai\Tools\Calculate;
+use App\Services\Ai\Tools\DraftPurchaseBill;
 use App\Services\Ai\Tools\DraftTransaction;
 use App\Services\Ai\Tools\ListRecords;
 use App\Services\Ai\Tools\RunReport;
@@ -79,9 +82,9 @@ class AiAssistantTest extends TestCase
     public function test_the_agent_has_no_sql_and_its_data_tools_cannot_write(): void
     {
         $tools = ToolRegistry::all();
-        $this->assertSame(['business_summary', 'run_report', 'list_records', 'calculate', 'create_report', 'draft_transaction', 'search_app_guide', 'describe_tables'], array_keys($tools));
+        $this->assertSame(['business_summary', 'run_report', 'list_records', 'calculate', 'create_report', 'draft_transaction', 'draft_purchase_bill', 'search_app_guide', 'describe_tables'], array_keys($tools));
         foreach ($tools as $name => $tool) {
-            $this->assertSame(! in_array($name, ['create_report', 'draft_transaction'], true), $tool->readOnly(), $name);
+            $this->assertSame(! in_array($name, ['create_report', 'draft_transaction', 'draft_purchase_bill'], true), $tool->readOnly(), $name);
         }
 
         // a write inside a tool run is refused before it reaches the database, and nothing is kept
@@ -176,7 +179,7 @@ class AiAssistantTest extends TestCase
 
         $this->assertNull(AiSettings::save(['ai_commands' => $rows]));
         $names = array_column($this->getJson('/ai/commands')->assertOk()->json('commands'), 'name');
-        $this->assertSame(['go', 'new', 'report', 'usage', 'help', 'eod', 'bills'], $names);
+        $this->assertSame(['go', 'new', 'report', 'bill', 'usage', 'help', 'eod', 'bills'], $names);
 
         $go = $this->getJson('/ai/go?ui=classic&q=to+create+invoice')->assertOk()->json();
         $this->assertTrue($go['direct']);
@@ -334,6 +337,145 @@ class AiAssistantTest extends TestCase
         $this->assertSame(['saved', $invoice], [DB::table('tbl_ai_draft')->where('uuid', $invoiceDraft['uuid'])->value('status'), (int) DB::table('tbl_ai_draft')->where('uuid', $invoiceDraft['uuid'])->value('document_id')]);
     }
 
+    /** A 1×1 PNG, as a phone photo would arrive (the type is read from the content). */
+    private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+    public function test_attached_files_are_read_by_the_model_but_stored_by_reference(): void
+    {
+        Storage::fake('local');
+
+        $this->post('/ai/files', ['file' => UploadedFile::fake()->createWithContent('notes.txt', 'just text')], ['Accept' => 'application/json'])
+            ->assertStatus(422)->assertJsonPath('error', 'Attach a PDF or a photo (JPG, PNG, WebP).');
+
+        $file = $this->post('/ai/files', ['file' => UploadedFile::fake()->createWithContent('invoice.png', base64_decode(self::PNG))], ['Accept' => 'application/json'])
+            ->assertOk()->json('file');
+        $this->assertSame(['invoice.png', 'image/png'], [$file['name'], $file['mime']]);
+        $this->assertSame(1, DB::table('tbl_ai_audit')->where('event', 'file.uploaded')->where('detail', 'like', '%'.$file['uuid'].'%')->count());
+
+        // a question with only a file: the model gets the image first, then the question naming its id
+        $this->client->script = [self::response([['type' => 'text', 'text' => 'It is an invoice.']], 'end_turn', 900, 20, 0, 0)];
+        $this->postJson('/ai/chat', ['message' => '', 'files' => [$file['uuid']]])->assertOk()->streamedContent();
+
+        $sent = end($this->client->requests[0]['messages'])['content'];
+        $this->assertSame(['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => 'image/png', 'data' => self::PNG]], $sent[0]);
+        $this->assertStringContainsString('prepare a purchase bill', $sent[1]['text']);
+        $this->assertStringContainsString('invoice.png (file id '.$file['uuid'].')', $sent[1]['text']);
+
+        // stored by reference only (the file stays on the server, the history stays small)
+        $conversation = (int) DB::table('tbl_ai_file')->where('uuid', $file['uuid'])->value('conversation_id');
+        $stored = DB::table('tbl_ai_message')->where('conversation_id', $conversation)->where('role', 'user')->value('content');
+        $this->assertStringContainsString('"ej_file"', $stored);
+        $this->assertStringNotContainsString(self::PNG, $stored);
+        $this->assertSame('invoice.png', $this->getJson('/ai/conversations/'.$conversation)->json('turns.0.files.0.name'));
+        $this->get('/ai/files/'.$file['uuid'])->assertOk()->assertHeader('Content-Type', 'image/png');
+
+        // a file already sent in one chat is not taken into another
+        $this->postJson('/ai/chat', ['message' => 'Again', 'files' => [$file['uuid']]])->assertStatus(422);
+    }
+
+    /** A supplier, two items and a file of theirs in a chat, for the purchase-bill draft. */
+    private function billFixtures(): array
+    {
+        Storage::fake('local');
+        $branch = (int) DB::table('tbl_branch')->orderBy('id')->value('id');
+        $supplier = $this->row('tbl_party', ['party_name' => 'Zephyrine Star Jewellers', 'branch' => $branch, 'currency' => 1, 'type' => 2]);
+        $bangle = $this->row('tbl_item', ['karat' => '22', 'item_code' => 'AIZBANGLE', 'description' => '22K Zircon Bangle', 'standard_purity' => 0.916, 'actual_purity' => 0.916, 'barcodeable' => 2, 'taxable' => 1]);
+        $ring = $this->row('tbl_item', ['karat' => '22', 'item_code' => 'AIZRING', 'description' => '22K Zircon Ring', 'standard_purity' => 0.916, 'actual_purity' => 0.916, 'barcodeable' => 1, 'taxable' => 1]);
+        $file = AiFiles::store(UploadedFile::fake()->createWithContent('zephyrine-4471.png', base64_decode(self::PNG)));
+        AiFiles::bind([AiFiles::row($file['uuid'])], 999993);
+
+        return compact('branch', 'supplier', 'bangle', 'ring', 'file');
+    }
+
+    private function billDraft(array $input): array
+    {
+        $line = ['description' => '', 'item_code' => '', 'karat' => '', 'quantity' => 0, 'gross_g' => 0, 'purity' => 0, 'pure_g' => 0, 'piece_weights' => [], 'making_per_g' => 0, 'making_total' => 0, 'price' => 0];
+        $input['lines'] = array_map(fn ($l) => $l + $line, $input['lines'] ?? []);
+        $base = ['supplier' => 'ZEPHYRINE STAR JEWELLERY L.L.C', 'branch' => 0, 'date' => '2026-11-02', 'supplier_invoice_number' => 'ZS-4471', 'form' => 'wholesale', 'bill_type' => '', 'vat' => false, 'gold_rate_g' => 0, 'source_file' => '', 'printed_totals' => ['gross_g' => 0, 'pure_g' => 0, 'making' => 0, 'vat' => 0, 'total' => 0], 'unreadable' => ''];
+        $context = new ToolContext(999993, (int) $this->admin->userid);
+        $result = ReadOnlyGuard::run(fn () => (new DraftPurchaseBill)->run($input + $base, $context), ownTablesOnly: true);
+
+        return ['card' => $context->drafts[0], 'result' => $result];
+    }
+
+    public function test_a_supplier_invoice_becomes_a_purchase_bill_checked_by_laravel_and_saved_by_the_user(): void
+    {
+        $f = $this->billFixtures();
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        // as the model read it: one line is right, the other has a misread pure weight and making
+        ['card' => $card, 'result' => $result] = $this->billDraft([
+            'source_file' => $f['file']['uuid'],
+            'lines' => [
+                ['description' => 'Zircon Bangles 22K', 'karat' => '22K', 'quantity' => 2, 'gross_g' => 45.32, 'purity' => 916, 'pure_g' => 41.513, 'making_per_g' => 12, 'making_total' => 543.84],
+                ['description' => 'Ladies ring', 'item_code' => 'aizring', 'quantity' => 2, 'gross_g' => 10.5, 'pure_g' => 9.7, 'piece_weights' => [5.2, 5.3], 'making_per_g' => 15, 'making_total' => 150],
+            ],
+            'printed_totals' => ['gross_g' => 55.82, 'pure_g' => 51.213, 'making' => 693.84, 'vat' => 0, 'total' => 0],
+        ]);
+
+        // the supplier's printed name found the party; the items were matched; Laravel's checks
+        $this->assertStringContainsString('Purchase bill (Wholesale, Unfix) from Zephyrine Star Jewellers, invoice ZS-4471', $card['summary']);
+        $this->assertStringContainsString('3 figures to check', $card['summary']);
+        $this->assertStringContainsString('line 2: pure weight printed 9.700 g, but 10.500 g × 0.916 = 9.618 g', $result);
+        $this->assertStringContainsString('line 2: making printed 150.00, but 10.500 g × 15.00 = 157.50', $result);
+        $this->assertStringContainsString('total pure weight printed 51.213 g, but the lines come to 51.131 g', $result);
+        $this->assertStringNotContainsString('- line 1: pure', $result);
+        $this->assertStringNotContainsString('- line 1: making', $result);
+        $this->assertStringContainsString('- line 1: AIZBANGLE', $result); // matched by its words, not its code
+        $this->assertStringContainsString('/admin/bills/create-wholesale', $card['urls']['classic']);
+        $this->assertSame(0, DB::table('tbl_bill')->where('party', $f['supplier'])->count()); // nothing saved
+
+        // Enter Bill Wholesale opens filled in, the lines computed by BillMath
+        $page = Livewire::withQueryParams(['ai_draft' => $card['uuid']])
+            ->test(CreateBillWholesale::class)
+            ->assertSet('aiDraft', $card['uuid'])
+            ->assertSet('data.party', $f['supplier'])
+            ->assertSet('data.billrefnumber', 'ZS-4471')
+            ->assertSet('data.billtype', 1);
+        $lines = array_values($page->get('data.details'));
+        $this->assertSame([$f['bangle'], $f['ring']], [(int) $lines[0]['item_id'], (int) $lines[1]['item_id']]);
+        $this->assertEqualsWithDelta(41.513, (float) $lines[0]['pweight'], 0.0005);
+        $this->assertEqualsWithDelta(543.84, (float) $lines[0]['totalmaking'], 0.001);
+        $this->assertEqualsWithDelta(12, (float) $lines[0]['unitmaking'], 0.001);
+        $this->assertSame([5.2, 5.3], array_map('floatval', array_column(array_values($lines[1]['pieces']), 'dgweight')));
+        $this->assertSame('opened', DB::table('tbl_ai_draft')->where('uuid', $card['uuid'])->value('status'));
+
+        // the user corrects nothing here, completes the rate if the dev data has none, and saves
+        if ((float) $page->get('data.metalozrate') <= 0) {
+            $page->set('data.metalozrate', 2400);
+        }
+        $page->call('create')->assertHasNoErrors();
+
+        $bill = (int) DB::table('tbl_bill')->where('party', $f['supplier'])->value('id');
+        $this->assertGreaterThan(0, $bill);
+        $this->assertEqualsWithDelta(55.82, (float) DB::table('tbl_bill')->where('id', $bill)->value('totalgweight'), 0.0005);
+        $draft = DB::table('tbl_ai_draft')->where('uuid', $card['uuid'])->first();
+        $this->assertSame(['saved', 'tbl_bill', $bill], [$draft->status, $draft->document_table, (int) $draft->document_id]);
+        // the supplier's original is with the bill's attachments
+        $this->assertSame(['attachments/bills/'.$bill.'/zephyrine-4471.png'], Storage::disk('local')->files('attachments/bills/'.$bill));
+    }
+
+    public function test_purchase_bill_drafts_need_the_bill_permission_and_a_known_supplier(): void
+    {
+        $f = $this->billFixtures();
+
+        try {
+            $this->billDraft(['supplier' => 'Nobody Such Trading', 'lines' => [['description' => 'Ring', 'gross_g' => 5]]]);
+            $this->fail('An unknown supplier must not be guessed.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('No party matches "Nobody Such Trading"', $e->getMessage());
+        }
+
+        $role = $this->row('tbl_role', ['name' => 'AI no bills', 'allowedurls' => 'viewbills.php']);
+        DB::table('tbl_role_permission')->insert(['role_id' => $role, 'permission' => 'bill.view']);
+        LegacyAccess::flush();
+        $this->actingAs($this->user('ai-no-bills', $role, $f['branch']));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('bill.create');
+        $this->billDraft(['lines' => [['description' => 'Ring', 'gross_g' => 5]]]);
+    }
+
     private function user(string $name, int $role, int $branch): User
     {
         $user = $this->admin->replicate();
@@ -368,7 +510,8 @@ class AiAssistantTest extends TestCase
     public function test_agent_runs_a_tool_then_answers_and_meters_every_call(): void
     {
         $this->client->script = [
-            self::response([['type' => 'tool_use', 'id' => 'tu_1', 'name' => 'business_summary', 'input' => ['from' => '2026-01-01', 'to' => '2026-01-31', 'branch' => null]]], 'tool_use', 3000, 120, 0, 6000),
+            // a working note before the tool call is taken back from the chat, not kept as the answer
+            self::response([['type' => 'text', 'text' => 'Period: January; use 0 for all branches.'], ['type' => 'tool_use', 'id' => 'tu_1', 'name' => 'business_summary', 'input' => ['from' => '2026-01-01', 'to' => '2026-01-31', 'branch' => null]]], 'tool_use', 3000, 120, 0, 6000),
             self::response([['type' => 'text', 'text' => 'Sales were **fine** in January.']], 'end_turn', 800, 60, 6000, 0),
         ];
 
@@ -379,6 +522,7 @@ class AiAssistantTest extends TestCase
         $this->assertStringContainsString('event: status', $stream);
         $this->assertStringContainsString('event: delta', $stream);
         $this->assertStringContainsString('Sales were **fine** in January.', $stream);
+        $this->assertStringContainsString("event: retract\ndata: {\"text\":\"Period: January; use 0 for all branches.\"}", $stream);
         $this->assertStringContainsString('event: done', $stream);
 
         $conversation = DB::table('tbl_ai_conversation')->where('userid', $this->admin->userid)->orderByDesc('id')->first();

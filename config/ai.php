@@ -50,6 +50,12 @@ return [
         'clear_tool_results_at' => 30000,
         'policy_max_chars' => 60000,
         'report_days' => 30,
+        // files attached to a question (a supplier invoice as a PDF or photo): size, PDF pages,
+        // files per question, and how long they are kept (a copy saved with a bill stays there)
+        'file_mb' => 10,
+        'file_pages' => 20,
+        'files_per_question' => 4,
+        'file_days' => 90,
     ],
 
     // 1-hour prompt cache for the tools + rules + table index + policy prefix

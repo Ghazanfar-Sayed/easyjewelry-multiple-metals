@@ -285,6 +285,18 @@ it loads nothing until it is first opened. Port-era, no legacy file.
      InvoiceMath prices every line. The person checks, completes (payment, empty fields) and saves; the
      draft is then linked to the saved document (draft.created → opened → saved / discarded in the audit
      trail). Drafts expire after 7 days. Anything else: the screen to use (`/go`).
+     **Supplier invoices** work the same way: the user attaches the supplier's PDF or photo (paperclip,
+     drag-and-drop, paste, or `/bill`; `POST /ai/files` → `tbl_ai_file`, `AiFiles`, kept in
+     `storage/app/private/ai/files` for `ai.limits.file_days`). The model reads it and calls
+     `draft_purchase_bill` with the values **as printed**; Laravel finds the supplier (`AiDrafts::party()`,
+     also by the distinctive words of a printed company name) and each item (code, else the karat's item
+     sharing the most words), computes pure weights and making with `BillMath`, and reports every printed
+     figure that disagrees (line pure weight, making = rate × gross, piece weights, totals). Review & save
+     opens Enter Bill Wholesale (making charged) or Enter Bill (a price per line) in the panel, filled in
+     and recomputed by the form, with those checks and an "Open the supplier's invoice" link; on save the
+     original is copied to the bill's attachments (`AiFiles::attachToDocument()`, type 3 `bills`). A
+     stored conversation keeps only a reference to each file (`{"type":"ej_file"}`); `AgentService`
+     turns it into the image / document block for each request, the same bytes every time (cache-safe).
   6. *Complete audit trail.* `tbl_ai_audit` (append-only) records every question, answer, tool call
      (input, output, outcome, ms), refusal, budget stop, report print / download, `/go` navigation and
      settings / policy change (old → new). Deleting a chat only hides it. **AI Assistant > Audit Log**
@@ -299,9 +311,12 @@ it loads nothing until it is first opened. Port-era, no legacy file.
 * **Tools** (`App\Services\Ai\Tools`): `business_summary` (with a comparison period), `run_report` (the
   same services the report pages use), `list_records` (documents, payments, parties, stock pieces …
   with filters and group_by), `calculate`, `create_report` (from saved results, by reference),
+  `draft_transaction` / `draft_purchase_bill` (drafts a person saves; not strict: with them the strict
+  schemas together are "too complex" for the API, so both read their input defensively),
   `search_app_guide` (how-to and business rules), `describe_tables` (how data is stored — structure only).
 * **Chat commands.** Typing `/` lists them. Built in: `/go <page>` (opens a page of the current UI, or
-  a classic sidebar form; no model call), `/new`, `/report <what>`, `/usage`, `/help`. The company adds
+  a classic sidebar form; no model call), `/new`, `/report <what>`, `/bill` (attach a supplier's invoice
+  and get a purchase bill draft), `/usage`, `/help`. The company adds
   prompt or link commands in Settings (`AiCommands`, `tbl_config.ai_commands`).
 * **Knowledge graph** (`php artisan ej:ai-index`, built on first use when missing):
   `storage/app/private/ai/knowledge-graph.json`, graphify's node-link format — every allowed table and
