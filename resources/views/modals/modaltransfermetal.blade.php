@@ -116,10 +116,11 @@
 
                           <select  class="form-control  selectfromtransfermetal" data-width="100%"   autocomplete="off"   required>
                             <option value="" disabled selected>Form</option>
-                            @if ($branch == 0)
+                            {{-- legacy $_SESSION['branch']: a page's own $branch must not decide this --}}
+                            @if (\App\Support\Legacy::branch() === 0)
                               {!! fetchselectoption('tbl_branch','id','name') !!}
                             @else
-                              <option value="{{ $branch }}" selected>{{ fetchbranchname($branch) }}</option>
+                              <option value="{{ \App\Support\Legacy::branch() }}" selected>{{ fetchbranchname(\App\Support\Legacy::branch()) }}</option>
                             @endif
 
                         </select>

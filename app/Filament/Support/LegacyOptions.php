@@ -113,7 +113,9 @@ class LegacyOptions
     public static function searchAvailableBarcodes(int|string|null $branch, ?string $search): array
     {
         return self::availableBarcodeQuery($branch)
-            ->when(filled($search), fn ($q) => $q->where('barcode', 'like', '%'.$search.'%'))
+            ->when(filled($search), fn ($q) => $q->where('barcode', 'like', '%'.$search.'%')
+                // the exact barcode first: the limit must not leave it out
+                ->orderByRaw('barcode = ? desc', [$search]))
             ->orderBy('id')->limit(50)->pluck('barcode', 'id')->all();
     }
 

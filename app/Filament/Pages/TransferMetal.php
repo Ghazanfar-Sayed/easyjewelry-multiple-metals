@@ -22,6 +22,7 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,12 @@ use UnitEnum;
  * Filament replacement for modals/modaltransfermetal.php (one barcode or a
  * non-barcode quantity, from branch -> to branch) and
  * modals/modaltransfermetalmultiple.php (many barcodes at once), saved exactly
- * like ModaltransfermetalController / ModaltransfermetalmultipleController.
+ * like ModaltransfermetalController; ModaltransfermetalmultipleController saves
+ * through transferMultiple() here.
+ *
+ * Many barcodes are usually scanned, which a searchable Select cannot take: its search waits for the
+ * server, so the scanner's Enter comes too early and the next code runs into this one. The scan box
+ * adds each code as it is read (scanBarcode()); the Select lists and removes them.
  *
  * @property-read Schema $transferForm
  * @property-read Schema $multipleForm
@@ -247,16 +253,21 @@ class TransferMetal extends Page
                                 ->placeholder('To')
                                 ->required(),
 
+                            View::make('filament.pages.transfer-metal-scan')->columnSpan(2),
+
                             Select::make('itemdetailsidtransfermetalmultiple')
                                 ->label('Item(s)')
                                 ->placeholder('Select Barcode')
                                 ->multiple()
                                 ->searchable()
+                                // the first ones when it opens, like the classic list
+                                ->options(fn () => LegacyOptions::searchAvailableBarcodes($branch, ''))
                                 ->getSearchResultsUsing(fn (string $search) => LegacyOptions::searchAvailableBarcodes($branch, $search))
                                 ->getOptionLabelsUsing(fn (array $values) => DB::table('tbl_item_barcode')->whereIn('id', $values)->pluck('barcode', 'id')->all())
+                                ->searchDebounce(200)
                                 ->required()
                                 ->live()
-                                ->columnSpan(2),
+                                ->columnSpanFull(),
 
                             Placeholder::make('totalgweighttransfermetalmultiple')
                                 ->label('Total Gross Weight')
@@ -393,19 +404,30 @@ class TransferMetal extends Page
         ]);
     }
 
-    /** ModaltransfermetalmultipleController::store (savetransfermetalmultiple) — returns the transfer ids. */
+    /**
+     * savetransfermetalmultiple of both UIs. A barcode that cannot go is left out and reported: one no
+     * longer in stock (the list on the page may be old), and one already in the destination, which
+     * would "transfer" it into its own branch.
+     *
+     * @return array{created: list<int>, sameBranch: list<string>, notInStock: list<string>} the transfer ids, the barcodes left out
+     */
     public static function transferMultiple(array $ids, int $tobranch, ?string $date): array
     {
         $date = todbdate($date, '1970-01-01');
 
         return DB::transaction(function () use ($ids, $tobranch, $date) {
             $created = [];
+            $sameBranch = [];
+            $notInStock = [];
 
-            foreach ($ids as $detailsid) {
-                $detailsid = (int) $detailsid;
+            foreach (array_unique(array_map('intval', $ids)) as $detailsid) {
                 $rowitembarcode = DB::table('tbl_item_barcode')->where('id', $detailsid)->first();
 
-                if ($rowitembarcode && (int) $rowitembarcode->available == 0) {
+                if (! $rowitembarcode || (int) $rowitembarcode->available !== 0 || (int) $rowitembarcode->layaway !== 0 || (int) $rowitembarcode->soldtoshopify !== 0) {
+                    $notInStock[] = (string) ($rowitembarcode->barcode ?? '#'.$detailsid);
+                } elseif ((int) $rowitembarcode->branch === $tobranch) {
+                    $sameBranch[] = (string) $rowitembarcode->barcode;
+                } else {
                     $transfer_id = DB::table('tbl_transfer_metal')->insertGetId([
                         'type' => 1,
                         'date' => $date,
@@ -426,8 +448,65 @@ class TransferMetal extends Page
                 }
             }
 
-            return $created;
+            return compact('created', 'sameBranch', 'notInStock');
         });
+    }
+
+    /**
+     * What a multiple transfer tells the user, in both UIs.
+     *
+     * @return array{0: string, 1: string, 2: string} title, text, icon (success / warning / error)
+     */
+    public static function multipleOutcome(array $result, int $tobranch): array
+    {
+        $to = (string) fetchbranchname($tobranch);
+        $count = count($result['created']);
+
+        $lines = $count > 0 ? ['To '.$to.'.'] : [];
+        if ($result['sameBranch'] !== []) {
+            $lines[] = 'Already in '.$to.': '.implode(', ', $result['sameBranch']).'.';
+        }
+        if ($result['notInStock'] !== []) {
+            $lines[] = 'Not in stock any more: '.implode(', ', $result['notInStock']).'.';
+        }
+
+        return [
+            $count > 0 ? $count.' barcode(s) transferred' : 'Nothing was transferred',
+            implode(' ', $lines),
+            match (true) {
+                $count === 0 => 'error',
+                count($lines) > 1 => 'warning',
+                default => 'success',
+            },
+        ];
+    }
+
+    /** The scan box: a barcode read or typed, added to the list as it comes. */
+    public function scanBarcode(string $code): void
+    {
+        $code = trim($code);
+        if ($code === '') {
+            return;
+        }
+
+        $selected = array_map('intval', (array) ($this->multiple['itemdetailsidtransfermetalmultiple'] ?? []));
+        // a barcode number can be on more than one row, though one piece in stock is the usual case
+        $found = LegacyOptions::availableBarcodeQuery(Legacy::branch())->where('barcode', $code)->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $next = array_values(array_diff($found, $selected));
+
+        if ($found === []) {
+            Notification::make()->danger()->title('Barcode '.$code.' not found')->body('It is not in stock here, or is on layaway or Shopify.')->send();
+
+            return;
+        }
+
+        if ($next === []) {
+            Notification::make()->warning()->title('Barcode '.$code.' is already on the list')->send();
+
+            return;
+        }
+
+        $this->multiple['itemdetailsidtransfermetalmultiple'] = array_map('strval', [...$selected, $next[0]]);
     }
 
     public function saveTransfer(): void
@@ -467,13 +546,21 @@ class TransferMetal extends Page
             return;
         }
 
-        $created = self::transferMultiple(
+        $tobranch = (int) ($data['tobranchtransfermetalmultiple'] ?? 0);
+
+        $result = self::transferMultiple(
             (array) ($data['itemdetailsidtransfermetalmultiple'] ?? []),
-            (int) ($data['tobranchtransfermetalmultiple'] ?? 0),
+            $tobranch,
             $data['transfermetalmultipledate'] ?? null
         );
 
-        Notification::make()->success()->title(count($created).' barcode(s) transferred')->send();
-        $this->resetForms();
+        [$title, $text, $icon] = self::multipleOutcome($result, $tobranch);
+
+        Notification::make()->status($icon === 'error' ? 'danger' : $icon)->title($title)->body($text)->send();
+
+        // keep the form while nothing went: the user has to change the destination or the list
+        if ($result['created'] !== []) {
+            $this->resetForms();
+        }
     }
 }
