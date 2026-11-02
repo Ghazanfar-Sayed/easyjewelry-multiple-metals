@@ -19,30 +19,7 @@
     $classicRules = \App\Support\LegacyAccess::classicRules(request()->route()?->getName());
 
     // Nearest 3 upcoming reminders (navbar buttons of the newer legacy header.php)
-    try {
-        $nearestreminders = \Illuminate\Support\Facades\DB::table('tbl_reminder')
-            ->select('date', 'memo')
-            ->whereRaw('`date` >= CURDATE()')
-            ->orderBy('date')
-            ->limit(3)
-            ->get()
-            ->all();
-    } catch (\Illuminate\Database\QueryException $e) {
-        $nearestreminders = [];
-    }
-
-    // Legacy wording: "Today" / "1 Day" / "N Days", "No memo"; due today is shown as urgent.
-    $reminderItems = array_map(function ($reminder) {
-        $remainingDays = (int) (new DateTime(date('Y-m-d')))->diff(new DateTime(date('Y-m-d', strtotime($reminder->date))))->format('%r%a');
-        $memo = trim((string) $reminder->memo);
-
-        return (object) [
-            'days' => $remainingDays == 0 ? 'Today' : ($remainingDays == 1 ? '1 Day' : $remainingDays.' Days'),
-            'memo' => $memo === '' ? 'No memo' : $memo,
-            'date' => date('d/m/Y', strtotime($reminder->date)),
-            'urgent' => $remainingDays == 0,
-        ];
-    }, $nearestreminders);
+    $reminderItems = array_slice(\App\Services\UpcomingReminders::all(), 0, \App\Services\UpcomingReminders::VISIBLE);
     $remindersUrl = $page('viewreminders') ? url('/viewreminders') : null;
 @endphp
 <!DOCTYPE html>

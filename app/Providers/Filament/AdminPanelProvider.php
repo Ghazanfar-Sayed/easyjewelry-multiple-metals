@@ -236,6 +236,8 @@ class AdminPanelProvider extends PanelProvider
             // After the logo, not TOPBAR_START: that hook renders before the brand, which put
             // the rates to the left of it and pushed the logo into the middle of the bar.
             ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn (): string => view('filament.metal-rates')->render())
+            // The reminder box: the classic navbar's reminders, on the same side of the bar as there.
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.reminders')->render())
             ->navigationGroups(array_map(fn (string $g) => NavigationGroup::make($g)->icon(self::GROUP_ICONS[$g] ?? null)->collapsed(), self::GROUPS))
             // Legacy pages not yet rebuilt in Filament stay reachable from the panel sidebar.
             ->navigationItems(self::legacyNavigationItems())
