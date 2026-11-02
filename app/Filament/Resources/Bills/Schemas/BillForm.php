@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Bills\Schemas;
 
+use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
 use App\Models\BillNumber;
@@ -172,7 +173,7 @@ class BillForm
                             ->default(fn (string $operation) => $operation === 'create' ? now()->format('Y-m-d') : null)
                             ->required(),
 
-                        Select::make('party')
+                        AddPartyOption::on(Select::make('party')
                             ->label('Party')
                             ->searchable()
                             ->getSearchResultsUsing(fn (string $search, Get $get) => BillItemPicker::partySearch($search, $get('branch')))
@@ -186,7 +187,7 @@ class BillForm
                                 $set('currency', $bal[3] ?? null);
                                 $set('exchangerate', $bal ? BillMath::r((float) $bal[5]) : 1);
                                 self::recomputeAllLines($get, $set, $variant, $operation);
-                            }),
+                            })),
 
                         Hidden::make('currency')->dehydrated(),
 

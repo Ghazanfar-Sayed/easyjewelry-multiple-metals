@@ -28,10 +28,12 @@ use Filament\Schemas\Schema;
  * - The KYC block is on both: the legacy edit modal never touched those columns although the add
  *   modal collects them and invoice.php prints them, so they could not be corrected once saved.
  * - Unique key (contact_number, currency, branch) -> "Duplicate Party" (on add: every chosen branch has it).
+ * - $documentBranch: the add form opened from the party select of a document (AddPartyOption), which
+ *   lists one branch only: the party goes into that branch, shown but not chosen.
  */
 class PartyForm
 {
-    public static function configure(Schema $schema): Schema
+    public static function configure(Schema $schema, ?int $documentBranch = null): Schema
     {
         return $schema
             ->columns(1)
@@ -109,11 +111,15 @@ class PartyForm
                             ->label('Branch')
                             ->multiple()
                             ->options(fn () => PartyResource::branchSelectOptions())
-                            ->default(fn () => Party::canChooseBranches() ? [] : [(string) Legacy::branch()])
+                            ->default(fn () => match (true) {
+                                $documentBranch !== null => [(string) $documentBranch],
+                                Party::canChooseBranches() => [],
+                                default => [(string) Legacy::branch()],
+                            })
                             ->required()
                             ->live()
                             // Users tied to a branch add parties to it (Party::chosenBranches()).
-                            ->disabled(fn (): bool => ! Party::canChooseBranches())
+                            ->disabled(fn (): bool => $documentBranch !== null || ! Party::canChooseBranches())
                             ->afterStateUpdated(fn (?array $state, ?array $old, Set $set) => self::branchesUpdated($state, $old, $set))
                             ->visibleOn('create'),
 

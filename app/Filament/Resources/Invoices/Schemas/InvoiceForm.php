@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Invoices\Schemas;
 
 use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
+use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Models\Account;
@@ -150,7 +151,7 @@ class InvoiceForm
         $amountAccuracy = InvoiceMath::amountAccuracy();
 
         return [
-            'party' => Select::make('party')
+            'party' => AddPartyOption::on(Select::make('party')
                 ->label('Customer')
                 ->placeholder('Select a customer')
                 ->options(fn (Get $get, $record) => self::partyOptions($get('branch'), $record?->party))
@@ -168,7 +169,7 @@ class InvoiceForm
 
                     return 'Metal balance '.number_format($balance[1], $weightAccuracy).' g  ·  Currency balance '
                         .number_format($balance[2], $amountAccuracy).' '.$balance[4];
-                }),
+                })),
 
             'branch' => Select::make('branch')
                 ->label('Branch')

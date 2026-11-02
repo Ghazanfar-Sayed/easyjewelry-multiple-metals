@@ -100,6 +100,18 @@ class PartyResource extends Resource
         return PartyType::name($type);
     }
 
+    /** The tbl_party columns of a submitted add form: every column as posted, codes as integers, no branches. */
+    public static function columnsToAdd(array $data): array
+    {
+        unset($data['branches']);
+
+        $data = self::nullsToEmptyStrings($data);
+        $data['type'] = (int) $data['type'];
+        $data['currency'] = (int) $data['currency'];
+
+        return $data;
+    }
+
     /**
      * The legacy modals posted every input, so an empty field became '' (and
      * an empty date '0000-00-00'); the tbl_party columns are NOT NULL.
