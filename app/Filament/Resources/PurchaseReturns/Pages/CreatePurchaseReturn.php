@@ -5,6 +5,7 @@ namespace App\Filament\Resources\PurchaseReturns\Pages;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -16,10 +17,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * "Enter Purchase Return" (legacy enterpurchasereturn.php).
  * Takes the branch from ?branch= like the legacy page (a branch-0 user picks it
- * in the form, which replaces the "choose branch" modal).
+ * in the "Choose Branch" modal first).
  */
 class CreatePurchaseReturn extends CreateRecord
 {
+    use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = PurchaseReturnResource::class;

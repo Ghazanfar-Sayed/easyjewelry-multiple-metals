@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Schemes\Pages;
 
 use App\Filament\Resources\Schemes\SchemeResource;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Scheme;
 use App\Support\ClosingDate;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 /** createscheme.php (POST savecreatescheme) */
 class CreateScheme extends CreateRecord
 {
+    use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = SchemeResource::class;

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\MetalRevaluations\Pages;
 
 use App\Filament\Resources\MetalRevaluations\MetalRevaluationResource;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyOptions;
 use App\Services\MetalRates;
@@ -38,6 +39,8 @@ use Livewire\Attributes\Url;
  */
 class CreateMetalRevaluation extends Page
 {
+    use ChoosesBranchFirst;
+
     protected static string $resource = MetalRevaluationResource::class;
 
     protected string $view = 'filament.resources.metal-revaluations.pages.create';

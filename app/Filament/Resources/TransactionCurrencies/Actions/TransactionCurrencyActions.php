@@ -13,6 +13,7 @@ use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
 
@@ -37,6 +38,10 @@ class TransactionCurrencyActions
             ->modalSubmitActionLabel('Save')
             ->modalWidth('4xl')
             ->createAnother(false)
+            ->mountUsing(function (?Schema $schema, array $arguments) {
+                $schema?->fill();
+                $schema?->fillPartially(['branch' => $arguments['branch'] ?? TransactionMath::defaultBranch()], ['branch']);
+            })
             ->using(function (array $data, CreateAction $action) {
                 if (! ClosingDateFields::authorize(ClosingDate::at($data['date'] ?? null, $data['branch'] ?? null), $data['closing_password'] ?? null)) {
                     $action->halt();

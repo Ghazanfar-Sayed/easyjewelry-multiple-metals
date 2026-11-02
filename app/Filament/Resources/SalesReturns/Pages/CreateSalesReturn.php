@@ -5,6 +5,7 @@ namespace App\Filament\Resources\SalesReturns\Pages;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnWriter;
 use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -16,10 +17,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * "Enter Sales Return" (legacy entersalesreturn.php + modalentersubdetails type 7).
  * Takes the branch from ?branch= like the legacy page (a branch-0 user picks it
- * in the form, which replaces the "choose branch" modal).
+ * in the "Choose Branch" modal first).
  */
 class CreateSalesReturn extends CreateRecord
 {
+    use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = SalesReturnResource::class;

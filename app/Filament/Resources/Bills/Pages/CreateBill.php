@@ -6,6 +6,7 @@ use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Resources\Bills\Support\BillWriter;
 use App\Filament\Support\BillMath;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Bill;
 use App\Support\Legacy;
@@ -20,11 +21,12 @@ use Illuminate\Support\Facades\DB;
  * "Metal Purchases > Enter Bill" (legacy enterbill.php).
  *
  * The branch comes from ?branch= like the legacy sidebar link; a user whose own
- * branch is 0 picks it in the form (legacy "choose branch" modal), anyone else is
- * locked to their branch (validatepermission()).
+ * branch is 0 picks it in the "Choose Branch" modal first, anyone else is locked to
+ * their branch (validatepermission()).
  */
 class CreateBill extends CreateRecord
 {
+    use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = BillResource::class;

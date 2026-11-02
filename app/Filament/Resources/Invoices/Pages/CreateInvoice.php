@@ -6,6 +6,7 @@ use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Support\DuplicateInvoiceNumberException;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\InvoiceMath;
 use App\Support\Legacy;
@@ -21,12 +22,13 @@ use Illuminate\Database\Eloquent\Model;
  * Metal Sales > Create Invoice (legacy createinvoice.php).
  *
  * Query parameters kept from the legacy page: ?branch= (the branch of the invoice; a user
- * with branch 0 picks it in the form instead of the old "choose branch" modal), ?party=
- * (preselected party) and ?barcode= (tbl_item_barcode id preselected on the first line).
+ * with branch 0 picks it in the "Choose Branch" modal first), ?party= (preselected party)
+ * and ?barcode= (tbl_item_barcode id preselected on the first line).
  * After saving the user lands on the print page /invoice?id=… like before.
  */
 class CreateInvoice extends CreateRecord
 {
+    use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = InvoiceResource::class;

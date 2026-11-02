@@ -42,9 +42,9 @@ class TransactionMetalActions
             ->modalSubmitActionLabel('Save')
             ->modalWidth('7xl')
             ->createAnother(false)
-            ->mountUsing(function (?Schema $schema) use ($kind) {
+            ->mountUsing(function (?Schema $schema, array $arguments) use ($kind) {
                 $schema?->fill();
-                $schema?->fillPartially(['kind' => $kind], ['kind']);
+                $schema?->fillPartially(['kind' => $kind, 'branch' => $arguments['branch'] ?? TransactionMath::defaultBranch()], ['kind', 'branch']);
             })
             ->using(function (array $data, CreateAction $action) {
                 if (! ClosingDateFields::authorize(ClosingDate::at($data['date'] ?? null, $data['branch'] ?? null), $data['closing_password'] ?? null)) {
