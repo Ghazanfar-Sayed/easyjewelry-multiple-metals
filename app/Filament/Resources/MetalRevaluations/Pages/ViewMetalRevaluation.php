@@ -75,12 +75,7 @@ class ViewMetalRevaluation extends ViewRecord
                     && MetalRevaluationResource::permits('approve'))
                 ->action('postRevaluation'),
 
-            Action::make('report')
-                ->label('Report')
-                ->icon(Heroicon::OutlinedPrinter)
-                ->color('gray')
-                ->url(fn () => url('/metalrevaluationreport?id='.$this->getRecord()->getKey()), shouldOpenInNewTab: true)
-                ->visible(fn (): bool => MetalRevaluationResource::permits('print')),
+            DocumentViewActions::print(url('/metalrevaluationreport?id='.$this->getRecord()->getKey())),
 
             Action::make('log')
                 ->label('Audit Log')

@@ -21,8 +21,8 @@
           </div>
           <div class="col-sm-6" style="text-align:right">
             <a href="{{ url('/metalrevaluationreport?id='.$row->id) }}" target="_blank"
-               class="btn btn-secondary btnprintviewmetalrevaluation">
-              <i class="fas fa-print"></i> Report
+               class="btn btn-success btnprintviewmetalrevaluation">
+              <i class="fas fa-print"></i> Print
             </a>
             @if ($role == 1)
               <a href="{{ url('/metalrevaluationaudit?revaluation='.$row->id) }}" class="btn btn-info">
