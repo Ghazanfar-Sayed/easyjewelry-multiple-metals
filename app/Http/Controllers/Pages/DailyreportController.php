@@ -46,7 +46,7 @@ class DailyreportController extends PageController
         $salestotalamount = 0;
         $salestotalgweight = 0;
 
-        $invoices = branch_scope(DB::table('tbl_invoice')->whereBetween('date', $range), 'branch', $branch)->get();
+        $invoices = chronological_order(branch_scope(DB::table('tbl_invoice')->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($invoices as $rowinvoice) {
             $salestotalamount += ((float) $rowinvoice->total * (float) $rowinvoice->exchangerate);
             $salestotalgweight += (float) $rowinvoice->totalgweight;
@@ -90,7 +90,7 @@ class DailyreportController extends PageController
         $purchasetotalamount = 0;
         $purchasetotalgweight = 0;
 
-        $bills = branch_scope(DB::table('tbl_bill')->whereBetween('date', $range), 'branch', $branch)->get();
+        $bills = chronological_order(branch_scope(DB::table('tbl_bill')->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($bills as $rowbill) {
             $purchasetotalamount += ((float) $rowbill->total * (float) $rowbill->exchangerate);
             $purchasetotalgweight += (float) $rowbill->totalgweight;
@@ -121,7 +121,7 @@ class DailyreportController extends PageController
         $salesreturntotalamount = 0;
         $salesreturntotalgweight = 0;
 
-        $srs = branch_scope(DB::table('tbl_sales_return')->whereBetween('date', $range), 'branch', $branch)->get();
+        $srs = chronological_order(branch_scope(DB::table('tbl_sales_return')->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($srs as $rowsalesreturn) {
             $salesreturntotalamount += ((float) $rowsalesreturn->total * (float) $rowsalesreturn->exchangerate);
             $salesreturntotalgweight += (float) $rowsalesreturn->totalgweight;
@@ -149,7 +149,7 @@ class DailyreportController extends PageController
         $purchasereturntotalamount = 0;
         $purchasereturntotalgweight = 0;
 
-        $prs = branch_scope(DB::table('tbl_purchase_return')->whereBetween('date', $range), 'branch', $branch)->get();
+        $prs = chronological_order(branch_scope(DB::table('tbl_purchase_return')->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($prs as $rowpurchasereturn) {
             $purchasereturntotalamount += ((float) $rowpurchasereturn->total * (float) $rowpurchasereturn->exchangerate);
             $purchasereturntotalgweight += (float) $rowpurchasereturn->totalgweight;
@@ -176,7 +176,7 @@ class DailyreportController extends PageController
         $cheques = [];
         $chequetotalamount = 0;
 
-        $expenses = branch_scope(DB::table('tbl_expense_main')->whereBetween('date', $range), 'branch', $branch)->get();
+        $expenses = chronological_order(branch_scope(DB::table('tbl_expense_main')->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($expenses as $rowexpense) {
             $chequetotalamount += ((float) $rowexpense->total * (float) $rowexpense->exchangerate);
 
@@ -191,7 +191,7 @@ class DailyreportController extends PageController
         $journals = [];
         $journaltotalamount = 0;
 
-        $js = branch_scope(DB::table('tbl_journal')->whereBetween('date', $range), 'branch', $branch)->get();
+        $js = chronological_order(branch_scope(DB::table('tbl_journal')->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($js as $rowjournal) {
             $journaltotalamount += (float) $rowjournal->amount * (float) $rowjournal->exchangerate;
 
@@ -206,7 +206,7 @@ class DailyreportController extends PageController
         // ================= Bank Transfer (not branch filtered in SQL) =================
         $transfers = [];
 
-        $bts = DB::table('tbl_bank_transfer')->whereBetween('date', $range)->get();
+        $bts = chronological_order(DB::table('tbl_bank_transfer')->whereBetween('date', $range))->get();
         foreach ($bts as $rowtransfer) {
             $rowaccountcurrencyfrom = DB::table('tbl_account')->select('currency', 'branch')->where('id', $rowtransfer->from_bank_account)->first();
             $rowaccountcurrencyto = DB::table('tbl_account')->select('currency', 'branch')->where('id', $rowtransfer->to_bank_account)->first();
@@ -231,7 +231,7 @@ class DailyreportController extends PageController
         // ================= Exchanges (not branch filtered) =================
         $exchanges = [];
 
-        $mes = DB::table('tbl_exchange_metal')->whereBetween('date', $range)->get();
+        $mes = chronological_order(DB::table('tbl_exchange_metal')->whereBetween('date', $range))->get();
         foreach ($mes as $rowmetalexchange) {
             $out = DB::table('tbl_exchange_metal_details')->where('type', 1)->where('exchange_metal_id', $rowmetalexchange->id)
                 ->selectRaw('sum(gweight) as tgweightout, sum(pweight) as tpweightout')->first();
@@ -250,7 +250,12 @@ class DailyreportController extends PageController
         // ================= Metal Transactions =================
         $metaltransactions = [];
 
-        $tms = branch_scope(DB::table('tbl_transaction_metal_main')->whereBetween('date', $range), 'branch', $branch)->get();
+        // the voucher has no created_at of its own: its time is that of its first line
+        $tms = branch_scope(DB::table('tbl_transaction_metal_main')->whereBetween('date', $range), 'branch', $branch)
+            ->orderBy('date')
+            ->orderBy(DB::table('tbl_transaction_metal')->selectRaw('min(created_at)')->whereColumn('transaction_metal_id', 'tbl_transaction_metal_main.id'))
+            ->orderBy('id')
+            ->get();
         foreach ($tms as $rowpayment) {
             $rowtransactiondetail = DB::table('tbl_transaction_metal')->where('transaction_metal_id', $rowpayment->id)
                 ->selectRaw('sum(quantity) as tqty, sum(gweight) as tgweight, sum(pweight) as tpweight')->first();
@@ -282,7 +287,7 @@ class DailyreportController extends PageController
         $fixingtotalquanity = 0;
         $fixingtotalamount = 0;
 
-        $fxs = branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', $range), 'branch', $branch)->get();
+        $fxs = chronological_order(branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($fxs as $rowfixing) {
             if ((int) $rowfixing->type == 1) {
                 $fixingtotalquanity -= (float) $rowfixing->pweight;
@@ -308,7 +313,7 @@ class DailyreportController extends PageController
         $revaluationtotalweight = 0;
         $revaluationtotalamount = 0;
 
-        $rvs = branch_scope(DB::table('tbl_metal_revaluation')->whereBetween('date', $range), 'branch', $branch)->orderBy('id')->get();
+        $rvs = chronological_order(branch_scope(DB::table('tbl_metal_revaluation')->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($rvs as $rowrevaluation) {
             $posted = (int) $rowrevaluation->status === MetalRevaluation::STATUS_POSTED;
 
@@ -354,7 +359,7 @@ class DailyreportController extends PageController
         // per-method sub-totals (computed but never displayed by the legacy page)
         $method1 = $method2 = $method3 = $method4 = $method5 = 0;
 
-        $payments = branch_scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', $type), 'branch', $branch)->get();
+        $payments = chronological_order(branch_scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', $type), 'branch', $branch))->get();
         foreach ($payments as $rowpayment) {
             $rate = (float) fetchcurrencyexchangerate($rowpayment->currency);
             $method = '';

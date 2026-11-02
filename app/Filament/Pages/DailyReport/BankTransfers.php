@@ -23,7 +23,7 @@ class BankTransfers extends ReportSection
     {
         $rows = [];
 
-        foreach (DB::table('tbl_bank_transfer')->whereBetween('date', $range)->get() as $rowtransfer) {
+        foreach (chronological_order(DB::table('tbl_bank_transfer')->whereBetween('date', $range))->get() as $rowtransfer) {
             $from = DB::table('tbl_account')->select('currency', 'branch')->where('id', $rowtransfer->from_bank_account)->first();
             $to = DB::table('tbl_account')->select('currency', 'branch')->where('id', $rowtransfer->to_bank_account)->first();
 

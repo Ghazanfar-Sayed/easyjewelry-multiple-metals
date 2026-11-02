@@ -26,6 +26,7 @@ INNER JOIN tbl_invoice t1 ON t1.id = t2.invoice_id
 INNER JOIN tbl_item_barcode ib ON ib.id = t2.item_details_id
 WHERE t2.item_details_id != 0
 AND t1.date BETWEEN ? AND ?
+ORDER BY t1.date, t1.created_at, t1.id, t2.id
 ', [$fromdate, $todate]);
 
         $sold_items = [];

@@ -27,9 +27,9 @@ class PurchasereportbypartydetailController extends PageController
         $totaltotalpurchase = 0;
         $totaltotalpurchaseprimary = 0;
 
-        $bills = DB::table('tbl_bill')
+        $bills = chronological_order(DB::table('tbl_bill')
             ->whereBetween('date', [$fromdate, $todate])
-            ->where('party', $id)
+            ->where('party', $id))
             ->get();
 
         foreach ($bills as $rowbill) {

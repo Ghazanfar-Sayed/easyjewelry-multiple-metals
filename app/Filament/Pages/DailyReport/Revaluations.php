@@ -22,8 +22,7 @@ class Revaluations extends ReportSection
         $totalweight = 0;
         $totalamount = 0;
 
-        $revaluations = branch_scope(DB::table('tbl_metal_revaluation')->whereBetween('date', $range), 'branch', $branch)
-            ->orderBy('id')
+        $revaluations = chronological_order(branch_scope(DB::table('tbl_metal_revaluation')->whereBetween('date', $range), 'branch', $branch))
             ->get();
 
         foreach ($revaluations as $rowrevaluation) {

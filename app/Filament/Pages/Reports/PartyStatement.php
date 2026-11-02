@@ -356,10 +356,9 @@ class PartyStatement extends Page implements HasTable
 
         $ledger = self::ledgerRows($id, $range, $grams_per_ounce_rate_raw, $amount_accuracy, $openingsfrom);
 
-        // Legacy: DataTables sorted by the date column ascending (the opening row carried
-        // data-sort="0" and therefore led), then the page walked the sorted rows and
-        // accumulated debit - credit, rounded to the configured accuracy at every step.
-        usort($ledger, fn (array $a, array $b) => ((int) strtotime((string) $a['date'])) <=> ((int) strtotime((string) $b['date'])));
+        // By date and time (the opening row leads), then the page walks the sorted rows and
+        // accumulates debit - credit, rounded to the configured accuracy at every step.
+        $ledger = sort_chronologically($ledger);
 
         $rows = [];
         $rows[] = [
@@ -430,7 +429,7 @@ class PartyStatement extends Page implements HasTable
 
         // Metal Sales
         foreach (DB::table('tbl_invoice')->whereBetween('date', $range)->where('party', $id)->get() as $rowinvoice) {
-            $r = ['date' => $rowinvoice->date, 'type' => 'Metal Sales', 'doc_id' => $rowinvoice->id, 'reference' => $rowinvoice->invoicerefnumber, 'edit_url' => $editUrl('editinvoice', $rowinvoice->id)];
+            $r = ['date' => $rowinvoice->date, 'time' => $rowinvoice->created_at, 'type' => 'Metal Sales', 'doc_id' => $rowinvoice->id, 'reference' => $rowinvoice->invoicerefnumber, 'edit_url' => $editUrl('editinvoice', $rowinvoice->id)];
             if ((int) $rowinvoice->invoicetype == 1) {
                 $r['metal_debit'] = (float) $rowinvoice->totalpweight;
                 $r['g_metal_debit'] = (float) $rowinvoice->totalgweight;
@@ -443,7 +442,7 @@ class PartyStatement extends Page implements HasTable
 
         // Metal Purchase
         foreach (DB::table('tbl_bill')->whereBetween('date', $range)->where('party', $id)->get() as $rowbill) {
-            $r = ['date' => $rowbill->date, 'type' => 'Metal Purchase', 'doc_id' => $rowbill->id, 'reference' => $rowbill->billrefnumber, 'edit_url' => $editUrl('editbillwholesale', $rowbill->id)];
+            $r = ['date' => $rowbill->date, 'time' => $rowbill->created_at, 'type' => 'Metal Purchase', 'doc_id' => $rowbill->id, 'reference' => $rowbill->billrefnumber, 'edit_url' => $editUrl('editbillwholesale', $rowbill->id)];
             if ((int) $rowbill->billtype == 1) {
                 $r['metal_credit'] = (float) $rowbill->totalpweight;
                 $r['g_metal_credit'] = (float) $rowbill->totalgweight;
@@ -456,7 +455,7 @@ class PartyStatement extends Page implements HasTable
 
         // Metal Sales Return
         foreach (DB::table('tbl_sales_return')->whereBetween('date', $range)->where('party', $id)->get() as $rowsalesreturn) {
-            $r = ['date' => $rowsalesreturn->date, 'type' => 'Metal Sales Return', 'doc_id' => $rowsalesreturn->id, 'reference' => $rowsalesreturn->salesreturnrefnumber, 'edit_url' => $editUrl('editsalesreturn', $rowsalesreturn->id)];
+            $r = ['date' => $rowsalesreturn->date, 'time' => $rowsalesreturn->created_at, 'type' => 'Metal Sales Return', 'doc_id' => $rowsalesreturn->id, 'reference' => $rowsalesreturn->salesreturnrefnumber, 'edit_url' => $editUrl('editsalesreturn', $rowsalesreturn->id)];
             if ((int) $rowsalesreturn->salesreturntype == 1) {
                 $r['metal_credit'] = (float) $rowsalesreturn->totalpweight;
                 $r['g_metal_credit'] = (float) $rowsalesreturn->totalgweight;
@@ -469,7 +468,7 @@ class PartyStatement extends Page implements HasTable
 
         // Metal Purchase Return
         foreach (DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('party', $id)->get() as $rowpurchasereturn) {
-            $r = ['date' => $rowpurchasereturn->date, 'type' => ' Metal Purchase Return', 'doc_id' => $rowpurchasereturn->id, 'reference' => $rowpurchasereturn->purchasereturnrefnumber, 'edit_url' => $editUrl('editpurchasereturn', $rowpurchasereturn->id)];
+            $r = ['date' => $rowpurchasereturn->date, 'time' => $rowpurchasereturn->created_at, 'type' => ' Metal Purchase Return', 'doc_id' => $rowpurchasereturn->id, 'reference' => $rowpurchasereturn->purchasereturnrefnumber, 'edit_url' => $editUrl('editpurchasereturn', $rowpurchasereturn->id)];
             if ((int) $rowpurchasereturn->purchasereturntype == 1) {
                 $r['metal_debit'] = (float) $rowpurchasereturn->totalpweight;
                 $r['g_metal_debit'] = (float) $rowpurchasereturn->totalgweight;
@@ -482,7 +481,7 @@ class PartyStatement extends Page implements HasTable
 
         // Currency Transaction
         foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('party', $id)->get() as $rowcurrencytransaction) {
-            $r = ['date' => $rowcurrencytransaction->date, 'doc_id' => $rowcurrencytransaction->id, 'reference' => $rowcurrencytransaction->transactionrefnumber, 'edit_url' => $editUrl('edittransactionc', $rowcurrencytransaction->id)];
+            $r = ['date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'doc_id' => $rowcurrencytransaction->id, 'reference' => $rowcurrencytransaction->transactionrefnumber, 'edit_url' => $editUrl('edittransactionc', $rowcurrencytransaction->id)];
             $type = '';
             if ((int) $rowcurrencytransaction->type == 1) {
                 $r['currency_debit'] = (float) $rowcurrencytransaction->amount;
@@ -498,11 +497,11 @@ class PartyStatement extends Page implements HasTable
         // Metal Transaction (party)
         foreach (DB::table('tbl_transaction_metal_main')->whereBetween('date', $range)->where('party', $id)->get() as $rowmetaltransaction) {
             $detail = DB::table('tbl_transaction_metal')->whereBetween('date', $range)->where('transaction_metal_id', $rowmetaltransaction->id)
-                ->selectRaw('sum(gweight) as tgweight, sum(pweight) as tpweight')->first();
+                ->selectRaw('sum(gweight) as tgweight, sum(pweight) as tpweight, min(created_at) as created_at')->first();
 
             $p2p = ((int) $rowmetaltransaction->to_party != 0) ? 'P2P' : '';
 
-            $r = ['date' => $rowmetaltransaction->date, 'doc_id' => $rowmetaltransaction->id, 'reference' => $rowmetaltransaction->transactionrefnumber, 'edit_url' => $editUrl('edittransactionm', $rowmetaltransaction->id)];
+            $r = ['date' => $rowmetaltransaction->date, 'time' => $detail->created_at ?? null, 'doc_id' => $rowmetaltransaction->id, 'reference' => $rowmetaltransaction->transactionrefnumber, 'edit_url' => $editUrl('edittransactionm', $rowmetaltransaction->id)];
             $type = '';
             if ((int) $rowmetaltransaction->type == 1) {
                 $r['metal_debit'] = (float) ($detail->tpweight ?? 0);
@@ -520,9 +519,9 @@ class PartyStatement extends Page implements HasTable
         // P2P Metal Transaction (to_party)
         foreach (DB::table('tbl_transaction_metal_main')->whereBetween('date', $range)->where('to_party', $id)->get() as $rowmetaltransaction) {
             $detail = DB::table('tbl_transaction_metal')->whereBetween('date', $range)->where('transaction_metal_id', $rowmetaltransaction->id)
-                ->selectRaw('sum(gweight) as tgweight, sum(pweight) as tpweight')->first();
+                ->selectRaw('sum(gweight) as tgweight, sum(pweight) as tpweight, min(created_at) as created_at')->first();
 
-            $r = ['date' => $rowmetaltransaction->date, 'doc_id' => $rowmetaltransaction->id, 'reference' => $rowmetaltransaction->transactionrefnumber, 'edit_url' => $editUrl('edittransactionm', $rowmetaltransaction->id)];
+            $r = ['date' => $rowmetaltransaction->date, 'time' => $detail->created_at ?? null, 'doc_id' => $rowmetaltransaction->id, 'reference' => $rowmetaltransaction->transactionrefnumber, 'edit_url' => $editUrl('edittransactionm', $rowmetaltransaction->id)];
             $type = '';
             if ((int) $rowmetaltransaction->type == 1) {
                 $r['metal_credit'] = (float) ($detail->tpweight ?? 0);
@@ -540,7 +539,7 @@ class PartyStatement extends Page implements HasTable
         // Metal Fixing type 0 (buy: metal debit, currency credit)
         foreach (DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', 0)->where('party', $id)->get() as $rowfixmetal) {
             $add([
-                'date' => $rowfixmetal->date, 'type' => 'Metal Fixing', 'doc_id' => $rowfixmetal->id,
+                'date' => $rowfixmetal->date, 'time' => $rowfixmetal->created_at, 'type' => 'Metal Fixing', 'doc_id' => $rowfixmetal->id,
                 // tbl_fix_metal has no transactionrefnumber column (legacy notice -> blank)
                 'reference' => $rowfixmetal->transactionrefnumber ?? '',
                 'metal_debit' => (float) $rowfixmetal->pweight,
@@ -553,7 +552,7 @@ class PartyStatement extends Page implements HasTable
         // Metal Fixing type 1 (sell: metal credit, currency debit)
         foreach (DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', 1)->where('party', $id)->get() as $rowfixmetal) {
             $add([
-                'date' => $rowfixmetal->date, 'type' => 'Metal Fixing', 'doc_id' => $rowfixmetal->id,
+                'date' => $rowfixmetal->date, 'time' => $rowfixmetal->created_at, 'type' => 'Metal Fixing', 'doc_id' => $rowfixmetal->id,
                 'reference' => $rowfixmetal->transactionrefnumber ?? '',
                 'metal_credit' => (float) $rowfixmetal->pweight,
                 'g_metal_credit' => (float) ($rowfixmetal->gweight ?? 0),
@@ -621,7 +620,7 @@ class PartyStatement extends Page implements HasTable
         // Journal (From)
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('from_account', $id)->where('from_party', 1)->get() as $rowjournal) {
             $add([
-                'date' => $rowjournal->date, 'type' => 'Journal (From)', 'doc_id' => $rowjournal->id, 'reference' => $rowjournal->memo,
+                'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (From)', 'doc_id' => $rowjournal->id, 'reference' => $rowjournal->memo,
                 'currency_credit' => (float) $rowjournal->amount,
                 'edit_url' => $editUrl('editjournal', $rowjournal->id),
             ]);
@@ -630,7 +629,7 @@ class PartyStatement extends Page implements HasTable
         // Journal (To)
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('to_account', $id)->where('to_party', 1)->get() as $rowjournal) {
             $add([
-                'date' => $rowjournal->date, 'type' => 'Journal (To)', 'doc_id' => $rowjournal->id, 'reference' => $rowjournal->memo,
+                'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (To)', 'doc_id' => $rowjournal->id, 'reference' => $rowjournal->memo,
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit_url' => $editUrl('editjournal', $rowjournal->id),
             ]);

@@ -15,7 +15,7 @@ class Journals extends ReportSection
         $rows = [];
         $journaltotalamount = 0;
 
-        $journals = branch_scope(DB::table('tbl_journal')->whereBetween('date', $range), 'branch', $branch)->get();
+        $journals = chronological_order(branch_scope(DB::table('tbl_journal')->whereBetween('date', $range), 'branch', $branch))->get();
 
         foreach ($journals as $rowjournal) {
             $journaltotalamount += (float) $rowjournal->amount * (float) $rowjournal->exchangerate;

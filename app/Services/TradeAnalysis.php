@@ -473,16 +473,16 @@ abstract class TradeAnalysis
             ->whereBetween('h.date', $this->range($fromdate, $todate))
             ->when($type !== null, fn ($query) => $query->where('h.'.$typeColumn, $type))
             ->groupBy('h.id')
-            ->selectRaw("h.id, max(h.date) as date, max(h.party) as party, max(h.{$typeColumn}) as doctype, max(h.exchangerate) as rate,"
+            ->selectRaw("h.id, max(h.date) as date, max(h.created_at) as created_at, max(h.party) as party, max(h.{$typeColumn}) as doctype, max(h.exchangerate) as rate,"
                 .' sum(d.quantity) as qty, sum(d.gweight) as gweight, sum(d.pweight) as pweight,'
                 ." sum(case when h.{$typeColumn} = 2 then d.subtotal - d.totalmaking else 0 end) as gold,"
                 .' sum(d.totalmaking) as making,'
                 ." max(case when h.{$taxColumn} <> 1 then 0 when h.{$typeColumn} = 2 then h.total - h.subtotal + h.roundoff else h.totalmaking - h.subtotalmaking end) as vat,"
                 ." max(case when h.{$typeColumn} = 2 then h.total else h.totalmaking end) as value");
 
-        $documents = branch_scope($query, 'h.branch', $branch)->orderBy('date')->orderBy('h.id')->get()
+        $documents = branch_scope($query, 'h.branch', $branch)->orderBy('date')->orderBy('created_at')->orderBy('h.id')->get()
             ->map(function (object $document): array {
-                $row = ['id' => (int) $document->id, 'date' => (string) $document->date, 'party' => (int) $document->party, 'fix' => (int) $document->doctype === 2 ? 'Fix' : 'Unfix'];
+                $row = ['id' => (int) $document->id, 'date' => (string) $document->date, 'created_at' => (string) $document->created_at, 'party' => (int) $document->party, 'fix' => (int) $document->doctype === 2 ? 'Fix' : 'Unfix'];
                 foreach (['qty', 'gweight', 'pweight'] as $figure) {
                     $row[$figure] = (float) $document->{$figure};
                 }
@@ -513,7 +513,7 @@ abstract class TradeAnalysis
 
         return $this->finish(
             $rows,
-            fn (array $a, array $b): int => [$a['date'], $a['id']] <=> [$b['date'], $b['id']],
+            fn (array $a, array $b): int => [$a['date'], $a['created_at'], $a['id']] <=> [$b['date'], $b['created_at'], $b['id']],
             ['qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value', 'received', 'cash'],
             'value',
         );

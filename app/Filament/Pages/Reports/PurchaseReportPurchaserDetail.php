@@ -89,9 +89,9 @@ class PurchaseReportPurchaserDetail extends ReportDetailPage
         $totalcurrencypurchase = 0;
         $totaltotalpurchase = 0;
 
-        $bills = DB::table('tbl_bill')
+        $bills = chronological_order(DB::table('tbl_bill')
             ->whereBetween('date', [$fromdate, $todate])
-            ->where('purchaser', $this->recordId)
+            ->where('purchaser', $this->recordId))
             ->get();
 
         foreach ($bills as $rowbill) {

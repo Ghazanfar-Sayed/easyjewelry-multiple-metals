@@ -17,7 +17,7 @@ class Exchanges extends ReportSection
     {
         $rows = [];
 
-        foreach (DB::table('tbl_exchange_metal')->whereBetween('date', $range)->get() as $rowmetalexchange) {
+        foreach (chronological_order(DB::table('tbl_exchange_metal')->whereBetween('date', $range))->get() as $rowmetalexchange) {
             $out = DB::table('tbl_exchange_metal_details')->where('type', 1)->where('exchange_metal_id', $rowmetalexchange->id)
                 ->selectRaw('sum(gweight) as tgweightout, sum(pweight) as tpweightout')->first();
             $in = DB::table('tbl_exchange_metal_details')->where('type', 2)->where('exchange_metal_id', $rowmetalexchange->id)

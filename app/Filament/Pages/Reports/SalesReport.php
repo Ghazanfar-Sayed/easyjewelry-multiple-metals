@@ -342,7 +342,7 @@ class SalesReport extends TabbedReportPage
     INNER JOIN tbl_item i ON i.id = t2.item_id
     WHERE (t1.date between ? and ?) AND {$branchQueryPart}
     GROUP BY i.id, sales_month, invoice_id, t1.date
-    ORDER BY sales_month DESC, t1.date DESC, i.item_code ASC
+    ORDER BY sales_month ASC, t1.date ASC, max(t1.created_at) ASC, invoice_id ASC, i.item_code ASC
 ", [$fromdate, $todate]);
 
         $monthTotals = [];

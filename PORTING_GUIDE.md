@@ -19,7 +19,8 @@ database tables, same URLs (minus `.php`), same HTML/JS/behaviour. Nothing may b
    `shopifyapicall($pdo,"products.json")` → `shopifyapicall("products.json")`;
    `recordInvoiceAudit($pdo,...)` → `recordInvoiceAudit(...)`, `captureInvoiceState($pdo,$id)` → `captureInvoiceState($id)`.
    Full list: `app/Support/helpers.php`. New helpers: `cfg('vat_rate')`, `todbdate($d)`,
-   `branch_scope($query,'branch',$sessionbranch)`, `branch_sql('branch',$sessionbranch)`, `swal_redirect(...)`.
+   `branch_scope($query,'branch',$sessionbranch)`, `branch_sql('branch',$sessionbranch)`, `swal_redirect(...)`,
+   `chronological_order($query)` / `sort_chronologically($rows)` (the order of every report: oldest first, by date and time).
 5. **The "branch = branch" trick.** Legacy code wrote `where branch=".$sessionbranch` where
    `$sessionbranch` is the literal string `branch` (all branches) or an id. Use
    `branch_scope($query, 'branch', $sessionbranch)` (adds `where` only when it is an id), or in raw

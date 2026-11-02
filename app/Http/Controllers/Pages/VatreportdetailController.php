@@ -48,7 +48,7 @@ class VatreportdetailController extends PageController
 
         switch ($type) {
             case 1: // Metal Sales
-                $stmt = $scope(DB::table('tbl_invoice')->whereBetween('date', $range)->where('invoicetax', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_invoice')->whereBetween('date', $range)->where('invoicetax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
@@ -77,7 +77,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 2: // Metal Purchase
-                $stmt = $scope(DB::table('tbl_bill')->whereBetween('date', $range)->where('billtax', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_bill')->whereBetween('date', $range)->where('billtax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
@@ -111,7 +111,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 3: // Expense
-                $stmt = $scope(DB::table('tbl_expense_main')->whereBetween('date', $range)->where('taxtype', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_expense_main')->whereBetween('date', $range)->where('taxtype', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
@@ -136,7 +136,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 4: // VAT Paid
-                $stmt = $scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 1)->where('party', 0)->where('currency', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 1)->where('party', 0)->where('currency', 1)))->get();
 
                 foreach ($stmt as $row) {
                     // Legacy read $row->total; tbl_transaction_currency has no "total" column (null -> 0).
@@ -157,7 +157,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 5: // VAT Received
-                $stmt = $scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 2)->where('party', 0)->where('currency', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 2)->where('party', 0)->where('currency', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
@@ -178,7 +178,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 6: // Metal Sales Return
-                $stmt = $scope(DB::table('tbl_sales_return')->whereBetween('date', $range)->where('salesreturntax', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_sales_return')->whereBetween('date', $range)->where('salesreturntax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
@@ -206,7 +206,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 7: // Metal Purchase Return
-                $stmt = $scope(DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('purchasereturntax', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('purchasereturntax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
@@ -249,11 +249,6 @@ class VatreportdetailController extends PageController
                 }
                 break;
         }
-
-        // Pre-sort array by VAT Credit descending as fallback
-        usort($report_data, function ($a, $b) {
-            return $b['vat_credit'] <=> $a['vat_credit'];
-        });
 
         return view('pages.vatreportdetail', compact(
             'amount_accuracy', 'getfromdate', 'gettodate', 'branch', 'type',

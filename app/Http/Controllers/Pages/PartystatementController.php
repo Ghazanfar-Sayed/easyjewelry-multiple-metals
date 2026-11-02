@@ -99,7 +99,8 @@ class PartystatementController extends PageController
 
         $opening = compact('metal_debit', 'g_metal_debit', 'metal_credit', 'g_metal_credit', 'currency_debit', 'currency_credit', 'metal_balance', 'currency_balance');
 
-        $rows = $this->ledgerRows($id, $range, $grams_per_ounce_rate_raw, $amount_accuracy, $openingsfrom);
+        // by date and time: DataTables sorts on the date alone and keeps this order within a day
+        $rows = sort_chronologically($this->ledgerRows($id, $range, $grams_per_ounce_rate_raw, $amount_accuracy, $openingsfrom));
 
         // ---- closing balance (tfoot) ----
         $balance = fetchpartbal($id, $gettodate);
@@ -113,7 +114,7 @@ class PartystatementController extends PageController
 
     /**
      * The ledger rows, in the exact order the legacy page emitted them.
-     * Each row: date, type, id, reference, g_metal_debit, metal_debit, g_metal_credit, metal_credit,
+     * Each row: date, time, type, id, reference, g_metal_debit, metal_debit, g_metal_credit, metal_credit,
      * currency_debit, currency_credit, edit (HTML for the Edit cell, '' for none).
      */
     protected function ledgerRows(int $id, array $range, float $grams_per_ounce_rate_raw, int $amount_accuracy, iterable $openingsfrom = []): array
@@ -135,7 +136,7 @@ class PartystatementController extends PageController
 
         // Metal Sales
         foreach (DB::table('tbl_invoice')->whereBetween('date', $range)->where('party', $id)->get() as $rowinvoice) {
-            $r = ['date' => $rowinvoice->date, 'type' => 'Metal Sales', 'id' => $rowinvoice->id, 'reference' => $rowinvoice->invoicerefnumber, 'edit' => $editbtn('editinvoice', $rowinvoice->id)];
+            $r = ['date' => $rowinvoice->date, 'time' => $rowinvoice->created_at, 'type' => 'Metal Sales', 'id' => $rowinvoice->id, 'reference' => $rowinvoice->invoicerefnumber, 'edit' => $editbtn('editinvoice', $rowinvoice->id)];
             if ((int) $rowinvoice->invoicetype == 1) {
                 $r['metal_debit'] = (float) $rowinvoice->totalpweight;
                 $r['g_metal_debit'] = (float) $rowinvoice->totalgweight;
@@ -148,7 +149,7 @@ class PartystatementController extends PageController
 
         // Metal Purchase
         foreach (DB::table('tbl_bill')->whereBetween('date', $range)->where('party', $id)->get() as $rowbill) {
-            $r = ['date' => $rowbill->date, 'type' => 'Metal Purchase', 'id' => $rowbill->id, 'reference' => $rowbill->billrefnumber, 'edit' => $editbtn('editbillwholesale', $rowbill->id)];
+            $r = ['date' => $rowbill->date, 'time' => $rowbill->created_at, 'type' => 'Metal Purchase', 'id' => $rowbill->id, 'reference' => $rowbill->billrefnumber, 'edit' => $editbtn('editbillwholesale', $rowbill->id)];
             if ((int) $rowbill->billtype == 1) {
                 $r['metal_credit'] = (float) $rowbill->totalpweight;
                 $r['g_metal_credit'] = (float) $rowbill->totalgweight;
@@ -161,7 +162,7 @@ class PartystatementController extends PageController
 
         // Metal Sales Return
         foreach (DB::table('tbl_sales_return')->whereBetween('date', $range)->where('party', $id)->get() as $rowsalesreturn) {
-            $r = ['date' => $rowsalesreturn->date, 'type' => 'Metal Sales Return', 'id' => $rowsalesreturn->id, 'reference' => $rowsalesreturn->salesreturnrefnumber, 'edit' => $editbtn('editsalesreturn', $rowsalesreturn->id)];
+            $r = ['date' => $rowsalesreturn->date, 'time' => $rowsalesreturn->created_at, 'type' => 'Metal Sales Return', 'id' => $rowsalesreturn->id, 'reference' => $rowsalesreturn->salesreturnrefnumber, 'edit' => $editbtn('editsalesreturn', $rowsalesreturn->id)];
             if ((int) $rowsalesreturn->salesreturntype == 1) {
                 $r['metal_credit'] = (float) $rowsalesreturn->totalpweight;
                 $r['g_metal_credit'] = (float) $rowsalesreturn->totalgweight;
@@ -174,7 +175,7 @@ class PartystatementController extends PageController
 
         // Metal Purchase Return
         foreach (DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('party', $id)->get() as $rowpurchasereturn) {
-            $r = ['date' => $rowpurchasereturn->date, 'type' => ' Metal Purchase Return', 'id' => $rowpurchasereturn->id, 'reference' => $rowpurchasereturn->purchasereturnrefnumber, 'edit' => $editbtn('editpurchasereturn', $rowpurchasereturn->id)];
+            $r = ['date' => $rowpurchasereturn->date, 'time' => $rowpurchasereturn->created_at, 'type' => ' Metal Purchase Return', 'id' => $rowpurchasereturn->id, 'reference' => $rowpurchasereturn->purchasereturnrefnumber, 'edit' => $editbtn('editpurchasereturn', $rowpurchasereturn->id)];
             if ((int) $rowpurchasereturn->purchasereturntype == 1) {
                 $r['metal_debit'] = (float) $rowpurchasereturn->totalpweight;
                 $r['g_metal_debit'] = (float) $rowpurchasereturn->totalgweight;
@@ -187,7 +188,7 @@ class PartystatementController extends PageController
 
         // Currency Transaction
         foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('party', $id)->get() as $rowcurrencytransaction) {
-            $r = ['date' => $rowcurrencytransaction->date, 'id' => $rowcurrencytransaction->id, 'reference' => $rowcurrencytransaction->transactionrefnumber, 'edit' => $editbtn('edittransactionc', $rowcurrencytransaction->id)];
+            $r = ['date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'id' => $rowcurrencytransaction->id, 'reference' => $rowcurrencytransaction->transactionrefnumber, 'edit' => $editbtn('edittransactionc', $rowcurrencytransaction->id)];
             $type = '';
             if ((int) $rowcurrencytransaction->type == 1) {
                 $r['currency_debit'] = (float) $rowcurrencytransaction->amount;
@@ -204,14 +205,14 @@ class PartystatementController extends PageController
         // Metal Transaction (party)
         foreach (DB::table('tbl_transaction_metal_main')->whereBetween('date', $range)->where('party', $id)->get() as $rowmetaltransaction) {
             $detail = DB::table('tbl_transaction_metal')->whereBetween('date', $range)->where('transaction_metal_id', $rowmetaltransaction->id)
-                ->selectRaw('sum(gweight) as tgweight, sum(pweight) as tpweight')->first();
+                ->selectRaw('sum(gweight) as tgweight, sum(pweight) as tpweight, min(created_at) as created_at')->first();
 
             $p2p = '';
             if ((int) $rowmetaltransaction->to_party != 0) {
                 $p2p = 'P2P';
             }
 
-            $r = ['date' => $rowmetaltransaction->date, 'id' => $rowmetaltransaction->id, 'reference' => $rowmetaltransaction->transactionrefnumber, 'edit' => $editbtn('edittransactionm', $rowmetaltransaction->id)];
+            $r = ['date' => $rowmetaltransaction->date, 'time' => $detail->created_at ?? null, 'id' => $rowmetaltransaction->id, 'reference' => $rowmetaltransaction->transactionrefnumber, 'edit' => $editbtn('edittransactionm', $rowmetaltransaction->id)];
             $type = '';
             if ((int) $rowmetaltransaction->type == 1) {
                 $r['metal_debit'] = (float) ($detail->tpweight ?? 0);
@@ -229,9 +230,9 @@ class PartystatementController extends PageController
         // P2P Metal Transaction (to_party)
         foreach (DB::table('tbl_transaction_metal_main')->whereBetween('date', $range)->where('to_party', $id)->get() as $rowmetaltransaction) {
             $detail = DB::table('tbl_transaction_metal')->whereBetween('date', $range)->where('transaction_metal_id', $rowmetaltransaction->id)
-                ->selectRaw('sum(gweight) as tgweight, sum(pweight) as tpweight')->first();
+                ->selectRaw('sum(gweight) as tgweight, sum(pweight) as tpweight, min(created_at) as created_at')->first();
 
-            $r = ['date' => $rowmetaltransaction->date, 'id' => $rowmetaltransaction->id, 'reference' => $rowmetaltransaction->transactionrefnumber, 'edit' => $editbtn('edittransactionm', $rowmetaltransaction->id)];
+            $r = ['date' => $rowmetaltransaction->date, 'time' => $detail->created_at ?? null, 'id' => $rowmetaltransaction->id, 'reference' => $rowmetaltransaction->transactionrefnumber, 'edit' => $editbtn('edittransactionm', $rowmetaltransaction->id)];
             $type = '';
             if ((int) $rowmetaltransaction->type == 1) {
                 $r['metal_credit'] = (float) ($detail->tpweight ?? 0);
@@ -249,7 +250,7 @@ class PartystatementController extends PageController
         // Metal Fixing type 0 (buy: metal debit, currency credit)
         foreach (DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', 0)->where('party', $id)->get() as $rowfixmetal) {
             $add([
-                'date' => $rowfixmetal->date, 'type' => 'Metal Fixing', 'id' => $rowfixmetal->id, 'reference' => $rowfixmetal->transactionrefnumber ?? '', // column does not exist in tbl_fix_metal (legacy notice -> blank)
+                'date' => $rowfixmetal->date, 'time' => $rowfixmetal->created_at, 'type' => 'Metal Fixing', 'id' => $rowfixmetal->id, 'reference' => $rowfixmetal->transactionrefnumber ?? '', // column does not exist in tbl_fix_metal (legacy notice -> blank)
                 'metal_debit' => (float) $rowfixmetal->pweight,
                 'g_metal_debit' => (float) ($rowfixmetal->gweight ?? 0),
                 'currency_credit' => (float) $rowfixmetal->amount,
@@ -260,7 +261,7 @@ class PartystatementController extends PageController
         // Metal Fixing type 1 (sell: metal credit, currency debit)
         foreach (DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', 1)->where('party', $id)->get() as $rowfixmetal) {
             $add([
-                'date' => $rowfixmetal->date, 'type' => 'Metal Fixing', 'id' => $rowfixmetal->id, 'reference' => $rowfixmetal->transactionrefnumber ?? '', // column does not exist in tbl_fix_metal (legacy notice -> blank)
+                'date' => $rowfixmetal->date, 'time' => $rowfixmetal->created_at, 'type' => 'Metal Fixing', 'id' => $rowfixmetal->id, 'reference' => $rowfixmetal->transactionrefnumber ?? '', // column does not exist in tbl_fix_metal (legacy notice -> blank)
                 'metal_credit' => (float) $rowfixmetal->pweight,
                 'g_metal_credit' => (float) ($rowfixmetal->gweight ?? 0),
                 'currency_debit' => (float) $rowfixmetal->amount,
@@ -327,7 +328,7 @@ class PartystatementController extends PageController
         // Journal (From)
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('from_account', $id)->where('from_party', 1)->get() as $rowjournal) {
             $add([
-                'date' => $rowjournal->date, 'type' => 'Journal (From)', 'id' => $rowjournal->id, 'reference' => $rowjournal->memo,
+                'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (From)', 'id' => $rowjournal->id, 'reference' => $rowjournal->memo,
                 'currency_credit' => (float) $rowjournal->amount,
                 'edit' => $editbtnjournal($rowjournal->id),
             ]);
@@ -336,7 +337,7 @@ class PartystatementController extends PageController
         // Journal (To)
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('to_account', $id)->where('to_party', 1)->get() as $rowjournal) {
             $add([
-                'date' => $rowjournal->date, 'type' => 'Journal (To)', 'id' => $rowjournal->id, 'reference' => $rowjournal->memo,
+                'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (To)', 'id' => $rowjournal->id, 'reference' => $rowjournal->memo,
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit' => $editbtnjournal($rowjournal->id),
             ]);

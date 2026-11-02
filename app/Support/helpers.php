@@ -97,6 +97,33 @@ if (! function_exists('branch_sql')) {
     }
 }
 
+if (! function_exists('chronological_order')) {
+    /**
+     * The order of a report's rows: oldest first, by date, then by the time the document was entered
+     * (`date` is a plain DATE, the time of day is in created_at), then by id. $prefix is the alias
+     * of the table ("t1."). Only for a table that has created_at.
+     */
+    function chronological_order($query, string $prefix = '')
+    {
+        return $query->orderBy($prefix.'date')->orderBy($prefix.'created_at')->orderBy($prefix.'id');
+    }
+}
+
+if (! function_exists('sort_chronologically')) {
+    /**
+     * chronological_order() for rows gathered from several tables: by their 'date', then their
+     * 'time' (the created_at of a table that has one; a row without one leads its day). A row
+     * without a date leads, and rows that tie stay in the order they were gathered.
+     */
+    function sort_chronologically(array $rows): array
+    {
+        usort($rows, fn (array $a, array $b) => [(string) ($a['date'] ?? ''), (string) ($a['time'] ?? '')]
+            <=> [(string) ($b['date'] ?? ''), (string) ($b['time'] ?? '')]);
+
+        return $rows;
+    }
+}
+
 if (! function_exists('report_row_is_zero')) {
     /**
      * Whether a report row would print nothing but zeros: every figure rounds to 0 at the accuracy

@@ -94,9 +94,9 @@ class PurchaseReportPartyDetail extends ReportDetailPage
         $totaltotalpurchase = 0;
         $totaltotalpurchaseprimary = 0;
 
-        $bills = DB::table('tbl_bill')
+        $bills = chronological_order(DB::table('tbl_bill')
             ->whereBetween('date', [$fromdate, $todate])
-            ->where('party', $this->recordId)
+            ->where('party', $this->recordId))
             ->get();
 
         foreach ($bills as $rowbill) {

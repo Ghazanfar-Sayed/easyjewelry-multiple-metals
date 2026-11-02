@@ -85,7 +85,7 @@ class MetalLedgerService
         'tbl_purchase_return' => ['purchasereturntype', 'purchasereturnrefnumber', -1, 'Purchase Return', 'editpurchasereturn'],
     ];
 
-    /** Order of the record kinds within one day. */
+    /** Order of the record kinds that were entered at the same time of the same day. */
     private const ORDER = ['opening' => 0, 'metal_opening' => 1, 'document' => 2, 'transaction' => 3, 'exchange' => 4, 'fixing' => 5, 'position' => 6, 'revaluation' => 7, 'transfer' => 8];
 
     private string $from;
@@ -123,10 +123,11 @@ class MetalLedgerService
         $names = $this->partyNames(array_column($this->records, 'party'));
         $name = fn (int $id): string => $names[$id] ?? ($id > 0 ? 'Party #'.$id.' (deleted)' : '');
 
-        // by date, kind and number; the In / Out of one exchange by their label (a P2P's two sides
-        // share both, so they keep the from-then-to order they were added in)
-        usort($this->records, fn (array $a, array $b) => [$a['date'] ?? '', self::ORDER[$a['kind']], $a['id'], $a['type']]
-            <=> [$b['date'] ?? '', self::ORDER[$b['kind']], $b['id'], $b['type']]);
+        // by date and time, kind and number (a record whose table has no created_at leads its day);
+        // the In / Out of one exchange by their label (a P2P's two sides share both, so they keep the
+        // from-then-to order they were added in)
+        usort($this->records, fn (array $a, array $b) => [$a['date'] ?? '', $a['time'] ?? '', self::ORDER[$a['kind']], $a['id'], $a['type']]
+            <=> [$b['date'] ?? '', $b['time'] ?? '', self::ORDER[$b['kind']], $b['id'], $b['type']]);
 
         $zero = fn (float $v): bool => round($v, $accuracy) == 0;
 
@@ -261,14 +262,14 @@ class MetalLedgerService
             $rows = branch_scope(DB::table($table.' as h'), 'h.branch', $this->branch)
                 ->whereIn('h.'.$typeColumn, [1, 2])
                 ->whereBetween('h.date', [self::EPOCH, $this->to])
-                ->get(['h.id', 'h.date', 'h.party', 'h.'.$typeColumn.' as type', 'h.'.$refColumn.' as ref', DB::raw('coalesce(h.totalpweight, 0) as total')]);
+                ->get(['h.id', 'h.date', 'h.created_at', 'h.party', 'h.'.$typeColumn.' as type', 'h.'.$refColumn.' as ref', DB::raw('coalesce(h.totalpweight, 0) as total')]);
 
             foreach ($rows as $row) {
                 $unfix = (int) $row->type === 1;
                 $metal = $direction * (float) $row->total;
 
                 $this->add('document', $row->date, (int) $row->id, $label.($unfix ? ' (Unfix)' : ' (Fix)'), (string) $row->ref,
-                    (int) $row->party, $metal, $unfix ? $metal : 0.0, [$page, (int) $row->id]);
+                    (int) $row->party, $metal, $unfix ? $metal : 0.0, [$page, (int) $row->id], time: $row->created_at);
             }
         }
     }
@@ -288,6 +289,7 @@ class MetalLedgerService
             ->groupBy(DB::raw($voucher), 't.date', 't.type', 't.party', 't.to_party')
             ->get([
                 DB::raw($voucher.' as voucher'), 't.date', 't.type', 't.party', 't.to_party',
+                DB::raw('min(t.created_at) as created_at'),
                 DB::raw('max(t.transactionrefnumber) as ref'),
                 DB::raw('coalesce(sum(t.pweight), 0) as total'),
             ]);
@@ -301,14 +303,14 @@ class MetalLedgerService
                 // the company pays gold to the party (Out) or receives it (In)
                 $metal = $type === 1 ? -$weight : $weight;
                 $this->add('transaction', $row->date, (int) $row->voucher, $type === 1 ? 'Metal Paid' : 'Metal Received',
-                    (string) $row->ref, (int) $row->party, $metal, $metal, $link);
+                    (string) $row->ref, (int) $row->party, $metal, $metal, $link, time: $row->created_at);
 
                 continue;
             }
 
             [$from, $to] = MetalTransactionKind::fromTo($type, (int) $row->party, (int) $row->to_party);
-            $this->add('transaction', $row->date, (int) $row->voucher, 'Metal P2P', (string) $row->ref, $from, 0.0, $weight, $link, ['to' => $to]);
-            $this->add('transaction', $row->date, (int) $row->voucher, 'Metal P2P', (string) $row->ref, $to, 0.0, -$weight, $link, ['from' => $from]);
+            $this->add('transaction', $row->date, (int) $row->voucher, 'Metal P2P', (string) $row->ref, $from, 0.0, $weight, $link, ['to' => $to], $row->created_at);
+            $this->add('transaction', $row->date, (int) $row->voucher, 'Metal P2P', (string) $row->ref, $to, 0.0, -$weight, $link, ['from' => $from], $row->created_at);
         }
     }
 
@@ -323,14 +325,14 @@ class MetalLedgerService
             ->whereIn('d.type', [1, 2])
             ->whereBetween('m.date', [self::EPOCH, $this->to])
             ->groupBy('m.id', 'm.date', 'm.party', 'd.type')
-            ->get(['m.id', 'm.date', 'm.party', 'd.type', DB::raw('coalesce(sum(d.pweight), 0) as total')]);
+            ->get(['m.id', 'm.date', 'm.party', 'd.type', DB::raw('max(m.created_at) as created_at'), DB::raw('coalesce(sum(d.pweight), 0) as total')]);
 
         foreach ($rows as $row) {
             $in = (int) $row->type === 2;
             $weight = (float) $row->total;
 
             $this->add('exchange', $row->date, (int) $row->id, $in ? 'Exchange — In' : 'Exchange — Out', '',
-                (int) $row->party, $in ? $weight : -$weight, 0.0, ['editexchangemetal', (int) $row->id]);
+                (int) $row->party, $in ? $weight : -$weight, 0.0, ['editexchangemetal', (int) $row->id], time: $row->created_at);
         }
     }
 
@@ -340,14 +342,14 @@ class MetalLedgerService
         $rows = branch_scope(DB::table('tbl_fix_metal as f'), 'f.branch', $this->branch)
             ->whereIn('f.type', [0, 1])
             ->whereBetween('f.date', [self::EPOCH, $this->to])
-            ->get(['f.id', 'f.date', 'f.type', 'f.party', 'f.fixingrefnumber as ref', DB::raw('coalesce(f.pweight, 0) as pweight')]);
+            ->get(['f.id', 'f.date', 'f.created_at', 'f.type', 'f.party', 'f.fixingrefnumber as ref', DB::raw('coalesce(f.pweight, 0) as pweight')]);
 
         foreach ($rows as $row) {
             $weight = (float) $row->pweight;
             $buy = (int) $row->type === 0;
 
             $this->add('fixing', $row->date, (int) $row->id, $buy ? 'Metal Fixing — Buy' : 'Metal Fixing — Sell',
-                (string) $row->ref, (int) $row->party, 0.0, $buy ? -$weight : $weight, ['editfixing', (int) $row->id]);
+                (string) $row->ref, (int) $row->party, 0.0, $buy ? -$weight : $weight, ['editfixing', (int) $row->id], time: $row->created_at);
         }
     }
 
@@ -395,11 +397,11 @@ class MetalLedgerService
             ->where('r.status', MetalRevaluation::STATUS_POSTED)
             ->whereBetween('r.date', [self::EPOCH, $this->to])
             ->groupBy('r.id', 'r.date', 'r.reference')
-            ->get(['r.id', 'r.date', 'r.reference as ref', DB::raw('coalesce(sum(d.new_pweight - d.old_pweight), 0) as total')]);
+            ->get(['r.id', 'r.date', DB::raw('max(r.created_at) as created_at'), 'r.reference as ref', DB::raw('coalesce(sum(d.new_pweight - d.old_pweight), 0) as total')]);
 
         foreach ($rows as $row) {
             $this->add('revaluation', $row->date, (int) $row->id, 'Revaluation', (string) $row->ref, 0,
-                (float) $row->total, 0.0, ['viewmetalrevaluations', null]);
+                (float) $row->total, 0.0, ['viewmetalrevaluations', null], time: $row->created_at);
         }
     }
 
@@ -437,12 +439,14 @@ class MetalLedgerService
      * @param  float  $party  signed pure grams on the parties' gold account, In (+) / Out (−)
      * @param  array{0: string, 1: ?int}|null  $link  classic page and id of the record
      * @param  array<string, mixed>  $other  the other party of a P2P (['to' => id] / ['from' => id]) or a ['note']
+     * @param  string|null  $time  the created_at of the record, for a table that has one
      */
-    private function add(string $kind, ?string $date, int $id, string $type, string $reference, int $party, float $physical, float $partyAmount, ?array $link, array $other = []): void
+    private function add(string $kind, ?string $date, int $id, string $type, string $reference, int $party, float $physical, float $partyAmount, ?array $link, array $other = [], ?string $time = null): void
     {
         $this->records[] = [
             'kind' => $kind,
             'date' => $date,
+            'time' => $time,
             'id' => $id,
             'type' => $type,
             'reference' => trim($reference),

@@ -89,9 +89,9 @@ class PurchaseReportBranchDetail extends ReportDetailPage
         $totalcurrencypurchase = 0;
         $totaltotalpurchase = 0;
 
-        $bills = DB::table('tbl_bill')
+        $bills = chronological_order(DB::table('tbl_bill')
             ->whereBetween('date', [$fromdate, $todate])
-            ->where('branch', $this->recordId)
+            ->where('branch', $this->recordId))
             ->get();
 
         foreach ($bills as $rowbill) {

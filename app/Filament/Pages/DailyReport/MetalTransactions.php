@@ -20,7 +20,12 @@ class MetalTransactions extends ReportSection
     {
         $rows = [];
 
-        $payments = branch_scope(DB::table('tbl_transaction_metal_main')->whereBetween('date', $range), 'branch', $branch)->get();
+        // the voucher has no created_at of its own: its time is that of its first line
+        $payments = branch_scope(DB::table('tbl_transaction_metal_main')->whereBetween('date', $range), 'branch', $branch)
+            ->orderBy('date')
+            ->orderBy(DB::table('tbl_transaction_metal')->selectRaw('min(created_at)')->whereColumn('transaction_metal_id', 'tbl_transaction_metal_main.id'))
+            ->orderBy('id')
+            ->get();
 
         foreach ($payments as $rowpayment) {
             $detail = DB::table('tbl_transaction_metal')->where('transaction_metal_id', $rowpayment->id)

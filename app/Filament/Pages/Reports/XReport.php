@@ -146,11 +146,7 @@ class XReport extends Page implements HasTable
 
         $rows = [];
 
-        $invoices = DB::table('tbl_invoice')
-            ->whereBetween('date', [$fromdate, $todate])
-            ->orderBy('vat', 'desc')
-            ->orderBy('invoicerefnumber', 'desc')
-            ->get();
+        $invoices = chronological_order(DB::table('tbl_invoice')->whereBetween('date', [$fromdate, $todate]))->get();
 
         // the line items and party names of every listed invoice in one query each (was one per invoice)
         $vatinvoices = $invoices->filter(fn ($i) => (float) $i->total - (float) $i->subtotal != 0);

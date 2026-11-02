@@ -367,7 +367,7 @@ class VatRegisterService
             ->where('type', $type)
             ->select(['id', 'date', 'method', 'currency', 'amount', 'bank_account', 'chequenumber', 'memo', 'transactionrefnumber', 'branch']);
 
-        $rows = branch_scope($query, 'branch', $branch)->orderBy('date')->orderBy('id')->get()->map(function (object $row) use ($rates, $banks, $accuracy, $type): array {
+        $rows = chronological_order(branch_scope($query, 'branch', $branch))->get()->map(function (object $row) use ($rates, $banks, $accuracy, $type): array {
             $rate = $rates[(int) $row->currency] ?? 1.0;
 
             return [
@@ -413,7 +413,7 @@ class VatRegisterService
                 ->leftJoin('tbl_vat_code as vc', 'vc.id', '=', 'i.vat_code_id')
                 ->whereBetween('h.date', $this->range($fromdate, $todate))
                 ->groupBy('h.id')
-                ->selectRaw('h.id, max(h.date) as date, max(h.party) as party,'
+                ->selectRaw('h.id, max(h.date) as date, max(h.created_at) as created_at, max(h.party) as party,'
                     ." max(h.{$type}) as doctype, max(h.{$tax}) as tax, max(h.exchangerate) as rate,"
                     ." max(h.{$ref}) as ref, max(h.currency) as currency, max(h.branch) as branch,"
                     .' '.$this->documentVat($type).' as docvat,'
@@ -465,7 +465,7 @@ class VatRegisterService
                 ->leftJoin('tbl_vat_code as vc', 'vc.id', '=', 'i.vat_code_id')
                 ->whereBetween('h.date', $this->range($fromdate, $todate))
                 ->select([
-                    'h.id', 'h.date', 'h.party', "h.{$type} as doctype", "h.{$tax} as tax", 'h.exchangerate as rate',
+                    'h.id', 'h.date', 'h.created_at', 'h.party', "h.{$type} as doctype", "h.{$tax} as tax", 'h.exchangerate as rate',
                     "h.{$ref} as ref", 'h.currency', 'h.branch', 'i.item_code', 'vc.code as vatcode', 'd.id as line', 'd.description', 'd.purity',
                     'd.quantity', 'd.gweight', 'd.pweight', 'd.totalmaking', 'd.subtotal', 'd.vat',
                 ])
@@ -561,7 +561,7 @@ class VatRegisterService
             ->whereBetween('m.date', $this->range($fromdate, $todate))
             ->whereRaw('m.total - m.subtotal <> 0');
 
-        return branch_scope($query, 'm.branch', $branch)->orderBy('m.date')->orderBy('m.id');
+        return chronological_order(branch_scope($query, 'm.branch', $branch), 'm.');
     }
 
     /** The SQL of a document's VAT (see the class comment), aggregated unless $aggregate is false. */
@@ -580,6 +580,7 @@ class VatRegisterService
             'id' => (int) $document->id,
             'document' => self::DOCUMENTS[$kind][6].' #'.$document->id,
             'date' => (string) $document->date,
+            'created_at' => (string) $document->created_at,
             'sign' => $sign,
             'party' => (int) $document->party,
             'ref' => (string) $document->ref,
@@ -589,7 +590,7 @@ class VatRegisterService
         ];
     }
 
-    /** The party name and TRN on every row, sorted by date (the returns after the documents) and line. */
+    /** The party name and TRN on every row, sorted by date and time (entered together, the returns after the documents) and line. */
     private function withParties(array $rows): array
     {
         $parties = $this->parties(array_column($rows, 'party'));
@@ -598,8 +599,8 @@ class VatRegisterService
         }
         unset($row);
 
-        usort($rows, fn (array $a, array $b) => [$a['date'], $a['sign'] < 0, $a['id'], $a['line'] ?? 0]
-            <=> [$b['date'], $b['sign'] < 0, $b['id'], $b['line'] ?? 0]);
+        usort($rows, fn (array $a, array $b) => [$a['date'], $a['created_at'], $a['sign'] < 0, $a['id'], $a['line'] ?? 0]
+            <=> [$b['date'], $b['created_at'], $b['sign'] < 0, $b['id'], $b['line'] ?? 0]);
 
         return $rows;
     }

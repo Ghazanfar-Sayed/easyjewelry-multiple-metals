@@ -153,7 +153,7 @@ $(document).ready (function (){
         "scrollX": true,
         dom: 'Bfrtip',
         paging : false,
-        "order": [1,'desc'],
+        "order": [],
 
         buttons: [
     { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Purchase Report By Item Detail', footer : true  },

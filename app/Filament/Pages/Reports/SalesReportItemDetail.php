@@ -101,7 +101,7 @@ class SalesReportItemDetail extends ReportDetailPage
             // Same "select *" join as the legacy page: the columns of tbl_invoice (t1)
             // shadow those of tbl_invoice_details (t2) with the same name, exactly as PDO did.
             $sales = DB::select(
-                "select *, t2.total as totalitem from tbl_invoice_details t2 INNER JOIN tbl_invoice t1 where (t1.date between ? and ?) AND t1.id = t2.invoice_id AND item_id=? AND {$branchsql}",
+                "select *, t2.total as totalitem from tbl_invoice_details t2 INNER JOIN tbl_invoice t1 where (t1.date between ? and ?) AND t1.id = t2.invoice_id AND item_id=? AND {$branchsql} ORDER BY t1.date, t1.created_at, t1.id, t2.id",
                 [$fromdate, $todate, $rowitem->id]
             );
 

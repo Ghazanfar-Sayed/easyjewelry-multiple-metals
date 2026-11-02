@@ -91,9 +91,9 @@ class SalesReportBranchDetail extends ReportDetailPage
         $totalcurrencysales = 0;
         $totaltotalsales = 0;
 
-        $invoices = DB::table('tbl_invoice')
+        $invoices = chronological_order(DB::table('tbl_invoice')
             ->whereBetween('date', [$fromdate, $todate])
-            ->where('branch', $this->recordId)
+            ->where('branch', $this->recordId))
             ->get();
 
         foreach ($invoices as $rowinvoice) {

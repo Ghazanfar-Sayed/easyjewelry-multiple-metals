@@ -84,11 +84,11 @@ class FixingReport extends ReportPage
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
 
-        $fixings = branch_scope(
+        $fixings = chronological_order(branch_scope(
             DB::table('tbl_fix_metal')->whereBetween('date', [$fromdate, $todate]),
             'branch',
             Legacy::sessionBranch()
-        )->get();
+        ))->get();
 
         $totalpweightb = 0;
         $totalamountb = 0;
@@ -128,9 +128,6 @@ class FixingReport extends ReportPage
                 'branch' => (string) fetchbranchname($rowfixing->branch),
             ];
         }
-
-        // legacy DataTables "order": [1,'desc'] — by ID descending
-        usort($rows, fn (array $a, array $b) => $b['id'] <=> $a['id']);
 
         return [
             'rows' => $rows,

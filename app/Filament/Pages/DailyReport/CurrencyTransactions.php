@@ -25,11 +25,11 @@ abstract class CurrencyTransactions extends ReportSection
         $rows = [];
         $totalamount = 0;
 
-        $payments = branch_scope(
+        $payments = chronological_order(branch_scope(
             DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', static::$transactionType),
             'branch',
             $branch
-        )->get();
+        ))->get();
 
         foreach ($payments as $rowpayment) {
             // legacy used the *current* exchange rate of the currency, not the stored one

@@ -123,7 +123,7 @@ $(document).ready(function () {
     "scrollX": true,
     "dom": 'Bfrtip',
     "paging": false,
-    "order": [[5, "desc"]], // Column index 5 is VAT Credit (0-indexed)
+    "order": [], // the order of the controller: oldest first, by date and time
     "buttons": [
       { extend: 'copy', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5]}, title: 'VAT Report Detail', footer: true },
       { extend: 'csv', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5]}, title: 'VAT Report Detail', footer: true },

@@ -18,7 +18,7 @@ class Sales extends ReportSection
         $salestotalamount = 0;
         $salestotalgweight = 0;
 
-        $invoices = branch_scope(DB::table('tbl_invoice')->whereBetween('date', $range), 'branch', $branch)->get();
+        $invoices = chronological_order(branch_scope(DB::table('tbl_invoice')->whereBetween('date', $range), 'branch', $branch))->get();
 
         foreach ($invoices as $rowinvoice) {
             $salestotalamount += ((float) $rowinvoice->total * (float) $rowinvoice->exchangerate);

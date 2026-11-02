@@ -21,7 +21,7 @@ class Fixings extends ReportSection
         $fixingtotalquanity = 0;
         $fixingtotalamount = 0;
 
-        $fixings = branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', $range), 'branch', $branch)->get();
+        $fixings = chronological_order(branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', $range), 'branch', $branch))->get();
 
         foreach ($fixings as $rowfixing) {
             if ((int) $rowfixing->type == 1) {
