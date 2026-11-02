@@ -164,6 +164,15 @@
         div.querySelector('.ejai-reports').appendChild(card);
         scroll();
       },
+      // a transaction the assistant prepared: the user opens the real form, checks it and saves it there
+      draft: function (d) {
+        var card = document.createElement('div');
+        card.className = 'ejai-draft ejai-draft-' + d.status;
+        card.dataset.draft = d.uuid;
+        renderDraft(card, d);
+        div.querySelector('.ejai-reports').appendChild(card);
+        scroll();
+      },
       error: function (t) {
         var e = document.createElement('div');
         e.className = 'ejai-error';
@@ -175,6 +184,24 @@
         div.querySelector('.ejai-cost').textContent = v > 0 ? 'Cost of this answer: ' + money(v) : '';
       }
     };
+  }
+
+  var draftStates = {
+    pending: 'Not saved yet',
+    opened: 'Opened, not saved yet',
+    saved: 'Saved',
+    discarded: 'Discarded',
+    expired: 'Expired'
+  };
+
+  function renderDraft(card, d) {
+    var open = d.status === 'pending' || d.status === 'opened';
+    var url = (d.urls || {})[root.dataset.ui === 'filament' ? 'filament' : 'classic'];
+    card.className = 'ejai-draft ejai-draft-' + d.status;
+    card.innerHTML =
+      '<div class="dt"><span class="dk">Draft · ' + esc(d.label) + '</span>' + esc(d.summary) +
+      '<small>' + esc(d.status === 'saved' && d.document ? 'Saved as ' + d.document : draftStates[d.status] || d.status) + '</small></div>' +
+      (open ? '<a class="p" href="' + esc(url) + '">Review &amp; save</a><button type="button" data-discard="' + esc(d.uuid) + '">Discard</button>' : '');
   }
 
   function open(id) {
@@ -190,6 +217,7 @@
         var bot = addBot();
         bot.setText(turn.answer);
         (turn.reports || []).forEach(bot.report);
+        (turn.drafts || []).forEach(bot.draft);
         bot.cost(turn.cost);
       });
       scroll();
@@ -264,6 +292,8 @@
           bot.delta(data.text);
         } else if (event === 'report') {
           bot.report(data);
+        } else if (event === 'draft') {
+          bot.draft(data);
         } else if (event === 'usage') {
           turnCost = data.turn_cost;
           bot.cost(turnCost);
@@ -541,8 +571,16 @@
   });
 
   root.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-action],[data-ask],[data-id],[data-delete]');
+    var t = e.target.closest('[data-action],[data-ask],[data-id],[data-delete],[data-discard]');
     if (!t) { return; }
+    if (t.dataset.discard) {
+      var card = t.closest('[data-draft]');
+      t.disabled = true;
+      post('/ai/drafts/' + encodeURIComponent(t.dataset.discard) + '/discard')
+        .then(function (data) { renderDraft(card, data.draft); })
+        .catch(function () { t.disabled = false; });
+      return;
+    }
     if (t.dataset.action === 'new') { newChat(); }
     else if (t.dataset.action === 'toggle') { root.classList.toggle('side-open'); }
     else if (t.dataset.ask) { ask(t.dataset.ask); }

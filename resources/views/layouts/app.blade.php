@@ -2722,5 +2722,8 @@ $('#deleteconfirmationmodal').modal({
 
 @stack('scripts')
 
+{{-- PORT-ERA ADDITION: a form opened from an AI Assistant draft ("Review & save") is filled in after the page's own scripts. --}}
+@include('ai.partials.draft-fill')
+
 </body>
 </html>

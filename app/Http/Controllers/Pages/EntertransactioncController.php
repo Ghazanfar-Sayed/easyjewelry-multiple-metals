@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\Ai\AiDrafts;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,14 @@ class EntertransactioncController extends PageController
         $rowtransactionid = DB::select("SHOW TABLE STATUS LIKE 'tbl_transaction_currency'")[0] ?? null;
         $nexttransactionid = $rowtransactionid->Auto_increment ?? '';
 
-        return view('pages.entertransactionc', compact('branch', 'nexttransactionid'));
+        // PORT-ERA ADDITION: ?ai_draft= — a receipt / payment the AI Assistant prepared, filled in by
+        // ai.partials.draft-fill for the user to check and save (App\Services\Ai\AiDrafts)
+        $draft = AiDrafts::open($request->query('ai_draft'), ['receive_money', 'pay_money']);
+        $aiDraftFill = $draft !== null && (int) $draft['branch'] === $branch
+            ? ['form' => 'transaction', 'uuid' => (string) $request->query('ai_draft')] + $draft
+            : null;
+
+        return view('pages.entertransactionc', compact('branch', 'nexttransactionid', 'aiDraftFill'));
     }
 
     public function store(Request $request)
@@ -48,6 +56,8 @@ class EntertransactioncController extends PageController
             'branch' => (int) $request->input('entertransactioncbranch'),
         ]);
         recordTransactionCurrencyAudit($id, 'Added', Legacy::userId());
+        // PORT-ERA ADDITION: saved from an AI Assistant draft → link the draft to this transaction
+        AiDrafts::saved($request->input('ai_draft'), 'tbl_transaction_currency', $id);
 
         return redirect('/voucherc?id='.$id);
     }

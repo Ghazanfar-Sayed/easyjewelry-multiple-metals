@@ -7,6 +7,7 @@ use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\TransactionMath;
 use App\Models\TransactionCurrency;
+use App\Services\Ai\AiDrafts;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -41,13 +42,23 @@ class TransactionCurrencyActions
             ->mountUsing(function (?Schema $schema, array $arguments) {
                 $schema?->fill();
                 $schema?->fillPartially(['branch' => $arguments['branch'] ?? TransactionMath::defaultBranch()], ['branch']);
+
+                // PORT-ERA ADDITION: a receipt / payment the AI Assistant prepared (?ai_draft=, App\Services\Ai\AiDrafts),
+                // filled in for the user to check and save; nothing is saved until they press Save
+                if (($draft = AiDrafts::open($arguments['ai_draft'] ?? null, ['receive_money', 'pay_money'])) !== null) {
+                    $fields = ['branch', 'type', 'method', 'date', 'party', 'currency', 'bank_account', 'amount', 'memo', 'transactionrefnumber', 'chequenumber', 'chequedate'];
+                    $schema?->fillPartially(array_intersect_key($draft, array_flip($fields)), $fields);
+                }
             })
-            ->using(function (array $data, CreateAction $action) {
+            ->using(function (array $data, CreateAction $action, array $arguments) {
                 if (! ClosingDateFields::authorize(ClosingDate::at($data['date'] ?? null, $data['branch'] ?? null), $data['closing_password'] ?? null)) {
                     $action->halt();
                 }
 
-                return self::store($data);
+                $record = self::store($data);
+                AiDrafts::saved($arguments['ai_draft'] ?? null, 'tbl_transaction_currency', $record->id);
+
+                return $record;
             })
             ->successNotification(fn (Notification $notification, TransactionCurrency $record) => self::saved($notification, $record));
     }

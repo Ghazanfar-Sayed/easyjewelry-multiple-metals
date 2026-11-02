@@ -6,6 +6,7 @@ use App\Services\Ai\Tools\BusinessSummary;
 use App\Services\Ai\Tools\Calculate;
 use App\Services\Ai\Tools\CreateReport;
 use App\Services\Ai\Tools\DescribeTables;
+use App\Services\Ai\Tools\DraftTransaction;
 use App\Services\Ai\Tools\ListRecords;
 use App\Services\Ai\Tools\RunReport;
 use App\Services\Ai\Tools\SearchAppGuide;
@@ -14,7 +15,8 @@ use App\Services\Ai\Tools\Tool;
 /**
  * The agent's tools, always in the same order and the same for every user (the tool list is the
  * first part of the cached prompt; what a user may see is checked inside each tool). There is no
- * SQL tool and no tool that writes company data: data comes through controlled tools only.
+ * SQL tool and no tool that writes company data: data comes through controlled tools only, and a
+ * transaction is only ever a draft a person saves (draft_transaction).
  */
 class ToolRegistry
 {
@@ -22,7 +24,7 @@ class ToolRegistry
     public static function all(): array
     {
         $out = [];
-        foreach ([new BusinessSummary, new RunReport, new ListRecords, new Calculate, new CreateReport, new SearchAppGuide, new DescribeTables] as $tool) {
+        foreach ([new BusinessSummary, new RunReport, new ListRecords, new Calculate, new CreateReport, new DraftTransaction, new SearchAppGuide, new DescribeTables] as $tool) {
             $out[$tool->name()] = $tool;
         }
 

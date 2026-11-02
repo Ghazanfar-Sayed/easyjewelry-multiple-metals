@@ -144,7 +144,11 @@ class AgentService
             foreach ($context->reports as $report) {
                 $emit('report', $report);
             }
+            foreach ($context->drafts as $draft) {
+                $emit('draft', $draft);
+            }
             $context->reports = [];
+            $context->drafts = [];
 
             $toolMessage = ['role' => 'user', 'content' => $results];
             $history[] = $toolMessage;
@@ -171,10 +175,9 @@ class AgentService
         $started = microtime(true);
 
         try {
-            // data tools are read-only: no write reaches the database and their transaction is rolled back
-            $output = $tool->readOnly()
-                ? ReadOnlyGuard::run(fn () => $tool->run($input, $context))
-                : $tool->run($input, $context);
+            // data tools are read-only (no write reaches the database, their transaction is rolled back);
+            // the report / draft tools may write the assistant's own tbl_ai_* tables and nothing else
+            $output = ReadOnlyGuard::run(fn () => $tool->run($input, $context), ownTablesOnly: ! $tool->readOnly());
             $this->auditTool($tool, $input, $output, 'ok', $context, $started);
 
             return [...$result, 'content' => $output];

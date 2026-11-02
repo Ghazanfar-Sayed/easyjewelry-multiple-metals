@@ -251,3 +251,14 @@
 .dark .ejau-pill.ejau-refused, .dark .ejau-pill.ejau-blocked { background: #3a2c10; color: #f0c46a; }
 .dark .ejau-pill.ejau-error { background: #3b1717; color: #f3a5a5; }
 .ejau-link { color: var(--primary-600, #1d4ed8); text-decoration: underline; }
+
+/* a draft the assistant prepared (Review & save opens the real form) */
+.ejai-draft { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding: 10px 12px; border: 1px dashed var(--ejai-acc); border-radius: 8px; background: var(--ejai-user); }
+.ejai-draft .dt { flex: 1; min-width: 200px; }
+.ejai-draft .dk { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--ejai-acc); }
+.ejai-draft small { display: block; color: var(--ejai-mute); }
+.ejai-draft a, .ejai-draft button { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--ejai-line); background: var(--ejai-bg); color: var(--ejai-ink); text-decoration: none; font-size: 13px; }
+.ejai-draft a.p { background: var(--ejai-acc); border-color: var(--ejai-acc); color: var(--ejai-acc-ink); }
+.ejai-draft-saved { border-style: solid; border-color: #1f7a4d; background: transparent; }
+.ejai-draft-saved small { color: #1f7a4d; font-weight: 600; }
+.ejai-draft-discarded, .ejai-draft-expired { opacity: .6; background: transparent; }

@@ -10,6 +10,8 @@ use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\InvoiceMath;
+use App\Filament\Support\ItemPicker;
+use App\Services\Ai\AiDrafts;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -18,6 +20,7 @@ use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * Metal Sales > Create Invoice (legacy createinvoice.php).
@@ -51,6 +54,9 @@ class CreateInvoice extends CreateRecord
     /** "Save and close" returns to the list instead of the print page. */
     public bool $closeAfterSave = false;
 
+    /** PORT-ERA ADDITION: the AI Assistant draft this form was opened with (?ai_draft=), linked on save. */
+    public ?string $aiDraft = null;
+
     public static function canAccess(array $parameters = []): bool
     {
         return LegacyAccess::allows(static::LEGACY_PAGE);
@@ -63,6 +69,14 @@ class CreateInvoice extends CreateRecord
         $this->presetParty = ((int) request()->query('party')) ?: null;
         $this->presetBarcode = ((int) request()->query('barcode')) ?: null;
 
+        // PORT-ERA ADDITION: a sales invoice the AI Assistant prepared (App\Services\Ai\AiDrafts)
+        $draft = static::MODE === InvoiceForm::RETAIL ? AiDrafts::open(request()->query('ai_draft'), ['sales_invoice']) : null;
+        if ($draft !== null) {
+            $this->aiDraft = (string) request()->query('ai_draft');
+            $this->pageBranch = (int) $draft['branch'];
+            $this->presetParty = (int) $draft['party'];
+        }
+
         // validatepermission(): a branch user may not open another branch's page.
         if ($this->pageBranch !== null && Legacy::branch() !== 0 && Legacy::branch() !== $this->pageBranch) {
             $this->redirect(url('/'));
@@ -71,6 +85,73 @@ class CreateInvoice extends CreateRecord
         }
 
         parent::mount();
+
+        if ($draft !== null) {
+            $this->fillFromAiDraft($draft);
+        }
+    }
+
+    /**
+     * The draft's header and lines on top of the form's own defaults; then every line and total is
+     * computed by InvoiceMath exactly as when a person types them (the assistant never sets a price).
+     */
+    protected function fillFromAiDraft(array $draft): void
+    {
+        $state = $this->form->getRawState();
+        $balance = fetchpartbal((int) $draft['party']);
+
+        $state['party'] = (int) $draft['party'];
+        $state['currency'] = $balance[3];
+        $state['exchangerate'] = InvoiceMath::fmtRate($balance[5]);
+        $state['date'] = $draft['date'];
+        $state['invoicetype'] = (int) $draft['invoicetype'];
+        $state['invoicerefnumber'] = (string) ($draft['invoicerefnumber'] ?? '');
+        $state['memo'] = (string) ($draft['memo'] ?? '');
+        if (! empty($draft['salesman'])) {
+            $state['salesman'] = (int) $draft['salesman'];
+        }
+
+        $items = [];
+        foreach ((array) ($draft['lines'] ?? []) as $line) {
+            $info = ItemPicker::describe($line['pid'] ?? null);
+            if ($info === null) {
+                continue;
+            }
+            $barcoded = $info['barcodeable'] === 1;
+            $items[(string) Str::uuid()] = [
+                'pid' => $line['pid'],
+                'item_id' => $info['item_id'],
+                'item_details_id' => $info['item_details_id'],
+                'barcodeable' => $info['barcodeable'],
+                'taxable' => $info['taxable'],
+                'karat' => $info['karat'],
+                'description' => $info['description'],
+                'purity' => InvoiceMath::fmtWeight($info['purity']),
+                'quantity' => $barcoded ? 1 : ($line['quantity'] ?? 0),
+                'gweight' => InvoiceMath::fmtWeight($barcoded ? $info['gweight'] : ($line['gross_g'] ?? 0)),
+                'pweight' => InvoiceMath::fmtWeight($barcoded ? $info['pweight'] : ((float) ($line['gross_g'] ?? 0)) * $info['purity'] / 1000),
+                // a retail line is priced by its selling price (the making follows from it): only a price
+                // the user said is filled in, otherwise the salesperson types it
+                'subtotal' => ($line['price'] ?? 0) > 0 ? InvoiceMath::fmtAmount($line['price']) : null,
+            ];
+        }
+        if ($items !== []) {
+            $state['items'] = $items;
+        }
+
+        $state = InvoiceMath::recompute($state, $this->mathMode());
+        $this->form->fill($state);
+        // fill() rebuilds the repeater from its default row; the lines go into the state as they are
+        if ($items !== []) {
+            $this->data['items'] = $state['items'];
+        }
+
+        Notification::make()
+            ->info()
+            ->title('Filled in by the AI Assistant')
+            ->body('Check the customer, every line, the making and the payment, complete what is empty, then save. Nothing is saved until you do.')
+            ->persistent()
+            ->send();
     }
 
     public function getTitle(): string|Htmlable
@@ -120,6 +201,7 @@ class CreateInvoice extends CreateRecord
 
         try {
             $id = InvoiceSaver::create($data, $this->mathMode());
+            AiDrafts::saved($this->aiDraft, 'tbl_invoice', $id);
         } catch (DuplicateInvoiceNumberException $e) {
             Notification::make()
                 ->danger()

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Ai\AgentService;
 use App\Services\Ai\AiAudit;
 use App\Services\Ai\AiCommands;
+use App\Services\Ai\AiDrafts;
 use App\Services\Ai\AiSettings;
 use App\Services\Ai\KnowledgeGraph;
 use App\Services\Ai\ResultStore;
@@ -67,10 +68,14 @@ class AiChatController extends Controller
 
         $reports = DB::table('tbl_ai_report')->where('conversation_id', $id)->where('expires_at', '>', now())->orderBy('id')->get(['uuid', 'title', 'row_count', 'created_at']);
         $usage = DB::table('tbl_ai_usage')->where('conversation_id', $id)->orderBy('id')->get(['cost_usd', 'created_at']);
+        $drafts = DB::table('tbl_ai_draft')->where('conversation_id', $id)->orderBy('id')->get(['uuid', 'created_at']);
         foreach ($turns as $i => &$turn) {
             $until = $turns[$i + 1]['from'] ?? '9999-12-31';
             $turn['reports'] = $reports->filter(fn ($r) => $r->created_at >= $turn['from'] && $r->created_at < $until)
                 ->map(fn ($r) => ['uuid' => $r->uuid, 'title' => $r->title, 'rows' => (int) $r->row_count])->values();
+            // each draft with its state now (pending / opened / saved as … / discarded / expired)
+            $turn['drafts'] = $drafts->filter(fn ($d) => $d->created_at >= $turn['from'] && $d->created_at < $until)
+                ->map(fn ($d) => AiDrafts::card($d->uuid))->values();
             $turn['cost'] = round((float) $usage->filter(fn ($u) => $u->created_at >= $turn['from'] && $u->created_at < $until)->sum('cost_usd'), 6);
             unset($turn['from']);
         }
@@ -105,6 +110,15 @@ class AiChatController extends Controller
         AiAudit::log('conversation.deleted', $conversation->title, null, 'ok', $id);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** "Discard" on a draft card: the draft can no longer be opened (recorded in the audit trail). */
+    public function discardDraft(string $uuid): JsonResponse
+    {
+        $this->guard();
+        abort_unless(AiDrafts::discard($uuid), 404);
+
+        return response()->json(['draft' => AiDrafts::card($uuid)]);
     }
 
     /** The "/" commands of the chat (built-in + the company's own). */

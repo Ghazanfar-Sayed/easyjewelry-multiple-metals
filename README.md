@@ -277,8 +277,14 @@ it loads nothing until it is first opened. Port-era, no legacy file.
      checks the user's own role: `run_report` needs the report page (`RunReport::PAGES`),
      `list_records` the resource's view permission, users without "documents of all users" see only
      what they entered, and a branch-limited user is always forced to their branch.
-  5. *Financial transactions need a human.* The assistant cannot create any; it points to the screen
-     (`/go`) where a person enters, checks and saves the transaction.
+  5. *Financial transactions need a human.* The assistant cannot save any. For a money receipt / payment
+     or a sales invoice it prepares a **draft** (`draft_transaction` → `tbl_ai_draft`, `AiDrafts`): Laravel
+     resolves the names (party, account, salesman, barcodes) and checks the create permission; the chat
+     shows **Review & save**, which opens the software's own form filled in — classic `/entertransactionc`
+     or the panel's Enter Transaction modal, and the panel's Create Invoice (from both UIs), whose
+     InvoiceMath prices every line. The person checks, completes (payment, empty fields) and saves; the
+     draft is then linked to the saved document (draft.created → opened → saved / discarded in the audit
+     trail). Drafts expire after 7 days. Anything else: the screen to use (`/go`).
   6. *Complete audit trail.* `tbl_ai_audit` (append-only) records every question, answer, tool call
      (input, output, outcome, ms), refusal, budget stop, report print / download, `/go` navigation and
      settings / policy change (old → new). Deleting a chat only hides it. **AI Assistant > Audit Log**

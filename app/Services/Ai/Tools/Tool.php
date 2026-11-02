@@ -20,8 +20,9 @@ abstract class Tool
     abstract public function run(array $input, ToolContext $context): string;
 
     /**
-     * Read-only tools run inside App\Services\Ai\ReadOnlyGuard (no write reaches the database). Only
-     * a tool that records the assistant's own output (create_report → tbl_ai_report) says false.
+     * Every tool runs inside App\Services\Ai\ReadOnlyGuard. A read-only tool may write nothing; a tool
+     * that records the assistant's own output (create_report, draft_transaction) says false and may
+     * write the assistant's own tbl_ai_* tables only.
      */
     public function readOnly(): bool
     {

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\Invoices\Pages\CreateInvoice;
+use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
 use App\Models\User;
 use App\Services\Ai\AiClient;
 use App\Services\Ai\AiCommands;
@@ -13,15 +15,18 @@ use App\Services\Ai\ReadOnlyGuard;
 use App\Services\Ai\ResultStore;
 use App\Services\Ai\ToolRegistry;
 use App\Services\Ai\Tools\Calculate;
+use App\Services\Ai\Tools\DraftTransaction;
 use App\Services\Ai\Tools\ListRecords;
 use App\Services\Ai\Tools\RunReport;
 use App\Services\Ai\Tools\ToolContext;
 use App\Services\Ai\UsageMeter;
 use App\Services\SiteConfig;
 use App\Support\LegacyAccess;
+use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 use RuntimeException;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
@@ -74,9 +79,9 @@ class AiAssistantTest extends TestCase
     public function test_the_agent_has_no_sql_and_its_data_tools_cannot_write(): void
     {
         $tools = ToolRegistry::all();
-        $this->assertSame(['business_summary', 'run_report', 'list_records', 'calculate', 'create_report', 'search_app_guide', 'describe_tables'], array_keys($tools));
+        $this->assertSame(['business_summary', 'run_report', 'list_records', 'calculate', 'create_report', 'draft_transaction', 'search_app_guide', 'describe_tables'], array_keys($tools));
         foreach ($tools as $name => $tool) {
-            $this->assertSame($name !== 'create_report', $tool->readOnly(), $name);
+            $this->assertSame(! in_array($name, ['create_report', 'draft_transaction'], true), $tool->readOnly(), $name);
         }
 
         // a write inside a tool run is refused before it reaches the database, and nothing is kept
@@ -212,6 +217,121 @@ class AiAssistantTest extends TestCase
 
         $this->get('/aiaudit?conversation='.$id)->assertOk()->assertSee('What is 2 times 3?')->assertSee('deleted by its user');
         $this->get('/admin/ai-audit')->assertOk()->assertSee('AI Audit Log');
+    }
+
+    /** A branch with a customer, a till account and an in-stock barcoded ring, for the draft tests. */
+    private function draftFixtures(): array
+    {
+        // an existing branch: invoices need its invoice-number counter (moved past every invoice id here,
+        // the dev data's counters can point at a number another branch already used)
+        $branch = (int) DB::table('tbl_branch')->orderBy('id')->value('id');
+        DB::table('tbl_invoice_number')->update(['branch_'.$branch => (int) DB::table('tbl_invoice')->max('id') + 1]);
+        $party = $this->row('tbl_party', ['party_name' => 'AI Draft Customer', 'branch' => $branch, 'currency' => 1, 'type' => 1]);
+        $till = $this->row('tbl_account', ['name' => 'AI Draft Till', 'type' => 1, 'parentcategory' => 1, 'currency' => 1, 'branch' => $branch]);
+        $item = $this->row('tbl_item', ['karat' => '22K', 'item_code' => 'AIRING', 'description' => 'Ring', 'standard_purity' => 916, 'actual_purity' => 916, 'barcodeable' => 1, 'taxable' => 1]);
+        $piece = $this->row('tbl_item_barcode', ['item_id' => $item, 'barcode' => 'AI-777001', 'description' => 'Ring', 'purity' => 916, 'gweight' => 10, 'pweight' => 9.16, 'branch' => $branch, 'available' => 0, 'layaway' => 0, 'soldtoshopify' => 0]);
+        $salesman = $this->row('tbl_salesman', ['name' => 'AI Draft Salesman', 'branch' => $branch, 'active' => 1]);
+
+        return compact('branch', 'party', 'till', 'item', 'piece', 'salesman');
+    }
+
+    private function draft(array $input): array
+    {
+        $base = ['party' => 'AI Draft Customer', 'branch' => 0, 'date' => '2026-11-02', 'memo' => '', 'reference' => '', 'amount' => 0, 'method' => '', 'account' => '', 'cheque_number' => '', 'cheque_date' => '', 'invoice_type' => '', 'salesman' => '', 'lines' => []];
+        $context = new ToolContext(999994, (int) $this->admin->userid);
+        ReadOnlyGuard::run(fn () => (new DraftTransaction)->run($input + $base, $context), ownTablesOnly: true);
+
+        return $context->drafts[0];
+    }
+
+    public function test_a_classic_receipt_draft_fills_the_form_and_links_what_the_user_saves(): void
+    {
+        $f = $this->draftFixtures();
+        $draft = $this->draft(['kind' => 'receive_money', 'amount' => 250, 'method' => 'cash', 'account' => 'draft till', 'memo' => 'From the AI']);
+        $this->assertSame('pending', $draft['status']);
+        $this->assertStringContainsString('Receive 250.00', $draft['summary']);
+
+        // nothing touched the books yet
+        $this->assertSame(0, DB::table('tbl_transaction_currency')->where('party', $f['party'])->count());
+
+        $this->get('/entertransactionc?branch='.$f['branch'].'&ai_draft='.$draft['uuid'])->assertOk()
+            ->assertSee('Filled in by the AI Assistant')->assertSee($draft['uuid'], false);
+        $this->assertSame('opened', DB::table('tbl_ai_draft')->where('uuid', $draft['uuid'])->value('status'));
+
+        // the user saves the legacy form (the filler added ai_draft to it)
+        $this->post('/entertransactionc?branch='.$f['branch'], [
+            'saveentertransaction' => 1, 'ai_draft' => $draft['uuid'], 'type' => 2, 'method' => 1, 'date' => '02/11/2026',
+            'party' => $f['party'], 'currency' => 1, 'bank_account' => $f['till'], 'amount' => 250, 'memo' => 'From the AI',
+            'entertransactioncbranch' => $f['branch'], 'transactionrefnumber' => '', 'chequenumber' => '', 'chequedate' => '',
+        ])->assertRedirect();
+
+        $saved = DB::table('tbl_transaction_currency')->where('party', $f['party'])->first();
+        $this->assertNotNull($saved);
+        $row = DB::table('tbl_ai_draft')->where('uuid', $draft['uuid'])->first();
+        $this->assertSame(['saved', 'tbl_transaction_currency', (int) $saved->id], [$row->status, $row->document_table, (int) $row->document_id]);
+        $this->assertSame(['draft.created', 'draft.opened', 'draft.saved'], DB::table('tbl_ai_audit')->where('event', 'like', 'draft.%')->where('detail', 'like', '%'.$draft['uuid'].'%')->orderBy('id')->pluck('event')->all());
+
+        // a saved draft cannot be opened again
+        $this->get('/entertransactionc?branch='.$f['branch'].'&ai_draft='.$draft['uuid'])->assertOk()->assertDontSee('Filled in by the AI Assistant');
+    }
+
+    public function test_drafts_can_be_discarded_and_need_the_create_permission(): void
+    {
+        $f = $this->draftFixtures();
+        $draft = $this->draft(['kind' => 'pay_money', 'amount' => 10]);
+        $this->postJson('/ai/drafts/'.$draft['uuid'].'/discard')->assertOk()->assertJsonPath('draft.status', 'discarded');
+        $this->get('/entertransactionc?branch='.$f['branch'].'&ai_draft='.$draft['uuid'])->assertOk()->assertDontSee('Filled in by the AI Assistant');
+
+        $role = $this->row('tbl_role', ['name' => 'AI no create', 'allowedurls' => 'viewtransactionsc.php']);
+        DB::table('tbl_role_permission')->insert(['role_id' => $role, 'permission' => 'transaction_currency.view']);
+        LegacyAccess::flush();
+        $this->actingAs($this->user('ai-viewer', $role, $f['branch']));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('transaction_currency.create');
+        $this->draft(['kind' => 'receive_money', 'amount' => 1]);
+    }
+
+    public function test_panel_forms_open_filled_from_a_draft_and_link_the_saved_document(): void
+    {
+        $f = $this->draftFixtures();
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        // receipt: the Enter Transaction modal opens at once, filled in; the user saves it
+        $draft = $this->draft(['kind' => 'receive_money', 'amount' => 75, 'method' => 'cash', 'account' => 'AI Draft Till']);
+        Livewire::withQueryParams(['ai_draft' => $draft['uuid']])
+            ->test(ListTransactionCurrencies::class)
+            // in the browser the page opens it with wire:init (mountAction with these arguments)
+            ->assertSet('defaultAction', 'create')
+            ->assertSet('defaultActionArguments', ['ai_draft' => $draft['uuid'], 'branch' => $f['branch']])
+            ->mountAction('create', ['ai_draft' => $draft['uuid'], 'branch' => $f['branch']])
+            ->assertSchemaStateSet(['party' => $f['party'], 'bank_account' => $f['till'], 'type' => 2, 'method' => 1], 'mountedActionSchema0')
+            ->callMountedAction()
+            ->assertHasNoErrors();
+        $id = (int) DB::table('tbl_transaction_currency')->where('party', $f['party'])->value('id');
+        $this->assertGreaterThan(0, $id);
+        $this->assertSame((float) 75, (float) DB::table('tbl_transaction_currency')->where('id', $id)->value('amount'));
+        $this->assertSame($id, (int) DB::table('tbl_ai_draft')->where('uuid', $draft['uuid'])->value('document_id'));
+
+        // invoice: header and the ring filled in, the line priced by InvoiceMath, saved by the user
+        $invoiceDraft = $this->draft(['kind' => 'sales_invoice', 'salesman' => 'AI Draft Salesman', 'lines' => [['barcode' => 'AI-777001', 'item_code' => '', 'quantity' => 0, 'gross_g' => 0, 'price' => 3500]]]);
+        $page = Livewire::withQueryParams(['branch' => $f['branch'], 'ai_draft' => $invoiceDraft['uuid']])
+            ->test(CreateInvoice::class)
+            ->assertSet('aiDraft', $invoiceDraft['uuid'])
+            ->assertSet('data.party', $f['party'])
+            ->assertSet('data.salesman', $f['salesman']);
+        $line = array_values($page->get('data.items'))[0];
+        $this->assertSame('B'.$f['piece'], $line['pid']);
+        $this->assertGreaterThan(0, (float) str_replace(',', '', (string) $line['subtotal']));
+
+        // the draft leaves the payment to the person, as the form requires: they complete it and save
+        $total = array_sum(array_map(fn ($l) => (float) str_replace(',', '', (string) $l['total']), $page->get('data.items')));
+        $page->set('data.payments', ['p1' => ['method' => 1, 'bank_account' => $f['till'], 'amount' => $total]])
+            ->call('create')
+            ->assertHasNoErrors();
+        $invoice = (int) DB::table('tbl_invoice')->where('party', $f['party'])->value('id');
+        $this->assertGreaterThan(0, $invoice);
+        $this->assertSame(['saved', $invoice], [DB::table('tbl_ai_draft')->where('uuid', $invoiceDraft['uuid'])->value('status'), (int) DB::table('tbl_ai_draft')->where('uuid', $invoiceDraft['uuid'])->value('document_id')]);
     }
 
     private function user(string $name, int $role, int $branch): User

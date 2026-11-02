@@ -24,6 +24,11 @@ files must keep:
 * `includes/footer.php` → `layouts/app.blade.php`: `@include('ai.partials.launcher')` (the floating chat
   button) before `@stack('scripts')`; the panel adds it with a `BODY_END` render hook.
 * `tbl_config` gains `ai_*` columns (listed in `ImportLegacyBackup::ADDED_COLUMNS`).
+* `entertransactionc.php` → `EntertransactioncController`: `index()` passes `$aiDraftFill` (an AI draft,
+  `?ai_draft=`) and `store()` calls `AiDrafts::saved(...)`; `layouts/app.blade.php` includes
+  `ai.partials.draft-fill` after `@stack('scripts')`. The Filament `TransactionCurrencyActions::create()`,
+  `ListTransactionCurrencies::mount()` and `CreateInvoice` (mount / `fillFromAiDraft()` / save) do the same
+  for the panel. Keep these on any re-port (marker `PORT-ERA ADDITION`).
 
 Grep marker: `PORT-ERA ADDITION` next to "AI Assistant".
 

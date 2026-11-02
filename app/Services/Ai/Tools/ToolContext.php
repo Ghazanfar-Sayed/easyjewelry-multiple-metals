@@ -16,6 +16,9 @@ class ToolContext
     /** @var array<int, array{uuid: string, title: string, rows: int}> */
     public array $reports = [];
 
+    /** @var array<int, array<string, mixed>> drafts prepared during the question (a "Review & save" card each) */
+    public array $drafts = [];
+
     public readonly ResultStore $results;
 
     public function __construct(public readonly int $conversationId, public readonly int $userId)
