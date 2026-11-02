@@ -22,22 +22,28 @@ class CreateReport extends Tool
     {
         return [
             'title' => ['type' => 'string'],
-            'subtitle' => ['type' => ['string', 'null'], 'description' => 'period / branch / filters, e.g. "1 Jan 2026 – 31 Oct 2026, all branches"'],
-            'notes' => ['type' => ['string', 'null'], 'description' => 'a short explanation printed under the tables, or null'],
+            'subtitle' => ['type' => 'string', 'description' => 'period / branch / filters, e.g. "1 Jan 2026 – 31 Oct 2026, all branches"'],
+            'notes' => ['type' => 'string', 'description' => 'a short explanation printed under the tables; "" = none'],
             'sections' => [
                 'type' => 'array',
                 'items' => [
                     'type' => 'object',
                     'properties' => [
                         'result_id' => ['type' => 'string'],
-                        'heading' => ['type' => ['string', 'null']],
-                        'columns' => ['type' => ['array', 'null'], 'items' => ['type' => 'string'], 'description' => 'columns to keep, in order; null = all'],
+                        'heading' => ['type' => 'string', 'description' => '"" = none'],
+                        'columns' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'columns to keep, in order; [] = all'],
                     ],
                     'required' => ['result_id', 'heading', 'columns'],
                     'additionalProperties' => false,
                 ],
             ],
         ];
+    }
+
+    /** It writes the assistant's own tbl_ai_report row and snapshot file, never company data. */
+    public function readOnly(): bool
+    {
+        return false;
     }
 
     public function status(array $input): string

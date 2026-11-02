@@ -263,17 +263,40 @@ spot (Print / PDF, CSV, Excel), answers about the company's situation, and how t
 bar colour in the classic UI, the primary colour in the panel) opens the same chat in a pop-up;
 it loads nothing until it is first opened. Port-era, no legacy file.
 
-* **Setup.** `ANTHROPIC_API_KEY` in `.env` (never in the database); optionally `AI_DB_USERNAME` /
-  `AI_DB_PASSWORD`, a MySQL user with SELECT only, for the `ai_readonly` connection. Then Settings >
-  General > AI Assistant: switch on, model, effort, the three budgets (company / user per month, per
-  question), "Hide personal data", more hidden columns, and the **privacy & policy** (PDF / TXT / MD
-  upload whose text is shown, editable, and read by the agent with every question).
-* **Who.** Pages `aiassistant` / `aiusage` in the role form; special permissions `ai.sql` (the agent may
-  write its own read-only SQL — only for users who see all branches) and `ai.usage_all` (see everyone's
-  cost). A branch-limited user's tools are always forced to their branch.
-* **Tools** (`App\Services\Ai\Tools`): `business_summary`, `run_report` (the same services the report
-  pages use), `describe_tables` + `query_database` (SQL, behind `SqlGuard`), `create_report` (from saved
-  results, by reference), `search_app_guide` (how-to and business rules).
+* **Architecture rules** (enforced in code, not only asked of the model):
+  1. *The AI never calculates or changes accounting balances.* Every data tool runs inside
+     `ReadOnlyGuard`: a write statement is refused before it reaches the database and the tool's
+     transaction is always rolled back. There is no tool that writes company data.
+  2. *Laravel does all financial calculations.* Balances, profit, VAT and stock come from the report
+     services; list totals are summed by the database (`list_records` group_by); comparisons are
+     computed in `business_summary`; any other number goes through the `calculate` tool (a PHP
+     arithmetic parser). The prompt forbids mental arithmetic.
+  3. *Controlled tools, no SQL.* `list_records` offers fixed record sets with whitelisted columns and
+     value filters; the model never writes SQL.
+  4. *Isolation by company and permissions.* Each company portal has its own database. Every tool
+     checks the user's own role: `run_report` needs the report page (`RunReport::PAGES`),
+     `list_records` the resource's view permission, users without "documents of all users" see only
+     what they entered, and a branch-limited user is always forced to their branch.
+  5. *Financial transactions need a human.* The assistant cannot create any; it points to the screen
+     (`/go`) where a person enters, checks and saves the transaction.
+  6. *Complete audit trail.* `tbl_ai_audit` (append-only) records every question, answer, tool call
+     (input, output, outcome, ms), refusal, budget stop, report print / download, `/go` navigation and
+     settings / policy change (old → new). Deleting a chat only hides it. **AI Assistant > Audit Log**
+     (`/aiaudit`, `/admin/ai-audit`, page `aiaudit`) shows it, with full transcripts.
+* **Setup.** `ANTHROPIC_API_KEY` (and `ANTHROPIC_WORKSPACE_ID` for a key not scoped to a workspace) in
+  `.env`, never in the database. Then Settings > General > AI Assistant: switch on, model, effort, the
+  three budgets (company / user per month, per question), "Hide personal data", more hidden columns,
+  the company's **chat commands**, and the **privacy & policy** (PDF / TXT / MD upload whose text is
+  shown, editable, and read by the agent with every question).
+* **Who.** Pages `aiassistant` / `aiusage` / `aiaudit` in the role form; special permission
+  `ai.usage_all` (see everyone's cost).
+* **Tools** (`App\Services\Ai\Tools`): `business_summary` (with a comparison period), `run_report` (the
+  same services the report pages use), `list_records` (documents, payments, parties, stock pieces …
+  with filters and group_by), `calculate`, `create_report` (from saved results, by reference),
+  `search_app_guide` (how-to and business rules), `describe_tables` (how data is stored — structure only).
+* **Chat commands.** Typing `/` lists them. Built in: `/go <page>` (opens a page of the current UI, or
+  a classic sidebar form; no model call), `/new`, `/report <what>`, `/usage`, `/help`. The company adds
+  prompt or link commands in Settings (`AiCommands`, `tbl_config.ai_commands`).
 * **Knowledge graph** (`php artisan ej:ai-index`, built on first use when missing):
   `storage/app/private/ai/knowledge-graph.json`, graphify's node-link format — every allowed table and
   column, the joins (hand-written in `resources/ai/schema-notes.php`, found in the code, guessed from
@@ -281,20 +304,20 @@ it loads nothing until it is first opened. Port-era, no legacy file.
   permission and the tables it uses, and the business rules the `App\Services` docblocks describe.
   Rebuild after a migration, a new page or a change to the notes.
 * **Privacy.** Blocked tables / columns (`config('ai.blocked')` + Settings) are left out of the graph,
-  refused by `SqlGuard` and stripped from results; e-mails and phone numbers are masked. The policy is
-  the last block of the system prompt and overrides user requests.
-* **Cost control.** Tools → rules → table index → policy are one cached prefix (1-hour cache); the
+  never selected by `list_records` and stripped from results; e-mails and phone numbers are masked.
+  The policy is the last block of the system prompt and overrides user requests.
+* **Cost control.** Tools → rules → business conventions → policy are one cached prefix (1-hour cache); the
   date / user go in the question, so the prefix never changes. Tool rows stay on the server
   (`ResultStore`): the model sees a 20-row preview + totals, and reports are built from the saved rows.
   Old tool results are cleared from long chats, effort defaults to low, at most 8 model calls per
   question. Every call is priced (`config('ai.models')`) into `tbl_ai_usage`; the caps are checked
   before each call.
-* **Code.** `App\Services\Ai\*` (`AgentService` loop, `PromptBuilder`, `UsageMeter`, `UsageReport`,
-  `KnowledgeGraph(Builder)`, `SqlGuard`, `ResultStore`, `Tabular`, `AiReports`, `AiSettings`),
-  `App\Http\Controllers\Ai\*`, `Pages\Aiassistant|Aiusage|AisettingsController`, the shared chat
-  `resources/views/ai/partials/chat.blade.php` + `public/assets/js/ai-chat.js` + `public/assets/css/ai-chat.css`,
-  `App\Filament\Pages\AiAssistant|AiUsage`, tests in `tests/Feature/AiAssistantTest.php` (a scripted
-  client: no network, no cost).
+* **Code.** `App\Services\Ai\*` (`AgentService` loop, `PromptBuilder`, `ToolRegistry`, `ReadOnlyGuard`,
+  `UsageMeter`, `UsageReport`, `AiAudit`, `AiCommands`, `KnowledgeGraph(Builder)`, `ResultStore`, `Tabular`,
+  `AiReports`, `AiSettings`), `App\Http\Controllers\Ai\*`, `Pages\Aiassistant|Aiusage|Aiaudit|AisettingsController`,
+  the shared chat `resources/views/ai/partials/chat.blade.php` + `public/assets/js/ai-chat.js` +
+  `public/assets/css/ai-chat.css`, `App\Filament\Pages\AiAssistant|AiUsage|AiAudit`, tests in
+  `tests/Feature/AiAssistantTest.php` (a scripted client: no network, no cost).
 
 ## Metal revaluation
 

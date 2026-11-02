@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Ai;
 
 use App\Http\Controllers\Controller;
 use App\Services\Ai\AgentService;
+use App\Services\Ai\AiAudit;
+use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiSettings;
+use App\Services\Ai\KnowledgeGraph;
 use App\Services\Ai\ResultStore;
 use App\Services\Ai\UsageMeter;
 use App\Support\Legacy;
@@ -37,7 +40,7 @@ class AiChatController extends Controller
         $this->guard();
 
         return response()->json([
-            'conversations' => DB::table('tbl_ai_conversation')->where('userid', Legacy::userId())
+            'conversations' => DB::table('tbl_ai_conversation')->where('userid', Legacy::userId())->whereNull('deleted_at')
                 ->orderByDesc('updated_at')->limit(100)
                 ->get(['id', 'title', 'turns', 'total_cost', 'updated_at']),
             'budget' => UsageMeter::status(Legacy::userId()),
@@ -88,17 +91,58 @@ class AiChatController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    /** The conversation and its saved results go; its usage rows stay (the cost panel keeps the spend). */
+    /**
+     * Hides the chat from its user. The transcript stays for the audit trail (AI Audit Log); only the
+     * working files of its results are removed.
+     */
     public function destroy(int $id): JsonResponse
     {
         $this->guard();
-        $this->own($id);
+        $conversation = $this->own($id);
 
-        DB::table('tbl_ai_message')->where('conversation_id', $id)->delete();
-        DB::table('tbl_ai_conversation')->where('id', $id)->delete();
+        DB::table('tbl_ai_conversation')->where('id', $id)->update(['deleted_at' => now()]);
         (new ResultStore($id))->forgetAll();
+        AiAudit::log('conversation.deleted', $conversation->title, null, 'ok', $id);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** The "/" commands of the chat (built-in + the company's own). */
+    public function commands(): JsonResponse
+    {
+        $this->guard();
+
+        return response()->json(['commands' => AiCommands::forChat()]);
+    }
+
+    /**
+     * "/go <page>": the pages of the UI the user is in that match, best first. No model call, no cost.
+     * The chosen one is recorded when the browser opens it (?pick=url).
+     */
+    public function go(Request $request): JsonResponse
+    {
+        $this->guard();
+        $ui = $request->query('ui') === 'filament' ? 'filament' : 'classic';
+        $query = mb_substr(trim((string) $request->query('q')), 0, 100);
+
+        if ($request->filled('pick')) {
+            AiAudit::log('navigate', mb_substr((string) $request->query('pick'), 0, 120), ['query' => $query, 'ui' => $ui]);
+
+            return response()->json(['ok' => true]);
+        }
+
+        // classic addresses are routes ("/createinvoice"), panel ones already carry any sub-folder
+        $pages = array_map(function (array $page) use ($ui, $request) {
+            if ($page['url'] !== '') {
+                $page['url'] = $ui === 'classic' ? url($page['url']) : $request->getSchemeAndHttpHost().$page['url'];
+            }
+
+            return $page;
+        }, KnowledgeGraph::findPages($query, $ui, 8));
+        // open straight away when one page clearly wins
+        $direct = $pages !== [] && (count($pages) === 1 || $pages[0]['score'] >= ($pages[1]['score'] ?? 0) + 10);
+
+        return response()->json(['pages' => $pages, 'direct' => $direct]);
     }
 
     public function chat(Request $request, AgentService $agent): StreamedResponse|JsonResponse
@@ -155,7 +199,7 @@ class AiChatController extends Controller
 
     private function own(int $id): object
     {
-        $conversation = DB::table('tbl_ai_conversation')->where('id', $id)->where('userid', Legacy::userId())->first();
+        $conversation = DB::table('tbl_ai_conversation')->where('id', $id)->where('userid', Legacy::userId())->whereNull('deleted_at')->first();
         abort_if($conversation === null, 404);
 
         return $conversation;

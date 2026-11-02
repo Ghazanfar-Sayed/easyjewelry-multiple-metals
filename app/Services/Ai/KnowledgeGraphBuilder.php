@@ -376,6 +376,31 @@ class KnowledgeGraphBuilder
             if (isset($this->tables[$table])) {
                 $this->links[] = ['source' => $id, 'target' => $table, 'relation' => 'uses_table'];
             }
+
+            // its "New ..." screen, so "/go create invoice" and "how do I make a bill" can land on the form
+            try {
+                if (! $class::hasPage('create')) {
+                    continue;
+                }
+                $single = (string) $class::getModelLabel();
+                $createUrl = $this->relativeUrl(fn () => $class::getUrl('create'));
+            } catch (Throwable) {
+                continue;
+            }
+            $this->nodes[] = [
+                'id' => $id.':create',
+                'type' => 'page',
+                'ui' => 'filament',
+                'label' => 'Create '.$single,
+                'menu' => trim('Panel > '.$group.' > '.$label, ' >'),
+                'url' => $createUrl,
+                'description' => 'The form for a new '.$single.' ('.$label.' > New).',
+                'permission' => '',
+                'access' => ['resource-create', $class],
+            ];
+            if (isset($this->tables[$table])) {
+                $this->links[] = ['source' => $id.':create', 'target' => $table, 'relation' => 'uses_table'];
+            }
         }
     }
 

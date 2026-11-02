@@ -3,33 +3,26 @@
 namespace App\Services\Ai;
 
 use App\Services\Ai\Tools\BusinessSummary;
+use App\Services\Ai\Tools\Calculate;
 use App\Services\Ai\Tools\CreateReport;
 use App\Services\Ai\Tools\DescribeTables;
-use App\Services\Ai\Tools\QueryDatabase;
+use App\Services\Ai\Tools\ListRecords;
 use App\Services\Ai\Tools\RunReport;
 use App\Services\Ai\Tools\SearchAppGuide;
 use App\Services\Ai\Tools\Tool;
-use App\Services\Ai\Tools\ToolContext;
 
 /**
- * The agent's tools, always in the same order (the tool list is the first part of the cached
- * prompt). Users without SQL access get the list without describe_tables / query_database.
+ * The agent's tools, always in the same order and the same for every user (the tool list is the
+ * first part of the cached prompt; what a user may see is checked inside each tool). There is no
+ * SQL tool and no tool that writes company data: data comes through controlled tools only.
  */
 class ToolRegistry
 {
     /** @return array<string, Tool> */
-    public static function for(ToolContext $context): array
+    public static function all(): array
     {
-        $tools = [new BusinessSummary, new RunReport];
-        if ($context->maySql()) {
-            $tools[] = new DescribeTables;
-            $tools[] = new QueryDatabase;
-        }
-        $tools[] = new CreateReport;
-        $tools[] = new SearchAppGuide;
-
         $out = [];
-        foreach ($tools as $tool) {
+        foreach ([new BusinessSummary, new RunReport, new ListRecords, new Calculate, new CreateReport, new SearchAppGuide, new DescribeTables] as $tool) {
             $out[$tool->name()] = $tool;
         }
 

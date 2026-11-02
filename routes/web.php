@@ -81,6 +81,8 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/conversations/{id}/rename', [Ai\AiChatController::class, 'rename'])->whereNumber('id')->name('rename');
         Route::post('/conversations/{id}/delete', [Ai\AiChatController::class, 'destroy'])->whereNumber('id')->name('delete');
         Route::post('/chat', [Ai\AiChatController::class, 'chat'])->name('chat');
+        Route::get('/commands', [Ai\AiChatController::class, 'commands'])->name('commands');
+        Route::get('/go', [Ai\AiChatController::class, 'go'])->name('go');
         Route::get('/reports/{uuid}', [Ai\AiReportController::class, 'print'])->name('report');
         Route::get('/reports/{uuid}/csv', [Ai\AiReportController::class, 'csv'])->name('report.csv');
         Route::get('/reports/{uuid}/xlsx', [Ai\AiReportController::class, 'xlsx'])->name('report.xlsx');
@@ -265,6 +267,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         // AI Assistant + AI Usage (port-era pages, no legacy aiassistant.php / aiusage.php)
         Route::get('/aiassistant', [Pages\AiassistantController::class, 'index'])->name('aiassistant');
         Route::get('/aiusage', [Pages\AiusageController::class, 'index'])->name('aiusage');
+        Route::get('/aiaudit', [Pages\AiauditController::class, 'index'])->name('aiaudit');
         Route::get('/generalset', [Pages\GeneralsetController::class, 'index'])->name('generalset');
         Route::post('/generalset', [Pages\GeneralsetController::class, 'store']);
         Route::get('/hedgevoucher', [Pages\HedgevoucherController::class, 'index'])->name('hedgevoucher');

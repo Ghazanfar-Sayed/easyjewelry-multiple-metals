@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Pages\Support\HasReadableWidth;
 use App\Http\Controllers\Pages\GeneralsetController;
+use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiSettings;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
@@ -12,6 +13,7 @@ use App\Support\PrintLocale;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Slider;
 use Filament\Forms\Components\Textarea;
@@ -120,6 +122,7 @@ class GeneralSettings extends Page
             'ai_blocked_columns' => implode(', ', AiSettings::extraBlocked()),
             'ai_policy_text' => AiSettings::policyText(),
             'ai_policy_file' => null,
+            'ai_commands' => AiCommands::custom(),
         ]);
     }
 
@@ -255,7 +258,7 @@ class GeneralSettings extends Page
                     // App\Services\Ai\AiSettings like the classic card (pages/partials/generalset-ai).
                     Section::make('AI Assistant')
                         ->id('ai-assistant')
-                        ->description(fn (): string => 'Answers questions about the company, builds printable reports and explains how to use the software. Who may use it is set per role (pages "aiassistant" / "aiusage"; "AI Assistant: free database questions" for its own SQL). '
+                        ->description(fn (): string => 'Answers questions about the company, builds printable reports and explains how to use the software. Who may use it is set per role (pages "aiassistant", "aiusage", "aiaudit"); what it may show follows each user\'s own report and document permissions. It is read-only and every step is in the AI Audit Log. '
                             .(AiSettings::apiKeySet() ? 'API key: set in .env.' : 'API key: not set — add ANTHROPIC_API_KEY to .env.'))
                         ->collapsible()
                         ->schema([
@@ -282,6 +285,21 @@ class GeneralSettings extends Page
                                     ->acceptedFileTypes(['application/pdf', 'text/plain', 'text/markdown', 'text/x-markdown'])
                                     ->storeFiles(false),
                             ]),
+                            Repeater::make('ai_commands')
+                                ->label('Chat commands')
+                                ->helperText('Your own "/" commands, next to the built-in /go, /new, /report, /usage and /help. A prompt asks the assistant a saved question ({input} is replaced by what the user types after the command); a link opens a page of this software (an address starting with /).')
+                                ->schema([
+                                    TextInput::make('name')->label('Command')->prefix('/')->required()->regex('/^[a-z0-9][a-z0-9-]{1,29}$/')->maxLength(30),
+                                    Select::make('type')->label('Type')->options(AiCommands::TYPES)->default('prompt')->native(false)->selectablePlaceholder(false)->required(),
+                                    Textarea::make('template')->label('Prompt or page address')->rows(2)->required()->maxLength(2000)->columnSpan(2)->extraInputAttributes(['dir' => 'auto']),
+                                    TextInput::make('description')->label('Description')->maxLength(200)->columnSpan(2),
+                                ])
+                                ->columns(2)
+                                ->defaultItems(0)
+                                ->collapsible()
+                                ->itemLabel(fn (array $state): ?string => filled($state['name'] ?? null) ? '/'.$state['name'] : null)
+                                ->addActionLabel('Add command')
+                                ->maxItems(AiCommands::MAX),
                             Textarea::make('ai_policy_text')
                                 ->label('Privacy & policy the assistant follows')
                                 ->helperText(fn (): string => 'Read with every question and followed over anything a user asks. About '.number_format(AiSettings::approxTokens(AiSettings::policyText())).' tokens; a shorter policy costs less.')

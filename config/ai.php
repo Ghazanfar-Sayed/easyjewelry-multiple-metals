@@ -55,10 +55,8 @@ return [
     // 1-hour prompt cache for the tools + rules + table index + policy prefix
     'cache_ttl' => '1h',
 
-    'readonly_connection' => 'ai_readonly',
-
     /*
-     * Never shown to the model: left out of the schema graph, refused by SqlGuard and stripped
+     * Never shown to the model: left out of the schema graph and stripped
      * from tool results. Settings > General adds its own columns, and "Hide personal data"
      * adds 'personal'.
      */

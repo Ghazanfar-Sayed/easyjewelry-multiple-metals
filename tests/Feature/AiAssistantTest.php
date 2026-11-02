@@ -4,16 +4,21 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Ai\AiClient;
+use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiReports;
 use App\Services\Ai\AiSettings;
 use App\Services\Ai\KnowledgeGraph;
 use App\Services\Ai\KnowledgeGraphBuilder;
+use App\Services\Ai\ReadOnlyGuard;
 use App\Services\Ai\ResultStore;
-use App\Services\Ai\SqlGuard;
 use App\Services\Ai\ToolRegistry;
+use App\Services\Ai\Tools\Calculate;
+use App\Services\Ai\Tools\ListRecords;
+use App\Services\Ai\Tools\RunReport;
 use App\Services\Ai\Tools\ToolContext;
 use App\Services\Ai\UsageMeter;
 use App\Services\SiteConfig;
+use App\Support\LegacyAccess;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -66,53 +71,155 @@ class AiAssistantTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_sql_guard_allows_reads_and_refuses_everything_else(): void
+    public function test_the_agent_has_no_sql_and_its_data_tools_cannot_write(): void
     {
-        $guard = new SqlGuard;
+        $tools = ToolRegistry::all();
+        $this->assertSame(['business_summary', 'run_report', 'list_records', 'calculate', 'create_report', 'search_app_guide', 'describe_tables'], array_keys($tools));
+        foreach ($tools as $name => $tool) {
+            $this->assertSame($name !== 'create_report', $tool->readOnly(), $name);
+        }
 
-        $this->assertSame('SELECT id, total FROM tbl_invoice LIMIT 101', $guard->check('SELECT id, total FROM tbl_invoice', 100));
-        $this->assertSame('SELECT id FROM tbl_invoice LIMIT 11', $guard->check('SELECT id FROM tbl_invoice LIMIT 500;', 10));
-        $this->assertStringEndsWith('LIMIT 3', $guard->check('WITH x AS (SELECT party, SUM(total) t FROM tbl_invoice GROUP BY party) SELECT party, t FROM x ORDER BY t DESC LIMIT 3', 100));
-        $guard->check('SELECT COUNT(*) AS n, SUM(subtotal * exchangerate) AS v FROM tbl_invoice', 100);
-        $guard->check("SELECT REPLACE(party_name, 'a', 'b') AS n FROM tbl_party", 100);
+        // a write inside a tool run is refused before it reaches the database, and nothing is kept
+        $before = DB::table('tbl_reminder')->count();
+        try {
+            ReadOnlyGuard::run(fn () => DB::table('tbl_reminder')->insert(['date' => '2026-11-02', 'memo' => 'x', 'creator' => 1]));
+            $this->fail('The write was not refused.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('read-only', $e->getMessage());
+        }
+        $this->assertSame($before, DB::table('tbl_reminder')->count());
+        $this->assertFalse(ReadOnlyGuard::isWrite('select id from tbl_invoice'));
+        $this->assertTrue(ReadOnlyGuard::isWrite('  UPDATE tbl_party set x = 1'));
+        $this->assertFalse(ReadOnlyGuard::isWrite('create temporary table t (id int)'));
+    }
 
-        foreach ([
-            'UPDATE tbl_invoice SET total = 0',
-            'SELECT id FROM tbl_invoice; DELETE FROM tbl_invoice',
-            'SELECT * FROM tbl_invoice',
-            'SELECT i.* FROM tbl_invoice i',
-            'SELECT password FROM tbl_user',
-            'SELECT party_name, contact_number FROM tbl_party',   // personal data hidden
-            'SELECT closing_password FROM tbl_config',            // blocked table
-            'SELECT id FROM tbl_invoice_audit',
-            'SELECT id FROM sessions',
-            'SELECT id FROM tbl_invoice INTO OUTFILE "/tmp/x"',
-            'SELECT SLEEP(5) FROM tbl_invoice',
-            'SELECT id FROM tbl_invoice /* x */',
-            'SELECT table_name FROM information_schema.tables',
-            'SELECT id FROM tbl_invoice FOR UPDATE',
-        ] as $sql) {
+    public function test_list_records_follows_permissions_branch_and_own_documents(): void
+    {
+        $branch = $this->row('tbl_branch', ['name' => 'AI List Branch']);
+        $party = $this->row('tbl_party', ['party_name' => 'AI List Customer', 'branch' => $branch, 'currency' => 1, 'type' => 1]);
+        $role = $this->row('tbl_role', ['name' => 'AI list role', 'allowedurls' => 'viewinvoices.php']);
+        DB::table('tbl_role_permission')->insert(['role_id' => $role, 'permission' => 'invoice.view']);
+        $clerk = $this->user('ai-clerk', $role, $branch);
+        $other = $this->user('ai-other-clerk', $role, $branch);
+        $mine = $this->row('tbl_invoice', ['date' => '2026-03-01', 'party' => $party, 'branch' => $branch, 'creator' => $clerk->userid, 'invoicetype' => 2, 'subtotal' => 100, 'total' => 105, 'exchangerate' => 1, 'invoicerefnumber' => 'AI-MINE']);
+        $this->row('tbl_invoice', ['date' => '2026-03-02', 'party' => $party, 'branch' => $branch, 'creator' => $other->userid, 'invoicetype' => 2, 'subtotal' => 200, 'total' => 210, 'exchangerate' => 1, 'invoicerefnumber' => 'AI-THEIRS']);
+        LegacyAccess::flush();
+        $this->actingAs($clerk);
+
+        $context = new ToolContext(999997, (int) $clerk->userid);
+        $input = ['records' => 'sales_invoices', 'from' => '2026-01-01', 'to' => '2026-12-31', 'branch' => 99999, 'party' => null, 'text' => 'AI-', 'type' => null, 'min_amount' => null, 'group_by' => null, 'sort' => null, 'limit' => null];
+        ReadOnlyGuard::run(fn () => (new ListRecords)->run($input, $context));
+        $rows = $context->results->get('r1')['rows'];
+        // only their own invoice (no "documents of all users"), and their branch whatever was asked
+        $this->assertCount(1, $rows);
+        $this->assertSame($mine, (int) $rows[0][0]);
+
+        // totals are summed by the database, per customer
+        ReadOnlyGuard::run(fn () => (new ListRecords)->run(['group_by' => 'customer'] + $input, $context));
+        $this->assertSame(['customer', 'records', 'qty', 'gross_g', 'pure_g', 'before_vat_base', 'vat_base', 'total_base'], $context->results->get('r2')['columns']);
+
+        // a record set the role has no permission for is refused
+        try {
+            (new ListRecords)->run(['records' => 'purchase_bills'] + $input, $context);
+            $this->fail('Bills were shown without bill.view.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('bill.view', $e->getMessage());
+        }
+
+        // and so is a report whose page the role may not open
+        $this->expectException(RuntimeException::class);
+        (new RunReport)->run(['report' => 'trial_balance', 'from' => null, 'to' => null, 'branch' => null, 'karat' => null, 'show_zero' => null], $context);
+    }
+
+    public function test_settings_hide_extra_columns_from_the_lists(): void
+    {
+        DB::table('tbl_config')->where('id', 1)->update(['ai_blocked_columns' => 'tbl_party.nationality, trn']);
+        app(SiteConfig::class)->refresh();
+
+        $context = new ToolContext(999996, (int) $this->admin->userid);
+        ReadOnlyGuard::run(fn () => (new ListRecords)->run(['records' => 'parties', 'from' => null, 'to' => null, 'branch' => null, 'party' => null, 'text' => null, 'type' => null, 'min_amount' => null, 'group_by' => null, 'sort' => null, 'limit' => 5], $context));
+        $columns = $context->results->get('r1')['columns'];
+        $this->assertNotContains('nationality', $columns);
+        $this->assertNotContains('trn', $columns);
+        $this->assertContains('name', $columns);
+        $context->results->forgetAll();
+    }
+
+    public function test_calculations_are_done_by_laravel(): void
+    {
+        $this->assertSame(59.0, round(Calculate::evaluate('(120050 - 75500) / 75500 * 100')));
+        $this->assertSame(-2.5, Calculate::evaluate('-(1 + 1.5) * 1'));
+        foreach (['2 + system(1)', '1/0', '(1 + 2', 'phpinfo()'] as $bad) {
             try {
-                $guard->check($sql, 100);
-                $this->fail('Not refused: '.$sql);
+                Calculate::evaluate($bad);
+                $this->fail('Accepted: '.$bad);
             } catch (RuntimeException) {
                 $this->addToAssertionCount(1);
             }
         }
-
-        // a SELECT really runs, read only, and is cut at the row limit
-        $result = $guard->run('SELECT id FROM tbl_item', 2);
-        $this->assertSame(['id'], $result['columns']);
-        $this->assertLessThanOrEqual(2, count($result['rows']));
     }
 
-    public function test_settings_blocks_extra_columns(): void
+    public function test_slash_commands_and_go(): void
     {
-        DB::table('tbl_config')->where('id', 1)->update(['ai_blocked_columns' => 'unitmaking, tbl_party.description']);
-        app(SiteConfig::class)->refresh();
+        [$rows, $error] = AiCommands::normalise([['name' => '/eod', 'type' => 'prompt', 'template' => 'Today as a report {input}', 'description' => ''], ['name' => 'bills', 'type' => 'link', 'template' => '/viewbills']]);
+        $this->assertNull($error);
+        $this->assertSame(['eod', 'bills'], array_column($rows, 'name'));
+        $this->assertNotNull(AiCommands::normalise([['name' => 'go', 'template' => 'x']])[1]);                    // built-in name
+        $this->assertNotNull(AiCommands::normalise([['name' => 'x y', 'template' => 'x']])[1]);                   // bad name
+        $this->assertNotNull(AiCommands::normalise([['name' => 'evil', 'type' => 'link', 'template' => 'https://evil.example']])[1]);
+        $this->assertNotNull(AiCommands::normalise([['name' => 'evil', 'type' => 'link', 'template' => '//evil.example']])[1]);
 
-        $this->expectException(RuntimeException::class);
-        (new SqlGuard)->check('SELECT barcode, unitmaking FROM tbl_item_barcode', 10);
+        $this->assertNull(AiSettings::save(['ai_commands' => $rows]));
+        $names = array_column($this->getJson('/ai/commands')->assertOk()->json('commands'), 'name');
+        $this->assertSame(['go', 'new', 'report', 'usage', 'help', 'eod', 'bills'], $names);
+
+        $go = $this->getJson('/ai/go?ui=classic&q=to+create+invoice')->assertOk()->json();
+        $this->assertTrue($go['direct']);
+        $this->assertSame(url('/createinvoice'), $go['pages'][0]['url']);
+        $this->assertSame('Add Party', $this->getJson('/ai/go?ui=classic&q=new+customer')->json('pages.0.title'));
+        $this->assertStringEndsWith('/admin/invoices/create', $this->getJson('/ai/go?ui=filament&q=create+invoice')->json('pages.0.url'));
+
+        $this->getJson('/ai/go?ui=classic&q=create+invoice&pick='.urlencode(url('/createinvoice')))->assertOk();
+        $this->assertSame(url('/createinvoice'), DB::table('tbl_ai_audit')->where('event', 'navigate')->orderByDesc('id')->value('subject'));
+    }
+
+    public function test_the_audit_trail_keeps_everything_even_deleted_chats(): void
+    {
+        $this->client->script = [
+            self::response([['type' => 'tool_use', 'id' => 'tu_9', 'name' => 'calculate', 'input' => ['expressions' => [['label' => 'x', 'expression' => '2*3']], 'decimals' => 0]]], 'tool_use', 100, 10, 0, 0),
+            self::response([['type' => 'text', 'text' => 'It is 6.']], 'end_turn', 100, 10, 0, 0),
+        ];
+        $this->postJson('/ai/chat', ['message' => 'What is 2 times 3?'])->streamedContent();
+        $id = (int) DB::table('tbl_ai_conversation')->where('userid', $this->admin->userid)->max('id');
+
+        $events = DB::table('tbl_ai_audit')->where('conversation_id', $id)->orderBy('id')->pluck('event')->all();
+        $this->assertSame(['question', 'tool', 'answer'], $events);
+        $tool = DB::table('tbl_ai_audit')->where('conversation_id', $id)->where('event', 'tool')->first();
+        $this->assertSame('calculate', $tool->subject);
+        $this->assertStringContainsString('x = 6', json_decode($tool->detail, true)['output']);
+
+        // deleting the chat only hides it: the transcript and the audit stay
+        $this->postJson('/ai/conversations/'.$id.'/delete')->assertOk();
+        $this->assertNotContains($id, array_column($this->getJson('/ai/conversations')->json('conversations'), 'id'));
+        $this->getJson('/ai/conversations/'.$id)->assertNotFound();
+        $this->assertSame(4, DB::table('tbl_ai_message')->where('conversation_id', $id)->count());
+        $this->assertSame('conversation.deleted', DB::table('tbl_ai_audit')->where('conversation_id', $id)->orderByDesc('id')->value('event'));
+
+        // settings and policy changes are recorded with old and new values
+        AiSettings::save(['ai_effort' => 'medium', 'ai_policy_text' => 'New rule.']);
+        $this->assertSame(['from' => 'low', 'to' => 'medium'], json_decode(DB::table('tbl_ai_audit')->where('event', 'settings.changed')->orderByDesc('id')->value('detail'), true)['ai_effort']);
+        $this->assertSame('New rule.', json_decode(DB::table('tbl_ai_audit')->where('event', 'policy.changed')->orderByDesc('id')->value('detail'), true)['to']);
+
+        $this->get('/aiaudit?conversation='.$id)->assertOk()->assertSee('What is 2 times 3?')->assertSee('deleted by its user');
+        $this->get('/admin/ai-audit')->assertOk()->assertSee('AI Audit Log');
+    }
+
+    private function user(string $name, int $role, int $branch): User
+    {
+        $user = $this->admin->replicate();
+        $user->forceFill(['username' => $name, 'useremail' => $name.'@example.com', 'role' => $role, 'branch' => $branch, 'password' => bcrypt('x')])->save();
+
+        return $user;
     }
 
     public function test_knowledge_graph_holds_tables_joins_and_pages_without_secrets(): void
@@ -130,7 +237,9 @@ class AiAssistantTest extends TestCase
 
         $hits = KnowledgeGraph::searchGuide('how do I add a new customer');
         $this->assertNotEmpty($hits);
-        $this->assertSame('Add Party', $hits[0]['title']);
+        $titles = array_column($hits, 'title');
+        $this->assertContains('Add Party', $titles);      // the classic sidebar form
+        $this->assertContains('Create party', $titles);   // the panel's form
 
         $rules = array_filter(KnowledgeGraph::searchGuide('how is the profit and loss calculated'), fn ($h) => $h['type'] === 'rule' || str_contains($h['title'], 'Profit'));
         $this->assertNotEmpty($rules);
@@ -196,7 +305,7 @@ class AiAssistantTest extends TestCase
         $this->assertSame([], $this->client->requests);
     }
 
-    public function test_a_branch_limited_user_gets_no_sql_and_only_their_branch(): void
+    public function test_a_branch_limited_user_only_gets_their_branch(): void
     {
         $branch = $this->row('tbl_branch', ['name' => 'AI Test Branch']);
         $user = User::query()->where('role', 1)->where('branch', 0)->firstOrFail()->replicate();
@@ -204,7 +313,6 @@ class AiAssistantTest extends TestCase
         $this->actingAs($user);
 
         $context = new ToolContext(1, (int) $user->userid);
-        $this->assertSame(['business_summary', 'run_report', 'create_report', 'search_app_guide'], array_keys(ToolRegistry::for($context)));
         $this->assertSame($branch, $context->branch(null));
         $this->assertSame($branch, $context->branch(99999));
     }

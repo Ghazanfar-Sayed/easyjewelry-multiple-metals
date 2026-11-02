@@ -25,7 +25,7 @@ class ImportLegacyBackup extends Command
         'tbl_config' => [
             'print_language', 'country', 'stamppicid', 'closing_date', 'closing_password',
             'ai_enabled', 'ai_model', 'ai_effort', 'ai_monthly_budget', 'ai_user_monthly_budget', 'ai_turn_budget',
-            'ai_hide_personal', 'ai_blocked_columns', 'ai_policy_text', 'ai_policy_file', 'ai_policy_updated_at',
+            'ai_hide_personal', 'ai_blocked_columns', 'ai_policy_text', 'ai_policy_file', 'ai_policy_updated_at', 'ai_commands',
         ],
         'tbl_branch' => ['closing_date'],
     ];

@@ -2,6 +2,8 @@
 
 namespace App\Services\Ai;
 
+use Anthropic\Core\Exceptions\APIStatusException;
+use Anthropic\Core\Exceptions\RateLimitException;
 use App\Services\Ai\Tools\Tool;
 use App\Services\Ai\Tools\ToolContext;
 use App\Support\Legacy;
@@ -30,7 +32,7 @@ class AgentService
     {
         $userId = Legacy::userId();
         $context = new ToolContext($conversationId, $userId);
-        $tools = ToolRegistry::for($context);
+        $tools = ToolRegistry::all();
         $history = $this->history($conversationId);
 
         // a question interrupted while its tools ran left tool calls without results; the API
@@ -49,11 +51,12 @@ class AgentService
         $history[] = $userMessage;
         $this->store($conversationId, $userMessage, $question);
         $this->touch($conversationId, $question);
+        AiAudit::log('question', null, ['text' => $question], 'ok', $conversationId);
 
         $request = [
             'model' => AiSettings::model(),
             'maxTokens' => (int) config('ai.limits.max_tokens'),
-            'system' => PromptBuilder::system($context->maySql()),
+            'system' => PromptBuilder::system(),
             'tools' => PromptBuilder::tools(array_values($tools)),
             'thinking' => ['type' => 'adaptive'],
             'outputConfig' => ['effort' => AiSettings::effort()],
@@ -77,6 +80,7 @@ class AgentService
         for ($round = 1; $round <= $rounds; $round++) {
             if (($reason = UsageMeter::blockedReason($userId, $spent)) !== null) {
                 $emit('error', ['text' => $reason]);
+                AiAudit::log('blocked', null, ['reason' => $reason, 'spent_this_question' => round($spent, 6)], 'blocked', $conversationId);
 
                 break;
             }
@@ -85,7 +89,14 @@ class AgentService
                 $response = $this->client->send([...$request, 'messages' => $history], fn (string $text) => $emit('delta', ['text' => $text]));
             } catch (Throwable $e) {
                 report($e);
-                $emit('error', ['text' => 'The AI service could not be reached ('.class_basename($e).'). Please try again in a moment.']);
+                // a 4xx is a refusal of the request (key, workspace, settings), not an outage; admins see why
+                $refused = $e instanceof APIStatusException && ($e->status ?? 500) < 500 && ! $e instanceof RateLimitException;
+                $why = $e instanceof APIStatusException ? (string) data_get($e->body, 'error.message', '') : '';
+                $emit('error', ['text' => $refused
+                    ? 'The AI service refused the request'.(Legacy::role() === 1 && $why !== '' ? ': '.mb_substr($why, 0, 300) : ' — an admin can see why in the AI Audit Log.')
+                    : 'The AI service could not be reached ('.class_basename($e).'). Please try again in a moment.']);
+                AiAudit::log('error', $e instanceof APIStatusException ? 'AI service HTTP '.$e->status : 'AI service unreachable',
+                    ['message' => mb_substr($why !== '' ? $why : $e->getMessage(), 0, 1000)], 'error', $conversationId);
 
                 break;
             }
@@ -101,8 +112,12 @@ class AgentService
             $this->store($conversationId, $assistant, $text !== '' ? $text : null);
 
             $stop = $response['stop_reason'];
+            if ($text !== '' && $stop !== 'tool_use') {
+                AiAudit::log('answer', $response['model'], ['text' => $text, 'cost_this_question' => round($spent, 6)], 'ok', $conversationId);
+            }
             if ($stop === 'refusal') {
                 $emit('error', ['text' => 'The assistant declined this request'.(isset($response['stop_details']['explanation']) ? ': '.$response['stop_details']['explanation'] : '.')]);
+                AiAudit::log('refusal', (string) ($response['stop_details']['category'] ?? ''), $response['stop_details'] ?? null, 'refused', $conversationId);
                 $answered = true;
 
                 break;
@@ -153,16 +168,36 @@ class AgentService
 
         $input = is_array($use['input'] ?? null) ? $use['input'] : [];
         $emit('status', ['text' => $tool->status($input)]);
+        $started = microtime(true);
 
         try {
-            return [...$result, 'content' => $tool->run($input, $context)];
+            // data tools are read-only: no write reaches the database and their transaction is rolled back
+            $output = $tool->readOnly()
+                ? ReadOnlyGuard::run(fn () => $tool->run($input, $context))
+                : $tool->run($input, $context);
+            $this->auditTool($tool, $input, $output, 'ok', $context, $started);
+
+            return [...$result, 'content' => $output];
         } catch (RuntimeException $e) {
+            $this->auditTool($tool, $input, $e->getMessage(), str_starts_with($e->getMessage(), 'Refused') || str_contains($e->getMessage(), 'may not') ? 'refused' : 'error', $context, $started);
+
             return [...$result, 'content' => $e->getMessage(), 'is_error' => true];
         } catch (Throwable $e) {
             report($e);
+            $message = 'The tool failed ('.mb_substr($e->getMessage(), 0, 200).'). Try another way.';
+            $this->auditTool($tool, $input, $message, 'error', $context, $started);
 
-            return [...$result, 'content' => 'The tool failed ('.class_basename($e).': '.mb_substr($e->getMessage(), 0, 200).'). Try another way.', 'is_error' => true];
+            return [...$result, 'content' => $message, 'is_error' => true];
         }
+    }
+
+    /** Every tool call in the audit trail: what was asked, what came back (as the model saw it), how long it took. */
+    private function auditTool(Tool $tool, array $input, string $output, string $outcome, ToolContext $context, float $started): void
+    {
+        AiAudit::log('tool', $tool->name(), [
+            'input' => $input,
+            'output' => mb_substr($output, 0, 4000),
+        ], $outcome, $context->conversationId, (int) round(1000 * (microtime(true) - $started)));
     }
 
     /** @return array<int, array{role: string, content: mixed}> */

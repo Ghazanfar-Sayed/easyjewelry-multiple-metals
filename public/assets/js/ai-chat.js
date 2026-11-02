@@ -315,20 +315,230 @@
     input.style.height = Math.min(180, input.scrollHeight) + 'px';
   }
 
+  // ---------------------------------------------------------------- "/" commands
+  // Built-in: /go /new /report /usage /help; the company's own come from Settings (AiCommands).
+  // They run here in the browser; only a prompt command (and /report) asks the assistant.
+
+  var ui = root.dataset.ui === 'filament' ? 'filament' : 'classic';
+  var palette = document.createElement('div');
+  palette.className = 'ejai-palette';
+  palette.setAttribute('role', 'listbox');
+  palette.hidden = true;
+  form.parentNode.insertBefore(palette, form);
+  var items = [];
+  var active = 0;
+  var goTimer = null;
+
+  function loadCommands() {
+    return api('/ai/commands').then(function (data) { state.commands = data.commands || []; }).catch(function () {});
+  }
+
+  function parseCommand(text) {
+    var m = /^\/([a-z0-9-]*)(?:\s+([\s\S]*))?$/i.exec(text.trim());
+    return m ? { name: m[1].toLowerCase(), rest: (m[2] || '').trim(), spaced: /^\/\S*\s/.test(text) } : null;
+  }
+
+  function showPalette(list) {
+    items = list;
+    active = 0;
+    if (!list.length) { palette.hidden = true; return; }
+    palette.innerHTML = list.map(function (it, i) {
+      return '<div class="ejai-pal-item' + (i === 0 ? ' active' : '') + '" role="option" data-pal="' + i + '">' +
+        '<span class="k">' + esc(it.label) + '</span><span class="d">' + esc(it.detail || '') + '</span></div>';
+    }).join('');
+    palette.hidden = false;
+  }
+
+  function hidePalette() {
+    palette.hidden = true;
+    items = [];
+  }
+
+  function moveActive(step) {
+    if (!items.length) { return; }
+    active = (active + step + items.length) % items.length;
+    Array.prototype.forEach.call(palette.children, function (el, i) { el.classList.toggle('active', i === active); });
+    palette.children[active].scrollIntoView({ block: 'nearest' });
+  }
+
+  function findPages(q) {
+    return api('/ai/go?ui=' + ui + '&q=' + encodeURIComponent(q));
+  }
+
+  function updatePalette() {
+    var text = input.value;
+    var cmd = text.charAt(0) === '/' ? parseCommand(text) : null;
+    if (!cmd) { hidePalette(); return; }
+
+    if (!cmd.spaced) {
+      var list = (state.commands || []).filter(function (c) { return c.name.indexOf(cmd.name) === 0; })
+        .map(function (c) { return { kind: 'command', label: c.hint, detail: c.description, command: c }; });
+      showPalette(list);
+      return;
+    }
+    if (cmd.name === 'go' && cmd.rest.length >= 2) {
+      clearTimeout(goTimer);
+      goTimer = setTimeout(function () {
+        findPages(cmd.rest).then(function (data) {
+          if (input.value.trim().indexOf('/go') !== 0) { return; }
+          showPalette((data.pages || []).map(function (p) {
+            return { kind: 'page', label: p.title, detail: p.menu, page: p, query: cmd.rest };
+          }));
+        }).catch(function () {});
+      }, 180);
+      return;
+    }
+    hidePalette();
+  }
+
+  function pick(item) {
+    hidePalette();
+    if (item.kind === 'page') {
+      input.value = '';
+      autosize();
+      openPage(item.page, item.query);
+      return;
+    }
+    var c = item.command;
+    var needsText = /</.test(c.hint);
+    if (needsText) {
+      input.value = '/' + c.name + ' ';
+      input.focus();
+      updatePalette();
+    } else {
+      input.value = '';
+      runCommand('/' + c.name);
+    }
+  }
+
+  /** Open a page found by /go (or a link command); a classic sidebar form opens as its pop-up. */
+  function openPage(page, query) {
+    var target = page.modal ? 'modal:' + page.modal : page.url;
+    // recorded in the audit trail before leaving the page
+    fetch(base + '/ai/go?pick=' + encodeURIComponent(target) + '&ui=' + ui + '&q=' + encodeURIComponent(query || ''),
+      { credentials: 'same-origin', keepalive: true, headers: { 'Accept': 'application/json' } }).catch(function () {});
+
+    if (page.modal) {
+      if (window.jQuery && document.getElementById(page.modal)) {
+        root.dispatchEvent(new CustomEvent('ejai:close'));
+        window.jQuery('#' + page.modal).modal('show');
+      } else {
+        localMessage('The form "' + page.title + '" opens from the sidebar of the classic screens: ' + page.menu + '.');
+      }
+      return;
+    }
+    window.location.href = page.url;
+  }
+
+  function localMessage(markdownText, choices) {
+    empty.style.display = 'none';
+    var bot = addBot();
+    bot.setText(markdownText);
+    if (choices && choices.length) {
+      var box = bot.el.querySelector('.ejai-reports');
+      choices.forEach(function (p, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ejai-choice';
+        b.dataset.choice = String(i);
+        b.innerHTML = '<b>' + esc(p.title) + '</b><small>' + esc(p.menu) + '</small>';
+        b.addEventListener('click', function () { openPage(p, p.query); });
+        box.appendChild(b);
+      });
+    }
+    scroll();
+  }
+
+  function fill(template, text) {
+    if (template.indexOf('{input}') !== -1) { return template.split('{input}').join(text); }
+    return text ? template + '\n\n' + text : template;
+  }
+
+  function runCommand(text) {
+    var cmd = parseCommand(text);
+    if (!cmd) { return; }
+    input.value = '';
+    autosize();
+
+    if (cmd.name === 'go') {
+      if (!cmd.rest) { localMessage('Type the page after **/go**, e.g. `/go create invoice`, `/go purchase`, `/go party balances`.'); return; }
+      findPages(cmd.rest).then(function (data) {
+        var pages = (data.pages || []).map(function (p) { p.query = cmd.rest; return p; });
+        if (!pages.length) {
+          localMessage('No page you may open matches **' + esc(cmd.rest) + '**. Try other words, or ask the assistant how to do it.');
+        } else if (data.direct) {
+          openPage(pages[0], cmd.rest);
+        } else {
+          localMessage('Which page do you mean?', pages);
+        }
+      }).catch(function () { localMessage('The page list could not be loaded. Try again.'); });
+      return;
+    }
+    if (cmd.name === 'new') { newChat(); return; }
+    if (cmd.name === 'usage' && root.dataset.usageUrl) { window.location.href = root.dataset.usageUrl; return; }
+    if (cmd.name === 'report') {
+      if (!cmd.rest) { localMessage('Say what the report should show, e.g. `/report sales per customer this month`.'); return; }
+      ask('Make a printable report: ' + cmd.rest);
+      return;
+    }
+    if (cmd.name === 'help' || cmd.name === '') {
+      localMessage('**Commands**\n\n' + (state.commands || []).map(function (c) {
+        return '- `' + c.hint + '` — ' + c.description;
+      }).join('\n') + '\n\nTyping **/** shows them as you type. Anything else is a question for the assistant.');
+      return;
+    }
+
+    var custom = (state.commands || []).filter(function (c) { return c.name === cmd.name && c.type !== 'builtin'; })[0];
+    if (!custom) { localMessage('Unknown command **/' + esc(cmd.name) + '**. Type `/help` for the list.'); return; }
+    if (custom.type === 'link') {
+      openPage({ title: '/' + custom.name, url: base + custom.template, modal: '' }, '/' + custom.name);
+      return;
+    }
+    ask(fill(custom.template, cmd.rest));
+  }
+
+  function submit(text) {
+    if (text.trim().charAt(0) === '/') { runCommand(text); } else { ask(text); }
+  }
+
   // ---------------------------------------------------------------- events
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
-    ask(input.value);
+    submit(input.value);
   });
 
   input.addEventListener('keydown', function (e) {
+    if (!palette.hidden && items.length) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); moveActive(1); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); moveActive(-1); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hidePalette(); return; }
+      if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+        var it = items[active];
+        // a command already typed out in full with its text runs as typed
+        var typed = parseCommand(input.value);
+        if (!(e.key === 'Enter' && it.kind === 'command' && typed && typed.spaced)) {
+          e.preventDefault();
+          pick(it);
+          return;
+        }
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      ask(input.value);
+      hidePalette();
+      submit(input.value);
     }
   });
-  input.addEventListener('input', autosize);
+  input.addEventListener('input', function () {
+    autosize();
+    updatePalette();
+  });
+  input.addEventListener('blur', function () { setTimeout(hidePalette, 150); });
+  palette.addEventListener('mousedown', function (e) {
+    var el = e.target.closest('[data-pal]');
+    if (el) { e.preventDefault(); pick(items[Number(el.dataset.pal)]); }
+  });
 
   root.addEventListener('click', function (e) {
     var t = e.target.closest('[data-action],[data-ask],[data-id],[data-delete]');
@@ -356,9 +566,11 @@
       if (!state.loaded) {
         state.loaded = true;
         loadList();
+        loadCommands();
       }
     });
   } else {
     loadList();
+    loadCommands();
   }
 })();

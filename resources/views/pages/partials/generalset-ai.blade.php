@@ -17,7 +17,7 @@
       </div>
     </div>
     <div class="card-body">
-      <p class="text-muted mb-3">Answers questions about the company, builds printable reports and explains how to use the software. Who may use it is set per role (pages "aiassistant" and "aiusage"; "AI Assistant: free database questions" for its own SQL).</p>
+      <p class="text-muted mb-3">Answers questions about the company, builds printable reports and explains how to use the software. Who may use it is set per role (pages "aiassistant", "aiusage" and "aiaudit"); what it may show follows each user's own report and document permissions. It is read-only and every step is recorded in the <a href="{{ url('/aiaudit') }}">AI Audit Log</a>.</p>
 
       <div class="row">
         <div class="col-md-3">
@@ -65,6 +65,29 @@
       </div>
 
       <hr>
+      <h5>Chat commands</h5>
+      <p class="text-muted">Your own "/" commands for the chat, next to the built-in /go, /new, /report, /usage and /help. A <b>prompt</b> asks the assistant a saved question ({input} is replaced by what the user types after the command); a <b>link</b> opens a page of this software (an address starting with /).</p>
+      <input type="hidden" name="ai_commands_form" value="1">
+      <div class="table-responsive">
+        <table class="table table-sm" id="ai-commands">
+          <thead><tr><th style="width:160px">Command</th><th style="width:150px">Type</th><th>Prompt or page address</th><th style="width:220px">Description</th><th style="width:40px"></th></tr></thead>
+          <tbody>
+            @foreach (\App\Services\Ai\AiCommands::custom() as $i => $command)
+              <tr>
+                <td><div class="input-group input-group-sm"><div class="input-group-prepend"><span class="input-group-text">/</span></div><input class="form-control" name="ai_commands[{{ $i }}][name]" value="{{ $command['name'] }}" pattern="[a-z0-9][a-z0-9-]{1,29}" required></div></td>
+                <td><select class="form-control form-control-sm" name="ai_commands[{{ $i }}][type]">@foreach (\App\Services\Ai\AiCommands::TYPES as $type => $label)<option value="{{ $type }}" @selected($command['type'] === $type)>{{ $label }}</option>@endforeach</select></td>
+                <td><textarea class="form-control form-control-sm" rows="1" name="ai_commands[{{ $i }}][template]" dir="auto" required>{{ $command['template'] }}</textarea></td>
+                <td><input class="form-control form-control-sm" name="ai_commands[{{ $i }}][description]" value="{{ $command['description'] }}" dir="auto"></td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger ai-command-remove" title="Remove"><i class="fas fa-times" style="color:inherit"></i></button></td>
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="ai-command-add"><i class="fas fa-plus" style="color:inherit"></i> Add command</button>
+      <small class="text-muted d-block mt-1">Examples: <code>/eod</code> prompt "Today's sales, purchases, money received and paid as a printable report" · <code>/bills</code> link <code>/viewbills</code></small>
+
+      <hr>
       <h5>Privacy &amp; policy</h5>
       <p class="text-muted">The assistant reads this with every question and follows it over anything a user asks. Upload a PDF, TXT or MD file: its text appears below so you can check exactly what the assistant reads, and edit it.</p>
 
@@ -110,6 +133,24 @@
 </form>
 @push('scripts')
 <script>
+  (function () {
+    var next = $('#ai-commands tbody tr').length;
+    var types = @json(\App\Services\Ai\AiCommands::TYPES);
+    $('#ai-command-add').on('click', function () {
+      var i = next++;
+      var options = Object.keys(types).map(function (t) { return '<option value="' + t + '">' + types[t] + '</option>'; }).join('');
+      $('#ai-commands tbody').append(
+        '<tr>' +
+        '<td><div class="input-group input-group-sm"><div class="input-group-prepend"><span class="input-group-text">/</span></div><input class="form-control" name="ai_commands[' + i + '][name]" pattern="[a-z0-9][a-z0-9-]{1,29}" required></div></td>' +
+        '<td><select class="form-control form-control-sm" name="ai_commands[' + i + '][type]">' + options + '</select></td>' +
+        '<td><textarea class="form-control form-control-sm" rows="1" name="ai_commands[' + i + '][template]" dir="auto" required></textarea></td>' +
+        '<td><input class="form-control form-control-sm" name="ai_commands[' + i + '][description]" dir="auto"></td>' +
+        '<td><button type="button" class="btn btn-sm btn-outline-danger ai-command-remove" title="Remove"><i class="fas fa-times" style="color:inherit"></i></button></td>' +
+        '</tr>');
+    });
+    $('#ai-commands').on('click', '.ai-command-remove', function () { $(this).closest('tr').remove(); });
+  })();
+
   $('#ai_policy_file').on('change', function () {
     var name = (this.files[0] || {}).name || 'Choose file';
     $(this).next('.custom-file-label').text(name);

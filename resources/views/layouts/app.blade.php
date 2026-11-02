@@ -447,7 +447,7 @@
             $nav = [
                 'dailyreport'          => $page('dailyreport'),
                 // added after the port: the AI Assistant and its cost page
-                'ai'                   => $page(['aiassistant', 'aiusage']),
+                'ai'                   => $page(['aiassistant', 'aiusage', 'aiaudit']),
                 'reminders'            => $can('reminder.create') || $page('viewreminders'),
                 // added after the port: Transaction Search (allowed by viewparties.php) and Barcode Search (viewbarcodes.php)
                 'search'               => $page(['viewparties', 'viewbarcodes']),
@@ -533,6 +533,14 @@
                     <a href="{{ url('/aiusage') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Usage &amp; Cost</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('aiaudit'))
+                  <li class="nav-item">
+                    <a href="{{ url('/aiaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Audit Log</p>
                     </a>
                   </li>
                   @endif

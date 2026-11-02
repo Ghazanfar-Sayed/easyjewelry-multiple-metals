@@ -252,6 +252,82 @@ class KnowledgeGraph
         return $out;
     }
 
+    /**
+     * The "/go" command of the chat: pages of one UI ('classic' | 'filament') the user may open whose
+     * name, menu or address matches every word of $query, best first. Classic pages count only when
+     * the sidebar links them (the others need a document id); addresses with a {placeholder} never.
+     *
+     * In the classic UI the sidebar's pop-up forms ("Add Party" ...) count too: they come back with
+     * 'modal' (the element id to open) instead of a url.
+     *
+     * @return array<int, array{title: string, menu: string, url: string, modal: string, score: int}>
+     */
+    public static function findPages(string $query, string $ui, int $limit = 6): array
+    {
+        // "/go to the create invoice" = "/go create invoice"
+        $query = (string) preg_replace('/^\s*(go\s+)?(to\s+)?(the\s+|open\s+)?/i', '', $query);
+        $groups = self::wordGroups($query);
+        if ($groups === []) {
+            return [];
+        }
+        $phrase = mb_strtolower(trim($query));
+
+        $scored = [];
+        foreach (self::load()['nodes'] ?? [] as $node) {
+            $modal = ($node['type'] ?? '') === 'modal' && $ui === 'classic' ? substr((string) $node['id'], strlen('modal:')) : '';
+            if ($modal === '' && (($node['type'] ?? '') !== 'page' || ($node['ui'] ?? '') !== $ui || (string) $node['url'] === ''
+                || str_contains((string) $node['url'], '{') || ($ui === 'classic' && (string) $node['menu'] === ''))) {
+                continue;
+            }
+            $label = mb_strtolower((string) $node['label']);
+            $menu = mb_strtolower((string) $node['menu']);
+            $url = mb_strtolower((string) $node['url']);
+
+            $score = 0;
+            foreach ($groups as $variants) {
+                $best = 0;
+                foreach ($variants as $i => $word) {
+                    // the word as typed outranks its synonyms
+                    $weight = $i === 0 ? 1.0 : 0.8;
+                    $best = max($best, (int) round($weight * (str_contains($label, $word) ? 10 : (str_contains($url, $word) ? 4 : (str_contains($menu, $word) ? 3 : 0)))));
+                }
+                if ($best === 0) {
+                    continue 2; // every word must match something
+                }
+                $score += $best;
+            }
+            if ($label === $phrase) {
+                $score += 20;
+            } elseif (str_starts_with($label, $phrase)) {
+                $score += 8;
+            }
+            // shorter names are the more general pages ("Create Invoice" before "Create Invoice Wholesale")
+            $score -= (int) floor(mb_strlen($label) / 25);
+            // audit logs and drill-down pages only when asked for
+            foreach (['audit', 'detail'] as $aside) {
+                if (str_contains($label, $aside) && ! str_contains($phrase, $aside)) {
+                    $score -= 5;
+                }
+            }
+            $node['modal'] = $modal;
+            $scored[] = [$score, $node];
+        }
+        usort($scored, fn ($a, $b) => $b[0] <=> $a[0] ?: strcmp((string) $a[1]['label'], (string) $b[1]['label']));
+
+        $out = [];
+        foreach ($scored as [$score, $node]) {
+            if (! self::mayOpen((array) ($node['access'] ?? ['any']))) {
+                continue;
+            }
+            $out[] = ['title' => (string) $node['label'], 'menu' => (string) $node['menu'], 'url' => (string) $node['url'], 'modal' => (string) $node['modal'], 'score' => $score];
+            if (count($out) >= $limit) {
+                break;
+            }
+        }
+
+        return $out;
+    }
+
     private static function mayOpen(array $access): bool
     {
         try {
@@ -259,6 +335,7 @@ class KnowledgeGraph
                 'allows' => LegacyAccess::allows((string) $access[1]),
                 'can' => LegacyAccess::can((string) $access[1]),
                 'page', 'resource' => class_exists($access[1]) && (bool) $access[1]::canAccess(),
+                'resource-create' => class_exists($access[1]) && (bool) $access[1]::canAccess() && (bool) $access[1]::canCreate(),
                 default => true,
             };
         } catch (Throwable) {
@@ -268,6 +345,16 @@ class KnowledgeGraph
 
     /** @return array<string> */
     private static function words(string $query): array
+    {
+        return array_values(array_unique(array_merge(...array_values(self::wordGroups($query)) ?: [[]])));
+    }
+
+    /**
+     * Each meaningful word of $query with its synonyms (the word itself first).
+     *
+     * @return array<int, array<int, string>>
+     */
+    private static function wordGroups(string $query): array
     {
         static $stop = ['the', 'and', 'how', 'can', 'what', 'where', 'which', 'for', 'with', 'from', 'into', 'this', 'that', 'does', 'do', 'want', 'need', 'make', 'use', 'using', 'show', 'about', 'page', 'there', 'are', 'you', 'please', 'should', 'would', 'when', 'why', 'who', 'all', 'any', 'one'];
 
@@ -290,9 +377,9 @@ class KnowledgeGraph
             }
             // crude singular so "invoices" finds "invoice"
             $word = mb_strlen($word) > 4 && str_ends_with($word, 's') ? mb_substr($word, 0, -1) : $word;
-            array_push($out, $word, ...($synonyms[$word] ?? []));
+            $out[$word] = array_values(array_unique([$word, ...($synonyms[$word] ?? [])]));
         }
 
-        return array_values(array_unique($out));
+        return array_values($out);
     }
 }

@@ -19,7 +19,10 @@ files must keep:
   has the "AI Assistant" section and calls `AiSettings::save()` in `save()`. `GeneralsetController` is
   untouched.
 * `includes/header.php` → `layouts/app.blade.php`: the "AI Assistant" sidebar group after Daily
-  Report and `$nav['ai']`; `AdminPanelProvider::GROUPS` / `GROUP_ICONS` gain "AI Assistant".
+  Report (Ask / Usage & Cost / Audit Log) and `$nav['ai']`; `AdminPanelProvider::GROUPS` / `GROUP_ICONS`
+  gain "AI Assistant".
+* `includes/footer.php` → `layouts/app.blade.php`: `@include('ai.partials.launcher')` (the floating chat
+  button) before `@stack('scripts')`; the panel adds it with a `BODY_END` render hook.
 * `tbl_config` gains `ai_*` columns (listed in `ImportLegacyBackup::ADDED_COLUMNS`).
 
 Grep marker: `PORT-ERA ADDITION` next to "AI Assistant".

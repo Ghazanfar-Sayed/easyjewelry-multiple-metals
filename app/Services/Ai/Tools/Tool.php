@@ -19,6 +19,15 @@ abstract class Tool
     /** @param  array<string, mixed>  $input */
     abstract public function run(array $input, ToolContext $context): string;
 
+    /**
+     * Read-only tools run inside App\Services\Ai\ReadOnlyGuard (no write reaches the database). Only
+     * a tool that records the assistant's own output (create_report → tbl_ai_report) says false.
+     */
+    public function readOnly(): bool
+    {
+        return true;
+    }
+
     /** The line the chat shows while the tool runs. */
     public function status(array $input): string
     {
@@ -43,13 +52,18 @@ abstract class Tool
         ];
     }
 
-    /** @return array<string, mixed> the from / to / branch trio most data tools take */
+    /**
+     * The from / to / branch trio most data tools take. Optional values are "" / 0 rather than null:
+     * strict schemas allow few nullable (union-typed) parameters across all tools together.
+     *
+     * @return array<string, mixed>
+     */
     protected static function periodProperties(): array
     {
         return [
-            'from' => ['type' => ['string', 'null'], 'description' => 'YYYY-MM-DD; null = first day of the current month'],
-            'to' => ['type' => ['string', 'null'], 'description' => 'YYYY-MM-DD; null = today'],
-            'branch' => ['type' => ['integer', 'null'], 'description' => 'tbl_branch.id; null = all branches the user may see'],
+            'from' => ['type' => 'string', 'description' => 'YYYY-MM-DD; "" = first day of the current month'],
+            'to' => ['type' => 'string', 'description' => 'YYYY-MM-DD; "" = today'],
+            'branch' => ['type' => 'integer', 'description' => 'tbl_branch.id; 0 = all branches the user may see'],
         ];
     }
 }

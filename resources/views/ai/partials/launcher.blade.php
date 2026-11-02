@@ -83,6 +83,8 @@
 
       button.addEventListener('click', function () { toggle(pop.hidden); });
       pop.querySelector('[data-ejai-close]').addEventListener('click', function () { toggle(false); });
+      // "/go new customer" in the classic UI opens the sidebar's form: the pop-up makes way for it
+      document.getElementById('ejai').addEventListener('ejai:close', function () { if (!pop.hidden) { toggle(false); } });
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && !pop.hidden) { toggle(false); }
       });

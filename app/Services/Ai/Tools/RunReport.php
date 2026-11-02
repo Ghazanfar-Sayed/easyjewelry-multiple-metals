@@ -16,6 +16,7 @@ use App\Services\SalesAnalysisService;
 use App\Services\TradingProfitService;
 use App\Services\TrialBalanceService;
 use App\Services\VatRegisterService;
+use App\Support\LegacyAccess;
 use RuntimeException;
 
 /**
@@ -52,6 +53,32 @@ class RunReport extends Tool
         'daily_revaluations' => 'metal revaluations',
     ];
 
+    /**
+     * report => the report pages it mirrors: the user's role must be allowed one of them
+     * (LegacyAccess::allows), so the assistant shows nobody a figure their own screens would not.
+     */
+    public const PAGES = [
+        'profit_and_loss' => ['tradingprofitandloss'], 'fifo_profit' => ['profitandlosssheet'],
+        'trial_balance' => ['trialbalance'], 'metal_ledger' => ['profitandlosssheet', 'trialbalance'],
+        'party_balances' => ['partybalances'], 'account_balances' => ['accountbalances'],
+        'stock_aging' => ['stockaging'], 'branch_stock' => ['branch'],
+        'sales_by_supplier' => ['salesreportbysupplier'], 'sales_by_purity' => ['salesreportbypurity'],
+        'sales_by_item' => ['salesreportbyitem'], 'sales_by_month' => ['salesreportbymonth'],
+        'sales_by_party' => ['salesreportbyparty'], 'sales_by_party_type' => ['salesreportbycustomertype'],
+        'sales_by_nationality' => ['salesreportbynationality'], 'sales_by_document' => ['salesreportbyparty', 'salesreportbybranch'],
+        'purchases_by_supplier' => ['purchasereportbysupplier'], 'purchases_by_purity' => ['purchasereportbypurity'],
+        'purchases_by_item' => ['purchasereportbyitem'], 'purchases_by_month' => ['purchasereportbymonth'],
+        'purchases_by_party' => ['purchasereportbyparty'], 'purchases_by_document' => ['purchasereportbyparty', 'purchasereportbybranch'],
+        'stock_by_supplier' => ['purchasereportbysupplier'],
+        'vat_by_code' => ['vatreport'], 'vat_zero_rated' => ['vatreport'], 'vat_expenses' => ['vatreport'],
+    ];
+
+    /** Whether the current user may run $report (the daily-report sections need the daily report). */
+    public static function allowed(string $report): bool
+    {
+        return LegacyAccess::allows(self::PAGES[$report] ?? (str_starts_with($report, 'daily_') ? ['dailyreport'] : ['__none__']));
+    }
+
     private const DAILY = [
         'daily_sales' => 'Sales', 'daily_purchases' => 'Purchases', 'daily_sales_returns' => 'SalesReturns',
         'daily_purchase_returns' => 'PurchaseReturns', 'daily_received' => 'Received', 'daily_paid' => 'Paid',
@@ -80,8 +107,8 @@ class RunReport extends Tool
         return [
             'report' => ['type' => 'string', 'enum' => array_keys(self::REPORTS)],
             ...self::periodProperties(),
-            'karat' => ['type' => ['string', 'null'], 'description' => 'filter for sales_by_item / *_by_month / stock_by_supplier, e.g. "22K"; else null'],
-            'show_zero' => ['type' => ['boolean', 'null'], 'description' => 'include zero balances / items (balances, branch_stock); default false'],
+            'karat' => ['type' => 'string', 'description' => 'filter for sales_by_item / *_by_month / stock_by_supplier, e.g. "22K"; "" = all'],
+            'show_zero' => ['type' => 'boolean', 'description' => 'include zero balances / items (balances, branch_stock)'],
         ];
     }
 
@@ -95,6 +122,9 @@ class RunReport extends Tool
         $report = (string) ($input['report'] ?? '');
         if (! isset(self::REPORTS[$report])) {
             throw new RuntimeException("Unknown report \"$report\".");
+        }
+        if (! self::allowed($report)) {
+            throw new RuntimeException("This user's role may not open the $report report. Tell the user to ask an admin for that report page.");
         }
         [$from, $to] = $context->period($input['from'] ?? null, $input['to'] ?? null);
         $branch = $context->branch(isset($input['branch']) ? (int) $input['branch'] : null);

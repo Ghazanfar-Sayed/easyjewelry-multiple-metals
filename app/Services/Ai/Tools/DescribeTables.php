@@ -4,7 +4,10 @@ namespace App\Services\Ai\Tools;
 
 use App\Services\Ai\KnowledgeGraph;
 
-/** Column types, meanings and joins of a few tables, from the knowledge graph. */
+/**
+ * How the data is stored and related (the knowledge graph): structure only, never data. For
+ * questions like "where is the salesman of an invoice kept?" or "how are bills linked to payments?".
+ */
 class DescribeTables extends Tool
 {
     public function name(): string
@@ -14,7 +17,7 @@ class DescribeTables extends Tool
 
     public function description(): string
     {
-        return 'Column types, code meanings and known joins of up to 8 tables, plus the join path between consecutive tables. Call it before writing SQL on tables whose columns or joins you are not sure of.';
+        return 'Explain how data is stored: the columns, code meanings and links (joins) of up to 8 database tables, and how two tables are connected. Structure only, no records. Use it to answer questions about how the software keeps its data.';
     }
 
     protected function properties(): array

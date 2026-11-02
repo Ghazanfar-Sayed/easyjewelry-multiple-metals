@@ -34,15 +34,11 @@ class Permissions
     /** Non-admin roles only see / print the documents they created, unless they have this. */
     public const ALL_USERS = 'documents.all_users';
 
-    /** AI Assistant (port-era): may let the assistant run its own read-only SQL (all-branch users only). */
-    public const AI_SQL = 'ai.sql';
-
     /** AI Assistant: sees the AI cost of every user on the AI Usage page (without it: only their own). */
     public const AI_USAGE_ALL = 'ai.usage_all';
 
     public const SPECIAL = [
         self::ALL_USERS => 'Documents of all users — list and print invoices, bills, layaways and transactions entered by every user (without it: only the user\'s own)',
-        self::AI_SQL => 'AI Assistant: free database questions — the assistant may write its own read-only SQL (only for users who see all branches; without it: the built-in reports only)',
         self::AI_USAGE_ALL => 'AI Assistant: costs of all users — the AI Usage page shows every user\'s spending (without it: only the user\'s own)',
     ];
 

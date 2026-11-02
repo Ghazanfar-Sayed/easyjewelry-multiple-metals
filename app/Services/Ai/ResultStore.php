@@ -138,7 +138,7 @@ class ResultStore
                 $numbers++;
             }
             // ids and years are numbers but summing them means nothing
-            if ($numbers > 0 && ! preg_match('/(^id$|_id$|^year$|refnumber|^type$|^branch$|^party$|^account$|barcode|_code$|^key$)/i', (string) $column)) {
+            if ($numbers > 0 && ! preg_match('/(^id$|_id$|^year$|refnumber|^type$|^branch$|^party$|^account$|barcode|_code$|^key$|karat|purity|rate|_pct$|percent|^method$)/i', (string) $column)) {
                 $out[(string) $column] = [$sum, $min, $max];
             }
         }

@@ -4,8 +4,6 @@ namespace App\Services\Ai\Tools;
 
 use App\Services\Ai\ResultStore;
 use App\Support\Legacy;
-use App\Support\LegacyAccess;
-use App\Support\Permissions;
 use Illuminate\Support\Carbon;
 use RuntimeException;
 
@@ -39,11 +37,6 @@ class ToolContext
     public function allBranches(): bool
     {
         return Legacy::branch() === 0;
-    }
-
-    public function maySql(): bool
-    {
-        return $this->allBranches() && (Legacy::role() === 1 || LegacyAccess::can(Permissions::AI_SQL));
     }
 
     /** @return array{0: string, 1: string} from, to as Y-m-d */

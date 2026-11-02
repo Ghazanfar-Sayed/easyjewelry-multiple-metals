@@ -148,6 +148,15 @@ class AiSettings
             'ai_blocked_columns' => trim((string) ($input['ai_blocked_columns'] ?? '')),
         ];
 
+        // the company's slash commands (both forms always send the list; absent = leave as is)
+        if (array_key_exists('ai_commands', $input)) {
+            [$commands, $error] = AiCommands::normalise(array_values((array) $input['ai_commands']));
+            if ($error !== null) {
+                return $error;
+            }
+            $update['ai_commands'] = $commands !== [] ? json_encode($commands, JSON_UNESCAPED_UNICODE) : null;
+        }
+
         if ($uploadPath !== null && $uploadPath !== '') {
             $extension = strtolower(pathinfo((string) ($uploadName ?: $uploadPath), PATHINFO_EXTENSION));
             if (! in_array($extension, self::POLICY_EXTENSIONS, true)) {
@@ -179,8 +188,12 @@ class AiSettings
         }
         $update['ai_policy_text'] = $policy !== '' ? $policy : null;
 
+        $before = (array) app(SiteConfig::class)->row();
         DB::table('tbl_config')->where('id', 1)->update($update);
         app(SiteConfig::class)->refresh();
+
+        unset($update['ai_policy_updated_at']);
+        AiAudit::settingsChanged(array_intersect_key($before, $update), $update);
 
         return null;
     }
@@ -192,12 +205,15 @@ class AiSettings
             Storage::disk('local')->delete($old);
         }
 
+        $before = self::policyText();
         DB::table('tbl_config')->where('id', 1)->update([
             'ai_policy_file' => null,
             'ai_policy_text' => null,
             'ai_policy_updated_at' => now()->format('Y-m-d H:i:s'),
         ]);
         app(SiteConfig::class)->refresh();
+
+        AiAudit::settingsChanged(['ai_policy_text' => $before], ['ai_policy_text' => '']);
     }
 
     public static function saveUploaded(array $input, ?UploadedFile $file): ?string

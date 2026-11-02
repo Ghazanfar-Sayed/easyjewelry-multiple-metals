@@ -222,3 +222,32 @@
   .ejai-pop { width: calc(100vw - 24px); height: calc(100vh - 100px); }
 }
 @media print { .ejai-float { display: none !important; } }
+
+/* "/" commands: the palette above the input, and the page choices of /go */
+.ejai-palette { margin: 0 14px; max-height: 240px; overflow-y: auto; border: 1px solid var(--ejai-line); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--ejai-bg); box-shadow: 0 -6px 16px rgba(0, 0, 0, .08); }
+.ejai-palette[hidden] { display: none; }
+.ejai-pal-item { display: flex; gap: 10px; align-items: baseline; padding: 7px 12px; cursor: pointer; }
+.ejai-pal-item .k { font-weight: 600; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+.ejai-pal-item .d { color: var(--ejai-mute); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ejai-pal-item.active, .ejai-pal-item:hover { background: var(--ejai-user); }
+.ejai.compact .ejai-palette { margin: 0 10px; }
+.ejai-choice { display: block; width: 100%; text-align: left; margin-top: 6px; padding: 8px 12px; border: 1px solid var(--ejai-line); border-left: 4px solid var(--ejai-acc); border-radius: 8px; background: var(--ejai-side); color: var(--ejai-ink); cursor: pointer; }
+.ejai-choice:hover { border-color: var(--ejai-acc); }
+.ejai-choice b { display: block; font-weight: 600; }
+.ejai-choice small { color: var(--ejai-mute); }
+
+/* AI Audit Log (resources/views/ai/partials/audit-table.blade.php), both UIs */
+.ejau-scroll { overflow-x: auto; }
+.ejau-audit td { vertical-align: top; font-size: 13px; }
+.ejau-nowrap { white-space: nowrap; }
+.ejau-mute { opacity: .6; }
+.ejau-summary { max-width: 520px; overflow-wrap: anywhere; }
+.ejau-pre { max-width: 640px; max-height: 360px; overflow: auto; white-space: pre-wrap; font-size: 12px; background: rgba(127, 127, 127, .08); padding: 8px; border-radius: 6px; }
+.ejau-pill { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; background: rgba(127, 127, 127, .15); }
+.ejau-pill.ejau-ok { background: #e3f3ea; color: #1f7a4d; }
+.ejau-pill.ejau-refused, .ejau-pill.ejau-blocked { background: #fff3d9; color: #8a5a00; }
+.ejau-pill.ejau-error { background: #fde8e8; color: #a12b2b; }
+.dark .ejau-pill.ejau-ok { background: #17321f; color: #7fd3a6; }
+.dark .ejau-pill.ejau-refused, .dark .ejau-pill.ejau-blocked { background: #3a2c10; color: #f0c46a; }
+.dark .ejau-pill.ejau-error { background: #3b1717; color: #f3a5a5; }
+.ejau-link { color: var(--primary-600, #1d4ed8); text-decoration: underline; }

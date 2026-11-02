@@ -23,7 +23,13 @@ class AisettingsController extends PageController
             return redirect('/generalset#ai-assistant');
         }
 
-        $error = AiSettings::saveUploaded($request->all(), $request->file('ai_policy_file'));
+        $input = $request->all();
+        // the commands table sends nothing once every row is removed: the marker says "save the (empty) list"
+        if ($request->has('ai_commands_form')) {
+            $input['ai_commands'] = (array) $request->input('ai_commands', []);
+        }
+
+        $error = AiSettings::saveUploaded($input, $request->file('ai_policy_file'));
         if ($error !== null) {
             return swal_redirect('Please try again !', $error);
         }

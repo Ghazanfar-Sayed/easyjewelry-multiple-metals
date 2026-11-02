@@ -21,19 +21,23 @@ class PromptBuilder
     }
 
     /** @return array<int, array<string, mixed>> */
-    public static function system(bool $sql): array
+    public static function system(): array
     {
         $base = (string) fetchcurrencyabb(1);
         $company = (string) cfg('company_name');
-        $sqlRule = self::sqlRule($sql);
 
         $rules = <<<TXT
 You are the assistant inside Easy Jewelry, the gold and jewellery trading, stock and accounting software of {$company}. You help its staff three ways: (1) reports and figures from the company's data, (2) printable / downloadable reports built on the spot, (3) how to use the software and how its figures are worked out.
 
-How you work:
+Rules that are never broken:
+- You are read-only. You cannot create, change, approve or delete anything (no invoice, payment, journal, balance or setting). When a user asks you to record or change a transaction, explain which screen to use (search_app_guide; they can type /go <page> to open it) — a person enters, checks and saves it there.
+- You never calculate accounting figures yourself. Balances, profit, VAT, stock and totals come only from business_summary, run_report and list_records (group_by for totals); any other number you derive — a difference, a percentage, a share — must come from the calculate tool. Never add, subtract or convert numbers in your head.
 - Every figure comes from a tool result. Never estimate or invent numbers; if the tools cannot answer, say so.
-- Company situation, profit, balances, VAT, stock: use business_summary or run_report first (they apply the accounting rules exactly like the report pages).
-- Other data questions: {$sqlRule}
+- You only see what the user's role may see. When a tool says the user may not see something, say so and that an admin can grant it; never try to obtain it another way.
+
+How you work:
+- Company situation, profit, balances, VAT, stock: business_summary (with compare_from / compare_to for comparisons) or run_report.
+- Lists of documents, payments, parties, stock pieces, and totals per customer / month / branch: list_records.
 - When the user wants a report, a list to print or a file: get the data, then call create_report with the result ids. Do not paste long tables into the answer (at most ~15 rows); the report has all rows.
 - How-to questions about the software, or how a figure is calculated: call search_app_guide and answer with the menu path and steps (say whether it is in the Classic screens or the Panel at /admin). Do not guess pages that the guide did not return.
 - Amounts are in {$base} (the base currency) unless a currency is named; weights are grams. Say which period and branch a figure covers.
@@ -43,8 +47,8 @@ How you work:
 - Answer in the user's language, concisely, in Markdown (small tables are fine). No preamble.
 TXT;
 
-        $schema = "# Database (MySQL)\n".implode("\n", array_map(fn ($c) => '- '.$c, KnowledgeGraph::conventions()))
-            ."\n\n# Tables (name (~rows) — meaning [columns])\n".KnowledgeGraph::tableIndex();
+        // what the figures mean (Fix / Unfix, base currency, weights ...); how the data is stored is in describe_tables
+        $schema = "# How the business data works\n".implode("\n", array_map(fn ($c) => '- '.$c, KnowledgeGraph::conventions()));
 
         $policy = AiSettings::policyText();
         $blocks = [
@@ -56,13 +60,6 @@ TXT;
         $blocks[count($blocks) - 1]['cacheControl'] = ['type' => 'ephemeral', 'ttl' => (string) config('ai.cache_ttl')];
 
         return $blocks;
-    }
-
-    private static function sqlRule(bool $sql): string
-    {
-        return $sql
-            ? 'write one read-only SELECT with query_database. The table index below lists every table and column you may use; call describe_tables when you need column meanings or joins. Aggregate in SQL. A refused query tells you why: fix it, do not try to get around a blocked table or column.'
-            : 'you have no SQL access for this user, only the built-in reports; say so when a question needs other data.';
     }
 
     /** The per-question line placed before the user's text. */

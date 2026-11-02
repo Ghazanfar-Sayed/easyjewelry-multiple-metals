@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="{{ asset('assets/css/ai-chat.css') }}?v={{ @filemtime(public_path('assets/css/ai-chat.css')) }}">
 <div class="ejai{{ $compact ? ' compact' : '' }}" id="ejai"
      data-lazy="{{ $compact ? '1' : '0' }}"
+     data-ui="{{ request()->is('admin', 'admin/*') ? 'filament' : 'classic' }}"
      data-base="{{ url('/') }}"
      data-csrf="{{ csrf_token() }}"
      data-ready="{{ $aiReady ? '1' : '0' }}"
@@ -43,7 +44,7 @@
     </div>
 
     <form class="ejai-input" autocomplete="off">
-      <textarea name="message" rows="1" maxlength="4000" placeholder="{{ $compact ? 'Ask the assistant…' : 'Ask the assistant…  (Enter to send, Shift+Enter for a new line)' }}" @disabled(! $aiReady)></textarea>
+      <textarea name="message" rows="1" maxlength="4000" placeholder="{{ $compact ? 'Ask, or type / for commands…' : 'Ask the assistant, or type / for commands (/go create invoice, /help)…' }}" @disabled(! $aiReady)></textarea>
       <button type="submit" class="ejai-send" @disabled(! $aiReady)>Send</button>
     </form>
     <div class="ejai-foot">

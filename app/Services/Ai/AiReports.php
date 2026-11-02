@@ -48,6 +48,8 @@ class AiReports
             'expires_at' => now()->addDays((int) config('ai.limits.report_days')),
         ]);
 
+        AiAudit::log('report.created', $uuid, ['title' => $title, 'rows' => $rows, 'sections' => array_map(fn ($s) => ['heading' => $s['heading'], 'columns' => $s['columns'], 'rows' => count($s['rows'])], $sections)], 'ok', $conversationId);
+
         return ['uuid' => $uuid, 'title' => $title, 'rows' => $rows];
     }
 
