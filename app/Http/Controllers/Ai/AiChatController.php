@@ -1,0 +1,163 @@
+<?php
+
+namespace App\Http\Controllers\Ai;
+
+use App\Http\Controllers\Controller;
+use App\Services\Ai\AgentService;
+use App\Services\Ai\AiSettings;
+use App\Services\Ai\ResultStore;
+use App\Services\Ai\UsageMeter;
+use App\Support\Legacy;
+use App\Support\LegacyAccess;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * AI Assistant endpoints shared by the classic /aiassistant page and the Filament AI Assistant page
+ * (public/assets/js/ai-chat.js). A user only ever sees their own conversations. POST /ai/chat
+ * answers as server-sent events so the reply shows while it is written — no queue needed, which
+ * keeps it working on shared hosting.
+ */
+class AiChatController extends Controller
+{
+    public static function allowed(): bool
+    {
+        return LegacyAccess::allows('aiassistant');
+    }
+
+    private function guard(): void
+    {
+        abort_unless(self::allowed(), 403);
+    }
+
+    public function conversations(): JsonResponse
+    {
+        $this->guard();
+
+        return response()->json([
+            'conversations' => DB::table('tbl_ai_conversation')->where('userid', Legacy::userId())
+                ->orderByDesc('updated_at')->limit(100)
+                ->get(['id', 'title', 'turns', 'total_cost', 'updated_at']),
+            'budget' => UsageMeter::status(Legacy::userId()),
+            'ready' => AiSettings::ready(),
+            'turns_warning' => (int) config('ai.limits.turns_warning'),
+        ]);
+    }
+
+    /** The turns of one conversation for the chat: question, answer text, report cards, cost. */
+    public function show(int $id): JsonResponse
+    {
+        $this->guard();
+        $conversation = $this->own($id);
+
+        $messages = DB::table('tbl_ai_message')->where('conversation_id', $id)->orderBy('id')->get(['role', 'display_text', 'content', 'created_at']);
+        $turns = [];
+        foreach ($messages as $message) {
+            if ($message->role === 'user' && $message->display_text !== null) {
+                $turns[] = ['question' => $message->display_text, 'answer' => '', 'from' => $message->created_at];
+            } elseif ($message->role === 'assistant' && $message->display_text !== null && $turns !== []) {
+                $turns[count($turns) - 1]['answer'] = trim($turns[count($turns) - 1]['answer']."\n\n".$message->display_text);
+            }
+        }
+
+        $reports = DB::table('tbl_ai_report')->where('conversation_id', $id)->where('expires_at', '>', now())->orderBy('id')->get(['uuid', 'title', 'row_count', 'created_at']);
+        $usage = DB::table('tbl_ai_usage')->where('conversation_id', $id)->orderBy('id')->get(['cost_usd', 'created_at']);
+        foreach ($turns as $i => &$turn) {
+            $until = $turns[$i + 1]['from'] ?? '9999-12-31';
+            $turn['reports'] = $reports->filter(fn ($r) => $r->created_at >= $turn['from'] && $r->created_at < $until)
+                ->map(fn ($r) => ['uuid' => $r->uuid, 'title' => $r->title, 'rows' => (int) $r->row_count])->values();
+            $turn['cost'] = round((float) $usage->filter(fn ($u) => $u->created_at >= $turn['from'] && $u->created_at < $until)->sum('cost_usd'), 6);
+            unset($turn['from']);
+        }
+        unset($turn);
+
+        return response()->json(['conversation' => $conversation, 'turns' => $turns]);
+    }
+
+    public function rename(Request $request, int $id): JsonResponse
+    {
+        $this->guard();
+        $this->own($id);
+        $title = trim((string) $request->input('title'));
+        if ($title !== '') {
+            DB::table('tbl_ai_conversation')->where('id', $id)->update(['title' => mb_substr($title, 0, 200)]);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** The conversation and its saved results go; its usage rows stay (the cost panel keeps the spend). */
+    public function destroy(int $id): JsonResponse
+    {
+        $this->guard();
+        $this->own($id);
+
+        DB::table('tbl_ai_message')->where('conversation_id', $id)->delete();
+        DB::table('tbl_ai_conversation')->where('id', $id)->delete();
+        (new ResultStore($id))->forgetAll();
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function chat(Request $request, AgentService $agent): StreamedResponse|JsonResponse
+    {
+        $this->guard();
+
+        $message = trim((string) $request->input('message'));
+        if ($message === '' || mb_strlen($message) > 4000) {
+            return response()->json(['error' => 'Write a question of up to 4000 characters.'], 422);
+        }
+        if (! AiSettings::ready()) {
+            return response()->json(['error' => AiSettings::enabled()
+                ? 'The AI Assistant has no API key yet (ANTHROPIC_API_KEY in .env).'
+                : 'The AI Assistant is switched off. An admin can switch it on in Settings > General.'], 422);
+        }
+
+        $id = (int) $request->input('conversation_id');
+        if ($id > 0) {
+            $this->own($id);
+        } else {
+            $id = (int) DB::table('tbl_ai_conversation')->insertGetId([
+                'userid' => Legacy::userId(),
+                'title' => 'New chat',
+                'branch' => Legacy::branch(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        return response()->stream(function () use ($agent, $id, $message) {
+            @set_time_limit(300);
+            ignore_user_abort(true); // finish and save the answer even if the tab is closed
+            // PHP's own output buffer would hold the events back; tests capture the stream in one
+            $live = ! app()->runningUnitTests();
+            while ($live && ob_get_level() > 0) {
+                ob_end_flush();
+            }
+
+            $send = function (string $event, array $data) use ($live): void {
+                echo 'event: '.$event."\n".'data: '.json_encode($data, JSON_UNESCAPED_UNICODE)."\n\n";
+                if ($live) {
+                    flush();
+                }
+            };
+
+            $send('conversation', ['id' => $id]);
+            $agent->ask($id, $message, $send);
+        }, 200, [
+            'Content-Type' => 'text/event-stream; charset=UTF-8',
+            'Cache-Control' => 'no-cache, no-transform',
+            'X-Accel-Buffering' => 'no', // nginx / LiteSpeed: do not buffer the stream
+        ]);
+    }
+
+    private function own(int $id): object
+    {
+        $conversation = DB::table('tbl_ai_conversation')->where('id', $id)->where('userid', Legacy::userId())->first();
+        abort_if($conversation === null, 404);
+
+        return $conversation;
+    }
+}

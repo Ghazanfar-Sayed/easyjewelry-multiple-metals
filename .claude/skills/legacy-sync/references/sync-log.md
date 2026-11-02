@@ -9,6 +9,21 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
+## 2026-11-02 — AI Assistant (port-era feature, no legacy file)
+
+Source: **no legacy source** — a new feature (README "AI Assistant"). What a re-port of these legacy
+files must keep:
+
+* `generalset.php` → `pages/generalset.blade.php` ends with `@include('pages.partials.generalset-ai')`
+  (its own form posting to `/generalset/ai`, AisettingsController); the Filament `GeneralSettings`
+  has the "AI Assistant" section and calls `AiSettings::save()` in `save()`. `GeneralsetController` is
+  untouched.
+* `includes/header.php` → `layouts/app.blade.php`: the "AI Assistant" sidebar group after Daily
+  Report and `$nav['ai']`; `AdminPanelProvider::GROUPS` / `GROUP_ICONS` gain "AI Assistant".
+* `tbl_config` gains `ai_*` columns (listed in `ImportLegacyBackup::ADDED_COLUMNS`).
+
+Grep marker: `PORT-ERA ADDITION` next to "AI Assistant".
+
 ## 2026-10-21 — fix: a Blade directive inside a JS comment broke the three wholesale pages
 
 Source: **no legacy source** — a defect in the port, introduced by commit `efba938` (the barcode

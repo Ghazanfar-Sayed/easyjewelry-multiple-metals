@@ -253,6 +253,47 @@ footer and terms text.
   for the classic UI), `Pages\InvoicetemplateController` + `pages/invoicetemplate.blade.php`,
   `App\Filament\Pages\InvoiceTemplates`, tests in `tests/Unit/InvoiceTemplateTest.php`.
 
+## AI Assistant
+
+**AI Assistant > Ask the Assistant** (classic `/aiassistant`, panel `/admin/ai-assistant`) is a chat
+on Claude (Anthropic API) for admins: reports and figures from the company data, reports built on the
+spot (Print / PDF, CSV, Excel), answers about the company's situation, and how to use the software.
+**AI Assistant > Usage & Cost** (`/aiusage`, `/admin/ai-usage`) shows what it cost. Port-era, no legacy
+file.
+
+* **Setup.** `ANTHROPIC_API_KEY` in `.env` (never in the database); optionally `AI_DB_USERNAME` /
+  `AI_DB_PASSWORD`, a MySQL user with SELECT only, for the `ai_readonly` connection. Then Settings >
+  General > AI Assistant: switch on, model, effort, the three budgets (company / user per month, per
+  question), "Hide personal data", more hidden columns, and the **privacy & policy** (PDF / TXT / MD
+  upload whose text is shown, editable, and read by the agent with every question).
+* **Who.** Pages `aiassistant` / `aiusage` in the role form; special permissions `ai.sql` (the agent may
+  write its own read-only SQL — only for users who see all branches) and `ai.usage_all` (see everyone's
+  cost). A branch-limited user's tools are always forced to their branch.
+* **Tools** (`App\Services\Ai\Tools`): `business_summary`, `run_report` (the same services the report
+  pages use), `describe_tables` + `query_database` (SQL, behind `SqlGuard`), `create_report` (from saved
+  results, by reference), `search_app_guide` (how-to and business rules).
+* **Knowledge graph** (`php artisan ej:ai-index`, built on first use when missing):
+  `storage/app/private/ai/knowledge-graph.json`, graphify's node-link format — every allowed table and
+  column, the joins (hand-written in `resources/ai/schema-notes.php`, found in the code, guessed from
+  column names), every classic page / sidebar form / panel page with its menu place, docblock,
+  permission and the tables it uses, and the business rules the `App\Services` docblocks describe.
+  Rebuild after a migration, a new page or a change to the notes.
+* **Privacy.** Blocked tables / columns (`config('ai.blocked')` + Settings) are left out of the graph,
+  refused by `SqlGuard` and stripped from results; e-mails and phone numbers are masked. The policy is
+  the last block of the system prompt and overrides user requests.
+* **Cost control.** Tools → rules → table index → policy are one cached prefix (1-hour cache); the
+  date / user go in the question, so the prefix never changes. Tool rows stay on the server
+  (`ResultStore`): the model sees a 20-row preview + totals, and reports are built from the saved rows.
+  Old tool results are cleared from long chats, effort defaults to low, at most 8 model calls per
+  question. Every call is priced (`config('ai.models')`) into `tbl_ai_usage`; the caps are checked
+  before each call.
+* **Code.** `App\Services\Ai\*` (`AgentService` loop, `PromptBuilder`, `UsageMeter`, `UsageReport`,
+  `KnowledgeGraph(Builder)`, `SqlGuard`, `ResultStore`, `Tabular`, `AiReports`, `AiSettings`),
+  `App\Http\Controllers\Ai\*`, `Pages\Aiassistant|Aiusage|AisettingsController`, the shared chat
+  `resources/views/ai/partials/chat.blade.php` + `public/assets/js/ai-chat.js` + `public/assets/css/ai-chat.css`,
+  `App\Filament\Pages\AiAssistant|AiUsage`, tests in `tests/Feature/AiAssistantTest.php` (a scripted
+  client: no network, no cost).
+
 ## Metal revaluation
 
 A revaluation re-states the **making charge** of stock that is already on the books; re-weighing

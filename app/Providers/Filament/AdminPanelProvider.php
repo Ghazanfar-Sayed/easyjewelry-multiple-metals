@@ -51,8 +51,8 @@ class AdminPanelProvider extends PanelProvider
      * headings; the comments mark where each one starts and the two sidebars stay in step.
      */
     public const GROUPS = [
-        // Everyday
-        'Reminders', 'Search',
+        // Everyday (AI Assistant: added after the port)
+        'Reminders', 'Search', 'AI Assistant',
         // Sales
         'Metal Sales', 'Sales Return Credit Notes', 'Orders', 'Metal Layaway',
         // Purchasing
@@ -113,6 +113,7 @@ class AdminPanelProvider extends PanelProvider
         'Accounts' => Heroicon::OutlinedBuildingLibrary,            // fa-university
         'Users' => Heroicon::OutlinedUserGroup,                     // fa-users
         'Search' => Heroicon::OutlinedMagnifyingGlass,              // fa-search (added after the port)
+        'AI Assistant' => Heroicon::OutlinedChatBubbleLeftRight,    // fa-robot (added after the port)
         'Settings' => Heroicon::OutlinedCog6Tooth,                  // fa-cogs
         'Shopify' => Heroicon::OutlinedBuildingStorefront,          // fa-store
     ];

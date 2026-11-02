@@ -1,0 +1,196 @@
+<?php
+
+namespace App\Services\Ai;
+
+use App\Services\Ai\Tools\Tool;
+use App\Services\Ai\Tools\ToolContext;
+use App\Support\Legacy;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use Throwable;
+
+/**
+ * The agent loop of one question: send the conversation, run the tools the model asks for, send
+ * their results back, until the model answers (at most config('ai.limits.max_rounds') calls).
+ * Every call is priced and logged before the next one, and the caps are checked before each call.
+ * The history is append-only: assistant turns are stored exactly as received (thinking blocks
+ * included) and replayed unchanged, which keeps the prompt cache valid turn after turn.
+ *
+ * $emit receives the events the chat streams to the browser:
+ *   status {text}  ·  delta {text}  ·  report {uuid, title, rows}  ·  usage {cost, turn_cost}  ·  error {text}  ·  done {...}
+ */
+class AgentService
+{
+    public const BETAS = ['server-side-fallback-2026-07-01', 'context-management-2025-06-27'];
+
+    public function __construct(private AiClient $client) {}
+
+    /** @param  callable(string, array<string, mixed>): void  $emit */
+    public function ask(int $conversationId, string $question, callable $emit): void
+    {
+        $userId = Legacy::userId();
+        $context = new ToolContext($conversationId, $userId);
+        $tools = ToolRegistry::for($context);
+        $history = $this->history($conversationId);
+
+        // a question interrupted while its tools ran left tool calls without results; the API
+        // refuses that, so their results are appended (never edited in) as "interrupted"
+        $last = end($history);
+        if ($last !== false && $last['role'] === 'assistant') {
+            $pending = array_filter((array) $last['content'], fn ($b) => ($b['type'] ?? '') === 'tool_use');
+            if ($pending !== []) {
+                $repair = ['role' => 'user', 'content' => array_values(array_map(fn ($b) => ['type' => 'tool_result', 'tool_use_id' => $b['id'], 'content' => 'Interrupted: the user asked a new question.', 'is_error' => true], $pending))];
+                $history[] = $repair;
+                $this->store($conversationId, $repair, null);
+            }
+        }
+
+        $userMessage = ['role' => 'user', 'content' => [['type' => 'text', 'text' => PromptBuilder::context()."\n\n".$question]]];
+        $history[] = $userMessage;
+        $this->store($conversationId, $userMessage, $question);
+        $this->touch($conversationId, $question);
+
+        $request = [
+            'model' => AiSettings::model(),
+            'maxTokens' => (int) config('ai.limits.max_tokens'),
+            'system' => PromptBuilder::system($context->maySql()),
+            'tools' => PromptBuilder::tools(array_values($tools)),
+            'thinking' => ['type' => 'adaptive'],
+            'outputConfig' => ['effort' => AiSettings::effort()],
+            // moves the conversation's cache breakpoint forward every turn (5-minute cache)
+            'cacheControl' => ['type' => 'ephemeral'],
+            // old tool results are dropped from long chats instead of being paid for again and again
+            'contextManagement' => ['edits' => [[
+                'type' => 'clear_tool_uses_20250919',
+                'trigger' => ['type' => 'input_tokens', 'value' => (int) config('ai.limits.clear_tool_results_at')],
+                'keep' => ['type' => 'tool_uses', 'value' => 3],
+            ]]],
+            // a policy refusal is retried on the model the API picks for that kind of refusal
+            'fallbacks' => 'default',
+            'betas' => self::BETAS,
+        ];
+
+        $spent = 0.0;
+        $answered = false;
+        $rounds = (int) config('ai.limits.max_rounds');
+
+        for ($round = 1; $round <= $rounds; $round++) {
+            if (($reason = UsageMeter::blockedReason($userId, $spent)) !== null) {
+                $emit('error', ['text' => $reason]);
+
+                break;
+            }
+
+            try {
+                $response = $this->client->send([...$request, 'messages' => $history], fn (string $text) => $emit('delta', ['text' => $text]));
+            } catch (Throwable $e) {
+                report($e);
+                $emit('error', ['text' => 'The AI service could not be reached ('.class_basename($e).'). Please try again in a moment.']);
+
+                break;
+            }
+
+            $toolUses = array_values(array_filter($response['content'], fn ($b) => ($b['type'] ?? '') === 'tool_use'));
+            $cost = UsageMeter::record($userId, $conversationId, $response['model'], $response['usage'], count($toolUses), $question);
+            $spent += $cost;
+            $emit('usage', ['cost' => round($cost, 6), 'turn_cost' => round($spent, 6)]);
+
+            $assistant = ['role' => 'assistant', 'content' => $response['content']];
+            $history[] = $assistant;
+            $text = trim(implode("\n\n", array_map(fn ($b) => (string) $b['text'], array_filter($response['content'], fn ($b) => ($b['type'] ?? '') === 'text'))));
+            $this->store($conversationId, $assistant, $text !== '' ? $text : null);
+
+            $stop = $response['stop_reason'];
+            if ($stop === 'refusal') {
+                $emit('error', ['text' => 'The assistant declined this request'.(isset($response['stop_details']['explanation']) ? ': '.$response['stop_details']['explanation'] : '.')]);
+                $answered = true;
+
+                break;
+            }
+            if ($stop === 'max_tokens') {
+                $emit('error', ['text' => 'The answer was cut off because it was too long. Ask for a report instead, or a narrower question.']);
+                $answered = true;
+
+                break;
+            }
+            if ($stop !== 'tool_use' || $toolUses === []) {
+                $answered = $stop !== 'pause_turn';
+                if ($answered) {
+                    break;
+                }
+
+                continue;
+            }
+
+            $results = [];
+            foreach ($toolUses as $use) {
+                $results[] = $this->runTool($tools[$use['name']] ?? null, $use, $context, $emit);
+            }
+            foreach ($context->reports as $report) {
+                $emit('report', $report);
+            }
+            $context->reports = [];
+
+            $toolMessage = ['role' => 'user', 'content' => $results];
+            $history[] = $toolMessage;
+            $this->store($conversationId, $toolMessage, null);
+        }
+
+        if (! $answered && $round > $rounds) {
+            $emit('error', ['text' => 'The assistant stopped after '.$rounds.' steps without a final answer. Try a more specific question.']);
+        }
+
+        $emit('done', ['turn_cost' => round($spent, 6), 'budget' => UsageMeter::status($userId)]);
+    }
+
+    /** @param  array<string, mixed>  $use */
+    private function runTool(?Tool $tool, array $use, ToolContext $context, callable $emit): array
+    {
+        $result = ['type' => 'tool_result', 'tool_use_id' => (string) $use['id']];
+        if ($tool === null) {
+            return [...$result, 'content' => 'Unknown tool "'.$use['name'].'".', 'is_error' => true];
+        }
+
+        $input = is_array($use['input'] ?? null) ? $use['input'] : [];
+        $emit('status', ['text' => $tool->status($input)]);
+
+        try {
+            return [...$result, 'content' => $tool->run($input, $context)];
+        } catch (RuntimeException $e) {
+            return [...$result, 'content' => $e->getMessage(), 'is_error' => true];
+        } catch (Throwable $e) {
+            report($e);
+
+            return [...$result, 'content' => 'The tool failed ('.class_basename($e).': '.mb_substr($e->getMessage(), 0, 200).'). Try another way.', 'is_error' => true];
+        }
+    }
+
+    /** @return array<int, array{role: string, content: mixed}> */
+    private function history(int $conversationId): array
+    {
+        return DB::table('tbl_ai_message')->where('conversation_id', $conversationId)->orderBy('id')->get()
+            ->map(fn ($m) => ['role' => $m->role, 'content' => json_decode($m->content, true)])
+            ->all();
+    }
+
+    private function store(int $conversationId, array $message, ?string $display): void
+    {
+        DB::table('tbl_ai_message')->insert([
+            'conversation_id' => $conversationId,
+            'role' => $message['role'],
+            'content' => json_encode($message['content'], JSON_UNESCAPED_UNICODE),
+            'display_text' => $display,
+            'created_at' => now(),
+        ]);
+    }
+
+    private function touch(int $conversationId, string $question): void
+    {
+        $conversation = DB::table('tbl_ai_conversation')->where('id', $conversationId)->first();
+        DB::table('tbl_ai_conversation')->where('id', $conversationId)->update([
+            'turns' => (int) $conversation->turns + 1,
+            'title' => (int) $conversation->turns === 0 ? mb_substr(trim(preg_replace('/\s+/', ' ', $question) ?? $question), 0, 80) : $conversation->title,
+            'updated_at' => now(),
+        ]);
+    }
+}

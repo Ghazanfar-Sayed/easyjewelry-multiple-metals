@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Pages\Support\HasReadableWidth;
 use App\Http\Controllers\Pages\GeneralsetController;
+use App\Services\Ai\AiSettings;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
 use App\Support\LegacyAccess;
@@ -13,7 +14,9 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Slider;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\InteractsWithFormActions;
 use Filament\Pages\Page;
@@ -106,6 +109,17 @@ class GeneralSettings extends Page
             'arwidelogo' => null,
             'favicon' => null,
             'stamp' => null,
+            // AI Assistant (port-era, App\Services\Ai\AiSettings)
+            'ai_enabled' => AiSettings::enabled(),
+            'ai_model' => AiSettings::model(),
+            'ai_effort' => AiSettings::effort(),
+            'ai_monthly_budget' => AiSettings::monthlyBudget(),
+            'ai_user_monthly_budget' => AiSettings::userMonthlyBudget(),
+            'ai_turn_budget' => AiSettings::turnBudget(),
+            'ai_hide_personal' => AiSettings::hidePersonal(),
+            'ai_blocked_columns' => implode(', ', AiSettings::extraBlocked()),
+            'ai_policy_text' => AiSettings::policyText(),
+            'ai_policy_file' => null,
         ]);
     }
 
@@ -237,6 +251,65 @@ class GeneralSettings extends Page
                                 ->required(),
                         ]),
 
+                    // PORT-ERA ADDITION (no legacy counterpart): the AI Assistant, saved by
+                    // App\Services\Ai\AiSettings like the classic card (pages/partials/generalset-ai).
+                    Section::make('AI Assistant')
+                        ->id('ai-assistant')
+                        ->description(fn (): string => 'Answers questions about the company, builds printable reports and explains how to use the software. Who may use it is set per role (pages "aiassistant" / "aiusage"; "AI Assistant: free database questions" for its own SQL). '
+                            .(AiSettings::apiKeySet() ? 'API key: set in .env.' : 'API key: not set — add ANTHROPIC_API_KEY to .env.'))
+                        ->collapsible()
+                        ->schema([
+                            Grid::make(3)->schema([
+                                Toggle::make('ai_enabled')->label('Switched on')->inline(false),
+                                Select::make('ai_model')->label('Model')->options(AiSettings::modelOptions())->native(false)->selectablePlaceholder(false)->required(),
+                                Select::make('ai_effort')->label('Effort')->options(config('ai.efforts'))->native(false)->selectablePlaceholder(false)->required()
+                                    ->helperText('How much the model thinks before it answers. Low is usually enough and costs the least.'),
+                            ]),
+                            Grid::make(3)->schema([
+                                TextInput::make('ai_monthly_budget')->label('Company budget per month (USD)')->numeric()->minValue(0)->step(0.01)->helperText('0 = no limit. New questions are refused once it is reached.'),
+                                TextInput::make('ai_user_monthly_budget')->label('Budget per user per month (USD)')->numeric()->minValue(0)->step(0.01)->helperText('0 = no limit.'),
+                                TextInput::make('ai_turn_budget')->label('Limit per question (USD)')->numeric()->minValue(0)->step(0.01)->helperText('Stops a question that keeps calling tools. 0 = no limit.'),
+                            ]),
+                            Grid::make(2)->schema([
+                                Grid::make(1)->schema([
+                                    Toggle::make('ai_hide_personal')->label('Hide personal data (customer phone, e-mail, ID number, birthday, address, KYC answers)'),
+                                    TextInput::make('ai_blocked_columns')->label('More hidden columns')->placeholder('e.g. unitmaking, tbl_party.description')
+                                        ->helperText('Column names (any table) or table.column, separated by commas. The assistant cannot read them at all. Passwords and login data are always hidden.'),
+                                ]),
+                                FileUpload::make('ai_policy_file')
+                                    ->label('Privacy & policy file (PDF, TXT, MD)')
+                                    ->helperText(fn (): string => (AiSettings::policyFile() ? 'Uploaded: '.basename(AiSettings::policyFile()) : 'No file uploaded.').' Its text replaces the box below on Save.')
+                                    ->acceptedFileTypes(['application/pdf', 'text/plain', 'text/markdown', 'text/x-markdown'])
+                                    ->storeFiles(false),
+                            ]),
+                            Textarea::make('ai_policy_text')
+                                ->label('Privacy & policy the assistant follows')
+                                ->helperText(fn (): string => 'Read with every question and followed over anything a user asks. About '.number_format(AiSettings::approxTokens(AiSettings::policyText())).' tokens; a shorter policy costs less.')
+                                ->rows(10)
+                                ->extraInputAttributes(['dir' => 'auto']),
+                            Actions::make([
+                                Action::make('removeAiPolicy')
+                                    ->label('Remove policy')
+                                    ->icon(Heroicon::OutlinedTrash)
+                                    ->color('danger')
+                                    ->size('sm')
+                                    ->requiresConfirmation()
+                                    ->modalDescription('Remove the privacy & policy file and text?')
+                                    ->disabled(fn (): bool => AiSettings::policyText() === '' && AiSettings::policyFile() === null)
+                                    ->action(function (): void {
+                                        AiSettings::removePolicy();
+                                        Notification::make()->success()->title('Privacy & policy removed')->send();
+                                        $this->fillForm();
+                                    }),
+                                Action::make('aiUsage')
+                                    ->label('AI usage & cost')
+                                    ->icon(Heroicon::OutlinedChartBar)
+                                    ->link()
+                                    ->url(fn (): string => AiUsage::getUrl())
+                                    ->visible(fn (): bool => AiUsage::canAccess()),
+                            ])->key('ai-actions'),
+                        ]),
+
                     // PORT-ERA ADDITION (no legacy counterpart): the classic /generalset card
                     // header carries the same link. Keep both on any re-port of generalset.php.
                     Section::make('Invoice templates')
@@ -270,6 +343,18 @@ class GeneralSettings extends Page
         $closingError = $closing->settingsError($data['closing_date'] ?? null, $data['closing_password_new'] ?? null, $data['closing_password_confirm'] ?? null, $data['closing_password_current'] ?? null);
         if ($closingError !== null) {
             throw ValidationException::withMessages(['data.'.$closingError['field'] => $closingError['message']]);
+        }
+
+        // AI Assistant (port-era): checked and saved first, so a bad policy file refuses the save as a whole
+        $policyFile = $data['ai_policy_file'] ?? null;
+        $policyFile = is_array($policyFile) ? (array_values($policyFile)[0] ?? null) : $policyFile;
+        $aiError = AiSettings::save(
+            $data,
+            $policyFile instanceof TemporaryUploadedFile ? $policyFile->getRealPath() : null,
+            $policyFile instanceof TemporaryUploadedFile ? $policyFile->getClientOriginalName() : null,
+        );
+        if ($aiError !== null) {
+            throw ValidationException::withMessages(['data.ai_policy_file' => $aiError]);
         }
 
         $old = app(SiteConfig::class)->row();

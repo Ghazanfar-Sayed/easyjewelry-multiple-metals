@@ -1,0 +1,352 @@
+/*
+ * AI Assistant chat (resources/views/ai/partials/chat.blade.php) — classic page and Filament page.
+ * Talks to App\Http\Controllers\Ai\AiChatController; POST /ai/chat answers as server-sent events:
+ * conversation · status · delta · report · usage · error · done.
+ */
+(function () {
+  'use strict';
+
+  var root = document.getElementById('ejai');
+  if (!root || root.dataset.bound) { return; }
+  root.dataset.bound = '1';
+
+  var base = root.dataset.base.replace(/\/$/, '');
+  var csrf = root.dataset.csrf;
+  var list = root.querySelector('.ejai-list');
+  var log = root.querySelector('.ejai-log');
+  var empty = root.querySelector('.ejai-empty');
+  var form = root.querySelector('.ejai-input');
+  var input = form.querySelector('textarea');
+  var send = form.querySelector('.ejai-send');
+  var title = root.querySelector('.ejai-title');
+  var budget = root.querySelector('.ejai-budget');
+  var footCost = root.querySelector('.ejai-foot-cost');
+  var ready = root.dataset.ready === '1';
+
+  var state = { conversation: null, busy: false, turnsWarning: 20, conversations: [] };
+
+  function money(v, digits) {
+    v = Number(v || 0);
+    return '$' + v.toFixed(digits === undefined ? (v < 0.1 ? 4 : 2) : digits);
+  }
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function markdown(text) {
+    if (window.marked && window.DOMPurify) {
+      return window.DOMPurify.sanitize(window.marked.parse(text || '', { breaks: true }));
+    }
+    return '<p>' + esc(text).replace(/\n/g, '<br>') + '</p>';
+  }
+
+  function api(path, options) {
+    options = options || {};
+    options.headers = Object.assign({ 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, options.headers || {});
+    options.credentials = 'same-origin';
+    return fetch(base + path, options).then(function (r) {
+      if (!r.ok) { throw new Error('HTTP ' + r.status); }
+      return r.json();
+    });
+  }
+
+  function post(path, body) {
+    return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  }
+
+  // ---------------------------------------------------------------- budget + list
+
+  function showBudget(b) {
+    if (!b) { return; }
+    var parts = [];
+    var bar = function (spent, cap) {
+      var pct = cap > 0 ? Math.min(100, Math.round(100 * spent / cap)) : 0;
+      return cap > 0 ? '<span class="bar"><span style="width:' + pct + '%"></span></span>' : ' ';
+    };
+    parts.push('You ' + money(b.user_month) + (b.user_cap > 0 ? bar(b.user_month, b.user_cap) + 'of ' + money(b.user_cap, 2) : ''));
+    parts.push('Company ' + money(b.company_month) + (b.company_cap > 0 ? bar(b.company_month, b.company_cap) + 'of ' + money(b.company_cap, 2) : ''));
+    budget.innerHTML = 'This month: ' + parts.join(' · ');
+    budget.classList.toggle('warn', !!b.warn);
+  }
+
+  function renderList() {
+    list.innerHTML = '';
+    state.conversations.forEach(function (c) {
+      var li = document.createElement('li');
+      if (state.conversation === c.id) { li.className = 'active'; }
+      li.innerHTML = '<a href="#" data-id="' + c.id + '"><span class="t">' + esc(c.title) + '</span><span class="c">' +
+        esc((c.updated_at || '').slice(0, 16)) + ' · ' + money(c.total_cost) + '</span></a>' +
+        '<button type="button" class="x" data-delete="' + c.id + '" title="Delete this chat" aria-label="Delete this chat">✕</button>';
+      list.appendChild(li);
+    });
+  }
+
+  function loadList() {
+    return api('/ai/conversations').then(function (data) {
+      state.conversations = data.conversations || [];
+      state.turnsWarning = data.turns_warning || 20;
+      showBudget(data.budget);
+      renderList();
+    }).catch(function () {});
+  }
+
+  // ---------------------------------------------------------------- messages
+
+  function clearLog() {
+    log.innerHTML = '';
+    log.appendChild(empty);
+    empty.style.display = '';
+  }
+
+  function scroll() {
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function addUser(text) {
+    empty.style.display = 'none';
+    var div = document.createElement('div');
+    div.className = 'ejai-msg user';
+    div.textContent = text;
+    log.appendChild(div);
+    scroll();
+  }
+
+  function addBot() {
+    empty.style.display = 'none';
+    var div = document.createElement('div');
+    div.className = 'ejai-msg bot';
+    div.innerHTML = '<div class="ejai-statuses"></div><div class="ejai-body"></div><div class="ejai-reports"></div><div class="ejai-errors"></div><div class="ejai-cost"></div>';
+    log.appendChild(div);
+    scroll();
+    return {
+      el: div,
+      text: '',
+      pending: false,
+      status: function (t) {
+        var box = div.querySelector('.ejai-statuses');
+        Array.prototype.forEach.call(box.children, function (s) { s.classList.add('done'); });
+        var s = document.createElement('div');
+        s.className = 'ejai-status';
+        s.textContent = t;
+        box.appendChild(s);
+        scroll();
+      },
+      finishStatus: function () {
+        Array.prototype.forEach.call(div.querySelectorAll('.ejai-status'), function (s) { s.classList.add('done'); });
+      },
+      delta: function (t) {
+        var self = this;
+        self.text += t;
+        if (self.pending) { return; }
+        self.pending = true;
+        window.requestAnimationFrame(function () {
+          self.pending = false;
+          div.querySelector('.ejai-body').innerHTML = markdown(self.text);
+          scroll();
+        });
+      },
+      setText: function (t) {
+        this.text = t || '';
+        div.querySelector('.ejai-body').innerHTML = markdown(this.text);
+      },
+      report: function (r) {
+        var card = document.createElement('div');
+        card.className = 'ejai-report';
+        var url = base + '/ai/reports/' + encodeURIComponent(r.uuid);
+        card.innerHTML = '<div class="rt">' + esc(r.title) + '<small>' + Number(r.rows || 0).toLocaleString() + ' rows</small></div>' +
+          '<a class="p" target="_blank" rel="noopener" href="' + url + '">Print / PDF</a>' +
+          '<a href="' + url + '/csv">CSV</a><a href="' + url + '/xlsx">Excel</a>';
+        div.querySelector('.ejai-reports').appendChild(card);
+        scroll();
+      },
+      error: function (t) {
+        var e = document.createElement('div');
+        e.className = 'ejai-error';
+        e.textContent = t;
+        div.querySelector('.ejai-errors').appendChild(e);
+        scroll();
+      },
+      cost: function (v) {
+        div.querySelector('.ejai-cost').textContent = v > 0 ? 'Cost of this answer: ' + money(v) : '';
+      }
+    };
+  }
+
+  function open(id) {
+    if (state.busy) { return; }
+    state.conversation = id;
+    root.classList.remove('side-open');
+    renderList();
+    clearLog();
+    api('/ai/conversations/' + id).then(function (data) {
+      title.textContent = data.conversation.title || 'AI Assistant';
+      (data.turns || []).forEach(function (turn) {
+        addUser(turn.question);
+        var bot = addBot();
+        bot.setText(turn.answer);
+        (turn.reports || []).forEach(bot.report);
+        bot.cost(turn.cost);
+      });
+      scroll();
+    }).catch(function () {
+      title.textContent = 'AI Assistant';
+    });
+  }
+
+  function newChat() {
+    if (state.busy) { return; }
+    state.conversation = null;
+    title.textContent = 'AI Assistant';
+    root.classList.remove('side-open');
+    renderList();
+    clearLog();
+    input.focus();
+  }
+
+  // ---------------------------------------------------------------- ask (server-sent events over fetch)
+
+  function ask(text) {
+    text = (text || '').trim();
+    if (!text || state.busy || !ready) { return; }
+
+    var current = state.conversations.filter(function (c) { return c.id === state.conversation; })[0];
+    if (current && current.turns >= state.turnsWarning) {
+      if (!window.confirm('This chat is long, so every new question re-reads all of it and costs more. Start a new chat instead?\n\nOK = new chat, Cancel = continue here')) {
+        // continue in this chat
+      } else {
+        newChat();
+      }
+    }
+
+    state.busy = true;
+    send.disabled = true;
+    input.value = '';
+    autosize();
+    addUser(text);
+    var bot = addBot();
+    bot.status('Thinking…');
+    var turnCost = 0;
+
+    fetch(base + '/ai/chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ message: text, conversation_id: state.conversation })
+    }).then(function (response) {
+      var type = response.headers.get('Content-Type') || '';
+      if (type.indexOf('text/event-stream') === -1) {
+        return response.json().then(function (data) {
+          bot.finishStatus();
+          bot.error(data.error || ('The request failed (HTTP ' + response.status + ').'));
+        }, function () {
+          bot.finishStatus();
+          bot.error('The request failed (HTTP ' + response.status + ').');
+        });
+      }
+
+      var reader = response.body.getReader();
+      var decoder = new TextDecoder();
+      var buffer = '';
+
+      function handle(event, data) {
+        if (event === 'conversation') {
+          if (state.conversation !== data.id) {
+            state.conversation = data.id;
+          }
+        } else if (event === 'status') {
+          bot.status(data.text);
+        } else if (event === 'delta') {
+          bot.delta(data.text);
+        } else if (event === 'report') {
+          bot.report(data);
+        } else if (event === 'usage') {
+          turnCost = data.turn_cost;
+          bot.cost(turnCost);
+        } else if (event === 'error') {
+          bot.error(data.text);
+        } else if (event === 'done') {
+          bot.finishStatus();
+          bot.cost(data.turn_cost);
+          showBudget(data.budget);
+          footCost.textContent = 'Last answer: ' + money(data.turn_cost);
+        }
+      }
+
+      function pump() {
+        return reader.read().then(function (chunk) {
+          if (chunk.done) { return; }
+          buffer += decoder.decode(chunk.value, { stream: true });
+          var parts = buffer.split('\n\n');
+          buffer = parts.pop();
+          parts.forEach(function (part) {
+            var event = 'message';
+            var data = '';
+            part.split('\n').forEach(function (line) {
+              if (line.indexOf('event: ') === 0) { event = line.slice(7).trim(); }
+              else if (line.indexOf('data: ') === 0) { data += line.slice(6); }
+            });
+            if (data) {
+              try { handle(event, JSON.parse(data)); } catch (e) { /* ignore a broken event */ }
+            }
+          });
+          return pump();
+        });
+      }
+
+      return pump();
+    }).catch(function () {
+      bot.error('The connection to the assistant was lost. Your question may still be answered: reopen the chat in a moment.');
+    }).then(function () {
+      bot.finishStatus();
+      state.busy = false;
+      send.disabled = !ready;
+      loadList();
+      input.focus();
+    });
+  }
+
+  function autosize() {
+    input.style.height = 'auto';
+    input.style.height = Math.min(180, input.scrollHeight) + 'px';
+  }
+
+  // ---------------------------------------------------------------- events
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    ask(input.value);
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      ask(input.value);
+    }
+  });
+  input.addEventListener('input', autosize);
+
+  root.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-action],[data-ask],[data-id],[data-delete]');
+    if (!t) { return; }
+    if (t.dataset.action === 'new') { newChat(); }
+    else if (t.dataset.action === 'toggle') { root.classList.toggle('side-open'); }
+    else if (t.dataset.ask) { ask(t.dataset.ask); }
+    else if (t.dataset.delete) {
+      e.preventDefault();
+      if (state.busy || !window.confirm('Delete this chat? Its reports stay available until they expire.')) { return; }
+      var id = Number(t.dataset.delete);
+      post('/ai/conversations/' + id + '/delete').then(function () {
+        if (state.conversation === id) { newChat(); }
+        loadList();
+      });
+    } else if (t.dataset.id) {
+      e.preventDefault();
+      open(Number(t.dataset.id));
+    }
+  });
+
+  loadList();
+})();

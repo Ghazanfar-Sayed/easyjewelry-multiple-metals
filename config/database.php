@@ -65,6 +65,30 @@ return [
             ]) : [],
         ],
 
+        // AI Assistant (App\Services\Ai\SqlGuard): the same database through a SELECT-only user.
+        // Without AI_DB_USERNAME it falls back to the main user; the guard and the READ ONLY
+        // transaction still apply, but a SELECT-only MySQL user is the real protection.
+        'ai_readonly' => [
+            'driver' => env('DB_CONNECTION', 'mysql') === 'mariadb' ? 'mariadb' : 'mysql',
+            'url' => env('DB_URL'),
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '3306'),
+            'database' => env('DB_DATABASE', 'laravel'),
+            'username' => env('AI_DB_USERNAME') ?: env('DB_USERNAME', 'root'),
+            'password' => env('AI_DB_USERNAME') ? env('AI_DB_PASSWORD', '') : env('DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => false,
+            'engine' => null,
+            'timezone' => env('DB_TIMEZONE', '+04:00'),
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),

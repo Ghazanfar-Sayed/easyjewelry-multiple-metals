@@ -2,6 +2,7 @@
 
 use App\Filament\Pages\Reports\Vat\VatOnSales;
 use App\Filament\Pages\Reports\Vat\VatRegisterPage;
+use App\Http\Controllers\Ai;
 use App\Http\Controllers\Ajax\AjaxController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\LoginController;
@@ -71,6 +72,21 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::match(['get', 'post'], '/ajaxusernotes', [AjaxController::class, 'ajaxusernotes'])->name('ajaxusernotes');
         Route::match(['get', 'post'], '/ajaxviewtransactionsc1', [AjaxController::class, 'ajaxviewtransactionsc1'])->name('ajaxviewtransactionsc1');
     });
+
+    // ---- AI Assistant (port-era; App\Http\Controllers\Ai). The JSON / stream endpoints check the
+    // page.aiassistant permission themselves (they are not pages, so not behind allowed.url). ----
+    Route::prefix('ai')->name('ai.')->group(function () {
+        Route::get('/conversations', [Ai\AiChatController::class, 'conversations'])->name('conversations');
+        Route::get('/conversations/{id}', [Ai\AiChatController::class, 'show'])->whereNumber('id')->name('conversation');
+        Route::post('/conversations/{id}/rename', [Ai\AiChatController::class, 'rename'])->whereNumber('id')->name('rename');
+        Route::post('/conversations/{id}/delete', [Ai\AiChatController::class, 'destroy'])->whereNumber('id')->name('delete');
+        Route::post('/chat', [Ai\AiChatController::class, 'chat'])->name('chat');
+        Route::get('/reports/{uuid}', [Ai\AiReportController::class, 'print'])->name('report');
+        Route::get('/reports/{uuid}/csv', [Ai\AiReportController::class, 'csv'])->name('report.csv');
+        Route::get('/reports/{uuid}/xlsx', [Ai\AiReportController::class, 'xlsx'])->name('report.xlsx');
+    });
+    // Settings > General "AI Assistant" card (its own form; checks the generalset permission)
+    Route::post('/generalset/ai', [Pages\AisettingsController::class, 'store'])->name('generalset.ai');
 
     // ---- Modal form handlers (modals/*.php POST blocks) ----
     // Each modal form needs the role permission listed in Permissions::MODALS.
@@ -246,6 +262,9 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/fixmetal', [Pages\FixmetalController::class, 'store']);
         Route::get('/generalbac', [Pages\GeneralbacController::class, 'index'])->name('generalbac');
         Route::post('/generalbac', [Pages\GeneralbacController::class, 'store']);
+        // AI Assistant + AI Usage (port-era pages, no legacy aiassistant.php / aiusage.php)
+        Route::get('/aiassistant', [Pages\AiassistantController::class, 'index'])->name('aiassistant');
+        Route::get('/aiusage', [Pages\AiusageController::class, 'index'])->name('aiusage');
         Route::get('/generalset', [Pages\GeneralsetController::class, 'index'])->name('generalset');
         Route::post('/generalset', [Pages\GeneralsetController::class, 'store']);
         Route::get('/hedgevoucher', [Pages\HedgevoucherController::class, 'index'])->name('hedgevoucher');

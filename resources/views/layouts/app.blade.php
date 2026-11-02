@@ -446,6 +446,8 @@
 
             $nav = [
                 'dailyreport'          => $page('dailyreport'),
+                // added after the port: the AI Assistant and its cost page
+                'ai'                   => $page(['aiassistant', 'aiusage']),
                 'reminders'            => $can('reminder.create') || $page('viewreminders'),
                 // added after the port: Transaction Search (allowed by viewparties.php) and Barcode Search (viewbarcodes.php)
                 'search'               => $page(['viewparties', 'viewbarcodes']),
@@ -507,6 +509,34 @@
                   <i class="nav-icon fas fa-tachometer-alt"></i>
                   <p>Daily Report</p>
                 </a>
+              </li>
+        @endif
+
+        {{-- PORT-ERA ADDITION (no legacy counterpart): AI Assistant + AI Usage. Keep on re-port of header.php. --}}
+        @if ($nav['ai'])
+              <li class="nav-item">
+                <a  class="nav-link">
+                  <i class="nav-icon fas fa-robot"></i>
+                  <p>AI Assistant<i class="right fas fa-angle-left"></i></p>
+                </a>
+                <ul class="nav nav-treeview">
+                  @if ($page('aiassistant'))
+                  <li class="nav-item">
+                    <a href="{{ url('/aiassistant') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Ask the Assistant</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('aiusage'))
+                  <li class="nav-item">
+                    <a href="{{ url('/aiusage') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Usage &amp; Cost</p>
+                    </a>
+                  </li>
+                  @endif
+                </ul>
               </li>
         @endif
 
