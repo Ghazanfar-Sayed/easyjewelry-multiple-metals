@@ -141,3 +141,56 @@
 .ejau-tokens { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; text-align: center; }
 .ejau-tokens b { display: block; text-align: center; }
 .ejau-tokens span { font-size: 12px; opacity: .65; }
+
+/* Floating AI button + pop-up chat (resources/views/ai/partials/launcher.blade.php), on every page. */
+.ejai-float { position: fixed; right: 24px; bottom: 24px; z-index: 1045; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; font-family: inherit; }
+.ejai-launcher {
+  width: 58px; height: 58px; border-radius: 50%; padding: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: #e9c46a;
+  background: radial-gradient(circle at 35% 30%, #b3264a 0%, #8c1236 45%, #5c0a22 100%);
+  border: 2px solid #d4a94a;
+  box-shadow: 0 0 0 3px rgba(212, 169, 74, .18), 0 6px 18px rgba(0, 0, 0, .35), inset 0 1px 2px rgba(255, 255, 255, .18);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.ejai-launcher:hover { transform: translateY(-2px); box-shadow: 0 0 0 4px rgba(212, 169, 74, .28), 0 10px 22px rgba(0, 0, 0, .4), inset 0 1px 2px rgba(255, 255, 255, .2); }
+.ejai-launcher:focus-visible { outline: 3px solid #e9c46a; outline-offset: 3px; }
+.ejai-launcher svg { display: block; }
+.ejai-float.open .ejai-launcher { transform: scale(.92); }
+@media (prefers-reduced-motion: reduce) { .ejai-launcher { transition: none; } }
+
+.ejai-pop {
+  width: 420px; height: min(640px, calc(100vh - 120px));
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 14px; border: 1px solid #d4a94a;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .35);
+  background: #fff;
+}
+.ejai-pop[hidden] { display: none; }
+.dark .ejai-pop { background: #18181b; }
+.ejai-pop-bar {
+  display: flex; align-items: center; gap: 6px; padding: 8px 10px 8px 14px;
+  color: #f3e3b5; background: linear-gradient(90deg, #6e0d2a, #8c1236);
+}
+.ejai-pop-title { flex: 1; font-weight: 600; font-size: 14px; letter-spacing: .2px; }
+.ejai-pop-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; border: 0; background: transparent; color: inherit; cursor: pointer; text-decoration: none; }
+.ejai-pop-btn:hover { background: rgba(255, 255, 255, .14); color: #fff; text-decoration: none; }
+
+/* the chat inside the pop-up: one column, the conversation list slides over it */
+.ejai.compact { grid-template-columns: 1fr; height: auto; min-height: 0; flex: 1; border: 0; border-radius: 0; position: relative; font-size: 13.5px; }
+.ejai.compact .ejai-side { display: none; position: absolute; z-index: 5; inset: 0 auto 0 0; width: 78%; box-shadow: 4px 0 16px rgba(0, 0, 0, .2); }
+.ejai.compact.side-open .ejai-side { display: flex; }
+.ejai.compact .ejai-toggle { display: inline-block; }
+.ejai.compact .ejai-title { font-size: 14px; }
+.ejai.compact .ejai-budget .bar { display: none; }
+.ejai.compact .ejai-head { padding: 8px 10px; }
+.ejai.compact .ejai-log { padding: 12px 10px; }
+.ejai.compact .ejai-input { padding: 8px 10px; }
+.ejai.compact .ejai-msg.user { max-width: 85%; }
+.ejai.compact .ejai-chips button { font-size: 12.5px; padding: 5px 10px; }
+
+@media (max-width: 520px) {
+  .ejai-float { right: 12px; bottom: 12px; }
+  .ejai-pop { width: calc(100vw - 24px); height: calc(100vh - 100px); }
+}
+@media print { .ejai-float { display: none !important; } }

@@ -2709,6 +2709,9 @@ $('#deleteconfirmationmodal').modal({
 
 @include('partials.closing-date')
 
+{{-- PORT-ERA ADDITION (no legacy counterpart): the floating AI Assistant button. Keep on re-port of footer.php. --}}
+@include('ai.partials.launcher')
+
 @stack('scripts')
 
 </body>

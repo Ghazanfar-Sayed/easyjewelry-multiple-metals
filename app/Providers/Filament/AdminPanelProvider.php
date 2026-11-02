@@ -239,6 +239,8 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn (): string => view('filament.metal-rates')->render())
             // The reminder box: the classic navbar's reminders, on the same side of the bar as there.
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.reminders')->render())
+            // The floating AI Assistant button (added after the port), the same one the classic layout shows.
+            ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('ai.partials.launcher')->render())
             ->navigationGroups(array_map(fn (string $g) => NavigationGroup::make($g)->icon(self::GROUP_ICONS[$g] ?? null)->collapsed(), self::GROUPS))
             // Legacy pages not yet rebuilt in Filament stay reachable from the panel sidebar.
             ->navigationItems(self::legacyNavigationItems())

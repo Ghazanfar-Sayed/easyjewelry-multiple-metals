@@ -2,8 +2,10 @@
      page. Plain JavaScript (public/assets/js/ai-chat.js) — no jQuery, so it runs in both shells.
      Endpoints: App\Http\Controllers\Ai\AiChatController. --}}
 @php($aiCanUsage = \App\Support\LegacyAccess::allows('aiusage'))
+@php($compact = $compact ?? false)
 <link rel="stylesheet" href="{{ asset('assets/css/ai-chat.css') }}?v={{ @filemtime(public_path('assets/css/ai-chat.css')) }}">
-<div class="ejai" id="ejai"
+<div class="ejai{{ $compact ? ' compact' : '' }}" id="ejai"
+     data-lazy="{{ $compact ? '1' : '0' }}"
      data-base="{{ url('/') }}"
      data-csrf="{{ csrf_token() }}"
      data-ready="{{ $aiReady ? '1' : '0' }}"
@@ -16,7 +18,7 @@
   <section class="ejai-main">
     <header class="ejai-head">
       <button type="button" class="ejai-toggle" data-action="toggle" aria-label="Show conversations">☰</button>
-      <h2 class="ejai-title">AI Assistant</h2>
+      <h2 class="ejai-title">{{ $compact ? 'New chat' : 'AI Assistant' }}</h2>
       <div class="ejai-budget" title="AI spending this month"></div>
     </header>
 
@@ -41,7 +43,7 @@
     </div>
 
     <form class="ejai-input" autocomplete="off">
-      <textarea name="message" rows="1" maxlength="4000" placeholder="Ask the assistant…  (Enter to send, Shift+Enter for a new line)" @disabled(! $aiReady)></textarea>
+      <textarea name="message" rows="1" maxlength="4000" placeholder="{{ $compact ? 'Ask the assistant…' : 'Ask the assistant…  (Enter to send, Shift+Enter for a new line)' }}" @disabled(! $aiReady)></textarea>
       <button type="submit" class="ejai-send" @disabled(! $aiReady)>Send</button>
     </form>
     <div class="ejai-foot">
@@ -50,6 +52,6 @@
     </div>
   </section>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
-<script src="{{ asset('assets/js/ai-chat.js') }}?v={{ @filemtime(public_path('assets/js/ai-chat.js')) }}"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js" defer></script>
+<script src="{{ asset('assets/js/ai-chat.js') }}?v={{ @filemtime(public_path('assets/js/ai-chat.js')) }}" defer></script>

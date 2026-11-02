@@ -247,6 +247,17 @@ class AiAssistantTest extends TestCase
         $this->assertSame('', AiSettings::policyText());
     }
 
+    public function test_floating_button_shows_on_pages_but_not_on_the_assistant_or_when_switched_off(): void
+    {
+        $this->get('/dailyreport')->assertOk()->assertSee('id="ejai-launcher"', false)->assertSee('data-lazy="1"', false);
+        $this->get('/admin/general-settings')->assertOk()->assertSee('id="ejai-launcher"', false);
+        $this->get('/aiassistant')->assertOk()->assertDontSee('id="ejai-launcher"', false);
+
+        DB::table('tbl_config')->where('id', 1)->update(['ai_enabled' => 0]);
+        app(SiteConfig::class)->refresh();
+        $this->get('/dailyreport')->assertOk()->assertDontSee('id="ejai-launcher"', false);
+    }
+
     public function test_usage_meter_prices_fallback_iterations_at_their_own_model(): void
     {
         $parts = UsageMeter::parts([

@@ -22,6 +22,8 @@
   var budget = root.querySelector('.ejai-budget');
   var footCost = root.querySelector('.ejai-foot-cost');
   var ready = root.dataset.ready === '1';
+  // the pop-up's bar already says "AI Assistant", so its chat header names the chat instead
+  var defaultTitle = root.classList.contains('compact') ? 'New chat' : 'AI Assistant';
 
   var state = { conversation: null, busy: false, turnsWarning: 20, conversations: [] };
 
@@ -182,7 +184,7 @@
     renderList();
     clearLog();
     api('/ai/conversations/' + id).then(function (data) {
-      title.textContent = data.conversation.title || 'AI Assistant';
+      title.textContent = data.conversation.title || defaultTitle;
       (data.turns || []).forEach(function (turn) {
         addUser(turn.question);
         var bot = addBot();
@@ -192,14 +194,14 @@
       });
       scroll();
     }).catch(function () {
-      title.textContent = 'AI Assistant';
+      title.textContent = defaultTitle;
     });
   }
 
   function newChat() {
     if (state.busy) { return; }
     state.conversation = null;
-    title.textContent = 'AI Assistant';
+    title.textContent = defaultTitle;
     root.classList.remove('side-open');
     renderList();
     clearLog();
@@ -348,5 +350,15 @@
     }
   });
 
-  loadList();
+  // the floating pop-up (launcher.blade.php) is on every page: it calls the server only once it is opened
+  if (root.dataset.lazy === '1') {
+    root.addEventListener('ejai:open', function () {
+      if (!state.loaded) {
+        state.loaded = true;
+        loadList();
+      }
+    });
+  } else {
+    loadList();
+  }
 })();
