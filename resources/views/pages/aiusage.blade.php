@@ -155,7 +155,7 @@
       type: 'bar',
       data: {
         labels: days.map(function (d) { return d.day; }),
-        datasets: [{ label: 'Cost (USD)', data: days.map(function (d) { return d.cost; }), backgroundColor: '#8a6d1d', maxBarThickness: 48 }]
+        datasets: [{ label: 'Cost (USD)', data: days.map(function (d) { return d.cost; }), backgroundColor: '#007bff', maxBarThickness: 48 }]
       },
       options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
     });

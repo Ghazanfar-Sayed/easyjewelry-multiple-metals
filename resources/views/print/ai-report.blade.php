@@ -15,16 +15,16 @@
   }
   body { background: #fff; color: #111; font-size: 12px; }
   .ai-report { max-width: {{ $landscape ? '277mm' : '190mm' }}; margin: 0 auto; padding: 12px 0; }
-  .ai-report header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #8a6d1d; padding-bottom: 8px; margin-bottom: 12px; gap: 16px; }
+  .ai-report header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #333; padding-bottom: 8px; margin-bottom: 12px; gap: 16px; }
   .ai-report header img { max-height: 48px; max-width: 220px; }
   .ai-report h1 { font-size: 18px; margin: 0; }
   .ai-report .meta { color: #555; font-size: 11px; text-align: right; }
   .ai-report h2 { font-size: 14px; margin: 16px 0 6px; }
   .ai-report table { width: 100%; border-collapse: collapse; }
-  .ai-report th, .ai-report td { border: 1px solid #d6d3c8; padding: 3px 6px; vertical-align: top; }
-  .ai-report th { background: #f3efe2; text-align: left; font-weight: 600; }
+  .ai-report th, .ai-report td { border: 1px solid #d0d4d9; padding: 3px 6px; vertical-align: top; }
+  .ai-report th { background: #f1f3f5; text-align: left; font-weight: 600; }
   .ai-report td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .ai-report tfoot td { font-weight: 700; background: #faf8f1; }
+  .ai-report tfoot td { font-weight: 700; background: #f8f9fa; }
   .ai-report .notes { margin-top: 14px; white-space: pre-line; color: #333; }
   .ai-report .footer { margin-top: 18px; color: #777; font-size: 10px; }
   .toolbar { position: sticky; top: 0; background: #f7f7f5; padding: 8px; text-align: center; border-bottom: 1px solid #ddd; }

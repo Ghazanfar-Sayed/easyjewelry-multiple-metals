@@ -13,8 +13,17 @@
     $aiPanel = request()->is('admin', 'admin/*');
     $aiFullUrl = $aiPanel ? \App\Filament\Pages\AiAssistant::getUrl() : url('/aiassistant');
     $aiUsageUrl = $aiPanel ? \App\Filament\Pages\AiUsage::getUrl() : url('/aiusage');
+    // classic UI: the user's bar colour (tbl_user.color, the navbar colour picker); the panel uses its own theme in CSS
+    $aiTheme = '';
+    if (! $aiPanel) {
+        $hex = (string) (auth()->user()->color ?? '');
+        $hex = preg_match('/^#[0-9a-f]{6}$/i', $hex) ? $hex : '#343a40';
+        [$r, $g, $b] = array_map('hexdec', str_split(substr($hex, 1), 2));
+        $ink = (0.299 * $r + 0.587 * $g + 0.114 * $b) > 160 ? '#111827' : '#ffffff';
+        $aiTheme = "--ejai-fab: {$hex}; --ejai-fab-ink: {$ink};";
+    }
   @endphp
-  <div class="ejai-float" id="ejai-float">
+  <div class="ejai-float" id="ejai-float" @if ($aiTheme !== '') style="{{ $aiTheme }}" @endif>
     <div class="ejai-pop" id="ejai-pop" role="dialog" aria-label="AI Assistant" hidden>
       <div class="ejai-pop-bar">
         <span class="ejai-pop-title">AI Assistant</span>
@@ -58,6 +67,18 @@
         } else {
           button.focus();
         }
+      }
+
+      // classic UI: follow the navbar colour picker without a reload
+      var picker = document.getElementById('color-picker');
+      if (picker) {
+        picker.addEventListener('change', function () {
+          var hex = picker.value;
+          if (!/^#[0-9a-f]{6}$/i.test(hex)) { return; }
+          var r = parseInt(hex.substr(1, 2), 16), g = parseInt(hex.substr(3, 2), 16), b = parseInt(hex.substr(5, 2), 16);
+          wrap.style.setProperty('--ejai-fab', hex);
+          wrap.style.setProperty('--ejai-fab-ink', (0.299 * r + 0.587 * g + 0.114 * b) > 160 ? '#111827' : '#ffffff');
+        });
       }
 
       button.addEventListener('click', function () { toggle(pop.hidden); });

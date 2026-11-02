@@ -259,7 +259,8 @@ footer and terms text.
 on Claude (Anthropic API) for admins: reports and figures from the company data, reports built on the
 spot (Print / PDF, CSV, Excel), answers about the company's situation, and how to use the software.
 **AI Assistant > Usage & Cost** (`/aiusage`, `/admin/ai-usage`) shows what it cost. A floating chat button
-(`ai/partials/launcher.blade.php`, bottom right of every page of both UIs) opens the same chat in a pop-up;
+(`ai/partials/launcher.blade.php`, bottom right of every page of both UIs, flat, in the theme's colours: the user's
+bar colour in the classic UI, the primary colour in the panel) opens the same chat in a pop-up;
 it loads nothing until it is first opened. Port-era, no legacy file.
 
 * **Setup.** `ANTHROPIC_API_KEY` in `.env` (never in the database); optionally `AI_DB_USERNAME` /
