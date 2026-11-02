@@ -12,6 +12,9 @@
 return [
     'api_key' => env('ANTHROPIC_API_KEY', ''),
 
+    // Needed when the API key is not scoped to one workspace: sent as the anthropic-workspace-id header.
+    'workspace_id' => env('ANTHROPIC_WORKSPACE_ID', ''),
+
     'default_model' => 'claude-opus-5-5',
 
     /*

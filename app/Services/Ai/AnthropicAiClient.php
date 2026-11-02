@@ -15,6 +15,12 @@ class AnthropicAiClient implements AiClient
         $client = new Client(apiKey: (string) config('ai.api_key'));
         $accumulator = MessageAccumulator::forBetaMessages();
 
+        // an API key that is not scoped to a workspace must name one (anthropic-workspace-id header)
+        $workspace = (string) config('ai.workspace_id');
+        if ($workspace !== '') {
+            $params['workspaceID'] = $workspace;
+        }
+
         foreach ($client->beta->messages->createStream(...$params) as $event) {
             $accumulator->accumulate($event);
             if ($event instanceof BetaRawContentBlockDeltaEvent && $event->delta instanceof BetaTextDelta) {
