@@ -297,7 +297,7 @@ class SalesReport extends TabbedReportPage
     protected function itemColumns(): array
     {
         return [
-            self::cell('date', 'Date'),
+            self::cell('date', 'Date & Time'),
             self::cell('invoice', 'Invoice ID')->alignCenter(),
             self::cell('item_code', 'Item Code'),
             self::cell('description', 'Item Description')->wrap(),
@@ -329,6 +329,7 @@ class SalesReport extends TabbedReportPage
         i.id as item_id,
         i.item_code,
         t1.date as invoice_date,
+        max(t1.created_at) as invoice_created_at,
         DATE_FORMAT(t1.date, '%Y-%m') as sales_month,
         DATE_FORMAT(t1.date, '%M %Y') as formatted_month,
         sum(t2.total * t1.exchangerate) as stotal,
@@ -392,7 +393,7 @@ class SalesReport extends TabbedReportPage
             $rows[] = [
                 '_detail' => (int) $rowsales->item_id,
                 '_invoice' => (int) $rowsales->invoice_id,
-                'date' => self::bold(date('d/m/Y', strtotime($rowsales->invoice_date))),
+                'date' => self::bold(e(report_datetime($rowsales->invoice_date, $rowsales->invoice_created_at))),
                 'invoice' => self::bold(e((string) $rowsales->invoice_id)),
                 'item_code' => self::bold(e((string) $rowsales->item_code)),
                 'description' => e((string) $rowsales->description),

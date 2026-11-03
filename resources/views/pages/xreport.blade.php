@@ -74,9 +74,9 @@
 
             <thead>
                 <tr>
+                    <th>Date &amp; Time</th>
                     <th>Ref</th>
                     <th>VAT</th>
-                    <th>Date</th>
                     <th>ID</th>
                     <th>Party</th>
                     <th>Total</th>
@@ -89,10 +89,9 @@
                 @foreach ($rows as $row)
                 @php($rowinvoice = $row['invoice'])
                        <tr style="background-color:#ffe6e6	">
+                       <td data-sort="{{ strtotime($rowinvoice->date) }}"><font color="red"><b>{{ report_datetime($rowinvoice->date, $rowinvoice->created_at) }}<b></font></td>
                        <td>{{ $rowinvoice->invoicerefnumber }}</td>
                        <td>{{ number_format((float) $rowinvoice->total - (float) $rowinvoice->subtotal, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowinvoice->currency) }}</b></td>
-
-                       <td data-sort="{{ strtotime($rowinvoice->date) }}"><font color="red"><b>{{ date('d/M/Y', strtotime($rowinvoice->date)) }}<b></font></td>
                        <td><b>{{ $rowinvoice->id }}<b></td>
                        <td>{{ $partynames[(int) $rowinvoice->party] ?? fetchpartyname($rowinvoice->party) }}</td>
 
@@ -106,13 +105,13 @@
                       @foreach ($row['details'] as $rowinvoicedetails)
                         <tr>
                         <td></td>
+                        <td></td>
                         <td>{{ number_format((float) $rowinvoicedetails->total - (float) $rowinvoicedetails->subtotal, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowinvoice->currency) }}</b></td>
                         <td><b>{{ $rowinvoicedetails->item_details_id }}<b></td>
                         <td>{{ fetchitemcode($rowinvoicedetails->item_id) }}</td>
 
                         <td>{{ number_format((float) $rowinvoicedetails->total, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowinvoice->currency) }}</b></td>
 
-                        <td></td>
                         <td></td>
 
                        </tr>

@@ -61,6 +61,9 @@ class ReportDateTimeOrderTest extends TestCase
         'middle' => [self::DAY2, self::DAY2.' 12:00:00'],
     ];
 
+    /** ENTERED as the Date & Time column prints it, in the order of the report. */
+    private const SHOWN = ['04/Mar/2001 06:00 PM', '05/Mar/2001 09:00 AM', '05/Mar/2001 12:00 PM', '05/Mar/2001 03:00 PM'];
+
     private int $branch;
 
     private int $party;
@@ -146,6 +149,18 @@ class ReportDateTimeOrderTest extends TestCase
         return $this->get($url)->assertOk()->viewData($key);
     }
 
+    /** A classic report prints a Date & Time column, the time of each row in report order. */
+    private function showsTheTimes(string $url): void
+    {
+        $this->get($url)->assertOk()->assertSee('Date &amp; Time', false)->assertSeeInOrder(self::SHOWN);
+    }
+
+    /** The Date & Time cells of Filament rows that carry the raw date and created_at. */
+    private static function times(array $rows): array
+    {
+        return array_map(fn (array $row): string => report_datetime($row['date'], $row['created_at']), $rows);
+    }
+
     /** A Filament drill-down, as its table reads it. */
     private function drillDown(string $page, int $id): array
     {
@@ -223,6 +238,9 @@ class ReportDateTimeOrderTest extends TestCase
 
         $this->assertSame($expected, array_column(FixingReport::build(self::DAY1, self::DAY2)['rows'], 'id'));
         $this->assertSame($expected, array_map(fn (array $row): int => (int) $row['fixing']->id, $this->classic('/fixingreport'.self::RANGE, 'rows')));
+
+        $this->assertSame(self::SHOWN, self::times(FixingReport::build(self::DAY1, self::DAY2)['rows']));
+        $this->showsTheTimes('/fixingreport'.self::RANGE);
     }
 
     public function test_the_x_report(): void
@@ -231,6 +249,19 @@ class ReportDateTimeOrderTest extends TestCase
 
         $this->assertSame($expected, array_map('intval', array_column(array_filter(XReport::build(self::DAY1, self::DAY2), fn (array $row): bool => $row['is_invoice']), 'doc_id')));
         $this->assertSame($expected, array_map(fn (array $row): int => (int) $row['invoice']->id, $this->classic('/xreport'.self::RANGE, 'rows')));
+
+        $this->assertSame(self::SHOWN, self::times(array_values(array_filter(XReport::build(self::DAY1, self::DAY2), fn (array $row): bool => $row['is_invoice']))));
+        $this->showsTheTimes('/xreport'.self::RANGE);
+    }
+
+    public function test_the_filament_pages_print_the_date_and_time(): void
+    {
+        $this->invoices();
+        $this->entered('tbl_fix_metal', ['party' => $this->party, 'branch' => $this->branch, 'type' => 1, 'pweight' => 1, 'amount' => 10, 'currency' => 1, 'exchangerate' => 1]);
+
+        foreach (['/admin/reports/x-report'.self::RANGE, '/admin/reports/fixing-report'.self::RANGE, '/admin/reports/vat/detail'.self::RANGE.'&type=1&branch='.$this->branch] as $url) {
+            $this->get($url)->assertOk()->assertSee('Date &amp; Time', false)->assertSeeInOrder(self::SHOWN);
+        }
     }
 
     public function test_the_vat_report_detail(): void
@@ -239,6 +270,9 @@ class ReportDateTimeOrderTest extends TestCase
 
         $this->assertSame($expected, array_map('intval', array_column(VatReportDetail::build(1, self::DAY1, self::DAY2, $this->branch)['rows'], 'id')));
         $this->assertSame($expected, array_map('intval', array_column($this->classic('/vatreportdetail'.self::RANGE.'&type=1&branch='.$this->branch, 'report_data'), 'id')));
+
+        $this->assertSame(self::SHOWN, self::times(VatReportDetail::build(1, self::DAY1, self::DAY2, $this->branch)['rows']));
+        $this->showsTheTimes('/vatreportdetail'.self::RANGE.'&type=1&branch='.$this->branch);
     }
 
     public function test_the_daily_report_lists_one_day_by_time(): void
@@ -285,6 +319,14 @@ class ReportDateTimeOrderTest extends TestCase
         $this->assertSame($expected, $ids($this->classic('/salesreportbybranchdetail'.self::RANGE.'&id='.$this->branch, 'rows')));
         $this->assertSame($expected, $ids($this->classic('/salesreportbysalesmandetail'.self::RANGE.'&id=77', 'rows')));
         $this->assertSame($expected, array_map(fn (array $row): int => (int) $row['rowsales']->id, $this->classic('/salesreportbyitemdetail'.self::RANGE.'&id='.$this->item, 'rows')));
+
+        $this->assertSame(self::SHOWN, array_values(array_map(fn (array $row): string => strip_tags($row['date']), array_filter($this->drillDown(SalesReportBranchDetail::class, $this->branch), fn (array $row): bool => isset($row['_invoice'])))));
+        $this->assertSame(self::SHOWN, array_values(array_map(fn (array $row): string => strip_tags($row['date']), array_filter($this->drillDown(SalesReportItemDetail::class, $this->item), fn (array $row): bool => isset($row['_invoice'])))));
+        $this->showsTheTimes('/salesreportbypartydetail'.self::RANGE.'&id='.$this->party);
+        $this->showsTheTimes('/salesreportbybranchdetail'.self::RANGE.'&id='.$this->branch);
+        $this->showsTheTimes('/salesreportbysalesmandetail'.self::RANGE.'&id=77');
+        $this->showsTheTimes('/salesreportbyitemdetail'.self::RANGE.'&id='.$this->item);
+        $this->showsTheTimes('/salesreportbyitem'.self::RANGE);
     }
 
     public function test_the_purchase_drill_downs(): void
@@ -301,6 +343,12 @@ class ReportDateTimeOrderTest extends TestCase
         $this->assertSame($expected, $ids($this->classic('/purchasereportbybranchdetail'.self::RANGE.'&id='.$this->branch, 'rows')));
         $this->assertSame($expected, $ids($this->classic('/purchasereportbypurchaserdetail'.self::RANGE.'&id='.$this->user, 'rows')));
         $this->assertSame($expected, array_map(fn (array $row): int => (int) $row['rowpurchase']->id, $this->classic('/purchasereportbyitemdetail'.self::RANGE.'&id='.$this->item, 'rows')));
+
+        $this->assertSame(self::SHOWN, array_values(array_map(fn (array $row): string => strip_tags($row['date']), array_filter($this->drillDown(PurchaseReportPartyDetail::class, $this->party), fn (array $row): bool => isset($row['_bill'])))));
+        $this->showsTheTimes('/purchasereportbypartydetail'.self::RANGE.'&id='.$this->party);
+        $this->showsTheTimes('/purchasereportbybranchdetail'.self::RANGE.'&id='.$this->branch);
+        $this->showsTheTimes('/purchasereportbypurchaserdetail'.self::RANGE.'&id='.$this->user);
+        $this->showsTheTimes('/purchasereportbyitemdetail'.self::RANGE.'&id='.$this->item);
     }
 
     public function test_the_sales_report_by_item_starts_with_the_oldest_month(): void
@@ -330,6 +378,11 @@ class ReportDateTimeOrderTest extends TestCase
         $this->assertSame($expected, array_column($vat->report('sales', self::DAY1, self::DAY2, $this->branch)['rows'], 'id'));
         $this->assertSame($expected, array_column($vat->lines('sales', self::DAY1, self::DAY2, $this->branch)['rows'], 'id'));
 
+        $this->assertSame(self::SHOWN, self::times(app(SalesAnalysisService::class)->byDocument(self::DAY1, self::DAY2, $this->branch)['rows']));
+        $this->assertSame(self::SHOWN, self::times($vat->report('sales', self::DAY1, self::DAY2, $this->branch)['rows']));
+        $this->showsTheTimes('/salesreportfixinvoices'.self::RANGE.'&branch='.$this->branch);
+        $this->showsTheTimes('/vatreportsales'.self::RANGE.'&branch='.$this->branch);
+
         // Zero Rated mixes invoices and sales returns: entered at 13:00, the return comes before the sale of 15:00
         $zeroRated = function (string $table, string $details, string $parent, array $values, string $time): int {
             $id = $this->row($table, $values + ['party' => $this->party, 'branch' => $this->branch, 'currency' => 1, 'exchangerate' => 1, 'subtotal' => 100, 'total' => 100, 'date' => self::DAY2, 'created_at' => self::DAY2.' '.$time]);
@@ -344,9 +397,11 @@ class ReportDateTimeOrderTest extends TestCase
 
         [, $paid] = $this->entered('tbl_transaction_currency', ['party' => 0, 'branch' => $this->branch, 'type' => 1, 'amount' => 30, 'currency' => 1]);
         $this->assertSame($paid, array_column($vat->report('paid', self::DAY1, self::DAY2, $this->branch)['rows'], 'id'));
+        $this->assertSame(self::SHOWN, self::times($vat->report('paid', self::DAY1, self::DAY2, $this->branch)['rows']));
 
         [, $cheques] = $this->entered('tbl_expense_main', ['branch' => $this->branch, 'currency' => 1, 'exchangerate' => 1, 'subtotal' => 100, 'total' => 105]);
         $this->assertSame($cheques, array_column($vat->report('expenses', self::DAY1, self::DAY2, $this->branch)['rows'], 'id'));
+        $this->assertSame(self::SHOWN, self::times($vat->report('expenses', self::DAY1, self::DAY2, $this->branch)['rows']));
     }
 
     public function test_the_gold_sheet_mixes_its_kinds_by_date_and_time(): void
@@ -377,6 +432,9 @@ class ReportDateTimeOrderTest extends TestCase
 
         $this->assertSame($expected, array_column(MakingPnlByBarcode::build(self::DAY1, self::DAY2)['rows'], 'barcode'));
         $this->assertSame($expected, array_map(fn (array $row): string => (string) $row['barcode']->barcode, $this->classic('/makingpnlbybarcode'.self::RANGE, 'rows')));
+
+        $this->assertSame(self::SHOWN, array_column(MakingPnlByBarcode::build(self::DAY1, self::DAY2)['rows'], 'date'));
+        $this->showsTheTimes('/makingpnlbybarcode'.self::RANGE);
 
         // the Shopify catalogue is not this test's business
         Cache::setDefaultDriver('array');

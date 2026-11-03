@@ -100,7 +100,7 @@ class MakingPnlByBarcode extends ReportPage
             ->join('tbl_invoice as t2', 't1.invoice_id', '=', 't2.id')
             ->whereBetween('t2.date', [$fromdate, $todate])
             ->where('t1.item_details_id', '!=', 0)
-            ->select('t1.*'), 't2.')
+            ->select('t1.*', 't2.date as invoice_date', 't2.created_at as invoice_created_at'), 't2.')
             ->orderBy('t1.id')
             ->get();
 
@@ -165,6 +165,7 @@ class MakingPnlByBarcode extends ReportPage
             $totalin += $cost;
 
             $rows[] = [
+                'date' => report_datetime($rowitem->invoice_date, $rowitem->invoice_created_at),
                 'barcode' => (string) $rowbarcode->barcode,
                 'item_code' => (string) fetchitemcode($rowbarcode->item_id),
                 'in_type' => $name,
@@ -204,6 +205,7 @@ class MakingPnlByBarcode extends ReportPage
             ->defaultPaginationPageOption(self::DEFAULT_PAGE_OPTION)
             ->striped()
             ->columns([
+                TextColumn::make('date')->label('Date & Time')->weight('bold')->color('danger'),
                 TextColumn::make('barcode')->label('Barcode')->weight('bold'),
                 TextColumn::make('item_code')->label('Item Code'),
                 TextColumn::make('in_type')->label('In Type')->weight('bold'),

@@ -75,7 +75,7 @@
 
             <thead>
                 <tr>
-                <th>Date</th>
+                <th>Date &amp; Time</th>
                 <th>ID</th>
                     <th>Type</th>
                     <th>Ref</th>
@@ -93,7 +93,7 @@
                 @foreach ($rows as $row)
                 @php($rowfixing = $row['fixing'])
                             <tr>
-                            <td data-sort="{{ strtotime($rowfixing->date) }}"><font color="red"><b>{{ date('d/M/Y', strtotime($rowfixing->date)) }}<b></font></td>
+                            <td data-sort="{{ strtotime($rowfixing->date) }}"><font color="red"><b>{{ report_datetime($rowfixing->date, $rowfixing->created_at) }}<b></font></td>
                             <td><b>{{ $rowfixing->id }}<b></td>
                             <td>{{ $row['type'] }}</td>
                             <td>{{ $rowfixing->fixingrefnumber }}</td>

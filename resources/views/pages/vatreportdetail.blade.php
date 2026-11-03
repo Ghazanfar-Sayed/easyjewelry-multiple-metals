@@ -70,7 +70,7 @@
           <table id="detailtable" class="table table-bordered" width="100%">
             <thead>
               <tr>
-                <th>Date</th>
+                <th>Date &amp; Time</th>
                 <th>Type</th>
                 <th>ID</th>
                 <th>Total</th>

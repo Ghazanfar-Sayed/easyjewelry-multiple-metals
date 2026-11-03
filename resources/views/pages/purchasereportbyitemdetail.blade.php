@@ -75,7 +75,7 @@
 
             <thead>
                 <tr>
-                <th>Date</th>
+                <th>Date &amp; Time</th>
                 <th>Type</th>
                     <th>Bill ID</th>
                     <th>Item Code</th>
@@ -94,7 +94,7 @@
                 @foreach ($rows as $row)
                 @php($rowpurchase = $row['rowpurchase'])
                 <tr>
-                            <td data-sort="{{ strtotime($rowpurchase->date) }}"><font color="red"><b>{{ date("d/M/Y", strtotime($rowpurchase->date)) }}<b></font></td>
+                            <td data-sort="{{ strtotime($rowpurchase->date) }}"><font color="red"><b>{{ report_datetime($rowpurchase->date, $rowpurchase->created_at) }}<b></font></td>
                             <td>{!! $row['type'] !!}</td>
                             <td><b>{{ $rowpurchase->id }}<b></td>
                             <td><b>{{ $row['rowitem']->item_code }}</b></td>

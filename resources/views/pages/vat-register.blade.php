@@ -156,7 +156,7 @@
         <table class="table table-bordered table-striped table-hover shadow-sm" id="table" width="100%">
             <thead class="bg-gradient-info text-white text-center">
                 <tr>
-                    <th>Date</th>
+                    <th>Date &amp; Time</th>
                     <th>Document</th>
                     @foreach ($layout['text'] as $label)
                         <th>{{ $label }}</th>
@@ -177,7 +177,7 @@
                         $link = \App\Http\Controllers\Pages\VatRegisterController::documentUrl($row['kind'], $row['id']);
                     @endphp
                     <tr>
-                        <td data-sort="{{ $row['date'] }}">{{ date('d/m/Y', strtotime($row['date'])) }}</td>
+                        <td data-sort="{{ $row['date'] }}">{{ report_datetime($row['date'], $row['created_at'] ?? null) }}</td>
                         <td>@if ($row['sign'] < 0)<i>{{ $row['document'] }}</i>@else<b>{{ $row['document'] }}</b>@endif</td>
                         @foreach (array_keys($layout['text']) as $name)
                             <td>{{ is_float($row[$name] ?? null) ? round($row[$name], 3) : ($row[$name] ?? '') }}</td>

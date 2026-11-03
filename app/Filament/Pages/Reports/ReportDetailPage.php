@@ -84,10 +84,10 @@ abstract class ReportDetailPage extends TabbedReportPage
 
     // ---------------------------------------------------------------- shared cells
 
-    /** The legacy red bold date("d/M/Y") cell every detail list starts with. */
-    public static function legacyDate(?string $date): string
+    /** The red bold Date & Time cell every detail list starts with (report_datetime()). */
+    public static function legacyDate(?string $date, ?string $createdAt = null): string
     {
-        return self::bold(e(date('d/M/Y', strtotime((string) $date))));
+        return self::bold(e(report_datetime($date, $createdAt)));
     }
 
     /** <font color='red'>Unfix</font> / <font color='green'>Fix</font> of the legacy pages. */

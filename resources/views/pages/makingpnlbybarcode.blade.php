@@ -74,6 +74,7 @@
 
             <thead>
                 <tr>
+                <th>Date &amp; Time</th>
                 <th>Barcode</th>
                 <th>Item Code</th>
                 <th>In Type</th>
@@ -97,6 +98,7 @@
                 @php($rowbarcode = $row['barcode'])
                 @php($rowitem = $row['item'])
                             <tr>
+                              <td data-sort="{{ strtotime($rowitem->invoice_date) }}"><font color="red"><b>{{ report_datetime($rowitem->invoice_date, $rowitem->invoice_created_at) }}</b></font></td>
                               <td><b>{{ $rowbarcode->barcode }}</b></td>
                               <td>{{ fetchitemcode($rowbarcode->item_id) }}</td>
 
@@ -119,7 +121,7 @@
             <tfoot>
 
                     <tr>
-                    <th colspan="5"></th>
+                    <th colspan="6"></th>
                     <td>{{ number_format((float) $totalqty, 0) }} <b>PC(s)</b></td>
                     <th>{{ number_format((float) $totalgweight, $weight_accuracy) }} <b>g</b></th>
                     <th>{{ number_format((float) $totalpweight, $weight_accuracy) }} <b>g</b></th>
@@ -163,11 +165,11 @@ $(document).ready (function (){
         "order": [],
 
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Purchase Report By Item Detail', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Purchase Report By Item Detail', footer : true   },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Purchase Report By Item Detail', footer : true  },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Purchase Report By Item Detail', footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Purchase Report By Item Detail', footer : true   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title : 'Purchase Report By Item Detail', footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title : 'Purchase Report By Item Detail', footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title : 'Purchase Report By Item Detail', footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title : 'Purchase Report By Item Detail', footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title : 'Purchase Report By Item Detail', footer : true   }
 ]
     });
 

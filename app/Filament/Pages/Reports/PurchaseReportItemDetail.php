@@ -55,7 +55,7 @@ class PurchaseReportItemDetail extends ReportDetailPage
             ->paginated(false)
             ->striped()
             ->columns([
-                self::cell('date', 'Date')->color('danger'),
+                self::cell('date', 'Date & Time')->color('danger'),
                 self::typeColumn(),
                 self::cell('bill', 'Bill ID'),
                 self::cell('item_code', 'Item Code'),
@@ -122,7 +122,7 @@ class PurchaseReportItemDetail extends ReportDetailPage
                 $rows[] = [
                     '_bill' => (int) $rowpurchase->id,
                     '_type' => $type,
-                    'date' => self::legacyDate($rowpurchase->date),
+                    'date' => self::legacyDate($rowpurchase->date, $rowpurchase->created_at),
                     'type' => self::typeLabel($type),
                     'bill' => self::bold(e((string) $rowpurchase->id)),
                     'item_code' => self::bold(e((string) $rowitem->item_code)),

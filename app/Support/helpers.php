@@ -125,6 +125,21 @@ if (! function_exists('sort_chronologically')) {
     }
 }
 
+if (! function_exists('report_datetime')) {
+    /**
+     * The Date & Time cell of a report in chronological_order(): the document's date and the time it
+     * was entered (created_at), "02/Nov/2026 10:34 AM", so the order of a day's rows shows. The date
+     * alone when there is no time.
+     */
+    function report_datetime(mixed $date, mixed $createdAt = null): string
+    {
+        $day = date('d/M/Y', strtotime((string) $date));
+        $time = $createdAt ? strtotime((string) $createdAt) : false;
+
+        return $time !== false && $time > 0 ? $day.' '.date('h:i A', $time) : $day;
+    }
+}
+
 if (! function_exists('report_row_is_zero')) {
     /**
      * Whether a report row would print nothing but zeros: every figure rounds to 0 at the accuracy

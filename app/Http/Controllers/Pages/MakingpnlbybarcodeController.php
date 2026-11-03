@@ -24,7 +24,7 @@ class MakingpnlbybarcodeController extends PageController
             ->join('tbl_invoice as t2', 't1.invoice_id', '=', 't2.id')
             ->whereBetween('t2.date', [$fromdate, $todate])
             ->where('t1.item_details_id', '!=', 0)
-            ->select('t1.*'), 't2.')
+            ->select('t1.*', 't2.date as invoice_date', 't2.created_at as invoice_created_at'), 't2.')
             ->orderBy('t1.id')
             ->get();
 

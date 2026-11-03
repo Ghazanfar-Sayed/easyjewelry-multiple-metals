@@ -55,7 +55,7 @@ class SalesReportItemDetail extends ReportDetailPage
             ->paginated(false)
             ->striped()
             ->columns([
-                self::cell('date', 'Date')->color('danger'),
+                self::cell('date', 'Date & Time')->color('danger'),
                 self::typeColumn(),
                 self::cell('invoice', 'Invoice ID'),
                 self::cell('item_code', 'Item Code'),
@@ -122,7 +122,7 @@ class SalesReportItemDetail extends ReportDetailPage
                 $rows[] = [
                     '_invoice' => (int) $rowsales->id,
                     '_type' => $type,
-                    'date' => self::legacyDate($rowsales->date),
+                    'date' => self::legacyDate($rowsales->date, $rowsales->created_at),
                     'type' => self::typeLabel($type),
                     'invoice' => self::bold(e((string) $rowsales->id)),
                     'item_code' => self::bold(e((string) $rowitem->item_code)),

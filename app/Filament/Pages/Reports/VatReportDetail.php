@@ -183,7 +183,7 @@ class VatReportDetail extends ReportPage
                     $vatbalance += $vat_credit;
                     $invoicetype = ($row->invoicetype == 2) ? "<font color='green'>Fix</font>" : "<font color='red'>Unfix</font>";
 
-                    $report_data[] = self::detailRow($row->date, 'Metal Sales ('.$invoicetype.')', $row->id, $money($ctotal), $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'Metal Sales ('.$invoicetype.')', $row->id, $money($ctotal), $vat_debit, $vat_credit);
                 }
                 break;
 
@@ -206,7 +206,7 @@ class VatReportDetail extends ReportPage
 
                     $total_display = $money($ctotal).' &nbsp;&nbsp;|&nbsp;&nbsp; '.$money((float) $row->total * (float) $row->exchangerate);
 
-                    $report_data[] = self::detailRow($row->date, 'Metal Purchase ('.$billtype.') '.$attachmentbtncolor, $row->id, $total_display, $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'Metal Purchase ('.$billtype.') '.$attachmentbtncolor, $row->id, $total_display, $vat_debit, $vat_credit);
                 }
                 break;
 
@@ -220,7 +220,7 @@ class VatReportDetail extends ReportPage
                     $row_total = (float) $row->total * (float) $row->exchangerate;
                     $total += $row_total;
 
-                    $report_data[] = self::detailRow($row->date, 'Expense '.$attachmentbtncolor, $row->id, $money($row_total), $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'Expense '.$attachmentbtncolor, $row->id, $money($row_total), $vat_debit, $vat_credit);
                 }
                 break;
 
@@ -231,7 +231,7 @@ class VatReportDetail extends ReportPage
                     $vat_credit = 0;
                     $vatbalance -= $vat_debit;
 
-                    $report_data[] = self::detailRow($row->date, 'VAT Paid', $row->id, '-', $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'VAT Paid', $row->id, '-', $vat_debit, $vat_credit);
                 }
                 break;
 
@@ -242,7 +242,7 @@ class VatReportDetail extends ReportPage
                     $vat_credit = (float) ($row->total ?? 0);
                     $vatbalance += $vat_credit;
 
-                    $report_data[] = self::detailRow($row->date, 'VAT Received', $row->id, '-', $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'VAT Received', $row->id, '-', $vat_debit, $vat_credit);
                 }
                 break;
 
@@ -260,7 +260,7 @@ class VatReportDetail extends ReportPage
                     $total += $ctotal;
                     $vatbalance -= $vat_debit;
 
-                    $report_data[] = self::detailRow($row->date, 'Metal Sales Return', $row->id, $money($ctotal), $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'Metal Sales Return', $row->id, $money($ctotal), $vat_debit, $vat_credit);
                 }
                 break;
 
@@ -278,7 +278,7 @@ class VatReportDetail extends ReportPage
                     $total += $ctotal;
                     $vatbalance += $vat_credit;
 
-                    $report_data[] = self::detailRow($row->date, 'Metal Purchase Return', $row->id, $money($ctotal), $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'Metal Purchase Return', $row->id, $money($ctotal), $vat_debit, $vat_credit);
                 }
                 break;
 
@@ -286,7 +286,7 @@ class VatReportDetail extends ReportPage
                 foreach (self::zeroRatedInvoices($range, $scope) as [$row, $ctotal, $invoicetype]) {
                     $total += $ctotal;
 
-                    $report_data[] = self::detailRow($row->date, 'Zero Rated Sales ('.$invoicetype.')', $row->id, $money($ctotal), 0, 0);
+                    $report_data[] = self::detailRow($row, 'Zero Rated Sales ('.$invoicetype.')', $row->id, $money($ctotal), 0, 0);
                 }
                 break;
         }
@@ -327,10 +327,11 @@ class VatReportDetail extends ReportPage
     }
 
     /** @return array<string, mixed> */
-    protected static function detailRow(?string $date, string $type, int|string $id, string $total, float $vat_debit, float $vat_credit): array
+    protected static function detailRow(object $document, string $type, int|string $id, string $total, float $vat_debit, float $vat_credit): array
     {
         return [
-            'date' => $date,
+            'date' => $document->date,
+            'created_at' => $document->created_at ?? null,
             'type' => $type,
             'id' => $id,
             'total' => $total,
@@ -358,10 +359,10 @@ class VatReportDetail extends ReportPage
             ->striped()
             ->columns([
                 TextColumn::make('date')
-                    ->label('Date')
+                    ->label('Date & Time')
                     ->weight('bold')
                     ->color('success')
-                    ->formatStateUsing(fn ($state) => $state === null ? '' : date('d/M/Y', strtotime((string) $state))),
+                    ->formatStateUsing(fn ($state, array $record) => $state === null ? '' : report_datetime($state, $record['created_at'] ?? null)),
                 self::cell('type', 'Type')->wrap(),
                 TextColumn::make('id')->label('ID')->weight('bold'),
                 self::cell('total', 'Total')->alignEnd(),

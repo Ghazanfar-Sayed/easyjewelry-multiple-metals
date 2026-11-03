@@ -234,7 +234,7 @@ trait AnalysisTabs
                     ...$this->figureColumns(['qty', 'gweight', 'pweight', 'making_cost', 'cost_per_g', 'share']),
                 ],
                 'fixinvoices', 'unfixinvoices' => [
-                    self::cell('date', 'Date'),
+                    self::cell('date', 'Date & Time'),
                     self::cell('document', ucfirst($this->analysis()::DOCUMENT)),
                     self::cell('label', $role)->wrap(),
                     ...$this->figureColumns($tab === 'fixinvoices'
@@ -242,7 +242,7 @@ trait AnalysisTabs
                         : ['qty', 'gweight', 'pweight', 'making', 'vat', 'value']),
                 ],
                 'over55k' => [
-                    self::cell('date', 'Date'),
+                    self::cell('date', 'Date & Time'),
                     self::cell('document', ucfirst($this->analysis()::DOCUMENT)),
                     self::cell('label', $role)->wrap(),
                     self::cell('nationality', 'Nationality'),
@@ -447,7 +447,7 @@ trait AnalysisTabs
 
         return $this->analysisRows($report, fn (array $row): array => [
             '_link' => $this->analysis()::DOCUMENT === 'invoice' ? self::invoiceUrl($row['id']) : self::billUrl($row['id']),
-            'date' => e(date('d/m/Y', strtotime($row['date']))),
+            'date' => e(report_datetime($row['date'], $row['created_at'] ?? null)),
             'document' => self::bold(e($row['document'])),
             'label' => $row['party'] > 0 ? e($row['label']) : '<i>'.e($row['label']).'</i>',
             'nationality' => e($row['nationality']),

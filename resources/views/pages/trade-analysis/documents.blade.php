@@ -62,7 +62,7 @@
         <table class="table table-bordered table-striped table-hover shadow-sm" id="table" width="100%">
             <thead class="bg-gradient-info text-white text-center">
                 <tr>
-                    <th>Date</th>
+                    <th>Date &amp; Time</th>
                     <th>{{ $document }}</th>
                     <th>{{ $analysis::ROLE }}</th>
                     @foreach ($text as $label)
@@ -76,7 +76,7 @@
             <tbody>
                 @foreach ($report['rows'] as $row)
                     <tr>
-                        <td data-sort="{{ $row['date'] }}">{{ date('d/m/Y', strtotime($row['date'])) }}</td>
+                        <td data-sort="{{ $row['date'] }}">{{ report_datetime($row['date'], $row['created_at'] ?? null) }}</td>
                         <td><b>{{ $row['document'] }}</b></td>
                         <td>@if ($row['party'] > 0){{ $row['label'] }}@else<i>{{ $row['label'] }}</i>@endif</td>
                         @foreach (array_keys($text) as $name)

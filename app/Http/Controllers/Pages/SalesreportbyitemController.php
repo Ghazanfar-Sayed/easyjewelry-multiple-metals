@@ -23,6 +23,7 @@ class SalesreportbyitemController extends PageController
         i.id as item_id,
         i.item_code,
         t1.date as invoice_date,
+        max(t1.created_at) as invoice_created_at,
         DATE_FORMAT(t1.date, '%Y-%m') as sales_month,
         DATE_FORMAT(t1.date, '%M %Y') as formatted_month,
         sum(t2.total * t1.exchangerate) as stotal,

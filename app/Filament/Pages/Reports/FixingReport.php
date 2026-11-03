@@ -117,6 +117,7 @@ class FixingReport extends ReportPage
             $rows[] = [
                 '_id' => (int) $rowfixing->id,
                 'date' => $rowfixing->date,
+                'created_at' => $rowfixing->created_at,
                 'id' => (int) $rowfixing->id,
                 'type' => $type,
                 'ref' => (string) $rowfixing->fixingrefnumber,
@@ -151,10 +152,10 @@ class FixingReport extends ReportPage
             ->striped()
             ->columns([
                 TextColumn::make('date')
-                    ->label('Date')
+                    ->label('Date & Time')
                     ->weight('bold')
                     ->color('danger')
-                    ->formatStateUsing(fn ($state) => $state === null ? '' : date('d/M/Y', strtotime((string) $state))),
+                    ->formatStateUsing(fn ($state, array $record) => $state === null ? '' : report_datetime($state, $record['created_at'] ?? null)),
                 TextColumn::make('id')->label('ID')->weight('bold'),
                 TextColumn::make('type')->label('Type'),
                 TextColumn::make('ref')->label('Ref'),

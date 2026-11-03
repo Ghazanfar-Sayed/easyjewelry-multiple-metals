@@ -66,7 +66,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Metal Sales ('.$invoicetype.')',
                         'id' => $row->id,
                         'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
@@ -100,7 +100,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Metal Purchase ('.$billtype.') '.$attachmentbtncolor,
                         'id' => $row->id,
                         'total' => $total_display,
@@ -125,7 +125,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Expense '.$attachmentbtncolor,
                         'id' => $row->id,
                         'total' => number_format($row_total, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
@@ -146,7 +146,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'VAT Paid',
                         'id' => $row->id,
                         'total' => '-',
@@ -167,7 +167,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'VAT Received',
                         'id' => $row->id,
                         'total' => '-',
@@ -195,7 +195,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Metal Sales Return',
                         'id' => $row->id,
                         'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
@@ -223,7 +223,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Metal Purchase Return',
                         'id' => $row->id,
                         'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
@@ -239,7 +239,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Zero Rated Sales ('.$invoicetype.')',
                         'id' => $row->id,
                         'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',

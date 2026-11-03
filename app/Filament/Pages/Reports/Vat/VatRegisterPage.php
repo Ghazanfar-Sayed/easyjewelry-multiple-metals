@@ -272,7 +272,7 @@ abstract class VatRegisterPage extends ReportPage
     {
         $layout = self::layout($register, $lines);
 
-        $columns = [self::cell('date', 'Date'), self::cell('document', 'Document')];
+        $columns = [self::cell('date', 'Date & Time'), self::cell('document', 'Document')];
         foreach ($layout['text'] as $name => $label) {
             $columns[] = self::cell($name, $label)->wrap();
         }
@@ -319,7 +319,7 @@ abstract class VatRegisterPage extends ReportPage
         foreach ($report['rows'] as $row) {
             $cells = [
                 '_url' => self::documentUrl($row['kind'], $row['id']),
-                'date' => e(date('d/m/Y', strtotime($row['date']))),
+                'date' => e(report_datetime($row['date'], $row['created_at'] ?? null)),
                 'document' => $row['sign'] < 0 ? '<i>'.e($row['document']).'</i>' : self::bold(e($row['document'])),
             ];
             foreach (array_keys($layout['text']) as $name) {

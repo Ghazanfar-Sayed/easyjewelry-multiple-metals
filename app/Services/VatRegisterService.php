@@ -317,7 +317,7 @@ class VatRegisterService
     public function expenses(?string $fromdate, ?string $todate, int|string|null $branch = null): array
     {
         $cheques = $this->cheques($fromdate, $todate, $branch)
-            ->select(['m.id', 'm.date', 'm.party', 'm.memo', 'm.currency', 'm.branch', 'm.subtotal', 'm.total', 'm.exchangerate'])
+            ->select(['m.id', 'm.date', 'm.created_at', 'm.party', 'm.memo', 'm.currency', 'm.branch', 'm.subtotal', 'm.total', 'm.exchangerate'])
             ->get();
 
         $accounts = [];
@@ -338,6 +338,7 @@ class VatRegisterService
             'id' => (int) $cheque->id,
             'document' => 'Cheque #'.$cheque->id,
             'date' => (string) $cheque->date,
+            'created_at' => (string) $cheque->created_at,
             'sign' => 1,
             'accounts' => implode(', ', array_keys($accounts[(int) $cheque->id] ?? [])),
             'memo' => (string) $cheque->memo,
@@ -365,7 +366,7 @@ class VatRegisterService
             ->whereBetween('date', $this->range($fromdate, $todate))
             ->where('party', 0)
             ->where('type', $type)
-            ->select(['id', 'date', 'method', 'currency', 'amount', 'bank_account', 'chequenumber', 'memo', 'transactionrefnumber', 'branch']);
+            ->select(['id', 'date', 'created_at', 'method', 'currency', 'amount', 'bank_account', 'chequenumber', 'memo', 'transactionrefnumber', 'branch']);
 
         $rows = chronological_order(branch_scope($query, 'branch', $branch))->get()->map(function (object $row) use ($rates, $banks, $accuracy, $type): array {
             $rate = $rates[(int) $row->currency] ?? 1.0;
@@ -376,6 +377,7 @@ class VatRegisterService
                 'document' => ($type === 1 ? 'VAT Payment' : 'VAT Refund').' #'.$row->id,
                 'reference' => (string) $row->transactionrefnumber,
                 'date' => (string) $row->date,
+                'created_at' => (string) $row->created_at,
                 'sign' => 1,
                 'method' => LegacyOptions::methodName($row->method),
                 'bank' => (string) ($banks[(int) $row->bank_account] ?? ''),
@@ -531,7 +533,7 @@ class VatRegisterService
             ->join('tbl_expense as e', 'e.expense_id', '=', 'm.id')
             ->leftJoin('tbl_account as a', 'a.id', '=', 'e.bank_account')
             ->orderBy('e.id')
-            ->get(['m.id', 'm.date', 'm.party', 'm.currency', 'm.branch', 'm.exchangerate', 'a.name as account', 'e.id as line', 'e.memo', 'e.subtotal', 'e.total']);
+            ->get(['m.id', 'm.date', 'm.created_at', 'm.party', 'm.currency', 'm.branch', 'm.exchangerate', 'a.name as account', 'e.id as line', 'e.memo', 'e.subtotal', 'e.total']);
 
         $parties = $this->parties($lines->pluck('party')->all());
 
@@ -540,6 +542,7 @@ class VatRegisterService
             'id' => (int) $line->id,
             'document' => 'Cheque #'.$line->id,
             'date' => (string) $line->date,
+            'created_at' => (string) $line->created_at,
             'sign' => 1,
             'line' => (int) $line->line,
             'account' => (string) $line->account,
