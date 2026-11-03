@@ -39,6 +39,7 @@ class DraftPurchaseBill extends Tool
     {
         return [
             'supplier' => ['type' => 'string', 'description' => 'supplier name as printed / said'],
+            'supplier_id' => ['type' => 'integer', 'description' => 'tbl_party.id of the supplier when known (the user gave it, or list_records parties showed it — needed when names repeat); 0 = find by name'],
             'branch' => ['type' => 'integer', 'description' => 'tbl_branch.id; 0 = the supplier\'s branch / the user\'s branch'],
             'date' => ['type' => 'string', 'description' => 'invoice date YYYY-MM-DD; "" = today'],
             'supplier_invoice_number' => ['type' => 'string', 'description' => 'the supplier\'s invoice number, or ""'],
@@ -113,7 +114,7 @@ class DraftPurchaseBill extends Tool
             throw new RuntimeException('This user\'s role may not enter purchase bills (permission bill.create, page '.$page.'). Tell the user to ask an admin.');
         }
 
-        [$party, $branch] = AiDrafts::party((string) ($input['supplier'] ?? ''), $context->branch(((int) ($input['branch'] ?? 0)) ?: null));
+        [$party, $branch] = AiDrafts::party((string) ($input['supplier'] ?? ''), $context->branch(((int) ($input['branch'] ?? 0)) ?: null), (int) ($input['supplier_id'] ?? 0));
         $date = filled($input['date'] ?? '') ? $context->period($input['date'], $input['date'])[0] : date('Y-m-d');
         $notes = [];
         $checks = [];

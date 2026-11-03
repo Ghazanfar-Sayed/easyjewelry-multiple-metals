@@ -278,6 +278,63 @@ class AiAssistantTest extends TestCase
         $this->get('/entertransactionc?branch='.$f['branch'].'&ai_draft='.$draft['uuid'])->assertOk()->assertDontSee('Filled in by the AI Assistant');
     }
 
+    public function test_parties_of_the_same_name_are_told_apart_by_id(): void
+    {
+        $f = $this->draftFixtures();
+        // as on ejv2: two parties with exactly the same name in one branch, and a namesake elsewhere
+        $twin = $this->row('tbl_party', ['party_name' => 'AI Draft Customer', 'contact_number' => '0500000901', 'branch' => $f['branch'], 'currency' => 1, 'type' => 1]);
+        $other = (int) DB::table('tbl_branch')->where('id', '!=', $f['branch'])->orderBy('id')->value('id');
+        $away = $this->row('tbl_party', ['party_name' => 'AI Faraway Customer', 'contact_number' => '0500000902', 'branch' => $other, 'currency' => 1, 'type' => 1]);
+
+        // by name: the system names both, with the id that tells them apart
+        try {
+            $this->draft(['kind' => 'receive_money', 'amount' => 5]);
+            $this->fail('Two parties of the same name must not be guessed.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('(id '.$f['party'].', ', $e->getMessage());
+            $this->assertStringContainsString('(id '.$twin.', ', $e->getMessage());
+            $this->assertStringContainsString('pass its party id', $e->getMessage());
+        }
+
+        // list_records finds a party by its id too (what the assistant shows the user to choose from)
+        $context = new ToolContext(999994, (int) $this->admin->userid);
+        $found = ReadOnlyGuard::run(fn () => (new ListRecords)->run(['records' => 'parties', 'from' => '', 'to' => '', 'branch' => 0, 'party' => (string) $twin, 'text' => '', 'type' => '', 'min_amount' => 0, 'group_by' => '', 'sort' => '', 'limit' => 0], $context));
+        $this->assertStringContainsString('1 row', $found);
+        $this->assertStringContainsString($twin.',AI Draft Customer', $found);
+
+        // the user picks one: by party_id, or the id typed as the name ("1347" in the ejv2 chat)
+        $this->assertStringContainsString('AI Draft Customer', $this->draft(['kind' => 'receive_money', 'amount' => 5, 'party_id' => $twin])['summary']);
+        $this->assertSame($twin, (int) json_decode(DB::table('tbl_ai_draft')->orderByDesc('id')->value('payload'), true)['party']);
+        $this->draft(['kind' => 'receive_money', 'amount' => 6, 'party' => '#'.$f['party']]);
+        $this->assertSame($f['party'], (int) json_decode(DB::table('tbl_ai_draft')->orderByDesc('id')->value('payload'), true)['party']);
+
+        // a party of another branch: said plainly, never put on this branch's document
+        try {
+            $this->draft(['kind' => 'receive_money', 'amount' => 5, 'branch' => $f['branch'], 'party_id' => $away]);
+            $this->fail('A party of another branch must not go on this branch\'s document.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('belongs to branch '.fetchbranchname($other), $e->getMessage());
+        }
+        try {
+            $this->draft(['kind' => 'receive_money', 'amount' => 5, 'branch' => $f['branch'], 'party' => 'AI Faraway']);
+            $this->fail('Not in this branch.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('Other branches have: AI Faraway Customer (id '.$away.', '.fetchbranchname($other), $e->getMessage());
+        }
+
+        // ... but a branch user learns nothing about other branches' parties
+        $role = $this->row('tbl_role', ['name' => 'AI branch cashier', 'allowedurls' => 'viewtransactionsc.php']);
+        DB::table('tbl_role_permission')->insert([['role_id' => $role, 'permission' => 'transaction_currency.view'], ['role_id' => $role, 'permission' => 'transaction_currency.create']]);
+        LegacyAccess::flush();
+        $this->actingAs($this->user('ai-branch-cashier', $role, $f['branch']));
+        try {
+            $this->draft(['kind' => 'receive_money', 'amount' => 5, 'party' => 'AI Faraway']);
+            $this->fail('Not in this branch.');
+        } catch (RuntimeException $e) {
+            $this->assertStringNotContainsString('Faraway Customer', $e->getMessage());
+        }
+    }
+
     public function test_drafts_can_be_discarded_and_need_the_create_permission(): void
     {
         $f = $this->draftFixtures();

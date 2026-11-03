@@ -30,7 +30,7 @@ class DraftTransaction extends Tool
     {
         return 'Prepare a transaction for the user to review and save themselves: receive_money (from a party), pay_money (to a party) or sales_invoice. Nothing is saved: the user gets a "Review & save" card that opens the real form filled in, checks it and saves it there; the form computes prices and totals. '
             .'Give the names the user said (party, bank / cash account, salesman); the system finds the records. For an invoice give the lines as barcodes (barcoded pieces) or item codes with quantity and gross weight (non-barcoded stock), and a line price only when the user said it; never invent or work out prices or totals. Empty values ("" / 0 / []) are left for the user to fill. '
-            .'If the system answers that a name is ambiguous or not found, ask the user — do not guess.';
+            .'If the system answers that a name is ambiguous or not found, ask the user — do not guess; once the user picks one (or gives an id), pass its party_id.';
     }
 
     protected function properties(): array
@@ -38,6 +38,7 @@ class DraftTransaction extends Tool
         return [
             'kind' => ['type' => 'string', 'enum' => array_keys(AiDrafts::KINDS)],
             'party' => ['type' => 'string', 'description' => 'customer / supplier name as the user said it'],
+            'party_id' => ['type' => 'integer', 'description' => 'tbl_party.id when known (the user gave it, or list_records parties showed it — needed when names repeat); 0 = find by name'],
             'branch' => ['type' => 'integer', 'description' => 'tbl_branch.id; 0 = the party\'s branch / the user\'s branch'],
             'date' => ['type' => 'string', 'description' => 'YYYY-MM-DD; "" = today'],
             'memo' => ['type' => 'string'],
@@ -98,7 +99,7 @@ class DraftTransaction extends Tool
             throw new RuntimeException('This user\'s role may not create a '.mb_strtolower(AiDrafts::KINDS[$kind][0]).' (permission '.AiDrafts::KINDS[$kind][1].'). Tell the user to ask an admin.');
         }
 
-        [$party, $branch] = AiDrafts::party((string) ($input['party'] ?? ''), $context->branch(((int) ($input['branch'] ?? 0)) ?: null));
+        [$party, $branch] = AiDrafts::party((string) ($input['party'] ?? ''), $context->branch(((int) ($input['branch'] ?? 0)) ?: null), (int) ($input['party_id'] ?? 0));
         $date = filled($input['date'] ?? '') ? $context->period($input['date'], $input['date'])[0] : date('Y-m-d');
         $notes = [];
 

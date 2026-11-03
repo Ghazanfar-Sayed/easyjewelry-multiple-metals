@@ -220,7 +220,7 @@ class ListRecords extends Tool
         return [
             'records' => ['type' => 'string', 'enum' => array_keys(self::SETS)],
             ...self::periodProperties(),
-            'party' => ['type' => 'string', 'description' => 'part of a party name; "" = any'],
+            'party' => ['type' => 'string', 'description' => 'part of a party name, or a party id such as 1347; "" = any'],
             'text' => ['type' => 'string', 'description' => 'part of a reference number, memo or description; "" = any'],
             'type' => ['type' => 'string', 'description' => 'fix | unfix (documents), buy | sell (fixings), a karat such as 22K (stock_pieces); "" = any'],
             'min_amount' => ['type' => 'number', 'description' => 'only records of at least this amount; 0 = any'],
@@ -270,7 +270,17 @@ class ListRecords extends Tool
             $query->whereBetween($set['date'], $period);
         }
         if (filled($input['party'] ?? null) && isset($set['party'])) {
-            $query->whereRaw($set['party'].' LIKE ?', ['%'.self::like((string) $input['party']).'%']);
+            $party = trim((string) $input['party']);
+            if (preg_match('/^#?\s*(\d+)$/', $party, $m)) {
+                // a party id (tbl_party.id) — tells apart parties that share a name
+                $query->where(function (Builder $q) use ($set, $m) {
+                    foreach (self::partyIdColumns($set) as $column) {
+                        $q->orWhere($column, (int) $m[1]);
+                    }
+                });
+            } else {
+                $query->whereRaw($set['party'].' LIKE ?', ['%'.self::like($party).'%']);
+            }
         }
         if (filled($input['text'] ?? null)) {
             $like = '%'.self::like((string) $input['text']).'%';
@@ -349,6 +359,19 @@ class ListRecords extends Tool
         $result = $context->results->put($title, 'list:'.$name, $columns, $rows, $truncated);
 
         return ResultStore::preview($result);
+    }
+
+    /**
+     * The tbl_party.id column(s) behind a set's party filter: "p.party_name" → p.id, the parties set's
+     * own d.id, both ends of a metal transfer (fp / tp).
+     *
+     * @return array<int, string>
+     */
+    private static function partyIdColumns(array $set): array
+    {
+        preg_match_all('/\b([a-z]+)\.party_name\b/', $set['party'], $m);
+
+        return array_map(fn ($alias) => $alias.'.id', $m[1]);
     }
 
     private static function like(string $value): string

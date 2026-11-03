@@ -122,20 +122,40 @@ class AiDrafts
     }
 
     /**
-     * The party a draft is for, from the name the user said or the supplier printed: an exact name,
-     * then a name containing it, then (for a printed company name) every distinctive word of it.
+     * The party a draft is for: by its id (tbl_party.id, from list_records or the user — the only way
+     * to tell two parties of the same name apart), else from the name the user said or the supplier
+     * printed: an exact name, then a name containing it, then (for a printed company name) every
+     * distinctive word of it. As in the forms, a document's party belongs to the document's branch.
      * Several or none is an error the assistant passes on, so it asks the user instead of guessing.
      *
      * @return array{0: object, 1: int} the party row and the branch of the document
      */
-    public static function party(string $name, ?int $branch): array
+    public static function party(string $name, ?int $branch, int $id = 0): array
     {
         $name = trim($name);
+        $columns = ['id', 'party_name', 'branch', 'currency'];
+        // "1347" or "#1347" given as the name is an id too
+        if ($id <= 0 && preg_match('/^#?\s*(\d+)$/', $name, $m)) {
+            $id = (int) $m[1];
+        }
+
+        if ($id > 0) {
+            $party = DB::table('tbl_party')->where('id', $id)->first($columns);
+            if ($party === null) {
+                throw new RuntimeException("No party has id $id. Ask the user for the party (list_records parties shows the ids).");
+            }
+            if ($branch !== null && (int) $party->branch !== $branch) {
+                throw new RuntimeException('Party '.self::partyLabel($party).' belongs to branch '.fetchbranchname($party->branch).', not '.fetchbranchname($branch)
+                    .': a document of a branch is only for that branch\'s parties. Ask the user whether to make it in '.fetchbranchname($party->branch).' (branch '.$party->branch.'), or which party of '.fetchbranchname($branch).' to use.');
+            }
+
+            return [$party, $branch ?? (int) $party->branch];
+        }
+
         if ($name === '') {
             throw new RuntimeException('Which customer / supplier? Ask the user for the party name.');
         }
 
-        $columns = ['id', 'party_name', 'branch', 'currency'];
         $query = fn () => DB::table('tbl_party')->when($branch !== null, fn ($q) => $q->where('branch', $branch));
         $like = fn (string $s) => '%'.str_replace(['%', '_'], ['\%', '\_'], $s).'%';
 
@@ -155,15 +175,27 @@ class AiDrafts
         }
 
         if ($found->isEmpty()) {
-            throw new RuntimeException("No party matches \"$name\"".($branch !== null ? ' in branch '.fetchbranchname($branch) : '').'. Ask the user for the exact name, or to add the party first.');
+            // the name may exist in another branch: say where, instead of "not found" (only to a user
+            // who sees every branch; a branch user learns nothing about other branches' parties)
+            $elsewhere = $branch === null || Legacy::branch() !== 0 ? collect() : DB::table('tbl_party')->where('branch', '!=', $branch)
+                ->where('party_name', 'like', $like($name))->limit(6)->get($columns);
+            throw new RuntimeException("No party matches \"$name\"".($branch !== null ? ' in branch '.fetchbranchname($branch) : '').'.'
+                .($elsewhere->isNotEmpty() ? ' Other branches have: '.$elsewhere->map(fn ($p) => self::partyLabel($p))->implode('; ').'. A document of a branch is only for that branch\'s parties: ask the user which branch to use.' : ' Ask the user for the exact name, or to add the party first.'));
         }
         if ($found->count() > 1) {
-            throw new RuntimeException("\"$name\" matches several parties: ".$found->take(8)->map(fn ($p) => $p->party_name.' ('.fetchbranchname($p->branch).')')->implode('; ').'. Ask the user which one.');
+            throw new RuntimeException("\"$name\" matches several parties: ".$found->take(8)->map(fn ($p) => self::partyLabel($p))->implode('; ')
+                .'. Ask the user which one (same names differ only by id), then pass its party id.');
         }
 
         $party = $found->first();
 
         return [$party, $branch ?? (int) $party->branch];
+    }
+
+    /** "FARHAD SAYED (id 1347, BR3-SRC, AED)": what tells two parties of the same name apart. */
+    private static function partyLabel(object $party): string
+    {
+        return $party->party_name.' (id '.$party->id.', '.fetchbranchname($party->branch).', '.fetchcurrencyabb($party->currency).')';
     }
 
     /**
