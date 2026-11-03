@@ -20,7 +20,7 @@ use Throwable;
  *
  * $emit receives the events the chat streams to the browser:
  *   status {text}  ·  delta {text}  ·  retract {text} (take back text written before a tool call)
- *   report {uuid, title, rows}  ·  draft {…}  ·  usage {cost, turn_cost}  ·  error {text}  ·  done {...}
+ *   report {uuid, title, rows}  ·  draft {…}  ·  reminder {…}  ·  usage {cost, turn_cost}  ·  error {text}  ·  done {...}
  */
 class AgentService
 {
@@ -175,8 +175,12 @@ class AgentService
             foreach ($context->drafts as $draft) {
                 $emit('draft', $draft);
             }
+            foreach ($context->reminders as $reminder) {
+                $emit('reminder', $reminder);
+            }
             $context->reports = [];
             $context->drafts = [];
+            $context->reminders = [];
 
             $toolMessage = ['role' => 'user', 'content' => $results];
             $history[] = $toolMessage;
@@ -205,7 +209,7 @@ class AgentService
         try {
             // data tools are read-only (no write reaches the database, their transaction is rolled back);
             // the report / draft tools may write the assistant's own tbl_ai_* tables and nothing else
-            $output = ReadOnlyGuard::run(fn () => $tool->run($input, $context), ownTablesOnly: ! $tool->readOnly());
+            $output = ReadOnlyGuard::run(fn () => $tool->run($input, $context), ownTablesOnly: ! $tool->readOnly(), insertInto: $tool->insertsInto());
             $this->auditTool($tool, $input, $output, 'ok', $context, $started);
 
             return [...$result, 'content' => $output];

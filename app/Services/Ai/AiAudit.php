@@ -33,6 +33,8 @@ class AiAudit
         'draft.opened' => 'Draft opened in its form',
         'draft.saved' => 'Draft saved by the user',
         'draft.discarded' => 'Draft discarded',
+        'reminder.created' => 'Reminder added',
+        'reminder.undone' => 'Reminder undone',
         'file.uploaded' => 'File attached',
         'file.opened' => 'Attached file viewed',
         'conversation.deleted' => 'Chat deleted (hidden)',

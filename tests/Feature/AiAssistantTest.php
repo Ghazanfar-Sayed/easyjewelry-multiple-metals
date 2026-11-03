@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Ai\AiClient;
 use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiFiles;
+use App\Services\Ai\AiReminders;
 use App\Services\Ai\AiReports;
 use App\Services\Ai\AiSettings;
 use App\Services\Ai\KnowledgeGraph;
@@ -17,6 +18,7 @@ use App\Services\Ai\ReadOnlyGuard;
 use App\Services\Ai\ResultStore;
 use App\Services\Ai\ToolRegistry;
 use App\Services\Ai\Tools\Calculate;
+use App\Services\Ai\Tools\CreateReminder;
 use App\Services\Ai\Tools\DraftPurchaseBill;
 use App\Services\Ai\Tools\DraftTransaction;
 use App\Services\Ai\Tools\ListRecords;
@@ -82,9 +84,9 @@ class AiAssistantTest extends TestCase
     public function test_the_agent_has_no_sql_and_its_data_tools_cannot_write(): void
     {
         $tools = ToolRegistry::all();
-        $this->assertSame(['business_summary', 'run_report', 'list_records', 'calculate', 'create_report', 'draft_transaction', 'draft_purchase_bill', 'search_app_guide', 'describe_tables'], array_keys($tools));
+        $this->assertSame(['business_summary', 'run_report', 'list_records', 'calculate', 'create_report', 'draft_transaction', 'draft_purchase_bill', 'create_reminder', 'search_app_guide', 'describe_tables'], array_keys($tools));
         foreach ($tools as $name => $tool) {
-            $this->assertSame(! in_array($name, ['create_report', 'draft_transaction', 'draft_purchase_bill'], true), $tool->readOnly(), $name);
+            $this->assertSame(! in_array($name, ['create_report', 'draft_transaction', 'draft_purchase_bill', 'create_reminder'], true), $tool->readOnly(), $name);
         }
 
         // a write inside a tool run is refused before it reaches the database, and nothing is kept
@@ -392,6 +394,80 @@ class AiAssistantTest extends TestCase
         $invoice = (int) DB::table('tbl_invoice')->where('party', $f['party'])->value('id');
         $this->assertGreaterThan(0, $invoice);
         $this->assertSame(['saved', $invoice], [DB::table('tbl_ai_draft')->where('uuid', $invoiceDraft['uuid'])->value('status'), (int) DB::table('tbl_ai_draft')->where('uuid', $invoiceDraft['uuid'])->value('document_id')]);
+    }
+
+    public function test_the_assistant_adds_a_reminder_the_user_can_undo(): void
+    {
+        $tomorrow = date('Y-m-d', strtotime('+1 day'));
+        $this->client->script = [
+            self::response([['type' => 'tool_use', 'id' => 'tu_r', 'name' => 'create_reminder', 'input' => ['date' => $tomorrow, 'memo' => 'Call  Zephyr supplier about invoice ZS-4471']]], 'tool_use', 900, 40, 0, 0),
+            self::response([['type' => 'text', 'text' => 'Done: reminder for tomorrow.']], 'end_turn', 900, 20, 0, 0),
+        ];
+        $stream = $this->postJson('/ai/chat', ['message' => 'Remind me tomorrow to call Zephyr supplier about invoice ZS-4471'])->streamedContent();
+
+        // added at once (it is not money), in the shared reminders, in the audit trail, with a card
+        $reminder = DB::table('tbl_reminder')->where('memo', 'Call Zephyr supplier about invoice ZS-4471')->first();
+        $this->assertNotNull($reminder);
+        $this->assertSame([$tomorrow, (int) $this->admin->userid], [$reminder->date, (int) $reminder->creator]);
+        $this->assertStringContainsString('event: reminder', $stream);
+        $this->assertSame(1, DB::table('tbl_ai_audit')->where('event', 'reminder.created')->where('subject', 'Reminder #'.$reminder->id)->count());
+        $conversation = (int) DB::table('tbl_ai_conversation')->where('userid', $this->admin->userid)->orderByDesc('id')->value('id');
+        $card = $this->getJson('/ai/conversations/'.$conversation)->json('turns.0.reminders.0');
+        $this->assertSame(['set', true], [$card['status'], $card['undo']]);
+
+        // the same reminder asked again is not added twice; a past date is refused, not guessed
+        $context = new ToolContext($conversation, (int) $this->admin->userid);
+        $tool = new CreateReminder;
+        $again = ReadOnlyGuard::run(fn () => $tool->run(['date' => $tomorrow, 'memo' => 'Call Zephyr supplier about invoice ZS-4471'], $context), ownTablesOnly: true, insertInto: $tool->insertsInto());
+        $this->assertStringContainsString('already exists', $again);
+        $this->assertSame(1, DB::table('tbl_reminder')->where('memo', 'Call Zephyr supplier about invoice ZS-4471')->count());
+        try {
+            ReadOnlyGuard::run(fn () => $tool->run(['date' => '2020-01-01', 'memo' => 'Too late'], $context), ownTablesOnly: true, insertInto: $tool->insertsInto());
+            $this->fail('A past date must be refused.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('in the past', $e->getMessage());
+        }
+
+        // the reminder table is open to a plain INSERT only: no update / delete, nothing else
+        foreach (["update tbl_reminder set memo = 'x'", 'delete from tbl_reminder where id = 0', "insert into tbl_invoice (id) values (0)"] as $sql) {
+            try {
+                ReadOnlyGuard::run(fn () => DB::statement($sql), ownTablesOnly: true, insertInto: ['tbl_reminder']);
+                $this->fail('Must be refused: '.$sql);
+            } catch (RuntimeException $e) {
+                $this->assertStringStartsWith('Refused', $e->getMessage());
+            }
+        }
+
+        // someone else cannot undo it; the user who asked can, once
+        $role = $this->row('tbl_role', ['name' => 'AI other', 'allowedurls' => 'aiassistant.php']);
+        LegacyAccess::flush();
+        $this->actingAs($this->user('ai-other-user', $role, 0));
+        $this->postJson('/ai/reminders/'.$reminder->id.'/undo')->assertStatus(404);
+        $this->actingAs($this->admin);
+        LegacyAccess::flush();
+        $this->postJson('/ai/reminders/'.$reminder->id.'/undo')->assertOk()->assertJsonPath('reminder.status', 'undone');
+        $this->assertNull(DB::table('tbl_reminder')->where('id', $reminder->id)->first());
+        $this->postJson('/ai/reminders/'.$reminder->id.'/undo')->assertStatus(404);
+
+        // a reminder someone edited since is not taken back
+        ReadOnlyGuard::run(fn () => $tool->run(['date' => $tomorrow, 'memo' => 'Count the safe'], $context), ownTablesOnly: true, insertInto: $tool->insertsInto());
+        $edited = (int) DB::table('tbl_reminder')->where('memo', 'Count the safe')->value('id');
+        DB::table('tbl_reminder')->where('id', $edited)->update(['memo' => 'Count the safe twice']);
+        $this->assertSame('changed', AiReminders::card($edited)['status']);
+        $this->postJson('/ai/reminders/'.$edited.'/undo')->assertStatus(404);
+        $this->assertNotNull(DB::table('tbl_reminder')->where('id', $edited)->first());
+    }
+
+    public function test_reminders_need_the_reminder_permission(): void
+    {
+        $role = $this->row('tbl_role', ['name' => 'AI no reminders', 'allowedurls' => 'aiassistant.php']);
+        LegacyAccess::flush();
+        $this->actingAs($this->user('ai-no-reminders', $role, 0));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('reminder.create');
+        $tool = new CreateReminder;
+        ReadOnlyGuard::run(fn () => $tool->run(['date' => date('Y-m-d'), 'memo' => 'x'], new ToolContext(999992, 0)), ownTablesOnly: true, insertInto: $tool->insertsInto());
     }
 
     /** A 1×1 PNG, as a phone photo would arrive (the type is read from the content). */

@@ -8,6 +8,7 @@ use App\Services\Ai\AiAudit;
 use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiDrafts;
 use App\Services\Ai\AiFiles;
+use App\Services\Ai\AiReminders;
 use App\Services\Ai\AiSettings;
 use App\Services\Ai\KnowledgeGraph;
 use App\Services\Ai\ResultStore;
@@ -79,6 +80,7 @@ class AiChatController extends Controller
         $reports = DB::table('tbl_ai_report')->where('conversation_id', $id)->where('expires_at', '>', now())->orderBy('id')->get(['uuid', 'title', 'row_count', 'created_at']);
         $usage = DB::table('tbl_ai_usage')->where('conversation_id', $id)->orderBy('id')->get(['cost_usd', 'created_at']);
         $drafts = DB::table('tbl_ai_draft')->where('conversation_id', $id)->orderBy('id')->get(['uuid', 'created_at']);
+        $reminders = collect(AiReminders::inConversation($id));
         foreach ($turns as $i => &$turn) {
             $until = $turns[$i + 1]['from'] ?? '9999-12-31';
             $turn['reports'] = $reports->filter(fn ($r) => $r->created_at >= $turn['from'] && $r->created_at < $until)
@@ -86,6 +88,9 @@ class AiChatController extends Controller
             // each draft with its state now (pending / opened / saved as … / discarded / expired)
             $turn['drafts'] = $drafts->filter(fn ($d) => $d->created_at >= $turn['from'] && $d->created_at < $until)
                 ->map(fn ($d) => AiDrafts::card($d->uuid))->values();
+            // each reminder the assistant added, as it stands now (set / changed / undone / deleted)
+            $turn['reminders'] = $reminders->filter(fn ($r) => $r['created_at'] >= $turn['from'] && $r['created_at'] < $until)
+                ->map(fn ($r) => AiReminders::card($r['id']))->values();
             $turn['cost'] = round((float) $usage->filter(fn ($u) => $u->created_at >= $turn['from'] && $u->created_at < $until)->sum('cost_usd'), 6);
             unset($turn['from']);
         }
@@ -120,6 +125,16 @@ class AiChatController extends Controller
         AiAudit::log('conversation.deleted', $conversation->title, null, 'ok', $id);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** "Undo" on a reminder card: removes the reminder the assistant added, if nobody changed it since. */
+    public function undoReminder(int $id): JsonResponse
+    {
+        $this->guard();
+        $card = AiReminders::undo($id);
+        abort_if($card === null, 404);
+
+        return response()->json(['reminder' => $card]);
     }
 
     /** The paperclip: a PDF or photo picked for the next question (a supplier's invoice to read). */

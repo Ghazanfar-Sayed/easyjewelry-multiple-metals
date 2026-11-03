@@ -30,6 +30,17 @@ abstract class Tool
     }
 
     /**
+     * Company tables a non-read-only tool may INSERT into besides its own tbl_ai_* ones (ReadOnlyGuard).
+     * Only for actions that are not money and that the user can undo (create_reminder).
+     *
+     * @return array<int, string>
+     */
+    public function insertsInto(): array
+    {
+        return [];
+    }
+
+    /**
      * Strict (grammar-constrained) input. The API caps how complex all the tool schemas may be
      * together ("Schema is too complex"), so the tools with large nested schemas (the two draft
      * tools) say false and read their input defensively in run().

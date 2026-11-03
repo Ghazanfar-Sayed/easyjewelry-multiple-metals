@@ -297,6 +297,13 @@ it loads nothing until it is first opened. Port-era, no legacy file.
      original is copied to the bill's attachments (`AiFiles::attachToDocument()`, type 3 `bills`). A
      stored conversation keeps only a reference to each file (`{"type":"ej_file"}`); `AgentService`
      turns it into the image / document block for each request, the same bytes every time (cache-safe).
+     A party can be given by its id (`party_id` / `supplier_id`, or "1347" as the name; `list_records`
+     shows the ids and filters on them) — the only way to tell apart two parties of the same name.
+     **Reminders** are the one thing written directly, being no money: `create_reminder` inserts the same
+     `tbl_reminder` row as Reminders > Add Reminder (user's `reminder.create`, date today … +5 years, the
+     same date + memo not twice), audited `reminder.created`; the chat card offers **Undo** to the user who
+     asked while the row is as the assistant wrote it (`AiReminders`, `POST /ai/reminders/{id}/undo`,
+     `reminder.undone`). `ReadOnlyGuard` lets a tool INSERT only into the tables its `insertsInto()` names.
   6. *Complete audit trail.* `tbl_ai_audit` (append-only) records every question, answer, tool call
      (input, output, outcome, ms), refusal, budget stop, report print / download, `/go` navigation and
      settings / policy change (old → new). Deleting a chat only hides it. **AI Assistant > Audit Log**
@@ -313,7 +320,7 @@ it loads nothing until it is first opened. Port-era, no legacy file.
   with filters and group_by), `calculate`, `create_report` (from saved results, by reference),
   `draft_transaction` / `draft_purchase_bill` (drafts a person saves; not strict: with them the strict
   schemas together are "too complex" for the API, so both read their input defensively),
-  `search_app_guide` (how-to and business rules), `describe_tables` (how data is stored — structure only).
+  `create_reminder` (adds a reminder at once, with Undo), `search_app_guide` (how-to and business rules), `describe_tables` (how data is stored — structure only).
 * **Chat commands.** Typing `/` lists them. Built in: `/go <page>` (opens a page of the current UI, or
   a classic sidebar form; no model call), `/new`, `/report <what>`, `/bill` (attach a supplier's invoice
   and get a purchase bill draft), `/usage`, `/help`. The company adds

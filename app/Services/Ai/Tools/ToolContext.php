@@ -19,6 +19,9 @@ class ToolContext
     /** @var array<int, array<string, mixed>> drafts prepared during the question (a "Review & save" card each) */
     public array $drafts = [];
 
+    /** @var array<int, array<string, mixed>> reminders created during the question (a card with Undo each) */
+    public array $reminders = [];
+
     public readonly ResultStore $results;
 
     public function __construct(public readonly int $conversationId, public readonly int $userId)

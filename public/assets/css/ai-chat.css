@@ -282,3 +282,8 @@
 .ejai.dropping .ejai-main { outline: 2px dashed var(--ejai-acc); outline-offset: -6px; }
 .ejai.compact .ejai-files { padding: 6px 10px 0; }
 .ejai.compact .ejai-attach { width: 34px; flex-basis: 34px; }
+
+/* a reminder the assistant added: solid border (it exists), quiet once undone */
+.ejai-reminder { border-style: solid; }
+.ejai-reminder-undone, .ejai-reminder-deleted { border-color: var(--ejai-line); background: transparent; opacity: .7; }
+.ejai-reminder-undone .dt { text-decoration: line-through; }

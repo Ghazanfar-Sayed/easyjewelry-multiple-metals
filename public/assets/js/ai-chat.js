@@ -1,7 +1,7 @@
 /*
  * AI Assistant chat (resources/views/ai/partials/chat.blade.php) — classic page and Filament page.
  * Talks to App\Http\Controllers\Ai\AiChatController; POST /ai/chat answers as server-sent events:
- * conversation · status · delta · retract · report · draft · usage · error · done. A supplier's invoice
+ * conversation · status · delta · retract · report · draft · reminder · usage · error · done. A supplier's invoice
  * (PDF / photo) is uploaded when picked (POST /ai/files) and sent with the next question by id.
  */
 (function () {
@@ -194,6 +194,14 @@
         div.querySelector('.ejai-reports').appendChild(card);
         scroll();
       },
+      // a reminder the assistant added (not money, so added at once; Undo while nobody changed it)
+      reminder: function (r) {
+        var card = document.createElement('div');
+        card.dataset.reminder = String(r.id);
+        renderReminder(card, r);
+        div.querySelector('.ejai-reports').appendChild(card);
+        scroll();
+      },
       error: function (t) {
         var e = document.createElement('div');
         e.className = 'ejai-error';
@@ -225,6 +233,23 @@
       (open ? '<a class="p" href="' + esc(url) + '">Review &amp; save</a><button type="button" data-discard="' + esc(d.uuid) + '">Discard</button>' : '');
   }
 
+  var reminderStates = {
+    set: 'Everyone sees it in the top bar until that day',
+    changed: 'Changed since in Reminders',
+    undone: 'Undone',
+    deleted: 'Deleted in Reminders'
+  };
+
+  function renderReminder(card, r) {
+    var url = (r.urls || {})[root.dataset.ui === 'filament' ? 'filament' : 'classic'];
+    card.className = 'ejai-draft ejai-reminder ejai-reminder-' + r.status;
+    card.innerHTML =
+      '<div class="dt"><span class="dk">Reminder · ' + esc(r.label) + '</span>' + esc(r.memo) +
+      '<small>' + esc(reminderStates[r.status] || r.status) + '</small></div>' +
+      (r.undo ? '<button type="button" data-undo-reminder="' + Number(r.id) + '">Undo</button>' : '') +
+      (r.status !== 'undone' && url ? '<a href="' + esc(url) + '">Open reminders</a>' : '');
+  }
+
   function open(id) {
     if (state.busy) { return; }
     state.conversation = id;
@@ -239,6 +264,7 @@
         bot.setText(turn.answer);
         (turn.reports || []).forEach(bot.report);
         (turn.drafts || []).forEach(bot.draft);
+        (turn.reminders || []).forEach(bot.reminder);
         bot.cost(turn.cost);
       });
       scroll();
@@ -324,6 +350,8 @@
           bot.report(data);
         } else if (event === 'draft') {
           bot.draft(data);
+        } else if (event === 'reminder') {
+          bot.reminder(data);
         } else if (event === 'usage') {
           turnCost = data.turn_cost;
           bot.cost(turnCost);
@@ -745,8 +773,16 @@
   }
 
   root.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-action],[data-ask],[data-id],[data-delete],[data-discard],[data-unattach]');
+    var t = e.target.closest('[data-action],[data-ask],[data-id],[data-delete],[data-discard],[data-unattach],[data-undo-reminder]');
     if (!t) { return; }
+    if (t.dataset.undoReminder) {
+      var reminderCard = t.closest('[data-reminder]');
+      t.disabled = true;
+      post('/ai/reminders/' + Number(t.dataset.undoReminder) + '/undo')
+        .then(function (data) { renderReminder(reminderCard, data.reminder); })
+        .catch(function () { t.disabled = false; });
+      return;
+    }
     if (t.dataset.unattach) {
       var key = Number(t.dataset.unattach);
       state.files = state.files.filter(function (f) { return f.key !== key; });
