@@ -47,7 +47,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::match(['get', 'post'], '/ajaxdeleteattachment', [AjaxController::class, 'ajaxdeleteattachment'])->name('ajaxdeleteattachment');
         Route::match(['get', 'post'], '/ajaxedit', [AjaxController::class, 'ajaxedit'])->name('ajaxedit');
         Route::match(['get', 'post'], '/ajaxfetchbarcodedetails', [AjaxController::class, 'ajaxfetchbarcodedetails'])->name('ajaxfetchbarcodedetails');
-        Route::match(['get', 'post'], '/ajaxgetattachmentpath', [AjaxController::class, 'ajaxgetattachmentpath'])->name('ajaxgetattachmentpath');
+        Route::get('/ajaxfindbarcodeelsewhere', [AjaxController::class, 'ajaxfindbarcodeelsewhere'])->name('ajaxfindbarcodeelsewhere');        Route::match(['get', 'post'], '/ajaxgetattachmentpath', [AjaxController::class, 'ajaxgetattachmentpath'])->name('ajaxgetattachmentpath');
         Route::match(['get', 'post'], '/ajaxgetbank', [AjaxController::class, 'ajaxgetbank'])->name('ajaxgetbank');
         Route::match(['get', 'post'], '/ajaxgetbarcodegweight', [AjaxController::class, 'ajaxgetbarcodegweight'])->name('ajaxgetbarcodegweight');
         Route::match(['get', 'post'], '/ajaxgetfields', [AjaxController::class, 'ajaxgetfields'])->name('ajaxgetfields');

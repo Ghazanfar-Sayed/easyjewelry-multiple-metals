@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Invoices\Schemas;
 
+use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
@@ -289,7 +290,11 @@ class InvoiceForm
                     ItemPicker::TYPE_DEFAULT,
                     exclude: ItemPicker::values($get('../../items') ?? []),
                     includeBarcodeIds: $livewire instanceof EditInvoice ? $livewire->ownBarcodeIds() : [],
-                ))
+                ) + ($livewire instanceof CreateInvoice ? ItemPicker::searchOtherBranches(
+                    $search,
+                    $get('../../branch'),
+                    ItemPicker::values($get('../../items') ?? [], kind: ItemPicker::OTHER_BRANCH),
+                ) : []))
                 ->afterStateUpdated(fn ($state, Get $get, Set $set) => self::applyItem($state, $get, $set, $mode))
                 ->rules([
                     fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
@@ -630,9 +635,19 @@ class InvoiceForm
             return;
         }
 
-        $info = ItemPicker::describe($value);
+        // a barcode of another branch: filled like one of this branch, transferred here when the invoice is
+        // saved (CreateInvoice::transferOnSaveAction())
+        $otherId = ItemPicker::otherBranchId($value);
+        $info = ItemPicker::describe($otherId !== null ? ItemPicker::encode(ItemPicker::BARCODE, $otherId) : $value);
         if (! $info) {
             return;
+        }
+        if ($otherId !== null) {
+            Notification::make()
+                ->warning()
+                ->title((string) ItemPicker::label($value))
+                ->body('It is transferred to '.fetchbranchname($get('../../branch')).' when you save the invoice.')
+                ->send();
         }
 
         $set('item_id', $info['item_id']);

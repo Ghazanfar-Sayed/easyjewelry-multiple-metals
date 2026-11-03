@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Exceptions\BranchStockPullException;
+use App\Services\BranchStockPull;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -112,13 +114,21 @@ class CreateinvoiceController extends PageController
             $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
         }
 
+        // PORT-ERA ADDITION: barcodes of another branch (picked "… · transfer on save") are transferred
+        // here with the invoice, once the user agreed on the page (transferbarcodes)
+        $foreign = BranchStockPull::foreign(array_filter($productdetailsid, fn ($id, $i) => ($productbarcodeable[$i] ?? null) == 1, ARRAY_FILTER_USE_BOTH), $createinvoicebranch);
+        if ($foreign !== [] && ! $request->boolean('transferbarcodes')) {
+            return swal_redirect(BranchStockPullException::TITLE, 'Not in this branch: '.BranchStockPull::summary($foreign).'. Save again and agree to transfer them.');
+        }
+
         $failed = false;
 
+        // a BranchStockPullException rolls everything back and renders as a SweetAlert
         DB::transaction(function () use (
             &$failed, $request, $branch, $userId, $invoice_id, $invoiceDate, $invoiceCurrency, $subtotalmaking, $totalmaking,
             $createinvoicebranch, $itemIds, $productdetailsid, $productdesc, $productpurity, $productqty, $productgweight,
             $productpweight, $productunitmaking, $producttotalmaking, $productsubtotal, $productvat, $producttotal,
-            $productbarcodeable, $paymentmethod, $paymentbank, $paymentamount
+            $productbarcodeable, $paymentmethod, $paymentbank, $paymentamount, $foreign
         ) {
             try {
                 // Casts: ConvertEmptyStringsToNull turns a blank optional field (Invoice Ref, Rounding,
@@ -171,6 +181,15 @@ class CreateinvoiceController extends PageController
 
             if ($branch_name !== null) {
                 DB::table('tbl_invoice_number')->where('id', 1)->increment($branch_name);
+            }
+
+            if ($foreign !== []) {
+                $moved = BranchStockPull::pullMany(array_keys($foreign), (int) $createinvoicebranch, $invoiceDate);
+                foreach ($productdetailsid as $i => $id) {
+                    if (($productbarcodeable[$i] ?? null) == 1 && isset($moved[(int) $id])) {
+                        $productdetailsid[$i] = $moved[(int) $id];
+                    }
+                }
             }
 
             for ($i = 0; $i < count($itemIds); $i++) {

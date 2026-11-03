@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Exceptions\BranchStockPullException;
+use App\Services\BranchStockPull;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -69,12 +71,20 @@ class CreateinvoicewholesaleController extends PageController
             $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
         }
 
+        // PORT-ERA ADDITION: barcodes of another branch (picked "… · transfer on save") are transferred
+        // here with the invoice, once the user agreed on the page (transferbarcodes)
+        $foreign = BranchStockPull::foreign(array_filter($productdetailsid, fn ($id, $i) => ($productbarcodeable[$i] ?? null) == 1, ARRAY_FILTER_USE_BOTH), $createinvoicebranch);
+        if ($foreign !== [] && ! $request->boolean('transferbarcodes')) {
+            return swal_redirect(BranchStockPullException::TITLE, 'Not in this branch: '.BranchStockPull::summary($foreign).'. Save again and agree to transfer them.');
+        }
+
+        // a BranchStockPullException rolls everything back and renders as a SweetAlert
         try {
             DB::transaction(function () use (
                 $request, $userid, $date, $createinvoicebranch, $invoice_id, $subtotalmaking, $totalmaking,
                 $producttotalmaking, $item_ids, $productdetailsid, $productdesc, $productpurity, $productqty,
                 $productgweight, $productpweight, $productunitmaking, $productsubtotal, $productvat, $producttotal,
-                $productbarcodeable
+                $productbarcodeable, $foreign
             ) {
                 DB::table('tbl_invoice')->insert([
                     'id' => $invoice_id,
@@ -117,6 +127,15 @@ class CreateinvoicewholesaleController extends PageController
 
                 if ($branch_name !== null) {
                     DB::table('tbl_invoice_number')->where('id', 1)->increment($branch_name);
+                }
+
+                if ($foreign !== []) {
+                    $moved = BranchStockPull::pullMany(array_keys($foreign), $createinvoicebranch, $date);
+                    foreach ($productdetailsid as $i => $id) {
+                        if (($productbarcodeable[$i] ?? null) == 1 && isset($moved[(int) $id])) {
+                            $productdetailsid[$i] = $moved[(int) $id];
+                        }
+                    }
                 }
 
                 for ($i = 0; $i < count($item_ids); $i++) {

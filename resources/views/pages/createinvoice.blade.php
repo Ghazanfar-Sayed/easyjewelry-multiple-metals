@@ -423,6 +423,7 @@
 @endsection
 
 @push('scripts')
+@include('partials.pull-from-branch-js')
 <script>
 $(document).ready (function (){
 
@@ -452,6 +453,9 @@ $(document).ready (function (){
 
 
   $(".party").selectize();
+
+  // lines of another branch's barcodes: asked on save, transferred with the invoice
+  ejPullFromBranch.guard($('#savecreateinvoice').closest('form').get(0), @json((string) fetchbranchname($branch)));
 
   $('.party').on('change', function() {
 
@@ -625,7 +629,7 @@ $(document).ready (function (){
 
 
 
-            $('.pid'+count).selectize({ maxItems: '1' });
+            $('.pid'+count).selectize({ maxItems: '1', onType: ejPullFromBranch.onType(branch), onChange: ejPullFromBranch.onChange() });
 
             AutoNumeric.multiple(".autonumericrow"+count,null, autonumeric);
             AutoNumeric.multiple(".autonumericweightrow"+count,null, autonumericweight);
@@ -636,7 +640,7 @@ $(document).ready (function (){
 
             $(".pid").on('change' , function(e){
 
-            var text = $(this).children("option:selected" ).text();
+            var text =$(this).children("option:selected" ).text();
             var pid = $(this).val();
             var tbody=$(this).parent().parent().parent();
             var rowcount = tbody.find(".pid").attr("id");

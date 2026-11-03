@@ -9,6 +9,7 @@ use App\Models\Account;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
+use App\Services\BranchStockPull;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\GoldRateFeed;
 use App\Services\MetalRates;
@@ -598,6 +599,21 @@ class AjaxController extends Controller
         $out = [];
         foreach ($options as $value => $text) {
             $out[] = ['value' => (string) $value, 'text' => $text];
+        }
+
+        return response()->json($out);
+    }
+
+    /**
+     * PORT-ERA ADDITION (Create Invoice): a barcode typed in the item box that is not in the invoice
+     * branch, in stock in other branches (App\Services\BranchStockPull; none without transfer_metal.create).
+     * Offered with its own id, so the page fills the line as usual; the save transfers it.
+     */
+    public function ajaxfindbarcodeelsewhere(Request $request)
+    {
+        $out = [];
+        foreach (BranchStockPull::elsewhere((string) $request->input('barcode', ''), $request->input('branch')) as $row) {
+            $out[] = ['value' => (string) $row->id, 'text' => BranchStockPull::label($row), 'barcode' => $row->barcode, 'branchname' => $row->branchname];
         }
 
         return response()->json($out);
