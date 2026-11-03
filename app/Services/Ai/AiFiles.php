@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Smalot\PdfParser\Parser;
 use Throwable;
 
 /**
@@ -123,6 +124,19 @@ class AiFiles
         return $file->mime === 'application/pdf'
             ? ['type' => 'document', 'source' => $source, 'title' => $file->name]
             : ['type' => 'image', 'source' => $source];
+    }
+
+    /** The text of an attached PDF (for SecurityScreen); "" for a photo, or when it cannot be read. */
+    public static function text(object $file): string
+    {
+        if ($file->mime !== 'application/pdf' || $file->purged_at !== null) {
+            return '';
+        }
+        try {
+            return mb_substr((new Parser)->parseContent((string) Storage::disk('local')->get($file->path))->getText(), 0, 200000);
+        } catch (Throwable) {
+            return '';
+        }
     }
 
     public static function row(?string $uuid): ?object

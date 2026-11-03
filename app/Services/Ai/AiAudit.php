@@ -33,6 +33,7 @@ class AiAudit
         'draft.opened' => 'Draft opened in its form',
         'draft.saved' => 'Draft saved by the user',
         'draft.discarded' => 'Draft discarded',
+        'security.flagged' => 'Security warning (possible misuse)',
         'reminder.created' => 'Reminder added',
         'reminder.undone' => 'Reminder undone',
         'file.uploaded' => 'File attached',

@@ -14,7 +14,7 @@
                     <label>To<x-filament::input.wrapper><x-filament::input type="date" wire:model.live="todate" /></x-filament::input.wrapper></label>
                     <label>User<x-filament::input.wrapper><x-filament::input.select wire:model.live="user"><option value="">All users</option>@foreach ($users as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</x-filament::input.select></x-filament::input.wrapper></label>
                     <label>Event<x-filament::input.wrapper><x-filament::input.select wire:model.live="event"><option value="">All events</option>@foreach (\App\Services\Ai\AiAudit::EVENTS as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</x-filament::input.select></x-filament::input.wrapper></label>
-                    <label>Result<x-filament::input.wrapper><x-filament::input.select wire:model.live="outcome"><option value="">All</option>@foreach (['ok', 'refused', 'blocked', 'error'] as $o)<option value="{{ $o }}">{{ $o }}</option>@endforeach</x-filament::input.select></x-filament::input.wrapper></label>
+                    <label>Result<x-filament::input.wrapper><x-filament::input.select wire:model.live="outcome"><option value="">All</option>@foreach (['ok', 'flagged', 'refused', 'blocked', 'error'] as $o)<option value="{{ $o }}">{{ $o }}</option>@endforeach</x-filament::input.select></x-filament::input.wrapper></label>
                 </div>
             </x-filament::section>
         @endif

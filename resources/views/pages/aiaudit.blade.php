@@ -36,7 +36,7 @@
               </div>
               <div class="col-sm-2"><label class="mb-0">Result</label>
                 <select name="outcome" class="form-control form-control-sm"><option value="">All</option>
-                  @foreach (['ok', 'refused', 'blocked', 'error'] as $o)<option value="{{ $o }}" @selected($filters['outcome'] === $o)>{{ $o }}</option>@endforeach
+                  @foreach (['ok', 'flagged', 'refused', 'blocked', 'error'] as $o)<option value="{{ $o }}" @selected($filters['outcome'] === $o)>{{ $o }}</option>@endforeach
                 </select>
               </div>
               <div class="col-sm-2"><button class="btn btn-sm btn-success btn-block" type="submit">Show</button></div>

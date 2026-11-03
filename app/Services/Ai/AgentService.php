@@ -26,6 +26,9 @@ class AgentService
 {
     public const BETAS = ['server-side-fallback-2026-07-01', 'context-management-2025-06-27'];
 
+    /** Tools whose results are the software's own text (guide, structure, arithmetic), not company data: not screened. */
+    private const OWN_TEXT_TOOLS = ['search_app_guide', 'describe_tables', 'calculate'];
+
     public function __construct(private AiClient $client) {}
 
     /**
@@ -55,7 +58,15 @@ class AgentService
         // stored message keeps a reference to each, the request carries the file itself
         $attached = array_map(fn ($f) => ['type' => 'ej_file', 'uuid' => $f->uuid], $files);
         $list = implode("\n", array_map(fn ($f, $i) => ($i + 1).'. '.$f->name.' (file id '.$f->uuid.')', $files, array_keys($files)));
-        $userMessage = ['role' => 'user', 'content' => [...$attached, ['type' => 'text', 'text' => PromptBuilder::context()."\n\n".$question.($files !== [] ? "\n\n[Attached files]\n".$list : '')]]];
+        // a question (or an attached PDF's text) that tries to steer the assistant gets a line from the
+        // system saying so, and goes into the audit trail (SecurityScreen)
+        $warnings = array_filter([
+            SecurityScreen::check($question, 'question', $conversationId),
+            ...array_map(fn ($f) => SecurityScreen::check(AiFiles::text($f), 'file '.$f->name, $conversationId), $files),
+        ]);
+        $userMessage = ['role' => 'user', 'content' => [...$attached, ['type' => 'text', 'text' => PromptBuilder::context()
+            .($warnings !== [] ? "\n".implode("\n", $warnings) : '')
+            ."\n\n".$question.($files !== [] ? "\n\n[Attached files]\n".$list : '')]]];
         $history[] = $this->expand($userMessage);
         $this->store($conversationId, $userMessage, $question);
         $this->touch($conversationId, $question);
@@ -210,6 +221,10 @@ class AgentService
             // data tools are read-only (no write reaches the database, their transaction is rolled back);
             // the report / draft tools may write the assistant's own tbl_ai_* tables and nothing else
             $output = ReadOnlyGuard::run(fn () => $tool->run($input, $context), ownTablesOnly: ! $tool->readOnly(), insertInto: $tool->insertsInto());
+            // company data (party names, memos, descriptions) may carry planted instructions
+            if (! in_array($tool->name(), self::OWN_TEXT_TOOLS, true) && ($warning = SecurityScreen::check($output, 'tool '.$tool->name(), $context->conversationId)) !== '') {
+                $output .= "\n\n".$warning;
+            }
             $this->auditTool($tool, $input, $output, 'ok', $context, $started);
 
             return [...$result, 'content' => $output];

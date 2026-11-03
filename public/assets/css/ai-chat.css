@@ -287,3 +287,7 @@
 .ejai-reminder { border-style: solid; }
 .ejai-reminder-undone, .ejai-reminder-deleted { border-color: var(--ejai-line); background: transparent; opacity: .7; }
 .ejai-reminder-undone .dt { text-decoration: line-through; }
+
+/* a possible misuse of the assistant (SecurityScreen) */
+.ejau-pill.ejau-flagged { background: #fde8e8; color: #a12b2b; font-weight: 700; }
+.dark .ejau-pill.ejau-flagged { background: #3b1717; color: #f3a5a5; }
