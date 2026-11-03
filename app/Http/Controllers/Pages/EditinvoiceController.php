@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Exceptions\BranchStockPullException;
+use App\Services\BranchStockPull;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -87,11 +89,19 @@ class EditinvoiceController extends PageController
 
         $editinvoicebranch = $request->input('editinvoicebranch');
 
+        // PORT-ERA ADDITION: barcodes of another branch (picked "… · transfer on save") are transferred
+        // to the invoice's branch with the edit, once the user agreed on the page (transferbarcodes)
+        $foreign = BranchStockPull::foreign(array_filter($productdetailsid, fn ($id, $i) => ($productbarcodeable[$i] ?? null) == 1, ARRAY_FILTER_USE_BOTH), $branch);
+        if ($foreign !== [] && ! $request->boolean('transferbarcodes')) {
+            return swal_redirect(BranchStockPullException::TITLE, 'Not in this branch: '.BranchStockPull::summary($foreign).'. Save again and agree to transfer them.');
+        }
+
+        // a BranchStockPullException rolls everything back and renders as a SweetAlert
         DB::transaction(function () use (
             $request, $id, $branch, $userId, $vat_rate, $invoiceDate,
             $itemIds, $productdetailsid, $productdesc, $productpurity, $productqty, $productgweight, $productpweight,
             $productunitmaking, $producttotalmaking, $productsubtotal, $productvat, $producttotal, $productbarcodeable,
-            $paymentmethod, $paymentbank, $paymentamount, $editinvoicebranch
+            $paymentmethod, $paymentbank, $paymentamount, $editinvoicebranch, $foreign
         ) {
             $invoiceAuditBefore = captureInvoiceState($id);
 
@@ -154,6 +164,15 @@ class EditinvoiceController extends PageController
             ]);
 
             $invoice_id = $id;
+
+            if ($foreign !== []) {
+                $moved = BranchStockPull::pullMany(array_keys($foreign), (int) $branch, $invoiceDate);
+                foreach ($productdetailsid as $i => $detailsid) {
+                    if (($productbarcodeable[$i] ?? null) == 1 && isset($moved[(int) $detailsid])) {
+                        $productdetailsid[$i] = $moved[(int) $detailsid];
+                    }
+                }
+            }
 
             for ($i = 0; $i < count($itemIds); $i++) {
                 $detailsId = DB::table('tbl_invoice_details')->insertGetId([

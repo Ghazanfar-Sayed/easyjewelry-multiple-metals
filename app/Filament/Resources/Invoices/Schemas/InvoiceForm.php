@@ -290,7 +290,7 @@ class InvoiceForm
                     ItemPicker::TYPE_DEFAULT,
                     exclude: ItemPicker::values($get('../../items') ?? []),
                     includeBarcodeIds: $livewire instanceof EditInvoice ? $livewire->ownBarcodeIds() : [],
-                ) + ($livewire instanceof CreateInvoice ? ItemPicker::searchOtherBranches(
+                ) + ($livewire instanceof CreateInvoice || $livewire instanceof EditInvoice ? ItemPicker::searchOtherBranches(
                     $search,
                     $get('../../branch'),
                     ItemPicker::values($get('../../items') ?? [], kind: ItemPicker::OTHER_BRANCH),

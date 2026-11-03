@@ -2,18 +2,17 @@
 
 namespace App\Filament\Resources\Invoices\Pages;
 
-use App\Exceptions\BranchStockPullException;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Support\DuplicateInvoiceNumberException;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
+use App\Filament\Resources\Invoices\Support\TransfersOtherBranchLines;
 use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Services\Ai\AiDrafts;
-use App\Services\BranchStockPull;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -22,7 +21,6 @@ use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -38,6 +36,7 @@ class CreateInvoice extends CreateRecord
     use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
     use ShowsPartyBalance;
+    use TransfersOtherBranchLines;
 
     protected static string $resource = InvoiceResource::class;
 
@@ -56,9 +55,6 @@ class CreateInvoice extends CreateRecord
 
     /** "Save and close" returns to the list instead of the print page. */
     public bool $closeAfterSave = false;
-
-    /** PORT-ERA ADDITION: the user agreed to transfer the lines of other branches (transferOnSaveAction()). */
-    public bool $transferConfirmed = false;
 
     /** PORT-ERA ADDITION: the AI Assistant draft this form was opened with (?ai_draft=), linked on save. */
     public ?string $aiDraft = null;
@@ -195,81 +191,24 @@ class CreateInvoice extends CreateRecord
         ];
     }
 
-    /**
-     * PORT-ERA ADDITION: the save found lines whose barcode is in another branch (picked as
-     * "… · transfer on save", App\Services\BranchStockPull). Agreed: saved again, recording one
-     * multiple transfer of them to the invoice branch together with the invoice.
-     */
-    public function transferOnSaveAction(): Action
-    {
-        return Action::make('transferOnSave')
-            ->requiresConfirmation()
-            ->icon('heroicon-o-arrows-right-left')
-            ->modalHeading(fn () => 'Transfer '.count($this->foreignLines($this->data ?? [])).' item(s) to '.fetchbranchname($this->data['branch'] ?? 0).'?')
-            ->modalDescription(fn () => 'Not in this branch: '.BranchStockPull::summary($this->foreignLines($this->data ?? []))
-                .'. Saving records a transfer of them to '.fetchbranchname($this->data['branch'] ?? 0).', dated like the invoice, and sells them on this invoice.')
-            ->modalSubmitActionLabel('Transfer and save')
-            ->action(function () {
-                $this->transferConfirmed = true;
-                $this->create();
-            });
-    }
-
-    /**
-     * The lines' barcodes that are not in the invoice branch, by id.
-     *
-     * @return array<int, object>
-     */
-    protected function foreignLines(array $data): array
-    {
-        $ids = [];
-        foreach ((array) ($data['items'] ?? []) as $line) {
-            if ((int) ($line['barcodeable'] ?? 0) === 1) {
-                $ids[] = $line['item_details_id'] ?? null;
-            }
-        }
-
-        return BranchStockPull::foreign($ids, $data['branch'] ?? null);
-    }
-
-    /** The lines of the transferred barcodes sell their new copies in the invoice branch. */
-    protected function withTransferred(array $data, array $map): array
-    {
-        foreach ((array) ($data['items'] ?? []) as $key => $line) {
-            $old = (int) ($line['item_details_id'] ?? 0);
-            if ((int) ($line['barcodeable'] ?? 0) === 1 && isset($map[$old])) {
-                $data['items'][$key]['item_details_id'] = $map[$old];
-                $data['items'][$key]['pid'] = ItemPicker::encode(ItemPicker::BARCODE, $map[$old]);
-            }
-        }
-
-        return $data;
-    }
-
     /** Recompute every line and the totals on the server (the browser only previews them). */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         return InvoiceMath::recompute($data, $this->mathMode());
     }
 
+    protected function resumeAfterTransferConfirmed(): void
+    {
+        $this->create();
+    }
+
     protected function handleRecordCreation(array $data): Model
     {
         $this->guardBeforeSave($data);
 
-        // PORT-ERA ADDITION: barcodes of another branch are transferred here first, once the user agrees
-        $foreign = $this->foreignLines($data);
-        $confirmed = $this->transferConfirmed;
-        $this->transferConfirmed = false;
-        if ($foreign !== [] && ! $confirmed) {
-            filled($this->mountedActions) ? $this->replaceMountedAction('transferOnSave') : $this->mountAction('transferOnSave');
-            $this->halt();
-        }
-
         try {
-            $id = DB::transaction(function () use ($data, $foreign) {
-                if ($foreign !== []) {
-                    $data = $this->withTransferred($data, BranchStockPull::pullMany(array_keys($foreign), (int) $data['branch'], $data['date'] ?? null));
-                }
+            // PORT-ERA ADDITION: barcodes of another branch are transferred here first, once the user agrees
+            $id = $this->saveTransferringOtherBranchLines($data, function (array $data) {
                 $id = InvoiceSaver::create($data, $this->mathMode());
                 AiDrafts::saved($this->aiDraft, 'tbl_invoice', $id);
 
@@ -281,11 +220,6 @@ class CreateInvoice extends CreateRecord
                 ->title('Invoice #'.$e->invoiceId.' already exists')
                 ->body('The invoice number was used by someone else meanwhile. Please save again.')
                 ->send();
-
-            $this->halt(shouldRollbackDatabaseTransaction: true);
-        } catch (BranchStockPullException $e) {
-            // the transfer of the other branches' barcodes (no permission, closed period, sold meanwhile …)
-            Notification::make()->danger()->title(BranchStockPullException::TITLE)->body($e->getMessage())->persistent()->send();
 
             $this->halt(shouldRollbackDatabaseTransaction: true);
         }

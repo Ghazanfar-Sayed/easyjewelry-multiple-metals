@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exceptions\BranchStockPullException;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
+use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Support\ItemPicker;
 use App\Models\Role;
 use App\Models\User;
@@ -36,6 +37,11 @@ class InvoicePullFromBranchTest extends TestCase
 
     private int $item;
 
+    /** An existing customer of the home branch: InvoiceForm::partyOptions() caches a branch's list for the run. */
+    private int $party;
+
+    private int $salesman;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -51,6 +57,8 @@ class InvoicePullFromBranchTest extends TestCase
         DB::table('tbl_invoice_number')->update(['branch_'.$this->home => (int) DB::table('tbl_invoice')->max('id') + 1]);
         $this->other = $this->row('tbl_branch', ['name' => 'IPB Other Branch']);
         $this->item = $this->row('tbl_item', ['karat' => '22K', 'item_code' => 'IPB-RING', 'description' => 'IPB ring', 'standard_purity' => 916, 'actual_purity' => 916, 'barcodeable' => 1, 'taxable' => 1]);
+        $this->party = (int) DB::table('tbl_party')->where('branch', $this->home)->where('currency', 1)->orderBy('id')->value('id');
+        $this->salesman = $this->row('tbl_salesman', ['name' => 'IPB Salesman', 'branch' => $this->home, 'active' => 1]);
     }
 
     protected function tearDown(): void
@@ -86,12 +94,11 @@ class InvoicePullFromBranchTest extends TestCase
     /** The Classic createinvoice post of barcoded lines (no payment, no hedge). */
     private function classicInvoice(array $barcodeIds, array $extra = []): array
     {
-        $party = $this->row('tbl_party', ['party_name' => 'IPB Customer', 'branch' => $this->home, 'currency' => 1, 'type' => 1]);
         $lines = count($barcodeIds);
 
         return $extra + [
-            'savecreateinvoice' => '', 'createinvoicebranch' => $this->home, 'date' => date('d/m/Y'), 'party' => $party, 'currency' => 1,
-            'invoicetype' => 1, 'invoicehedgetype' => 0, 'invoicetax' => 0, 'invoiceterm' => 1, 'invoicesalesman' => 0,
+            'savecreateinvoice' => '', 'createinvoicebranch' => $this->home, 'date' => date('d/m/Y'), 'party' => $this->party, 'currency' => 1,
+            'invoicetype' => 1, 'invoicehedgetype' => 2, 'invoicetax' => 2, 'invoiceterm' => 1, 'invoicesalesman' => $this->salesman,
             'item_id' => array_fill(0, $lines, $this->item), 'productdetailsid' => $barcodeIds, 'productbarcodeable' => array_fill(0, $lines, 1),
             'productdesc' => array_fill(0, $lines, 'IPB ring'), 'productpurity' => array_fill(0, $lines, 916), 'productqty' => array_fill(0, $lines, 1),
             'productgweight' => array_fill(0, $lines, 10), 'productpweight' => array_fill(0, $lines, 9.16), 'productunitmaking' => array_fill(0, $lines, 0),
@@ -256,14 +263,91 @@ class InvoicePullFromBranchTest extends TestCase
         $this->assertSame($number, $this->invoiceNumber());
     }
 
+    // ------------------------------------------------------------------ the edit (Classic)
+
+    /** An invoice of the home branch selling $here, saved like the Classic page does. */
+    private function savedInvoice(int $here): int
+    {
+        $number = $this->invoiceNumber();
+        $this->post('/createinvoice?branch='.$this->home, $this->classicInvoice([$here]))->assertRedirect('/invoice?id='.$number);
+
+        return $number;
+    }
+
+    private function classicEdit(int $invoice, array $barcodeIds, array $extra = []): array
+    {
+        $data = $this->classicInvoice($barcodeIds, $extra);
+        unset($data['savecreateinvoice'], $data['createinvoicebranch']);
+
+        return $data + ['saveeditinvoice' => '', 'editinvoicebranch' => $this->home, 'exchangerateeditinvoice' => 1];
+    }
+
+    public function test_the_classic_edit_refuses_an_added_line_of_another_branch_until_agreed(): void
+    {
+        $here = $this->barcode('IPB-7709', $this->home);
+        $there = $this->barcode('IPB-7701', $this->other);
+        $invoice = $this->savedInvoice($here);
+
+        $this->from('/editinvoice?id='.$invoice)
+            ->post('/editinvoice?id='.$invoice, $this->classicEdit($invoice, [$here, $there]))
+            ->assertRedirect('/editinvoice?id='.$invoice)
+            ->assertSessionHas('swal.title', 'Not saved');
+
+        $this->assertSame([$here], DB::table('tbl_invoice_details')->where('invoice_id', $invoice)->pluck('item_details_id')->map(fn ($id) => (int) $id)->all());
+        $this->assertSame(0, DB::table('tbl_transfer_metal')->where('item_details_id', $there)->count());
+    }
+
+    public function test_the_classic_edit_transfers_an_added_line_and_sells_its_copy(): void
+    {
+        $here = $this->barcode('IPB-7709', $this->home);
+        $there = $this->barcode('IPB-7701', $this->other);
+        $invoice = $this->savedInvoice($here);
+
+        $this->post('/editinvoice?id='.$invoice, $this->classicEdit($invoice, [$here, $there], ['transferbarcodes' => 1]))
+            ->assertRedirect('/invoice?id='.$invoice);
+
+        $copy = (int) DB::table('tbl_item_barcode')->where('barcode', 'IPB-7701')->where('branch', $this->home)->value('id');
+        $this->assertGreaterThan(0, $copy);
+        $this->assertSame([$here, $copy], DB::table('tbl_invoice_details')->where('invoice_id', $invoice)->orderBy('id')->pluck('item_details_id')->map(fn ($id) => (int) $id)->all());
+        foreach ([$here, $copy] as $sold) {
+            $this->assertSame([1, $invoice], [(int) DB::table('tbl_item_barcode')->where('id', $sold)->value('available'), (int) DB::table('tbl_item_barcode')->where('id', $sold)->value('out_ref_id')]);
+        }
+        $this->assertSame(1, DB::table('tbl_transfer_metal')->where('item_details_id', $there)->count());
+    }
+
+    // ------------------------------------------------------------------ the edit (Filament)
+
+    public function test_the_filament_edit_asks_then_transfers_an_added_line(): void
+    {
+        $here = $this->barcode('IPB-7709', $this->home);
+        $there = $this->barcode('IPB-7701', $this->other);
+        $invoice = $this->savedInvoice($here);
+
+        $page = Livewire::test(EditInvoice::class, ['record' => $invoice]);
+        $page->set('data.items.added', ['pid' => null])
+            ->set('data.items.added.pid', 'T'.$there)
+            ->assertNotified('IPB-7701 — in IPB Other Branch · transfer on save')
+            ->set('data.items.added.subtotal', 100)
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertActionMounted('transferOnSave');
+        $this->assertSame(1, DB::table('tbl_invoice_details')->where('invoice_id', $invoice)->count());
+
+        $page->callMountedAction()->assertHasNoErrors();
+
+        $copy = (int) DB::table('tbl_item_barcode')->where('barcode', 'IPB-7701')->where('branch', $this->home)->value('id');
+        $this->assertSame([$here, $copy], DB::table('tbl_invoice_details')->where('invoice_id', $invoice)->orderBy('id')->pluck('item_details_id')->map(fn ($id) => (int) $id)->all());
+        $this->assertSame([1, $invoice], [(int) DB::table('tbl_item_barcode')->where('id', $copy)->value('available'), (int) DB::table('tbl_item_barcode')->where('id', $copy)->value('out_ref_id')]);
+        // the line kept from before is still sold, not doubled
+        $this->assertSame(1, (int) DB::table('tbl_item_barcode')->where('id', $here)->value('available'));
+    }
+
     // ------------------------------------------------------------------ the Filament save
 
     public function test_the_filament_line_is_marked_and_the_save_asks_then_transfers(): void
     {
         $there = $this->barcode('IPB-7701', $this->other);
-        $party = $this->row('tbl_party', ['party_name' => 'IPB Customer', 'branch' => $this->home, 'currency' => 1, 'type' => 1]);
         $till = $this->row('tbl_account', ['name' => 'IPB Till', 'type' => 1, 'parentcategory' => 1, 'currency' => 1, 'branch' => $this->home]);
-        $salesman = $this->row('tbl_salesman', ['name' => 'IPB Salesman', 'branch' => $this->home, 'active' => 1]);
         $number = $this->invoiceNumber();
 
         $page = Livewire::withQueryParams(['branch' => $this->home])->test(CreateInvoice::class);
@@ -276,8 +360,8 @@ class InvoicePullFromBranchTest extends TestCase
         $this->assertSame(['T'.$there, $there, 'IPB ring', 1], [$line['pid'], (int) $line['item_details_id'], $line['description'], (int) $line['quantity']]);
         $this->assertSame(0, DB::table('tbl_transfer_metal')->where('item_details_id', $there)->count());
 
-        $page->set('data.party', $party)
-            ->set('data.salesman', $salesman)
+        $page->set('data.party', $this->party)
+            ->set('data.salesman', $this->salesman)
             ->set("data.items.{$key}.subtotal", 3500);
         $total = array_sum(array_map(fn ($l) => (float) str_replace(',', '', (string) $l['total']), $page->get('data.items')));
         $page->set('data.payments', ['p1' => ['method' => 1, 'bank_account' => $till, 'amount' => $total]])
