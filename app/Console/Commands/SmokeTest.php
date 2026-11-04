@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 /**
@@ -47,6 +48,9 @@ class SmokeTest extends Command
         $only = array_filter(array_map('trim', explode(',', (string) $this->option('only'))));
         $failures = 0;
         $count = 0;
+        // the edit pages rendered below save "who has it open" records (App\Support\EditGuard) that no
+        // closed tab will remove: they are deleted at the end, or they would lock those documents
+        $presenceFrom = Schema::hasTable('tbl_edit_presence') ? (int) DB::table('tbl_edit_presence')->max('id') : null;
 
         foreach (Route::getRoutes() as $route) {
             $uri = $route->uri();
@@ -94,6 +98,10 @@ class SmokeTest extends Command
                 $failures++;
                 $this->line("<fg=red>FAIL</> /{$uri} -> exception ".get_class($e).': '.$e->getMessage());
             }
+        }
+
+        if ($presenceFrom !== null) {
+            DB::table('tbl_edit_presence')->where('id', '>', $presenceFrom)->where('user_id', $user->userid)->delete();
         }
 
         $this->info("Requested {$count} page(s), {$failures} failure(s).");
