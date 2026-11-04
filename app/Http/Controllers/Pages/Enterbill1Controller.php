@@ -36,11 +36,6 @@ class Enterbill1Controller extends PageController
         $branch = $request->query('branch');
         validatepermission(Legacy::sessionBranch(), $branch);
 
-        // a second click on Save posts the same form again: save it once (App\Support\FormOnce)
-        if ($repeat = FormOnce::repeat($request, 'enterbill1', '/viewbills')) {
-            return $repeat;
-        }
-
         $userid = Legacy::userId();
         $vat_rate = (float) cfg('vat_rate');
 
@@ -245,6 +240,7 @@ class Enterbill1Controller extends PageController
 
             $to = '/barcodeitemsshow?type='.$type.'&id='.$bill_id;
         }
+        // a repeat of this form (EnsureSingleSave) is told the number it was saved under
         FormOnce::done('Bill #'.$bill_id, $to);
 
         return redirect($to);

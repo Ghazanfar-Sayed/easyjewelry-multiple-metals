@@ -11,15 +11,16 @@ use Illuminate\Support\Str;
 /**
  * PORT-ERA ADDITION: one save per opened form (Classic pages).
  *
- * A double click on Save (or on Next, which clicks Save) posted the same Enter Bill form twice. Both
- * requests were saved: the second found the bill number of the page taken and BillNumber::take()
- * gave it the next one, so the purchase was entered twice under two numbers.
+ * A double click on Save (or on Next, which clicks Save) posted the same form twice and both posts
+ * were saved: two bills under two numbers, two invoices, two receipts, two journals ...
  *
- * The form carries a one-time token (field()). The first request with it claims it with an atomic
- * Cache::add() (file and database stores lock for it) and saves; done() records where it went. A
- * repeat with the same token saves nothing: it waits for the first request and is sent to the same
- * page, with a note that the document was saved once. A failed save gives the token back, so the
- * form can be posted again. A post without a token (a page opened before this guard) saves as before.
+ * The form carries a one-time token: the layout script adds it on the first submit of a form of
+ * FormOnceRules (field() renders one server side). App\Http\Middleware\EnsureSingleSave claims it
+ * with an atomic Cache::add() (the file and database stores lock for it) before the page saves and,
+ * once the save went through, done() records where it went. A repeat with the same token saves
+ * nothing: it waits for the first request and is sent to the same page, with a note that it was
+ * saved once. A failed save gives the token back, so the form can be posted again. A post without a
+ * token (a page opened before this guard) saves as before.
  */
 class FormOnce
 {
@@ -36,7 +37,7 @@ class FormOnce
     /** Keys this request claimed and has not finished yet. */
     protected static array $claimed = [];
 
-    /** The hidden token field; one per rendered form. */
+    /** A hidden token field, for a form rendered server side. */
     public static function field(): HtmlString
     {
         return new HtmlString('<input type="hidden" name="'.self::FIELD.'" value="'.Str::uuid().'">');
@@ -45,12 +46,12 @@ class FormOnce
     /**
      * Claim the form's token before saving: null when this request is the first (go on and save),
      * otherwise the response for a repeat. $form names the page, $list is where a repeat goes when the
-     * first request is still running after the wait.
+     * first request is still running after the wait (null: back to the page it came from).
      */
-    public static function repeat(Request $request, string $form, string $list): ?RedirectResponse
+    public static function repeat(Request $request, string $form, ?string $list): ?RedirectResponse
     {
         $key = self::key($request, $form);
-        if ($key === null) {
+        if ($key === null || isset(self::$claimed[$key])) {
             return null;
         }
 
@@ -58,7 +59,7 @@ class FormOnce
         while (true) {
             if (Cache::add($key, ['state' => 'pending'], self::TTL)) {
                 self::$claimed[$key] = true;
-                // an exception the page does not catch still gives the token back
+                // an exception nobody catches still gives the token back
                 app()->terminating(fn () => self::release());
 
                 return null;
@@ -68,7 +69,7 @@ class FormOnce
             if (is_array($first) && ($first['state'] ?? null) === 'done') {
                 return swal_redirect(
                     'Already saved',
-                    ($first['label'] ?? 'This document').' is saved. Save was clicked more than once, but it was saved only once.',
+                    ($first['label'] ?? 'It').' is saved. Save was clicked more than once, but it was saved only once.',
                     'info',
                     $first['url'],
                 );
@@ -85,6 +86,12 @@ class FormOnce
 
             usleep(self::POLL_MS * 1000);
         }
+    }
+
+    /** Whether this request holds a token it has not finished. */
+    public static function claimed(): bool
+    {
+        return self::$claimed !== [];
     }
 
     /** The save went through: a repeat of this form is sent to $url and told "$label is saved". */

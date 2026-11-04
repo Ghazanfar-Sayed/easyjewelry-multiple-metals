@@ -143,6 +143,9 @@ View shape (`resources/views/pages/foo.blade.php`):
   with a `doc`, add it to `EditGuardRules::EXTRA`; a new document type also needs an `EditGuard::DOCS`
   entry (its tables). Its Filament twin uses `GuardsEditConflict` (edit pages) or `EditGuardField`
   (modal actions). See README, "Concurrent edits".
+* A form that creates something (page or pop-up) goes into `App\Support\FormOnceRules::FORMS` (its
+  route path, what was saved, its list), so a double click on Save saves it once. See README,
+  "Double submit".
 * A print's stamp image is `stampurl($stamppath)` (the stamp uploaded in Settings > General, else the
   legacy `assets/<$stamppath>.png`), never `asset('assets/logo.png')` directly. See README, "Stamp".
 

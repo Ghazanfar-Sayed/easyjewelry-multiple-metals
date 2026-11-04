@@ -97,11 +97,12 @@ class FormOnceTest extends TestCase
     }
 
     #[DataProvider('classicPages')]
-    public function test_the_page_carries_a_token_and_the_submit_guard(string $page): void
+    public function test_the_page_has_the_submit_guard(string $page): void
     {
+        // the layout script (partials/single-save) adds the token on the first submit
         $this->get($page.'?branch=1')->assertOk()
-            ->assertSee('name="'.FormOnce::FIELD.'" value="', false)
-            ->assertSee("data('ejSubmitting')", false);
+            ->assertSee("data('ejSaving')", false)
+            ->assertSee('"'.ltrim($page, '/').'"', false);
     }
 
     #[DataProvider('classicPages')]

@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureAllowedUrl;
 use App\Http\Middleware\EnsureFreshEdit;
 use App\Http\Middleware\EnsureModalPermission;
 use App\Http\Middleware\EnsureOpenPeriod;
+use App\Http\Middleware\EnsureSingleSave;
 use App\Http\Middleware\Housekeeping;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -26,6 +27,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // concurrent edit protection: the edit forms of App\Support\EditGuardRules
         $middleware->appendToGroup('web', EnsureFreshEdit::class);
+
+        // one save per opened create form: the forms of App\Support\FormOnceRules
+        $middleware->appendToGroup('web', EnsureSingleSave::class);
 
         // Unauthenticated users go to the login page (index.php in the old app).
         $middleware->redirectGuestsTo(fn () => '/');

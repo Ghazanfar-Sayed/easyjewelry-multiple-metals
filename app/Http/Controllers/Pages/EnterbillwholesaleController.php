@@ -42,11 +42,6 @@ class EnterbillwholesaleController extends PageController
             return back();
         }
 
-        // a second click on Save posts the same form again: save it once (App\Support\FormOnce)
-        if ($repeat = FormOnce::repeat($request, 'enterbillwholesale', '/viewbills')) {
-            return $repeat;
-        }
-
         $vat_rate = (float) cfg('vat_rate');
         $userid = Legacy::userId();
 
@@ -263,6 +258,7 @@ class EnterbillwholesaleController extends PageController
 
             $to = '/barcodeitemsshow?type='.$type.'&id='.$bill_id;
         }
+        // a repeat of this form (EnsureSingleSave) is told the number it was saved under
         FormOnce::done('Bill #'.$bill_id, $to);
 
         return redirect($to);

@@ -241,6 +241,25 @@ out, but a stale copy can no longer overwrite a newer one (`App\Support\EditGuar
 * Not guarded (one-field instant writes, last one wins): invoice memo autosave, order status, a
   barcode's location from the list, an exchange's party. They do make other open edit forms stale.
 
+## Double submit
+
+A double click on Save (or on Enter Bill's Next, which clicks Save) used to post a create form twice
+and both posts were saved: two bills under two numbers, two invoices selling the same piece, two
+receipts ... Every Classic form that creates something is now saved once per opened form
+(`App\Support\FormOnce`):
+
+* `App\Support\FormOnceRules::FORMS` lists the create routes (pages and pop-ups) with what a repeat is
+  told was saved and where it goes while the first save still runs.
+* `partials/single-save` (layout) gives such a form a one-time token on its first submit, blocks the
+  second submit and greys out Save; it keeps Save disabled while `partials/closing-date` checks the date.
+* `App\Http\Middleware\EnsureSingleSave` (web group) claims the token with an atomic `Cache::add()`
+  before the page saves. The save counts as done when the page wrote rows that were not rolled back
+  and answered without an error; a repeat then saves nothing and goes where the first save went
+  ("The invoice is saved. Save was clicked more than once, but it was saved only once."). A refused or
+  failed save gives the token back. AJAX posts and posts without a token (a page opened before the
+  deploy) save as before.
+* Edit forms are covered by "Concurrent edits"; the panel's Livewire forms disable Save while saving.
+
 ## Invoice templates
 
 **Settings > Invoice Templates** (classic `/invoicetemplate` and the panel's Settings > Invoice

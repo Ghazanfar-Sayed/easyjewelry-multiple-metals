@@ -30,7 +30,6 @@
 @section('content')
 <form type="action" method="post" action="{{ url('/enterbillwholesale?branch='.$pagebranch) }}" id="formenterbillwholesale">
 @csrf
-{{ \App\Support\FormOnce::field() }}
 
   <!-- Content Wrapper. Contains page content -->
   <div class="content-wrapper">
@@ -416,7 +415,6 @@
 @endsection
 
 @push('scripts')
-@include('partials.submit-once')
 <script>
 $(document).ready (function (){
 
