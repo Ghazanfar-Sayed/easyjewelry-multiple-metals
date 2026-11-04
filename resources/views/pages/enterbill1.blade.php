@@ -30,6 +30,7 @@
 @push('modals')
 <form type="action" method="post" action="{{ url('/enterbill1?branch='.$branch) }}">
 @csrf
+{{ \App\Support\FormOnce::field() }}
 @include('modals.modalentersubdetails')
 @endpush
 
@@ -400,6 +401,7 @@
 @endsection
 
 @push('scripts')
+@include('partials.submit-once')
 <script>
 $(document).ready (function (){
 

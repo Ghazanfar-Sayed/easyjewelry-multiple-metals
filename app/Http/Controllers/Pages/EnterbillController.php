@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Models\BillNumber;
+use App\Support\FormOnce;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -34,6 +35,11 @@ class EnterbillController extends PageController
 
         $branch = $request->query('branch');
         validatepermission(Legacy::sessionBranch(), $branch);
+
+        // a second click on Save posts the same form again: save it once (App\Support\FormOnce)
+        if ($repeat = FormOnce::repeat($request, 'enterbill', '/viewbills')) {
+            return $repeat;
+        }
 
         $userid = Legacy::userId();
         $vat_rate = (float) cfg('vat_rate');
@@ -232,16 +238,19 @@ class EnterbillController extends PageController
         } catch (QueryException $e) {
             // legacy re-rendered the page in silence: the bill was gone and nothing said so
             report($e);
+            FormOnce::release();
 
             return swal_redirect('Bill not saved', 'The bill could not be saved and nothing was changed. Please enter it again; if this keeps happening, tell your administrator.');
         }
 
+        $to = '/viewbills';
         if (count($dproductid) > 0) {
             $type = 1;
 
-            return redirect('/barcodeitemsshow?type='.$type.'&id='.$bill_id);
+            $to = '/barcodeitemsshow?type='.$type.'&id='.$bill_id;
         }
+        FormOnce::done('Bill #'.$bill_id, $to);
 
-        return redirect('/viewbills');
+        return redirect($to);
     }
 }
