@@ -220,19 +220,33 @@ password") and in `storage/logs`.
 
 ## Concurrent edits
 
-Two people can open the same invoice, bill, journal, party, item … at the same time; nobody is locked
-out, but a stale copy can no longer overwrite a newer one (`App\Support\EditGuard`).
+One person edits a document at a time (`App\Support\EditGuard`) — invoices, bills, returns, exchanges,
+fixings, currency / metal transactions, cheques, journals, openings, orders, stocktakings, loans,
+revaluation drafts and the master records (parties, items, accounts, users …).
 
-* **Warning:** an edit form opened while someone else has it open shows "Ali (since 10:42) also has this
-  invoice open …" (classic: yellow banner top right; panel: the page subheading), refreshed every minute
-  (`tbl_edit_presence`; a form not seen for 2 minutes no longer counts).
+* **Who has it open:** opening a document's edit form saves a record in `tbl_edit_presence` — which
+  document (`doc`), which id (`doc_id`), which user (`user_id`) and when (`opened_at`)
+  (`EditGuard::claim()`). Closing the tab or going to another page removes it (the page sends
+  `leave` on `pagehide`; an edit pop-up when it closes); so does a save that leaves the page.
+* **Locked for everybody else:** opening a document another user's record is on gives a **read-only**
+  form — every field and Save disabled, red banner "This invoice is opened by Ali (since 10:42). It is
+  read-only for you: reload the page once they have closed it." (classic: top right; panel: the page
+  subheading; pop-ups: their description). Their open saves no record, and the server refuses their
+  save or delete (`EnsureFreshEdit`, `LegacyDeleter`).
+* **Nothing runs in the background:** no timer checks the record and no page reloads or unlocks by
+  itself; the read-only user reloads the page (or reopens the pop-up). The record has a one-time
+  `claim` code so that reloading your own page keeps your record. A record is only removed by closing
+  / leaving the page: one left behind by a crashed browser stays until that user opens the document
+  again and closes it (or the row is deleted from `tbl_edit_presence`).
 * **Stale save refused:** the form carries a token of the document as it was when it opened (a hash of
   its head row, lines, linked payments and fixings — `EditGuard::DOCS`; master records only the columns
   their form writes). Saving after the document changed — or was deleted — is refused with who changed
   it and when (from the audit log) and nothing is written; reload and make the change again. A double
   submit is refused as "changed by you". Two saves at the same moment are serialised by a MySQL lock
   (`GET_LOCK('ej_edit:<doc>:<id>')`), so the check and the save cannot interleave.
-* A form without a token (one opened before the deploy) still saves and is logged in `storage/logs`.
+* A form without a token (one opened before the deploy) still saves unless someone holds the lock, and
+  is logged in `storage/logs`.
+* The same user in two tabs is one holder (the stale-save check still stops the older tab).
 * Classic: `App\Http\Middleware\EnsureFreshEdit` (web group) checks the forms of `EditGuardRules`
   (the `ClosingDateRules::FORMS` entries with a `doc` + `EXTRA`); the forms render `<x-edit-guard>`,
   the edit modals get their token from `ajaxedit`. Panel: `GuardsEditConflict` on every edit page,

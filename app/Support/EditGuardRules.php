@@ -62,6 +62,38 @@ class EditGuardRules
         43 => ['vat_code'],
     ];
 
+    /** ajaxdelete / LegacyDeleter types of master data => the edit forms of the record (the documents come from ClosingDateRules::DELETE_TYPES). */
+    public const DELETE_MASTER_TYPES = [
+        1 => ['user'],
+        2 => ['currency'],
+        5 => ['party', 'party_opening'],
+        6 => ['branch'],
+        7 => ['item'],
+        13 => ['account', 'account_opening'],
+        34 => ['field'],
+        38 => ['reminder'],
+        39 => ['item_category'],
+        40 => ['party_type'],
+        41 => ['salesman'],
+        43 => ['vat_code'],
+    ];
+
+    /**
+     * The edit forms a delete of (type, id) would pull the record from under: refused while somebody
+     * else holds one of them (EditGuard::guardLock()).
+     *
+     * @return list<string>
+     */
+    public static function deleteDocs(int $type): array
+    {
+        $doc = ClosingDateRules::DELETE_TYPES[$type] ?? null;
+        if ($doc !== null) {
+            return EditGuard::has($doc) ? [$doc] : [];
+        }
+
+        return self::DELETE_MASTER_TYPES[$type] ?? [];
+    }
+
     public static function rule(string $path): ?array
     {
         $path = trim($path, '/');

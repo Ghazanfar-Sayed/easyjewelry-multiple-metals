@@ -3,8 +3,11 @@
 namespace App\Services\Deletion;
 
 use App\Exceptions\ClosedPeriodException;
+use App\Exceptions\EditConflictException;
 use App\Services\MetalRevaluationWriter;
 use App\Support\ClosingDate;
+use App\Support\EditGuard;
+use App\Support\EditGuardRules;
 use App\Support\MetalTransactionKind;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
@@ -52,6 +55,7 @@ class LegacyDeleter
     public function delete(int $type, int $id, int $userId = 0): void
     {
         $this->guardClosingDate($type, $id);
+        $this->guardEditLock($type, $id, $userId);
 
         DB::transaction(function () use ($type, $id, $userId) {
             match ($type) {
@@ -380,8 +384,26 @@ class LegacyDeleter
         }
 
         $this->guardClosingDate($type, $id);
+        $this->guardEditLock($type, $id, $userId);
 
         DB::transaction($handler);
+    }
+
+    /**
+     * Edit lock backstop: a document somebody else has open in its edit form (App\Support\EditGuard)
+     * is not deleted from under them.
+     */
+    protected function guardEditLock(int $type, int $id, int $userId): void
+    {
+        try {
+            foreach (EditGuardRules::deleteDocs($type) as $doc) {
+                EditGuard::guardLock($doc, $id, $userId ?: null, 'It was not deleted.');
+            }
+        } catch (EditConflictException $e) {
+            Notification::make()->danger()->title('Not deleted !')->body($e->getMessage())->persistent()->send();
+
+            throw new Halt;
+        }
     }
 
     /**

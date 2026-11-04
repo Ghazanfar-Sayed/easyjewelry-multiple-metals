@@ -42,6 +42,6 @@ class EditUser extends EditRecord
     protected function afterSave(): void
     {
         DB::table('tbl_token_auth')->where('username', strtolower((string) $this->record->useremail))->delete();
-        $this->refreshEditGuard();
+        $this->refreshEditGuard(saved: true);
     }
 }

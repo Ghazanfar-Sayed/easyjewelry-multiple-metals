@@ -52,7 +52,7 @@ class AjaxEditUserTest extends TestCase
         $this->assertSame((int) $this->target->userid, (int) $data['userid']);
         $this->assertSame('AEU Target', $data['username']);
         $this->assertSame('aeu.target@example.com', $data['useremail']);
-        $this->assertSame(['userid', 'username', 'useremail', 'branch', 'role', '_edit_tokens', '_edit_presence'], array_keys($data));
+        $this->assertSame(['userid', 'username', 'useremail', 'branch', 'role', '_edit_tokens'], array_keys($data));
 
         $body = $response->getContent();
         foreach ([$this->target->password, 'aeu-remember-token', '10.1.2.3', 'private note'] as $secret) {

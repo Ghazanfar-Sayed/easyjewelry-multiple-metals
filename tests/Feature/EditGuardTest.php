@@ -6,6 +6,8 @@ use App\Exceptions\EditConflictException;
 use App\Filament\Resources\Journals\Pages\EditJournal;
 use App\Filament\Support\GuardsEditConflict;
 use App\Models\Role;
+use App\Services\Deletion\LegacyDeleter;
+use Filament\Support\Exceptions\Halt;
 use App\Models\User;
 use App\Support\ClosingDateRules;
 use App\Support\EditGuard;
@@ -82,7 +84,7 @@ class EditGuardTest extends TestCase
     /** The _edit_token the edit page rendered (the global edit modals carry empty ones). */
     private function tokenIn(string $html): ?string
     {
-        return preg_match('/name="'.EditGuard::FIELD.'" value="([^"]+)" data-edit-guard="\w+"\s*>/', $html, $m) ? html_entity_decode($m[1]) : null;
+        return preg_match('/name="'.EditGuard::FIELD.'" value="([^"]+)" data-edit-guard="\w+"/', $html, $m) ? html_entity_decode($m[1]) : null;
     }
 
     public function test_the_fingerprint_follows_lines_and_payments_and_ignores_unrelated_columns(): void
@@ -160,19 +162,92 @@ class EditGuardTest extends TestCase
         $this->assertSame('EG no token', DB::table('tbl_journal')->where('id', $id)->value('memo'));
     }
 
-    public function test_the_banner_names_who_else_has_the_form_open(): void
+    public function test_the_second_user_gets_the_form_read_only_until_the_first_one_lets_go(): void
     {
         $id = $this->journal();
 
-        $this->actingAs($this->ali)->get('/editjournal?id='.$id)->assertOk()->assertDontSee('also has this journal open');
-        $this->actingAs($this->sara)->get('/editjournal?id='.$id)->assertOk()
-            ->assertSee($this->ali->username.' (since ', false)->assertSee('also has this journal open');
+        $ali = $this->actingAs($this->ali)->get('/editjournal?id='.$id)->assertOk();
+        $this->assertStringContainsString('data-edit-locked="0"', $ali->getContent());
+        $ali->assertDontSee('This journal is opened by');
 
-        // the heartbeat answers the same text; leaving removes the presence row
-        $token = EditGuard::token('journal', $id);
-        $this->actingAs($this->sara)->post('/ajax/ajaxeditpresence', ['token' => $token])->assertJsonPath('text', fn ($t) => str_contains((string) $t, $this->ali->username));
-        $this->actingAs($this->ali)->post('/ajax/ajaxeditpresence', ['token' => $token, 'leave' => 1]);
-        $this->assertSame([], EditGuard::others('journal', $id, $this->sara->userid));
+        // opening it saved who has it open: the document, its id, the user and when
+        $record = DB::table('tbl_edit_presence')->where('doc', 'journal')->where('doc_id', $id)->get();
+        $this->assertCount(1, $record);
+        $this->assertSame((int) $this->ali->userid, (int) $record[0]->user_id);
+        $this->assertNotEmpty($record[0]->opened_at);
+
+        $sara = $this->actingAs($this->sara)->get('/editjournal?id='.$id)->assertOk();
+        $this->assertStringContainsString('data-edit-locked="1"', $sara->getContent());
+        $sara->assertSee('This journal is opened by '.$this->ali->username.' (since ', false)->assertSee('reload the page');
+        $this->assertSame(1, DB::table('tbl_edit_presence')->where('doc', 'journal')->where('doc_id', $id)->count(), "Sara's read-only page saves no record");
+        $saraToken = $this->tokenIn($sara->getContent());
+
+        // a save of the read-only form is refused even with a fresh token, and so is a delete
+        $this->actingAs($this->sara)->from('/editjournal?id='.$id)->post('/editjournal?id='.$id, $this->journalPost($id, 'EG by Sara', $saraToken));
+        $this->assertStringContainsString('is opened by '.$this->ali->username, session('swal')['text']);
+        $this->post('/ajax/ajaxdelete', ['type' => 37, 'id' => $id])->assertStatus(409)->assertJsonPath('conflict', true);
+        $this->assertSame('EG original', DB::table('tbl_journal')->where('id', $id)->value('memo'));
+        EditGuard::releaseLocks();
+
+        // Ali leaves the page; nothing tells Sara's page — she reloads it, gets it, and saves
+        $this->actingAs($this->ali)->post('/ajax/ajaxeditpresence', ['token' => EditGuard::token('journal', $id), 'leave' => 1]);
+        $reloaded = $this->actingAs($this->sara)->get('/editjournal?id='.$id);
+        $this->assertStringContainsString('data-edit-locked="0"', $reloaded->getContent());
+        $this->post('/editjournal?id='.$id, $this->journalPost($id, 'EG by Sara', $this->tokenIn($reloaded->getContent())))->assertRedirect('/viewjournals');
+        $this->assertSame('EG by Sara', DB::table('tbl_journal')->where('id', $id)->value('memo'));
+        $this->assertNull(EditGuard::holder('journal', $id), 'the save gave the lock back');
+    }
+
+    public function test_the_lock_never_expires_and_a_reload_keeps_it(): void
+    {
+        $id = $this->journal();
+        $first = EditGuard::claim('journal', $id, $this->ali->userid);
+        $this->assertFalse($first['locked']);
+
+        // hours later, nothing has released it
+        DB::table('tbl_edit_presence')->where('doc', 'journal')->where('doc_id', $id)
+            ->update(['opened_at' => now()->subHours(9)->format('Y-m-d H:i:s'), 'seen_at' => now()->subHours(9)->format('Y-m-d H:i:s')]);
+        $this->assertTrue(EditGuard::claim('journal', $id, $this->sara->userid)['locked']);
+        $this->assertNull(EditGuard::claimCode('journal', $id, $this->sara->userid), 'a locked form claims nothing');
+
+        // Ali reloads: the new page claims again, the old page's goodbye (its own code) does not drop it
+        $second = EditGuard::claim('journal', $id, $this->ali->userid);
+        EditGuard::leave('journal', $id, $this->ali->userid, $first['claim']);
+        $this->assertSame((int) $this->ali->userid, EditGuard::holder('journal', $id)['user_id']);
+        EditGuard::leave('journal', $id, $this->ali->userid, $second['claim']);
+        $this->assertNull(EditGuard::holder('journal', $id));
+    }
+
+    public function test_two_users_opening_at_the_same_moment_get_one_holder(): void
+    {
+        $id = $this->journal();
+        $now = now()->format('Y-m-d H:i:s');
+        // both rows written before either looked (the race claim() resolves)
+        DB::table('tbl_edit_presence')->insert(['doc' => 'journal', 'doc_id' => $id, 'user_id' => $this->ali->userid, 'opened_at' => $now, 'seen_at' => $now, 'claim' => 'a']);
+        DB::table('tbl_edit_presence')->insert(['doc' => 'journal', 'doc_id' => $id, 'user_id' => $this->sara->userid, 'opened_at' => $now, 'seen_at' => $now, 'claim' => 's']);
+
+        $this->assertTrue(EditGuard::claim('journal', $id, $this->sara->userid)['locked']);
+        $this->assertFalse(EditGuard::claim('journal', $id, $this->ali->userid)['locked']);
+        $this->assertSame(1, DB::table('tbl_edit_presence')->where('doc', 'journal')->where('doc_id', $id)->count(), "the loser's row is gone");
+    }
+
+    public function test_the_panel_does_not_delete_a_document_someone_else_is_editing(): void
+    {
+        $id = $this->journal();
+        EditGuard::claim('journal', $id, $this->ali->userid);
+
+        $this->actingAs($this->sara);
+        try {
+            app(LegacyDeleter::class)->delete(LegacyDeleter::JOURNAL, $id, $this->sara->userid);
+            $this->fail('a journal Ali is editing was deleted');
+        } catch (Halt) {
+            $this->assertTrue(DB::table('tbl_journal')->where('id', $id)->exists());
+        }
+
+        // the holder himself may delete it
+        $this->actingAs($this->ali);
+        app(LegacyDeleter::class)->delete(LegacyDeleter::JOURNAL, $id, $this->ali->userid);
+        $this->assertFalse(DB::table('tbl_journal')->where('id', $id)->exists());
     }
 
     public function test_an_edit_modal_gets_its_token_from_ajaxedit_and_refuses_a_stale_save(): void
@@ -233,25 +308,30 @@ class EditGuardTest extends TestCase
         $ali = Livewire::test(EditJournal::class, ['record' => $id]);
         $this->assertNotEmpty($ali->get('editToken'));
 
-        // Sara opens it too: her subheading names Ali
-        $this->actingAs($this->sara);
-        $sara = Livewire::test(EditJournal::class, ['record' => $id])->assertSee('also has this journal open');
+        $this->assertFalse($ali->get('editLocked'));
 
-        // Ali saves first
+        // Sara opens it too: read-only for her, the subheading names Ali
+        $this->actingAs($this->sara);
+        $sara = Livewire::test(EditJournal::class, ['record' => $id])->assertSee('This journal is opened by');
+        $this->assertTrue($sara->get('editLocked'));
+
+        // a save of the read-only page is refused
+        $sara->call('save')->assertNotified(EditConflictException::TITLE);
+        EditGuard::releaseLocks();
+
+        // Ali saves
         $this->actingAs($this->ali);
         $ali->fillForm(['memo' => 'EG Filament Ali'])->call('save')->assertHasNoFormErrors()->assertNotNotified(EditConflictException::TITLE);
         $this->assertSame('EG Filament Ali', DB::table('tbl_journal')->where('id', $id)->value('memo'));
         EditGuard::releaseLocks();
 
-        // Sara's copy is stale now
+        // Ali leaves the page; Sara's open page stays read-only (nothing checks in the background) until she reloads
+        EditGuard::leave('journal', $id, $this->ali->userid);
         $this->actingAs($this->sara);
-        $sara->fillForm(['memo' => 'EG Filament Sara'])->call('save')->assertNotified(EditConflictException::TITLE);
-        $this->assertSame('EG Filament Ali', DB::table('tbl_journal')->where('id', $id)->value('memo'));
-
-        // after a reload she can save
-        EditGuard::releaseLocks();
-        Livewire::test(EditJournal::class, ['record' => $id])->fillForm(['memo' => 'EG Filament Sara'])->call('save')
-            ->assertNotNotified(EditConflictException::TITLE);
+        $this->assertTrue($sara->get('editLocked'));
+        $reloaded = Livewire::test(EditJournal::class, ['record' => $id]);
+        $this->assertFalse($reloaded->get('editLocked'));
+        $reloaded->fillForm(['memo' => 'EG Filament Sara'])->call('save')->assertNotNotified(EditConflictException::TITLE);
         $this->assertSame('EG Filament Sara', DB::table('tbl_journal')->where('id', $id)->value('memo'));
     }
 

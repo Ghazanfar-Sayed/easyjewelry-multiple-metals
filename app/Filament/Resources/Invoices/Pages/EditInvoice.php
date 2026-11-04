@@ -189,6 +189,7 @@ class EditInvoice extends EditRecord
             $this->getSaveFormAction()->label(InvoiceResource::canPrint() ? 'Save and print' : 'Save'),
             Action::make('saveAndClose')
                 ->visible(fn () => InvoiceResource::canPrint())
+                ->disabled(fn (): bool => $this->editLocked)
                 ->label('Save and close')
                 ->color('gray')
                 ->keyBindings(['mod+shift+s'])

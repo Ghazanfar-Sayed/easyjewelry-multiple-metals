@@ -26,7 +26,7 @@ class AccountOpeningAction
     {
         $amountAccuracy = (int) cfg('amount_accuracy', 2);
 
-        return Action::make($name)
+        return EditGuardField::configure(Action::make($name), 'account_opening')
             ->label('Opening balance')
             ->icon(Heroicon::OutlinedScale)
             ->color('gray')

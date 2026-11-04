@@ -22,6 +22,7 @@ use App\Services\TransactionMetalAuditService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -34,15 +35,15 @@ use Throwable;
  * overwrite — changes it. guard() refuses a save whose token no longer matches, under a per-document
  * MySQL lock so two saves at the same moment cannot both pass the check.
  *
- * Presence (tbl_edit_presence) only warns: "Ali has had this invoice open since 10:42". Nobody is locked out.
+ * Edit lock (tbl_edit_presence): opening an edit form saves a row — which document, which id, which
+ * user, when (claim()). Closing the tab or going to another page removes it (leave(), sent by the page).
+ * Opening a document another user's row is on gives a read-only page ("This invoice is opened by Ali")
+ * and its save / delete is refused; nothing is checked in the background — the user reloads the page.
  */
 class EditGuard
 {
     /** The hidden field / request input carrying the token. */
     public const FIELD = '_edit_token';
-
-    /** A presence row not seen for this long no longer counts (the forms ping every 60 s). */
-    public const PRESENCE_SECONDS = 120;
 
     /** How long a save waits for another save of the same document. */
     public const LOCK_WAIT = 15;
@@ -162,10 +163,10 @@ class EditGuard
     }
 
     /**
-     * Refuse the save of $doc $id when it changed since $token was taken. Takes the document's lock
-     * first (held until the request ends), so call it right before the save writes anything.
-     * A missing token (an old cached form, a form not wired yet) or one of another record lets the
-     * save through and is logged.
+     * Refuse the save of $doc $id while another user holds its edit lock, or when it changed since
+     * $token was taken. Takes the document's database lock first (held until the request ends), so
+     * call it right before the save writes anything. A missing token (an old cached form, a form not
+     * wired yet) or one of another record skips the change check and is logged.
      *
      * @throws EditConflictException
      */
@@ -178,15 +179,17 @@ class EditGuard
         $userId ??= Legacy::userId();
         $noun = self::noun($doc);
 
+        if (! self::lock($doc, $id)) {
+            throw new EditConflictException("Someone else is saving this {$noun} right now. Your changes were not saved — please try again in a moment.");
+        }
+
+        self::guardLock($doc, $id, $userId, 'Your changes were not saved.');
+
         $parsed = self::parse($token);
         if ($parsed === null || $parsed['doc'] !== $doc || $parsed['id'] !== $id) {
             Log::warning("EditGuard: {$doc} #{$id} saved without a matching edit token", ['token' => $token, 'user' => $userId, 'url' => request()->fullUrl()]);
 
             return;
-        }
-
-        if (! self::lock($doc, $id)) {
-            throw new EditConflictException("Someone else is saving this {$noun} right now. Your changes were not saved — please try again in a moment.");
         }
 
         $current = self::fingerprint($doc, $id, true);
@@ -239,85 +242,125 @@ class EditGuard
         return sha1(json_encode($state));
     }
 
-    // ---- presence -------------------------------------------------------------------------------
-
-    /** Record that $userId has the edit form of the document open (on open and every heartbeat). */
-    public static function touch(string $doc, int|string $id, ?int $userId = null): void
+    /**
+     * Refuse a write (save / delete) of $doc $id while another user holds its edit lock.
+     *
+     * @throws EditConflictException
+     */
+    public static function guardLock(string $doc, int|string $id, ?int $userId = null, string $outcome = 'Nothing was changed.'): void
     {
-        $userId ??= Legacy::userId();
-        if (! self::has($doc) || (int) $id <= 0 || $userId <= 0) {
-            return;
-        }
-
-        try {
-            $now = now()->format('Y-m-d H:i:s');
-            $key = ['doc' => $doc, 'doc_id' => (int) $id, 'user_id' => $userId];
-            $row = DB::table('tbl_edit_presence')->where($key)->first();
-            if ($row && strtotime($row->seen_at) >= time() - self::PRESENCE_SECONDS) {
-                DB::table('tbl_edit_presence')->where('id', $row->id)->update(['seen_at' => $now]);
-            } elseif ($row) {
-                DB::table('tbl_edit_presence')->where('id', $row->id)->update(['opened_at' => $now, 'seen_at' => $now]);
-            } else {
-                DB::table('tbl_edit_presence')->insertOrIgnore($key + ['opened_at' => $now, 'seen_at' => $now]);
-            }
-        } catch (Throwable $e) {
-            Log::warning('EditGuard presence failed: '.$e->getMessage());
+        if ($by = self::lockedBy($doc, $id, $userId)) {
+            throw new EditConflictException(self::label($doc, (int) $id, true).' is opened by '.$by['name'].' (since '.self::when($by['opened_at']).').'
+                ." {$outcome} Reload the page once they have closed it.");
         }
     }
 
-    /** $userId closed the form (saved it or left the page). */
-    public static function leave(string $doc, int|string $id, ?int $userId = null): void
+    // ---- edit lock ------------------------------------------------------------------------------
+
+    /**
+     * $userId opens the edit form: they claim the document when nobody holds it (or keep it when they
+     * already do), otherwise they get it read-only. Returns the form's status plus the claim code its
+     * goodbye (leave()) must quote.
+     *
+     * @return array{locked: bool, text: ?string, claim: ?string}
+     */
+    public static function claim(string $doc, int|string $id, ?int $userId = null): array
     {
         $userId ??= Legacy::userId();
+        if (! self::has($doc) || (int) $id <= 0 || $userId <= 0) {
+            return ['locked' => false, 'text' => null, 'claim' => null];
+        }
+
         try {
-            DB::table('tbl_edit_presence')->where(['doc' => $doc, 'doc_id' => (int) $id, 'user_id' => $userId])->delete();
+            $key = ['doc' => $doc, 'doc_id' => (int) $id, 'user_id' => $userId];
+            $code = Str::random(32);
+            $now = now()->format('Y-m-d H:i:s');
+
+            if (DB::table('tbl_edit_presence')->where($key)->exists()) {
+                DB::table('tbl_edit_presence')->where($key)->update(['claim' => $code, 'seen_at' => $now]);
+            } elseif (self::holder($doc, $id) === null) {
+                DB::table('tbl_edit_presence')->insertOrIgnore($key + ['opened_at' => $now, 'seen_at' => $now, 'claim' => $code]);
+            }
+
+            if (self::lockedBy($doc, $id, $userId) !== null) {
+                // somebody else holds it (or opened it at the same moment and was first): no claim for this form
+                DB::table('tbl_edit_presence')->where($key)->delete();
+
+                return self::status($doc, $id, $userId) + ['claim' => null];
+            }
+
+            return ['locked' => false, 'text' => null, 'claim' => $code];
         } catch (Throwable $e) {
-            Log::warning('EditGuard presence failed: '.$e->getMessage());
+            Log::warning('EditGuard lock failed: '.$e->getMessage());
+
+            return ['locked' => false, 'text' => null, 'claim' => null];
         }
     }
 
     /**
-     * The other users with the form open now.
+     * The user holding the edit lock (the first claim), null when nobody has the form open.
      *
-     * @return list<array{user_id: int, name: string, opened_at: string}>
+     * @return array{user_id: int, name: string, opened_at: string}|null
      */
-    public static function others(string $doc, int|string $id, ?int $userId = null): array
+    public static function holder(string $doc, int|string $id): ?array
+    {
+        try {
+            $row = DB::table('tbl_edit_presence')->where('doc', $doc)->where('doc_id', (int) $id)->orderBy('opened_at')->orderBy('id')->first();
+        } catch (Throwable $e) {
+            Log::warning('EditGuard lock failed: '.$e->getMessage());
+
+            return null;
+        }
+
+        return $row ? ['user_id' => (int) $row->user_id, 'name' => InvoiceAuditService::userName($row->user_id), 'opened_at' => (string) $row->opened_at] : null;
+    }
+
+    /** The claim code $userId holds the document with, null when they do not hold it. */
+    public static function claimCode(string $doc, int|string $id, ?int $userId = null): ?string
+    {
+        $userId ??= Legacy::userId();
+
+        return DB::table('tbl_edit_presence')->where(['doc' => $doc, 'doc_id' => (int) $id, 'user_id' => $userId])->value('claim');
+    }
+
+    /** The holder of the edit lock when it is somebody other than $userId. */
+    public static function lockedBy(string $doc, int|string $id, ?int $userId = null): ?array
+    {
+        $userId ??= Legacy::userId();
+        $holder = self::holder($doc, $id);
+
+        return ($holder !== null && $holder['user_id'] !== $userId) ? $holder : null;
+    }
+
+    /**
+     * What the edit form of $userId shows: read-only, with who is editing it, while somebody else holds it.
+     *
+     * @return array{locked: bool, text: ?string}
+     */
+    public static function status(string $doc, int|string $id, ?int $userId = null): array
+    {
+        if (! ($by = self::lockedBy($doc, $id, $userId))) {
+            return ['locked' => false, 'text' => null];
+        }
+
+        return ['locked' => true, 'text' => 'This '.mb_strtolower(self::noun($doc)).' is opened by '.$by['name'].' (since '.self::when($by['opened_at']).'). '
+            .'It is read-only for you: reload the page once they have closed it.'];
+    }
+
+    /**
+     * $userId closed the form (saved it or left the page). With $claim only that page's claim goes —
+     * the goodbye of a page being reloaded must not drop the claim the reloaded page has just made.
+     */
+    public static function leave(string $doc, int|string $id, ?int $userId = null, ?string $claim = null): void
     {
         $userId ??= Legacy::userId();
         try {
-            return DB::table('tbl_edit_presence')
-                ->where('doc', $doc)->where('doc_id', (int) $id)->where('user_id', '!=', $userId)
-                ->where('seen_at', '>=', now()->subSeconds(self::PRESENCE_SECONDS)->format('Y-m-d H:i:s'))
-                ->orderBy('opened_at')
-                ->get()
-                ->map(fn ($r) => ['user_id' => (int) $r->user_id, 'name' => InvoiceAuditService::userName($r->user_id), 'opened_at' => (string) $r->opened_at])
-                ->all();
+            DB::table('tbl_edit_presence')->where(['doc' => $doc, 'doc_id' => (int) $id, 'user_id' => $userId])
+                ->when($claim !== null, fn ($q) => $q->where('claim', $claim))
+                ->delete();
         } catch (Throwable $e) {
-            Log::warning('EditGuard presence failed: '.$e->getMessage());
-
-            return [];
+            Log::warning('EditGuard lock failed: '.$e->getMessage());
         }
-    }
-
-    /** The banner text for the edit form, null when nobody else has it open. */
-    public static function presenceText(string $doc, int|string $id, ?int $userId = null): ?string
-    {
-        $others = self::others($doc, $id, $userId);
-        if ($others === []) {
-            return null;
-        }
-        $who = array_map(fn ($o) => $o['name'].' (since '.self::when($o['opened_at']).')', $others);
-        $noun = mb_strtolower(self::noun($doc));
-        $names = count($who) === 1 ? $who[0] : implode(', ', array_slice($who, 0, -1)).' and '.end($who);
-        $verb = count($who) === 1 ? 'also has' : 'also have';
-
-        return "{$names} {$verb} this {$noun} open. If they save first, your save will be refused and you will need to reload.";
-    }
-
-    /** Remove presence rows nobody has seen for a day (Housekeeping). */
-    public static function prune(): void
-    {
-        DB::table('tbl_edit_presence')->where('seen_at', '<', now()->subDay()->format('Y-m-d H:i:s'))->delete();
     }
 
     // ---- internals ------------------------------------------------------------------------------
@@ -391,20 +434,10 @@ class EditGuard
             }
         }
 
-        // no audit trail: name whoever else had the form open since then
-        try {
-            $names = DB::table('tbl_edit_presence')
-                ->where('doc', $doc)->where('doc_id', $id)->where('user_id', '!=', $userId)
-                ->where('seen_at', '>=', date('Y-m-d H:i:s', $opened))
-                ->pluck('user_id')->map(fn ($u) => InvoiceAuditService::userName($u))->all();
-            if ($names !== []) {
-                return ' ('.implode(', ', $names).' also had it open)';
-            }
-        } catch (Throwable) {
-            // fall through
-        }
+        // no audit trail: whoever holds the form now
+        $holder = self::lockedBy($doc, $id, $userId);
 
-        return '';
+        return $holder ? ' ('.$holder['name'].' has it open)' : '';
     }
 
     protected static function who(int $eventUser, int $userId): string

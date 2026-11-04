@@ -66,7 +66,7 @@ class TransactionCurrencyActions
 
     public static function edit(): EditAction
     {
-        return EditAction::make()
+        return EditGuardField::configure(EditAction::make(), 'transaction_currency')
             ->color('warning')
             ->disabled(fn (TransactionCurrency $record) => TransactionCurrenciesTable::linked($record))
             ->tooltip(fn (TransactionCurrency $record) => TransactionCurrenciesTable::lockedTooltip($record))

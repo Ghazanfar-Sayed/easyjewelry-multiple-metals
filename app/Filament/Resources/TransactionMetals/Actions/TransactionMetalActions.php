@@ -59,7 +59,7 @@ class TransactionMetalActions
 
     public static function edit(): EditAction
     {
-        return EditAction::make()
+        return EditGuardField::configure(EditAction::make(), 'transaction_metal')
             ->color('warning')
             ->modalHeading(fn (TransactionMetalMain $record) => 'Edit Metal Transaction #'.$record->getKey())
             ->modalSubmitActionLabel('Save')

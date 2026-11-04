@@ -26,7 +26,7 @@ class PartyOpeningAction
         $amountAccuracy = (int) cfg('amount_accuracy', 2);
         $weightAccuracy = (int) cfg('weight_accuracy', 3);
 
-        return Action::make($name)
+        return EditGuardField::configure(Action::make($name), 'party_opening')
             ->label('Opening balances')
             ->icon(Heroicon::OutlinedScale)
             ->color('gray')

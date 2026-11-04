@@ -146,12 +146,11 @@ class AjaxController extends Controller
         }
 
         if ($row && isset(EditGuardRules::AJAXEDIT_TYPES[$type])) {
-            // the edit modals' <x-edit-guard modal> (partials/edit-guard fills them in)
+            // the edit modals' <x-edit-guard modal> (partials/edit-guard fills them in; the modal's first
+            // ping takes the edit lock or shows who holds it)
             $row->_edit_tokens = [];
-            $row->_edit_presence = [];
             foreach (EditGuardRules::AJAXEDIT_TYPES[$type] as $doc) {
                 $row->_edit_tokens[$doc] = EditGuard::token($doc, (int) $id);
-                $row->_edit_presence[$doc] = EditGuard::presenceText($doc, (int) $id);
             }
         }
 
@@ -159,25 +158,25 @@ class AjaxController extends Controller
     }
 
     /**
-     * Presence of an open edit form (partials/edit-guard): touched every minute while it is open,
-     * removed when it is closed ('leave'). Answers the "also open" banner text.
+     * Edit lock of an edit form (App\Support\EditGuard; partials/edit-guard, GuardsEditConflict,
+     * EditGuardField) — one request per event, nothing runs in the background:
+     *  - claim: an edit modal was opened; answers locked (+ banner text) or the claim code
+     *  - leave: the form was closed / the page left ('claim' = that page's code)
      */
     public function ajaxeditpresence(Request $request)
     {
         $token = EditGuard::parse((string) $request->input('token'));
         if ($token === null) {
-            return response()->json(['text' => null]);
+            return response()->json(['locked' => false, 'text' => null, 'claim' => null]);
         }
 
         if ($request->boolean('leave')) {
-            EditGuard::leave($token['doc'], $token['id']);
+            EditGuard::leave($token['doc'], $token['id'], null, $request->filled('claim') ? (string) $request->input('claim') : null);
 
-            return response()->json(['text' => null]);
+            return response()->json(['locked' => false, 'text' => null, 'claim' => null]);
         }
 
-        EditGuard::touch($token['doc'], $token['id']);
-
-        return response()->json(['text' => EditGuard::presenceText($token['doc'], $token['id'])]);
+        return response()->json(EditGuard::claim($token['doc'], $token['id']));
     }
 
     /** ajax/ajaxdelete.php — delete a record and reverse its inventory effects. */
