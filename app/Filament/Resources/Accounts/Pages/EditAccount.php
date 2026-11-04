@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Accounts\Pages;
 use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Accounts\Tables\AccountsTable;
+use App\Filament\Support\GuardsEditConflict;
 use App\Models\Account;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -13,6 +14,8 @@ use Filament\Support\Icons\Heroicon;
 
 class EditAccount extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = AccountResource::class;
 
     /** The legacy modal reloaded the list after saving. */

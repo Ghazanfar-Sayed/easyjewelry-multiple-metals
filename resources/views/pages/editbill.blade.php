@@ -8,6 +8,7 @@
      and is closed at the end of the content section. --}}
 @push('modals')
 <form type="action" method="post" action="{{ url('/editbill?id='.$id) }}">
+  <x-edit-guard doc="bill" />
 @csrf
 @include('modals.modalentersubdetails')
 @endpush

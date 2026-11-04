@@ -2,6 +2,7 @@
 @php($sessionbranchid = \App\Support\Legacy::branch())
 <form type="action" method="post" action="{{ url('/modals/modaleditaccount') }}">
 @csrf
+<x-edit-guard doc="account" modal />
 <div class="modal fade" id="editaccountmodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

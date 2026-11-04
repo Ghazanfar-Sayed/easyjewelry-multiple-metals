@@ -64,6 +64,11 @@ class SchemeparticipantdetailController extends PageController
 
         if ($request->has('closeparticipant')) {
             DB::transaction(function () use ($request, $id, $party, $participant, $rowscheme) {
+                // PORT-ERA ADDITION: closed already (a second tab / another user): no second bonus payout
+                if ((int) DB::table('tbl_scheme_details')->where('id', $participant)->lockForUpdate()->value('status') === 1) {
+                    return;
+                }
+
                 if ((float) $request->input('closebonusamount', 0) != 0) {
                     $memo = 'Bonus for Closed Scheme #'.$id.' Participant #'.$participant;
 

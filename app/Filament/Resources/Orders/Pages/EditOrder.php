@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Orders\Pages;
 
 use App\Filament\Resources\Orders\OrderResource;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Support\Legacy;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
  */
 class EditOrder extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */

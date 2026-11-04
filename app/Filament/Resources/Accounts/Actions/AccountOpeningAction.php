@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Accounts\Actions;
 
 use App\Filament\Resources\Accounts\AccountResource;
+use App\Filament\Support\EditGuardField;
 use App\Models\Account;
 use App\Models\Party;
 use App\Support\Legacy;
@@ -34,13 +35,15 @@ class AccountOpeningAction
             ->modalWidth('lg')
             // a Shareholders account is a total: the openings are on its partner parties
             ->hidden(fn (Account $record): bool => $record->isShareholders())
-            ->fillForm(fn (Account $record): array => [
+            ->fillForm(fn (Account $record): array => EditGuardField::fill([
                 'name' => $record->name,
                 'currency_opening_balance' => (float) $record->currency_opening_balance,
                 'currency' => $record->currency,
                 'opening_from_party' => Party::openingFromDefault($record) ?: null,
-            ])
+            ], 'account_opening', $record->getKey()))
             ->schema([
+                EditGuardField::make(),
+
                 TextInput::make('name')
                     ->label('Account Name')
                     ->disabled()
@@ -70,7 +73,8 @@ class AccountOpeningAction
                     ->required(fn (Get $get, Account $record): bool => Party::openingNeedsFrom($record) && (float) $get('currency_opening_balance') != 0)
                     ->native(false),
             ])
-            ->action(function (array $data, Account $record): void {
+            ->action(function (array $data, Account $record, Action $action): void {
+                EditGuardField::guard($action, 'account_opening', $record->getKey(), $data);
                 $before = captureAccountOpeningState($record->getKey());
 
                 $record->forceFill([

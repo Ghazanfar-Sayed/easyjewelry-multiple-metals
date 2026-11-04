@@ -1,6 +1,7 @@
 {{-- Port of modals/modaleditlocation.php (POST handler: Modals\ModaleditlocationController) --}}
 <form type="action" method="post" action="{{ url('/modals/modaleditlocation') }}">
 @csrf
+<x-edit-guard doc="location" modal />
 <div class="modal fade" id="editlocationmodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

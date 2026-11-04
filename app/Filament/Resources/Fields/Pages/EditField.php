@@ -4,11 +4,14 @@ namespace App\Filament\Resources\Fields\Pages;
 
 use App\Filament\Resources\Fields\FieldResource;
 use App\Filament\Resources\Fields\Tables\FieldsTable;
+use App\Filament\Support\GuardsEditConflict;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditField extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = FieldResource::class;
 
     protected function mutateFormDataBeforeSave(array $data): array

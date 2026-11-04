@@ -1,6 +1,7 @@
 {{-- Edit Item Category modal (new, no legacy file; POST handler: Modals\ModaledititemcategoryController) --}}
 <form method="post" action="{{ url('/modals/modaledititemcategory') }}">
 @csrf
+<x-edit-guard doc="item_category" modal />
 <div class="modal fade" id="edititemcategorymodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

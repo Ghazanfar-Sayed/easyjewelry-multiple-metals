@@ -1,6 +1,7 @@
 {{-- Port of modals/modaleditpartyopening.php (POST handler: Modals\ModaleditpartyopeningController) --}}
 <form type="action" method="post" action="{{ url('/modals/modaleditpartyopening') }}">
 @csrf
+<x-edit-guard doc="party_opening" modal />
 <div class="modal fade" id="editpartyopeningmodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

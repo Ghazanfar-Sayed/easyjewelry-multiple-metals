@@ -1,6 +1,7 @@
 {{-- Port of modals/modaleditbranch.php (POST handler: Modals\ModaleditbranchController) --}}
 <form type="action" method="post" action="{{ url('/modals/modaleditbranch') }}">
 @csrf
+<x-edit-guard doc="branch" modal />
 <div class="modal fade" id="editbranchmodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

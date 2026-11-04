@@ -3,6 +3,7 @@
 
 @section('content')
 <form type="action" method="post"  action="{{ url('/editloan?id='.$id) }}" >
+  <x-edit-guard doc="loan" />
 @csrf
 
   <!-- Content Wrapper. Contains page content -->

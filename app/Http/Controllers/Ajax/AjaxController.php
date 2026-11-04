@@ -15,6 +15,8 @@ use App\Services\GoldRateFeed;
 use App\Services\MetalRates;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
+use App\Support\EditGuard;
+use App\Support\EditGuardRules;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTransactionKind;
@@ -111,7 +113,15 @@ class AjaxController extends Controller
         }
 
         [$table, $key] = $map[$type];
-        $row = DB::table($table)->where($key, $id)->first();
+
+        if ($type === 1) {
+            // PORT-ERA FIX: the legacy page sent the whole tbl_user row (password hash, remember token, IP,
+            // notes) to any signed-in user; only the edit-user modal reads it, and only these columns
+            abort_unless(LegacyAccess::can('user.edit'), 403);
+            $row = DB::table($table)->where($key, $id)->first(['userid', 'username', 'useremail', 'branch', 'role']);
+        } else {
+            $row = DB::table($table)->where($key, $id)->first();
+        }
 
         if ($row && $type === 5) {
             // the edit modal keeps the branch while the party has records there
@@ -135,7 +145,39 @@ class AjaxController extends Controller
             $row->karat = (string) DB::table('tbl_item')->where('id', $row->item_id)->value('karat');
         }
 
+        if ($row && isset(EditGuardRules::AJAXEDIT_TYPES[$type])) {
+            // the edit modals' <x-edit-guard modal> (partials/edit-guard fills them in)
+            $row->_edit_tokens = [];
+            $row->_edit_presence = [];
+            foreach (EditGuardRules::AJAXEDIT_TYPES[$type] as $doc) {
+                $row->_edit_tokens[$doc] = EditGuard::token($doc, (int) $id);
+                $row->_edit_presence[$doc] = EditGuard::presenceText($doc, (int) $id);
+            }
+        }
+
         return response()->json($row ? (array) $row : null);
+    }
+
+    /**
+     * Presence of an open edit form (partials/edit-guard): touched every minute while it is open,
+     * removed when it is closed ('leave'). Answers the "also open" banner text.
+     */
+    public function ajaxeditpresence(Request $request)
+    {
+        $token = EditGuard::parse((string) $request->input('token'));
+        if ($token === null) {
+            return response()->json(['text' => null]);
+        }
+
+        if ($request->boolean('leave')) {
+            EditGuard::leave($token['doc'], $token['id']);
+
+            return response()->json(['text' => null]);
+        }
+
+        EditGuard::touch($token['doc'], $token['id']);
+
+        return response()->json(['text' => EditGuard::presenceText($token['doc'], $token['id'])]);
     }
 
     /** ajax/ajaxdelete.php — delete a record and reverse its inventory effects. */

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Parties\Actions;
 
 use App\Filament\Resources\Parties\PartyResource;
+use App\Filament\Support\EditGuardField;
 use App\Models\Party;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -32,7 +33,7 @@ class PartyOpeningAction
             ->modalHeading('Edit Party Opening')
             ->modalSubmitActionLabel('Save')
             ->modalWidth('2xl')
-            ->fillForm(fn (Party $record): array => [
+            ->fillForm(fn (Party $record): array => EditGuardField::fill([
                 'party_name' => $record->party_name,
                 'currency_opening_balance' => (float) $record->currency_opening_balance,
                 'currency' => $record->currency,
@@ -40,8 +41,10 @@ class PartyOpeningAction
                 'metal_opening_balance' => (float) $record->metal_opening_balance,
                 'metal_opening_creditdebit' => (int) $record->metal_opening_creditdebit,
                 'opening_from_party' => Party::openingFromDefault($record) ?: null,
-            ])
+            ], 'party_opening', $record->getKey()))
             ->schema([
+                EditGuardField::make(),
+
                 TextInput::make('party_name')
                     ->label('Party Name')
                     ->disabled()
@@ -92,7 +95,8 @@ class PartyOpeningAction
                     ->native(false)
                     ->columnSpanFull(),
             ])
-            ->action(function (array $data, Party $record): void {
+            ->action(function (array $data, Party $record, Action $action): void {
+                EditGuardField::guard($action, 'party_opening', $record->getKey(), $data);
                 $before = capturePartyOpeningState($record->getKey());
                 $hasAmount = (float) $data['metal_opening_balance'] != 0 || (float) $data['currency_opening_balance'] != 0;
 

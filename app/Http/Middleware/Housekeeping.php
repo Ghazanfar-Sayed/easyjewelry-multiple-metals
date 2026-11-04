@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Party;
 use App\Services\BackupService;
 use App\Services\ShopifyService;
+use App\Support\EditGuard;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +43,9 @@ class Housekeeping
                 Party::removeUntouchedShareholder($extra);
             }
             DB::table('tbl_branch')->whereNotIn('id', $keep)->delete();
+
+            // edit forms nobody has had open for a day (App\Support\EditGuard)
+            EditGuard::prune();
         } catch (Throwable $e) {
             Log::warning('Housekeeping failed: '.$e->getMessage());
         }

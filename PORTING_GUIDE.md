@@ -137,6 +137,12 @@ View shape (`resources/views/pages/foo.blade.php`):
   `App\Support\ClosingDateRules::FORMS` (its date, branch and stored document — see the class) so the
   closing date applies; its Filament twin uses `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit`
   or `ClosingDateFields`. See README, "Closing date".
+* An edit form (page or modal) gets concurrent edit protection (`App\Support\EditGuard`): put
+  `<x-edit-guard doc="…" />` inside its `<form>` (`modal` for an edit modal filled by `ajaxedit`, which
+  then needs an `EditGuardRules::AJAXEDIT_TYPES` entry) and, unless `ClosingDateRules::FORMS` lists it
+  with a `doc`, add it to `EditGuardRules::EXTRA`; a new document type also needs an `EditGuard::DOCS`
+  entry (its tables). Its Filament twin uses `GuardsEditConflict` (edit pages) or `EditGuardField`
+  (modal actions). See README, "Concurrent edits".
 * A print's stamp image is `stampurl($stamppath)` (the stamp uploaded in Settings > General, else the
   legacy `assets/<$stamppath>.png`), never `asset('assets/logo.png')` directly. See README, "Stamp".
 

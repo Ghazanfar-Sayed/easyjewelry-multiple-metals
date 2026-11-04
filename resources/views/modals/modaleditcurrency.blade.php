@@ -1,6 +1,7 @@
 {{-- Port of modals/modaleditcurrency.php (POST handler: Modals\ModaleditcurrencyController) --}}
 <form type="action" method="post" action="{{ url('/modals/modaleditcurrency') }}">
 @csrf
+<x-edit-guard doc="currency" modal />
 <div class="modal fade" id="editcurrencymodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

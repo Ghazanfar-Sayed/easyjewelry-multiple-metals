@@ -3,6 +3,7 @@
 
 @section('content')
 <form type="action" method="post"  action="{{ url('/editorder?id='.$id) }}" >
+  <x-edit-guard doc="order" />
 @csrf
 
   <!-- Content Wrapper. Contains page content -->

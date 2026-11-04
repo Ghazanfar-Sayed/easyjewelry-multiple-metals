@@ -7,6 +7,7 @@ use App\Filament\Resources\Openings\Schemas\OpeningForm;
 use App\Filament\Resources\Openings\Tables\OpeningsTable;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
  */
 class EditOpening extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */

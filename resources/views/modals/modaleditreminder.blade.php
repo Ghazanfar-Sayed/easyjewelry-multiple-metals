@@ -1,6 +1,7 @@
 {{-- Edit Reminder (not in the legacy app; same fields as modaladdreminder, POST handler: Modals\ModaleditreminderController) --}}
 <form type="action" method="post" action="{{ url('/modals/modaleditreminder') }}">
 @csrf
+<x-edit-guard doc="reminder" modal />
 <div class="modal fade" id="editremindermodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

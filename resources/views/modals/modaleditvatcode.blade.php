@@ -1,6 +1,7 @@
 {{-- Edit VAT Code modal (new, no legacy file; POST handler: Modals\ModaleditvatcodeController) --}}
 <form method="post" action="{{ url('/modals/modaleditvatcode') }}">
 @csrf
+<x-edit-guard doc="vat_code" modal />
 <div class="modal fade" id="editvatcodemodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

@@ -8,6 +8,7 @@ use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Resources\Invoices\Support\TransfersOtherBranchLines;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Support\Legacy;
@@ -28,6 +29,7 @@ use Illuminate\Support\Facades\DB;
  */
 class EditInvoice extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
     use ShowsPartyBalance;
     use TransfersOtherBranchLines;

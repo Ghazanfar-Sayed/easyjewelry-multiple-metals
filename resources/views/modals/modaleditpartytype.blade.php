@@ -2,6 +2,7 @@
      Filled by pages/viewpartytypes (ajaxedit type 40); a built-in type keeps its flags (checkboxes disabled). --}}
 <form method="post" action="{{ url('/modals/modaleditpartytype') }}">
 @csrf
+<x-edit-guard doc="party_type" modal />
 <div class="modal fade" id="editpartytypemodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

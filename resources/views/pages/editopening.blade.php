@@ -8,6 +8,7 @@
      the modal's Save button / dgweight[] inputs must be inside this form, so the modal is
      included here instead of being pushed to the 'modals' stack (which renders outside the form). --}}
 <form type="action" method="post" action="{{ url('/editopening?id='.$id) }}">
+  <x-edit-guard doc="opening" />
 @csrf
 
 @include('modals.modalentersubdetails')

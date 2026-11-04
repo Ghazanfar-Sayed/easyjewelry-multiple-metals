@@ -213,7 +213,7 @@ class ClosingDateRules
         return array_values(array_unique(array_map(fn ($b) => $b ?: null, $out), SORT_REGULAR)) ?: [null];
     }
 
-    protected static function value(string $spec, array $input, array $query): mixed
+    public static function value(string $spec, array $input, array $query): mixed
     {
         return str_starts_with($spec, 'query:') ? ($query[substr($spec, 6)] ?? null) : ($input[$spec] ?? null);
     }

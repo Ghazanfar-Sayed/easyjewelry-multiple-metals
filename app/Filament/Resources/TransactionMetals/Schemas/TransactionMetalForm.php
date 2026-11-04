@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\TransactionMetals\Schemas;
 
 use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\EditGuardField;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use App\Support\MetalTransactionKind;
@@ -57,6 +58,8 @@ class TransactionMetalForm
         return $schema
             ->columns(1)
             ->components([
+                // concurrent edit protection of the Edit modal (TransactionMetalActions::edit)
+                EditGuardField::make(),
                 Grid::make(6)
                     ->components([
                         ToggleButtons::make('kind')

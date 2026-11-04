@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\Parties\Tables\PartiesTable;
+use App\Filament\Support\GuardsEditConflict;
 use App\Models\Party;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -15,6 +16,8 @@ use Filament\Support\Icons\Heroicon;
 
 class EditParty extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = PartyResource::class;
 
     /** The legacy modal reloaded the list after saving. */

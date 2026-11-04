@@ -218,6 +218,29 @@ password") and in `storage/logs`.
   `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit` (+ `$closingDocument`), other writing
   actions `ClosingDateFields::passwordField()` + `ClosingDateFields::authorize()`.
 
+## Concurrent edits
+
+Two people can open the same invoice, bill, journal, party, item … at the same time; nobody is locked
+out, but a stale copy can no longer overwrite a newer one (`App\Support\EditGuard`).
+
+* **Warning:** an edit form opened while someone else has it open shows "Ali (since 10:42) also has this
+  invoice open …" (classic: yellow banner top right; panel: the page subheading), refreshed every minute
+  (`tbl_edit_presence`; a form not seen for 2 minutes no longer counts).
+* **Stale save refused:** the form carries a token of the document as it was when it opened (a hash of
+  its head row, lines, linked payments and fixings — `EditGuard::DOCS`; master records only the columns
+  their form writes). Saving after the document changed — or was deleted — is refused with who changed
+  it and when (from the audit log) and nothing is written; reload and make the change again. A double
+  submit is refused as "changed by you". Two saves at the same moment are serialised by a MySQL lock
+  (`GET_LOCK('ej_edit:<doc>:<id>')`), so the check and the save cannot interleave.
+* A form without a token (one opened before the deploy) still saves and is logged in `storage/logs`.
+* Classic: `App\Http\Middleware\EnsureFreshEdit` (web group) checks the forms of `EditGuardRules`
+  (the `ClosingDateRules::FORMS` entries with a `doc` + `EXTRA`); the forms render `<x-edit-guard>`,
+  the edit modals get their token from `ajaxedit`. Panel: `GuardsEditConflict` on every edit page,
+  `EditGuardField` in the modal edit actions (currency / metal transactions, party / account openings),
+  and posting a revaluation draft.
+* Not guarded (one-field instant writes, last one wins): invoice memo autosave, order status, a
+  barcode's location from the list, an exchange's party. They do make other open edit forms stale.
+
 ## Invoice templates
 
 **Settings > Invoice Templates** (classic `/invoicetemplate` and the panel's Settings > Invoice

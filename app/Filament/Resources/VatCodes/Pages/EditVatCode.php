@@ -4,11 +4,14 @@ namespace App\Filament\Resources\VatCodes\Pages;
 
 use App\Filament\Resources\VatCodes\Tables\VatCodesTable;
 use App\Filament\Resources\VatCodes\VatCodeResource;
+use App\Filament\Support\GuardsEditConflict;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditVatCode extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = VatCodeResource::class;
 
     protected function getRedirectUrl(): string

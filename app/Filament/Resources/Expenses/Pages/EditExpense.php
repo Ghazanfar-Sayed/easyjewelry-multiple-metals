@@ -6,6 +6,7 @@ use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Expenses\Tables\ExpensesTable;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Models\ExpenseMain;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
  */
 class EditExpense extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */

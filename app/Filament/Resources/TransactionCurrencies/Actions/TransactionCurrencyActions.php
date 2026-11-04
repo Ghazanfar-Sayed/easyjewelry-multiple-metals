@@ -5,6 +5,7 @@ namespace App\Filament\Resources\TransactionCurrencies\Actions;
 use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\EditGuardField;
 use App\Filament\Support\TransactionMath;
 use App\Models\TransactionCurrency;
 use App\Services\Ai\AiDrafts;
@@ -72,11 +73,12 @@ class TransactionCurrencyActions
             ->modalHeading(fn (TransactionCurrency $record) => 'Edit Currency Transaction #'.$record->getKey())
             ->modalSubmitActionLabel('Save')
             ->modalWidth('4xl')
-            ->mutateRecordDataUsing(fn (array $data) => self::fillData($data))
+            ->mutateRecordDataUsing(fn (array $data) => EditGuardField::fill(self::fillData($data), 'transaction_currency', $data['id']))
             ->using(function (TransactionCurrency $record, array $data, EditAction $action) {
                 if (! ClosingDateFields::authorize(self::editClosingChecks($record, $data), $data['closing_password'] ?? null)) {
                     $action->halt();
                 }
+                EditGuardField::guard($action, 'transaction_currency', $record->getKey(), $data);
 
                 return self::update($record, $data);
             })

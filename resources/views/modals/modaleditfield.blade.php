@@ -1,6 +1,7 @@
 {{-- Port of modals/modaleditfield.php (POST handler: Modals\ModaleditfieldController) --}}
 <form type="action" method="post" action="{{ url('/modals/modaleditfield') }}">
 @csrf
+<x-edit-guard doc="field" modal />
 <div class="modal fade" id="editfieldmodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

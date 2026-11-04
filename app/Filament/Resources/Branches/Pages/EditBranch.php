@@ -5,11 +5,14 @@ namespace App\Filament\Resources\Branches\Pages;
 use App\Filament\Resources\Branches\BranchResource;
 use App\Filament\Resources\Branches\Schemas\BranchForm;
 use App\Filament\Resources\Branches\Tables\BranchesTable;
+use App\Filament\Support\GuardsEditConflict;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditBranch extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = BranchResource::class;
 
     protected function mutateFormDataBeforeFill(array $data): array

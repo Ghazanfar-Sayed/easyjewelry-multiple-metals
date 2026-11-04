@@ -6,6 +6,7 @@ use App\Filament\Resources\Loans\LoanResource;
 use App\Filament\Resources\Loans\Schemas\LoanForm;
 use App\Filament\Resources\Loans\Tables\LoansTable;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\LegacyActions;
 use App\Services\Deletion\LegacyDeleter;
 use Filament\Resources\Pages\EditRecord;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 /** editloan.php (POST saveenterloan, ?id=) */
 class EditLoan extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */

@@ -1,6 +1,7 @@
 {{-- Port of modals/modaleditaccountopening.php (POST handler: Modals\ModaleditaccountopeningController) --}}
 <form type="action" method="post" action="{{ url('/modals/modaleditaccountopening') }}">
 @csrf
+<x-edit-guard doc="account_opening" modal />
 <div class="modal fade" id="editaccountopeningmodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 
