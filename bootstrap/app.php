@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAllowedUrl;
 use App\Http\Middleware\EnsureFreshEdit;
+use App\Http\Middleware\EnsureIpAllowed;
 use App\Http\Middleware\EnsureModalPermission;
 use App\Http\Middleware\EnsureOpenPeriod;
 use App\Http\Middleware\EnsureSingleSave;
@@ -24,6 +25,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'modal.permission' => EnsureModalPermission::class,
             'closing.date' => EnsureOpenPeriod::class,
         ]);
+
+        // IP Blocking (Settings > IP Blocking): runs first, for every request incl. login and Filament
+        $middleware->prepend(EnsureIpAllowed::class);
 
         // concurrent edit protection: the edit forms of App\Support\EditGuardRules
         $middleware->appendToGroup('web', EnsureFreshEdit::class);

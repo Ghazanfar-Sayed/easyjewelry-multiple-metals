@@ -309,6 +309,37 @@ footer and terms text.
   for the classic UI), `Pages\InvoicetemplateController` + `pages/invoicetemplate.blade.php`,
   `App\Filament\Pages\InvoiceTemplates`, tests in `tests/Unit/InvoiceTemplateTest.php`.
 
+## IP Blocking
+
+**Settings > IP Blocking** (classic `/ipblocking`, panel `/admin/ip-blocking`, admin only) blocks — or
+allows only — single IPs (v4/v6), ranges (CIDR `203.0.113.0/24` or `10.0.0.1-10.0.0.50`) and countries.
+Port-era, no legacy file.
+
+* `App\Http\Middleware\EnsureIpAllowed` is the first global middleware, so it covers the login page,
+  every classic page / AJAX / modal and the Filament panel. `webhooks/*` and `/up` are never checked.
+  A refused visitor gets a plain 403 (`errors/ip-blocked.blade.php`, JSON for AJAX) showing their IP.
+* Decision order (`App\Services\IpBlocking\IpBlocker::evaluate()`), first match wins: no active rules /
+  loopback / `IP_BLOCKING_BYPASS` → allow; IP-range **Block** → block; IP-range **Allow** → allow; a
+  private-network address → allow; country Block → block; country Allow → allow; any active Allow rule
+  ("allow-only" mode) → block, else allow. So "block a country except our office IP" works.
+* Countries are looked up online (`CountryLookup`): IPinfo Lite when `IPINFO_TOKEN` is set (free at
+  ipinfo.io, commercial use allowed), country.is otherwise; cached 7 days per IP, a failure 5 minutes.
+  Only looked up while country rules exist. When the lookup fails, `tbl_config.ip_lookup_fail_block`
+  (set on the page) refuses or lets in. Not ip-api.com: its free tier is HTTP-only and non-commercial.
+* Lock-out guard: a save, toggle or delete that would refuse the admin's current IP is refused.
+  Way back in: `IP_BLOCKING_BYPASS=1.2.3.4` or `IP_BLOCKING_ENABLED=false` in .env, or
+  `php artisan ej:ip-blocking off` (also `list`, `remove {id}`, `check {ip}`).
+* Refusals go to `tbl_ip_block_log` (pruned daily after `IP_BLOCK_LOG_DAYS`, default 90) and count on
+  the rule (`hits`, `last_hit_at`); the page lists the last 100 with a "Block IP" button.
+* Rules live in each portal's own database (`tbl_ip_rule`). The rule set is cached until the next
+  change; edit rules through the pages or the command, never straight in SQL.
+* Behind Cloudflare or another proxy, configure trusted proxies first, or every visitor looks like
+  the proxy.
+* Code: `App\Services\IpBlocking\*` (`IpBlocker`, `IpRange`, `CountryLookup`, `Countries`),
+  `App\Models\IpRule`, `config/ipblocking.php`, `Pages\IpblockingController` +
+  `pages/ipblocking.blade.php`, `App\Filament\Pages\IpBlocking`, `App\Console\Commands\IpBlockingCommand`,
+  tests in `tests/Feature/IpBlockingTest.php`.
+
 ## AI Assistant
 
 **AI Assistant > Ask the Assistant** (classic `/aiassistant`, panel `/admin/ai-assistant`) is a chat

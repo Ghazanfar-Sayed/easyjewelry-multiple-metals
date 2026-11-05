@@ -12,3 +12,6 @@ Schedule::command('ej:shopify-sync')->everyFiveMinutes()->withoutOverlapping();
 Schedule::call(fn () => App\Services\Ai\AiReports::prune())->daily()->name('ai-reports-prune');
 // ... and the attached files past config('ai.limits.file_days') (a copy saved with a bill stays there).
 Schedule::call(fn () => App\Services\Ai\AiFiles::prune())->daily()->name('ai-files-prune');
+
+// IP Blocking (port-era): drop blocked attempts older than config('ipblocking.log_days').
+Schedule::call(fn () => App\Services\IpBlocking\IpBlocker::prune())->daily()->name('ip-block-log-prune');

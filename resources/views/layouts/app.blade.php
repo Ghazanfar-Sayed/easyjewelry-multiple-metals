@@ -482,7 +482,7 @@
                 // added after the port: the VAT Report and the page of each of its lines (VatRegisterController)
                 'vatreports'           => $page('vatreport'),
                 'users'                => $can('user.create') || $page('viewusers') || $can('salesman.create') || $page('viewsalesmen') || $isAdmin,
-                'settings'             => $page(['generalset', 'generalbac', 'invoicetemplate', 'viewbranches', 'viewcurrencies']) || $can(['branch.create', 'currency.create']),
+                'settings'             => $page(['generalset', 'generalbac', 'ipblocking', 'invoicetemplate', 'viewbranches', 'viewcurrencies']) || $can(['branch.create', 'currency.create']),
                 'shopify'              => $page(['shopifytobeadded', 'shopifyactive', 'shopifyinvalid', ...$priceChangePages, 'shopifypricecheck', 'shopifysyncinventory', 'viewfields']),
             ];
 
@@ -1910,6 +1910,14 @@
                     <a href="{{ url('/generalbac') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Backup</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('ipblocking'))
+                  <li class="nav-item">
+                    <a href="{{ url('/ipblocking') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>IP Blocking</p>
                     </a>
                   </li>
                   @endif

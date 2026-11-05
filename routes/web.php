@@ -269,6 +269,9 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/fixmetal', [Pages\FixmetalController::class, 'store']);
         Route::get('/generalbac', [Pages\GeneralbacController::class, 'index'])->name('generalbac');
         Route::post('/generalbac', [Pages\GeneralbacController::class, 'store']);
+        // IP Blocking (port-era, admin only: "ipblocking" is in no role's allowedurls)
+        Route::get('/ipblocking', [Pages\IpblockingController::class, 'index'])->name('ipblocking');
+        Route::post('/ipblocking', [Pages\IpblockingController::class, 'store']);
         // AI Assistant + AI Usage (port-era pages, no legacy aiassistant.php / aiusage.php)
         Route::get('/aiassistant', [Pages\AiassistantController::class, 'index'])->name('aiassistant');
         Route::get('/aiusage', [Pages\AiusageController::class, 'index'])->name('aiusage');
