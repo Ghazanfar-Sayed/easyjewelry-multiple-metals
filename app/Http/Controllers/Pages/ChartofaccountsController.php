@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Support\AccountTree;
 use App\Support\BalanceCache;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -170,9 +171,46 @@ class ChartofaccountsController extends PageController
         $type_total = 0;
         $type = null;
 
-        $accounts = $show_accounts ? fetchaccountsbylastmovement($accountfrom, $todate, $filtered ? (int) $account_type : null) : [];
+        $accounts = collect($show_accounts ? fetchaccountsbylastmovement($accountfrom, $todate, $filtered ? (int) $account_type : null) : [])
+            ->reject(fn ($rowaccount) => (int) $rowaccount->type == 10);
 
-        foreach ($accounts as $rowaccount) {
+        // the ledger balance; capital prints as capital
+        $balance_of = function (object $rowaccount) use ($accountfrom, $todate): float {
+            $iscapital = (int) $rowaccount->type === Account::SHAREHOLDERS;
+            if (! isset($this->account_bal_cache[$rowaccount->id])) {
+                $this->account_bal_cache[$rowaccount->id] = (float) fetchaccountbal($rowaccount->id, $iscapital ? null : $accountfrom, $todate)[1];
+            }
+
+            return $iscapital ? Account::capital($this->account_bal_cache[$rowaccount->id]) : $this->account_bal_cache[$rowaccount->id];
+        };
+
+        // QuickBooks: each sub-account under its parent, then "Total <parent>" (App\Support\AccountTree)
+        $entries = AccountTree::rows(
+            $accounts,
+            fn (object $rowaccount) => $show_zero ? $balance_of($rowaccount) == 0 : $balance_of($rowaccount) != 0,
+            fn (object $rowaccount) => $balance_of($rowaccount) * $this->getCachedExchangeRate($rowaccount->currency),
+            ! $show_zero,
+        );
+
+        foreach ($entries as $entry) {
+            $rowaccount = $entry['account'];
+            $pad = AccountTree::indent($entry['depth']);
+
+            if ($entry['kind'] === 'total') {
+                $parent_red = ($entry['total'] < 0) ? 'text-red' : '';
+                $rows[] = '<tr class="subtotal-row">
+                      <td><b>'.$type.'</b></td>
+                      <td>-</td>
+                      <td>-</td>
+                      <td><span style="'.$pad.'"><b>Total '.e(Account::fullName($rowaccount->id)).'</b></span></td>
+                      <td>-</td>
+                      <td class="subtotal-balance '.$parent_red.'">'.number_format($entry['total'], $amount_accuracy).' '.$this->getCachedCurrencyAbb(1).'</td>
+                      <td></td>
+                    </tr>';
+
+                continue;
+            }
+
             if ($rowaccount->type == 1) {
                 $type = 'Bank';
             } elseif ($rowaccount->type == 2) {
@@ -197,23 +235,10 @@ class ChartofaccountsController extends PageController
                 $type = accounttypename($rowaccount->type);
             }
 
-            if (! isset($this->account_bal_cache[$rowaccount->id])) {
-                $this->account_bal_cache[$rowaccount->id] = (float) fetchaccountbal($rowaccount->id, (int) $rowaccount->type === Account::SHAREHOLDERS ? null : $accountfrom, $todate)[1];
-            }
-            $balance = $this->account_bal_cache[$rowaccount->id];
+            $balance = $balance_of($rowaccount);
 
-            if ($show_zero && floatval($balance) != 0) {
-                continue;
-            }
-            if (! $show_zero && floatval($balance) == 0) {
-                continue;
-            }
-
-            // capital prints as capital, and the grand total of what the company has and owes leaves it out
+            // the grand total of what the company has and owes leaves capital out
             $iscapital = (int) $rowaccount->type === Account::SHAREHOLDERS;
-            if ($iscapital) {
-                $balance = Account::capital($balance);
-            }
 
             $converted_balance = $balance * $this->getCachedExchangeRate($rowaccount->currency);
 
@@ -249,12 +274,12 @@ class ChartofaccountsController extends PageController
                 $html .= '<td>-</td>';
                 $html .= '<td><b>'.$rowaccount->id.'</b></td>';
                 // the Shareholders accounts share one name, one per branch
-                $html .= '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.((int) $rowaccount->type === Account::SHAREHOLDERS ? fetchbranchname($rowaccount->branch).' : ' : '').$rowaccount->name.' ('.$acc_curr_abb.') </td>';
+                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.((int) $rowaccount->type === Account::SHAREHOLDERS ? fetchbranchname($rowaccount->branch).' : ' : '').$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
             } else {
                 $parent_name = $this->getCachedSubAccountName($rowaccount->parentcategory);
                 $html .= '<td><b>'.$parent_name.'</b></td>';
                 $html .= '<td><b>'.$rowaccount->id.'</b></td>';
-                $html .= '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$rowaccount->name.' ('.$acc_curr_abb.') </td>';
+                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
             }
 
             $html .= '<td>'.($rowaccount->lastmovement ?: '-').'</td>';

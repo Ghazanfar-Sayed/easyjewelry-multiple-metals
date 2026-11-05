@@ -18,7 +18,7 @@
       </div>
       <div class="modal-body">
 
-      <h3 style="text-align:center"><b>Add Sub Account</b></h3>
+      <h3 style="text-align:center"><b>Add Detail Type</b></h3>
 
         <div class="row">
 

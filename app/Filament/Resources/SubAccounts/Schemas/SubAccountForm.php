@@ -30,7 +30,7 @@ class SubAccountForm
                         ignoreRecord: true,
                         modifyRuleUsing: fn (Unique $rule, Get $get) => $rule->where('type', (int) $get('type')),
                     )
-                    ->validationMessages(['unique' => 'Duplicate Sub Account']),
+                    ->validationMessages(['unique' => 'Duplicate Detail Type']),
 
                 Select::make('type')
                     ->label('Type')

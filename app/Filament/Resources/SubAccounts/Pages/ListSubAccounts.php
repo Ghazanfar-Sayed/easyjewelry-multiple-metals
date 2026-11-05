@@ -13,7 +13,7 @@ class ListSubAccounts extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make()->label('Add Sub Account'),
+            CreateAction::make()->label('Add Detail Type'),
         ];
     }
 }

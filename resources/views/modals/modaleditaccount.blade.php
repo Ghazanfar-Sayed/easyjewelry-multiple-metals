@@ -38,7 +38,7 @@
 
         <div class="col-md-6">
 
-            <label>Type</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <label>Account Type &rsaquo; Detail Type</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                       <div class="input-group">
 
                       <select  class="form-control typeeditaccount" name="typeeditaccount" id="typeeditaccount"  autocomplete="off" tabindex="-1" style="pointer-events:none;"     readonly     >
@@ -126,6 +126,27 @@
 
                 </div>
 
+          {{-- QuickBooks "Is sub-account": the options come with the account (ajaxedit type 13 "parentoptions") --}}
+          <div id="subeditaccountwrap">
+          <br>
+          <div class="custom-control custom-checkbox">
+            <input type="checkbox" class="custom-control-input" id="issubeditaccount" name="issubeditaccount" value="1">
+            <label class="custom-control-label" for="issubeditaccount"><b>Is sub-account</b></label>
+          </div>
+          <div id="parenteditaccountwrap" style="display:none">
+            <label>Parent account</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <div class="input-group">
+              <select class="form-control" name="parenteditaccount" id="parenteditaccount" autocomplete="off">
+                <option value="">Select the parent account</option>
+              </select>
+              <div class="input-group-append">
+                <span class="input-group-text"><i class="fas fa-sitemap" style="color:black"></i></span>
+              </div>
+            </div>
+            <small class="text-muted">Accounts of the same type and branch, other than this account's own sub-accounts.</small>
+          </div>
+          </div>
+
     <input name="editaccountid" id="editaccountid" value="" style="display:none">
 
 
@@ -139,4 +160,16 @@
   </div>
   </div>
   </form>
+
+@push('scripts')
+<script>
+$(document).ready(function () {
+  $('#issubeditaccount').on('change', function () {
+    var on = $(this).is(':checked');
+    $('#parenteditaccountwrap').toggle(on);
+    $('#parenteditaccount').prop('required', on);
+  });
+});
+</script>
+@endpush
 

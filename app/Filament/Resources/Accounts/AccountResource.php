@@ -14,7 +14,6 @@ use App\Support\LegacyAccess;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
 use UnitEnum;
@@ -101,10 +100,10 @@ class AccountResource extends Resource
         return $options;
     }
 
-    /** Every sub account (tbl_subaccount): id => "Type > name". */
-    public static function subAccountOptions(): array
+    /** Every sub account (tbl_subaccount), the "Detail Type" of the form: id => "Type > name"; only one type's with $type. */
+    public static function subAccountOptions(int|string|null $type = null): array
     {
-        return DB::table('tbl_subaccount')->orderBy('type')->orderBy('name')->get()
+        return DB::table('tbl_subaccount')->when($type, fn ($q) => $q->where('type', (int) $type))->orderBy('type')->orderBy('name')->get()
             ->mapWithKeys(fn ($row) => [(int) $row->id => accounttypename($row->type).' > '.$row->name])
             ->all();
     }
@@ -125,7 +124,7 @@ class AccountResource extends Resource
         return [Legacy::branch() => (string) fetchbranchname(Legacy::branch())];
     }
 
-    /** viewaccounts.php: "Type" or "Type > Sub account" when parentcategory is a tbl_subaccount id. */
+    /** viewaccounts.php: "Type" or "Type > Detail type" when parentcategory is a tbl_subaccount id. */
     public static function typePath(Account $account): string
     {
         $path = accounttypename($account->type);
@@ -146,7 +145,12 @@ class AccountResource extends Resource
         $sub = (int) ($data['subaccount'] ?? 0);
         $subType = Account::subAccountType($sub);
         $type = $subType ?? (int) ($data['type'] ?? 0);
-        unset($data['subaccount']);
+
+        // QuickBooks "Is sub-account": the parent account, 0 for a top-level one (validated by the form)
+        if (array_key_exists('is_subaccount', $data) || array_key_exists('parent_account', $data)) {
+            $data['parent_account'] = ! empty($data['is_subaccount']) && $type !== Account::SHAREHOLDERS ? (int) ($data['parent_account'] ?? 0) : 0;
+        }
+        unset($data['subaccount'], $data['is_subaccount']);
 
         $data['type'] = $type;
         $data['parentcategory'] = $subType !== null ? $sub : $type;

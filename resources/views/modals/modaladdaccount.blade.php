@@ -37,8 +37,8 @@
 
         <div class="col-md-6">
 
-            <label>Type</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-            <button class="btn btn-success" type="button" style="float:right" data-toggle="modal" data-target="#addsubaccountmodal"><i   class="fas fa-plus"></i></button>
+            <label>Account Type &rsaquo; Detail Type</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <button class="btn btn-success" type="button" style="float:right" data-toggle="modal" data-target="#addsubaccountmodal" title="Add a detail type"><i   class="fas fa-plus"></i></button>
 
                       <div class="input-group">
 
@@ -123,6 +123,27 @@
                 </div>
 
 
+          {{-- QuickBooks "Is sub-account": a parent of the same type and branch (App\Models\Account::parentCandidates()) --}}
+          <br>
+          <div class="custom-control custom-checkbox">
+            <input type="checkbox" class="custom-control-input" id="issubaddaccount" name="issubaddaccount" value="1">
+            <label class="custom-control-label" for="issubaddaccount"><b>Is sub-account</b></label>
+          </div>
+          <div id="parentaddaccountwrap" style="display:none">
+            <label>Parent account</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <div class="input-group">
+              <select class="form-control" name="parentaddaccount" id="parentaddaccount" autocomplete="off">
+                <option value="">Select the parent account</option>
+                @foreach (\App\Models\Account::parentCandidates($sessionbranchid) as $parentcandidate)
+                  <option value="{{ $parentcandidate['id'] }}" data-type="{{ $parentcandidate['type'] }}" data-branch="{{ $parentcandidate['branch'] }}">{{ $parentcandidate['name'] }}</option>
+                @endforeach
+              </select>
+              <div class="input-group-append">
+                <span class="input-group-text"><i class="fas fa-sitemap" style="color:black"></i></span>
+              </div>
+            </div>
+            <small class="text-muted" id="parentaddaccounthint">Accounts of the chosen type and branch. The parent total includes this account.</small>
+          </div>
 
       </div>
       <div class="modal-footer">
@@ -134,3 +155,30 @@
   </div>
   </div>
   </form>
+
+@push('scripts')
+<script>
+$(document).ready(function () {
+  // QuickBooks: the parent list holds the accounts of the chosen type and branch only
+  function filterparentaddaccount() {
+    var type = ($('#typeaddaccount').val() || '').split('-')[0];
+    var branch = $('#branchaddaccount').val() || '';
+    var on = $('#issubaddaccount').is(':checked');
+
+    $('#parentaddaccountwrap').toggle(on);
+    $('#parentaddaccount').prop('required', on);
+    $('#parentaddaccount option[data-type]').each(function () {
+      var fits = type !== '' && String($(this).data('type')) === type && (branch === '' || String($(this).data('branch')) === branch);
+      $(this).prop('hidden', !fits).prop('disabled', !fits);
+    });
+    if ($('#parentaddaccount option:selected').prop('disabled')) {
+      $('#parentaddaccount').val('');
+    }
+    $('#parentaddaccounthint').text(type === '' ? 'Choose the account type first.' : 'Accounts of the chosen type and branch. The parent total includes this account.');
+  }
+
+  $('#typeaddaccount, #branchaddaccount, #issubaddaccount').on('change', filterparentaddaccount);
+  $('#addaccountmodal').on('show.bs.modal', filterparentaddaccount);
+});
+</script>
+@endpush

@@ -48,7 +48,7 @@
                 <tr>
 
                     <td><b>{{ $rowaccount->id }}<b></td>
-                    <td><b>{{ $row['type'] }}</b> > {{ $rowaccount->name }}</td>
+                    <td><b>{{ $row['type'] }}</b> > {{ $rowaccount->name }}@if ($subof = \App\Models\Account::subAccountOf($rowaccount->id))<br><small class="text-muted">{{ $subof }}</small>@endif</td>
                     <td>{!! $rowaccount->description !!}</td>
                     <td>{{ fetchcurrencyabb($rowaccount->currency) }}</td>
                     <td><b>{{ fetchbranchname($rowaccount->branch) }}</b></td>
@@ -118,6 +118,15 @@ $(document).ready (function (){
                             $('#descriptioneditaccount').val(data['description']);
                             $('#currencyeditaccount').val(data['currency']);
                             $('#brancheditaccount').val(data['branch']);
+
+                            // QuickBooks "Is sub-account": a Shareholders account has none and is none
+                            var parentselect = $('#parenteditaccount').empty().append($('<option>', {value: '', text: 'Select the parent account'}));
+                            $.each(data['parentoptions'] || [], function (i, option) {
+                              parentselect.append($('<option>', {value: option.id, text: option.name}));
+                            });
+                            parentselect.val(data['parent_account'] > 0 ? String(data['parent_account']) : '');
+                            $('#subeditaccountwrap').toggle(data['type'] != 11);
+                            $('#issubeditaccount').prop('checked', data['parent_account'] > 0).trigger('change');
                           }
 
                     })
