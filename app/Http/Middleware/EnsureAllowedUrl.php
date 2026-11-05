@@ -22,6 +22,7 @@ class EnsureAllowedUrl
     protected const ALIASES = [
         'tradingprofitandloss' => 'profitandlosssheet',
         'trialbalance' => 'profitandlosssheet',
+        'yearendstatement' => 'profitandlosssheet',
         'barcodehistory' => 'viewbarcodes',
         'stockledger' => 'viewitems',
         'transactionsearch' => 'viewparties',

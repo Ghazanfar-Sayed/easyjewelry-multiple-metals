@@ -151,7 +151,7 @@ class ClosingDate
     }
 
     /** 'MM-DD' in a year (29/02 is 28/02 outside leap years). */
-    protected static function inYear(string $monthDay, int $year): string
+    public static function inYear(string $monthDay, int $year): string
     {
         [$month, $day] = array_map('intval', explode('-', $monthDay));
         if ($month === 2 && $day === 29 && ! checkdate(2, 29, $year)) {

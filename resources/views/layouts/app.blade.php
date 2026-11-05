@@ -1816,6 +1816,17 @@
                   </li>
                 </ul>
                 @endif
+                {{-- Added after the port: the year's final figures on one printable report (YearEndStatementService) --}}
+                @if ($page('profitandlosssheet'))
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a  href="{{ url('/yearendstatement') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Year-End Statement</p>
+                    </a>
+                  </li>
+                </ul>
+                @endif
               </li>
         @endif
 
