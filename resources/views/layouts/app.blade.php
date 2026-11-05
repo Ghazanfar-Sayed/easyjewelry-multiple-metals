@@ -478,7 +478,7 @@
                 'cheques'              => $page(['enterexpense', 'viewexpenses']),
                 'banktransfers'        => $page(['entertransferbt', 'viewtransfersbt']),
                 'openings'             => $page(['partyopenings', 'accountopenings', 'openmetal', 'viewopeningsm']),
-                'reports'              => $page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'profitandlosssheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
+                'reports'              => $page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'stockaging', 'viewitems', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'profitandlosssheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
                 // added after the port: the VAT Report and the page of each of its lines (VatRegisterController)
                 'vatreports'           => $page('vatreport'),
                 'users'                => $can('user.create') || $page('viewusers') || $can('salesman.create') || $page('viewsalesmen') || $isAdmin,
@@ -1728,6 +1728,17 @@
                     <a  href="{{ url('/stockaging') }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Stock Aging</p>
+                    </a>
+                  </li>
+                </ul>
+                @endif
+                {{-- Added after the port: opening, in, out and closing stock with value (StockLedgerService) --}}
+                @if ($page('viewitems'))
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a  href="{{ url('/stockledger') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Stock Ledger</p>
                     </a>
                   </li>
                 </ul>

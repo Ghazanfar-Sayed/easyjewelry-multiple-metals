@@ -400,6 +400,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/shopifytobeadded', [Pages\ShopifytobeaddedController::class, 'index'])->name('shopifytobeadded');
         Route::get('/soldoutreportbyvendor', [Pages\SoldoutreportbyvendorController::class, 'index'])->name('soldoutreportbyvendor');
         Route::get('/stockaging', [Pages\StockagingController::class, 'index'])->name('stockaging');
+        Route::get('/stockledger', [Pages\StockledgerController::class, 'index'])->name('stockledger');
         Route::get('/updateopening', [Pages\UpdateopeningController::class, 'index'])->name('updateopening');
         Route::get('/vatreport', [Pages\VatreportController::class, 'index'])->name('vatreport');
         Route::post('/vatreport', [Pages\VatreportController::class, 'store']);

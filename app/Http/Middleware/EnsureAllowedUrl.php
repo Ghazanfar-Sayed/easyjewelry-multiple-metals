@@ -23,6 +23,7 @@ class EnsureAllowedUrl
         'tradingprofitandloss' => 'profitandlosssheet',
         'trialbalance' => 'profitandlosssheet',
         'barcodehistory' => 'viewbarcodes',
+        'stockledger' => 'viewitems',
         'transactionsearch' => 'viewparties',
         'salesreportbysupplier' => 'salesreportbyitem',
         'salesreportbypurity' => 'salesreportbyitem',
