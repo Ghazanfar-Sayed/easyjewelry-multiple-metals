@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Support\AccountTree;
 use App\Support\BalanceCache;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -178,30 +179,51 @@ class ChartOfAccounts extends ReportPage
         $typeTotal = 0;
         $type = null; // legacy: an unknown type keeps the previous row's label
 
-        $accounts = $showAccounts ? fetchaccountsbylastmovement($accountfrom, $todate, $filtered ? (int) $accountType : null) : [];
+        $accounts = collect($showAccounts ? fetchaccountsbylastmovement($accountfrom, $todate, $filtered ? (int) $accountType : null) : [])
+            ->reject(fn ($rowaccount) => (int) $rowaccount->type == 10);
 
-        foreach ($accounts as $rowaccount) {
-            if ((int) $rowaccount->type == 10) {
+        // the ledger balance; capital prints as capital
+        $balanceOf = function (object $rowaccount) use ($accountfrom, $todate): float {
+            $isCapital = (int) $rowaccount->type === Account::SHAREHOLDERS;
+            $balance = $this->accountBalCache[$rowaccount->id] ??= (float) fetchaccountbal($rowaccount->id, $isCapital ? null : $accountfrom, $todate)[1];
+
+            return $isCapital ? Account::capital($balance) : $balance;
+        };
+
+        // QuickBooks: each sub-account under its parent, then "Total <parent>" (App\Support\AccountTree)
+        $entries = AccountTree::rows(
+            $accounts,
+            fn (object $rowaccount) => $showZero ? $balanceOf($rowaccount) == 0 : $balanceOf($rowaccount) != 0,
+            fn (object $rowaccount) => $balanceOf($rowaccount) * $this->cachedExchangeRate($rowaccount->currency),
+            ! $showZero,
+        );
+
+        foreach ($entries as $entry) {
+            $rowaccount = $entry['account'];
+            $indent = AccountTree::indent($entry['depth']);
+
+            if ($entry['kind'] === 'total') {
+                $rows[] = [
+                    'type' => self::bold(e((string) $type)),
+                    'subtype' => '-',
+                    'account' => '-',
+                    'name' => '<span style="'.$indent.'">'.self::bold('Total '.e(Account::fullName($rowaccount->id))).'</span>',
+                    'last_movement' => '-',
+                    'balance' => self::bold(number_format($entry['total'], $amountAccuracy).' '.e((string) $this->cachedCurrencyAbb(1))),
+                    'balance_negative' => $entry['total'] < 0,
+                ];
+
                 continue;
             }
+
             if (accounttypename($rowaccount->type) !== '') {
                 $type = accounttypename($rowaccount->type);
             }
 
-            $balance = $this->accountBalCache[$rowaccount->id] ??= (float) fetchaccountbal($rowaccount->id, (int) $rowaccount->type === Account::SHAREHOLDERS ? null : $accountfrom, $todate)[1];
+            $balance = $balanceOf($rowaccount);
 
-            if ($showZero && (float) $balance != 0) {
-                continue;
-            }
-            if (! $showZero && (float) $balance == 0) {
-                continue;
-            }
-
-            // capital prints as capital, and the grand total of what the company has and owes leaves it out
+            // the grand total of what the company has and owes leaves capital out
             $isCapital = (int) $rowaccount->type === Account::SHAREHOLDERS;
-            if ($isCapital) {
-                $balance = Account::capital($balance);
-            }
 
             $convertedBalance = $balance * $this->cachedExchangeRate($rowaccount->currency);
 
@@ -225,8 +247,9 @@ class ChartOfAccounts extends ReportPage
                 'subtype' => $issub ? self::bold(e((string) $this->cachedSubAccountName($rowaccount->parentcategory))) : '-',
                 'account' => self::bold((string) $rowaccount->id),
                 // the Shareholders accounts share one name, one per branch
-                'name' => ((int) $rowaccount->type === Account::SHAREHOLDERS ? e((string) fetchbranchname($rowaccount->branch)).' : ' : '')
-                    .e((string) $rowaccount->name).' ('.e((string) $accAbb).')',
+                'name' => '<span style="'.$indent.'">'
+                    .((int) $rowaccount->type === Account::SHAREHOLDERS ? e((string) fetchbranchname($rowaccount->branch)).' : ' : '')
+                    .e((string) $rowaccount->name).' ('.e((string) $accAbb).')</span>',
                 'last_movement' => $rowaccount->lastmovement ?: '-',
                 'balance' => self::amount($balance, $amountAccuracy, $accAbb),
                 'balance_negative' => $balance < 0,
@@ -315,7 +338,7 @@ class ChartOfAccounts extends ReportPage
             ->striped()
             ->columns([
                 self::cell('type', 'Type'),
-                self::cell('subtype', 'Subtype'),
+                self::cell('subtype', 'Detail Type'),
                 self::cell('account', 'ID'),
                 self::cell('name', 'Name')->wrap(),
                 self::cell('last_movement', 'Last Movement Date & Time'),

@@ -546,7 +546,8 @@ class TrialBalanceService
                     $account && (int) $account->currency !== 1 ? fetchcurrencyabb($account->currency) : null,
                 ]);
                 $meta = [
-                    'label' => $account ? (string) $account->name : 'Account #'.(int) $id.' (deleted)',
+                    // QuickBooks full name: a sub-account reads "Parent:Child"
+                    'label' => $account ? Account::fullName($id) : 'Account #'.(int) $id.' (deleted)',
                     'note' => implode(' · ', $note),
                     'order' => $order,
                     'pnl' => $pnl,

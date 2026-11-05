@@ -2,8 +2,9 @@
 
 namespace App\Filament\Resources\Accounts\Pages;
 
-use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
+use App\Filament\Pages\Reports\AccountStatement;
 use App\Filament\Resources\Accounts\AccountResource;
+use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
 use App\Filament\Resources\Accounts\Tables\AccountsTable;
 use App\Filament\Support\GuardsEditConflict;
 use App\Models\Account;
@@ -31,6 +32,9 @@ class EditAccount extends EditRecord
             ? (int) $data['parentcategory']
             : null;
 
+        $data['is_subaccount'] = (int) ($data['parent_account'] ?? 0) > 0;
+        $data['parent_account'] = (int) ($data['parent_account'] ?? 0) ?: null;
+
         return $data;
     }
 
@@ -47,7 +51,7 @@ class EditAccount extends EditRecord
                 ->label('Statement')
                 ->icon(Heroicon::OutlinedDocumentText)
                 ->color('info')
-                ->url(fn (Account $record) => \App\Filament\Pages\Reports\AccountStatement::getUrl(['account' => $record->id])),
+                ->url(fn (Account $record) => AccountStatement::getUrl(['account' => $record->id])),
             AccountOpeningAction::make(),
             DeleteAction::make()
                 ->disabled(fn (Account $record) => AccountsTable::inUse($record))

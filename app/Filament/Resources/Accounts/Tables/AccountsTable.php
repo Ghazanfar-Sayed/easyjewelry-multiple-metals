@@ -2,8 +2,9 @@
 
 namespace App\Filament\Resources\Accounts\Tables;
 
-use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
+use App\Filament\Pages\Reports\AccountStatement;
 use App\Filament\Resources\Accounts\AccountResource;
+use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
 use App\Models\Account;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -91,9 +92,11 @@ class AccountsTable
             ->striped()
             ->columns([
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
-                TextColumn::make('type')->label('Type')->badge()->sortable()
+                TextColumn::make('type')->label('Account Type')->badge()->sortable()
                     ->formatStateUsing(fn (Account $record) => AccountResource::typePath($record)),
-                TextColumn::make('name')->label('Name')->sortable()->searchable()->weight('bold'),
+                TextColumn::make('name')->label('Name')->sortable()->searchable()->weight('bold')
+                    // QuickBooks: where a sub-account sits
+                    ->description(fn (Account $record) => Account::subAccountOf($record->id)),
                 TextColumn::make('description')->label('Description')->searchable()->wrap()->limit(60)
                     ->state(fn (Account $record) => new HtmlString((string) $record->description))->html(),
                 TextColumn::make('balance')->label('Balance')->alignEnd()
@@ -113,7 +116,7 @@ class AccountsTable
                     ->label('Statement')
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->color('info')
-                    ->url(fn (Account $record) => \App\Filament\Pages\Reports\AccountStatement::getUrl(['account' => $record->id])),
+                    ->url(fn (Account $record) => AccountStatement::getUrl(['account' => $record->id])),
                 EditAction::make(),
                 AccountOpeningAction::make(),
                 DeleteAction::make()

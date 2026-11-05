@@ -139,6 +139,15 @@ class AjaxController extends Controller
             $row->openingfromneeded = Party::openingNeedsFrom($row);
         }
 
+        if ($row && $type === 13) {
+            // the parent accounts the Classic edit modal offers (QuickBooks "Is sub-account")
+            $row->parentoptions = array_map(
+                fn ($id, $name) => ['id' => $id, 'name' => $name],
+                array_keys($parents = Account::parentOptions($row->type, $row->branch, $row->id)),
+                $parents
+            );
+        }
+
         if ($row && $type === 8) {
             // a barcode row carries no karat of its own; the entry pages need it to pick the
             // karat rate of the line (App\Services\MetalRates)
@@ -284,6 +293,8 @@ class AjaxController extends Controller
                     break;
 
                 case 13:
+                    // QuickBooks: its sub-accounts move up one level
+                    Account::releaseSubAccounts($id);
                     DB::table('tbl_account')->where('id', $id)->delete();
                     break;
 

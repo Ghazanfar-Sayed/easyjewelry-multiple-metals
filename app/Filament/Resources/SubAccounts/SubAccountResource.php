@@ -13,7 +13,6 @@ use App\Support\LegacyAccess;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use UnitEnum;
 
@@ -35,11 +34,11 @@ class SubAccountResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Accounts';
 
-    protected static ?string $modelLabel = 'sub account';
+    protected static ?string $modelLabel = 'detail type'; // tbl_subaccount: the QuickBooks "Detail Type" of an account
 
-    protected static ?string $pluralModelLabel = 'Sub Accounts';
+    protected static ?string $pluralModelLabel = 'Detail Types';
 
-    protected static ?string $navigationLabel = 'Sub Accounts';
+    protected static ?string $navigationLabel = 'Detail Types';
 
     protected static ?int $navigationSort = 2;
 

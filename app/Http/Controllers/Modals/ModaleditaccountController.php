@@ -37,7 +37,7 @@ class ModaleditaccountController extends Controller
         if ($currenttype !== null) {
             $type = $currenttype;
             $parentcategory = $current->parentcategory;
-        // "type-subaccountid" selects a sub account, a plain number a main category.
+            // "type-subaccountid" selects a sub account, a plain number a main category.
         } elseif (substr_count($typeeditaccount, '-') > 0) {
             $parentcategory = explode('-', $typeeditaccount)[1];
             $type = Account::subAccountType($parentcategory) ?? explode('-', $typeeditaccount)[0];
@@ -50,6 +50,17 @@ class ModaleditaccountController extends Controller
             return swal_redirect('Please try again !', 'Select another type');
         }
 
+        // QuickBooks "Is sub-account": a form without the field keeps the parent the account has
+        $parent = $request->has('parenteditaccount') || $request->has('issubeditaccount')
+            ? ($request->boolean('issubeditaccount') ? (int) $request->input('parenteditaccount') : 0)
+            : (int) ($current->parent_account ?? 0);
+        if ($request->boolean('issubeditaccount') && $parent === 0) {
+            return swal_redirect('Please try again !', 'Select the parent account');
+        }
+        if ($error = Account::parentError($parent, (int) $type, (int) $request->input('brancheditaccount'), $id)) {
+            return swal_redirect('Please try again !', $error);
+        }
+
         try {
             DB::table('tbl_account')
                 ->where('id', (int) $request->input('editaccountid'))
@@ -60,6 +71,7 @@ class ModaleditaccountController extends Controller
                     'currency' => (string) $request->input('currencyeditaccount'),
                     'branch' => (string) $request->input('brancheditaccount'),
                     'parentcategory' => $parentcategory,
+                    'parent_account' => $parent,
                 ]);
         } catch (QueryException) {
             return swal_redirect('Please try again !', 'Duplicate Account ');

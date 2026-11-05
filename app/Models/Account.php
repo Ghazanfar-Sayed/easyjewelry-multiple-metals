@@ -37,10 +37,18 @@ class Account extends Model
 
     protected $guarded = [];
 
+    /** QuickBooks: an account and its sub-accounts go at most five levels deep (top level included). */
+    public const MAX_DEPTH = 5;
+
+    /** id => [parent_account, name] of every account, loaded once and again after a change. */
+    private static ?array $tree = null;
+
     protected static function booted(): void
     {
         // false cancels the delete: a Shareholders account can never go
         static::deleting(fn (Account $account) => ! $account->isShareholders());
+        static::deleted(fn (Account $account) => self::releaseSubAccounts($account->id, (int) $account->parent_account));
+        static::saved(fn () => self::flushTree());
     }
 
     public function isShareholders(): bool
@@ -54,6 +62,193 @@ class Account extends Model
         $type = DB::table('tbl_subaccount')->where('id', (int) $id)->value('type');
 
         return $type === null ? null : (int) $type;
+    }
+
+    /**
+     * QuickBooks: deleting a parent moves its sub-accounts up one level, to the deleted account's
+     * own parent (or the top level). Without $parent it is read from the row, so call it before
+     * the delete; the Eloquent delete passes it and runs after.
+     */
+    public static function releaseSubAccounts(int|string $id, ?int $parent = null): void
+    {
+        $parent ??= (int) DB::table('tbl_account')->where('id', (int) $id)->value('parent_account');
+
+        DB::table('tbl_account')->where('parent_account', (int) $id)->update(['parent_account' => $parent]);
+        self::flushTree();
+    }
+
+    /** Forget the loaded tree after accounts were added, renamed, moved or deleted. */
+    public static function flushTree(): void
+    {
+        self::$tree = null;
+    }
+
+    /** @return array<int, array{0: int, 1: string}> */
+    private static function tree(int|string|null $mustHave = null): array
+    {
+        if (self::$tree === null || ($mustHave && ! isset(self::$tree[(int) $mustHave]))) {
+            self::$tree = DB::table('tbl_account')->get(['id', 'parent_account', 'name'])
+                ->mapWithKeys(fn ($a) => [(int) $a->id => [(int) $a->parent_account, (string) $a->name]])->all();
+        }
+
+        return self::$tree;
+    }
+
+    /** The ids from the account up to its top-level ancestor, the account first. Cycle safe. */
+    public static function lineage(int|string $id): array
+    {
+        $tree = self::tree($id);
+        $chain = [];
+
+        for ($id = (int) $id; $id > 0 && isset($tree[$id]) && ! in_array($id, $chain, true); $id = $tree[$id][0]) {
+            $chain[] = $id;
+        }
+
+        return $chain;
+    }
+
+    /** 1 for a top-level account, 2 for its sub-account, ... */
+    public static function depth(int|string $id): int
+    {
+        return max(1, count(self::lineage($id)));
+    }
+
+    /** Every account below this one, at any level. */
+    public static function descendantIds(int|string $id): array
+    {
+        $children = [];
+        foreach (self::tree($id) as $child => [$parent]) {
+            $children[$parent][] = $child;
+        }
+
+        $found = [];
+        $queue = $children[(int) $id] ?? [];
+        while ($queue) {
+            $next = array_shift($queue);
+            if ($next === (int) $id || in_array($next, $found, true)) {
+                continue;
+            }
+            $found[] = $next;
+            array_push($queue, ...($children[$next] ?? []));
+        }
+
+        return $found;
+    }
+
+    /** How many levels the account and its sub-accounts take: 1 for an account without any. */
+    public static function subtreeHeight(int|string $id): int
+    {
+        $base = self::depth($id);
+        $height = 1;
+        foreach (self::descendantIds($id) as $child) {
+            $height = max($height, self::depth($child) - $base + 1);
+        }
+
+        return $height;
+    }
+
+    /** QuickBooks full name: "Utilities:Electricity:Shop"; the plain name for a top-level account. */
+    public static function fullName(int|string $id): string
+    {
+        $tree = self::tree($id);
+
+        return implode(':', array_map(fn (int $a) => $tree[$a][1], array_reverse(self::lineage($id))));
+    }
+
+    /** "Sub-account of Utilities:Electricity", or null for a top-level account. */
+    public static function subAccountOf(int|string $id): ?string
+    {
+        $parent = self::tree($id)[(int) $id][0] ?? 0;
+
+        return $parent > 0 && isset(self::tree()[$parent]) ? 'Sub-account of '.self::fullName($parent) : null;
+    }
+
+    /**
+     * The accounts a sub-account of this type and branch can sit under: same type, same branch,
+     * never a Shareholders account, never the account itself or one of its own sub-accounts, and
+     * only where the result stays within MAX_DEPTH levels. id => full name, sorted by it.
+     *
+     * @return array<int, string>
+     */
+    public static function parentOptions(int|string|null $type, int|string|null $branch = null, int|string|null $exceptId = null): array
+    {
+        if (! $type || (int) $type === self::SHAREHOLDERS) {
+            return [];
+        }
+
+        self::flushTree();
+
+        $except = [];
+        $height = 1;
+        if ($exceptId) {
+            $except = [(int) $exceptId, ...self::descendantIds($exceptId)];
+            $height = self::subtreeHeight($exceptId);
+        }
+
+        $options = [];
+        $ids = DB::table('tbl_account')->where('type', (int) $type)
+            ->when($branch, fn ($q) => $q->where('branch', (int) $branch))
+            ->pluck('id');
+
+        foreach ($ids as $id) {
+            if (in_array((int) $id, $except, true) || self::depth($id) + $height > self::MAX_DEPTH) {
+                continue;
+            }
+            $options[(int) $id] = self::fullName($id);
+        }
+
+        natcasesort($options);
+
+        return $options;
+    }
+
+    /**
+     * Every account a new sub-account can sit under, for the Classic add form, which narrows the
+     * list to the chosen type and branch in the browser. Only the branch's for a branch user.
+     *
+     * @return list<array{id: int, type: int, branch: int, name: string}>
+     */
+    public static function parentCandidates(int|string|null $branch = null): array
+    {
+        self::flushTree();
+
+        $candidates = [];
+        $accounts = DB::table('tbl_account')->where('type', '<>', self::SHAREHOLDERS)
+            ->when($branch, fn ($q) => $q->where('branch', (int) $branch))
+            ->get(['id', 'type', 'branch']);
+
+        foreach ($accounts as $account) {
+            if (self::depth($account->id) < self::MAX_DEPTH) {
+                $candidates[] = ['id' => (int) $account->id, 'type' => (int) $account->type, 'branch' => (int) $account->branch, 'name' => self::fullName($account->id)];
+            }
+        }
+
+        usort($candidates, fn ($a, $b) => strnatcasecmp($a['name'], $b['name']));
+
+        return $candidates;
+    }
+
+    /** Why this parent cannot take this account, or null when it can (0 = no parent is always fine). */
+    public static function parentError(int|string|null $parent, int|string $type, int|string $branch, int|string|null $selfId = null): ?string
+    {
+        $parent = (int) $parent;
+        if ($parent === 0) {
+            return null;
+        }
+
+        $row = DB::table('tbl_account')->where('id', $parent)->first(['id', 'type', 'branch']);
+        self::flushTree();
+        $loop = $selfId && ($parent === (int) $selfId || in_array($parent, self::descendantIds($selfId), true));
+
+        return match (true) {
+            $row === null => 'The parent account does not exist',
+            (int) $type === self::SHAREHOLDERS || (int) $row->type === self::SHAREHOLDERS => 'A Shareholders account has no sub-accounts',
+            (int) $row->type !== (int) $type => 'A sub-account must have the same account type as its parent',
+            (int) $row->branch !== (int) $branch => 'A sub-account must be in the same branch as its parent',
+            $loop => 'An account cannot be a sub-account of itself or of one of its own sub-accounts',
+            ! array_key_exists($parent, self::parentOptions($type, $branch, $selfId)) => 'Sub-accounts go at most '.self::MAX_DEPTH.' levels deep',
+            default => null,
+        };
     }
 
     /**

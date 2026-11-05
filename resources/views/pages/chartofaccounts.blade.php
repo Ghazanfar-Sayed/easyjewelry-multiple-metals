@@ -178,7 +178,7 @@
             <thead>
               <tr>
                 <th>Type</th>
-                <th>Subtype</th>
+                <th>Detail Type</th>
                 <th>ID</th>
                 <th>Name</th>
                 <th>Last Movement Date &amp; Time</th>

@@ -30,6 +30,15 @@ class ModaladdaccountController extends Controller
             return swal_redirect('Please try again !', 'Select another type');
         }
 
+        // QuickBooks "Is sub-account": a parent of the same type and branch
+        $parent = $request->boolean('issubaddaccount') ? (int) $request->input('parentaddaccount') : 0;
+        if ($request->boolean('issubaddaccount') && $parent === 0) {
+            return swal_redirect('Please try again !', 'Select the parent account');
+        }
+        if ($error = Account::parentError($parent, (int) $type, (int) $request->input('branchaddaccount'))) {
+            return swal_redirect('Please try again !', $error);
+        }
+
         try {
             DB::table('tbl_account')->insert([
                 'name' => (string) $request->input('nameaddaccount'),
@@ -38,6 +47,7 @@ class ModaladdaccountController extends Controller
                 'currency' => (string) $request->input('currencyaddaccount'),
                 'branch' => (string) $request->input('branchaddaccount'),
                 'parentcategory' => $parentcategory,
+                'parent_account' => $parent,
             ]);
         } catch (QueryException) {
             return swal_redirect('Please try again !', 'Duplicate Account ');
