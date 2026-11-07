@@ -128,7 +128,7 @@ class SalesReport extends TabbedReportPage
         return SalesReportPartyDetail::class;
     }
 
-    protected static function partyTab(): string
+    protected static function partyTab(): ?string
     {
         return 'profit';
     }

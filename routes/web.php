@@ -352,7 +352,8 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/purchasereportbysupplier', [Pages\PurchasereportbysupplierController::class, 'index'])->name('purchasereportbysupplier');
         Route::get('/purchasereportbysuppliertype', [Pages\PurchasereportbysuppliertypeController::class, 'index'])->name('purchasereportbysuppliertype');
         Route::get('/purchasereportexpensesbysupplier', [Pages\PurchasereportexpensesbysupplierController::class, 'index'])->name('purchasereportexpensesbysupplier');
-        Route::get('/purchasereportfixunfix', [Pages\PurchasereportfixunfixController::class, 'index'])->name('purchasereportfixunfix');
+        Route::get('/purchasereportfixbills', [Pages\PurchasereportfixbillsController::class, 'index'])->name('purchasereportfixbills');
+        Route::get('/purchasereportunfixbills', [Pages\PurchasereportunfixbillsController::class, 'index'])->name('purchasereportunfixbills');
         Route::get('/purchasereportstockbysupplier', [Pages\PurchasereportstockbysupplierController::class, 'index'])->name('purchasereportstockbysupplier');
         Route::get('/salesfixing2', [Pages\Salesfixing2Controller::class, 'index'])->name('salesfixing2');
         Route::get('/salesfixings', [Pages\SalesfixingsController::class, 'index'])->name('salesfixings');

@@ -26,8 +26,9 @@ use Illuminate\Support\Facades\DB;
  * classic page too.
  *
  * Added after the port (Support\AnalysisTabs on PurchaseAnalysisService): By Supplier / By Purity /
- * By Month / Item Summary (allowed by purchasereportbyitem.php), By Supplier Type and Fix / Unfix
- * (purchasereportbyparty.php), Expenses By Supplier (viewexpenses.php) and Stock By Supplier
+ * By Month / Item Summary (allowed by purchasereportbyitem.php), By Supplier Type
+ * (purchasereportbyparty.php), Fix Bills / Unfix Bills (one row per bill of that type, allowed by
+ * purchasereportbyitem.php), Expenses By Supplier (viewexpenses.php) and Stock By Supplier
  * (branch.php, the stock page).
  *
  * The four legacy tabs list a row per branch, item, party or user, so unlike the legacy pages they
@@ -49,7 +50,8 @@ class PurchaseReport extends TabbedReportPage
         'month' => ['By Month', 'purchasereportbyitem'],
         'itemsummary' => ['Item Summary', 'purchasereportbyitem'],
         'partytype' => ['By Supplier Type', 'purchasereportbyparty'],
-        'fixunfix' => ['Fix / Unfix', 'purchasereportbyparty'],
+        'fixinvoices' => ['Fix Bills', 'purchasereportbyitem'],
+        'unfixinvoices' => ['Unfix Bills', 'purchasereportbyitem'],
         'expenses' => ['Expenses By Supplier', 'viewexpenses'],
         'stock' => ['Stock By Supplier', 'branch'],
     ];
@@ -117,9 +119,10 @@ class PurchaseReport extends TabbedReportPage
         return PurchaseReportPartyDetail::class;
     }
 
-    protected static function partyTab(): string
+    /** A supplier type has no per-supplier tab to open. */
+    protected static function partyTab(): ?string
     {
-        return 'fixunfix';
+        return null;
     }
 
     public function getSubheading(): string|Htmlable|null

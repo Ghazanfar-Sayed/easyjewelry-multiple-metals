@@ -1,4 +1,5 @@
-{{-- Added after the port: salesreportfixinvoices / salesreportunfixinvoices / salesreportover55000 — one row per document
+{{-- Added after the port: salesreportfixinvoices / salesreportunfixinvoices / salesreportover55000 and
+     purchasereportfixbills / purchasereportunfixbills — one row per document
      ($analysis->byDocument()); $mode 'fix', 'unfix' or 'over' (at least $threshold) --}}
 @extends('layouts.app')
 

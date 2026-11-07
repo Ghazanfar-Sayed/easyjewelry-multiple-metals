@@ -17,7 +17,7 @@ use Illuminate\Http\Request;
  *
  * Query: ?fromdate= / ?todate= (dd/mm/yyyy), ?supplier= (a party id or a NO_SUPPLIER key) and
  * ?karat= (By Month, Item Summary, Stock), ?measure= (By Month, a TradeAnalysis::measures() key),
- * ?type= (a tbl_party_type id: Profit By Customer, Fix / Unfix).
+ * ?type= (a tbl_party_type id: Profit By Customer).
  */
 abstract class TradeAnalysisController extends PageController
 {
@@ -67,16 +67,16 @@ abstract class TradeAnalysisController extends PageController
         return view('pages.trade-analysis.itemsummary', compact('analysis', 'report', 'suppliers', 'karats'));
     }
 
-    /** By Customer / Supplier Type; a row opens $partyPage (the per-party page) of its type, when the role may open it. */
-    protected function partyTypePage(Request $request, TradeAnalysis $analysis, string $partyPage)
+    /** By Customer / Supplier Type; a row opens $partyPage (the per-party page, none on purchases) of its type, when the role may open it. */
+    protected function partyTypePage(Request $request, TradeAnalysis $analysis, ?string $partyPage)
     {
         $report = $analysis->byPartyType($request->query('fromdate'), $request->query('todate'), Legacy::sessionBranch());
-        $partyPage = LegacyAccess::allows(EnsureAllowedUrl::legacyPage($partyPage)) ? $partyPage : null;
+        $partyPage = $partyPage !== null && LegacyAccess::allows(EnsureAllowedUrl::legacyPage($partyPage)) ? $partyPage : null;
 
         return view('pages.trade-analysis.partytype', compact('analysis', 'report', 'partyPage'));
     }
 
-    /** Profit By Customer ($view 'profit') / Fix-Unfix ('fixunfix'), optionally of one ?type= of party. */
+    /** Profit By Customer ($view 'profit'), optionally of one ?type= of party. */
     protected function partyPage(Request $request, TradeAnalysis $analysis, string $view)
     {
         $type = $request->query('type');

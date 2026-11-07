@@ -71,10 +71,16 @@
             <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportbysuppliertype') }}">Purchase Report By Supplier Type</a>
           </div>
           @endif
-          @if (\App\Support\LegacyAccess::allows('purchasereportbyparty'))
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
           <div class="col-md-6">
             <br>
-            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportfixunfix') }}">Purchase Report Fix / Unfix</a>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportfixbills') }}">Fix Bills</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportunfixbills') }}">Unfix Bills</a>
           </div>
           @endif
           @if (\App\Support\LegacyAccess::allows('viewexpenses'))

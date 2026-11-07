@@ -68,21 +68,18 @@ abstract class TradeAnalysis
     /** How each figure of a report row is measured, so both UIs print it alike. */
     public const FIGURE_UNITS = [
         'qty' => 'pieces', 'parties' => 'count', 'documents' => 'count', 'cheques' => 'count',
-        'gweight' => 'g', 'pweight' => 'g', 'fix_gweight' => 'g', 'fix_pweight' => 'g', 'unfix_gweight' => 'g', 'unfix_pweight' => 'g',
+        'gweight' => 'g', 'pweight' => 'g',
         'gold' => 'money', 'making' => 'money', 'net' => 'money', 'making_cost' => 'money', 'making_profit' => 'money',
-        'fix_gold' => 'money', 'fix_making' => 'money', 'unfix_making' => 'money', 'amount' => 'money', 'vat' => 'money', 'total' => 'money',
+        'amount' => 'money', 'vat' => 'money', 'total' => 'money',
         'value' => 'money', 'cash' => 'money', 'received' => 'money', 'average' => 'money',
         'making_per_g' => 'per_g', 'cost_per_g' => 'per_g',
-        'share' => 'percent', 'margin' => 'percent', 'fixed_share' => 'percent',
+        'share' => 'percent', 'margin' => 'percent',
     ];
 
     private const FIGURES = ['qty', 'gweight', 'pweight', 'gold', 'making'];
 
-    /** byParty() / byPartyType(): FIGURES, the making cost, and the Fix / Unfix split. */
-    private const PARTY_FIGURES = [
-        'documents', 'qty', 'gweight', 'pweight', 'gold', 'making', 'making_cost',
-        'fix_gweight', 'fix_pweight', 'fix_gold', 'fix_making', 'unfix_gweight', 'unfix_pweight', 'unfix_making',
-    ];
+    /** byParty() / byPartyType(): FIGURES and the making cost. */
+    private const PARTY_FIGURES = ['documents', 'qty', 'gweight', 'pweight', 'gold', 'making', 'making_cost'];
 
     /** @return array{0: string, 1: string, 2: string, 3: string, 4: string} details table, header table, header key on a line, Fix / Unfix column, tax column (1 = taxable) */
     abstract protected function tables(): array;
@@ -130,8 +127,6 @@ abstract class TradeAnalysis
             'gweight' => 'G.Weight', 'pweight' => 'P.Weight', 'gold' => 'Gold Value', 'making' => 'Making', 'net' => static::NET_LABEL,
             'making_per_g' => 'Making / g', 'share' => 'Share',
             'making_cost' => 'Making Cost', 'cost_per_g' => 'Making / g', 'making_profit' => 'Making Profit', 'margin' => 'Margin',
-            'fix_gweight' => 'Fix G.Weight', 'fix_pweight' => 'Fix P.Weight', 'fix_gold' => 'Fix Gold Value', 'fix_making' => 'Fix Making',
-            'unfix_gweight' => 'Unfix G.Weight', 'unfix_pweight' => 'Unfix P.Weight', 'unfix_making' => 'Unfix Making', 'fixed_share' => 'Fixed %',
             'amount' => 'Expenses', 'vat' => 'VAT', 'total' => 'Total',
             'value' => 'Amount', 'cash' => 'Cash Received', 'received' => 'Received', 'average' => 'Avg / '.ucfirst(static::DOCUMENT),
         ];
@@ -687,12 +682,6 @@ abstract class TradeAnalysis
                 $sums[$party][$figure] += (float) $group->{$figure};
             }
             $sums[$party]['gold'] += $gold;
-
-            $side = $fix ? 'fix' : 'unfix';
-            $sums[$party][$side.'_gweight'] += (float) $group->gweight;
-            $sums[$party][$side.'_pweight'] += (float) $group->pweight;
-            $sums[$party][$side.'_making'] += (float) $group->making;
-            $sums[$party]['fix_gold'] += $gold;
         }
 
         return $sums;
@@ -850,9 +839,6 @@ abstract class TradeAnalysis
         }
         if (isset($row['documents'], $row['net'])) {
             $row['average'] = $row['documents'] != 0 ? $row['net'] / $row['documents'] : 0.0;
-        }
-        if (isset($row['fix_pweight'])) {
-            $row['fixed_share'] = $ratio('fix_pweight', 'pweight');
         }
         if (isset($row['amount'])) {
             $row['total'] = $row['amount'] + $row['vat'];

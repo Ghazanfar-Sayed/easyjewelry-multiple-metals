@@ -29,15 +29,14 @@ use Filament\Tables\Table;
  *  - Item Summary → one row per item, filterable by supplier and karat; "View" opens the page's
  *    existing By Item detail;
  *  - By Customer / Supplier Type → one row per party type, the button opens the per-party tab of
- *    that type (partyTab());
+ *    that type (partyTab(); sales only);
  *  - Profit By Customer (sales) → per customer, making charged against the making cost of the
- *    pieces sold — gold is not costed; Fix / Unfix (purchases) → per supplier, the Fix and the
- *    Unfix figures side by side; both filterable by party type, "View" opens the legacy party
+ *    pieces sold — gold is not costed; filterable by party type, "View" opens the legacy party
  *    detail (partyDetail());
  *  - Expenses By Customer / Supplier → the expense cheques paid to those parties, "Statement"
  *    opens the party statement;
  *  - Stock By Supplier (purchases) → the stock on hand now by the party it came in from;
- *  - Fix / Unfix Invoices → one row per document of that type; Over 55,000 → the documents worth
+ *  - Fix / Unfix Invoices (Bills) → one row per document of that type; Over 55,000 → the documents worth
  *    at least the threshold (default AED 55,000) with the party's nationality, ID and residence
  *    and the cash received against them; "View" opens the document;
  *  - Zero Rated / Tax Paid → the VAT registers of VatRegisterService (VatRegisterPage draws them);
@@ -51,7 +50,7 @@ trait AnalysisTabs
 {
     /** The tab keys this trait draws (their labels are the page's TABS). */
     public const ANALYSIS_TABS = [
-        'supplier', 'purity', 'month', 'itemsummary', 'partytype', 'profit', 'fixunfix', 'expenses', 'stock',
+        'supplier', 'purity', 'month', 'itemsummary', 'partytype', 'profit', 'expenses', 'stock',
         'fixinvoices', 'unfixinvoices', 'zerorated', 'taxpaid', 'over55k', 'repeat', 'nationality',
     ];
 
@@ -63,11 +62,11 @@ trait AnalysisTabs
     /** The By Item detail page an Item Summary row opens. */
     abstract protected static function analysisItemDetail(): string;
 
-    /** The legacy By Party detail page a Profit / Fix-Unfix row opens. */
+    /** The legacy By Party detail page a Profit / Repeat Customers row opens. */
     abstract protected static function partyDetail(): string;
 
-    /** The per-party tab a party-type row opens ('profit' / 'fixunfix'). */
-    abstract protected static function partyTab(): string;
+    /** The per-party tab a party-type row opens ('profit'), or null for none. */
+    abstract protected static function partyTab(): ?string;
 
     public function isAnalysisTab(): bool
     {
@@ -85,7 +84,6 @@ trait AnalysisTabs
             'supplier', 'purity', 'partytype' => [$title, $money],
             'month' => [$title, 'compared on '.$analysis::measures()[$this->measure()], ...$this->narrowedTo()],
             'profit' => [$title, 'making charged − making cost of the pieces sold; gold is not costed', ...$this->narrowedTo()],
-            'fixunfix' => [$title, 'Fixed % = Fix P.Weight ÷ P.Weight', ...$this->narrowedTo()],
             'expenses' => [$title, 'cheques on Expense accounts paid to '.strtolower($analysis::ROLE).'s, VAT free'],
             'stock' => [$title, 'on hand now, by the party each piece came in from', ...$this->narrowedTo()],
             'fixinvoices' => [$title, 'one row per Fix '.$analysis::DOCUMENT.', its gold priced at the agreed rate; Amount = its total with VAT'],
@@ -139,7 +137,7 @@ trait AnalysisTabs
                 ->options(fn () => $this->analysis()->nationalityOptions());
         }
 
-        if (in_array($tab, ['profit', 'fixunfix'], true)) {
+        if ($tab === 'profit') {
             $components[] = Select::make('type')
                 ->label($this->analysis()::ROLE.' Type')
                 ->placeholder('All types')
@@ -184,7 +182,7 @@ trait AnalysisTabs
                 'purity' => $this->purityRows(),
                 'month' => $this->monthRows(),
                 'partytype' => $this->partyTypeRows(),
-                'profit', 'fixunfix' => $this->partySummaryRows(),
+                'profit' => $this->partySummaryRows(),
                 'expenses' => $this->expenseRows(),
                 'stock' => $this->stockRows(),
                 'fixinvoices', 'unfixinvoices', 'over55k' => $this->documentRows(),
@@ -217,11 +215,6 @@ trait AnalysisTabs
                     ...$this->figureColumns(['qty', 'gweight', 'pweight', 'gold', 'making', 'making_cost']),
                     self::signedCell('making_profit', 'Making Profit')->alignEnd(),
                     self::cell('margin', 'Margin')->alignEnd(),
-                ],
-                'fixunfix' => [
-                    self::cell('label', $role)->wrap(),
-                    self::cell('type', 'Type'),
-                    ...$this->figureColumns(['fix_gweight', 'fix_pweight', 'fix_gold', 'fix_making', 'unfix_gweight', 'unfix_pweight', 'unfix_making', 'fixed_share']),
                 ],
                 'expenses' => [
                     self::cell('label', $role)->wrap(),
@@ -274,7 +267,7 @@ trait AnalysisTabs
             })
             ->recordActions(match ($tab) {
                 'itemsummary' => [$this->viewAction(static::analysisItemDetail())],
-                'profit', 'fixunfix', 'repeat' => [$this->viewAction(static::partyDetail())],
+                'profit', 'repeat' => [$this->viewAction(static::partyDetail())],
                 'partytype', 'nationality' => [$link($role.'s', Heroicon::OutlinedUserGroup)],
                 'fixinvoices', 'unfixinvoices', 'over55k' => [$link('View', Heroicon::OutlinedEye)],
                 'zerorated', 'taxpaid' => [VatRegisterPage::documentAction()],
@@ -363,12 +356,12 @@ trait AnalysisTabs
         $report = $this->analysis()->byPartyType($this->fromDate(), $this->toDate(), Legacy::sessionBranch());
 
         return $this->analysisRows($report, fn (array $row): array => [
-            '_link' => isset(static::tabDefinitions()[static::partyTab()]) ? $this->tabUrl(static::partyTab(), ['type' => $row['id']]) : null,
+            '_link' => static::partyTab() !== null && isset(static::tabDefinitions()[static::partyTab()]) ? $this->tabUrl(static::partyTab(), ['type' => $row['id']]) : null,
             'label' => self::bold(e($row['label'])),
         ]);
     }
 
-    /** Profit By Customer / Fix-Unfix / Repeat Customers. @return array<array<string, mixed>> */
+    /** Profit By Customer / Repeat Customers. @return array<array<string, mixed>> */
     public function partySummaryRows(): array
     {
         $type = $this->filter('type');
@@ -582,7 +575,7 @@ trait AnalysisTabs
                 ? 'Supplier: '.$this->analysis()->supplierLabel((int) $this->filter('supplier')) : null,
             in_array($tab, ['month', 'itemsummary', 'stock'], true) && filled($this->filter('karat'))
                 ? 'Karat: '.$this->filter('karat') : null,
-            in_array($tab, ['profit', 'fixunfix'], true) && filled($type)
+            $tab === 'profit' && filled($type)
                 ? 'Type: '.((int) $type > 0 ? PartyType::name($type) : 'No type') : null,
             $tab === 'repeat' ? 'at least '.$this->minInvoices().' '.$this->analysis()::DOCUMENT.'s' : null,
             $tab === 'repeat' && filled($this->filter('nationality')) ? 'Nationality: '.$this->filter('nationality') : null,

@@ -10,6 +10,6 @@ class PurchasereportbysuppliertypeController extends TradeAnalysisController
 {
     public function index(Request $request, PurchaseAnalysisService $analysis)
     {
-        return $this->partyTypePage($request, $analysis, 'purchasereportfixunfix');
+        return $this->partyTypePage($request, $analysis, null);
     }
 }

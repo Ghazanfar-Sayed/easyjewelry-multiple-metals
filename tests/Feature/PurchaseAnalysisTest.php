@@ -47,6 +47,9 @@ class PurchaseAnalysisTest extends TestCase
     /** @var array<string, int> */
     private array $type = [];
 
+    /** @var array<string, int> the bills of DATE on BRANCH */
+    private array $bills = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -158,23 +161,25 @@ class PurchaseAnalysisTest extends TestCase
         );
     }
 
-    public function test_fix_unfix_splits_each_suppliers_bills(): void
+    public function test_fix_bills_and_unfix_bills_list_each_bill_of_their_own_type(): void
     {
-        $report = app(Purchases::class)->byParty(self::DATE, self::DATE, self::BRANCH);
+        $fix = app(Purchases::class)->byDocument(self::DATE, self::DATE, self::BRANCH, 2);
 
         $this->assertSame(
             [
-                // A: the Fix bill's two lines, the Unfix bill's one; fixed = 25.9 of 35.1 pure grams
-                [$this->party['a'], 'SP Supplier A 0510', 2.0, 30.0, 25.9, 11000.0, 1300.0, 10.0, 9.2, 400.0, 0.737892],
-                [$this->party['b'], 'SP Supplier B 0610', 1.0, 6.0, 5.28, 734.5, 73.45, 0.0, 0.0, 0.0, 1.0],
-                [0, 'No party on the bill', 1.0, 2.0, 1.5, 600.0, 50.0, 0.0, 0.0, 0.0, 1.0],
+                // A's two lines: gold = 8,000 + 3,000; B's USD bill at 3.6725; the bill without a party
+                [$this->bills['fix_a'], 'SP Supplier A 0510', 30.0, 25.9, 11000.0, 1300.0, 12300.0],
+                [$this->bills['fix_b'], 'SP Supplier B 0610', 6.0, 5.28, 734.5, 73.45, 807.95],
+                [$this->bills['fix_none'], 'No party on the bill', 2.0, 1.5, 600.0, 50.0, 650.0],
             ],
-            $this->shape($report['rows'], ['id', 'label', 'documents', 'fix_gweight', 'fix_pweight', 'fix_gold', 'fix_making', 'unfix_gweight', 'unfix_pweight', 'unfix_making', 'fixed_share'])
+            $this->shape($fix['rows'], ['id', 'label', 'gweight', 'pweight', 'gold', 'making', 'value'])
         );
+        $this->assertEqualsWithDelta(13757.95, $fix['totals']['value'], 0.001);
 
+        // the Unfix bill: no gold, its amount is its making
         $this->assertSame(
-            [$this->party['b']],
-            array_column(app(Purchases::class)->byParty(self::DATE, self::DATE, self::BRANCH, $this->type['workshop'])['rows'], 'id')
+            [[$this->bills['unfix_a'], 'SP Supplier A 0510', 10.0, 9.2, 0.0, 400.0, 400.0]],
+            $this->shape(app(Purchases::class)->byDocument(self::DATE, self::DATE, self::BRANCH, 1)['rows'], ['id', 'label', 'gweight', 'pweight', 'gold', 'making', 'value'])
         );
     }
 
@@ -254,17 +259,31 @@ class PurchaseAnalysisTest extends TestCase
             ->assertSee('+693.8 %');
 
         $this->actingAs($admin)
-            ->get('/purchasereportfixunfix?'.$dates)
+            ->get('/purchasereportfixbills?'.$dates)
             ->assertOk()
-            ->assertSee('<td><b>SP Supplier A 0510</b></td>', false)
-            ->assertSee('73.8 %')
-            ->assertSee('purchasereportbypartydetail?id='.$this->party['a'], false);
+            ->assertSee('Purchase Report — Fix Bills')
+            ->assertSee('Bill #'.$this->bills['fix_b'].'<', false)
+            ->assertSee('12,300.00')
+            ->assertSee('807.95')
+            ->assertSee('viewbill?id='.$this->bills['fix_a'], false)
+            ->assertDontSee('Bill #'.$this->bills['unfix_a'].'<', false);
+
+        $this->actingAs($admin)
+            ->get('/purchasereportunfixbills?'.$dates)
+            ->assertOk()
+            ->assertSee('Purchase Report — Unfix Bills')
+            ->assertSee('Bill #'.$this->bills['unfix_a'].'<', false)
+            ->assertDontSee('Bill #'.$this->bills['fix_a'].'<', false);
 
         $this->actingAs($admin)
             ->get('/purchasereportbysuppliertype?'.$dates)
             ->assertOk()
             ->assertSee('SP Bullion')
-            ->assertSee('purchasereportfixunfix?fromdate=15%2F03%2F2031&amp;todate=15%2F03%2F2031&amp;type='.$this->type['bullion'], false);
+            // the Fix / Unfix per-supplier page is gone, so a supplier type opens nothing
+            ->assertDontSee('purchasereportfixunfix')
+            ->assertDontSee('fas fa-users"></i> Suppliers', false);
+
+        $this->actingAs($admin)->get('/purchasereportfixunfix?'.$dates)->assertNotFound();
 
         $this->actingAs($admin)
             ->get('/purchasereportexpensesbysupplier?'.$dates)
@@ -307,12 +326,23 @@ class PurchaseAnalysisTest extends TestCase
             ->assertSee('SP-21-NB')
             ->assertDontSee('SP-22-BC');
 
+        $this->assertArrayNotHasKey('fixunfix', PurchaseReport::tabDefinitions());
+
         Livewire::actingAs($admin)
-            ->test(PurchaseReport::class, ['tab' => 'fixunfix', 'filters' => $filters])
+            ->test(PurchaseReport::class, ['tab' => 'fixinvoices', 'filters' => $filters])
             ->assertOk()
-            ->assertSee('Fixed % = Fix P.Weight')
-            ->assertSee('SP Supplier A 0510')
-            ->assertSee('73.8 %');
+            ->assertSee('Purchase Report Fix Bills')
+            ->assertSee('Bill #'.$this->bills['fix_b'])
+            ->assertSee('12,300.00')
+            ->assertSee('807.95')
+            ->assertDontSee('Bill #'.$this->bills['unfix_a'].'<', false);
+
+        Livewire::actingAs($admin)
+            ->test(PurchaseReport::class, ['tab' => 'unfixinvoices', 'filters' => $filters])
+            ->assertOk()
+            ->assertSee('Purchase Report Unfix Bills')
+            ->assertSee('Bill #'.$this->bills['unfix_a'])
+            ->assertDontSee('Bill #'.$this->bills['fix_a'].'<', false);
 
         Livewire::actingAs($admin)
             ->test(PurchaseReport::class, ['tab' => 'partytype', 'filters' => $filters])
@@ -520,9 +550,10 @@ class PurchaseAnalysisTest extends TestCase
             ['22', 2, 20, 18.4, 1000, 9000],
             ['18', 1, 10, 7.5, 300, 3300],
         ]);
-        $this->bill($this->party['a'], 1, 1.0, self::DATE, self::BRANCH, [['22', 1, 10, 9.2, 400, 4400]]);
+        $unfixA = $this->bill($this->party['a'], 1, 1.0, self::DATE, self::BRANCH, [['22', 1, 10, 9.2, 400, 4400]]);
         $billB = $this->bill($this->party['b'], 2, self::USD_RATE, self::DATE, self::BRANCH, [['21', 3, 6, 5.28, 20, 220]]);
-        $this->bill(0, 2, 1.0, self::DATE, self::BRANCH, [['18', 1, 2, 1.5, 50, 650]]);
+        $noParty = $this->bill(0, 2, 1.0, self::DATE, self::BRANCH, [['18', 1, 2, 1.5, 50, 650]]);
+        $this->bills = ['fix_a' => $billA, 'unfix_a' => $unfixA, 'fix_b' => $billB, 'fix_none' => $noParty];
 
         // outside the branch / the date: never counted on BRANCH and DATE
         $this->bill($this->party['c'], 2, 1.0, self::DATE, self::OTHER_BRANCH, [['22', 1, 1, 0.92, 10, 100]]);
