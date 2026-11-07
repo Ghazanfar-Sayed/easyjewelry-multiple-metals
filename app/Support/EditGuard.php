@@ -221,7 +221,9 @@ class EditGuard
 
         $head = DB::table($spec['table'])->where($spec['key'] ?? 'id', $id);
         if (isset($spec['columns'])) {
-            $head->select($spec['columns']);
+            // only the listed columns this database has: party_opening names metal_opening_metal_type_id,
+            // which only feature/metal-types adds, and a missing one made every party edit modal fail to fill
+            $head->select(array_values(array_filter($spec['columns'], fn ($c) => self::columnExists($spec['table'], $c))));
         }
         $row = ($locking ? $head->lockForUpdate() : $head)->first();
         if (! $row) {
