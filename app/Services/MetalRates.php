@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The gold rate of each karat, shared by every user (tbl_metal_rate).
@@ -64,7 +65,13 @@ class MetalRates
      */
     public static function karats(): array
     {
-        $karats = DB::table('tbl_item')->where('metal_type_id', Metal::GOLD)->distinct()->pluck('karat')->all();
+        // only Gold items take a karat rate; before the metal-type migration (a fresh install runs
+        // the tbl_metal_rate migration first) every item is Gold
+        $items = DB::table('tbl_item');
+        if (Schema::hasColumn('tbl_item', 'metal_type_id')) {
+            $items->where('metal_type_id', Metal::GOLD);
+        }
+        $karats = $items->distinct()->pluck('karat')->all();
 
         if (self::available()) {
             $karats = array_merge($karats, DB::table('tbl_metal_rate')->pluck('karat')->all());

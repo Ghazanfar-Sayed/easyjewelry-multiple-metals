@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Models\Account;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
@@ -56,7 +57,7 @@ class LegacyOptions
     {
         $allBranches = ($branch === 0 || $branch === '0' || $branch === null || $branch === '' || ! is_numeric($branch));
 
-        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4]);
+        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
         Legacy::scope($query, 'branch', $branch);
 
         $out = [];
@@ -117,7 +118,9 @@ class LegacyOptions
     public static function searchAvailableBarcodes(int|string|null $branch, ?string $search): array
     {
         return self::availableBarcodeQuery($branch)
-            ->when(filled($search), fn ($q) => $q->where('barcode', 'like', '%'.$search.'%'))
+            ->when(filled($search), fn ($q) => $q->where('barcode', 'like', '%'.$search.'%')
+                // the exact barcode first: the limit must not leave it out
+                ->orderByRaw('barcode = ? desc', [$search]))
             ->orderBy('id')->limit(50)->pluck('barcode', 'id')->all();
     }
 

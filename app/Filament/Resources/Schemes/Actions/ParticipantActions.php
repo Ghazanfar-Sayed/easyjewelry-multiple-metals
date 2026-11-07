@@ -84,6 +84,11 @@ class ParticipantActions
     public static function closeParticipant(Scheme $scheme, int $party, int $participant, array $data): void
     {
         DB::transaction(function () use ($scheme, $party, $participant, $data) {
+            // closed already (a second tab / another user): no second bonus payout
+            if ((int) DB::table('tbl_scheme_details')->where('id', $participant)->lockForUpdate()->value('status') === 1) {
+                return;
+            }
+
             if ((float) ($data['closebonusamount'] ?? 0) != 0) {
                 $memo = 'Bonus for Closed Scheme #'.$scheme->id.' Participant #'.$participant;
 

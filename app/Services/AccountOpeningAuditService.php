@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Party;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -60,6 +61,7 @@ class AccountOpeningAuditService extends InvoiceAuditService
                 'party_name' => trim((string) $row->name),
                 'currency' => (string) (DB::table('tbl_currency')->where('id', $row->currency)->value('currency_abbreviation') ?? ''),
                 'total' => $row->currency_opening_balance,
+                'from' => (int) $row->opening_from_party !== 0 ? Party::nameOf($row->opening_from_party) : '',
                 'branch_id' => (int) $row->branch,
                 'branch_name' => (string) (DB::table('tbl_branch')->where('id', $row->branch)->value('name') ?? ''),
                 'lines' => [],
@@ -79,6 +81,7 @@ class AccountOpeningAuditService extends InvoiceAuditService
             ['label' => 'Type', 'key' => 'ref', 'type' => 'text'],
             ['label' => 'Currency', 'key' => 'currency', 'type' => 'text'],
             ['label' => 'Opening balance', 'key' => 'total', 'type' => 'amount'],
+            ['label' => 'From', 'key' => 'from', 'type' => 'text'],
         ];
     }
 }

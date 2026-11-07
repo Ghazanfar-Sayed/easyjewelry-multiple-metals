@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
@@ -52,11 +53,18 @@ class AccountbalancesController extends PageController
                 $type = 'Loan';
             } elseif ((int) $rowaccount->type == 10) {
                 continue; // Opening Balance Equities are skipped
+            } elseif ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+                $type = accounttypename($rowaccount->type);
             }
 
             $balance = fetchaccountbal($rowaccount->id, $getfromdate, $gettodate)[1];
 
-            $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowaccount->currency), $amount_accuracy));
+            // capital prints as capital, and the total of what the company has and owes leaves it out
+            if ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+                $balance = Account::capital((float) $balance);
+            } else {
+                $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowaccount->currency), $amount_accuracy));
+            }
 
             $rows[] = [
                 'row' => $rowaccount,

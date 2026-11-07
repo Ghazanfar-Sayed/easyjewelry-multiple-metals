@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\Parties\Tables\PartiesTable;
+use App\Filament\Support\GuardsEditConflict;
 use App\Models\Party;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -15,6 +16,8 @@ use Filament\Support\Icons\Heroicon;
 
 class EditParty extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = PartyResource::class;
 
     /** The legacy modal reloaded the list after saving. */
@@ -41,7 +44,8 @@ class EditParty extends EditRecord
     protected function mutateFormDataBeforeSave(array $data): array
     {
         $data = PartyResource::nullsToEmptyStrings($data);
-        $data['type'] = (int) $data['type'];
+        // a default shareholder stays a partner party
+        $data['type'] = $this->getRecord()->is_system ? (int) $this->getRecord()->type : (int) $data['type'];
         $data['currency'] = (int) $data['currency'];
         // the branch stays while the party has records there, and for users tied to a branch
         if (! Party::canChooseBranches() || Party::branchLocked($this->getRecord())) {
@@ -70,7 +74,7 @@ class EditParty extends EditRecord
             PartyOpeningAction::make(),
             DeleteAction::make()
                 ->disabled(fn (Party $record) => PartiesTable::inUse($record))
-                ->tooltip(fn (Party $record) => PartiesTable::inUse($record) ? 'Party is in use and cannot be deleted' : null),
+                ->tooltip(fn (Party $record) => PartiesTable::deleteTip($record)),
         ];
     }
 }

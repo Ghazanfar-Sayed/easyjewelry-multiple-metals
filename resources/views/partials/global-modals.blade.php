@@ -15,6 +15,8 @@
 @include('modals.modaledititem')
 @include('modals.modaladditemcategory')
 @include('modals.modaledititemcategory')
+@include('modals.modaladdvatcode')
+@include('modals.modaleditvatcode')
 @include('modals.modaladdcurrency')
 @include('modals.modaleditcurrency')
 @include('modals.modaladdbranch')

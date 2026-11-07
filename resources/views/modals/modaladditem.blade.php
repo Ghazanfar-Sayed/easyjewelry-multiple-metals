@@ -187,6 +187,9 @@
 
     </div>
 
+    {{-- added after the port: the VAT code sets Taxable --}}
+    @include('modals.partials.vat-code-select', ['suffix' => 'additem'])
+
 </div>
 
       </div>

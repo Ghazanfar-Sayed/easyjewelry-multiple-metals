@@ -21,7 +21,7 @@ class FixingreportController extends PageController
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
 
-        $fixings = branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', [$fromdate, $todate]), 'branch', $sessionbranch)->get();
+        $fixings = chronological_order(branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', [$fromdate, $todate]), 'branch', $sessionbranch))->get();
 
         $totalpweightb = 0;
         $totalamountb = 0;

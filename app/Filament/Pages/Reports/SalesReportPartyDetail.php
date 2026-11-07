@@ -56,7 +56,7 @@ class SalesReportPartyDetail extends ReportDetailPage
             ->paginated(false)
             ->striped()
             ->columns([
-                self::cell('date', 'Date')->color('danger'),
+                self::cell('date', 'Date & Time')->color('danger'),
                 self::typeColumn(),
                 self::cell('invoice', 'Invoice ID'),
                 self::cell('party', 'Party Name')->wrap(),
@@ -96,9 +96,9 @@ class SalesReportPartyDetail extends ReportDetailPage
         $totaltotalsales = 0;
         $totaltotalsalesprimary = 0;
 
-        $invoices = DB::table('tbl_invoice')
+        $invoices = chronological_order(DB::table('tbl_invoice')
             ->whereBetween('date', [$fromdate, $todate])
-            ->where('party', $this->recordId)
+            ->where('party', $this->recordId))
             ->get();
 
         foreach ($invoices as $rowinvoice) {
@@ -131,7 +131,7 @@ class SalesReportPartyDetail extends ReportDetailPage
             $rows[] = [
                 '_invoice' => (int) $rowinvoice->id,
                 '_type' => (int) $rowinvoice->invoicetype,
-                'date' => self::legacyDate($rowinvoice->date),
+                'date' => self::legacyDate($rowinvoice->date, $rowinvoice->created_at),
                 'type' => self::typeLabel($rowinvoice->invoicetype),
                 'invoice' => self::bold(e((string) $rowinvoice->id)),
                 'party' => e((string) fetchpartyname($rowinvoice->party)),

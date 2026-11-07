@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Journals\Pages;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Journals\JournalResource;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Journal;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateJournal extends CreateRecord
 {
+    use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = JournalResource::class;

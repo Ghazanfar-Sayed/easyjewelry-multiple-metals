@@ -3,6 +3,7 @@
 
 @section('content')
 <form type="action" method="post"  action="{{ request()->fullUrl() }}" >
+  <x-edit-guard doc="expense" />
 @csrf
 
   <!-- Content Wrapper. Contains page content -->

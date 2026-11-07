@@ -25,9 +25,9 @@ class SalesreportbybranchdetailController extends PageController
         $totalcurrencysales = 0;
         $totaltotalsales = 0;
 
-        $invoices = DB::table('tbl_invoice')
+        $invoices = chronological_order(DB::table('tbl_invoice')
             ->whereBetween('date', [$fromdate, $todate])
-            ->where('branch', $id)
+            ->where('branch', $id))
             ->get();
 
         foreach ($invoices as $rowinvoice) {

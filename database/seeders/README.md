@@ -13,22 +13,24 @@ If configuration is cached, run `php artisan config:clear` first.
   Names start with `TEST` and end with `B1`, `B2` or `B3`; emails use example.com,
   phone numbers use the reserved fictional 202-555-01xx range, and IDs/TRNs are dummy values.
 
-| Profile | App type | Currency opening | Metal opening |
-| --- | --- | --- | --- |
-| Retail Customer | Retail | 0 | 0 |
-| Retail Debit Customer | Retail | AED 1,500 debit | 0 |
-| Retail Credit Customer | Retail | AED 750 credit | 0 |
-| Wholesale Customer | Business | AED 5,000 debit | 25g debit |
-| Gold Supplier | Business | AED 5,000 credit | 25g credit |
-| Online Customer | Online | 0 | 0 |
-| Equity Partner | Partners & Equities | 0 | 0 |
-| Tourist Customer | Retail | 0 | 0 |
+| Profile | App type |
+| --- | --- |
+| Retail Customer | Retail |
+| Retail Debit Customer | Retail |
+| Retail Credit Customer | Retail |
+| Wholesale Customer | Business |
+| Gold Supplier | Business |
+| Online Customer | Online |
+| Equity Partner | Partners & Equities |
+| Tourist Customer | Retail |
 
-Opening dates are 2026-01-01. AED is created if missing. Existing currencies,
-items, branches and parties retain their values on reruns. Existing unrelated
-records are not removed. These are master-data fixtures for exercising workflows;
-stock, barcodes and transaction documents must be created through those workflows.
-The opening balances are test scenarios, not a balanced accounting dataset.
+A fresh database has **no party balances**: every party's currency and metal opening
+is 0 (opening date 2026-01-01). To test with an opening balance, enter it through
+Party Openings like a real user, so it gets its shareholder "From" side. AED is created
+if missing. Existing currencies, items, branches and parties retain their values on
+reruns. Existing unrelated records are not removed. These are master-data fixtures
+for exercising workflows; stock, barcodes and transaction documents must be created
+through those workflows.
 
 To seed only the catalog: `php artisan db:seed --class=ItemSeeder`.
 To seed only test parties after the branches exist:

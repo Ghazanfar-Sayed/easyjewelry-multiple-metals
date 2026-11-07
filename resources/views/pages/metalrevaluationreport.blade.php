@@ -7,6 +7,11 @@
 
 @push('head')
 <style>
+    /* Twelve columns do not fit an A4 portrait page: the Reason column ran off the paper. */
+    @page {
+        size: A4 landscape;
+        margin: 10mm;
+    }
     body {
         width: 100%;
         margin: 0;
@@ -35,7 +40,7 @@
     }
     .meta .label {
         color: #555;
-        width: 28mm;
+        width: 34mm;
     }
     table.lines {
         width: 100%;
@@ -69,6 +74,10 @@
     }
     @media print {
         .noprint { display: none; }
+        .sheet { padding: 0; }
+        table.lines tr { break-inside: avoid; }
+        /* the totals once, under the last row, instead of on every page */
+        table.lines tfoot { display: table-row-group; }
     }
 </style>
 @endpush
@@ -76,6 +85,10 @@
 @section('content')
 
 <div class="sheet">
+
+  <div class="noprint" style="margin-bottom:4mm">
+    <button type="button" onclick="window.print()"><i class="fas fa-print"></i> {{ pt('Print') }}</button>
+  </div>
 
   <div class="status">{{ $posted ? pt('Posted') : pt('Draft — not yet applied to stock') }}</div>
 
@@ -97,7 +110,23 @@
       <td class="label">{{ pt('Entered by') }}</td>
       <td>{{ $creator }}</td>
       <td class="label">{{ pt('Posted by') }}</td>
-      <td>{{ $poster }}</td>
+      <td>
+        {{ $poster }}
+        @if (! empty($row->posted_at))
+          — {{ pdate($row->posted_at, 'd/M/Y h:i A') }}
+        @endif
+      </td>
+    </tr>
+    <tr>
+      <td class="label">{{ pt('Old Pure Weight') }}</td>
+      <td>{{ number_format((float) $row->old_pweight, $weight_accuracy) }}</td>
+      <td class="label">{{ pt('New Pure Weight') }}</td>
+      <td><b>{{ number_format((float) $row->new_pweight, $weight_accuracy) }}</b></td>
+      <td class="label">{{ pt('Pure Weight Diff.') }}</td>
+      @php($pwd = round((float) $row->new_pweight - (float) $row->old_pweight, $weight_accuracy))
+      <td class="{{ $pwd < 0 ? 'neg' : ($pwd > 0 ? 'pos' : '') }}">
+        {{ ($pwd > 0 ? '+' : '').number_format($pwd, $weight_accuracy) }}
+      </td>
     </tr>
     <tr>
       <td class="label">{{ pt('Description') }}</td>
@@ -171,10 +200,6 @@
   <div style="margin-top:4mm;font-size:8pt;color:#555">
     {{ pt('Pure weight is gross weight x purity and is recomputed on posting.') }}
     {{ pt('A non-barcode line is an aggregate of the stock of that item in the branch, and the quantity is the number of pieces on hand.') }}
-  </div>
-
-  <div class="noprint" style="margin-top:6mm">
-    <button type="button" onclick="window.print()">{{ pt('Print') }}</button>
   </div>
 
 </div>

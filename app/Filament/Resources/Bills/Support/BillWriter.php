@@ -4,9 +4,9 @@ namespace App\Filament\Resources\Bills\Support;
 
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Support\BillMath;
+use App\Models\BillNumber;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 /**
  * The database writes of the ported EnterbillController / EnterbillwholesaleController /
@@ -41,7 +41,9 @@ final class BillWriter
             'billtax' => (int) ($data['billtax'] ?? 2),
             'metalozrate' => BillMath::n($data['metalozrate'] ?? 0),
             'exchangerate' => BillMath::n($data['exchangerate'] ?? 1),
+            'karatrates' => (bool) ($data['karatrates'] ?? true),
         ];
+        unset($data['karatrates']);   // a form switch for this save only, not a tbl_bill column
         $divide = BillForm::dividesMetalByExchangeRate($variant, $operation);
 
         $details = [];
@@ -104,39 +106,23 @@ final class BillWriter
     }
 
     /**
-     * Enter Bill / Enter Bill Wholesale: insert tbl_bill with the next branch number,
-     * bump tbl_bill_number, then the details / barcodes / stock / hedge / payments.
+     * Enter Bill / Enter Bill Wholesale: insert tbl_bill with the next branch number
+     * (BillNumber::take()), then the details / barcodes / stock / hedge / payments.
      *
      * @return array{id: int, barcodes: int}
      */
     public static function create(array $data, int $userId): array
     {
         $branch = (int) $data['branch'];
-        $column = BillForm::billNumberColumn($branch);
 
         // legacy posted the number shown at page load and failed on a duplicate; taking it under lock avoids that
-        $billId = $column
-            ? (int) DB::table('tbl_bill_number')
-                ->where('id', 1)
-                ->lockForUpdate()
-                ->value($column)
-            : (int) ($data['id'] ?? 1);
-
-        if ($billId <= 0) {
-            throw new RuntimeException(
-                "Invalid bill ID generated. Column: {$column}, ID: {$billId}"
-            );
-        }
+        $billId = BillNumber::take($branch);
 
         DB::table('tbl_bill')->insert([
             'id' => $billId,
             'creator' => $userId,
             'branch' => $branch,
         ] + self::billColumns($data));
-
-        if ($column !== null) {
-            DB::table('tbl_bill_number')->where('id', 1)->increment($column);
-        }
 
         $barcodes = self::insertBody($billId, $data, $userId, $branch);
 

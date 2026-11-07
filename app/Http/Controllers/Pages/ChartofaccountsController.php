@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
+use App\Models\PartyType;
+use App\Support\AccountTree;
 use App\Support\BalanceCache;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -75,9 +78,26 @@ class ChartofaccountsController extends PageController
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
 
+        // one section of the report, or all of them when the type is empty or unknown
+        $account_types = Account::chartTypeOptions();
+        $account_type = is_string($request->query('accounttype')) ? $request->query('accounttype') : '';
+        $filtered = array_key_exists($account_type, $account_types);
+        $show_party = ! $filtered || $account_type === Account::CHART_PARTY;
+        $show_vat = ! $filtered || $account_type === Account::CHART_VAT;
+        $show_accounts = ! $filtered || is_numeric($account_type);
+
         // every party / account balance of this page in a few grouped queries
-        BalanceCache::warmParties($fromdate);
-        BalanceCache::warmAccounts($fromdate, $todate);
+        // no From date: the whole balance up to the To date, openings included (the legacy page read
+        // from 1970-01-01, so accounts lost their openings and parties stopped at theirs)
+        $accountfrom = todbdate($getfromdate);
+        $partydate = $accountfrom ?? $todate;
+
+        if ($show_party) {
+            BalanceCache::warmParties($partydate);
+        }
+        if ($show_accounts) {
+            BalanceCache::warmAccounts($accountfrom, $todate);
+        }
 
         // Build query params to preserve date filters on toggle
         $queryParams = [];
@@ -86,6 +106,9 @@ class ChartofaccountsController extends PageController
         }
         if ($gettodate !== null && $gettodate !== '') {
             $queryParams['todate'] = $gettodate;
+        }
+        if ($filtered) {
+            $queryParams['accounttype'] = $account_type;
         }
 
         if ($show_zero) {
@@ -99,11 +122,12 @@ class ChartofaccountsController extends PageController
         $grandtotal = 0;
         $totalcurrencybalance = 0;
 
-        foreach (DB::table('tbl_party')->get() as $rowparty) {
+        // the partner parties are the Shareholders account below
+        foreach ($show_party ? DB::table('tbl_party')->whereNotIn('type', PartyType::partnerIds())->get() : [] as $rowparty) {
             if (! isset($this->party_bal_cache[$rowparty->id])) {
                 // Legacy called fetchpartbal($pdo,$id,$fromdate,$todate); the helper only takes a to-date,
                 // so the from-date acted as the to-date.
-                $this->party_bal_cache[$rowparty->id] = (float) fetchpartbal($rowparty->id, $fromdate)[2];
+                $this->party_bal_cache[$rowparty->id] = (float) fetchpartbal($rowparty->id, $partydate)[2];
             }
             $currencybalance = $this->party_bal_cache[$rowparty->id];
 
@@ -119,7 +143,7 @@ class ChartofaccountsController extends PageController
 
         // Party Balance Section Output
         $show_party_section = $show_zero ? (floatval($totalcurrencybalance) == 0) : (floatval($totalcurrencybalance) != 0);
-        if ($show_party_section) {
+        if ($show_party && $show_party_section) {
             $grandtotal += $totalcurrencybalance;
             $party_red = ($totalcurrencybalance < 0) ? 'text-red' : '';
             $base_curr_abb = $this->getCachedCurrencyAbb(1);
@@ -128,6 +152,7 @@ class ChartofaccountsController extends PageController
                     <td>-</td>
                     <td><b>-</b></td>
                     <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Party Balance (AED)</td>
+                    <td>-</td>
                     <td class="'.$party_red.'">'.number_format($totalcurrencybalance, $amount_accuracy).' <b>'.$base_curr_abb.'</b></td>
                     <td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/partybalances').'"><i class="fas fa-eye"></i></a></td>
                   </tr>';
@@ -136,6 +161,7 @@ class ChartofaccountsController extends PageController
                     <td>-</td>
                     <td>-</td>
                     <td><i class="fas fa-calculator mr-2"></i>Total Party Balance</td>
+                    <td>-</td>
                     <td class="subtotal-balance '.$party_red.'">'.number_format($totalcurrencybalance, $amount_accuracy).' '.$base_curr_abb.'</td>
                     <td></td>
                   </tr>';
@@ -145,7 +171,46 @@ class ChartofaccountsController extends PageController
         $type_total = 0;
         $type = null;
 
-        foreach (DB::table('tbl_account')->orderBy('type', 'asc')->get() as $rowaccount) {
+        $accounts = collect($show_accounts ? fetchaccountsbylastmovement($accountfrom, $todate, $filtered ? (int) $account_type : null) : [])
+            ->reject(fn ($rowaccount) => (int) $rowaccount->type == 10);
+
+        // the ledger balance; capital prints as capital
+        $balance_of = function (object $rowaccount) use ($accountfrom, $todate): float {
+            $iscapital = (int) $rowaccount->type === Account::SHAREHOLDERS;
+            if (! isset($this->account_bal_cache[$rowaccount->id])) {
+                $this->account_bal_cache[$rowaccount->id] = (float) fetchaccountbal($rowaccount->id, $iscapital ? null : $accountfrom, $todate)[1];
+            }
+
+            return $iscapital ? Account::capital($this->account_bal_cache[$rowaccount->id]) : $this->account_bal_cache[$rowaccount->id];
+        };
+
+        // QuickBooks: each sub-account under its parent, then "Total <parent>" (App\Support\AccountTree)
+        $entries = AccountTree::rows(
+            $accounts,
+            fn (object $rowaccount) => $show_zero ? $balance_of($rowaccount) == 0 : $balance_of($rowaccount) != 0,
+            fn (object $rowaccount) => $balance_of($rowaccount) * $this->getCachedExchangeRate($rowaccount->currency),
+            ! $show_zero,
+        );
+
+        foreach ($entries as $entry) {
+            $rowaccount = $entry['account'];
+            $pad = AccountTree::indent($entry['depth']);
+
+            if ($entry['kind'] === 'total') {
+                $parent_red = ($entry['total'] < 0) ? 'text-red' : '';
+                $rows[] = '<tr class="subtotal-row">
+                      <td><b>'.$type.'</b></td>
+                      <td>-</td>
+                      <td>-</td>
+                      <td><span style="'.$pad.'"><b>Total '.e(Account::fullName($rowaccount->id)).'</b></span></td>
+                      <td>-</td>
+                      <td class="subtotal-balance '.$parent_red.'">'.number_format($entry['total'], $amount_accuracy).' '.$this->getCachedCurrencyAbb(1).'</td>
+                      <td></td>
+                    </tr>';
+
+                continue;
+            }
+
             if ($rowaccount->type == 1) {
                 $type = 'Bank';
             } elseif ($rowaccount->type == 2) {
@@ -166,19 +231,14 @@ class ChartofaccountsController extends PageController
                 $type = 'Loan';
             } elseif ($rowaccount->type == 10) {
                 continue;
+            } elseif ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+                $type = accounttypename($rowaccount->type);
             }
 
-            if (! isset($this->account_bal_cache[$rowaccount->id])) {
-                $this->account_bal_cache[$rowaccount->id] = (float) fetchaccountbal($rowaccount->id, $fromdate, $todate)[1];
-            }
-            $balance = $this->account_bal_cache[$rowaccount->id];
+            $balance = $balance_of($rowaccount);
 
-            if ($show_zero && floatval($balance) != 0) {
-                continue;
-            }
-            if (! $show_zero && floatval($balance) == 0) {
-                continue;
-            }
+            // the grand total of what the company has and owes leaves capital out
+            $iscapital = (int) $rowaccount->type === Account::SHAREHOLDERS;
 
             $converted_balance = $balance * $this->getCachedExchangeRate($rowaccount->currency);
 
@@ -191,6 +251,7 @@ class ChartofaccountsController extends PageController
                       <td>-</td>
                       <td>-</td>
                       <td><i class="fas fa-calculator mr-2"></i>Total '.$currenttype.'</td>
+                      <td>-</td>
                       <td class="subtotal-balance '.$subtotal_red.'">'.number_format($type_total, $amount_accuracy).' '.$base_curr_abb.'</td>
                       <td></td>
                     </tr>';
@@ -199,7 +260,9 @@ class ChartofaccountsController extends PageController
 
             $currenttype = $type;
             $type_total += $converted_balance;
-            $grandtotal += $converted_balance;
+            if (! $iscapital) {
+                $grandtotal += $converted_balance;
+            }
 
             $balance_red = ($balance < 0) ? 'text-red' : '';
             $acc_curr_abb = $this->getCachedCurrencyAbb($rowaccount->currency);
@@ -210,14 +273,16 @@ class ChartofaccountsController extends PageController
             if ($rowaccount->type == $rowaccount->parentcategory) {
                 $html .= '<td>-</td>';
                 $html .= '<td><b>'.$rowaccount->id.'</b></td>';
-                $html .= '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$rowaccount->name.' ('.$acc_curr_abb.') </td>';
+                // the Shareholders accounts share one name, one per branch
+                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.((int) $rowaccount->type === Account::SHAREHOLDERS ? fetchbranchname($rowaccount->branch).' : ' : '').$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
             } else {
                 $parent_name = $this->getCachedSubAccountName($rowaccount->parentcategory);
                 $html .= '<td><b>'.$parent_name.'</b></td>';
                 $html .= '<td><b>'.$rowaccount->id.'</b></td>';
-                $html .= '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$rowaccount->name.' ('.$acc_curr_abb.') </td>';
+                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
             }
 
+            $html .= '<td>'.($rowaccount->lastmovement ?: '-').'</td>';
             $html .= '<td class="'.$balance_red.'">'.number_format($balance, $amount_accuracy).' <b>'.$acc_curr_abb.'</b></td>
                     <td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/accountstatement?id='.$rowaccount->id).'"><i class="fas fa-eye"></i></a></td>
                   </tr>';
@@ -234,6 +299,7 @@ class ChartofaccountsController extends PageController
                     <td>-</td>
                     <td>-</td>
                     <td><i class="fas fa-calculator mr-2"></i>Total '.$currenttype.'</td>
+                    <td>-</td>
                     <td class="subtotal-balance '.$subtotal_red.'">'.number_format($type_total, $amount_accuracy).' '.$base_curr_abb.'</td>
                     <td></td>
                   </tr>';
@@ -244,23 +310,25 @@ class ChartofaccountsController extends PageController
 
         // NOTE: the legacy queries below use "exchange_rate" but tbl_invoice / tbl_sales_return / tbl_bill /
         // tbl_purchase_return only have "exchangerate"; those queries failed silently and contributed 0.
-        $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_invoice where (date between ? and ?)', $range);
+        if ($show_vat) {
+            $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_invoice where (date between ? and ?)', $range);
 
-        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_sales_return where (date between ? and ?)', $range);
+            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_sales_return where (date between ? and ?)', $range);
 
-        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_bill where (date between ? and ?)', $range);
+            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_bill where (date between ? and ?)', $range);
 
-        $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_purchase_return where (date between ? and ?)', $range);
+            $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_purchase_return where (date between ? and ?)', $range);
 
-        $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense where (date between ? and ?)', $range);
+            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense where (date between ? and ?)', $range);
 
-        $vatbalance += $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1', $range);
+            $vatbalance += $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1', $range);
 
-        $vatbalance -= $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1', $range);
+            $vatbalance -= $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1', $range);
+        }
 
         // Federal Tax Authority Section Output
         $show_vat_section = $show_zero ? (floatval($vatbalance) == 0) : (floatval($vatbalance) != 0);
-        if ($show_vat_section) {
+        if ($show_vat && $show_vat_section) {
             $grandtotal += $vatbalance;
             $vat_red = ($vatbalance < 0) ? 'text-red' : '';
             $base_curr_abb = $this->getCachedCurrencyAbb(1);
@@ -269,6 +337,7 @@ class ChartofaccountsController extends PageController
                     <td>-</td>
                     <td><b>-</b></td>
                     <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VAT Balance (AED)</td>
+                    <td>-</td>
                     <td class="'.$vat_red.'">'.number_format($vatbalance, $amount_accuracy).' <b>'.$base_curr_abb.'</b></td>
                     <td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/vatreport').'"><i class="fas fa-eye"></i></a></td>
                   </tr>';
@@ -277,27 +346,32 @@ class ChartofaccountsController extends PageController
                     <td>-</td>
                     <td>-</td>
                     <td><i class="fas fa-calculator mr-2"></i>Total VAT Balance</td>
+                    <td>-</td>
                     <td class="subtotal-balance '.$vat_red.'">'.number_format($vatbalance, $amount_accuracy).' '.$base_curr_abb.'</td>
                     <td></td>
                   </tr>';
         }
 
-        // Grand Total Output
-        $grandtotal_red = ($grandtotal < 0) ? 'text-red' : '';
-        $base_curr_abb = $this->getCachedCurrencyAbb(1);
-        $rows[] = '<tr class="grandtotal-row">
+        // Grand Total Output: one section has its own total, this one would not be the grand total of the business
+        if (! $filtered) {
+            $grandtotal_red = ($grandtotal < 0) ? 'text-red' : '';
+            $base_curr_abb = $this->getCachedCurrencyAbb(1);
+            $rows[] = '<tr class="grandtotal-row">
                   <td><b>Grand Total</b></td>
                   <td>-</td>
                   <td>-</td>
-                  <td><i class="fas fa-coins mr-2"></i>GRAND TOTAL</td>
+                  <td><i class="fas fa-coins mr-2"></i>GRAND TOTAL (without capital)</td>
+                  <td>-</td>
                   <td class="grandtotal-balance '.$grandtotal_red.'">'.number_format($grandtotal, $amount_accuracy).' '.$base_curr_abb.'</td>
                   <td></td>
                 </tr>';
+        }
 
         $showzeroVal = $request->query('showzero') !== null ? $request->query('showzero') : '';
 
         return view('pages.chartofaccounts', compact(
-            'amount_accuracy', 'getfromdate', 'gettodate', 'show_zero', 'targetUrl', 'rows', 'showzeroVal'
+            'amount_accuracy', 'getfromdate', 'gettodate', 'show_zero', 'targetUrl', 'rows', 'showzeroVal',
+            'account_types', 'account_type'
         ));
     }
 }

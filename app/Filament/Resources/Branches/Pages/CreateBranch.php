@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Branches\Pages;
 use App\Filament\Resources\Branches\BranchResource;
 use App\Filament\Resources\Branches\Schemas\BranchForm;
 use App\Support\Metal;
+use App\Models\Party;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 
@@ -49,10 +50,11 @@ class CreateBranch extends CreateRecord
         return BranchForm::normalize($data);
     }
 
-    /** The metal types (a relationship) are saved after the record. */
+    /** The metal types (a relationship) are saved after the record; every branch has a default shareholder. */
     protected function afterCreate(): void
     {
         Metal::flush();
+        Party::ensureShareholders();
     }
 
     /** The legacy modals reloaded the list after saving. */

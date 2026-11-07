@@ -96,7 +96,7 @@ class TrialBalanceTest extends TestCase
             'Loans to Customers' => 2000 - 500,
             'VAT Payable' => -(500 + 100) + 25 + 50 + 200,
             'Scheme Deposits' => -300,
-            'TB Partner' => -100000,
+            'Shareholders' => -100000,
             'Opening Balance Equity' => -(10000 + 1000 - 500),
             // income and expense: the year
             'Sales — Gold' => -9000,
@@ -163,7 +163,7 @@ class TrialBalanceTest extends TestCase
         // April onwards still shows on its own lines, the balance sheet does not move
         $this->assertEqualsWithDelta(1100, $lines['TB Rent'], 1e-6);
         $this->assertEqualsWithDelta(-2000, $lines['Metal Fixing — Sell'], 1e-6);
-        $this->assertEqualsWithDelta(-100000, $lines['TB Partner'], 1e-6);
+        $this->assertEqualsWithDelta(-100000, $lines['Shareholders'], 1e-6);
     }
 
     public function test_nothing_after_the_to_date_is_read(): void
@@ -174,7 +174,7 @@ class TrialBalanceTest extends TestCase
             'TB Cash' => 110000,
             'Parties — Retail' => 1000,
             'Parties — Business' => -500,
-            'TB Partner' => -100000,
+            'Shareholders' => -100000,
             'Opening Balance Equity' => -10500,
         ], $lines, 1e-6);
     }
@@ -257,7 +257,7 @@ class TrialBalanceTest extends TestCase
             ->assertSee('Trial Balance')
             ->assertSee('1 Jan 2026 – 31 Dec 2026')
             ->assertSee('31 Dec 26')
-            ->assertSee('TB Partner')
+            ->assertSee('Shareholders')
             ->assertSee('Sales — Gold')
             ->assertSee('accountstatement?id='.$this->account['cash'], false)
             ->assertDontSee('Out of balance');
@@ -274,7 +274,7 @@ class TrialBalanceTest extends TestCase
             ->test(TrialBalance::class, ['filters' => ['dates' => 'custom', 'fromdate' => '2026-01-01', 'todate' => '2026-12-31', 'branch' => $this->branch]])
             ->assertOk()
             ->assertSee('Trial Balance')
-            ->assertSee('TB Partner')
+            ->assertSee('Shareholders')
             ->assertSee('Metal Fixing — Sell')
             ->assertDontSee('Out of balance')
             ->set('filters.dates', 'last_fiscal_year')

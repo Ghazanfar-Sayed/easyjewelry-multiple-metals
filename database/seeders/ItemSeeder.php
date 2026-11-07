@@ -6,6 +6,7 @@ use App\Models\Item;
 use App\Models\ItemCategory;
 use App\Models\MetalType;
 use App\Support\Metal;
+use App\Models\VatCode;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,8 @@ class ItemSeeder extends Seeder
                 $item['metal_type_id'] = $metal === null
                     ? Metal::GOLD
                     : MetalType::firstOrCreate(['name' => $metal])->id;
+                // SR / ZR from the taxable flag, as the tbl_vat_code migration gave the existing items
+                $item['vat_code_id'] ??= VatCode::presetFor((int) $item['taxable']);
 
                 // Match by business key; source database IDs are deliberately not copied.
                 Item::firstOrCreate(['item_code' => $item['item_code']], $item);

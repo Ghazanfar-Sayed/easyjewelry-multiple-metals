@@ -34,8 +34,12 @@ class Permissions
     /** Non-admin roles only see / print the documents they created, unless they have this. */
     public const ALL_USERS = 'documents.all_users';
 
+    /** AI Assistant: sees the AI cost of every user on the AI Usage page (without it: only their own). */
+    public const AI_USAGE_ALL = 'ai.usage_all';
+
     public const SPECIAL = [
         self::ALL_USERS => 'Documents of all users — list and print invoices, bills, layaways and transactions entered by every user (without it: only the user\'s own)',
+        self::AI_USAGE_ALL => 'AI Assistant: costs of all users — the AI Usage page shows every user\'s spending (without it: only the user\'s own)',
     ];
 
     /**
@@ -131,6 +135,12 @@ class Permissions
         ]],
         'item_category' => ['Item Categories', 'Metal Items', [
             'view' => ['viewitemcategories'],
+            'create' => [],
+            'edit' => [],
+            'delete' => [],
+        ]],
+        'vat_code' => ['VAT Codes', 'Metal Items', [
+            'view' => ['viewvatcodes'],
             'create' => [],
             'edit' => [],
             'delete' => [],
@@ -293,6 +303,8 @@ class Permissions
         'modaledititemcategory' => ['edititemcategorymodal', 'item_category.edit'],
         'modaladdmetaltype' => ['addmetaltypemodal', 'metal_type.create'],
         'modaleditmetaltype' => ['editmetaltypemodal', 'metal_type.edit'],
+        'modaladdvatcode' => ['addvatcodemodal', 'vat_code.create'],
+        'modaleditvatcode' => ['editvatcodemodal', 'vat_code.edit'],
         'modaladdlocation' => ['addlocationmodal', 'location.create'],
         'modaleditlocation' => ['editlocationmodal', 'location.edit'],
         'modalchangelocation' => ['changelocationmodal', 'location.edit'],

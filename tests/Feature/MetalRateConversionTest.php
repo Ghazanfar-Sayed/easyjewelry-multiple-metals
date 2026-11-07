@@ -78,7 +78,7 @@ class MetalRateConversionTest extends TestCase
     public function test_the_panel_form_fills_the_gram_rate_from_the_ounce_rate(): void
     {
         Livewire::test(ListTransactionMetals::class)
-            ->mountAction('create')
+            ->mountAction('create', ['branch' => 1])
             ->set('mountedActions.0.data.metalexchangerate', 3.674)
             ->set('mountedActions.0.data.metalozrate', 5000)
             ->assertSet('mountedActions.0.data.metalgrate', TransactionMath::roundExchange(5000 / 31.1035 * 3.674))

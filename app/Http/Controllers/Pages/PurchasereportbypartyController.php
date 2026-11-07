@@ -54,6 +54,11 @@ class PurchasereportbypartyController extends PageController
 
             $totalpurchaseprimary = (float) ($sum->stotalprimary ?? 0);
 
+            // the legacy page listed every party, even one without a single bill; this one does not
+            if (report_row_is_zero([$metalpurchase], [$currencypurchase, $currencypurchaseprimary, $totalpurchase, $totalpurchaseprimary])) {
+                continue;
+            }
+
             $rows[] = compact(
                 'rowparty', 'metalpurchase', 'currencypurchase', 'currencypurchaseprimary',
                 'totalpurchase', 'totalpurchaseprimary'

@@ -96,7 +96,7 @@ class MetalTransactionKindTest extends TestCase
         Repeater::fake();
 
         return Livewire::test(ListTransactionMetals::class)
-            ->callAction($data['kind'] === MetalTransactionKind::P2P ? 'createP2p' : 'create', $data);
+            ->callAction($data['kind'] === MetalTransactionKind::P2P ? 'createP2p' : 'create', $data, ['branch' => self::BRANCH]);
     }
 
     private function lastVoucher(): object
@@ -250,7 +250,7 @@ class MetalTransactionKindTest extends TestCase
             ->assertSee("setValue({$this->from});", false)->assertSee("setValue({$this->to});", false);
 
         $this->get('/admin/transaction-metals')->assertOk()->assertSee('Enter P2P Transaction');
-        Livewire::test(ListTransactionMetals::class)->mountAction('createP2p')
+        Livewire::test(ListTransactionMetals::class)->mountAction('createP2p', ['branch' => self::BRANCH])
             ->assertSchemaStateSet(['kind' => 'p2p'])
             ->assertMountedActionModalSee('From Party');
         Livewire::test(ViewTransactionMetal::class, ['record' => $id])->mountAction('edit')

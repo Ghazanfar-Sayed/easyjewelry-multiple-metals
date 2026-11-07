@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,8 @@ class ViewaccountsController extends PageController
                 $type = 'Loan';
             } elseif ($rowaccount->type == 10) {
                 $type = 'Opening Balance Equities';
+            } elseif ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+                $type = accounttypename($rowaccount->type);
             }
 
             if ($rowaccount->type != $rowaccount->parentcategory) {
@@ -60,6 +63,11 @@ class ViewaccountsController extends PageController
                 ->where('from_bank_account', $rowaccount->id)
                 ->orWhere('to_bank_account', $rowaccount->id)
                 ->exists()) {
+                $disabled = 'disabled';
+            }
+
+            // the total of the partner parties: it can be edited but not deleted
+            if ((int) $rowaccount->type === Account::SHAREHOLDERS) {
                 $disabled = 'disabled';
             }
 

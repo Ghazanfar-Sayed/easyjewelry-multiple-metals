@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Items\Schemas;
 
 use App\Models\ItemCategory;
 use App\Support\Metal;
+use App\Models\VatCode;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -16,6 +17,8 @@ use Filament\Schemas\Schema;
  * Picking a karat presets both purities and the taxable flag, as the old
  * modal's JavaScript did. The metal type (added after the port) is required; only a Gold item
  * picks a karat, any other metal takes an optional fineness label and a typed purity.
+ * modal's JavaScript did, and the VAT code that goes with that flag (SR / ZR).
+ * A VAT code decides the taxable flag (App\Models\VatCode; the model enforces it on save).
  */
 class ItemForm
 {
@@ -60,6 +63,7 @@ class ItemForm
                             $set('standard_purity', $purity);
                             $set('actual_purity', $purity);
                             $set('taxable', $taxable);
+                            $set('vat_code_id', VatCode::presetFor($taxable));
                         }
                     }),
 
@@ -99,10 +103,29 @@ class ItemForm
                     ->step(1 / (10 ** $weightAccuracy))
                     ->required(),
 
+                // added after the port; optional, 0 (a backup restore) reads and saves as none
+                Select::make('vat_code_id')
+                    ->label('VAT Code')
+                    ->placeholder('No VAT Code')
+                    ->options(fn () => VatCode::options())
+                    ->live()
+                    ->afterStateUpdated(function ($state, Set $set) {
+                        $taxable = VatCode::taxableFor($state);
+                        if ($taxable !== null) {
+                            $set('taxable', $taxable);
+                        }
+                    })
+                    ->formatStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null)
+                    ->dehydrateStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null),
+
                 Select::make('taxable')
                     ->label('Taxable')
                     ->options([1 => 'Taxable', 2 => 'Non-Taxable'])
-                    ->required(),
+                    ->required()
+                    // set by the VAT code when there is one
+                    ->disabled(fn (Get $get): bool => VatCode::taxableFor($get('vat_code_id')) !== null)
+                    ->dehydrated()
+                    ->helperText(fn (Get $get): ?string => VatCode::taxableFor($get('vat_code_id')) !== null ? 'Set by the VAT code.' : null),
 
                 Select::make('barcodeable')
                     ->label('Barcodeable')

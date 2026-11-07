@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Openings\Tables;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\ExchangeMath;
 use App\Models\Opening;
+use App\Models\Party;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use Filament\Actions\EditAction;
@@ -31,6 +32,8 @@ class OpeningsTable
 {
     public const IN_TYPE = ExchangeMath::OPENING_IN_TYPE;
 
+    public const LOCKED_REASON = 'This opening holds the stock brought in at the fresh start, so it is locked. Correct a piece on the barcode pages.';
+
     public static function locked(Opening $record): bool
     {
         static $cache = [];
@@ -38,11 +41,21 @@ class OpeningsTable
         return $cache[$record->id] ??= validateeditanddeletein(self::IN_TYPE, $record->id);
     }
 
+    /** Why edit and delete are disabled, null while they are not. */
+    public static function lockedTip(Opening $record): ?string
+    {
+        return match (true) {
+            (bool) $record->locked => self::LOCKED_REASON,
+            self::locked($record) => 'Opened items have been sold, put on layaway or listed on Shopify',
+            default => null,
+        };
+    }
+
     public static function configure(Table $table): Table
     {
         $weightAccuracy = (int) cfg('weight_accuracy');
         $amountAccuracy = (int) cfg('amount_accuracy');
-        $lockedTip = fn (Opening $record) => self::locked($record) ? 'Opened items have been sold, put on layaway or listed on Shopify' : null;
+        $lockedTip = fn (Opening $record) => self::lockedTip($record);
 
         return $table
             ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
@@ -51,6 +64,8 @@ class OpeningsTable
             ->columns([
                 LegacyList::dateColumn(),
                 TextColumn::make('id')->label('Opening ID')->sortable()->searchable()->weight('bold'),
+                TextColumn::make('from_party')->label('From')
+                    ->state(fn (Opening $record) => Party::nameOf($record->from_party)),
                 LegacyList::quantityColumn('totalquantity', 'Total Quantity')
                     ->summarize(Sum::make()->label('')->formatStateUsing(fn ($state) => new HtmlString((int) $state.' <b>PC(s)</b>'))),
                 LegacyList::weightColumn('totalgweight', 'Total G.Weight')

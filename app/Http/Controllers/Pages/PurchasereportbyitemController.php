@@ -47,6 +47,10 @@ class PurchasereportbyitemController extends PageController
 
             $totalamount = $totalamount + $stotal;
 
+            if (report_row_is_zero([$qty, $gweight, $pweight], [$stotal])) {
+                continue;
+            }
+
             $rows[] = compact('rowitem', 'qty', 'pweight', 'gweight', 'stotal');
         }
 

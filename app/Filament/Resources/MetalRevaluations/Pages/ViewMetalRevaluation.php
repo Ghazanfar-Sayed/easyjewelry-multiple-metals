@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\MetalRevaluations\Pages;
 
+use App\Exceptions\EditConflictException;
 use App\Filament\Resources\MetalRevaluationAudits\MetalRevaluationAuditResource;
 use App\Filament\Resources\MetalRevaluations\MetalRevaluationResource;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\MetalRevaluation;
 use App\Services\MetalRevaluationWriter as W;
+use App\Support\EditGuard;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -32,6 +34,16 @@ use Illuminate\Support\Facades\DB;
 class ViewMetalRevaluation extends ViewRecord
 {
     protected static string $resource = MetalRevaluationResource::class;
+
+    /** The draft as it was when this page opened (App\Support\EditGuard): a draft re-saved since then is not posted. */
+    public ?string $editToken = null;
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        $this->editToken = EditGuard::token('metal_revaluation', $this->getRecord()->getKey());
+    }
 
     public static function canAccess(array $parameters = []): bool
     {
@@ -75,12 +87,7 @@ class ViewMetalRevaluation extends ViewRecord
                     && MetalRevaluationResource::permits('approve'))
                 ->action('postRevaluation'),
 
-            Action::make('report')
-                ->label('Report')
-                ->icon(Heroicon::OutlinedPrinter)
-                ->color('gray')
-                ->url(fn () => url('/metalrevaluationreport?id='.$this->getRecord()->getKey()), shouldOpenInNewTab: true)
-                ->visible(fn (): bool => MetalRevaluationResource::permits('print')),
+            DocumentViewActions::print(url('/metalrevaluationreport?id='.$this->getRecord()->getKey())),
 
             Action::make('log')
                 ->label('Audit Log')
@@ -97,6 +104,14 @@ class ViewMetalRevaluation extends ViewRecord
         abort_unless(MetalRevaluationResource::permits('approve'), 403);
 
         validatepermission(Legacy::sessionBranch(), $this->getRecord()->branch);
+
+        try {
+            EditGuard::guard('metal_revaluation', $this->getRecord()->getKey(), $this->editToken);
+        } catch (EditConflictException $e) {
+            Notification::make()->danger()->title(EditConflictException::TITLE)->body($e->getMessage())->persistent()->send();
+
+            return;
+        }
 
         $result = W::post((int) $this->getRecord()->getKey(), Legacy::userId());
 

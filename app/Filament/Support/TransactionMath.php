@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Models\Account;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Filament\Infolists\Components\TextEntry;
@@ -241,7 +242,7 @@ class TransactionMath
     {
         $all = ($branch === null || $branch === '' || (int) $branch === 0);
 
-        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4])->orderBy('name');
+        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS])->orderBy('name');
         if (! $all) {
             $query->where('branch', (int) $branch);
         }

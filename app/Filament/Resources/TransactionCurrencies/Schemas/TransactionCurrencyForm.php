@@ -4,6 +4,7 @@ namespace App\Filament\Resources\TransactionCurrencies\Schemas;
 
 use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
 use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\EditGuardField;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use Closure;
@@ -44,6 +45,8 @@ class TransactionCurrencyForm
         return $schema
             ->columns(1)
             ->components([
+                // concurrent edit protection of the Edit modal (TransactionCurrencyActions::edit)
+                EditGuardField::make(),
                 Grid::make(6)
                     ->components([
                         Select::make('branch')

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Items\Tables;
 
 use App\Filament\Pages\Items\NonBarcodeStock;
 use App\Filament\Resources\Barcodes\BarcodeResource;
+use App\Filament\Resources\ItemAudits\ItemAuditResource;
 use App\Models\Item;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -66,6 +67,8 @@ class ItemsTable
                 TextColumn::make('description')->label('Description')->searchable()->wrap()->limit(60),
                 TextColumn::make('standard_purity')->label('Standard Purity')->numeric(decimalPlaces: $weightAccuracy),
                 TextColumn::make('actual_purity')->label('Actual Purity')->numeric(decimalPlaces: $weightAccuracy),
+                TextColumn::make('vatCode.code')->label('VAT Code')->placeholder('-')->sortable()->searchable()
+                    ->tooltip(fn (Item $record) => $record->vatCode?->name),
                 TextColumn::make('taxable')->label('Taxable')->badge()
                     ->formatStateUsing(fn ($state) => (int) $state === 2 ? 'Non-Taxable' : 'Taxable')
                     ->color(fn ($state) => (int) $state === 2 ? 'gray' : 'success'),
@@ -88,13 +91,14 @@ class ItemsTable
                 SelectFilter::make('karat')->options(fn () => Item::query()->distinct()->orderBy('karat')->pluck('karat', 'karat')->all()),
                 SelectFilter::make('metal_type_id')->label('Metal Type')->options(fn () => \App\Support\Metal::options()),
                 SelectFilter::make('category_id')->label('Category')->relationship('category', 'name')->searchable()->preload(),
+                SelectFilter::make('vat_code_id')->label('VAT Code')->relationship('vatCode', 'code')->preload(),
             ])
             ->recordActions([
                 Action::make('log')
                     ->label('Log')
                     ->icon(Heroicon::OutlinedClock)
                     ->color('info')
-                    ->url(fn (Item $record) => \App\Filament\Resources\ItemAudits\ItemAuditResource::urlForDocument((int) $record->id))
+                    ->url(fn (Item $record) => ItemAuditResource::urlForDocument((int) $record->id))
                     ->visible(Legacy::role() === 1),
                 Action::make('view')
                     ->label('View')

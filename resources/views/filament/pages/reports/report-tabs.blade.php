@@ -7,7 +7,8 @@
     columns — see App\Filament\Pages\Reports\TabbedReportPage.
 --}}
 {{-- ej-no-print: pure navigation, never on paper --}}
-<x-filament::tabs class="ej-no-print">
+{{-- ej-report-tabs: the bar scrolls sideways once there are many tabs, with the sidebar's slim scrollbar (ej-filament-layout.css) --}}
+<x-filament::tabs class="ej-no-print ej-report-tabs">
     @foreach ($tabs as $tab)
         <x-filament::tabs.item tag="a" :href="$tab['url']" :active="$tab['active']">
             {{ $tab['label'] }}

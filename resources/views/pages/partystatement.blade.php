@@ -127,7 +127,7 @@
 
                 @foreach ($rows as $r)
                   <tr>
-                            <td data-sort="{{ strtotime($r['date']) }}"><font color="green""><b>{{ date("d/M/Y", strtotime($r['date'])) }}<b></font></td>
+                            <td data-sort="{{ $r['date'] ? strtotime($r['date']) : 0 }}"><font color="green""><b>{{ $r['date'] ? date("d/M/Y", strtotime($r['date'])) : '-' }}<b></font></td>
                             <td>{{ $r['type'] }}</td>
                             <td><b>{{ $r['id'] }}</b></td>
                             <td>{{ $r['reference'] }}</td>

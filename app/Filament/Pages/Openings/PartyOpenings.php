@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Pages\Support\PaginatesArrayRecords;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\PartyOpeningAudits\PartyOpeningAuditResource;
+use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
@@ -118,6 +119,7 @@ class PartyOpenings extends ReportPage
                     // (an item category's name, typed by a user: escaped)
                     .((float) $metal_opening_balance != 0 ? ' '.e(Metal::label($party->metal_opening_metal_type_id ?? null, $metals)) : ''),
                 'metal_type' => ((int) $party->metal_opening_creditdebit === 1) ? 'Debit' : 'Credit',
+                'from' => (int) $party->opening_from_party !== 0 ? Party::nameOf($party->opening_from_party) : '-',
             ];
         }
 
@@ -151,6 +153,7 @@ class PartyOpenings extends ReportPage
                 self::cell('metal_balance', 'Metal Opening Balance')->alignEnd(),
                 TextColumn::make('metal_type')->label('Type')->badge()
                     ->color(fn (array $record): string => $record['metal_type'] === 'Debit' ? 'danger' : 'success'),
+                TextColumn::make('from')->label('From')->wrap(),
             ])
             ->recordActions([
                 Action::make('log')

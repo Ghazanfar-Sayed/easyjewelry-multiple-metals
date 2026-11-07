@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Branch;
+use App\Models\Party;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Metal;
@@ -58,6 +59,8 @@ class BranchAndSuperAdminSeeder extends Seeder
                     $branch->metalTypes()->attach(Metal::GOLD);
                 }
             }
+
+            Party::ensureShareholders();
 
             $user->fill([
                 'role' => Role::ADMIN,

@@ -7,6 +7,7 @@ use App\Filament\Resources\Openings\Tables\OpeningsTable;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Support\ExchangeMath;
 use App\Models\Opening;
+use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -65,7 +66,7 @@ class ViewOpening extends ViewRecord
     {
         $record = $this->getRecord();
         $locked = OpeningsTable::locked($record);
-        $tip = $locked ? 'Opened items have been sold, put on layaway or listed on Shopify' : null;
+        $tip = OpeningsTable::lockedTip($record);
 
         return [
             EditAction::make()->color('warning')->disabled($locked)->tooltip($tip),
@@ -153,6 +154,9 @@ class ViewOpening extends ViewRecord
 
                         TextEntry::make('date')->label('Date')
                             ->state(fn (Opening $record) => DocumentViewActions::date($record->date)),
+
+                        TextEntry::make('from_party')->label('From')
+                            ->state(fn (Opening $record) => Party::nameOf($record->from_party)),
 
                         TextEntry::make('barcoding_status')->label('Barcoding Status')->badge()
                             ->state(fn (Opening $record) => str_contains(checkbarcodingstatusbyinid(ExchangeMath::OPENING_IN_TYPE, $record->id), 'In-complete') ? 'In-complete' : 'Complete')

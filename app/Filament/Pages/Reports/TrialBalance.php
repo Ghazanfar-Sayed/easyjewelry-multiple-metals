@@ -209,19 +209,29 @@ class TrialBalance extends Page
     /** Where a line of the sheet leads on the Filament pages (null: it has no page of its own). */
     public function link(array $row): ?string
     {
-        [$kind, $id, $pnl] = $row['link'];
-
         $tb = $this->report();
+
+        return self::linkFor($row, $tb['from'], $tb['to'], $this->branch());
+    }
+
+    /**
+     * Where a trial balance line of the period $from – $to leads on the Filament pages (also used by
+     * the Year-End Statement).
+     */
+    public static function linkFor(array $row, ?string $from, string $to, ?int $branch): ?string
+    {
+        [$kind, $id, $pnl] = $row['link'];
 
         return match (true) {
             // an income / expense account shows the period, a balance-sheet one everything up to the To date
             $kind === 'account' => AccountStatement::getUrl().'?'.http_build_query(array_filter([
-                'id' => $id, 'fromdate' => $pnl ? $tb['from'] : null, 'todate' => $tb['to'],
+                'id' => $id, 'fromdate' => $pnl ? $from : null, 'todate' => $to,
             ])),
-            $kind === 'party' => PartyStatement::getUrl().'?'.http_build_query(['party' => $id, 'todate' => $tb['to']]),
+            $kind === 'party' => PartyStatement::getUrl().'?'.http_build_query(['party' => $id, 'todate' => $to]),
             $kind === 'parties' => PartyBalances::getUrl(),
+            $kind === 'shareholders' => BalanceSheet::getUrl(),
             str_starts_with($kind, 'sales_') || str_starts_with($kind, 'purchase_') || str_starts_with($kind, 'fixing_') => TradingProfitAndLoss::getUrl().'?'.http_build_query(['filters' => array_filter([
-                'period' => 'custom', 'fromdate' => $tb['from'], 'todate' => $tb['to'], 'branch' => $this->branch(),
+                'period' => 'custom', 'fromdate' => $from, 'todate' => $to, 'branch' => $branch,
             ])]),
             default => null,
         };

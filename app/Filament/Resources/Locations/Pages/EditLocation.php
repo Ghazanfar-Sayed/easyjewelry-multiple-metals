@@ -4,11 +4,14 @@ namespace App\Filament\Resources\Locations\Pages;
 
 use App\Filament\Resources\Locations\LocationResource;
 use App\Filament\Resources\Locations\Tables\LocationsTable;
+use App\Filament\Support\GuardsEditConflict;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditLocation extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = LocationResource::class;
 
     protected function mutateFormDataBeforeSave(array $data): array

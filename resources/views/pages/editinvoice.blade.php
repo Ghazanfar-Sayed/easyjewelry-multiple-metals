@@ -3,6 +3,7 @@
 
 @section('content')
 <form type="action" method="post"  action="{{ url()->full() }}" >
+  <x-edit-guard doc="invoice" />
 @csrf
 
   <!-- Content Wrapper. Contains page content -->
@@ -387,14 +388,19 @@
 @endsection
 
 @push('scripts')
+@include('partials.pull-from-branch-js')
 <script>
 $(document).ready (function (){
 
   var role  = {{ (int) $rowuser->role }};
+  var branch = {{ (int) $branch }};
 
 
 
   $(".party").selectize();
+
+  // lines of another branch's barcodes: asked on save, transferred with the edit
+  ejPullFromBranch.guard($('#saveeditinvoice').closest('form').get(0), @json((string) fetchbranchname($branch)));
 
   $('.party').on('change', function() {
 
@@ -562,7 +568,7 @@ $.ajax({
 
 
 
-            $('.pid'+count).selectize({ maxItems: '1' });
+            $('.pid'+count).selectize({ maxItems: '1', onType: ejPullFromBranch.onType(branch), onChange: ejPullFromBranch.onChange() });
 
             AutoNumeric.multiple(".autonumericrow"+count,null, autonumeric);
             AutoNumeric.multiple(".autonumericweightrow"+count,null, autonumericweight);

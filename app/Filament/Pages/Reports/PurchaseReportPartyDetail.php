@@ -56,7 +56,7 @@ class PurchaseReportPartyDetail extends ReportDetailPage
             ->paginated(false)
             ->striped()
             ->columns([
-                self::cell('date', 'Date')->color('danger'),
+                self::cell('date', 'Date & Time')->color('danger'),
                 self::typeColumn(),
                 self::cell('bill', 'Bill ID'),
                 self::cell('party', 'Party Name')->wrap(),
@@ -94,9 +94,9 @@ class PurchaseReportPartyDetail extends ReportDetailPage
         $totaltotalpurchase = 0;
         $totaltotalpurchaseprimary = 0;
 
-        $bills = DB::table('tbl_bill')
+        $bills = chronological_order(DB::table('tbl_bill')
             ->whereBetween('date', [$fromdate, $todate])
-            ->where('party', $this->recordId)
+            ->where('party', $this->recordId))
             ->get();
 
         foreach ($bills as $rowbill) {
@@ -125,7 +125,7 @@ class PurchaseReportPartyDetail extends ReportDetailPage
             $rows[] = [
                 '_bill' => (int) $rowbill->id,
                 '_type' => (int) $rowbill->billtype,
-                'date' => self::legacyDate($rowbill->date),
+                'date' => self::legacyDate($rowbill->date, $rowbill->created_at),
                 'type' => self::typeLabel($rowbill->billtype),
                 'bill' => self::bold(e((string) $rowbill->id)),
                 'party' => e((string) fetchpartyname($rowbill->party)),

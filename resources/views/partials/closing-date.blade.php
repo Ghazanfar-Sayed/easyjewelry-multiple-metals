@@ -64,6 +64,13 @@
 
     e.preventDefault();
     $('#loader').hide();
+    // held, not stopped: partials/single-save keeps Save disabled while the check runs
+    $(form).data('ejHeld', true);
+
+    /** the check ended without a save: the form may be submitted again */
+    function abort() {
+      $(form).removeData('ejHeld').trigger('ej:submit-aborted');
+    }
 
     var submitter = (e.originalEvent && e.originalEvent.submitter) || null;
     var fields = $(form).serializeArray().filter(function (f) { return f.name !== 'closing_password'; });
@@ -89,9 +96,9 @@
         data: password === null ? fields : fields.concat([{ name: 'closing_password', value: password }]),
       }).done(function (r) {
         if (!r.locked || r.ok) { submit(password); return; }
-        if (!r.passwordSet) { swal(r.title, r.message, 'error'); return; }
+        if (!r.passwordSet) { swal(r.title, r.message, 'error'); abort(); return; }
         askPassword(r.title, r.message).then(function (value) {
-          if (value !== null) { check(value); }
+          if (value !== null) { check(value); } else { abort(); }
         });
       }).fail(function () {
         submit(null); // the server (EnsureOpenPeriod) still refuses a closed period

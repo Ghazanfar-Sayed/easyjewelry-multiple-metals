@@ -33,7 +33,7 @@
 
 
 
-        <h3 style="text-align:center"><b>Partners & Equities</b></h3>
+        <h3 style="text-align:center"><b>Capital (Partners & Equities)</b></h3>
         </br>
 
 
@@ -64,7 +64,8 @@
             <tfoot>
 
                     <tr>
-                    <th colspan="1"></th>
+                    {{-- the partners above are the breakdown of the Shareholders account --}}
+                    <th>{{ \App\Models\Account::shareholdersLabel() }}</th>
                     <th>{{ number_format((float) $totalmetalbalance, $weight_accuracy) }} <b>g</b></th>
                     <th>{{ number_format((float) $totalcurrencybalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></th>
                     <th></th>
@@ -208,11 +209,11 @@ $(document).ready (function (){
         dom: 'Bfrtip',
         paging : false,
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2]}, title : 'Partners & Equities', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2]}, title : 'Partners & Equities', footer : true   },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2]}, title : 'Partners & Equities', footer : true  },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2]}, title : 'Partners & Equities', footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2]}, title : 'Partners & Equities', footer : true   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2]}, title : 'Capital (Partners & Equities)', footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2]}, title : 'Capital (Partners & Equities)', footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2]}, title : 'Capital (Partners & Equities)', footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2]}, title : 'Capital (Partners & Equities)', footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2]}, title : 'Capital (Partners & Equities)', footer : true   }
 ]
     });
 

@@ -4,11 +4,14 @@ namespace App\Filament\Resources\Currencies\Pages;
 
 use App\Filament\Resources\Currencies\CurrencyResource;
 use App\Filament\Resources\Currencies\Tables\CurrenciesTable;
+use App\Filament\Support\GuardsEditConflict;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditCurrency extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = CurrencyResource::class;
 
     protected function mutateFormDataBeforeSave(array $data): array

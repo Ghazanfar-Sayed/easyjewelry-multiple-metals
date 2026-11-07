@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Models\Party;
 use App\Support\ClosingDate;
 use App\Support\Metal;
 use Illuminate\Database\QueryException;
@@ -37,6 +38,8 @@ class ModaladdbranchController extends Controller
         }
 
         Metal::syncBranch($id, $metals);
+        // every branch has a default shareholder
+        Party::ensureShareholders();
 
         return back();
     }

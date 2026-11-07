@@ -75,7 +75,7 @@
 
             <thead>
                 <tr>
-                  <th>Date</th>
+                  <th>Date &amp; Time</th>
                     <th>Type</th>
                     <th>Invoice ID</th>
                     <th>Party Name</th>
@@ -96,7 +96,7 @@
                 @foreach ($rows as $row)
                 @php($rowinvoice = $row['rowinvoice'])
                 <tr>
-                       <td data-sort="{{ strtotime($rowinvoice->date) }}"><font color="red"><b>{{ date("d/M/Y", strtotime($rowinvoice->date)) }}<b></font></td>
+                       <td data-sort="{{ strtotime($rowinvoice->date) }}"><font color="red"><b>{{ report_datetime($rowinvoice->date, $rowinvoice->created_at) }}<b></font></td>
                        <td>{!! $row['type'] !!}</td>
                        <td><b>{{ $rowinvoice->id }}<b></td>
                        <td>{{ fetchpartyname($rowinvoice->party) }}</td>

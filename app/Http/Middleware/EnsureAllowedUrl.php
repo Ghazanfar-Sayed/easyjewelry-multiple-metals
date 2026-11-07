@@ -22,9 +22,48 @@ class EnsureAllowedUrl
     protected const ALIASES = [
         'tradingprofitandloss' => 'profitandlosssheet',
         'trialbalance' => 'profitandlosssheet',
+        'yearendstatement' => 'profitandlosssheet',
         'barcodehistory' => 'viewbarcodes',
+        'stockledger' => 'viewitems',
         'transactionsearch' => 'viewparties',
+        'salesreportbysupplier' => 'salesreportbyitem',
+        'salesreportbypurity' => 'salesreportbyitem',
+        'salesreportbymonth' => 'salesreportbyitem',
+        'salesreportbyitemsummary' => 'salesreportbyitem',
+        'purchasereportbysupplier' => 'purchasereportbyitem',
+        'purchasereportbypurity' => 'purchasereportbyitem',
+        'purchasereportbymonth' => 'purchasereportbyitem',
+        'purchasereportbyitemsummary' => 'purchasereportbyitem',
+        'salesreportbycustomertype' => 'salesreportbyparty',
+        'salesreportprofitbycustomer' => 'profitandlosssheet',
+        'salesreportexpensesbycustomer' => 'viewexpenses',
+        'purchasereportbysuppliertype' => 'purchasereportbyparty',
+        'purchasereportfixbills' => 'purchasereportbyitem',
+        'purchasereportunfixbills' => 'purchasereportbyitem',
+        'purchasereportfixbarcodes' => 'purchasereportbyitem',
+        'purchasereportunfixbarcodes' => 'purchasereportbyitem',
+        'purchasereportexpensesbysupplier' => 'viewexpenses',
+        'purchasereportstockbysupplier' => 'branch',
+        'vatreportsales' => 'vatreport',
+        'vatreportzerorated' => 'vatreport',
+        'vatreportpurchases' => 'vatreport',
+        'vatreportexpenses' => 'vatreport',
+        'vatreportpaid' => 'vatreport',
+        'vatreportsalesreturns' => 'vatreport',
+        'vatreportpurchasereturns' => 'vatreport',
+        'vatreportreceived' => 'vatreport',
+        'salesreportfixinvoices' => 'salesreportbyitem',
+        'salesreportunfixinvoices' => 'salesreportbyitem',
+        'salesreportover55000' => 'salesreportbyparty',
+        'salesreportrepeatcustomers' => 'salesreportbyparty',
+        'salesreportbynationality' => 'salesreportbyparty',
     ];
+
+    /** The legacy page (without ".php") whose permission opens "/$page". */
+    public static function legacyPage(string $page): string
+    {
+        return self::ALIASES[$page] ?? $page;
+    }
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -43,7 +82,7 @@ class EnsureAllowedUrl
 
         $path = trim($request->path(), '/');
         $page = $path === '' ? 'index' : basename($path);
-        $legacyName = (self::ALIASES[$page] ?? $page).'.php';
+        $legacyName = self::legacyPage($page).'.php';
 
         if (! in_array($legacyName, $allowed, true)) {
             return redirect('/');

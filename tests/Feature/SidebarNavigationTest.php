@@ -125,6 +125,28 @@ class SidebarNavigationTest extends TestCase
         }
     }
 
+    /** The legacy sidebar linked Account Openings beside Party Openings; the reorganised menu had lost it. */
+    public function test_account_openings_sits_under_accounting(): void
+    {
+        $html = $this->sidebarOf($this->admin(), '/dailyreport');
+
+        $at = strpos($html, '/accountopenings"');
+
+        $this->assertNotFalse($at, 'Account Openings is missing from the sidebar');
+        $this->assertGreaterThan(strpos($html, $this->header('accounting')), $at);
+        $this->assertLessThan(strpos($html, $this->header('reports')), $at);
+    }
+
+    public function test_a_role_that_may_open_account_openings_sees_the_link(): void
+    {
+        $this->assertStringContainsString('/accountopenings"', $this->sidebarOf($this->restrictedTo('accountopenings.php'), '/accountopenings'));
+    }
+
+    public function test_a_role_that_may_not_open_account_openings_does_not_see_the_link(): void
+    {
+        $this->assertStringNotContainsString('/accountopenings"', $this->sidebarOf($this->restrictedTo('viewinvoices.php,viewsalesreturns.php'), '/viewinvoices'));
+    }
+
     /** A heading may never stand on its own above pages the role cannot open. */
     public function test_a_section_hides_when_the_role_may_not_open_anything_under_it(): void
     {

@@ -51,8 +51,8 @@ class AdminPanelProvider extends PanelProvider
      * headings; the comments mark where each one starts and the two sidebars stay in step.
      */
     public const GROUPS = [
-        // Everyday
-        'Reminders', 'Search',
+        // Everyday (AI Assistant: added after the port)
+        'Reminders', 'Search', 'AI Assistant',
         // Sales
         'Metal Sales', 'Sales Return Credit Notes', 'Orders', 'Metal Layaway',
         // Purchasing
@@ -66,7 +66,7 @@ class AdminPanelProvider extends PanelProvider
         // Accounting
         'Accounts', 'Journals', 'Cheques', 'Bank Transfers', 'Openings',
         // Reports
-        'Reports',
+        'Reports', 'VAT Reports',
         // Administration
         'Users', 'Settings', 'Shopify',
     ];
@@ -105,6 +105,7 @@ class AdminPanelProvider extends PanelProvider
         'Bank Transfers' => Heroicon::OutlinedArrowsRightLeft,
         'Reminders' => Heroicon::OutlinedClock,                     // fa-clock
         'Reports' => Heroicon::OutlinedChartBar,                    // fa-clipboard-check
+        'VAT Reports' => Heroicon::OutlinedCalculator,             // added after the port
         'Parties' => Heroicon::OutlinedUsers,                       // fa-people-arrows
         'Cheques' => Heroicon::OutlinedReceiptPercent,              // fa-receipt
         'Journals' => Heroicon::OutlinedBookOpen,                   // fa-book
@@ -112,6 +113,7 @@ class AdminPanelProvider extends PanelProvider
         'Accounts' => Heroicon::OutlinedBuildingLibrary,            // fa-university
         'Users' => Heroicon::OutlinedUserGroup,                     // fa-users
         'Search' => Heroicon::OutlinedMagnifyingGlass,              // fa-search (added after the port)
+        'AI Assistant' => Heroicon::OutlinedChatBubbleLeftRight,    // fa-robot (added after the port)
         'Settings' => Heroicon::OutlinedCog6Tooth,                  // fa-cogs
         'Shopify' => Heroicon::OutlinedBuildingStorefront,          // fa-store
     ];
@@ -235,6 +237,10 @@ class AdminPanelProvider extends PanelProvider
             // After the logo, not TOPBAR_START: that hook renders before the brand, which put
             // the rates to the left of it and pushed the logo into the middle of the bar.
             ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn (): string => view('filament.metal-rates')->render())
+            // The reminder box: the classic navbar's reminders, on the same side of the bar as there.
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.reminders')->render())
+            // The floating AI Assistant button (added after the port), the same one the classic layout shows.
+            ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('ai.partials.launcher')->render())
             ->navigationGroups(array_map(fn (string $g) => NavigationGroup::make($g)->icon(self::GROUP_ICONS[$g] ?? null)->collapsed(), self::GROUPS))
             // Legacy pages not yet rebuilt in Filament stay reachable from the panel sidebar.
             ->navigationItems(self::legacyNavigationItems())

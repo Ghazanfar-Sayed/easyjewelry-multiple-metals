@@ -77,11 +77,11 @@ class XReport extends Page implements HasTable
             ->defaultPaginationPageOption(self::DEFAULT_PAGE_OPTION)
             ->striped(false)
             ->columns([
+                TextColumn::make('date')->label('Date & Time')->weight('bold')->color('danger')
+                    ->formatStateUsing(fn ($state, array $record) => $state === null ? '' : report_datetime($state, $record['created_at'] ?? null)),
                 TextColumn::make('ref')->label('Ref')->weight(fn (array $record) => $record['is_invoice'] ? 'bold' : null),
                 TextColumn::make('vat')->label('VAT')->html()->alignEnd()
                     ->formatStateUsing(fn ($state, array $record) => PartyStatement::amountHtml($state, $amount, $record['currencyabb'])),
-                TextColumn::make('date')->label('Date')->weight('bold')->color('danger')
-                    ->formatStateUsing(fn ($state) => $state === null ? '' : LegacyList::fmtDate($state)),
                 TextColumn::make('doc_id')->label('ID')->weight('bold'),
                 TextColumn::make('party')->label('Party'),
                 TextColumn::make('total')->label('Total')->html()->alignEnd()
@@ -146,11 +146,7 @@ class XReport extends Page implements HasTable
 
         $rows = [];
 
-        $invoices = DB::table('tbl_invoice')
-            ->whereBetween('date', [$fromdate, $todate])
-            ->orderBy('vat', 'desc')
-            ->orderBy('invoicerefnumber', 'desc')
-            ->get();
+        $invoices = chronological_order(DB::table('tbl_invoice')->whereBetween('date', [$fromdate, $todate]))->get();
 
         // the line items and party names of every listed invoice in one query each (was one per invoice)
         $vatinvoices = $invoices->filter(fn ($i) => (float) $i->total - (float) $i->subtotal != 0);
@@ -174,6 +170,7 @@ class XReport extends Page implements HasTable
                 'ref' => (string) $rowinvoice->invoicerefnumber,
                 'vat' => (float) $rowinvoice->total - (float) $rowinvoice->subtotal,
                 'date' => $rowinvoice->date,
+                'created_at' => $rowinvoice->created_at,
                 'doc_id' => $rowinvoice->id,
                 'party' => $partynames[(int) $rowinvoice->party] ?? (string) fetchpartyname($rowinvoice->party),
                 'total' => (float) $rowinvoice->total,
@@ -188,7 +185,7 @@ class XReport extends Page implements HasTable
                     'ref' => '',
                     'vat' => (float) $rowinvoicedetails->total - (float) $rowinvoicedetails->subtotal,
                     'date' => null,
-                    // legacy printed the barcode id in the "Date" column and the item code in "ID"
+                    // the barcode id under ID and the item code under Party
                     'doc_id' => $rowinvoicedetails->item_details_id,
                     'party' => (string) fetchitemcode($rowinvoicedetails->item_id),
                     'total' => (float) $rowinvoicedetails->total,

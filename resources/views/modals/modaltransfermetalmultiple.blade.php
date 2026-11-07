@@ -1,4 +1,6 @@
-{{-- Port of modals/modaltransfermetalmultiple.php (POST handler: Modals\ModaltransfermetalmultipleController) --}}
+{{-- Port of modals/modaltransfermetalmultiple.php (POST handler: Modals\ModaltransfermetalmultipleController).
+     The barcodes of the logged-in user's branch(es), as the legacy $_SESSION['branch']: a page's own $branch
+     (the stock page of one branch, a document) must not narrow them. --}}
 <form type="action" method="post" action="{{ url('/modals/modaltransfermetalmultiple') }}">
 @csrf
 <div class="modal fade" id="transfermetalmultiplemodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
@@ -51,7 +53,7 @@
         <label>Item</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group" style="flex:1">
 
-                  <select  class="form-control itemdetailsidtransfermetalmultiple" multiple="multiple" data-width="100%" name="itemdetailsidtransfermetalmultiple[]" id="itemdetailsidtransfermetalmultiple" autocomplete="off"   required><option value="" disabled selected>Select Barcode</option>{!! getavailableitems($branch, 2) !!}</select>
+                  <select  class="form-control itemdetailsidtransfermetalmultiple" multiple="multiple" data-width="100%" name="itemdetailsidtransfermetalmultiple[]" id="itemdetailsidtransfermetalmultiple" autocomplete="off"   required><option value="" disabled selected>Select Barcode</option>{!! getavailableitems(\App\Support\Legacy::branch(), 2) !!}</select>
                   <div class="input-group-append">
                     <span class="input-group-text"><i class="fas fa-gem" style="color:black"></i></span>
                   </div>

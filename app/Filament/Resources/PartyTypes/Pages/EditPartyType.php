@@ -4,12 +4,15 @@ namespace App\Filament\Resources\PartyTypes\Pages;
 
 use App\Filament\Resources\PartyTypes\PartyTypeResource;
 use App\Filament\Resources\PartyTypes\Tables\PartyTypesTable;
+use App\Filament\Support\GuardsEditConflict;
 use App\Models\PartyType;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditPartyType extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = PartyTypeResource::class;
 
     protected function getRedirectUrl(): string

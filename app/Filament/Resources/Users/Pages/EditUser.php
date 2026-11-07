@@ -3,11 +3,14 @@
 namespace App\Filament\Resources\Users\Pages;
 
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Support\GuardsEditConflict;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\DB;
 
 class EditUser extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = UserResource::class;
 
     /** The legacy modals reloaded the list after saving. */
@@ -39,5 +42,6 @@ class EditUser extends EditRecord
     protected function afterSave(): void
     {
         DB::table('tbl_token_auth')->where('username', strtolower((string) $this->record->useremail))->delete();
+        $this->refreshEditGuard(saved: true);
     }
 }

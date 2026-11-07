@@ -8,6 +8,7 @@ use App\Filament\Resources\ExchangeMetals\Tables\ExchangeMetalsTable;
 use App\Filament\Support\ExchangeItemPicker;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
  */
 class EditExchangeMetal extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */

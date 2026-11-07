@@ -52,6 +52,9 @@ class SiteConfig
             'weight_accuracy' => (int) ($r->weight_accuracy ?? 3),
             'amount_accuracy' => (int) ($r->amount_accuracy ?? 2),
             'vat_rate' => (float) ($r->vat_rate ?? 0),
+            // the VAT return periods chosen on the VAT Report page (App\Support\VatPeriods): 1-3 = the month
+            // the first quarter starts in, 0 = monthly
+            'vat_period' => (int) ($r->vat_period ?? 2),
             // The legacy config multiplied the stored value by 0.27218291. The column is read-only
             // in both settings screens, so a 0 (fresh install) falls back to the legacy 31.1035 —
             // every metal-rate conversion divides by this value.

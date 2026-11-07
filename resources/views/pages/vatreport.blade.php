@@ -37,10 +37,25 @@
 
         <div class="row mb-4">
           <div class="col-md-12 text-center">
-            <button type="button" class="btn btn-info btn-lg m-2 px-4 shadow-sm" onclick="setPresetDates('{{ $nov_jan_from }}', '{{ $nov_jan_to }}')">Nov-Dec-Jan</button>
-            <button type="button" class="btn btn-success btn-lg m-2 px-4 shadow-sm" onclick="setPresetDates('{{ $feb_apr_from }}', '{{ $feb_apr_to }}')">Feb-Mar-Apr</button>
-            <button type="button" class="btn btn-primary btn-lg m-2 px-4 shadow-sm" onclick="setPresetDates('{{ $may_jul_from }}', '{{ $may_jul_to }}')">May-Jun-Jul</button>
-            <button type="button" class="btn btn-danger btn-lg m-2 px-4 shadow-sm" onclick="setPresetDates('{{ $aug_oct_from }}', '{{ $aug_oct_to }}')">Aug-Sep-Oct</button>
+            {{-- the legacy four quarters by default; added after the port: the company's own VAT quarters or months (App\Support\VatPeriods) --}}
+            @foreach ($quarters as $i => [$label, $from, $to])
+            <button type="button" class="btn {{ ['btn-info', 'btn-success', 'btn-primary', 'btn-danger'][$i % 4] }} {{ count($quarters) > 4 ? '' : 'btn-lg' }} m-2 px-4 shadow-sm" onclick="setPresetDates('{{ $from }}', '{{ $to }}')">{{ $label }}</button>
+            @endforeach
+            @if (\App\Support\VatPeriods::canChange())
+            <form method="post" action="{{ url('/vatreport') }}" class="form-inline justify-content-center mt-2">
+              @csrf
+              <label class="mr-2 text-muted" for="vat_period"><i class="fas fa-cog mr-1"></i> VAT Quarter</label>
+              <select class="form-control form-control-sm mr-2" name="vat_period" id="vat_period">
+                @foreach (\App\Support\VatPeriods::OPTIONS as $value => $option)
+                <option value="{{ $value }}" @selected($value === \App\Support\VatPeriods::setting())>{{ $option }}</option>
+                @endforeach
+              </select>
+              @foreach (array_filter(request()->only(['fromdate', 'todate', 'branch']), 'filled') as $name => $value)
+              <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+              @endforeach
+              <button type="submit" class="btn btn-sm btn-outline-secondary" name="savevatperiod" value="1">Save</button>
+            </form>
+            @endif
           </div>
         </div>
 
@@ -114,7 +129,7 @@
                 <tbody>
                         {{-- Row 1: VAT on Sales --}}
                         <tr>
-                        <td>VAT on Sales</td>
+                        <td><a href="{{ url('/vatreportsales').'?'.http_build_query(array_filter(request()->only(['fromdate', 'todate', 'branch']), 'filled')) }}" title="Every document behind this line">VAT on Sales</a></td>
                         <td>{{ number_format($sales_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #f4fcf4; font-weight: bold; color: #198754;">{{ number_format($sales_net_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #fffaf0; font-weight: bold; color: #b78103;">{{ number_format($sales_total_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
@@ -124,17 +139,17 @@
 
                         {{-- Row 2: Zero Rated Sales --}}
                         <tr>
-                        <td>Zero Rated Sales</td>
+                        <td><a href="{{ url('/vatreportzerorated').'?'.http_build_query(array_filter(request()->only(['fromdate', 'todate', 'branch']), 'filled')) }}" title="Every document behind this line">Zero Rated Sales</a></td>
                         <td>0.00 <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #f4fcf4; font-weight: bold; color: #198754;">{{ number_format($zero_sales_net_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #fffaf0; font-weight: bold; color: #b78103;">{{ number_format($zero_sales_row_total, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #f8f9fa; font-weight: bold; color: #333;">{{ $submitted_text }}</td>
-                        <td align="center">-</td>
+                        <td align="center"><a type="button" class="btn btn-primary btn-lg px-3" href="{{ url('/vatreportdetail?fromdate='.$fromdate.'&todate='.$todate.'&type=8') }}"><i class="fas fa-eye"></i></a></td>
                         </tr>
 
                         {{-- Row 3: VAT on Sales Return --}}
                         <tr>
-                        <td>VAT on Sales Return</td>
+                        <td><a href="{{ url('/vatreportsalesreturns').'?'.http_build_query(array_filter(request()->only(['fromdate', 'todate', 'branch']), 'filled')) }}" title="Every document behind this line">VAT on Sales Return</a></td>
                         <td>{{ number_format($sales_return_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #f4fcf4; font-weight: bold; color: #198754;">{{ number_format($sales_return_net_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #fffaf0; font-weight: bold; color: #b78103;">{{ number_format($sales_return_total_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
@@ -144,7 +159,7 @@
 
                         {{-- Row 4: VAT on Purchase --}}
                         <tr>
-                        <td>VAT on Purchase</td>
+                        <td><a href="{{ url('/vatreportpurchases').'?'.http_build_query(array_filter(request()->only(['fromdate', 'todate', 'branch']), 'filled')) }}" title="Every document behind this line">VAT on Purchase</a></td>
                         <td>{{ number_format($purchase_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #f4fcf4; font-weight: bold; color: #198754;">{{ number_format($purchase_net_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #fffaf0; font-weight: bold; color: #b78103;">{{ number_format($purchase_total_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
@@ -154,7 +169,7 @@
 
                         {{-- Row 5: VAT on Purchase Return --}}
                         <tr>
-                        <td>VAT on Purchase Return</td>
+                        <td><a href="{{ url('/vatreportpurchasereturns').'?'.http_build_query(array_filter(request()->only(['fromdate', 'todate', 'branch']), 'filled')) }}" title="Every document behind this line">VAT on Purchase Return</a></td>
                         <td>{{ number_format($purchase_return_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #f4fcf4; font-weight: bold; color: #198754;">{{ number_format($purchase_return_net_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #fffaf0; font-weight: bold; color: #b78103;">{{ number_format($purchase_return_total_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
@@ -164,7 +179,7 @@
 
                         {{-- Row 6: VAT on Expense --}}
                         <tr>
-                        <td>VAT on Expense</td>
+                        <td><a href="{{ url('/vatreportexpenses').'?'.http_build_query(array_filter(request()->only(['fromdate', 'todate', 'branch']), 'filled')) }}" title="Every document behind this line">VAT on Expense</a></td>
                         <td>{{ number_format($expense_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #f4fcf4; font-weight: bold; color: #198754;">{{ number_format($expense_net_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #fffaf0; font-weight: bold; color: #b78103;">{{ number_format($expense_total_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
@@ -174,7 +189,7 @@
 
                         {{-- Row 7: VAT Paid --}}
                         <tr>
-                        <td>VAT Paid</td>
+                        <td><a href="{{ url('/vatreportpaid').'?'.http_build_query(array_filter(request()->only(['fromdate', 'todate', 'branch']), 'filled')) }}" title="Every document behind this line">VAT Paid</a></td>
                         <td>{{ number_format($vat_paid_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #f4fcf4; font-weight: bold; color: #198754;">-</td>
                         <td style="background-color: #fffaf0; font-weight: bold; color: #b78103;">-</td>
@@ -184,7 +199,7 @@
 
                         {{-- Row 8: VAT Received --}}
                         <tr>
-                        <td>VAT Received</td>
+                        <td><a href="{{ url('/vatreportreceived').'?'.http_build_query(array_filter(request()->only(['fromdate', 'todate', 'branch']), 'filled')) }}" title="Every document behind this line">VAT Received</a></td>
                         <td>{{ number_format($vat_received_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #f4fcf4; font-weight: bold; color: #198754;">{{ number_format($vat_received_net_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td style="background-color: #fffaf0; font-weight: bold; color: #b78103;">{{ number_format($vat_received_total_amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
@@ -259,6 +274,15 @@
             </div>
           </div>
         </div>
+
+        {{-- added after the port: the sales and purchases per VAT code of the items (VatRegisterService::byVatCode()) --}}
+        <h5 class="font-weight-bold mt-3">By VAT Code</h5>
+        <p class="text-muted small">Every line of the sales and purchases (VAT free, returns taken off) by the VAT code of its item; the VAT columns add up to VAT on Sales &minus; VAT on Sales Return and VAT on Purchase &minus; VAT on Purchase Return.</p>
+        @include('partials.vat-by-code-table', [
+            'money' => fn (float $value): string => number_format($value, $amount_accuracy).' <b>'.e(fetchcurrencyabb(1)).'</b>',
+            'tableClass' => 'table table-bordered table-striped table-sm',
+            'numClass' => 'text-right',
+        ])
 
         </div>
       </div>

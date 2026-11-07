@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Expenses\Pages;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\ExpenseMain;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateExpense extends CreateRecord
 {
+    use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = ExpenseResource::class;

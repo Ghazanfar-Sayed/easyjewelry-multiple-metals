@@ -5,7 +5,9 @@ namespace App\Filament\Pages\Reports;
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
+use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\BalanceSheetDifference;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use BackedEnum;
@@ -22,7 +24,7 @@ use UnitEnum;
 /**
  * Filament replacement for balancesheet1.php (Balancesheet1Controller) —
  * "Reports > Balance Sheet": one table with the three legacy blocks
- * "Partners & Equities", "Stock & Liabilities" and "Total".
+ * "Capital (Partners & Equities)", "Stock & Liabilities" and "Difference".
  *
  * Access: the legacy sidebar showed this entry only to an admin whose session branch is 0
  * (role == 1 and branch == 0), so canAccess() repeats exactly that.
@@ -43,9 +45,11 @@ use UnitEnum;
  *    non-barcoded items, fetchnonbarcodemakingrate() x the weight used above (0 until some
  *    document gives that stock a rate);
  *  - the VAT liability block ignores the date range completely (no BETWEEN at all) and is
- *    negated before it is added to the total;
- *  - the "Partners & Equities" subtotal is added to the "Stock & Liabilities" subtotal in
- *    the "Total" block, so the partners' balances are counted twice on the page.
+ *    negated before it is added to the total.
+ *
+ * Deviation: capital prints positive (Account::capital()), not with the ledger's minus, so the
+ * legacy "Total" block is now "Difference": "Stock & Liabilities" less capital, 0 when the books agree.
+ * Added: under it, how the amount received on sales, tax included, becomes that Difference (App\Services\BalanceSheetDifference).
  */
 class BalanceSheet extends Page implements HasTable
 {
@@ -116,8 +120,8 @@ class BalanceSheet extends Page implements HasTable
 
         $rows = [];
 
-        // ---------------- Partners & Equities ----------------
-        $rows[] = self::sectionRow('Partners & Equities');
+        // ---------------- Capital (Partners & Equities) ----------------
+        $rows[] = self::sectionRow('Capital (Partners & Equities)');
 
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
@@ -133,8 +137,8 @@ class BalanceSheet extends Page implements HasTable
             $rows[] = [
                 'type' => '<b>'.e((string) fetchbranchname($rowparty->branch)).'</b> : '
                     .e((string) fetchpartyname($rowparty->id)).' ('.e($this->currencyAbb($rowparty->currency)).')',
-                'metal' => $weight($metalbalance),
-                'currency' => $money($currencybalance, $this->currencyAbb($rowparty->currency)),
+                'metal' => $weight(Account::capital($metalbalance)),
+                'currency' => $money(Account::capital($currencybalance), $this->currencyAbb($rowparty->currency)),
                 'url' => PartyStatement::getUrl().'?party='.$rowparty->id,
                 'section' => false,
                 'total' => false,
@@ -144,7 +148,8 @@ class BalanceSheet extends Page implements HasTable
         $tttmetalbalance = $totalmetalbalance;
         $tttcurrencybalance = $totalcurrencybalance;
 
-        $rows[] = self::totalRow($weight($totalmetalbalance), $money($totalcurrencybalance));
+        // the partners above are the breakdown of the Shareholders account
+        $rows[] = self::totalRow($weight(Account::capital($totalmetalbalance)), $money(Account::capital($totalcurrencybalance)), Account::shareholdersLabel());
 
         // ---------------- Stock & Liabilities ----------------
         $rows[] = self::sectionRow('Stock & Liabilities');
@@ -262,11 +267,25 @@ class BalanceSheet extends Page implements HasTable
 
         $rows[] = self::totalRow($weight($ttotalmetalbalance), $money($ttotalcurrencybalance));
 
-        // ---------------- Total ----------------
-        $rows[] = self::sectionRow('Total');
+        // ---------------- Difference ----------------
+        // the balances behind capital are still the ledger's, credit minus
+        $rows[] = self::sectionRow('Difference');
         $rows[] = self::totalRow(
             $weight($ttotalmetalbalance + $tttmetalbalance),
             $money($ttotalcurrencybalance + $tttcurrencybalance),
+        );
+
+        // ---------------- How the Difference is made up ----------------
+        $rows[] = self::sectionRow(BalanceSheetDifference::TITLE);
+
+        foreach (app(BalanceSheetDifference::class)->lines($ttotalcurrencybalance + $tttcurrencybalance, $vatbalance, $gettodate) as $line) {
+            $rows[] = self::figureRow($line['label'], '', $money($line['amount']), null);
+        }
+
+        $rows[] = self::totalRow(
+            $weight($ttotalmetalbalance + $tttmetalbalance),
+            $money($ttotalcurrencybalance + $tttcurrencybalance),
+            'Difference',
         );
 
         return $rows;
@@ -279,9 +298,9 @@ class BalanceSheet extends Page implements HasTable
     }
 
     /** @return array<string, mixed> */
-    protected static function totalRow(string $metal, string $currency): array
+    protected static function totalRow(string $metal, string $currency, string $label = ''): array
     {
-        return ['type' => '', 'metal' => $metal, 'currency' => $currency, 'url' => null, 'section' => false, 'total' => true];
+        return ['type' => $label === '' ? '' : '<b>'.e($label).'</b>', 'metal' => $metal, 'currency' => $currency, 'url' => null, 'section' => false, 'total' => true];
     }
 
     /** @return array<string, mixed> */

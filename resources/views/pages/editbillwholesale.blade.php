@@ -8,6 +8,7 @@
 
 @section('content')
 <form type="action" method="post" action="{{ url('/editbillwholesale?id='.$id) }}" id="formeditbillwholesale">
+  <x-edit-guard doc="bill" />
 @csrf
 
   <!-- Content Wrapper. Contains page content -->

@@ -21,8 +21,8 @@
           </div>
           <div class="col-sm-6" style="text-align:right">
             <a href="{{ url('/metalrevaluationreport?id='.$row->id) }}" target="_blank"
-               class="btn btn-secondary btnprintviewmetalrevaluation">
-              <i class="fas fa-print"></i> Report
+               class="btn btn-success btnprintviewmetalrevaluation">
+              <i class="fas fa-print"></i> Print
             </a>
             @if ($role == 1)
               <a href="{{ url('/metalrevaluationaudit?revaluation='.$row->id) }}" class="btn btn-info">
@@ -200,6 +200,7 @@
             {{-- Step 7: the only action that writes stock --}}
             <form method="post" action="{{ url('/postmetalrevaluation?id='.$row->id) }}" id="postform">
               @csrf
+              <x-edit-guard doc="metal_revaluation" :id="$row->id" />
               {{-- The submit flag has to be a hidden input, NOT just the button's name: the
                    confirmation dialog submits this form programmatically, and a jQuery .submit()
                    does not carry a submit button's name/value - so the POST would arrive without

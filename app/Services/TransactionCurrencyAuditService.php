@@ -13,10 +13,11 @@ use Throwable;
  * diff and summary rules. A voucher is a single row (no lines, no payments list).
  *
  * The same table also holds the payments that invoices, bills, schemes, layaways and
- * orders write for themselves; those are added / removed by their own documents (and
- * logged in those documents' audit logs). Only the currency-transaction pages' own
- * writes are recorded here — including an edit, delete or print of such a linked
- * payment through them, which the "Linked to" field then names.
+ * orders write for themselves. Invoice and bill payments are logged here as well, by
+ * the invoice / bill audit (InvoiceAuditService::recordLinkedPayments()) whenever the
+ * document is added, edited or deleted; the "Linked to" field names the document.
+ * Scheme, layaway and order payments are not (yet) — only the currency-transaction
+ * pages' own writes of those are.
  */
 class TransactionCurrencyAuditService extends InvoiceAuditService
 {

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\FixMetals\Pages;
 use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\FixMetals\Schemas\FixMetalForm;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
 use App\Support\Metal;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  */
 class EditFixMetal extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */

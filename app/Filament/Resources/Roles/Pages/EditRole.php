@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Roles\Pages;
 
 use App\Filament\Resources\Roles\RoleResource;
+use App\Filament\Support\GuardsEditConflict;
 use App\Models\Role;
 use App\Support\Permissions;
 use Filament\Actions\DeleteAction;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 
 class EditRole extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = RoleResource::class;
 
     protected function getRedirectUrl(): string

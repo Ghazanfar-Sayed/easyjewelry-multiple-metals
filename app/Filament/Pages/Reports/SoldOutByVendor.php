@@ -90,7 +90,8 @@ class SoldOutByVendor extends ReportPage
             .' FROM tbl_invoice_details t2'
             .' INNER JOIN tbl_invoice t1 ON t1.id = t2.invoice_id'
             .' INNER JOIN tbl_item_barcode ib ON ib.id = t2.item_details_id'
-            .' WHERE t2.item_details_id != 0 AND t1.date BETWEEN ? AND ?';
+            .' WHERE t2.item_details_id != 0 AND t1.date BETWEEN ? AND ?'
+            .' ORDER BY t1.date, t1.created_at, t1.id, t2.id';
 
         $items = DB::select($sql, [$fromdate, $todate]);
 
@@ -165,12 +166,9 @@ class SoldOutByVendor extends ReportPage
             }
         }
 
-        // legacy DataTables rowGroup on the vendor column + "order": [0,'desc']
-        // A paginated list needs a total order, otherwise a row could shift between pages when
-        // MySQL returns the rows in a different order: the legacy sort key is kept first and a
-        // unique column breaks the ties (which the legacy page left to the DB / DataTables).
-        usort($rows, fn (array $a, array $b) => [(string) $b['vendor'], $a['barcode']]
-            <=> [(string) $a['vendor'], $b['barcode']]);
+        // legacy DataTables rowGroup on the vendor column + "order": [0,'desc']; within a vendor
+        // the pieces stay in the order of the query (usort is stable): by the date and time of the sale
+        usort($rows, fn (array $a, array $b) => (string) $b['vendor'] <=> (string) $a['vendor']);
 
         return $rows;
     }

@@ -2,6 +2,9 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\AnalysisTabs;
+use App\Services\PurchaseAnalysisService;
+use App\Services\TradeAnalysis;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Tables\Columns\TextColumn;
@@ -21,15 +24,39 @@ use Illuminate\Support\Facades\DB;
  * The legacy <tfoot> is the last row of the table, **including the legacy footer
  * bugs** (see the "legacy bug" comments); fixing one here means fixing the
  * classic page too.
+ *
+ * Added after the port (Support\AnalysisTabs on PurchaseAnalysisService): By Supplier / By Purity /
+ * By Month / Item Summary (allowed by purchasereportbyitem.php), By Supplier Type
+ * (purchasereportbyparty.php), Fix Bills / Unfix Bills (one row per bill of that type) and Fix /
+ * Unfix Barcodes (one row per barcoded piece of such a bill, with its supplier), allowed by
+ * purchasereportbyitem.php, Expenses By Supplier (viewexpenses.php) and Stock By Supplier
+ * (branch.php, the stock page).
+ *
+ * The four legacy tabs list a row per branch, item, party or user, so unlike the legacy pages they
+ * leave out a row that would print nothing but zeros (report_row_is_zero()), the classic pages too.
+ * Its figures still go into the totals; with no row left the table is empty, without its footer.
  */
 class PurchaseReport extends TabbedReportPage
 {
-    /** tab key => [label, legacy page it replaces]. */
+    use AnalysisTabs;
+
+    /** tab key => [label, legacy page it replaces (or, for a tab added after the port, that allows it)]. */
     public const TABS = [
         'branch' => ['By Branch', 'purchasereportbybranch'],
         'item' => ['By Item', 'purchasereportbyitem'],
         'party' => ['By Party', 'purchasereportbyparty'],
         'purchaser' => ['By Purchaser', 'purchasereportbypurchaser'],
+        'supplier' => ['By Supplier', 'purchasereportbyitem'],
+        'purity' => ['By Purity', 'purchasereportbyitem'],
+        'month' => ['By Month', 'purchasereportbyitem'],
+        'itemsummary' => ['Item Summary', 'purchasereportbyitem'],
+        'partytype' => ['By Supplier Type', 'purchasereportbyparty'],
+        'fixinvoices' => ['Fix Bills', 'purchasereportbyitem'],
+        'unfixinvoices' => ['Unfix Bills', 'purchasereportbyitem'],
+        'fixbarcodes' => ['Fix Barcodes', 'purchasereportbyitem'],
+        'unfixbarcodes' => ['Unfix Barcodes', 'purchasereportbyitem'],
+        'expenses' => ['Expenses By Supplier', 'viewexpenses'],
+        'stock' => ['Stock By Supplier', 'branch'],
     ];
 
     protected static ?string $navigationLabel = 'Purchase Report';
@@ -80,8 +107,33 @@ class PurchaseReport extends TabbedReportPage
         }
     }
 
+    protected function analysis(): TradeAnalysis
+    {
+        return app(PurchaseAnalysisService::class);
+    }
+
+    protected static function analysisItemDetail(): string
+    {
+        return PurchaseReportItemDetail::class;
+    }
+
+    protected static function partyDetail(): string
+    {
+        return PurchaseReportPartyDetail::class;
+    }
+
+    /** A supplier type has no per-supplier tab to open. */
+    protected static function partyTab(): ?string
+    {
+        return null;
+    }
+
     public function getSubheading(): string|Htmlable|null
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisSubheading();
+        }
+
         return match ($this->currentTab()) {
             'item' => 'Purchase Report By Item',
             'party' => 'Purchase Report By Party',
@@ -92,6 +144,10 @@ class PurchaseReport extends TabbedReportPage
 
     protected function filterComponents(): array
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisFilters();
+        }
+
         return [
             self::fromDatePicker()->helperText('Empty = 1970-01-01, like the legacy page.'),
             self::toDatePicker()->helperText('Empty = today.'),
@@ -102,6 +158,10 @@ class PurchaseReport extends TabbedReportPage
 
     public function table(Table $table): Table
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisTable($table);
+        }
+
         $tab = $this->currentTab();
 
         return $table
@@ -113,6 +173,7 @@ class PurchaseReport extends TabbedReportPage
             })
             ->paginated(false)
             ->striped()
+            ->emptyStateHeading('No purchases in this period')
             ->columns(match ($tab) {
                 'item' => $this->itemColumns(),
                 'party' => $this->partyColumns(),
@@ -179,6 +240,10 @@ class PurchaseReport extends TabbedReportPage
             $totalpurchase = (float) ($rowpurchase->stotal ?? 0);
             $totaltotalpurchase += $totalpurchase;
 
+            if (report_row_is_zero([$metalpurchase], [$currencypurchase, $totalpurchase])) {
+                continue;
+            }
+
             $rows[] = [
                 '_detail' => (int) $rowbranch->id,
                 'id' => self::bold(e((string) $rowbranch->id)),
@@ -187,6 +252,10 @@ class PurchaseReport extends TabbedReportPage
                 'currencypurchase' => self::baseMoney($currencypurchase),
                 'totalpurchase' => self::baseMoney($totalpurchase),
             ];
+        }
+
+        if ($rows === []) {
+            return [];
         }
 
         // legacy <tfoot>
@@ -215,7 +284,7 @@ class PurchaseReport extends TabbedReportPage
         ];
     }
 
-    /** purchasereportbyitem.php — one row per item, every item of tbl_item. @return array<array<string, mixed>> */
+    /** purchasereportbyitem.php — one row per item of tbl_item with something to show. @return array<array<string, mixed>> */
     public function itemRows(): array
     {
         $fromdate = $this->fromDate();
@@ -246,6 +315,10 @@ class PurchaseReport extends TabbedReportPage
             $totalgweight += $gweight;
             $totalamount += $stotal;
 
+            if (report_row_is_zero([$qty, $gweight, $pweight], [$stotal])) {
+                continue;
+            }
+
             $rows[] = [
                 '_detail' => (int) $rowitem->id,
                 'item_code' => self::bold(e((string) $rowitem->item_code)),
@@ -254,6 +327,10 @@ class PurchaseReport extends TabbedReportPage
                 'pweight' => self::weight($pweight),
                 'amount' => self::baseMoney($stotal),
             ];
+        }
+
+        if ($rows === []) {
+            return [];
         }
 
         // legacy <tfoot>
@@ -284,7 +361,7 @@ class PurchaseReport extends TabbedReportPage
         ];
     }
 
-    /** purchasereportbyparty.php — every party of the visible branch(es). @return array<array<string, mixed>> */
+    /** purchasereportbyparty.php — the parties of the visible branch(es) with something to show. @return array<array<string, mixed>> */
     public function partyRows(): array
     {
         $fromdate = $this->fromDate();
@@ -329,7 +406,11 @@ class PurchaseReport extends TabbedReportPage
 
             $totalpurchaseprimary = (float) ($sum->stotalprimary ?? 0);
 
-            // the legacy page lists every party, even one without a single bill
+            // the legacy page listed every party, even one without a single bill; this one does not
+            if (report_row_is_zero([$metalpurchase], [$currencypurchase, $currencypurchaseprimary, $totalpurchase, $totalpurchaseprimary])) {
+                continue;
+            }
+
             $rows[] = [
                 '_detail' => (int) $rowparty->id,
                 'id' => self::bold(e((string) $rowparty->id)),
@@ -341,6 +422,10 @@ class PurchaseReport extends TabbedReportPage
                 'totalpurchase' => self::money($totalpurchase, $rowparty->currency),
                 'totalpurchaseprimary' => self::baseMoney($totalpurchaseprimary),
             ];
+        }
+
+        if ($rows === []) {
+            return [];
         }
 
         // legacy <tfoot>.
@@ -413,6 +498,10 @@ class PurchaseReport extends TabbedReportPage
             $totalpurchase = (float) ($rowpurchase->stotal ?? 0);
             $totaltotalpurchase += $totalpurchase;
 
+            if (report_row_is_zero([$metalpurchase], [$currencypurchase, $totalpurchase])) {
+                continue;
+            }
+
             $rows[] = [
                 '_detail' => (int) $rowpurchaser->userid,
                 'id' => self::bold(e((string) $rowpurchaser->userid)),
@@ -421,6 +510,10 @@ class PurchaseReport extends TabbedReportPage
                 'currencypurchase' => self::baseMoney($currencypurchase),
                 'totalpurchase' => self::baseMoney($totalpurchase),
             ];
+        }
+
+        if ($rows === []) {
+            return [];
         }
 
         // legacy <tfoot>.

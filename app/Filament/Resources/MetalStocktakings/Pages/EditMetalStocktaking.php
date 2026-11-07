@@ -6,6 +6,7 @@ use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
 use App\Filament\Resources\MetalStocktakings\Schemas\MetalStocktakingForm;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Support\Legacy;
 use Filament\Resources\Pages\EditRecord;
 
@@ -16,6 +17,7 @@ use Filament\Resources\Pages\EditRecord;
  */
 class EditMetalStocktaking extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */

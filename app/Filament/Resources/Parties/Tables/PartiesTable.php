@@ -54,6 +54,16 @@ class PartiesTable
         return $cache[$party->id] ??= validatedeleteparty($party->id);
     }
 
+    /** Why the delete action is disabled. */
+    public static function deleteTip(Party $party): ?string
+    {
+        if ($party->is_system) {
+            return 'Default shareholder: it can be edited but not deleted';
+        }
+
+        return self::inUse($party) ? 'Party is in use and cannot be deleted' : null;
+    }
+
     public static function configure(Table $table): Table
     {
         $amountAccuracy = (int) cfg('amount_accuracy', 2);
@@ -129,7 +139,7 @@ class PartiesTable
                     ->url(fn () => url('/viewparties')),
                 DeleteAction::make()
                     ->disabled(fn (Party $record) => self::inUse($record))
-                    ->tooltip(fn (Party $record) => self::inUse($record) ? 'Party is in use and cannot be deleted' : null)
+                    ->tooltip(fn (Party $record) => self::deleteTip($record))
                     ->successNotification(Notification::make()->success()->title('Party deleted')),
             ]);
     }

@@ -2,6 +2,7 @@
 @php($sessionbranchid = \App\Support\Legacy::branch())
 <form type="action" method="post" action="{{ url('/modals/modaleditaccount') }}">
 @csrf
+<x-edit-guard doc="account" modal />
 <div class="modal fade" id="editaccountmodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 
@@ -37,7 +38,7 @@
 
         <div class="col-md-6">
 
-            <label>Type</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <label>Account Type &rsaquo; Detail Type</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                       <div class="input-group">
 
                       <select  class="form-control typeeditaccount" name="typeeditaccount" id="typeeditaccount"  autocomplete="off" tabindex="-1" style="pointer-events:none;"     readonly     >
@@ -51,13 +52,15 @@
                           <option value="8">Long Term Liability</option>
                           <option value="9">Loan</option>
                           <option value="10">Opening Balance Equities</option>
+                          {{-- shown for the Shareholders account only; never a choice --}}
+                          <option value="11" disabled>Shareholders' Equity</option>
 
 
                           <option value="" disabled>----------</option>
 
 
                           @foreach (\Illuminate\Support\Facades\DB::table('tbl_subaccount')->get() as $rowsubcategory)
-                            <option value="{{ $rowsubcategory->type }}-{{ $rowsubcategory->id }}" >{{ $rowsubcategory->name }}</option>
+                            <option value="{{ $rowsubcategory->type }}-{{ $rowsubcategory->id }}" >{{ accounttypename($rowsubcategory->type) }} &gt; {{ $rowsubcategory->name }}</option>
                           @endforeach
 
                       </select>
@@ -123,6 +126,27 @@
 
                 </div>
 
+          {{-- QuickBooks "Is sub-account": the options come with the account (ajaxedit type 13 "parentoptions") --}}
+          <div id="subeditaccountwrap">
+          <br>
+          <div class="custom-control custom-checkbox">
+            <input type="checkbox" class="custom-control-input" id="issubeditaccount" name="issubeditaccount" value="1">
+            <label class="custom-control-label" for="issubeditaccount"><b>Is sub-account</b></label>
+          </div>
+          <div id="parenteditaccountwrap" style="display:none">
+            <label>Parent account</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <div class="input-group">
+              <select class="form-control" name="parenteditaccount" id="parenteditaccount" autocomplete="off">
+                <option value="">Select the parent account</option>
+              </select>
+              <div class="input-group-append">
+                <span class="input-group-text"><i class="fas fa-sitemap" style="color:black"></i></span>
+              </div>
+            </div>
+            <small class="text-muted">Accounts of the same type and branch, other than this account's own sub-accounts.</small>
+          </div>
+          </div>
+
     <input name="editaccountid" id="editaccountid" value="" style="display:none">
 
 
@@ -136,4 +160,16 @@
   </div>
   </div>
   </form>
+
+@push('scripts')
+<script>
+$(document).ready(function () {
+  $('#issubeditaccount').on('change', function () {
+    var on = $(this).is(':checked');
+    $('#parenteditaccountwrap').toggle(on);
+    $('#parenteditaccount').prop('required', on);
+  });
+});
+</script>
+@endpush
 

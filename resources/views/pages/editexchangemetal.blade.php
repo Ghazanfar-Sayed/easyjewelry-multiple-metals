@@ -11,6 +11,7 @@
 --}}
 @push('modals')
 <form type="action" method="post"  action="{{ url('/editexchangemetal?id='.$id) }}" >
+  <x-edit-guard doc="exchange_metal" />
 @csrf
 @include('modals.modalentersubdetails')
 @endpush

@@ -1,6 +1,7 @@
 {{-- Edit Metal Type modal (new, no legacy file; POST handler: Modals\ModaleditmetaltypeController) --}}
 <form method="post" action="{{ url('/modals/modaleditmetaltype') }}">
 @csrf
+<x-edit-guard doc="metal_type" modal />
 <div class="modal fade" id="editmetaltypemodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 

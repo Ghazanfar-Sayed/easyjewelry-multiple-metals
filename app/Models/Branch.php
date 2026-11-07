@@ -31,6 +31,7 @@ class Branch extends Model
     protected static function booted(): void
     {
         static::saved(fn () => Metal::flush());
+        static::deleting(fn (Branch $branch) => Party::removeUntouchedShareholder($branch->id));
         static::deleted(function (Branch $branch) {
             DB::table('tbl_branch_metal_type')->where('branch_id', $branch->getKey())->delete();
             Metal::flush();

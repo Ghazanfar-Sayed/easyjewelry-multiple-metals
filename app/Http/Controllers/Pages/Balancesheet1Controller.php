@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\BalanceSheetDifference;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of balancesheet1.php — single-table balance sheet (Partners & Equities / Stock & Liabilities / Total). */
+/** Port of balancesheet1.php — single-table balance sheet (Capital (Partners & Equities) / Stock & Liabilities / Difference). */
 class Balancesheet1Controller extends PageController
 {
     public function index(Request $request)
@@ -38,16 +40,16 @@ class Balancesheet1Controller extends PageController
 
             $partyrows[] = [
                 'party' => $rowparty,
-                'metalbalance' => $metalbalance,
-                'currencybalance' => $currencybalance,
+                'metalbalance' => Account::capital($metalbalance),
+                'currencybalance' => Account::capital($currencybalance),
             ];
         }
 
         $tttmetalbalance = $totalmetalbalance;
         $tttcurrencybalance = $totalcurrencybalance;
 
-        $pemetalbalance = $totalmetalbalance;
-        $pecurrencybalance = $totalcurrencybalance;
+        $pemetalbalance = Account::capital($totalmetalbalance);
+        $pecurrencybalance = Account::capital($totalcurrencybalance);
 
         // ---------------- Stock & Liabilities ----------------
         $tquantity = 0;
@@ -162,6 +164,8 @@ class Balancesheet1Controller extends PageController
         $vatbalance = -1 * $vatbalance;
         $ttotalcurrencybalance += $vatbalance;
 
+        $differencelines = app(BalanceSheetDifference::class)->lines($ttotalcurrencybalance + $tttcurrencybalance, $vatbalance, $gettodate);
+
         return view('pages.balancesheet1', compact(
             'weight_accuracy', 'amount_accuracy',
             'partyrows', 'pemetalbalance', 'pecurrencybalance',
@@ -169,7 +173,8 @@ class Balancesheet1Controller extends PageController
             'partymetalbalance', 'partycurrencybalance',
             'accountgroups', 'vatbalance',
             'ttotalmetalbalance', 'ttotalcurrencybalance',
-            'tttmetalbalance', 'tttcurrencybalance'
+            'tttmetalbalance', 'tttcurrencybalance',
+            'differencelines'
         ));
     }
 }

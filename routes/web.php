@@ -1,5 +1,8 @@
 <?php
 
+use App\Filament\Pages\Reports\Vat\VatOnSales;
+use App\Filament\Pages\Reports\Vat\VatRegisterPage;
+use App\Http\Controllers\Ai;
 use App\Http\Controllers\Ajax\AjaxController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\LoginController;
@@ -43,8 +46,9 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::match(['get', 'post'], '/ajaxdelete', [AjaxController::class, 'ajaxdelete'])->name('ajaxdelete');
         Route::match(['get', 'post'], '/ajaxdeleteattachment', [AjaxController::class, 'ajaxdeleteattachment'])->name('ajaxdeleteattachment');
         Route::match(['get', 'post'], '/ajaxedit', [AjaxController::class, 'ajaxedit'])->name('ajaxedit');
+        Route::post('/ajaxeditpresence', [AjaxController::class, 'ajaxeditpresence'])->name('ajaxeditpresence');
         Route::match(['get', 'post'], '/ajaxfetchbarcodedetails', [AjaxController::class, 'ajaxfetchbarcodedetails'])->name('ajaxfetchbarcodedetails');
-        Route::match(['get', 'post'], '/ajaxgetattachmentpath', [AjaxController::class, 'ajaxgetattachmentpath'])->name('ajaxgetattachmentpath');
+        Route::get('/ajaxfindbarcodeelsewhere', [AjaxController::class, 'ajaxfindbarcodeelsewhere'])->name('ajaxfindbarcodeelsewhere');        Route::match(['get', 'post'], '/ajaxgetattachmentpath', [AjaxController::class, 'ajaxgetattachmentpath'])->name('ajaxgetattachmentpath');
         Route::match(['get', 'post'], '/ajaxgetbank', [AjaxController::class, 'ajaxgetbank'])->name('ajaxgetbank');
         Route::match(['get', 'post'], '/ajaxgetbarcodegweight', [AjaxController::class, 'ajaxgetbarcodegweight'])->name('ajaxgetbarcodegweight');
         Route::match(['get', 'post'], '/ajaxgetfields', [AjaxController::class, 'ajaxgetfields'])->name('ajaxgetfields');
@@ -70,6 +74,27 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::match(['get', 'post'], '/ajaxviewtransactionsc1', [AjaxController::class, 'ajaxviewtransactionsc1'])->name('ajaxviewtransactionsc1');
     });
 
+    // ---- AI Assistant (port-era; App\Http\Controllers\Ai). The JSON / stream endpoints check the
+    // page.aiassistant permission themselves (they are not pages, so not behind allowed.url). ----
+    Route::prefix('ai')->name('ai.')->group(function () {
+        Route::get('/conversations', [Ai\AiChatController::class, 'conversations'])->name('conversations');
+        Route::get('/conversations/{id}', [Ai\AiChatController::class, 'show'])->whereNumber('id')->name('conversation');
+        Route::post('/conversations/{id}/rename', [Ai\AiChatController::class, 'rename'])->whereNumber('id')->name('rename');
+        Route::post('/conversations/{id}/delete', [Ai\AiChatController::class, 'destroy'])->whereNumber('id')->name('delete');
+        Route::post('/chat', [Ai\AiChatController::class, 'chat'])->name('chat');
+        Route::get('/commands', [Ai\AiChatController::class, 'commands'])->name('commands');
+        Route::get('/go', [Ai\AiChatController::class, 'go'])->name('go');
+        Route::post('/drafts/{uuid}/discard', [Ai\AiChatController::class, 'discardDraft'])->name('draft.discard');
+        Route::post('/reminders/{id}/undo', [Ai\AiChatController::class, 'undoReminder'])->whereNumber('id')->name('reminder.undo');
+        Route::post('/files', [Ai\AiChatController::class, 'upload'])->name('file.upload');
+        Route::get('/files/{uuid}', [Ai\AiChatController::class, 'file'])->name('file');
+        Route::get('/reports/{uuid}', [Ai\AiReportController::class, 'print'])->name('report');
+        Route::get('/reports/{uuid}/csv', [Ai\AiReportController::class, 'csv'])->name('report.csv');
+        Route::get('/reports/{uuid}/xlsx', [Ai\AiReportController::class, 'xlsx'])->name('report.xlsx');
+    });
+    // Settings > General "AI Assistant" card (its own form; checks the generalset permission)
+    Route::post('/generalset/ai', [Pages\AisettingsController::class, 'store'])->name('generalset.ai');
+
     // ---- Modal form handlers (modals/*.php POST blocks) ----
     // Each modal form needs the role permission listed in Permissions::MODALS.
     Route::prefix('modals')->name('modals.')->middleware(['modal.permission', 'closing.date'])->group(function () {
@@ -81,6 +106,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/modaladditem', [Modals\ModaladditemController::class, 'store'])->name('modaladditem');
         Route::post('/modaladdmetaltype', [Modals\ModaladdmetaltypeController::class, 'store'])->name('modaladdmetaltype');
         Route::post('/modaladditemcategory', [Modals\ModaladditemcategoryController::class, 'store'])->name('modaladditemcategory');
+        Route::post('/modaladdvatcode', [Modals\ModaladdvatcodeController::class, 'store'])->name('modaladdvatcode');
         Route::post('/modaladdlocation', [Modals\ModaladdlocationController::class, 'store'])->name('modaladdlocation');
         Route::post('/modaladdparty', [Modals\ModaladdpartyController::class, 'store'])->name('modaladdparty');
         Route::post('/modaladdparty1', [Modals\Modaladdparty1Controller::class, 'store'])->name('modaladdparty1');
@@ -106,6 +132,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/modaledititem', [Modals\ModaledititemController::class, 'store'])->name('modaledititem');
         Route::post('/modaleditmetaltype', [Modals\ModaleditmetaltypeController::class, 'store'])->name('modaleditmetaltype');
         Route::post('/modaledititemcategory', [Modals\ModaledititemcategoryController::class, 'store'])->name('modaledititemcategory');
+        Route::post('/modaleditvatcode', [Modals\ModaleditvatcodeController::class, 'store'])->name('modaleditvatcode');
         Route::post('/modaleditlocation', [Modals\ModaleditlocationController::class, 'store'])->name('modaleditlocation');
         Route::post('/modaleditparty', [Modals\ModaleditpartyController::class, 'store'])->name('modaleditparty');
         Route::post('/modaleditpartyopening', [Modals\ModaleditpartyopeningController::class, 'store'])->name('modaleditpartyopening');
@@ -244,6 +271,13 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::post('/fixmetal', [Pages\FixmetalController::class, 'store']);
         Route::get('/generalbac', [Pages\GeneralbacController::class, 'index'])->name('generalbac');
         Route::post('/generalbac', [Pages\GeneralbacController::class, 'store']);
+        // IP Blocking (port-era, admin only: "ipblocking" is in no role's allowedurls)
+        Route::get('/ipblocking', [Pages\IpblockingController::class, 'index'])->name('ipblocking');
+        Route::post('/ipblocking', [Pages\IpblockingController::class, 'store']);
+        // AI Assistant + AI Usage (port-era pages, no legacy aiassistant.php / aiusage.php)
+        Route::get('/aiassistant', [Pages\AiassistantController::class, 'index'])->name('aiassistant');
+        Route::get('/aiusage', [Pages\AiusageController::class, 'index'])->name('aiusage');
+        Route::get('/aiaudit', [Pages\AiauditController::class, 'index'])->name('aiaudit');
         Route::get('/generalset', [Pages\GeneralsetController::class, 'index'])->name('generalset');
         Route::post('/generalset', [Pages\GeneralsetController::class, 'store']);
         Route::get('/hedgevoucher', [Pages\HedgevoucherController::class, 'index'])->name('hedgevoucher');
@@ -305,26 +339,50 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/profitandlosssheet', [Pages\ProfitandlosssheetController::class, 'index'])->name('profitandlosssheet');
         Route::get('/tradingprofitandloss', [Pages\TradingprofitandlossController::class, 'index'])->name('tradingprofitandloss');
         Route::get('/trialbalance', [Pages\TrialbalanceController::class, 'index'])->name('trialbalance');
+        Route::get('/yearendstatement', [Pages\YearendstatementController::class, 'index'])->name('yearendstatement');
         Route::get('/purchasereportbybranch', [Pages\PurchasereportbybranchController::class, 'index'])->name('purchasereportbybranch');
         Route::get('/purchasereportbybranchdetail', [Pages\PurchasereportbybranchdetailController::class, 'index'])->name('purchasereportbybranchdetail');
         Route::get('/purchasereportbyitem', [Pages\PurchasereportbyitemController::class, 'index'])->name('purchasereportbyitem');
         Route::get('/purchasereportbyitemdetail', [Pages\PurchasereportbyitemdetailController::class, 'index'])->name('purchasereportbyitemdetail');
+        Route::get('/purchasereportbyitemsummary', [Pages\PurchasereportbyitemsummaryController::class, 'index'])->name('purchasereportbyitemsummary');
+        Route::get('/purchasereportbymonth', [Pages\PurchasereportbymonthController::class, 'index'])->name('purchasereportbymonth');
         Route::get('/purchasereportbyparty', [Pages\PurchasereportbypartyController::class, 'index'])->name('purchasereportbyparty');
         Route::get('/purchasereportbypartydetail', [Pages\PurchasereportbypartydetailController::class, 'index'])->name('purchasereportbypartydetail');
+        Route::get('/purchasereportbypurity', [Pages\PurchasereportbypurityController::class, 'index'])->name('purchasereportbypurity');
         Route::get('/purchasereportbypurchaser', [Pages\PurchasereportbypurchaserController::class, 'index'])->name('purchasereportbypurchaser');
         Route::get('/purchasereportbypurchaserdetail', [Pages\PurchasereportbypurchaserdetailController::class, 'index'])->name('purchasereportbypurchaserdetail');
+        Route::get('/purchasereportbysupplier', [Pages\PurchasereportbysupplierController::class, 'index'])->name('purchasereportbysupplier');
+        Route::get('/purchasereportbysuppliertype', [Pages\PurchasereportbysuppliertypeController::class, 'index'])->name('purchasereportbysuppliertype');
+        Route::get('/purchasereportexpensesbysupplier', [Pages\PurchasereportexpensesbysupplierController::class, 'index'])->name('purchasereportexpensesbysupplier');
+        Route::get('/purchasereportfixbills', [Pages\PurchasereportfixbillsController::class, 'index'])->name('purchasereportfixbills');
+        Route::get('/purchasereportunfixbills', [Pages\PurchasereportunfixbillsController::class, 'index'])->name('purchasereportunfixbills');
+        Route::get('/purchasereportfixbarcodes', [Pages\PurchasereportfixbarcodesController::class, 'index'])->name('purchasereportfixbarcodes');
+        Route::get('/purchasereportunfixbarcodes', [Pages\PurchasereportunfixbarcodesController::class, 'index'])->name('purchasereportunfixbarcodes');
+        Route::get('/purchasereportstockbysupplier', [Pages\PurchasereportstockbysupplierController::class, 'index'])->name('purchasereportstockbysupplier');
         Route::get('/salesfixing2', [Pages\Salesfixing2Controller::class, 'index'])->name('salesfixing2');
         Route::get('/salesfixings', [Pages\SalesfixingsController::class, 'index'])->name('salesfixings');
         Route::get('/salesfixings1', [Pages\Salesfixings1Controller::class, 'index'])->name('salesfixings1');
         Route::get('/salesfixings3', [Pages\Salesfixings3Controller::class, 'index'])->name('salesfixings3');
         Route::get('/salesreportbybranch', [Pages\SalesreportbybranchController::class, 'index'])->name('salesreportbybranch');
         Route::get('/salesreportbybranchdetail', [Pages\SalesreportbybranchdetailController::class, 'index'])->name('salesreportbybranchdetail');
+        Route::get('/salesreportbycustomertype', [Pages\SalesreportbycustomertypeController::class, 'index'])->name('salesreportbycustomertype');
         Route::get('/salesreportbyitem', [Pages\SalesreportbyitemController::class, 'index'])->name('salesreportbyitem');
         Route::get('/salesreportbyitemdetail', [Pages\SalesreportbyitemdetailController::class, 'index'])->name('salesreportbyitemdetail');
+        Route::get('/salesreportbyitemsummary', [Pages\SalesreportbyitemsummaryController::class, 'index'])->name('salesreportbyitemsummary');
         Route::get('/salesreportbyparty', [Pages\SalesreportbypartyController::class, 'index'])->name('salesreportbyparty');
+        Route::get('/salesreportbymonth', [Pages\SalesreportbymonthController::class, 'index'])->name('salesreportbymonth');
+        Route::get('/salesreportbynationality', [Pages\SalesreportbynationalityController::class, 'index'])->name('salesreportbynationality');
         Route::get('/salesreportbypartydetail', [Pages\SalesreportbypartydetailController::class, 'index'])->name('salesreportbypartydetail');
+        Route::get('/salesreportbypurity', [Pages\SalesreportbypurityController::class, 'index'])->name('salesreportbypurity');
         Route::get('/salesreportbysalesman', [Pages\SalesreportbysalesmanController::class, 'index'])->name('salesreportbysalesman');
         Route::get('/salesreportbysalesmandetail', [Pages\SalesreportbysalesmandetailController::class, 'index'])->name('salesreportbysalesmandetail');
+        Route::get('/salesreportbysupplier', [Pages\SalesreportbysupplierController::class, 'index'])->name('salesreportbysupplier');
+        Route::get('/salesreportexpensesbycustomer', [Pages\SalesreportexpensesbycustomerController::class, 'index'])->name('salesreportexpensesbycustomer');
+        Route::get('/salesreportfixinvoices', [Pages\SalesreportfixinvoicesController::class, 'index'])->name('salesreportfixinvoices');
+        Route::get('/salesreportover55000', [Pages\Salesreportover55000Controller::class, 'index'])->name('salesreportover55000');
+        Route::get('/salesreportprofitbycustomer', [Pages\SalesreportprofitbycustomerController::class, 'index'])->name('salesreportprofitbycustomer');
+        Route::get('/salesreportrepeatcustomers', [Pages\SalesreportrepeatcustomersController::class, 'index'])->name('salesreportrepeatcustomers');
+        Route::get('/salesreportunfixinvoices', [Pages\SalesreportunfixinvoicesController::class, 'index'])->name('salesreportunfixinvoices');
         Route::get('/schemeparticipantdetail', [Pages\SchemeparticipantdetailController::class, 'index'])->name('schemeparticipantdetail');
         Route::post('/schemeparticipantdetail', [Pages\SchemeparticipantdetailController::class, 'store']);
         Route::get('/schemeparticipants', [Pages\SchemeparticipantsController::class, 'index'])->name('schemeparticipants');
@@ -348,9 +406,19 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/shopifytobeadded', [Pages\ShopifytobeaddedController::class, 'index'])->name('shopifytobeadded');
         Route::get('/soldoutreportbyvendor', [Pages\SoldoutreportbyvendorController::class, 'index'])->name('soldoutreportbyvendor');
         Route::get('/stockaging', [Pages\StockagingController::class, 'index'])->name('stockaging');
+        Route::get('/stockledger', [Pages\StockledgerController::class, 'index'])->name('stockledger');
         Route::get('/updateopening', [Pages\UpdateopeningController::class, 'index'])->name('updateopening');
         Route::get('/vatreport', [Pages\VatreportController::class, 'index'])->name('vatreport');
+        Route::post('/vatreport', [Pages\VatreportController::class, 'store']);
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
+        Route::get('/vatreportexpenses', [Pages\VatreportexpensesController::class, 'index'])->name('vatreportexpenses');
+        Route::get('/vatreportpaid', [Pages\VatreportpaidController::class, 'index'])->name('vatreportpaid');
+        Route::get('/vatreportpurchases', [Pages\VatreportpurchasesController::class, 'index'])->name('vatreportpurchases');
+        Route::get('/vatreportpurchasereturns', [Pages\VatreportpurchasereturnsController::class, 'index'])->name('vatreportpurchasereturns');
+        Route::get('/vatreportreceived', [Pages\VatreportreceivedController::class, 'index'])->name('vatreportreceived');
+        Route::get('/vatreportsales', [Pages\VatreportsalesController::class, 'index'])->name('vatreportsales');
+        Route::get('/vatreportsalesreturns', [Pages\VatreportsalesreturnsController::class, 'index'])->name('vatreportsalesreturns');
+        Route::get('/vatreportzerorated', [Pages\VatreportzeroratedController::class, 'index'])->name('vatreportzerorated');
         Route::get('/viewaccounts', [Pages\ViewaccountsController::class, 'index'])->name('viewaccounts');
         Route::get('/viewbarcodes', [Pages\ViewbarcodesController::class, 'index'])->name('viewbarcodes');
         Route::get('/barcodehistory', [Pages\BarcodehistoryController::class, 'index'])->name('barcodehistory');
@@ -375,6 +443,7 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/viewinvoice1', [Pages\Viewinvoice1Controller::class, 'index'])->name('viewinvoice1');
         Route::get('/viewinvoices', [Pages\ViewinvoicesController::class, 'index'])->name('viewinvoices');
         Route::get('/viewitemcategories', [Pages\ViewitemcategoriesController::class, 'index'])->name('viewitemcategories');
+        Route::get('/viewvatcodes', [Pages\ViewvatcodesController::class, 'index'])->name('viewvatcodes');
         Route::get('/viewitems', [Pages\ViewitemsController::class, 'index'])->name('viewitems');
         Route::get('/viewitemsbylocation', [Pages\ViewitemsbylocationController::class, 'index'])->name('viewitemsbylocation');
         Route::get('/viewjournal', [Pages\ViewjournalController::class, 'index'])->name('viewjournal');
@@ -421,6 +490,12 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::get('/xreport', [Pages\XreportController::class, 'index'])->name('xreport');
     });
 });
+
+// The tabbed VAT Registers page became one page per register under "VAT Reports" (bookmarks).
+Route::get('/admin/reports/vat-registers', fn () => redirect(
+    VatRegisterPage::urlFor((string) request()->query('tab', 'sales'), (array) request()->query('filters', []))
+        ?? VatOnSales::getUrl()
+));
 
 // ---- Legacy *.php URLs (bookmarks, old links) ----
 Route::any('/ajax/{name}.php', fn (string $name) => redirect('/ajax/'.$name.(request()->getQueryString() ? '?'.request()->getQueryString() : '')));

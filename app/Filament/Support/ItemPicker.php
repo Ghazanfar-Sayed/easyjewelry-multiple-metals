@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Services\BranchStockPull;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Filament\Forms\Components\Select;
@@ -43,6 +44,13 @@ class ItemPicker
 
     public const NONBARCODE = 'N';
 
+    /**
+     * PORT-ERA ADDITION: T<tbl_item_barcode.id>, a barcode in stock in ANOTHER branch, offered by
+     * Create Invoice (App\Services\BranchStockPull). The line is filled like B<id> and marked by its
+     * label; saving the invoice transfers it here first. decode() leaves it out (no other form takes it).
+     */
+    public const OTHER_BRANCH = 'T';
+
     /** getavailableitems($branch, 0): available barcodes + non-barcode items. */
     public const TYPE_DEFAULT = 0;
 
@@ -75,7 +83,31 @@ class ItemPicker
 
     public static function kind(mixed $value): ?string
     {
-        return self::decode($value)['kind'] ?? null;
+        return self::otherBranchId($value) !== null ? self::OTHER_BRANCH : (self::decode($value)['kind'] ?? null);
+    }
+
+    /** The tbl_item_barcode id of a T<id> value (a barcode in another branch), else null. */
+    public static function otherBranchId(mixed $value): ?int
+    {
+        return (is_string($value) && preg_match('/^'.self::OTHER_BRANCH.'(\d+)$/', trim($value), $m)) ? (int) $m[1] : null;
+    }
+
+    /**
+     * The search's exact barcode in stock in other branches, as T<id> options (BranchStockPull).
+     *
+     * @param  array<string>  $exclude  T<id> values already on other lines
+     * @return array<string, string>
+     */
+    public static function searchOtherBranches(string $search, int|string|null $branch, array $exclude = []): array
+    {
+        $results = [];
+        foreach (BranchStockPull::elsewhere($search, $branch) as $row) {
+            if (! in_array(self::OTHER_BRANCH.$row->id, $exclude, true)) {
+                $results[self::OTHER_BRANCH.$row->id] = BranchStockPull::label($row);
+            }
+        }
+
+        return $results;
     }
 
     // ---------------------------------------------------------------- component
@@ -192,6 +224,12 @@ class ItemPicker
     /** Label of one option (used for the selected value). */
     public static function label(mixed $value): ?string
     {
+        if (($otherId = self::otherBranchId($value)) !== null) {
+            $row = DB::table('tbl_item_barcode')->where('id', $otherId)->first(['barcode', 'branch']);
+
+            return $row ? BranchStockPull::label((object) ['barcode' => $row->barcode, 'branchname' => (string) fetchbranchname($row->branch)]) : null;
+        }
+
         $decoded = self::decode($value);
         if (! $decoded) {
             return null;
@@ -338,7 +376,7 @@ class ItemPicker
     /** True when a barcode value appears on more than one row (legacy "Item Already Selected"). */
     public static function isDuplicate(array $rows, mixed $value, string $field = 'pid'): bool
     {
-        if (blank($value) || self::kind($value) !== self::BARCODE) {
+        if (blank($value) || ! in_array(self::kind($value), [self::BARCODE, self::OTHER_BRANCH], true)) {
             return false;
         }
 

@@ -26,13 +26,8 @@ class CreateParty extends CreateRecord
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $this->partyBranches = Party::chosenBranches($data['branches'] ?? []);
-        unset($data['branches']);
 
-        $data = PartyResource::nullsToEmptyStrings($data);
-        $data['type'] = (int) $data['type'];
-        $data['currency'] = (int) $data['currency'];
-
-        return $data;
+        return PartyResource::columnsToAdd($data);
     }
 
     /** One tbl_party row per chosen branch with its own id (Party::createInBranches()). */

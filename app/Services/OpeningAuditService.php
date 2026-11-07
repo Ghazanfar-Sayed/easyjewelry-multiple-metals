@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Party;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -77,6 +78,7 @@ class OpeningAuditService extends InvoiceAuditService
                 'ref' => '',
                 'date' => (string) $row->date,
                 'party_name' => mb_substr(implode(', ', array_keys($codes)), 0, 255),
+                'from' => (int) $row->from_party !== 0 ? Party::nameOf($row->from_party) : '',
                 'quantity' => $row->totalquantity,
                 'gweight' => $row->totalgweight,
                 'pweight' => $row->totalpweight,
@@ -100,6 +102,7 @@ class OpeningAuditService extends InvoiceAuditService
     {
         return [
             ['label' => 'Date', 'key' => 'date', 'type' => 'date'],
+            ['label' => 'From', 'key' => 'from', 'type' => 'text'],
             ['label' => 'Quantity', 'key' => 'quantity', 'type' => 'qty'],
             ['label' => 'Gross weight', 'key' => 'gweight', 'type' => 'weight'],
             ['label' => 'Pure weight', 'key' => 'pweight', 'type' => 'weight'],

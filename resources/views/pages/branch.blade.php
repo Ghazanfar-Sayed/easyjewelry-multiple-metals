@@ -235,6 +235,7 @@ $(document).ready(function () {
                 $('#categoryedititem').val(data['category_id'] || '');
                 $('#metaltypeedititem').val(data['metal_type_id'] || {{ \App\Support\Metal::GOLD }});
                 window.ejItemMetalToggle('#metaltypeedititem', data['karat']);
+                $('#vatcodeedititem').val(data['vat_code_id'] || '');
             }
         });
 

@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Contracts\PostsMetalRevaluation;
+use App\Services\Ai\AiClient;
+use App\Services\Ai\AnthropicAiClient;
 use App\Services\NullMetalRevaluationPosting;
 use App\Services\ShopifyService;
 use App\Services\SiteConfig;
@@ -25,6 +27,9 @@ class AppServiceProvider extends ServiceProvider
         // Release 1 of Metal Revaluation moves stock but posts nothing to the ledger; release 2
         // swaps this binding for the tbl_journal gain / loss posting.
         $this->app->bind(PostsMetalRevaluation::class, NullMetalRevaluationPosting::class);
+
+        // AI Assistant: the Anthropic API (tests bind a fake client)
+        $this->app->bind(AiClient::class, AnthropicAiClient::class);
     }
 
     public function boot(): void

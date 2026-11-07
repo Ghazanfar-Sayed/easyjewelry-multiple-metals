@@ -56,7 +56,7 @@
 
         <div class="row">
 
-          <div class="col-md-6">
+          <div class="col-md-4">
 
             <label>Opening #</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                     <div class="input-group">
@@ -68,7 +68,24 @@
 
           </div>
 
-          <div class="col-md-6">
+          <div class="col-md-4">
+
+          <label>From</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <div class="input-group">
+                  <select class="form-control" name="from_party" id="from_party" required>
+                    <option value="" disabled @selected(! $defaultshareholder)>Select Shareholder</option>
+                    @foreach ($shareholders as $shareholderid => $shareholdername)
+                      <option value="{{ $shareholderid }}" @selected((int) $defaultshareholder === (int) $shareholderid)>{{ $shareholdername }}</option>
+                    @endforeach
+                  </select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-user-tie" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+
+          <div class="col-md-4">
 
           <label>Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">

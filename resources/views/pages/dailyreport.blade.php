@@ -79,6 +79,7 @@
                     <th>Amount</th>
                     <th>Balance</th>
                     <th>Print</th>
+                    <th>View</th>
                     <th>Edit</th>
 
 
@@ -100,6 +101,9 @@
                             <a type="button" href="{{ url('/invoice?id='.$rowinvoice->id) }}"   class="btn btn-success btnprintviewinvoice" style="width:100%" ><i  style="color:#ffffff" class="fas fa-print"></i></a>
                             </td>
                         <td>
+                            <a type="button" href="{{ url('/viewinvoice?id='.$rowinvoice->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
                             <a type="button" href="{{ url('/editinvoice?id='.$rowinvoice->id) }}"   class="btn btn-warning btneditviewinvoice" style="width:100%" ><i  style="color:#ffffff" class="fas fa-edit"></i></a>
                             </td>
                 </tr>
@@ -116,7 +120,7 @@
 
                 <th>{{ number_format($salestotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
                 <th colspan="1"></th>
-                <th colspan="1"></th><th colspan="1"></th>
+                <th colspan="1"></th><th colspan="1"></th><th colspan="1"></th>
 
                 </tr>
 
@@ -147,6 +151,8 @@
                     <th>Amount</th>
 
 
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
 
@@ -161,6 +167,12 @@
 
 
                         <td>{{ number_format((float) $rowpayment->amount, $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
+                        <td>
+                            <a type="button" href="{{ url('/viewtransactionc?id='.$rowpayment->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/edittransactionc?id='.$rowpayment->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -172,6 +184,7 @@
                                 <td></td>
 
                 <th>{{ number_format($receivedtotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
+                <th></th><th></th>
                 </tr>
 
 
@@ -201,6 +214,8 @@
                     <th>Items</th>
                     <th>Amount</th>
 
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
 
@@ -213,6 +228,12 @@
                         <td>{{ number_format((float) $rowbill->totalgweight, $weight_accuracy) }} <b>g</b></td>
                         <td>{{ $p['items'] }}</td>
                         <td>{{ number_format((float) $rowbill->total, $amount_accuracy) }} <b>{{ $p['currencyabb'] }}</b></td>
+                        <td>
+                            <a type="button" href="{{ url('/viewbill?id='.$rowbill->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/editbill?id='.$rowbill->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -226,6 +247,7 @@
                 <th>{{ number_format($purchasetotalgweight, $weight_accuracy) }} <b>g</b></th>
                 <th colspan="1"></th>
                 <th>{{ number_format($purchasetotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
+                <th></th><th></th>
                 </tr>
 
           </tbody>
@@ -256,6 +278,8 @@
                     <th>Amount</th>
 
 
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
                 @foreach ($paid as $r)
@@ -267,6 +291,12 @@
                                                 <td>{{ $r['bankname'] }}</td>
 
                         <td>{{ number_format((float) $rowpayment->amount, $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
+                        <td>
+                            <a type="button" href="{{ url('/viewtransactionc?id='.$rowpayment->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/edittransactionc?id='.$rowpayment->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -279,6 +309,7 @@
                                 <th></th>
 
                 <th>{{ number_format($paidtotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
+                <th></th><th></th>
                 </tr>
 
           </tbody>
@@ -312,6 +343,8 @@
                     <th>Items</th>
                     <th>Amount</th>
 
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
 
@@ -324,6 +357,12 @@
                         <td>{{ number_format((float) $rowsalesreturn->totalgweight, $weight_accuracy) }} <b>g</b></td>
                         <td>{{ $p['items'] }}</td>
                         <td>{{ number_format((float) $rowsalesreturn->total, $amount_accuracy) }} <b>{{ $p['currencyabb'] }}</b></td>
+                        <td>
+                            <a type="button" href="{{ url('/viewsalesreturn?id='.$rowsalesreturn->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/editsalesreturn?id='.$rowsalesreturn->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -337,6 +376,7 @@
                 <th>{{ number_format($salesreturntotalgweight, $weight_accuracy) }} <b>g</b></th>
                 <th colspan="1"></th>
                 <th>{{ number_format($salesreturntotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
+                <th></th><th></th>
                 </tr>
 
           </tbody>
@@ -363,6 +403,8 @@
                     <th>Items</th>
                     <th>Amount</th>
 
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
 
@@ -375,6 +417,12 @@
                         <td>{{ number_format((float) $rowpurchasereturn->totalgweight, $weight_accuracy) }} <b>g</b></td>
                         <td>{{ $p['items'] }}</td>
                         <td>{{ number_format((float) $rowpurchasereturn->total, $amount_accuracy) }} <b>{{ $p['currencyabb'] }}</b></td>
+                        <td>
+                            <a type="button" href="{{ url('/viewpurchasereturn?id='.$rowpurchasereturn->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/editpurchasereturn?id='.$rowpurchasereturn->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -388,6 +436,7 @@
                 <th>{{ number_format($purchasereturntotalgweight, $weight_accuracy) }} <b>g</b></th>
                 <th colspan="1"></th>
                 <th>{{ number_format($purchasereturntotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
+                <th></th><th></th>
                 </tr>
 
           </tbody>
@@ -414,6 +463,8 @@
                     <th >Memo</th>
                     <th>Amount</th>
 
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
 
@@ -425,6 +476,12 @@
                         <td><b>{{ $c['accountname'] }}</b></td>
                         <td>{{ $rowexpense->memo }}</td>
                         <td>{{ number_format((float) $rowexpense->total, $amount_accuracy) }} <b>{{ $c['currencyabb'] }}</b></td>
+                        <td>
+                            <a type="button" href="{{ url('/viewexpense?id='.$rowexpense->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/editexpense?id='.$rowexpense->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -437,6 +494,7 @@
                 <th colspan="1"></th>
                 <th colspan="1"></th>
                 <th>{{ number_format($chequetotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
+                <th></th><th></th>
                 </tr>
 
           </tbody>
@@ -463,6 +521,8 @@
                     <th >Memo</th>
                     <th>Amount</th>
 
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
 
@@ -475,6 +535,12 @@
                         <td>{!! $j['to_account'] !!}</td>
                         <td>{{ $rowjournal->memo }}</td>
                         <td>{{ number_format((float) $rowjournal->amount, $amount_accuracy) }} <b>{{ $j['currencyabb'] }}</b></td>
+                        <td>
+                            <a type="button" href="{{ url('/viewjournal?id='.$rowjournal->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/editjournal?id='.$rowjournal->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -489,6 +555,7 @@
                                 <th colspan="1"></th>
 
                 <th>{{ number_format($journaltotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
+                <th></th><th></th>
                 </tr>
 
           </tbody>
@@ -518,6 +585,8 @@
 
                     <th >Memo</th>
 
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
 
@@ -531,6 +600,12 @@
                         <td>{{ $t['toname'] }}</td>
                         <td>{{ number_format((float) $rowtransfer->to_amount, $amount_accuracy) }} <b>{{ $t['currencyabb'] }}</b></td>
                         <td>{{ $rowtransfer->memo }}</td>
+                        <td>
+                            <a type="button" href="{{ url('/viewtransferbt?id='.$rowtransfer->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/edittransferbt?id='.$rowtransfer->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -568,6 +643,8 @@
                     <th>In P.Weight (g)</th>
 
 
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
 
@@ -585,6 +662,12 @@
                         <td>{{ number_format($e['tpweightin'], $weight_accuracy) }} <b>g</b></td>
 
 
+                        <td>
+                            <a type="button" href="{{ url('/viewexchangemetal?id='.$rowmetalexchange->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/editexchangemetal?id='.$rowmetalexchange->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -621,6 +704,8 @@
                     <th>P.Weight(g)</th>
 
 
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
 
@@ -635,6 +720,12 @@
                             <td>{{ number_format($m['tpweight'], $weight_accuracy) }} <b>g</b></td>
 
 
+                        <td>
+                            <a type="button" href="{{ url('/viewtransactionm?id='.$rowpayment->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/edittransactionm?id='.$rowpayment->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -666,6 +757,8 @@
                   <th>Party</th>
                   <th>P.Weight (g)</th>
                   <th>Amount</th>
+                    <th>View</th>
+                    <th>Edit</th>
                 </tr>
 
 
@@ -679,6 +772,12 @@
                         <td>{{ number_format((float) $rowfixing->pweight, $weight_accuracy) }} <b>g</b></td>
                         <td>{{ number_format((float) $rowfixing->amount, $amount_accuracy) }} <b>{{ $f['currencyabb'] }}</b></td>
 
+                        <td>
+                            <a type="button" href="{{ url('/viewfixing?id='.$rowfixing->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            <a type="button" href="{{ url('/editfixing?id='.$rowfixing->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            </td>
                         </tr>
                 @endforeach
 
@@ -694,10 +793,74 @@
               <th colspan="3"></th>
               <th>{{ number_format($fixingtotalquanity, $weight_accuracy)." g" }}</th>
               <th>{{ number_format($fixingtotalamount, $amount_accuracy)." ".$basecurrencyabb }}</th>
-
+              <th></th><th></th>
             </tr>
           </tfoot>
 
+
+        </table>
+
+        </br>
+        </br>
+        </br>
+
+        {{-- port-era section (no legacy counterpart): totals add up posted revaluations only --}}
+        <h4>Metal Revaluations  <i class="fas fa-chevron-circle-right" style="color:red"></i></h4>
+        </br>
+
+
+        <table class="table table-bordered tabledailyreport" id="table" width="100%" >
+
+        <tbody>
+                <tr>
+                  <th>Revaluation #</th>
+                  <th>Reference</th>
+                  <th>Status</th>
+                  <th>Rows</th>
+                  <th>Weight difference</th>
+                  <th>Amount difference</th>
+                  <th>View</th>
+                  <th>Edit</th>
+                </tr>
+
+                @foreach ($revaluations as $rv)
+                @php($rowrevaluation = $rv['row'])
+                <tr>
+                        <td><b>{{ $rowrevaluation->id }}</b></td>
+                        <td>{{ $rowrevaluation->reference }}</td>
+                        <td>
+                          @if ($rv['posted'])
+                            <span class="badge badge-success">Posted</span>
+                          @else
+                            <span class="badge badge-warning">Draft</span>
+                          @endif
+                        </td>
+                        <td>{{ (int) $rowrevaluation->line_count }}</td>
+                        <td>{{ number_format((float) $rowrevaluation->weight_difference, $weight_accuracy) }} <b>g</b></td>
+                        <td>{{ number_format((float) $rowrevaluation->amount_difference, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></td>
+                        <td>
+                            <a type="button" href="{{ url('/viewmetalrevaluation?id='.$rowrevaluation->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                            </td>
+                        <td>
+                            {{-- only a draft can be edited: a posted revaluation is immutable --}}
+                            @if ($rv['posted'])
+                            <button type="button" class="btn btn-warning" style="width:100%" disabled title="A posted revaluation cannot be edited — enter a new one to correct it"><i style="color:#ffffff" class="fas fa-edit"></i></button>
+                            @else
+                            <a type="button" href="{{ url('/metalrevaluation?id='.$rowrevaluation->id) }}" class="btn btn-warning" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            @endif
+                            </td>
+                </tr>
+                @endforeach
+
+                 <tr>
+                <th></th><th></th><th></th>
+                <th>Posted</th>
+                <th>{{ number_format($revaluationtotalweight, $weight_accuracy) }} <b>g</b></th>
+                <th>{{ number_format($revaluationtotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
+                <th></th><th></th>
+                </tr>
+
+          </tbody>
 
         </table>
 

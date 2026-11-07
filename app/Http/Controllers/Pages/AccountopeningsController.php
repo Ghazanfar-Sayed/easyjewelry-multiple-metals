@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
+use App\Models\Party;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +19,11 @@ class AccountopeningsController extends PageController
         $rows = [];
 
         foreach (branch_scope(DB::table('tbl_account'), 'branch', $sessionbranch)->get() as $rowaccount) {
+            // a Shareholders account is a total: the openings are on its partner parties
+            if ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+                continue;
+            }
+
             $type = '';
             $validatecolname = '';
 
@@ -69,6 +76,7 @@ class AccountopeningsController extends PageController
                 'opening_editor' => $opening_editor,
                 'opening_edit_date' => $opening_edit_date,
                 'currency_opening_balance' => $currency_opening_balance,
+                'from' => (int) $rowaccount->opening_from_party !== 0 ? Party::nameOf($rowaccount->opening_from_party) : '-',
             ];
         }
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Filament\Support\BillMath;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\KaratPricing;
 use App\Services\GoldRateFeed;
@@ -40,7 +41,7 @@ class MetalRatesTest extends TestCase
 
     public function test_every_karat_in_use_gets_a_rate(): void
     {
-        $karats = DB::table('tbl_item')->distinct()->pluck('karat')
+        $karats = DB::table('tbl_item')->where('metal_type_id', \App\Support\Metal::GOLD)->distinct()->pluck('karat')
             ->map(fn ($k) => trim((string) $k))->filter()->all();
 
         $this->assertNotEmpty($karats, 'the development database needs items');
@@ -449,6 +450,24 @@ class MetalRatesTest extends TestCase
 
         $this->assertEqualsWithDelta(95.00, KaratPricing::metalValue($line, fetchgoldrate(), 4), 0.0001, 'retail divides by the exchange rate');
         $this->assertEqualsWithDelta(380.00, KaratPricing::metalValue($line, fetchgoldrate()), 0.0001, 'wholesale does not');
+    }
+
+    /**
+     * Enter Bill's "Karat Rates" toggle: disconnected, a line prices from the bill's own manual
+     * Rate (Ounce) even though its karat carries a navbar rate; connected (the default) it does not.
+     */
+    public function test_a_bill_disconnected_from_the_karat_rates_prices_from_its_own_ounce_rate(): void
+    {
+        MetalRates::set('18', 380.00);
+
+        $line = ['karat' => '18', 'purity' => '0.75', 'gweight' => '1', 'quantity' => 1, 'subtotal' => '0', 'taxable' => 0];
+        $header = ['billtax' => 2, 'metalozrate' => 2000, 'exchangerate' => 1];
+
+        $connected = BillMath::recomputeLine($line, $header, BillMath::RETAIL, true);
+        $manual = BillMath::recomputeLine($line, $header + ['karatrates' => false], BillMath::RETAIL, true);
+
+        $this->assertEqualsWithDelta(-380.00, BillMath::n($connected['totalmaking']), 0.005, 'connected: the 18K rate');
+        $this->assertEqualsWithDelta(-BillMath::metalValue(0.75, 2000, 1, true), BillMath::n($manual['totalmaking']), 0.005, 'manual: 0.75 g pure at $2000/oz');
     }
 
     /*

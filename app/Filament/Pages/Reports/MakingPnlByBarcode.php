@@ -95,11 +95,13 @@ class MakingPnlByBarcode extends ReportPage
         $abb = e((string) fetchcurrencyabb(1));
         $money = fn (float $v): string => number_format($v, $amountAccuracy).' <b>'.$abb.'</b>';
 
-        $items = DB::table('tbl_invoice_details as t1')
+        // by the date and time of the sale
+        $items = chronological_order(DB::table('tbl_invoice_details as t1')
             ->join('tbl_invoice as t2', 't1.invoice_id', '=', 't2.id')
             ->whereBetween('t2.date', [$fromdate, $todate])
             ->where('t1.item_details_id', '!=', 0)
-            ->select('t1.*')
+            ->select('t1.*', 't2.date as invoice_date', 't2.created_at as invoice_created_at'), 't2.')
+            ->orderBy('t1.id')
             ->get();
 
         $totalqty = 0;
@@ -163,6 +165,7 @@ class MakingPnlByBarcode extends ReportPage
             $totalin += $cost;
 
             $rows[] = [
+                'date' => report_datetime($rowitem->invoice_date, $rowitem->invoice_created_at),
                 'barcode' => (string) $rowbarcode->barcode,
                 'item_code' => (string) fetchitemcode($rowbarcode->item_id),
                 'in_type' => $name,
@@ -178,13 +181,6 @@ class MakingPnlByBarcode extends ReportPage
                 'pnl' => $money($pnl),
             ];
         }
-
-        // legacy DataTables "order": [1,'desc'] — by item code descending
-        // A paginated list needs a total order, otherwise a row could shift between pages when
-        // MySQL returns the rows in a different order: the legacy sort key is kept first and a
-        // unique column breaks the ties (which the legacy page left to the DB / DataTables).
-        usort($rows, fn (array $a, array $b) => [(string) $b['item_code'], $a['barcode'], $a['out_ref_id']]
-            <=> [(string) $a['item_code'], $b['barcode'], $b['out_ref_id']]);
 
         return [
             'rows' => $rows,
@@ -209,6 +205,7 @@ class MakingPnlByBarcode extends ReportPage
             ->defaultPaginationPageOption(self::DEFAULT_PAGE_OPTION)
             ->striped()
             ->columns([
+                TextColumn::make('date')->label('Date & Time')->weight('bold')->color('danger'),
                 TextColumn::make('barcode')->label('Barcode')->weight('bold'),
                 TextColumn::make('item_code')->label('Item Code'),
                 TextColumn::make('in_type')->label('In Type')->weight('bold'),

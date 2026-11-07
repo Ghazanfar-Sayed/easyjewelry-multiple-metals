@@ -418,6 +418,10 @@
       </form>
       <!-- /.card -->
 
+      {{-- PORT-ERA ADDITION (no legacy counterpart): the AI Assistant card, a form of its own posting to
+           /generalset/ai (AisettingsController). Keep this include on any re-port of generalset.php. --}}
+      @include('pages.partials.generalset-ai')
+
     </section>
     <!-- /.content -->
   </div>

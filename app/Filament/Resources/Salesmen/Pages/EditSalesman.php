@@ -3,10 +3,13 @@
 namespace App\Filament\Resources\Salesmen\Pages;
 
 use App\Filament\Resources\Salesmen\SalesmanResource;
+use App\Filament\Support\GuardsEditConflict;
 use Filament\Resources\Pages\EditRecord;
 
 class EditSalesman extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = SalesmanResource::class;
 
     /** The classic modals reloaded the list after saving. */

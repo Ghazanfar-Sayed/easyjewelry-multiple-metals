@@ -2,8 +2,9 @@
 
 namespace App\Filament\Resources\Accounts\Tables;
 
-use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
+use App\Filament\Pages\Reports\AccountStatement;
 use App\Filament\Resources\Accounts\AccountResource;
+use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
 use App\Models\Account;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -34,6 +35,14 @@ class AccountsTable
         return $cache[$account->id] ??= fetchaccountbal($account->id);
     }
 
+    /** The Balance column: a Shareholders account prints as capital. */
+    public static function shown(Account $account): float
+    {
+        $balance = (float) self::balance($account)[1];
+
+        return $account->isShareholders() ? Account::capital($balance) : $balance;
+    }
+
     /**
      * viewaccounts.php / ajaxdelete type 13 rule: the delete button is disabled
      * when tbl_expense (expense_account | bank_account) or tbl_bank_transfer
@@ -42,6 +51,10 @@ class AccountsTable
     public static function inUse(Account $account): bool
     {
         static $cache = [];
+
+        if ($account->isShareholders()) {
+            return true;
+        }
 
         if (isset($cache[$account->id])) {
             return $cache[$account->id];
@@ -59,6 +72,16 @@ class AccountsTable
         return $cache[$account->id] = $inUse;
     }
 
+    /** Why the delete action is disabled. */
+    public static function deleteTip(Account $account): ?string
+    {
+        if ($account->isShareholders()) {
+            return 'The total of the partner parties: it can be edited but not deleted';
+        }
+
+        return self::inUse($account) ? 'Account is in use and cannot be deleted' : null;
+    }
+
     public static function configure(Table $table): Table
     {
         $amountAccuracy = (int) cfg('amount_accuracy', 2);
@@ -69,14 +92,16 @@ class AccountsTable
             ->striped()
             ->columns([
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
-                TextColumn::make('type')->label('Type')->badge()->sortable()
+                TextColumn::make('type')->label('Account Type')->badge()->sortable()
                     ->formatStateUsing(fn (Account $record) => AccountResource::typePath($record)),
-                TextColumn::make('name')->label('Name')->sortable()->searchable()->weight('bold'),
+                TextColumn::make('name')->label('Name')->sortable()->searchable()->weight('bold')
+                    // QuickBooks: where a sub-account sits
+                    ->description(fn (Account $record) => Account::subAccountOf($record->id)),
                 TextColumn::make('description')->label('Description')->searchable()->wrap()->limit(60)
                     ->state(fn (Account $record) => new HtmlString((string) $record->description))->html(),
                 TextColumn::make('balance')->label('Balance')->alignEnd()
-                    ->state(fn (Account $record) => number_format((float) self::balance($record)[1], $amountAccuracy).' '.self::balance($record)[3])
-                    ->color(fn (Account $record) => self::balance($record)[1] < 0 ? 'danger' : null),
+                    ->state(fn (Account $record) => number_format(self::shown($record), $amountAccuracy).' '.self::balance($record)[3])
+                    ->color(fn (Account $record) => self::shown($record) < 0 ? 'danger' : null),
                 TextColumn::make('currency')->label('Currency')
                     ->state(fn (Account $record) => (string) fetchcurrencyabb($record->currency)),
                 TextColumn::make('branch')->label('Branch')->weight('bold')
@@ -91,12 +116,12 @@ class AccountsTable
                     ->label('Statement')
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->color('info')
-                    ->url(fn (Account $record) => \App\Filament\Pages\Reports\AccountStatement::getUrl(['account' => $record->id])),
+                    ->url(fn (Account $record) => AccountStatement::getUrl(['account' => $record->id])),
                 EditAction::make(),
                 AccountOpeningAction::make(),
                 DeleteAction::make()
                     ->disabled(fn (Account $record) => self::inUse($record))
-                    ->tooltip(fn (Account $record) => self::inUse($record) ? 'Account is in use and cannot be deleted' : null)
+                    ->tooltip(fn (Account $record) => self::deleteTip($record))
                     ->successNotification(Notification::make()->success()->title('Account deleted')),
             ]);
     }

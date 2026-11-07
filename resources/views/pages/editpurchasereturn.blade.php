@@ -5,6 +5,7 @@
 
 @section('content')
 <form type="action" method="post"  action="{{ url('/editpurchasereturn?id='.$id) }}" >
+  <x-edit-guard doc="purchase_return" />
 @csrf
 
   <!-- Content Wrapper. Contains page content -->

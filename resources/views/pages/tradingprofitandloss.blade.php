@@ -259,6 +259,42 @@
         </p>
         <br>
 
+        {{-- outside the two sides: the two stock results of the period and what it spent --}}
+        <table class="table table-bordered pnl-table pnl-sum-table" width="100%">
+          <thead>
+            <tr class="pnl-sum-title"><th colspan="3">Revaluation, Metal Exchange &amp; Expenses</th></tr>
+            <tr class="pnl-sum-head">
+              <th>&nbsp;</th>
+              <th class="num">Gram</th>
+              <th class="num">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="lbl">Revaluation Gain &amp; Loss</td>
+              <td class="num">{{ number_format($pnl['revaluation']['pure'], $weight_accuracy) }} <b>g</b></td>
+              <td class="num">{{ number_format($pnl['revaluation']['making'], $amount_accuracy) }}</td>
+            </tr>
+            <tr>
+              <td class="lbl">Metal Exchange Gain &amp; Loss</td>
+              <td class="num">{{ number_format($pnl['metal_exchange']['pure'], $weight_accuracy) }} <b>g</b></td>
+              <td class="num">{{ number_format($pnl['metal_exchange']['making'], $amount_accuracy) }}</td>
+            </tr>
+            <tr>
+              <td class="lbl">Total Expenses</td>
+              <td class="num">&nbsp;</td>
+              <td class="num">{{ number_format($pnl['expenses'], $amount_accuracy) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="pnl-note">
+          Revaluation is the posted metal revaluations of the period, their new pure weight and making less the old. Metal Exchange
+          is the pure weight and making that came in less what went out on the exchanges of the period. On both, a positive figure
+          is a gain and a negative one a loss. Total Expenses is the cheques and journals on Expense accounts in the period, VAT free;
+          the opening balances of those accounts are not part of it.
+        </p>
+        <br>
+
         {{--
           The old "Result" block: one figure per line with its arithmetic spelled out (metal margin
           and making margin separately, gross profit, the two stock results, expenses and net

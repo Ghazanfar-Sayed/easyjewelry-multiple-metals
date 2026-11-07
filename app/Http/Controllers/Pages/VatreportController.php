@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\VatRegisterService;
 use App\Support\Legacy;
+use App\Support\VatPeriods;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -30,21 +32,12 @@ class VatreportController extends PageController
             }
         }
 
-        // Calculate dynamic dates for the 4 preset buttons (format: dd/mm/yyyy)
-        $current_year = date('Y');
-        $last_year = $current_year - 1;
-
-        $nov_jan_from = '01/11/'.$last_year;
-        $nov_jan_to = '31/01/'.$current_year;
-
-        $feb_apr_from = '01/02/'.$current_year;
-        $feb_apr_to = '30/04/'.$current_year;
-
-        $may_jul_from = '01/05/'.$current_year;
-        $may_jul_to = '31/07/'.$current_year;
-
-        $aug_oct_from = '01/08/'.$current_year;
-        $aug_oct_to = '31/10/'.$current_year;
+        // The preset buttons (format: dd/mm/yyyy): the legacy four quarters (Nov-Dec-Jan … Aug-Sep-Oct)
+        // by default; added after the port: the company's own VAT quarters or months (VatPeriods).
+        $quarters = array_map(
+            fn (array $period): array => [$period[0], date('d/m/Y', strtotime($period[1])), date('d/m/Y', strtotime($period[2]))],
+            VatPeriods::periods(),
+        );
 
         $range = [$fromdate, $todate];
 
@@ -148,9 +141,12 @@ class VatreportController extends PageController
         $vat_received_net_amount = ($vat_received_amount != 0) ? ($vat_received_amount / 0.05) : 0;
         $vat_received_total_amount = $vat_received_amount + $vat_received_net_amount;
 
+        // added after the port: the sales and purchases per VAT code of the items
+        $vatCodes = app(VatRegisterService::class)->byVatCode($getfromdate, $gettodate, $branch);
+
         return view('pages.vatreport', compact(
             'amount_accuracy', 'getfromdate', 'gettodate', 'fromdate', 'todate', 'branch',
-            'nov_jan_from', 'nov_jan_to', 'feb_apr_from', 'feb_apr_to', 'may_jul_from', 'may_jul_to', 'aug_oct_from', 'aug_oct_to',
+            'quarters', 'vatCodes',
             'box1_total_sales', 'box2_vat_credited', 'box3_sales_amount', 'box4_zero_rated',
             'submitted_text', 'vatbalance',
             'sales_amount', 'sales_net_amount', 'sales_total_amount',
@@ -162,5 +158,17 @@ class VatreportController extends PageController
             'vat_paid_amount',
             'vat_received_amount', 'vat_received_net_amount', 'vat_received_total_amount'
         ));
+    }
+
+    /** Added after the port: the "VAT Quarter" form of the page saves the company's VAT periods (VatPeriods). */
+    public function store(Request $request)
+    {
+        if ($request->has('savevatperiod') && VatPeriods::canChange()) {
+            VatPeriods::save((int) $request->input('vat_period'));
+        }
+
+        $query = array_filter($request->only(['fromdate', 'todate', 'branch']), 'filled');
+
+        return redirect('/vatreport'.($query ? '?'.http_build_query($query) : ''));
     }
 }

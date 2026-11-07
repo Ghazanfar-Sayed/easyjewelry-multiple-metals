@@ -26,9 +26,9 @@ class PurchasereportbypurchaserdetailController extends PageController
         $totalcurrencypurchase = 0;
         $totaltotalpurchase = 0;
 
-        $bills = DB::table('tbl_bill')
+        $bills = chronological_order(DB::table('tbl_bill')
             ->whereBetween('date', [$fromdate, $todate])
-            ->where('purchaser', $id)
+            ->where('purchaser', $id))
             ->get();
 
         foreach ($bills as $rowbill) {

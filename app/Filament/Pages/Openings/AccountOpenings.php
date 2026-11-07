@@ -5,6 +5,8 @@ namespace App\Filament\Pages\Openings;
 use App\Filament\Pages\Reports\ReportPage;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Accounts\AccountResource;
+use App\Models\Account;
+use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -104,8 +106,8 @@ class AccountOpenings extends ReportPage
         $rows = [];
 
         foreach ($accounts as $account) {
-            // legacy: type 10 rows were skipped with continue
-            if ((int) $account->type === 10) {
+            // legacy: type 10 rows were skipped with continue; a Shareholders account is a total
+            if (in_array((int) $account->type, [10, Account::SHAREHOLDERS], true)) {
                 continue;
             }
 
@@ -138,6 +140,7 @@ class AccountOpenings extends ReportPage
                 'editor' => $opening_editor,
                 'currency_balance' => number_format((float) $currency_opening_balance, $amountAccuracy)
                     .' <b>'.e((string) fetchcurrencyabb($account->currency)).'</b>',
+                'from' => (int) $account->opening_from_party !== 0 ? Party::nameOf($account->opening_from_party) : '-',
             ];
         }
 
@@ -161,6 +164,7 @@ class AccountOpenings extends ReportPage
                 TextColumn::make('edit_date')->label('Edit Date')->weight('bold')->color('danger'),
                 TextColumn::make('editor')->label('Editor'),
                 self::cell('currency_balance', 'Currency Opening Balance')->alignEnd(),
+                TextColumn::make('from')->label('From')->wrap(),
             ])
             ->recordActions([
                 Action::make('log')

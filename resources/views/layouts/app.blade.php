@@ -19,30 +19,7 @@
     $classicRules = \App\Support\LegacyAccess::classicRules(request()->route()?->getName());
 
     // Nearest 3 upcoming reminders (navbar buttons of the newer legacy header.php)
-    try {
-        $nearestreminders = \Illuminate\Support\Facades\DB::table('tbl_reminder')
-            ->select('date', 'memo')
-            ->whereRaw('`date` >= CURDATE()')
-            ->orderBy('date')
-            ->limit(3)
-            ->get()
-            ->all();
-    } catch (\Illuminate\Database\QueryException $e) {
-        $nearestreminders = [];
-    }
-
-    // Legacy wording: "Today" / "1 Day" / "N Days", "No memo"; due today is shown as urgent.
-    $reminderItems = array_map(function ($reminder) {
-        $remainingDays = (int) (new DateTime(date('Y-m-d')))->diff(new DateTime(date('Y-m-d', strtotime($reminder->date))))->format('%r%a');
-        $memo = trim((string) $reminder->memo);
-
-        return (object) [
-            'days' => $remainingDays == 0 ? 'Today' : ($remainingDays == 1 ? '1 Day' : $remainingDays.' Days'),
-            'memo' => $memo === '' ? 'No memo' : $memo,
-            'date' => date('d/m/Y', strtotime($reminder->date)),
-            'urgent' => $remainingDays == 0,
-        ];
-    }, $nearestreminders);
+    $reminderItems = array_slice(\App\Services\UpcomingReminders::all(), 0, \App\Services\UpcomingReminders::VISIBLE);
     $remindersUrl = $page('viewreminders') ? url('/viewreminders') : null;
 @endphp
 <!DOCTYPE html>
@@ -469,6 +446,8 @@
 
             $nav = [
                 'dailyreport'          => $page('dailyreport'),
+                // added after the port: the AI Assistant and its cost page
+                'ai'                   => $page(['aiassistant', 'aiusage', 'aiaudit']),
                 'reminders'            => $can('reminder.create') || $page('viewreminders'),
                 // added after the port: Transaction Search (allowed by viewparties.php) and Barcode Search (viewbarcodes.php)
                 'search'               => $page(['viewparties', 'viewbarcodes']),
@@ -480,7 +459,7 @@
                 'layaway'              => $can('layaway.create') || $page('viewlayaways'),
                 'purchases'            => $page(['enterbill', 'enterbillwholesale', 'viewbills']),
                 'debitnotes'           => $page(['enterpurchasereturn', 'viewpurchasereturns']),
-                'items'                => $can('item.create') || $page('viewitems') || $can('item_category.create') || $page('viewitemcategories'),
+                'items'                => $can('item.create') || $page('viewitems') || $can('item_category.create') || $page('viewitemcategories') || $can('vat_code.create') || $page('viewvatcodes'),
                 'barcodes'             => $page('viewbarcodes'),
                 'transfers'            => $can('transfer_metal.create') || $page('viewtransfersmt') || $isAdmin,
                 'exchanges'            => $page(['exchangemetal', 'viewexchangesem']),
@@ -498,10 +477,12 @@
                 'journals'             => $page(['enterjournal', 'viewjournals']),
                 'cheques'              => $page(['enterexpense', 'viewexpenses']),
                 'banktransfers'        => $page(['entertransferbt', 'viewtransfersbt']),
-                'openings'             => $page(['partyopenings', 'openmetal', 'viewopeningsm']),
-                'reports'              => $page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'vatreport', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'profitandlosssheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
+                'openings'             => $page(['partyopenings', 'accountopenings', 'openmetal', 'viewopeningsm']),
+                'reports'              => $page(['dailyreport', 'partybalances', 'chartofaccounts', ...$salesReports, ...$purchaseReports, 'fixingreport', 'stockaging', 'viewitems', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'profitandlosssheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
+                // added after the port: the VAT Report and the page of each of its lines (VatRegisterController)
+                'vatreports'           => $page('vatreport'),
                 'users'                => $can('user.create') || $page('viewusers') || $can('salesman.create') || $page('viewsalesmen') || $isAdmin,
-                'settings'             => $page(['generalset', 'generalbac', 'invoicetemplate', 'viewbranches', 'viewmetaltypes', 'viewcurrencies']) || $can(['branch.create', 'metal_type.create', 'currency.create']),
+                'settings'             => $page(['generalset', 'generalbac', 'ipblocking', 'invoicetemplate', 'viewbranches', 'viewmetaltypes', 'viewcurrencies']) || $can(['branch.create', 'metal_type.create', 'currency.create']),
                 'shopify'              => $page(['shopifytobeadded', 'shopifyactive', 'shopifyinvalid', ...$priceChangePages, 'shopifypricecheck', 'shopifysyncinventory', 'viewfields']),
             ];
 
@@ -512,7 +493,7 @@
                 'position'      => $nav['fixings'] || $nav['trading'] || $nav['revaluations'],
                 'parties'       => $nav['parties'] || $nav['metaltransactions'] || $nav['currencytransactions'] || $nav['scheme'] || $nav['loan'],
                 'accounting'    => $nav['accounts'] || $nav['journals'] || $nav['cheques'] || $nav['banktransfers'] || $nav['openings'],
-                'reports'       => $nav['reports'],
+                'reports'       => $nav['reports'] || $nav['vatreports'],
                 'admin'         => $nav['users'] || $nav['settings'] || $nav['shopify'],
             ];
         @endphp
@@ -528,6 +509,42 @@
                   <i class="nav-icon fas fa-tachometer-alt"></i>
                   <p>Daily Report</p>
                 </a>
+              </li>
+        @endif
+
+        {{-- PORT-ERA ADDITION (no legacy counterpart): AI Assistant + AI Usage. Keep on re-port of header.php. --}}
+        @if ($nav['ai'])
+              <li class="nav-item">
+                <a  class="nav-link">
+                  <i class="nav-icon fas fa-robot"></i>
+                  <p>AI Assistant<i class="right fas fa-angle-left"></i></p>
+                </a>
+                <ul class="nav nav-treeview">
+                  @if ($page('aiassistant'))
+                  <li class="nav-item">
+                    <a href="{{ url('/aiassistant') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Ask the Assistant</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('aiusage'))
+                  <li class="nav-item">
+                    <a href="{{ url('/aiusage') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Usage &amp; Cost</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('aiaudit'))
+                  <li class="nav-item">
+                    <a href="{{ url('/aiaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
+                </ul>
               </li>
         @endif
 
@@ -867,6 +884,23 @@
                     <a href="{{ url('/viewitemcategories') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Categories</p>
+                    </a>
+                  </li>
+                  @endif
+                  {{-- Added after the port: the VAT code of an item (App\Models\VatCode) --}}
+                  @if ($can('vat_code.create'))
+                  <li class="nav-item">
+                    <a data-toggle="modal" data-target="#addvatcodemodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Add VAT Code</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('viewvatcodes'))
+                  <li class="nav-item">
+                    <a href="{{ url('/viewvatcodes') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>View VAT Codes</p>
                     </a>
                   </li>
                   @endif
@@ -1557,6 +1591,14 @@
                     </a>
                   </li>
                   @endif
+                  @if ($page('accountopenings'))
+                  <li class="nav-item">
+                    <a href="{{ url('/accountopenings') }}" class="nav-link">
+                      <i class="fas fa-university nav-icon"></i>
+                      <p>Account Openings</p>
+                    </a>
+                  </li>
+                  @endif
                   @if ($isAdmin)
                   <li class="nav-item">
                     <a href="{{ url('/partyopeningaudit') }}" class="nav-link">
@@ -1680,22 +1722,23 @@
                   </li>
                 </ul>
                 @endif
-                @if ($page('vatreport'))
-                <ul class="nav nav-treeview">
-                  <li class="nav-item">
-                    <a  href="{{ url('/vatreport') }}"  class="nav-link">
-                      <i class="far fa-circle nav-icon"></i>
-                      <p>VAT Report</p>
-                    </a>
-                  </li>
-                </ul>
-                @endif
                 @if ($page('stockaging'))
                 <ul class="nav nav-treeview">
                   <li class="nav-item">
                     <a  href="{{ url('/stockaging') }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Stock Aging</p>
+                    </a>
+                  </li>
+                </ul>
+                @endif
+                {{-- Added after the port: opening, in, out and closing stock with value (StockLedgerService) --}}
+                @if ($page('viewitems'))
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a  href="{{ url('/stockledger') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Stock Ledger</p>
                     </a>
                   </li>
                 </ul>
@@ -1773,6 +1816,43 @@
                   </li>
                 </ul>
                 @endif
+                {{-- Added after the port: the year's final figures on one printable report (YearEndStatementService) --}}
+                @if ($page('profitandlosssheet'))
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a  href="{{ url('/yearendstatement') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Year-End Statement</p>
+                    </a>
+                  </li>
+                </ul>
+                @endif
+              </li>
+        @endif
+
+        {{-- Added after the port: the VAT Report (moved out of Reports) and one page per VAT line (VatRegisterService) --}}
+        @if ($nav['vatreports'])
+              <li class="nav-item">
+                <a  class="nav-link">
+                  <i class="nav-icon fas fa-percent"></i>
+                  <p>VAT Reports<i class="right fas fa-angle-left"></i></p>
+                </a>
+                <ul class="nav nav-treeview">
+                  <li class="nav-item">
+                    <a  href="{{ url('/vatreport') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>VAT Report</p>
+                    </a>
+                  </li>
+                  @foreach (\App\Services\VatRegisterService::REGISTERS as $vatRegister => $vatMeta)
+                  <li class="nav-item">
+                    <a  href="{{ url('/vatreport'.$vatRegister) }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>{{ $vatMeta['title'] }}</p>
+                    </a>
+                  </li>
+                  @endforeach
+                </ul>
               </li>
         @endif
 
@@ -1852,6 +1932,14 @@
                     <a href="{{ url('/generalbac') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Backup</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('ipblocking'))
+                  <li class="nav-item">
+                    <a href="{{ url('/ipblocking') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>IP Blocking</p>
                     </a>
                   </li>
                   @endif
@@ -2217,6 +2305,11 @@ $(document).ready(function(){
       return window.ejMetalValue($row, fallback, arguments.length > 2 ? exchangerate : undefined);
     }
 
+    // the page's "Karat Rates" button disconnected them: this document prices from its own Rate (Ounce)
+    if (! window.ejKaratRatesLinked) {
+      return window.ejNum(fallback);
+    }
+
     var rate = window.ejKaratRate($row.find('.pkarat').val());
 
     if (!(rate > 0)) {
@@ -2269,6 +2362,40 @@ $(document).ready(function(){
   };
 
   // ---------------------------------------------------------------------------
+  // Connect / disconnect the navbar karat rates for the document being entered
+  // (a .ej-karat-link button next to Rate (Ounce)). Disconnected, every line prices
+  // at the page's own pure-weight formula from a manually typed Rate (Ounce); the
+  // navbar rates themselves are not touched. Only this page load is affected: the
+  // next document starts connected again.
+  // ---------------------------------------------------------------------------
+  window.ejKaratRatesLinked = true;
+
+  window.ejShowKaratLink = function () {
+    var linked = window.ejKaratRatesLinked;
+
+    $('.ej-karat-link')
+      .toggleClass('btn-success', linked)
+      .toggleClass('btn-warning', ! linked)
+      .attr('title', linked
+        ? 'Lines are priced at the Karat Rates. Click to disconnect and price from a manual Rate (Ounce).'
+        : 'Lines are priced from this bill\'s Rate (Ounce). Click to connect the Karat Rates again.')
+      .html(linked ? '<i class="fas fa-link"></i> Karat Rates' : '<i class="fas fa-unlink"></i> Manual Rate');
+  };
+
+  $(document).on('click', '.ej-karat-link', function (e) {
+    e.preventDefault();
+    window.ejKaratRatesLinked = ! window.ejKaratRatesLinked;
+    window.ejShowKaratLink();
+    window.ejRepriceRows();
+
+    if (! window.ejKaratRatesLinked) {
+      $('#metalozrate').trigger('focus').trigger('select');
+    }
+  });
+
+  window.ejShowKaratLink();
+
+  // ---------------------------------------------------------------------------
   // Fix / Unfix (tbl_*.invoicetype / billtype / salesreturntype / purchasereturntype:
   // 1 = Unfix, 2 = Fix).
   //
@@ -2308,6 +2435,7 @@ $(document).ready(function(){
     }
 
     $('#metalozrate, #metalgrate').prop('readonly', unfix).toggleClass('ej-rate-locked', unfix);
+    $('.ej-karat-link').prop('disabled', unfix);   // an Unfix document prices no gold either way
 
     $oz.trigger('change');   // recomputes Rate (g) and every line of the document
   };
@@ -2682,8 +2810,16 @@ $('#deleteconfirmationmodal').modal({
 @endif
 
 @include('partials.closing-date')
+@include('partials.edit-guard')
+@include('partials.single-save')
+
+{{-- PORT-ERA ADDITION (no legacy counterpart): the floating AI Assistant button. Keep on re-port of footer.php. --}}
+@include('ai.partials.launcher')
 
 @stack('scripts')
+
+{{-- PORT-ERA ADDITION: a form opened from an AI Assistant draft ("Review & save") is filled in after the page's own scripts. --}}
+@include('ai.partials.draft-fill')
 
 </body>
 </html>

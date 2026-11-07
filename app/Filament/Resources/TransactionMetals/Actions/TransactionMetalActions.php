@@ -5,6 +5,7 @@ namespace App\Filament\Resources\TransactionMetals\Actions;
 use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\EditGuardField;
 use App\Filament\Support\TransactionMath;
 use App\Models\TransactionMetalMain;
 use App\Support\ClosingDate;
@@ -42,9 +43,9 @@ class TransactionMetalActions
             ->modalSubmitActionLabel('Save')
             ->modalWidth('7xl')
             ->createAnother(false)
-            ->mountUsing(function (?Schema $schema) use ($kind) {
+            ->mountUsing(function (?Schema $schema, array $arguments) use ($kind) {
                 $schema?->fill();
-                $schema?->fillPartially(['kind' => $kind], ['kind']);
+                $schema?->fillPartially(['kind' => $kind, 'branch' => $arguments['branch'] ?? TransactionMath::defaultBranch()], ['kind', 'branch']);
             })
             ->using(function (array $data, CreateAction $action) {
                 if (! ClosingDateFields::authorize(ClosingDate::at($data['date'] ?? null, $data['branch'] ?? null), $data['closing_password'] ?? null)) {
@@ -58,16 +59,17 @@ class TransactionMetalActions
 
     public static function edit(): EditAction
     {
-        return EditAction::make()
+        return EditGuardField::configure(EditAction::make(), 'transaction_metal')
             ->color('warning')
             ->modalHeading(fn (TransactionMetalMain $record) => 'Edit Metal Transaction #'.$record->getKey())
             ->modalSubmitActionLabel('Save')
             ->modalWidth('7xl')
-            ->mutateRecordDataUsing(fn (array $data) => self::fillData($data))
+            ->mutateRecordDataUsing(fn (array $data) => EditGuardField::fill(self::fillData($data), 'transaction_metal', $data['id']))
             ->using(function (TransactionMetalMain $record, array $data, EditAction $action) {
                 if (! ClosingDateFields::authorize(self::editClosingChecks($record, $data), $data['closing_password'] ?? null)) {
                     $action->halt();
                 }
+                EditGuardField::guard($action, 'transaction_metal', $record->getKey(), $data);
 
                 return self::update($record, $data);
             })

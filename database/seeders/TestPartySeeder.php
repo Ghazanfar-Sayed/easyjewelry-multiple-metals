@@ -24,19 +24,22 @@ class TestPartySeeder extends Seeder
             ]);
 
             // Type 2 is used for both business customers and suppliers in the legacy app.
+            // A fresh database starts with no party balances: every party opens at zero (a one-sided
+            // opening with no shareholder "From" left the books 750 AED per branch out). Enter any
+            // opening you want to test through Party Openings, like a real user would.
             $profiles = [
-                ['Retail Customer', 1, 0, 0, 0, 0],
-                ['Retail Debit Customer', 1, 1500, 1, 0, 0],
-                ['Retail Credit Customer', 1, 750, 0, 0, 0],
-                ['Wholesale Customer', 2, 5000, 1, 25, 1],
-                ['Gold Supplier', 2, 5000, 0, 25, 0],
-                ['Online Customer', 5, 0, 0, 0, 0],
-                ['Equity Partner', 3, 0, 0, 0, 0],
-                ['Tourist Customer', 1, 0, 0, 0, 0],
+                ['Retail Customer', 1],
+                ['Retail Debit Customer', 1],
+                ['Retail Credit Customer', 1],
+                ['Wholesale Customer', 2],
+                ['Gold Supplier', 2],
+                ['Online Customer', 5],
+                ['Equity Partner', 3],
+                ['Tourist Customer', 1],
             ];
 
             foreach ($branches as $branchIndex => $branch) {
-                foreach ($profiles as $index => [$label, $type, $amount, $amountSide, $metal, $metalSide]) {
+                foreach ($profiles as $index => [$label, $type]) {
                     $number = $branchIndex * count($profiles) + $index + 1;
                     Party::firstOrCreate([
                         'contact_number' => sprintf('+120255501%02d', $number),
@@ -50,10 +53,10 @@ class TestPartySeeder extends Seeder
                         'trn' => $type === 2 ? sprintf('100000000000%03d', $number) : '',
                         'opening_edit_date' => '2026-01-01',
                         'opening_editor' => 0,
-                        'currency_opening_balance' => $amount,
-                        'currency_opening_creditdebit' => $amountSide,
-                        'metal_opening_balance' => $metal,
-                        'metal_opening_creditdebit' => $metalSide,
+                        'currency_opening_balance' => 0,
+                        'currency_opening_creditdebit' => 0,
+                        'metal_opening_balance' => 0,
+                        'metal_opening_creditdebit' => 0,
                         'placeofbirth' => 'Dubai',
                         'birthday' => '1990-01-15',
                         'pid' => sprintf('TEST-ID-%03d', $number),

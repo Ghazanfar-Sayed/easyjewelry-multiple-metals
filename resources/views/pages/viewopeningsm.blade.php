@@ -32,6 +32,7 @@
                 <tr>
                     <th>Date</th>
                     <th>Opening ID</th>
+                    <th>From</th>
                     <th>Total Quantity</th>
                     <th>Total G.Weight</th>
                     <th>Total P.Weight</th>
@@ -52,6 +53,7 @@
                 <tr>
                     <td data-sort="{{ strtotime($rowopening->date) }}"><font color="red"><b>{{ date("d/M/Y", strtotime($rowopening->date)) }}<b></font></td>
                     <td><b>{{ $rowopening->id }}<b></td>
+                    <td>{{ \App\Models\Party::nameOf($rowopening->from_party) }}</td>
                     <td>{{ $rowopening->totalquantity }} <b>Pc(s)</b></td>
                     <td>{{ number_format((float) $rowopening->totalgweight, $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) $rowopening->totalpweight, $weight_accuracy) }} <b>g</b></td>
@@ -79,7 +81,7 @@
 
             <tfoot>
               <tr>
-                <th colspan="2"></th>
+                <th colspan="3"></th>
                 <th>{{ $totalquantiy }} <b>PC(s)</b></th>
                 <th>{{ number_format((float) $totalgweight, $weight_accuracy) }} <b>g</b></th>
                 <th>{{ number_format((float) $totalpweight, $weight_accuracy) }} <b>g</b></th>
@@ -142,11 +144,11 @@ $(document).ready (function (){
 
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', footer: true, exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title : 'Metal Openings' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', footer: true, exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title : 'Metal Openings'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', footer: true, exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title : 'Metal Openings' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', footer: true , exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title : 'Metal Openings'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', footer: true , exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title : 'Metal Openings'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', footer: true, exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Metal Openings' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', footer: true, exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Metal Openings'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', footer: true, exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Metal Openings' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', footer: true , exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Metal Openings'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', footer: true , exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Metal Openings'  }
 ]
     });
 

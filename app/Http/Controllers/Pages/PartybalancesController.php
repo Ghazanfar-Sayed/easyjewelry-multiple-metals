@@ -46,6 +46,7 @@ class PartybalancesController extends PageController
         $nextpartytype = '';
         $rowpartytotalg = 0;
         $rowpartytotalc = 0;
+        $rowpartylisted = false; // deviation: a type with no party listed prints no TOTAL of zeros
 
         foreach ($parties as $rowparty) {
             $totaltr = false;
@@ -69,15 +70,18 @@ class PartybalancesController extends PageController
 
             // If type changes, display the totals for the previous type
             if ($totaltr) {
-                $rows[] = [
-                    'kind' => 'total',
-                    'type' => $typename($nextpartytype),
-                    'metal' => $rowpartytotalg,
-                    'currency' => $rowpartytotalc,
-                ];
+                if ($rowpartylisted) {
+                    $rows[] = [
+                        'kind' => 'total',
+                        'type' => $typename($nextpartytype),
+                        'metal' => $rowpartytotalg,
+                        'currency' => $rowpartytotalc,
+                    ];
+                }
 
                 $rowpartytotalg = 0;
                 $rowpartytotalc = 0;
+                $rowpartylisted = false;
             }
 
             $nextpartytype = $rowparty->type;
@@ -93,6 +97,8 @@ class PartybalancesController extends PageController
                 continue;
             }
 
+            $rowpartylisted = true;
+
             $rows[] = [
                 'kind' => 'party',
                 'row' => $rowparty,
@@ -106,7 +112,7 @@ class PartybalancesController extends PageController
         }
 
         // Display totals for the last type after the loop
-        if ($rowpartytotalg > 0 || $rowpartytotalc > 0) {
+        if ($rowpartylisted && ($rowpartytotalg > 0 || $rowpartytotalc > 0)) {
             $rows[] = [
                 'kind' => 'total',
                 'type' => $typename($nextpartytype),

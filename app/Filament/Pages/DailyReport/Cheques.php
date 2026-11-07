@@ -15,7 +15,7 @@ class Cheques extends ReportSection
         $rows = [];
         $chequetotalamount = 0;
 
-        $expenses = branch_scope(DB::table('tbl_expense_main')->whereBetween('date', $range), 'branch', $branch)->get();
+        $expenses = chronological_order(branch_scope(DB::table('tbl_expense_main')->whereBetween('date', $range), 'branch', $branch))->get();
 
         foreach ($expenses as $rowexpense) {
             $chequetotalamount += ((float) $rowexpense->total * (float) $rowexpense->exchangerate);
@@ -50,6 +50,7 @@ class Cheques extends ReportSection
     protected function sectionRowActions(): array
     {
         return [
+            self::open('View', fn (array $record) => ExpenseResource::getUrl('view', ['record' => $record['_id']])),
             self::open('Edit', fn (array $record) => ExpenseResource::getUrl('edit', ['record' => $record['_id']])),
         ];
     }

@@ -4,6 +4,8 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\PrintsReport;
+use App\Models\Account;
+use App\Models\PartyType;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use BackedEnum;
@@ -19,8 +21,8 @@ use UnitEnum;
 
 /**
  * Filament replacement for assetsandliabilities.php (AssetsandliabilitiesController) —
- * "Reports > Assets & Liabilities": the four legacy tables Openings, Assets, Liabilities
- * and Company Balance.
+ * "Reports > Assets & Liabilities": the legacy tables Openings, Assets, Liabilities and
+ * Company Balance, and Capital.
  *
  * Access: the legacy sidebar showed this entry only to an admin whose session branch is 0
  * (role == 1 and branch == 0), so canAccess() repeats exactly that — LegacyAccess is not
@@ -49,6 +51,9 @@ use UnitEnum;
  *    condition on sales and sales return, and it never adds the roundoff;
  *  - "Expenses" is the balance of the type 2 accounts and the Company Balance total is
  *    Assets + Liabilities + Expenses — the Opening row is printed but left out of it.
+ *
+ * Deviation: the partners were part of the Party Balance, so capital read as a liability. They are now
+ * the Capital table, printed positive (Account::capital()), and the Company Balance total leaves them out.
  */
 class AssetsAndLiabilities extends Page
 {
@@ -249,8 +254,8 @@ class AssetsAndLiabilities extends Page
                 $type = 'Long Term Liability';
             } elseif ($rowaccount->type == 9) {
                 $type = 'Loan';
-            } elseif ($rowaccount->type == 10) {
-                continue;
+            } elseif ($rowaccount->type == 10 || $rowaccount->type == Account::SHAREHOLDERS) {
+                continue; // a Shareholders account is partners the Capital table below already has
             }
 
             $balance = (float) $this->accountBal($rowaccount->id, $getfromdate, $gettodate)[1];
@@ -273,7 +278,7 @@ class AssetsAndLiabilities extends Page
         $totalliabilities = 0;
         $totalcurrencybalance = 0;
 
-        foreach (DB::table('tbl_party')->get() as $rowparty) {
+        foreach (DB::table('tbl_party')->whereNotIn('type', PartyType::partnerIds())->get() as $rowparty) {
             // Legacy called fetchpartbal($pdo, $id, $_GET['fromdate'], $_GET['todate']) but the
             // helper only accepts ($pdo, $id, $todate): the "fromdate" value was used as the to-date.
             $currencybalance = (float) $this->partBal($rowparty->id, $getfromdate)[2];
@@ -331,6 +336,25 @@ class AssetsAndLiabilities extends Page
 
         $totalliabilities += $vatbalance;
 
+        // ---------------- Capital ----------------
+        $capitalrows = [];
+        $totalcapital = 0;
+
+        foreach (DB::table('tbl_party')->whereIn('type', PartyType::partnerIds())->get() as $rowparty) {
+            // the same date as the Party Balance above
+            $balance = Account::capital((float) $this->partBal($rowparty->id, $getfromdate)[2]);
+
+            $totalcapital += ($balance * $rate($rowparty->currency));
+
+            $capitalrows[] = [
+                'Capital',
+                $rowparty->id,
+                fetchbranchname($rowparty->branch).' : '.$rowparty->party_name.' ('.$this->currencyAbb($rowparty->currency).') ',
+                $money($balance, $this->currencyAbb($rowparty->currency)),
+                PartyStatement::getUrl().'?party='.$rowparty->id,
+            ];
+        }
+
         // ---------------- Company Balance ----------------
         $totalbalance = 0;
         foreach (DB::table('tbl_account')->where('type', 2)->get() as $rowaccount) {
@@ -348,6 +372,8 @@ class AssetsAndLiabilities extends Page
             'totalassets' => $money((float) $totalassets),
             'liabilityrows' => $liabilityrows,
             'totalliabilities' => $money((float) $totalliabilities),
+            'capitalrows' => $capitalrows,
+            'totalcapital' => $money((float) $totalcapital),
             'companyrows' => [
                 ['Opening', '-', 'Opening', $money((float) $totalopenings)],
                 ['Assets + Liabilities', '-', 'Assets', $money((float) $totalassets)],

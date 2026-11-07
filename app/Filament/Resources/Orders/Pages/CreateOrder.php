@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Orders\Pages;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Orders\OrderResource;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Order;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class CreateOrder extends CreateRecord
 {
+    use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = OrderResource::class;

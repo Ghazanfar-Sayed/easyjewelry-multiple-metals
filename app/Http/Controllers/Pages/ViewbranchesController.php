@@ -18,7 +18,7 @@ class ViewbranchesController extends PageController
         foreach (DB::table('tbl_branch')->get() as $rowbranch) {
             $disabled = '';
 
-            if (validatedelete('branch', $rowbranch->id) == 1) {
+            if (validatedeletebranch($rowbranch->id)) {
                 $disabled = 'disabled';
             }
 

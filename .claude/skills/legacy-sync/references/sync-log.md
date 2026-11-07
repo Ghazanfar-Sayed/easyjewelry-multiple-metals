@@ -9,6 +9,34 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
+## 2026-11-02 — AI Assistant (port-era feature, no legacy file)
+
+Source: **no legacy source** — a new feature (README "AI Assistant"). What a re-port of these legacy
+files must keep:
+
+* `generalset.php` → `pages/generalset.blade.php` ends with `@include('pages.partials.generalset-ai')`
+  (its own form posting to `/generalset/ai`, AisettingsController); the Filament `GeneralSettings`
+  has the "AI Assistant" section and calls `AiSettings::save()` in `save()`. `GeneralsetController` is
+  untouched.
+* `includes/header.php` → `layouts/app.blade.php`: the "AI Assistant" sidebar group after Daily
+  Report (Ask / Usage & Cost / Audit Log) and `$nav['ai']`; `AdminPanelProvider::GROUPS` / `GROUP_ICONS`
+  gain "AI Assistant".
+* `includes/footer.php` → `layouts/app.blade.php`: `@include('ai.partials.launcher')` (the floating chat
+  button) before `@stack('scripts')`; the panel adds it with a `BODY_END` render hook.
+* `tbl_config` gains `ai_*` columns (listed in `ImportLegacyBackup::ADDED_COLUMNS`).
+* `entertransactionc.php` → `EntertransactioncController`: `index()` passes `$aiDraftFill` (an AI draft,
+  `?ai_draft=`) and `store()` calls `AiDrafts::saved(...)`; `layouts/app.blade.php` includes
+  `ai.partials.draft-fill` after `@stack('scripts')`. The Filament `TransactionCurrencyActions::create()`,
+  `ListTransactionCurrencies::mount()` and `CreateInvoice` (mount / `fillFromAiDraft()` / save) do the same
+  for the panel. Keep these on any re-port (marker `PORT-ERA ADDITION`).
+* `enterbill.php` / `enterbillwholesale.php` → the panel's `CreateBill` (and `CreateBillWholesale`, which
+  extends it): `mount()` reads `?ai_draft=` (a supplier's invoice read by the assistant), `fillForm()`
+  calls `fillFromAiDraft()`, `handleRecordCreation()` calls `AiDrafts::saved(..., 'tbl_bill', $id)`, which
+  also copies the supplier's file into the bill's attachments. The classic `EnterbillController` is
+  untouched (the draft card opens the panel form from both UIs).
+
+Grep marker: `PORT-ERA ADDITION` next to "AI Assistant".
+
 ## 2026-10-21 — fix: a Blade directive inside a JS comment broke the three wholesale pages
 
 Source: **no legacy source** — a defect in the port, introduced by commit `efba938` (the barcode

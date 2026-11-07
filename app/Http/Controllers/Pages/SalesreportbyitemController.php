@@ -23,6 +23,7 @@ class SalesreportbyitemController extends PageController
         i.id as item_id,
         i.item_code,
         t1.date as invoice_date,
+        max(t1.created_at) as invoice_created_at,
         DATE_FORMAT(t1.date, '%Y-%m') as sales_month,
         DATE_FORMAT(t1.date, '%M %Y') as formatted_month,
         sum(t2.total * t1.exchangerate) as stotal,
@@ -36,7 +37,7 @@ class SalesreportbyitemController extends PageController
     INNER JOIN tbl_item i ON i.id = t2.item_id
     WHERE (t1.date between ? and ?) AND {$branch_query_part}
     GROUP BY i.id, sales_month, invoice_id, t1.date
-    ORDER BY sales_month DESC, t1.date DESC, i.item_code ASC
+    ORDER BY sales_month ASC, t1.date ASC, max(t1.created_at) ASC, invoice_id ASC, i.item_code ASC
 ", [$fromdate, $todate]);
 
         $totalqty = 0;

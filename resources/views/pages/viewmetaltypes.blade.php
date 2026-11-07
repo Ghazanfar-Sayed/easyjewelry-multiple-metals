@@ -92,7 +92,7 @@ $(document).ready (function (){
 
     $('#table').on('click','.btneditviewmetaltype', function() {
 
-        var ptype = 43;
+        var ptype = 44;
         var pid = $(this).attr("id");
 
         $.ajax({
@@ -117,7 +117,7 @@ $(document).ready (function (){
 
     $('#table').on('click','.btndeleteviewmetaltype', function() {
 
-        var ptype = 43;
+        var ptype = 44;
         var pid = $(this).attr("id");
 
         swal({

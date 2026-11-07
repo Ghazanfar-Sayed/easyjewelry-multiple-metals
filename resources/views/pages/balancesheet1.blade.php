@@ -53,7 +53,7 @@
 
 
            <tr>
-            <td  style="text-align:left;font-size:20px;font-weight:bold">Partners & Equities</td>
+            <td  style="text-align:left;font-size:20px;font-weight:bold">Capital (Partners & Equities)</td>
             <td></td>
             <td></td>
             <td></td>
@@ -76,7 +76,8 @@
 
 
                     <tr>
-                    <td colspan="1"></td>
+                    {{-- the partners above are the breakdown of the Shareholders account --}}
+                    <td><b>{{ \App\Models\Account::shareholdersLabel() }}</b></td>
                     <td>{{ number_format((float) $pemetalbalance, $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) $pecurrencybalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                     <td></td>
@@ -153,7 +154,7 @@
 
 
                   <tr>
-            <td style="text-align:left;font-size:20px;font-weight:bold">Total</td>
+            <td style="text-align:left;font-size:20px;font-weight:bold">Difference</td>
             <td></td>
             <td></td>
             <td></td>
@@ -165,6 +166,31 @@
                     <td colspan="1"></td>
                     <td>{{ number_format((float) ($ttotalmetalbalance + $tttmetalbalance), $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) ($ttotalcurrencybalance + $tttcurrencybalance), $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
+                    <td></td>
+                    </tr>
+
+
+
+                  <tr>
+            <td style="text-align:left;font-size:20px;font-weight:bold">{{ \App\Services\BalanceSheetDifference::TITLE }}</td>
+            <td></td>
+            <td></td>
+            <td></td>
+          </tr>
+
+                  @foreach ($differencelines as $line)
+                    <tr>
+                    <td><b>{{ $line['label'] }}</b></td>
+                    <td></td>
+                    <td>{{ number_format((float) $line['amount'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
+                    <td></td>
+                    </tr>
+                  @endforeach
+
+                    <tr>
+                    <td><b>Difference</b></td>
+                    <td><b>{{ number_format((float) ($ttotalmetalbalance + $tttmetalbalance), $weight_accuracy) }} g</b></td>
+                    <td><b>{{ number_format((float) ($ttotalcurrencybalance + $tttcurrencybalance), $amount_accuracy) }} {{ fetchcurrencyabb(1) }}</b></td>
                     <td></td>
                     </tr>
 

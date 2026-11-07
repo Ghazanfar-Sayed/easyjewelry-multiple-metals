@@ -1,6 +1,7 @@
 {{-- Port of modals/modaledititem.php (POST handler: Modals\ModaledititemController) --}}
 <form method="post" action="{{ url('/modals/modaledititem') }}">
 @csrf
+<x-edit-guard doc="item" modal />
 <div class="modal fade" id="edititemmodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
   aria-hidden="true">
 
@@ -183,6 +184,9 @@
 
     </div>
 
+    {{-- added after the port: the VAT code sets Taxable --}}
+    @include('modals.partials.vat-code-select', ['suffix' => 'edititem'])
+
 </div>
 
                 <input name="edititemid" id="edititemid" value="" style="display:none">
@@ -214,9 +218,10 @@ $(document).ready (function (){
 var val = $(this).val();
 
 if(val == "14"){
-AutoNumeric.getAutoNumericElement('#standard_purityadditem').set(0.583);
-AutoNumeric.getAutoNumericElement('#actual_purityadditem').set(0.583);
-$('#taxableadditem').val(1);
+// the legacy modal filled the Add Item fields here; fixed so the 14K preset reaches this form
+AutoNumeric.getAutoNumericElement('#standard_purityedititem').set(0.583);
+AutoNumeric.getAutoNumericElement('#actual_purityedititem').set(0.583);
+$('#taxableedititem').val(1);
 }else if(val == "18"){
   AutoNumeric.getAutoNumericElement('#standard_purityedititem').set(0.75);
   AutoNumeric.getAutoNumericElement('#actual_purityedititem').set(0.75);

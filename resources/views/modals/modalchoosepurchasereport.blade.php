@@ -40,6 +40,73 @@
             <a type="button" class="btn btn-outline-danger" style="width:100%;" href="{{ url('/purchasereportbyitem') }}">Purchase Report By Item</a>
           </div>
 
+          {{-- added after the port (PurchaseAnalysisService), each shown to the roles that may open it --}}
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportbysupplier') }}">Purchase Report By Supplier</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportbypurity') }}">Purchase Report By Purity</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportbymonth') }}">Purchase Report By Month</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportbyitemsummary') }}">Purchase Report Item Summary</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyparty'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportbysuppliertype') }}">Purchase Report By Supplier Type</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportfixbills') }}">Fix Bills</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportunfixbills') }}">Unfix Bills</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportfixbarcodes') }}">Fix Barcodes</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportunfixbarcodes') }}">Unfix Barcodes</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('viewexpenses'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportexpensesbysupplier') }}">Expenses By Supplier</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('branch'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportstockbysupplier') }}">Stock By Supplier</a>
+          </div>
+          @endif
           </div>
 
 

@@ -5,6 +5,7 @@
 
 @section('content')
 <form type="action" method="post" action="{{ url('/editfixing?id='.$id) }}">
+  <x-edit-guard doc="fix_metal" />
 @csrf
 
   <!-- Content Wrapper. Contains page content -->

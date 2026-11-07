@@ -19,7 +19,9 @@ database tables, same URLs (minus `.php`), same HTML/JS/behaviour. Nothing may b
    `shopifyapicall($pdo,"products.json")` → `shopifyapicall("products.json")`;
    `recordInvoiceAudit($pdo,...)` → `recordInvoiceAudit(...)`, `captureInvoiceState($pdo,$id)` → `captureInvoiceState($id)`.
    Full list: `app/Support/helpers.php`. New helpers: `cfg('vat_rate')`, `todbdate($d)`,
-   `branch_scope($query,'branch',$sessionbranch)`, `branch_sql('branch',$sessionbranch)`, `swal_redirect(...)`.
+   `branch_scope($query,'branch',$sessionbranch)`, `branch_sql('branch',$sessionbranch)`, `swal_redirect(...)`,
+   `chronological_order($query)` / `sort_chronologically($rows)` (the order of every report: oldest first, by date and time),
+   `report_datetime($date, $created_at)` (its "Date & Time" column, "02/Nov/2026 10:34 AM").
 5. **The "branch = branch" trick.** Legacy code wrote `where branch=".$sessionbranch` where
    `$sessionbranch` is the literal string `branch` (all branches) or an id. Use
    `branch_scope($query, 'branch', $sessionbranch)` (adds `where` only when it is an id), or in raw
@@ -135,6 +137,17 @@ View shape (`resources/views/pages/foo.blade.php`):
   `App\Support\ClosingDateRules::FORMS` (its date, branch and stored document — see the class) so the
   closing date applies; its Filament twin uses `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit`
   or `ClosingDateFields`. See README, "Closing date".
+* An edit form (page or modal) gets the edit lock and concurrent edit protection (`App\Support\EditGuard`): put
+  `<x-edit-guard doc="…" />` inside its `<form>` (`modal` for an edit modal filled by `ajaxedit`, which
+  then needs an `EditGuardRules::AJAXEDIT_TYPES` entry) and, unless `ClosingDateRules::FORMS` lists it
+  with a `doc`, add it to `EditGuardRules::EXTRA`; a new document type also needs an `EditGuard::DOCS`
+  entry (its tables), and its delete type an entry in `EditGuardRules::deleteDocs()` (dated documents
+  come from `ClosingDateRules::DELETE_TYPES`, master data from `DELETE_MASTER_TYPES`). Its Filament twin
+  uses `GuardsEditConflict` (edit pages) or `EditGuardField::configure()` + `fill()` + `make()` + `guard()`
+  (modal actions). See README, "Concurrent edits".
+* A form that creates something (page or pop-up) goes into `App\Support\FormOnceRules::FORMS` (its
+  route path, what was saved, its list), so a double click on Save saves it once. See README,
+  "Double submit".
 * A print's stamp image is `stampurl($stamppath)` (the stamp uploaded in Settings > General, else the
   legacy `assets/<$stamppath>.png`), never `asset('assets/logo.png')` directly. See README, "Stamp".
 

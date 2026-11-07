@@ -3,6 +3,7 @@
 
 @section('content')
 <form type="action" method="post"  action="{{ url('/edittransactionc?id='.$id) }}" >
+  <x-edit-guard doc="transaction_currency" />
 @csrf
 
   <!-- Content Wrapper. Contains page content -->

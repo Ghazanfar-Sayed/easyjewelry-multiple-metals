@@ -84,11 +84,11 @@ class FixingReport extends ReportPage
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
 
-        $fixings = branch_scope(
+        $fixings = chronological_order(branch_scope(
             DB::table('tbl_fix_metal')->whereBetween('date', [$fromdate, $todate]),
             'branch',
             Legacy::sessionBranch()
-        )->get();
+        ))->get();
 
         $totalpweightb = 0;
         $totalamountb = 0;
@@ -117,6 +117,7 @@ class FixingReport extends ReportPage
             $rows[] = [
                 '_id' => (int) $rowfixing->id,
                 'date' => $rowfixing->date,
+                'created_at' => $rowfixing->created_at,
                 'id' => (int) $rowfixing->id,
                 'type' => $type,
                 'ref' => (string) $rowfixing->fixingrefnumber,
@@ -128,9 +129,6 @@ class FixingReport extends ReportPage
                 'branch' => (string) fetchbranchname($rowfixing->branch),
             ];
         }
-
-        // legacy DataTables "order": [1,'desc'] — by ID descending
-        usort($rows, fn (array $a, array $b) => $b['id'] <=> $a['id']);
 
         return [
             'rows' => $rows,
@@ -154,10 +152,10 @@ class FixingReport extends ReportPage
             ->striped()
             ->columns([
                 TextColumn::make('date')
-                    ->label('Date')
+                    ->label('Date & Time')
                     ->weight('bold')
                     ->color('danger')
-                    ->formatStateUsing(fn ($state) => $state === null ? '' : date('d/M/Y', strtotime((string) $state))),
+                    ->formatStateUsing(fn ($state, array $record) => $state === null ? '' : report_datetime($state, $record['created_at'] ?? null)),
                 TextColumn::make('id')->label('ID')->weight('bold'),
                 TextColumn::make('type')->label('Type'),
                 TextColumn::make('ref')->label('Ref'),

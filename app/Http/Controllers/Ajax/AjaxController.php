@@ -6,14 +6,18 @@ use App\Exceptions\ClosedPeriodException;
 use App\Filament\Support\LegacyOptions;
 use App\Http\Controllers\Controller;
 use App\Models\MetalType;
+use App\Models\Account;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
+use App\Services\BranchStockPull;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\GoldRateFeed;
 use App\Services\MetalRates;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
+use App\Support\EditGuard;
+use App\Support\EditGuardRules;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
@@ -79,7 +83,8 @@ class AjaxController extends Controller
         40 => 'party_type.delete',
         41 => 'salesman.delete',
         42 => 'metal_revaluation.delete', // a DRAFT only; a posted revaluation is immutable
-        43 => 'metal_type.delete',
+        43 => 'vat_code.delete',
+        44 => 'metal_type.delete',
     ];
 
     /** ajax/ajaxedit.php — fetch one row for the edit modals. */
@@ -102,7 +107,8 @@ class AjaxController extends Controller
             39 => ['tbl_item_category', 'id'],
             40 => ['tbl_party_type', 'id'],
             41 => ['tbl_salesman', 'id'],
-            43 => ['tbl_metal_type', 'id'],
+            43 => ['tbl_vat_code', 'id'],
+            44 => ['tbl_metal_type', 'id'],
             166 => ['tbl_exchange_metal', 'id'],
         ];
 
@@ -111,11 +117,39 @@ class AjaxController extends Controller
         }
 
         [$table, $key] = $map[$type];
-        $row = DB::table($table)->where($key, $id)->first();
+
+        if ($type === 1) {
+            // PORT-ERA FIX: the legacy page sent the whole tbl_user row (password hash, remember token, IP,
+            // notes) to any signed-in user; only the edit-user modal reads it, and only these columns
+            abort_unless(LegacyAccess::can('user.edit'), 403);
+            $row = DB::table($table)->where($key, $id)->first(['userid', 'username', 'useremail', 'branch', 'role']);
+        } else {
+            $row = DB::table($table)->where($key, $id)->first();
+        }
 
         if ($row && $type === 5) {
             // the edit modal keeps the branch while the party has records there
             $row->branchlocked = Party::branchLocked($row);
+        }
+
+        if ($row && ($type === 5 || $type === 13)) {
+            // the "From" of the opening modals; a partner's own opening names no other shareholder
+            $row->shareholders = $type === 5 && ! Party::takesOpeningFrom($row) ? [] : array_map(
+                fn ($id, $name) => ['id' => $id, 'name' => $name],
+                array_keys($options = Party::shareholderOptions($row->branch)),
+                $options
+            );
+            $row->openingfromdefault = Party::openingFromDefault($row);
+            $row->openingfromneeded = Party::openingNeedsFrom($row);
+        }
+
+        if ($row && $type === 13) {
+            // the parent accounts the Classic edit modal offers (QuickBooks "Is sub-account")
+            $row->parentoptions = array_map(
+                fn ($id, $name) => ['id' => $id, 'name' => $name],
+                array_keys($parents = Account::parentOptions($row->type, $row->branch, $row->id)),
+                $parents
+            );
         }
 
         if ($row && $type === 8) {
@@ -132,7 +166,38 @@ class AjaxController extends Controller
             $row->metal_types = DB::table('tbl_branch_metal_type')->where('branch_id', $row->id)->pluck('metal_type_id')->map(fn ($id) => (int) $id)->all();
         }
 
+        if ($row && isset(EditGuardRules::AJAXEDIT_TYPES[$type])) {
+            // the edit modals' <x-edit-guard modal> (partials/edit-guard fills them in; the modal's first
+            // ping takes the edit lock or shows who holds it)
+            $row->_edit_tokens = [];
+            foreach (EditGuardRules::AJAXEDIT_TYPES[$type] as $doc) {
+                $row->_edit_tokens[$doc] = EditGuard::token($doc, (int) $id);
+            }
+        }
+
         return response()->json($row ? (array) $row : null);
+    }
+
+    /**
+     * Edit lock of an edit form (App\Support\EditGuard; partials/edit-guard, GuardsEditConflict,
+     * EditGuardField) — one request per event, nothing runs in the background:
+     *  - claim: an edit modal was opened; answers locked (+ banner text) or the claim code
+     *  - leave: the form was closed / the page left ('claim' = that page's code)
+     */
+    public function ajaxeditpresence(Request $request)
+    {
+        $token = EditGuard::parse((string) $request->input('token'));
+        if ($token === null) {
+            return response()->json(['locked' => false, 'text' => null, 'claim' => null]);
+        }
+
+        if ($request->boolean('leave')) {
+            EditGuard::leave($token['doc'], $token['id'], null, $request->filled('claim') ? (string) $request->input('claim') : null);
+
+            return response()->json(['locked' => false, 'text' => null, 'claim' => null]);
+        }
+
+        return response()->json(EditGuard::claim($token['doc'], $token['id']));
     }
 
     /** ajax/ajaxdelete.php — delete a record and reverse its inventory effects. */
@@ -144,6 +209,11 @@ class AjaxController extends Controller
         abort_unless(LegacyAccess::can(self::DELETE_PERMISSIONS[$type] ?? []), 403);
         // Only an admin may delete an admin account.
         abort_if($type === 1 && Legacy::role() !== 1 && (int) DB::table('tbl_user')->where('userid', $id)->value('role') === 1, 403);
+        // An opening holding tagged stock is locked.
+        abort_if($type === 14 && (int) DB::table('tbl_opening')->where('id', $id)->value('locked') === 1, 403);
+        // A Shareholders account and a default shareholder can be edited but never deleted.
+        abort_if($type === 13 && (int) DB::table('tbl_account')->where('id', $id)->value('type') === Account::SHAREHOLDERS, 403);
+        abort_if($type === 5 && (int) DB::table('tbl_party')->where('id', $id)->value('is_system') === 1, 403);
 
         DB::transaction(function () use ($id, $type, $request) {
             switch ($type) {
@@ -170,6 +240,7 @@ class AjaxController extends Controller
                     break;
 
                 case 6:
+                    Party::removeUntouchedShareholder($id);
                     DB::table('tbl_branch')->where('id', $id)->delete();
                     DB::table('tbl_branch_metal_type')->where('branch_id', $id)->delete();
                     Metal::flush();
@@ -236,6 +307,8 @@ class AjaxController extends Controller
                     break;
 
                 case 13:
+                    // QuickBooks: its sub-accounts move up one level
+                    Account::releaseSubAccounts($id);
                     DB::table('tbl_account')->where('id', $id)->delete();
                     break;
 
@@ -418,6 +491,13 @@ class AjaxController extends Controller
                     }
                     break;
 
+                case 43:
+                    // A VAT code still given to an item is kept (the list disables its button too).
+                    if (! DB::table('tbl_item')->where('vat_code_id', $id)->exists()) {
+                        DB::table('tbl_vat_code')->where('id', $id)->delete();
+                    }
+                    break;
+
                 case 40:
                     // Built-in party types and types still given to a party are kept (the list disables their button too).
                     if (! in_array($id, PartyType::BUILT_IN, true) && ! DB::table('tbl_party')->where('type', $id)->exists()) {
@@ -439,7 +519,7 @@ class AjaxController extends Controller
                     app(LegacyDeleter::class)->deleteMetalRevaluation($id, Legacy::userId());
                     break;
 
-                case 43:
+                case 44:
                     // Gold and a metal type still in use are kept (the list disables their button too).
                     if (! MetalType::inUse($id)) {
                         DB::table('tbl_metal_type')->where('id', $id)->delete();
@@ -593,6 +673,21 @@ class AjaxController extends Controller
         $out = [];
         foreach ($options as $value => $text) {
             $out[] = ['value' => (string) $value, 'text' => $text];
+        }
+
+        return response()->json($out);
+    }
+
+    /**
+     * PORT-ERA ADDITION (Create Invoice): a barcode typed in the item box that is not in the invoice
+     * branch, in stock in other branches (App\Services\BranchStockPull; none without transfer_metal.create).
+     * Offered with its own id, so the page fills the line as usual; the save transfers it.
+     */
+    public function ajaxfindbarcodeelsewhere(Request $request)
+    {
+        $out = [];
+        foreach (BranchStockPull::elsewhere((string) $request->input('barcode', ''), $request->input('branch')) as $row) {
+            $out[] = ['value' => (string) $row->id, 'text' => BranchStockPull::label($row), 'barcode' => $row->barcode, 'branchname' => $row->branchname];
         }
 
         return response()->json($out);

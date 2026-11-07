@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,11 @@ class AccountstatementController extends PageController
 
         $branch = $rowaccount->branch;
         validatepermission($sessionbranch, $branch);
+
+        // a Shareholders account has no entries of its own: its detail is the partners on the Balance Sheet
+        if ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+            return redirect(url('/balancesheet1'));
+        }
 
         $getfromdate = $request->query('fromdate');
         $gettodate = $request->query('todate');
@@ -75,7 +81,7 @@ class AccountstatementController extends PageController
         foreach (DB::table('tbl_expense')->whereBetween('date', $range)->where('bank_account', $id)->get() as $rowexpense) {
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
-                'date' => $rowexpense->date, 'type' => 'Cheque (To)', 'id' => $rowexpensemain->id ?? '', 'memo' => $rowexpense->memo,
+                'date' => $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (To)', 'id' => $rowexpensemain->id ?? '', 'memo' => $rowexpense->memo,
                 'currency_credit' => (float) $rowexpense->total,
                 'edit' => $editbtn('editexpense', $rowexpensemain->id ?? ''),
             ]);
@@ -85,7 +91,7 @@ class AccountstatementController extends PageController
         foreach (DB::table('tbl_expense')->whereBetween('date', $range)->where('expense_account', $id)->get() as $rowexpense) {
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
-                'date' => $rowexpense->date, 'type' => 'Cheque (From)', 'id' => $rowexpense->id, 'memo' => $rowexpense->memo,
+                'date' => $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (From)', 'id' => $rowexpense->id, 'memo' => $rowexpense->memo,
                 'currency_debit' => (float) $rowexpense->total,
                 'edit' => $editbtn('editexpense', $rowexpensemain->id ?? ''),
             ]);
@@ -93,7 +99,7 @@ class AccountstatementController extends PageController
 
         // Currency Transaction
         foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('bank_account', $id)->get() as $rowcurrencytransaction) {
-            $r = ['date' => $rowcurrencytransaction->date, 'id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit' => $editbtn('edittransactionc', $rowcurrencytransaction->id)];
+            $r = ['date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit' => $editbtn('edittransactionc', $rowcurrencytransaction->id)];
             $type = '';
             if ((int) $rowcurrencytransaction->type == 1) {
                 $r['currency_debit'] = (float) $rowcurrencytransaction->amount;
@@ -112,7 +118,7 @@ class AccountstatementController extends PageController
                 $q->where('from_bank_account', $id)->orWhere('to_bank_account', $id);
             })->get();
         foreach ($transfers as $rowbanktransfer) {
-            $r = ['date' => $rowbanktransfer->date, 'id' => $rowbanktransfer->id, 'memo' => $rowbanktransfer->memo, 'edit' => $editbtn('edittransferbt', $rowbanktransfer->id)];
+            $r = ['date' => $rowbanktransfer->date, 'time' => $rowbanktransfer->created_at, 'id' => $rowbanktransfer->id, 'memo' => $rowbanktransfer->memo, 'edit' => $editbtn('edittransferbt', $rowbanktransfer->id)];
             $type = '';
             if ((int) $rowbanktransfer->from_bank_account == $id) {
                 $r['currency_debit'] = (float) $rowbanktransfer->amount;
@@ -146,7 +152,7 @@ class AccountstatementController extends PageController
         // Journal (From)
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('from_account', $id)->where('from_party', 0)->get() as $rowjournal) {
             $add([
-                'date' => $rowjournal->date, 'type' => 'Journal (From)', 'id' => $rowjournal->id, 'memo' => $rowjournal->memo,
+                'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (From)', 'id' => $rowjournal->id, 'memo' => $rowjournal->memo,
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit' => $editbtn('editjournal', $rowjournal->id),
             ]);
@@ -155,11 +161,14 @@ class AccountstatementController extends PageController
         // Journal (To)
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('to_account', $id)->where('to_party', 0)->get() as $rowjournal) {
             $add([
-                'date' => $rowjournal->date, 'type' => 'Journal (To)', 'id' => $rowjournal->id, 'memo' => $rowjournal->memo,
+                'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (To)', 'id' => $rowjournal->id, 'memo' => $rowjournal->memo,
                 'currency_credit' => (float) $rowjournal->amount,
                 'edit' => $editbtn('editjournal', $rowjournal->id),
             ]);
         }
+
+        // by date and time: DataTables sorts on the date alone and keeps this order within a day
+        $rows = sort_chronologically($rows);
 
         // ---- closing balance (tfoot) ----
         $balance = fetchaccountbal($id, $getfromdate, $gettodate);

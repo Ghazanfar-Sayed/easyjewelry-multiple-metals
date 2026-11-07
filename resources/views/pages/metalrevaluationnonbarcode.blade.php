@@ -105,6 +105,7 @@
           @csrf
           <input type="hidden" name="savemetalrevaluation" value="1">
           <input type="hidden" name="revaluationid" value="{{ $draft->id ?? 0 }}">
+          <x-edit-guard doc="metal_revaluation" :id="$draft->id ?? 0" />
           <input type="hidden" name="metalrevaluationbranch" value="{{ $branch }}">
           <input type="hidden" name="filter_karat" value="{{ $karat }}">
           <input type="hidden" name="filter_item_id" value="{{ $itemId }}">

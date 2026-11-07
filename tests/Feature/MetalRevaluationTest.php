@@ -1950,6 +1950,40 @@ class MetalRevaluationTest extends TestCase
         }
     }
 
+    /** Both view pages print through the report sheet, for a draft and for a posted document. */
+    public function test_the_view_pages_have_a_print_button_that_opens_the_report(): void
+    {
+        $admin = User::where('role', 1)->firstOrFail();
+        $draft = W::saveDraft($this->header(), [$this->barcode() => ['new_gweight' => '43.100']], [], 1);
+        $reportUrl = url('/metalrevaluationreport?id='.$draft['id']);
+
+        $this->actingAs($admin);
+
+        foreach ([false, true] as $posted) {
+            if ($posted) {
+                W::post($draft['id'], 1);
+            }
+
+            Livewire::test(ViewMetalRevaluation::class, ['record' => $draft['id']])
+                ->assertActionVisible('print')
+                ->assertActionHasLabel('print', 'Print')
+                ->assertActionHasUrl('print', $reportUrl)
+                ->assertActionShouldOpenUrlInNewTab('print');
+
+            $this->get('/viewmetalrevaluation?id='.$draft['id'])
+                ->assertOk()
+                ->assertSee($reportUrl, false)
+                ->assertSee('</i> Print', false);
+
+            $this->get($reportUrl)
+                ->assertOk()
+                ->assertSee('window.print()', false)
+                ->assertSee('A4 landscape', false)
+                ->assertSee('New Pure Weight')
+                ->assertSee($posted ? 'Posted' : 'Draft');
+        }
+    }
+
     // ----------------------------------------------------------------- the report helper
 
     public function test_the_non_barcode_making_rate_helper_is_the_weighted_average(): void

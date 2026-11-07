@@ -18,7 +18,7 @@ class ModaladdsubaccountController extends Controller
                 'type' => (string) $request->input('typeaddsubaccount'),
             ]);
         } catch (QueryException) {
-            return swal_redirect('Please try again !', 'Duplicate Sub Account');
+            return swal_redirect('Please try again !', 'Duplicate Detail Type');
         }
 
         return back();

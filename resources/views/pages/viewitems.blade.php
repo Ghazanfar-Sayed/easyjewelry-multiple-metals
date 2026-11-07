@@ -38,6 +38,7 @@
                     <th>Description</th>
                     <th>Standard Purity</th>
                     <th>Actual Purity</th>
+                    <th>VAT Code</th>
                     <th>Taxable</th>
                     <th>Barcodeable</th>
                     <th>Total Quantity</th>
@@ -62,6 +63,7 @@
                     <td>{{ $rowitem->description }}</td>
                     <td>{{ number_format($rowitem->standard_purity, $weight_accuracy) }}</td>
                     <td>{{ number_format($rowitem->actual_purity, $weight_accuracy) }}</td>
+                    <td>{{ $row['vatcode'] }}</td>
                     <td><b>{{ $row['taxable'] }}</b></td>
                     <td><b>{{ $row['barcodeable'] }}</b></td>
                     <td>{{ number_format($row['quantity'], 0) }} <b>Pc(s)</b></td>
@@ -154,6 +156,7 @@ $(document).ready (function (){
                             $('#categoryedititem').val(data['category_id'] || '');
                             $('#metaltypeedititem').val(data['metal_type_id'] || {{ \App\Support\Metal::GOLD }});
                             window.ejItemMetalToggle('#metaltypeedititem', data['karat']);
+                            $('#vatcodeedititem').val(data['vat_code_id'] || '');
                           }
                     })
 

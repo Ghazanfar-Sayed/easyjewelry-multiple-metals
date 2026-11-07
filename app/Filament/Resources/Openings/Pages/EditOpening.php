@@ -7,6 +7,7 @@ use App\Filament\Resources\Openings\Schemas\OpeningForm;
 use App\Filament\Resources\Openings\Tables\OpeningsTable;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
  */
 class EditOpening extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
@@ -44,7 +46,7 @@ class EditOpening extends EditRecord
         }
 
         if (OpeningsTable::locked($model)) {
-            Notification::make()->danger()->title('Opened items have been sold, put on layaway or listed on Shopify')->send();
+            Notification::make()->danger()->title(OpeningsTable::lockedTip($model))->send();
             $this->redirect($this->getResource()::getUrl('index'));
         }
     }
@@ -57,6 +59,9 @@ class EditOpening extends EditRecord
         if (str_starts_with((string) ($data['date'] ?? ''), '0000-00-00')) {
             $data['date'] = null;
         }
+
+        // 0 = an opening from before "From" existed
+        $data['from_party'] = (int) ($data['from_party'] ?? 0) ?: null;
 
         $lines = [];
         foreach (DB::table('tbl_opening_details')->where('opening_id', $id)->orderBy('id')->get() as $d) {

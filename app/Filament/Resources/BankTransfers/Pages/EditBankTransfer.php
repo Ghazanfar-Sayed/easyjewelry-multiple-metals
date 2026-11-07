@@ -5,6 +5,7 @@ namespace App\Filament\Resources\BankTransfers\Pages;
 use App\Filament\Resources\BankTransfers\BankTransferResource;
 use App\Filament\Resources\BankTransfers\Schemas\BankTransferForm;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\TransactionMath;
 use App\Support\ClosingDate;
 use Filament\Resources\Pages\EditRecord;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  */
 class EditBankTransfer extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */

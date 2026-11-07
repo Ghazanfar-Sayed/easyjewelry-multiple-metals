@@ -18,7 +18,7 @@ class Sales extends ReportSection
         $salestotalamount = 0;
         $salestotalgweight = 0;
 
-        $invoices = branch_scope(DB::table('tbl_invoice')->whereBetween('date', $range), 'branch', $branch)->get();
+        $invoices = chronological_order(branch_scope(DB::table('tbl_invoice')->whereBetween('date', $range), 'branch', $branch))->get();
 
         foreach ($invoices as $rowinvoice) {
             $salestotalamount += ((float) $rowinvoice->total * (float) $rowinvoice->exchangerate);
@@ -74,6 +74,7 @@ class Sales extends ReportSection
         return [
             // legacy Print button -> the classic print view (no Filament print page yet)
             self::open('Print', fn (array $record) => url('/invoice?id='.$record['_id']), newTab: true),
+            self::open('View', fn (array $record) => InvoiceResource::getUrl('view', ['record' => $record['_id']])),
             self::open('Edit', fn (array $record) => InvoiceResource::getUrl('edit', ['record' => $record['_id']])),
         ];
     }

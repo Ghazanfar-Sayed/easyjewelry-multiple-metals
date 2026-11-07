@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Models\Account;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -75,6 +76,13 @@ class AccountStatement extends Page implements HasTable
 
         // legacy validatepermission($sessionbranch, $rowaccount->branch)
         validatepermission(Legacy::sessionBranch(), $row->branch);
+
+        // a Shareholders account has no entries of its own: its detail is the partners on the Balance Sheet
+        if ((int) $row->type === Account::SHAREHOLDERS) {
+            $this->redirect(BalanceSheet::getUrl());
+
+            return;
+        }
 
         $this->initialFrom = todbdate(request()->query('fromdate'), null);
         $this->initialTo = todbdate(request()->query('todate'), null);
@@ -266,9 +274,9 @@ class AccountStatement extends Page implements HasTable
 
         $ledger = self::ledgerRows($id, $range);
 
-        // Legacy: DataTables sorted by date ascending (opening row data-sort="0"), then the
-        // page walked the sorted rows: balance = previous + (credit - debit).
-        usort($ledger, fn (array $a, array $b) => ((int) strtotime((string) $a['date'])) <=> ((int) strtotime((string) $b['date'])));
+        // By date and time (the opening row leads), then the page walks the sorted rows:
+        // balance = previous + (credit - debit).
+        $ledger = sort_chronologically($ledger);
 
         $rows = [];
         $rows[] = [
@@ -320,7 +328,7 @@ class AccountStatement extends Page implements HasTable
         foreach (DB::table('tbl_expense')->whereBetween('date', $range)->where('bank_account', $id)->get() as $rowexpense) {
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
-                'date' => $rowexpense->date, 'type' => 'Cheque (To)', 'doc_id' => $rowexpensemain->id ?? '', 'memo' => $rowexpense->memo,
+                'date' => $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (To)', 'doc_id' => $rowexpensemain->id ?? '', 'memo' => $rowexpense->memo,
                 'currency_credit' => (float) $rowexpense->total,
                 'edit_url' => $editUrl('editexpense', $rowexpensemain->id ?? ''),
             ]);
@@ -330,7 +338,7 @@ class AccountStatement extends Page implements HasTable
         foreach (DB::table('tbl_expense')->whereBetween('date', $range)->where('expense_account', $id)->get() as $rowexpense) {
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
-                'date' => $rowexpense->date, 'type' => 'Cheque (From)', 'doc_id' => $rowexpense->id, 'memo' => $rowexpense->memo,
+                'date' => $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (From)', 'doc_id' => $rowexpense->id, 'memo' => $rowexpense->memo,
                 'currency_debit' => (float) $rowexpense->total,
                 'edit_url' => $editUrl('editexpense', $rowexpensemain->id ?? ''),
             ]);
@@ -338,7 +346,7 @@ class AccountStatement extends Page implements HasTable
 
         // Currency Transaction
         foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('bank_account', $id)->get() as $rowcurrencytransaction) {
-            $r = ['date' => $rowcurrencytransaction->date, 'doc_id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit_url' => $editUrl('edittransactionc', $rowcurrencytransaction->id)];
+            $r = ['date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'doc_id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit_url' => $editUrl('edittransactionc', $rowcurrencytransaction->id)];
             $type = '';
             if ((int) $rowcurrencytransaction->type == 1) {
                 $r['currency_debit'] = (float) $rowcurrencytransaction->amount;
@@ -357,7 +365,7 @@ class AccountStatement extends Page implements HasTable
                 $q->where('from_bank_account', $id)->orWhere('to_bank_account', $id);
             })->get();
         foreach ($transfers as $rowbanktransfer) {
-            $r = ['date' => $rowbanktransfer->date, 'doc_id' => $rowbanktransfer->id, 'memo' => $rowbanktransfer->memo, 'edit_url' => $editUrl('edittransferbt', $rowbanktransfer->id)];
+            $r = ['date' => $rowbanktransfer->date, 'time' => $rowbanktransfer->created_at, 'doc_id' => $rowbanktransfer->id, 'memo' => $rowbanktransfer->memo, 'edit_url' => $editUrl('edittransferbt', $rowbanktransfer->id)];
             $type = '';
             if ((int) $rowbanktransfer->from_bank_account == $id) {
                 $r['currency_debit'] = (float) $rowbanktransfer->amount;
@@ -389,7 +397,7 @@ class AccountStatement extends Page implements HasTable
         // Journal (From)
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('from_account', $id)->where('from_party', 0)->get() as $rowjournal) {
             $add([
-                'date' => $rowjournal->date, 'type' => 'Journal (From)', 'doc_id' => $rowjournal->id, 'memo' => $rowjournal->memo,
+                'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (From)', 'doc_id' => $rowjournal->id, 'memo' => $rowjournal->memo,
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit_url' => $editUrl('editjournal', $rowjournal->id),
             ]);
@@ -398,7 +406,7 @@ class AccountStatement extends Page implements HasTable
         // Journal (To)
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('to_account', $id)->where('to_party', 0)->get() as $rowjournal) {
             $add([
-                'date' => $rowjournal->date, 'type' => 'Journal (To)', 'doc_id' => $rowjournal->id, 'memo' => $rowjournal->memo,
+                'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (To)', 'doc_id' => $rowjournal->id, 'memo' => $rowjournal->memo,
                 'currency_credit' => (float) $rowjournal->amount,
                 'edit_url' => $editUrl('editjournal', $rowjournal->id),
             ]);

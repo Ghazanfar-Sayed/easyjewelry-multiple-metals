@@ -37,6 +37,7 @@
     <section class="content">
 
     <form method="post" action="{{ url('/editrole') }}" id="roleform">
+      <x-edit-guard doc="role" :id="$role?->id" />
       @csrf
       <input type="hidden" name="roleid" value="{{ $role?->id }}">
 

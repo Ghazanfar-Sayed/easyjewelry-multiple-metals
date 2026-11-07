@@ -196,11 +196,65 @@ class InvoiceAuditService
                 'branch_name' => $branchName,
                 'lines' => $lines,
                 'payments' => $payments,
+                'payment_states' => static::linkedPaymentStates($invoiceId, ['invoiceidpaid', 'invoiceidpaidvat']),
             ];
         } catch (Throwable $e) {
             Log::error('Invoice audit snapshot failed: '.$e->getMessage());
 
             return null;
+        }
+    }
+
+    /**
+     * The payments a document writes for itself (tbl_transaction_currency rows pointing at it
+     * through $columns), as currency transaction snapshots. record() logs them in the currency
+     * transaction audit too and keeps them out of the document's own snapshot.
+     */
+    public static function linkedPaymentStates(int $docId, array $columns): array
+    {
+        $ids = DB::table('tbl_transaction_currency')
+            ->where(function ($query) use ($docId, $columns) {
+                foreach ($columns as $column) {
+                    $query->orWhere($column, $docId);
+                }
+            })
+            ->orderBy('id')
+            ->pluck('id');
+
+        $states = [];
+        foreach ($ids as $id) {
+            if ($state = TransactionCurrencyAuditService::captureState($id)) {
+                $states[] = $state;
+            }
+        }
+
+        return $states;
+    }
+
+    /**
+     * Currency transaction audit events for the payments of a document event. A document edit
+     * deletes and re-inserts its payments under new ids, so they are paired by link + method +
+     * account: only a payment that really changed is logged as Edited (on its new id), one that
+     * is gone as Deleted, a new one as Added.
+     */
+    protected static function recordLinkedPayments(string $action, int $userId, array $before, array $after): void
+    {
+        if ($action === 'Printed') {
+            return;
+        }
+
+        $identity = fn (array $payment) => $payment['linked'].'|'.$payment['method'].'|'.$payment['account'];
+
+        foreach (static::pairBuckets($before, $after, $identity) as $pair) {
+            if ($pair['before'] === null) {
+                TransactionCurrencyAuditService::record($pair['after']['id'], 'Added', $userId);
+            } elseif ($pair['after'] === null) {
+                TransactionCurrencyAuditService::record($pair['before']['id'], 'Deleted', $userId, $pair['before']);
+            } else {
+                // the re-inserted row is stamped with whoever saved the document — not a payment change
+                $pair['before']['creator'] = $pair['after']['creator'];
+                TransactionCurrencyAuditService::record($pair['after']['id'], 'Edited', $userId, $pair['before']);
+            }
         }
     }
 
@@ -514,6 +568,10 @@ class InvoiceAuditService
                 return;
             }
 
+            $paymentsBefore = $action === 'Added' ? [] : ($before['payment_states'] ?? []);
+            $paymentsAfter = $action === 'Deleted' ? [] : ($state['payment_states'] ?? []);
+            unset($state['payment_states'], $previous['payment_states']);
+
             DB::table(static::AUDIT_TABLE)->insert([
                 static::DOC_ID_COLUMN => $invoiceId,
                 'action' => $action,
@@ -530,6 +588,8 @@ class InvoiceAuditService
                 'snapshot_json' => json_encode($state),
                 'previous_json' => $previous ? json_encode($previous) : null,
             ]);
+
+            static::recordLinkedPayments($action, $userId, $paymentsBefore, $paymentsAfter);
         } catch (Throwable $e) {
             Log::error(static::NOUN.' audit log failed: '.$e->getMessage());
         }

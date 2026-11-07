@@ -15,12 +15,12 @@ use Filament\Tables\Table;
  */
 class BranchesTable
 {
-    /** Legacy: validatedelete($pdo, "branch", id) - any table with a `branch` column referencing the row. */
+    /** Legacy: validatedelete($pdo, "branch", id) - any table with a `branch` column referencing the row (validatedeletebranch()). */
     public static function inUse(Branch $branch): bool
     {
         static $cache = [];
 
-        return $cache[$branch->id] ??= validatedelete('branch', $branch->id);
+        return $cache[$branch->id] ??= validatedeletebranch($branch->id);
     }
 
     public static function configure(Table $table): Table

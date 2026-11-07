@@ -13,10 +13,9 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Create Scheme form (legacy createscheme.php?branch=). The legacy page opened
- * the "choose branch" modal for users who can see every branch; here that is
- * the Branch select (a branch user only gets their own branch, like
- * validatepermission()).
+ * Create Scheme form (legacy createscheme.php?branch=). Users who can see every
+ * branch come from the "Choose Branch" modal with ?branch= (a branch user only
+ * gets their own branch, like validatepermission()).
  */
 class SchemeForm
 {
@@ -38,7 +37,7 @@ class SchemeForm
                         Select::make('createschemecbranch')
                             ->label('Branch')
                             ->options(fn () => LegacyOptions::userBranches())
-                            ->default($branch !== 0 ? $branch : null)
+                            ->default($branch !== 0 ? $branch : (((int) request()->query('branch')) ?: null))
                             ->disabled($branch !== 0)
                             ->dehydrated()
                             ->required(),

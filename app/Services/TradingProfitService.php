@@ -188,6 +188,13 @@ class TradingProfitService
         ];
     }
 
+    /** What the pieces on the invoices of a period cost in making, Fix and Unfix together (see makingCost()). */
+    public function salesMakingCost(array $range, int|string|null $branch = null): float
+    {
+        return $this->makingCost('tbl_invoice', 'invoicetype', 1, $range, $branch)
+            + $this->makingCost('tbl_invoice', 'invoicetype', 2, $range, $branch);
+    }
+
     /**
      * Making cost of the lines a Sales / Purchase Return document took out of stock: the making
      * the company carried on that metal, as opposed to the making charged to the party.
@@ -323,6 +330,9 @@ class TradingProfitService
      * re-states its making, so the document IS the gain or the loss: the signed difference
      * between its new figures and its old ones. A draft (status 1) has touched no stock —
      * App\Services\MetalRevaluationWriter only writes on "Approve & Post" — so it stays out.
+     *
+     * These are the header totals as drafted: post() leaves them alone and does not record the
+     * locked or stale lines it skips, so a partly applied document counts here in full.
      */
     private function revaluation(array $range, int|string|null $branch): array
     {

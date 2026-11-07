@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Parties\Actions;
 
 use App\Filament\Resources\Parties\PartyResource;
+use App\Filament\Support\EditGuardField;
 use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\Metal;
@@ -10,12 +11,14 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 
 /**
  * "Edit Party Opening" (legacy modals/modaleditpartyopening.php): sets the
  * metal / currency opening balances with their credit (0) / debit (1) flags
- * and stamps opening_edit_date + opening_editor.
+ * and stamps opening_edit_date + opening_editor. Its "From" names the
+ * shareholder on the other side, as on a metal opening (Party::openingsFrom()).
  */
 class PartyOpeningAction
 {
@@ -24,14 +27,14 @@ class PartyOpeningAction
         $amountAccuracy = (int) cfg('amount_accuracy', 2);
         $weightAccuracy = (int) cfg('weight_accuracy', 3);
 
-        return Action::make($name)
+        return EditGuardField::configure(Action::make($name), 'party_opening')
             ->label('Opening balances')
             ->icon(Heroicon::OutlinedScale)
             ->color('gray')
             ->modalHeading('Edit Party Opening')
             ->modalSubmitActionLabel('Save')
             ->modalWidth('2xl')
-            ->fillForm(fn (Party $record): array => [
+            ->fillForm(fn (Party $record): array => EditGuardField::fill([
                 'party_name' => $record->party_name,
                 'currency_opening_balance' => (float) $record->currency_opening_balance,
                 'currency' => $record->currency,
@@ -39,8 +42,11 @@ class PartyOpeningAction
                 'metal_opening_balance' => (float) $record->metal_opening_balance,
                 'metal_opening_creditdebit' => (int) $record->metal_opening_creditdebit,
                 'metal_opening_metal_type_id' => Metal::normalise($record->metal_opening_metal_type_id),
-            ])
+                'opening_from_party' => Party::openingFromDefault($record) ?: null,
+            ], 'party_opening', $record->getKey()))
             ->schema([
+                EditGuardField::make(),
+
                 TextInput::make('party_name')
                     ->label('Party Name')
                     ->disabled()
@@ -87,9 +93,20 @@ class PartyOpeningAction
                     ->options(fn () => Metal::options())
                     ->selectablePlaceholder(false)
                     ->required(),
+                Select::make('opening_from_party')
+                    ->label('From')
+                    ->options(fn (Party $record): array => Party::shareholderOptions($record->branch))
+                    ->helperText('The shareholder on the other side: a debit here credits them, a credit here debits them.')
+                    ->visible(fn (Party $record): bool => Party::takesOpeningFrom($record) && Party::shareholderOptions($record->branch) !== [])
+                    ->required(fn (Get $get, Party $record): bool => Party::openingNeedsFrom($record)
+                        && ((float) $get('currency_opening_balance') != 0 || (float) $get('metal_opening_balance') != 0))
+                    ->native(false)
+                    ->columnSpanFull(),
             ])
-            ->action(function (array $data, Party $record): void {
+            ->action(function (array $data, Party $record, Action $action): void {
+                EditGuardField::guard($action, 'party_opening', $record->getKey(), $data);
                 $before = capturePartyOpeningState($record->getKey());
+                $hasAmount = (float) $data['metal_opening_balance'] != 0 || (float) $data['currency_opening_balance'] != 0;
 
                 $record->forceFill([
                     'opening_edit_date' => date('Y-m-d'),
@@ -100,6 +117,7 @@ class PartyOpeningAction
                     'currency_opening_creditdebit' => (int) $data['currency_opening_creditdebit'],
                     'metal_opening_creditdebit' => (int) $data['metal_opening_creditdebit'],
                     'metal_opening_metal_type_id' => Metal::normalise($data['metal_opening_metal_type_id'] ?? null),
+                    'opening_from_party' => $hasAmount ? (int) ($data['opening_from_party'] ?? 0) : 0,
                 ])->save();
                 recordPartyOpeningAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
 

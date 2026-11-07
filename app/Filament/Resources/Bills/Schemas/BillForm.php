@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\Bills\Schemas;
 
+use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
+use App\Models\BillNumber;
 use App\Support\Legacy;
 use Closure;
 use Filament\Actions\Action;
@@ -14,10 +16,12 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
@@ -122,6 +126,24 @@ class BillForm
                                 self::recomputeAllLines($get, $set, $variant, $operation);
                             }),
 
+                        // Added after the port: connect / disconnect the navbar karat rates for this bill
+                        // only. Off, every line prices from the Rate (Ounce) above, typed by hand
+                        // (BillMath::recomputeLine, header 'karatrates'); not stored on tbl_bill.
+                        Toggle::make('karatrates')
+                            ->label('Karat Rates')
+                            ->helperText(fn (Get $get) => $get('karatrates') ? 'Lines priced at the Karat Rates' : 'Manual: lines priced from Rate (Ounce)')
+                            ->onIcon(Heroicon::Link)
+                            ->offIcon(Heroicon::LinkSlash)
+                            ->onColor('success')
+                            ->offColor('warning')
+                            ->default(true)
+                            // the edit page fills from tbl_bill, which has no such column
+                            ->afterStateHydrated(fn (Toggle $component, $state) => $state === null ? $component->state(true) : null)
+                            ->dehydrated()
+                            ->inline(false)
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
+
                         // legacy: visibility:hidden but posted; computed from the ounce rate (and vice versa)
                         TextInput::make('metalgrate')
                             ->label('Rate (g)')
@@ -151,7 +173,7 @@ class BillForm
                             ->default(fn (string $operation) => $operation === 'create' ? now()->format('Y-m-d') : null)
                             ->required(),
 
-                        Select::make('party')
+                        AddPartyOption::on(Select::make('party')
                             ->label('Party')
                             ->searchable()
                             ->getSearchResultsUsing(fn (string $search, Get $get) => BillItemPicker::partySearch($search, $get('branch')))
@@ -165,7 +187,7 @@ class BillForm
                                 $set('currency', $bal[3] ?? null);
                                 $set('exchangerate', $bal ? BillMath::r((float) $bal[5]) : 1);
                                 self::recomputeAllLines($get, $set, $variant, $operation);
-                            }),
+                            })),
 
                         Hidden::make('currency')->dehydrated(),
 
@@ -471,26 +493,10 @@ class BillForm
 
     // ---- reactive helpers ---------------------------------------------------
 
-    /** Next number of tbl_bill_number for a branch (legacy $rowbillid->branch_N). */
+    /** The number the next bill of a branch gets (legacy $rowbillid->branch_N, skipping used ones). */
     public static function nextBillNumber(int|string|null $branch): ?int
     {
-        $column = self::billNumberColumn($branch);
-        if ($column === null) {
-            return null;
-        }
-
-        return (int) DB::table('tbl_bill_number')->where('id', 1)->value($column);
-    }
-
-    public static function billNumberColumn(int|string|null $branch): ?string
-    {
-        return match ((int) $branch) {
-            1 => 'branch_1',
-            2 => 'branch_2',
-            3 => 'branch_3',
-            4 => 'branch_4',
-            default => null,
-        };
+        return BillNumber::next($branch);
     }
 
     /**
@@ -511,6 +517,7 @@ class BillForm
             'billtax' => $get('../../billtax'),
             'metalozrate' => $get('../../metalozrate'),
             'exchangerate' => $get('../../exchangerate'),
+            'karatrates' => (bool) ($get('../../karatrates') ?? true),
         ], $variant, self::dividesMetalByExchangeRate($variant, $operation));
 
         foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {
@@ -521,7 +528,7 @@ class BillForm
     /** Header change (rates, tax, party): recompute every line from the root. */
     public static function recomputeAllLines(Get $get, Set $set, string $variant, string $operation): void
     {
-        $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate')];
+        $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true)];
         $divide = self::dividesMetalByExchangeRate($variant, $operation);
 
         foreach ((array) $get('details') as $key => $line) {

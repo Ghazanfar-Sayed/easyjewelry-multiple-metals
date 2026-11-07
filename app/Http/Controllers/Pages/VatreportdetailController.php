@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Pages\Reports\VatReportDetail;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of vatreportdetail.php — per-document VAT detail for a given type (1..7). */
+/** Port of vatreportdetail.php — per-document VAT detail for a given type (1..7; added after the port: 8 Zero Rated Sales). */
 class VatreportdetailController extends PageController
 {
     public function index(Request $request)
@@ -47,7 +48,7 @@ class VatreportdetailController extends PageController
 
         switch ($type) {
             case 1: // Metal Sales
-                $stmt = $scope(DB::table('tbl_invoice')->whereBetween('date', $range)->where('invoicetax', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_invoice')->whereBetween('date', $range)->where('invoicetax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
@@ -65,7 +66,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Metal Sales ('.$invoicetype.')',
                         'id' => $row->id,
                         'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
@@ -76,7 +77,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 2: // Metal Purchase
-                $stmt = $scope(DB::table('tbl_bill')->whereBetween('date', $range)->where('billtax', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_bill')->whereBetween('date', $range)->where('billtax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
@@ -99,7 +100,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Metal Purchase ('.$billtype.') '.$attachmentbtncolor,
                         'id' => $row->id,
                         'total' => $total_display,
@@ -110,7 +111,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 3: // Expense
-                $stmt = $scope(DB::table('tbl_expense_main')->whereBetween('date', $range)->where('taxtype', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_expense_main')->whereBetween('date', $range)->where('taxtype', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
@@ -124,7 +125,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Expense '.$attachmentbtncolor,
                         'id' => $row->id,
                         'total' => number_format($row_total, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
@@ -135,7 +136,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 4: // VAT Paid
-                $stmt = $scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 1)->where('party', 0)->where('currency', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 1)->where('party', 0)->where('currency', 1)))->get();
 
                 foreach ($stmt as $row) {
                     // Legacy read $row->total; tbl_transaction_currency has no "total" column (null -> 0).
@@ -145,7 +146,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'VAT Paid',
                         'id' => $row->id,
                         'total' => '-',
@@ -156,7 +157,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 5: // VAT Received
-                $stmt = $scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 2)->where('party', 0)->where('currency', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 2)->where('party', 0)->where('currency', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
@@ -166,7 +167,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'VAT Received',
                         'id' => $row->id,
                         'total' => '-',
@@ -177,7 +178,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 6: // Metal Sales Return
-                $stmt = $scope(DB::table('tbl_sales_return')->whereBetween('date', $range)->where('salesreturntax', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_sales_return')->whereBetween('date', $range)->where('salesreturntax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
@@ -194,7 +195,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Metal Sales Return',
                         'id' => $row->id,
                         'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
@@ -205,7 +206,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 7: // Metal Purchase Return
-                $stmt = $scope(DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('purchasereturntax', 1))->get();
+                $stmt = chronological_order($scope(DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('purchasereturntax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
@@ -222,7 +223,7 @@ class VatreportdetailController extends PageController
 
                     $report_data[] = [
                         'raw_date' => strtotime($row->date),
-                        'date' => date('d/M/Y', strtotime($row->date)),
+                        'date' => report_datetime($row->date, $row->created_at),
                         'type' => 'Metal Purchase Return',
                         'id' => $row->id,
                         'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
@@ -231,12 +232,23 @@ class VatreportdetailController extends PageController
                     ];
                 }
                 break;
-        }
 
-        // Pre-sort array by VAT Credit descending as fallback
-        usort($report_data, function ($a, $b) {
-            return $b['vat_credit'] <=> $a['vat_credit'];
-        });
+            case 8: // Zero Rated Sales — added after the port, the invoices of the VAT Report's row
+                foreach (VatReportDetail::zeroRatedInvoices($range, $scope) as [$row, $ctotal, $invoicetype]) {
+                    $total += $ctotal;
+
+                    $report_data[] = [
+                        'raw_date' => strtotime($row->date),
+                        'date' => report_datetime($row->date, $row->created_at),
+                        'type' => 'Zero Rated Sales ('.$invoicetype.')',
+                        'id' => $row->id,
+                        'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
+                        'vat_debit' => 0,
+                        'vat_credit' => 0,
+                    ];
+                }
+                break;
+        }
 
         return view('pages.vatreportdetail', compact(
             'amount_accuracy', 'getfromdate', 'gettodate', 'branch', 'type',

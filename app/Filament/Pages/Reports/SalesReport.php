@@ -2,7 +2,10 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\AnalysisTabs;
 use App\Models\PartyType;
+use App\Services\SalesAnalysisService;
+use App\Services\TradeAnalysis;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -28,15 +31,37 @@ use Illuminate\Support\Facades\DB;
  * the table, **including the legacy footer bugs** — they are marked with
  * "legacy bug" comments below and must not be "fixed" here without fixing the
  * classic page too.
+ *
+ * Added after the port (Support\AnalysisTabs on SalesAnalysisService): By Supplier / By Purity /
+ * By Month / Item Summary (allowed by salesreportbyitem.php), By Customer Type (salesreportbyparty.php),
+ * Profit By Customer (profitandlosssheet.php), Expenses By Customer (viewexpenses.php), Fix / Unfix
+ * Invoices (salesreportbyitem.php), Zero Rated / Tax Paid (vatreport.php), and Over 55,000, Repeat
+ * Customers and By Nationality (salesreportbyparty.php).
  */
 class SalesReport extends TabbedReportPage
 {
-    /** tab key => [label, legacy page it replaces]. */
+    use AnalysisTabs;
+
+    /** tab key => [label, legacy page it replaces (or, for a tab added after the port, that allows it)]. */
     public const TABS = [
         'branch' => ['By Branch', 'salesreportbybranch'],
         'item' => ['By Item', 'salesreportbyitem'],
         'party' => ['By Party', 'salesreportbyparty'],
         'salesman' => ['By Salesman', 'salesreportbysalesman'],
+        'supplier' => ['By Supplier', 'salesreportbyitem'],
+        'purity' => ['By Purity', 'salesreportbyitem'],
+        'month' => ['By Month', 'salesreportbyitem'],
+        'itemsummary' => ['Item Summary', 'salesreportbyitem'],
+        'partytype' => ['By Customer Type', 'salesreportbyparty'],
+        'profit' => ['Profit By Customer', 'profitandlosssheet'],
+        'expenses' => ['Expenses By Customer', 'viewexpenses'],
+        'fixinvoices' => ['Fix Invoices', 'salesreportbyitem'],
+        'unfixinvoices' => ['Unfix Invoices', 'salesreportbyitem'],
+        'zerorated' => ['Zero Rated', 'vatreport'],
+        'taxpaid' => ['Tax Paid', 'vatreport'],
+        'over55k' => ['Over 55,000', 'salesreportbyparty'],
+        'repeat' => ['Repeat Customers', 'salesreportbyparty'],
+        'nationality' => ['By Nationality', 'salesreportbyparty'],
     ];
 
     protected static ?string $navigationLabel = 'Sales Report';
@@ -88,8 +113,32 @@ class SalesReport extends TabbedReportPage
         }
     }
 
+    protected function analysis(): TradeAnalysis
+    {
+        return app(SalesAnalysisService::class);
+    }
+
+    protected static function analysisItemDetail(): string
+    {
+        return SalesReportItemDetail::class;
+    }
+
+    protected static function partyDetail(): string
+    {
+        return SalesReportPartyDetail::class;
+    }
+
+    protected static function partyTab(): ?string
+    {
+        return 'profit';
+    }
+
     public function getSubheading(): string|Htmlable|null
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisSubheading();
+        }
+
         return match ($this->currentTab()) {
             'item' => 'Sales Report By Item & Month',
             'party' => 'Sales Report By Party',
@@ -100,6 +149,10 @@ class SalesReport extends TabbedReportPage
 
     protected function filterComponents(): array
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisFilters();
+        }
+
         $components = [
             self::fromDatePicker()->helperText('Empty = 1970-01-01, like the legacy page.'),
             self::toDatePicker()->helperText('Empty = today.'),
@@ -120,6 +173,10 @@ class SalesReport extends TabbedReportPage
 
     public function table(Table $table): Table
     {
+        if ($this->isAnalysisTab()) {
+            return $this->analysisTable($table);
+        }
+
         $tab = $this->currentTab();
 
         return $table
@@ -240,7 +297,7 @@ class SalesReport extends TabbedReportPage
     protected function itemColumns(): array
     {
         return [
-            self::cell('date', 'Date'),
+            self::cell('date', 'Date & Time'),
             self::cell('invoice', 'Invoice ID')->alignCenter(),
             self::cell('item_code', 'Item Code'),
             self::cell('description', 'Item Description')->wrap(),
@@ -272,6 +329,7 @@ class SalesReport extends TabbedReportPage
         i.id as item_id,
         i.item_code,
         t1.date as invoice_date,
+        max(t1.created_at) as invoice_created_at,
         DATE_FORMAT(t1.date, '%Y-%m') as sales_month,
         DATE_FORMAT(t1.date, '%M %Y') as formatted_month,
         sum(t2.total * t1.exchangerate) as stotal,
@@ -285,7 +343,7 @@ class SalesReport extends TabbedReportPage
     INNER JOIN tbl_item i ON i.id = t2.item_id
     WHERE (t1.date between ? and ?) AND {$branchQueryPart}
     GROUP BY i.id, sales_month, invoice_id, t1.date
-    ORDER BY sales_month DESC, t1.date DESC, i.item_code ASC
+    ORDER BY sales_month ASC, t1.date ASC, max(t1.created_at) ASC, invoice_id ASC, i.item_code ASC
 ", [$fromdate, $todate]);
 
         $monthTotals = [];
@@ -335,7 +393,7 @@ class SalesReport extends TabbedReportPage
             $rows[] = [
                 '_detail' => (int) $rowsales->item_id,
                 '_invoice' => (int) $rowsales->invoice_id,
-                'date' => self::bold(date('d/m/Y', strtotime($rowsales->invoice_date))),
+                'date' => self::bold(e(report_datetime($rowsales->invoice_date, $rowsales->invoice_created_at))),
                 'invoice' => self::bold(e((string) $rowsales->invoice_id)),
                 'item_code' => self::bold(e((string) $rowsales->item_code)),
                 'description' => e((string) $rowsales->description),

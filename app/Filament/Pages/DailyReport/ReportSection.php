@@ -102,10 +102,16 @@ abstract class ReportSection extends TableWidget
     /** Row action linking to a Filament resource page (or a classic page when there is none). */
     public static function open(string $label, string|\Closure $url, bool $newTab = false): \Filament\Actions\Action
     {
+        [$icon, $color] = match (true) {
+            $newTab => [Heroicon::OutlinedPrinter, 'success'],
+            $label === 'View' => [Heroicon::OutlinedEye, 'info'],
+            default => [Heroicon::OutlinedPencilSquare, 'warning'],
+        };
+
         return \Filament\Actions\Action::make(str($label)->slug()->toString())
             ->label($label)
-            ->icon($newTab ? Heroicon::OutlinedPrinter : Heroicon::OutlinedPencilSquare)
-            ->color($newTab ? 'success' : 'warning')
+            ->icon($icon)
+            ->color($color)
             ->url($url)
             ->openUrlInNewTab($newTab)
             ->visible(fn ($record) => ! ($record['_total'] ?? false) && ($record['_id'] ?? null) !== null);

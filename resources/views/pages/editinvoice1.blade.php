@@ -4,6 +4,7 @@
 
 @section('content')
 <form type="action" method="post" action="{{ url('/editinvoice1?id='.$id) }}">
+  <x-edit-guard doc="invoice" />
 @csrf
 
   <!-- Content Wrapper. Contains page content -->

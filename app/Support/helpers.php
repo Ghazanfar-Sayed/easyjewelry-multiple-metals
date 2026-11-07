@@ -8,6 +8,8 @@
  * Example: fetchusername($pdo, $id)  ->  fetchusername($id)
  */
 
+use App\Models\Account;
+use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
 use App\Services\AccountOpeningAuditService;
@@ -26,6 +28,7 @@ use App\Services\PartyOpeningAuditService;
 use App\Services\PurchaseReturnAuditService;
 use App\Services\SalesReturnAuditService;
 use App\Services\ShopifyService;
+use Illuminate\Support\Collection;
 use App\Services\TransactionCurrencyAuditService;
 use App\Services\TransactionMetalAuditService;
 use App\Services\TransferMetalAuditService;
@@ -93,6 +96,61 @@ if (! function_exists('branch_sql')) {
     function branch_sql(string $column, int|string|null $value): string
     {
         return Legacy::sql($column, $value);
+    }
+}
+
+if (! function_exists('chronological_order')) {
+    /**
+     * The order of a report's rows: oldest first, by date, then by the time the document was entered
+     * (`date` is a plain DATE, the time of day is in created_at), then by id. $prefix is the alias
+     * of the table ("t1."). Only for a table that has created_at.
+     */
+    function chronological_order($query, string $prefix = '')
+    {
+        return $query->orderBy($prefix.'date')->orderBy($prefix.'created_at')->orderBy($prefix.'id');
+    }
+}
+
+if (! function_exists('sort_chronologically')) {
+    /**
+     * chronological_order() for rows gathered from several tables: by their 'date', then their
+     * 'time' (the created_at of a table that has one; a row without one leads its day). A row
+     * without a date leads, and rows that tie stay in the order they were gathered.
+     */
+    function sort_chronologically(array $rows): array
+    {
+        usort($rows, fn (array $a, array $b) => [(string) ($a['date'] ?? ''), (string) ($a['time'] ?? '')]
+            <=> [(string) ($b['date'] ?? ''), (string) ($b['time'] ?? '')]);
+
+        return $rows;
+    }
+}
+
+if (! function_exists('report_datetime')) {
+    /**
+     * The Date & Time cell of a report in chronological_order(): the document's date and the time it
+     * was entered (created_at), "02/Nov/2026 10:34 AM", so the order of a day's rows shows. The date
+     * alone when there is no time.
+     */
+    function report_datetime(mixed $date, mixed $createdAt = null): string
+    {
+        $day = date('d/M/Y', strtotime((string) $date));
+        $time = $createdAt ? strtotime((string) $createdAt) : false;
+
+        return $time !== false && $time > 0 ? $day.' '.date('h:i A', $time) : $day;
+    }
+}
+
+if (! function_exists('report_row_is_zero')) {
+    /**
+     * Whether a report row would print nothing but zeros: every figure rounds to 0 at the accuracy
+     * it is printed with, so the residue of a float sum does not keep a row on the page.
+     */
+    function report_row_is_zero(array $weights, array $amounts): bool
+    {
+        $printsZero = fn (array $figures, int $accuracy): bool => array_filter($figures, fn ($figure) => round((float) $figure, $accuracy) != 0) === [];
+
+        return $printsZero($weights, (int) cfg('weight_accuracy')) && $printsZero($amounts, (int) cfg('amount_accuracy'));
     }
 }
 
@@ -242,6 +300,7 @@ if (! function_exists('accounttypename')) {
             8 => 'Long Term Liability',
             9 => 'Loan',
             10 => 'Opening Balance Equities',
+            Account::SHAREHOLDERS => "Shareholders' Equity",
             default => '',
         };
     }
@@ -254,7 +313,7 @@ if (! function_exists('fetchselectaccount')) {
 
         $query = DB::table('tbl_account');
         if ($type == 1) {
-            $query->whereNotIn('type', [2, 3, 4]);
+            $query->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
         } else {
             $query->whereIn('type', [2, 3, 4]);
         }
@@ -574,9 +633,51 @@ if (! function_exists('validatedelete')) {
     }
 }
 
+if (! function_exists('validatedeletebranch')) {
+    /**
+     * validatedelete('branch', $id), except that neither a default shareholder nothing was posted
+     * to nor the Shareholders account keeps the branch in use: every branch gets both, and they are
+     * removed with the branch.
+     */
+    function validatedeletebranch(int|string $branchid): bool
+    {
+        $shareholder = Party::untouchedShareholder($branchid);
+
+        $tables = DB::table('INFORMATION_SCHEMA.COLUMNS')
+            ->where('TABLE_SCHEMA', DB::getDatabaseName())
+            ->where('COLUMN_NAME', 'branch')
+            ->orderBy('TABLE_NAME')
+            ->pluck('TABLE_NAME');
+
+        foreach ($tables as $table) {
+            $query = DB::table($table)->where('branch', $branchid);
+
+            if ($table === 'tbl_party' && $shareholder) {
+                $query->where('id', '<>', $shareholder);
+            }
+
+            // every branch has a Shareholders account; it holds nothing and goes with the branch
+            if ($table === 'tbl_account') {
+                $query->where('type', '<>', Account::SHAREHOLDERS);
+            }
+
+            if ($query->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
 if (! function_exists('validateeditanddeletein')) {
     function validateeditanddeletein(int|string $in_type, int|string $in_id): bool
     {
+        // in_type 4 = metal opening: one holding tagged stock stays as it is
+        if ((int) $in_type === 4 && DB::table('tbl_opening')->where('id', (int) $in_id)->value('locked')) {
+            return true;
+        }
+
         return DB::table('tbl_item_barcode')
             ->where(fn ($q) => $q->where('available', 1)->orWhere('layaway', 1)->orWhere('soldtoshopify', 1))
             ->where('in_type', (int) $in_type)
@@ -683,6 +784,11 @@ if (! function_exists('fetchaccountbals')) {
             $balance = $opening - $v('expense') + $v('expenseout') - $v('loan') + $v('loanrepayment')
                 + ($v('receive') - $v('pay')) + ($v('transferto') - $v('transferfrom')) + ($v('journalin') - $v('journalout'));
 
+            // a Shareholders account holds nothing itself: it is the total of its branch's partners
+            if ((int) ($account->type ?? 0) === Account::SHAREHOLDERS) {
+                $balance = fetchshareholdersbal($account->branch, $fromdate, $todate);
+            }
+
             $currency = $currencies[(int) ($account->currency ?? 0)] ?? null;
 
             $result[$accountid] = [
@@ -694,6 +800,100 @@ if (! function_exists('fetchaccountbals')) {
         }
 
         return $result;
+    }
+}
+
+if (! function_exists('fetchaccountsbylastmovement')) {
+    /**
+     * The accounts in type order, the most recently moved first within a type, each carrying
+     * `lastmovement`: when it last moved, as d/m/Y plus h:i A where that is known ('' if never).
+     *
+     * It reads the documents of fetchaccountbals() over the same range, so the date always belongs
+     * to a figure in the balance. Expenses and loans store a date only, and a document entered after
+     * its own date shows no time, as its entry time would belong to another day. An account with
+     * nothing but its opening shows the day the opening was entered, while a from-date has not left
+     * that opening out. A Shareholders account holds no documents of its own, so it shows nothing.
+     */
+    function fetchaccountsbylastmovement(?string $fromdate = null, ?string $todate = null, ?int $type = null): Collection
+    {
+        $accounts = DB::table('tbl_account')->when($type !== null, fn ($q) => $q->where('type', $type))->orderBy('id')->get();
+        $range = [todbdate($fromdate, '1970-01-01'), todbdate($todate, date('Y-m-d'))];
+        $ids = $accounts->pluck('id')->all();
+
+        $sameday = "concat(date, ' ', ifnull(if(date(created_at) = date, time(created_at), null), ''))";
+        $dateonly = "concat(date, ' ')";
+
+        $latest = [];
+        foreach ([
+            ['tbl_expense', 'expense_account', $dateonly, null],
+            ['tbl_expense', 'bank_account', $dateonly, null],
+            ['tbl_transaction_currency', 'bank_account', $sameday, null],
+            ['tbl_bank_transfer', 'from_bank_account', $sameday, null],
+            ['tbl_bank_transfer', 'to_bank_account', $sameday, null],
+            ['tbl_loan', 'bank', $dateonly, null],
+            ['tbl_loan_repayment', 'bank', $dateonly, null],
+            ['tbl_journal', 'to_account', $sameday, 'to_party'],
+            ['tbl_journal', 'from_account', $sameday, 'from_party'],
+        ] as [$table, $column, $moment, $noparty]) {
+            foreach (array_chunk($ids, 1000) as $chunk) {
+                $rows = DB::table($table)->whereBetween('date', $range)->whereIn($column, $chunk)
+                    ->when($noparty, fn ($q) => $q->where($noparty, 0))
+                    ->selectRaw($column.' as aid, max('.$moment.') as moment')->groupBy($column)->get();
+
+                foreach ($rows as $row) {
+                    $latest[(int) $row->aid] = max($latest[(int) $row->aid] ?? '', (string) $row->moment);
+                }
+            }
+        }
+
+        $withOpening = ($fromdate === null || $fromdate === '');
+
+        foreach ($accounts as $account) {
+            $moment = $latest[(int) $account->id] ?? '';
+            $opening = (string) $account->opening_edit_date;
+
+            if ($moment === '' && $withOpening && (float) $account->currency_opening_balance != 0 && ! str_starts_with($opening, '0000-00-00')) {
+                $moment = $opening.' ';
+            }
+
+            if ((int) $account->type === Account::SHAREHOLDERS) {
+                $moment = '';
+            }
+
+            $account->movedat = $moment;
+            $account->lastmovement = $moment === '' ? '' : date(strlen(trim($moment)) > 10 ? 'd/m/Y h:i A' : 'd/m/Y', strtotime(trim($moment)));
+        }
+
+        return $accounts->sort(fn ($a, $b) => [(int) $a->type, $b->movedat, (int) $a->id] <=> [(int) $b->type, $a->movedat, (int) $b->id])->values();
+    }
+}
+
+if (! function_exists('fetchshareholdersbal')) {
+    /**
+     * The balance of a Shareholders account: the money of the partner parties of the branch, in the
+     * base currency. Like any account, a from-date leaves the opening out and gives what moved since.
+     */
+    function fetchshareholdersbal(int|string $branch, ?string $fromdate = null, ?string $todate = null): float
+    {
+        $parties = DB::table('tbl_party')->where('branch', (int) $branch)->whereIn('type', PartyType::partnerIds())->get(['id', 'currency']);
+        if ($parties->isEmpty()) {
+            return 0.0;
+        }
+
+        $ids = $parties->pluck('id');
+        $rates = DB::table('tbl_currency')->pluck('exchange_rate', 'id');
+        $now = fetchpartbals($ids, todbdate($todate, date('Y-m-d')));
+        $before = ($fromdate === null || $fromdate === '')
+            ? []
+            : fetchpartbals($ids, date('Y-m-d', (int) strtotime('-1 day', (int) strtotime((string) todbdate($fromdate, '1970-01-01')))));
+
+        $total = 0.0;
+        foreach ($parties as $party) {
+            $money = (float) $now[(int) $party->id][2] - (float) ($before[(int) $party->id][2] ?? 0);
+            $total += $money * (float) ($rates[(int) $party->currency] ?? 1);
+        }
+
+        return $total;
     }
 }
 
@@ -808,6 +1008,19 @@ if (! function_exists('fetchpartbals')) {
         ], fn ($q) => $q->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'tc.schemedetailsidpaid'), 'tc.date');
         $collect('tbl_journal', 'to_account', ['journalin' => 'amount'], fn ($q) => $q->where('to_party', 1));
         $collect('tbl_journal', 'from_account', ['journalout' => 'amount'], fn ($q) => $q->where('from_party', 1));
+        // a metal opening credits the shareholder in its "From" with what it brought in
+        $collect('tbl_opening_details as od', 'o.from_party', [
+            'openingunfix' => 'od.pweight',
+            'openingunfixg' => 'od.gweight',
+            'openingfix' => 'od.totalmaking',
+        ], fn ($q) => $q->join('tbl_opening as o', 'o.id', '=', 'od.opening_id'), 'o.date');
+
+        // a party or account opening takes the shareholder in its "From" the other way
+        $openingsfrom = [];
+        foreach (Party::openingsFrom($ids) as $opening) {
+            $openingsfrom[$opening->shareholder]['metal'] = ($openingsfrom[$opening->shareholder]['metal'] ?? 0.0) + $opening->metal;
+            $openingsfrom[$opening->shareholder]['money'] = ($openingsfrom[$opening->shareholder]['money'] ?? 0.0) + $opening->money;
+        }
 
         $parties = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
@@ -830,23 +1043,25 @@ if (! function_exists('fetchpartbals')) {
             if ((int) ($party->currency_opening_creditdebit ?? 0) === 0) {
                 $fixopening = -1 * $fixopening;
             }
+            $unfixopening -= $openingsfrom[$partyid]['metal'] ?? 0.0;
+            $fixopening -= $openingsfrom[$partyid]['money'] ?? 0.0;
 
             // ---- unfix (pure weight) balance ----
             $unfix_balance = $unfixopening
                 + ($v('salesunfix') + $v('payunfix') + $v('payunfix1') + $v('fixmetalunfix') + $v('purchasereturnunfix') + ($v('positionunfix') * $OZ) + ($v('positionunfix1sell') * $OZ))
-                - ($v('purchaseunfix') + $v('receiveunfix') + $v('receiveunfix1') + $v('salesreturnunfix') + $v('fixmetalunfix1') + ($v('positionunfix1') * $OZ) + ($v('positionunfixsell') * $OZ));
+                - ($v('purchaseunfix') + $v('receiveunfix') + $v('receiveunfix1') + $v('salesreturnunfix') + $v('fixmetalunfix1') + ($v('positionunfix1') * $OZ) + ($v('positionunfixsell') * $OZ) + $v('openingunfix'));
 
             // ---- fix (currency) balance ----
             $fix_balance = $fixopening
                 + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin'))
-                - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout'));
+                - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix'));
 
             // ---- unfix gross-weight balance ----
             // tbl_fix_metal has no gweight column; the legacy query failed silently
             // (PDO silent error mode) and contributed 0, so it is left out here.
             $unfix_balance_g = $unfixopening
                 + ($v('salesunfixg') + $v('payunfixg') + $v('payunfix1g') + $v('purchasereturnunfixg'))
-                - ($v('purchaseunfixg') + $v('receiveunfixg') + $v('receiveunfix1g') + $v('salesreturnunfixg'));
+                - ($v('purchaseunfixg') + $v('receiveunfixg') + $v('receiveunfix1g') + $v('salesreturnunfixg') + $v('openingunfixg'));
 
             $currency = $currencies[(int) ($party->currency ?? 0)] ?? null;
 
@@ -1096,6 +1311,15 @@ if (! function_exists('nonbarcode_blend_rate')) {
 if (! function_exists('validatedeleteparty')) {
     function validatedeleteparty(int|string $partyid): bool
     {
+        // a default shareholder can be edited but never deleted
+        return (bool) DB::table('tbl_party')->where('id', (int) $partyid)->value('is_system') || partyhasrecords($partyid);
+    }
+}
+
+if (! function_exists('partyhasrecords')) {
+    /** The party is named on a document. */
+    function partyhasrecords(int|string $partyid): bool
+    {
         $partyid = (int) $partyid;
 
         if (DB::table('tbl_transaction_currency')->where('party', $partyid)->exists()) {
@@ -1107,7 +1331,8 @@ if (! function_exists('validatedeleteparty')) {
             ['tbl_layaway', 'party'], ['tbl_sales_return', 'party'], ['tbl_purchase_return', 'party'],
             ['tbl_transaction_metal_main', 'party'], ['tbl_transaction_metal_main', 'to_party'], ['tbl_loan', 'party'],
             ['tbl_expense_main', 'party'], ['tbl_fix_metal', 'party'], ['tbl_journal', 'to_party'], ['tbl_journal', 'from_party'],
-            ['tbl_sold_metal_fixing', 'party'], ['tbl_position', 'party'],
+            ['tbl_sold_metal_fixing', 'party'], ['tbl_position', 'party'], ['tbl_opening', 'from_party'],
+            ['tbl_party', 'opening_from_party'], ['tbl_account', 'opening_from_party'],
         ];
         foreach ($checks as [$table, $column]) {
             if (DB::table($table)->where($column, $partyid)->exists()) {

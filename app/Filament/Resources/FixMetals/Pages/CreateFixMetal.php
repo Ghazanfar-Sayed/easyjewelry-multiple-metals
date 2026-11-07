@@ -4,6 +4,7 @@ namespace App\Filament\Resources\FixMetals\Pages;
 
 use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\FixMetals\Schemas\FixMetalForm;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateFixMetal extends CreateRecord
 {
+    use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = FixMetalResource::class;

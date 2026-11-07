@@ -34,12 +34,13 @@ use Illuminate\Support\Facades\DB;
  *   Position  Sell      —               In          (closing reverses the position)
  *             Buy       —               Out
  *   Party Opening       —               In credit, Out debit
+ *   Metal Opening       In              In          only with a shareholder in its "From"
  *   Exchange            In / Out        —
  *   Revaluation         gain In, loss Out
  *   Transfer            In / Out        —           (a single branch only; across all they cancel)
  *
  * so nothing is counted twice: an Unfix purchase that is bought-fixed later is In twice on no
- * column. The Metal Opening of the stock (tbl_opening) is on neither. Physical balance = metal in −
+ * column. A Metal Opening without a "From" is on neither. Physical balance = metal in −
  * metal out over the rows; Party balance = In − Out: positive, the company holds that much of the
  * parties' metal; negative, the parties owe it to the company. Across every metal the Party
  * balance is −Σ fetchpartbal()[1].
@@ -104,8 +105,8 @@ class MetalLedgerService
         'tbl_purchase_return' => ['tbl_purchase_return_details', 'purchasereturn_id', 'purchasereturntype', 'purchasereturnrefnumber', -1, 'Purchase Return', 'editpurchasereturn'],
     ];
 
-    /** Order of the record kinds within one day. */
-    private const ORDER = ['opening' => 0, 'document' => 1, 'transaction' => 2, 'exchange' => 3, 'fixing' => 4, 'position' => 5, 'revaluation' => 6, 'transfer' => 7];
+    /** Order of the record kinds that were entered at the same time of the same day. */
+    private const ORDER = ['opening' => 0, 'metal_opening' => 1, 'document' => 2, 'transaction' => 3, 'exchange' => 4, 'fixing' => 5, 'position' => 6, 'revaluation' => 7, 'transfer' => 8];
 
     private int $metal;
 
@@ -137,6 +138,7 @@ class MetalLedgerService
         $this->records = [];
 
         $this->openings();
+        $this->metalOpenings();
         $this->documents();
         $this->transactions();
         $this->exchanges();
@@ -149,10 +151,11 @@ class MetalLedgerService
         $names = $this->partyNames(array_column($this->records, 'party'));
         $name = fn (int $id): string => $names[$id] ?? ($id > 0 ? 'Party #'.$id.' (deleted)' : '');
 
-        // by date, kind and number; the In / Out of one exchange by their label (a P2P's two sides
-        // share both, so they keep the from-then-to order they were added in)
-        usort($this->records, fn (array $a, array $b) => [$a['date'] ?? '', self::ORDER[$a['kind']], $a['id'], $a['type']]
-            <=> [$b['date'] ?? '', self::ORDER[$b['kind']], $b['id'], $b['type']]);
+        // by date and time, kind and number (a record whose table has no created_at leads its day);
+        // the In / Out of one exchange by their label (a P2P's two sides share both, so they keep the
+        // from-then-to order they were added in)
+        usort($this->records, fn (array $a, array $b) => [$a['date'] ?? '', $a['time'] ?? '', self::ORDER[$a['kind']], $a['id'], $a['type']]
+            <=> [$b['date'] ?? '', $b['time'] ?? '', self::ORDER[$b['kind']], $b['id'], $b['type']]);
 
         $zero = fn (float $v): bool => round($v, $accuracy) == 0;
 
@@ -237,18 +240,53 @@ class MetalLedgerService
 
     // ------------------------------------------------------------------ sources
 
-    /** Party metal openings of this metal; a credit opening (creditdebit 0) is metal held for the party. */
+    /**
+     * Party metal openings of this metal; a credit opening (creditdebit 0) is metal held for the
+     * party. The shareholder in its "From" takes the other side, so no metal moves and the two
+     * lines cancel.
+     */
     private function openings(): void
     {
         $parties = $this->metalWhere(branch_scope(DB::table('tbl_party'), 'branch', $this->branch), 'metal_opening_metal_type_id')
             ->where('metal_opening_balance', '!=', 0)
-            ->get(['id', 'metal_opening_balance', 'metal_opening_creditdebit']);
+            ->get(['id', 'metal_opening_balance', 'metal_opening_creditdebit', 'opening_from_party']);
 
         foreach ($parties as $party) {
             $weight = (float) $party->metal_opening_balance;
+            $amount = (int) $party->metal_opening_creditdebit === 0 ? $weight : -$weight;
+            $from = (int) $party->opening_from_party;
 
             $this->add('opening', null, (int) $party->id, 'Party Opening', '', (int) $party->id,
-                0.0, (int) $party->metal_opening_creditdebit === 0 ? $weight : -$weight, ['partyopenings', null]);
+                0.0, $amount, ['partyopenings', null], $from !== 0 ? ['from' => $from] : []);
+
+            if ($from !== 0) {
+                $this->add('opening', null, (int) $party->id, 'Party Opening', '', $from,
+                    0.0, -$amount, ['partyopenings', null], ['to' => (int) $party->id]);
+            }
+        }
+    }
+
+    /** A Metal Opening with a shareholder in its "From": the stock comes in and that shareholder is owed it. */
+    private function metalOpenings(): void
+    {
+        $rows = branch_scope(
+            $this->withItem(DB::table('tbl_opening as h')->join('tbl_opening_details as d', 'd.opening_id', '=', 'h.id'), 'd.item_id'),
+            'h.branch',
+            $this->branch
+        )
+            ->where('h.from_party', '<>', 0)
+            ->whereBetween('h.date', [self::EPOCH, $this->to])
+            ->groupBy('h.id', 'h.date', 'h.from_party')
+            ->get(['h.id', 'h.date', 'h.from_party', DB::raw('coalesce(sum(d.pweight), 0) as total'), ...$this->lineSums('d.pweight')]);
+
+        foreach ($rows as $row) {
+            // this metal's lines (App\Support\Metal), like a document
+            $metal = $this->share((float) $row->total, (float) $row->mine, (float) $row->others);
+            if ($metal == 0.0) {
+                continue;
+            }
+
+            $this->add('metal_opening', $row->date, (int) $row->id, 'Metal Opening', '', (int) $row->from_party, $metal, $metal, ['viewopening', (int) $row->id]);
         }
     }
 
@@ -267,7 +305,7 @@ class MetalLedgerService
                 ->whereIn('h.'.$typeColumn, [1, 2])
                 ->whereBetween('h.date', [self::EPOCH, $this->to])
                 ->get([
-                    'h.id', 'h.date', 'h.party', 'h.'.$typeColumn.' as type', 'h.'.$refColumn.' as ref',
+                    'h.id', 'h.date', 'h.created_at', 'h.party', 'h.'.$typeColumn.' as type', 'h.'.$refColumn.' as ref',
                     DB::raw('coalesce(h.totalpweight, 0) as total'),
                     DB::raw('coalesce(s.mine, 0) as mine'), DB::raw('coalesce(s.others, 0) as others'),
                 ]);
@@ -277,7 +315,7 @@ class MetalLedgerService
                 $metal = $direction * $this->share((float) $row->total, (float) $row->mine, (float) $row->others);
 
                 $this->add('document', $row->date, (int) $row->id, $label.($unfix ? ' (Unfix)' : ' (Fix)'), (string) $row->ref,
-                    (int) $row->party, $metal, $unfix ? $metal : 0.0, [$page, (int) $row->id]);
+                    (int) $row->party, $metal, $unfix ? $metal : 0.0, [$page, (int) $row->id], time: $row->created_at);
             }
         }
     }
@@ -297,6 +335,7 @@ class MetalLedgerService
             ->groupBy(DB::raw($voucher), 't.date', 't.type', 't.party', 't.to_party')
             ->get([
                 DB::raw($voucher.' as voucher'), 't.date', 't.type', 't.party', 't.to_party',
+                DB::raw('min(t.created_at) as created_at'),
                 DB::raw('max(t.transactionrefnumber) as ref'),
                 DB::raw('coalesce(sum(t.pweight), 0) as total'),
                 ...$this->lineSums('t.pweight'),
@@ -311,14 +350,14 @@ class MetalLedgerService
                 // the company pays metal to the party (Out) or receives it (In)
                 $metal = $type === 1 ? -$weight : $weight;
                 $this->add('transaction', $row->date, (int) $row->voucher, $type === 1 ? 'Metal Paid' : 'Metal Received',
-                    (string) $row->ref, (int) $row->party, $metal, $metal, $link);
+                    (string) $row->ref, (int) $row->party, $metal, $metal, $link, time: $row->created_at);
 
                 continue;
             }
 
             [$from, $to] = MetalTransactionKind::fromTo($type, (int) $row->party, (int) $row->to_party);
-            $this->add('transaction', $row->date, (int) $row->voucher, 'Metal P2P', (string) $row->ref, $from, 0.0, $weight, $link, ['to' => $to]);
-            $this->add('transaction', $row->date, (int) $row->voucher, 'Metal P2P', (string) $row->ref, $to, 0.0, -$weight, $link, ['from' => $from]);
+            $this->add('transaction', $row->date, (int) $row->voucher, 'Metal P2P', (string) $row->ref, $from, 0.0, $weight, $link, ['to' => $to], $row->created_at);
+            $this->add('transaction', $row->date, (int) $row->voucher, 'Metal P2P', (string) $row->ref, $to, 0.0, -$weight, $link, ['from' => $from], $row->created_at);
         }
     }
 
@@ -337,7 +376,7 @@ class MetalLedgerService
             ->whereBetween('m.date', [self::EPOCH, $this->to])
             ->groupBy('m.id', 'm.date', 'm.party', 'd.type')
             ->get([
-                'm.id', 'm.date', 'm.party', 'd.type',
+                'm.id', 'm.date', 'm.party', 'd.type', DB::raw('max(m.created_at) as created_at'),
                 DB::raw('coalesce(sum(d.pweight), 0) as total'),
                 ...$this->lineSums('d.pweight'),
             ]);
@@ -347,7 +386,7 @@ class MetalLedgerService
             $weight = $this->share((float) $row->total, (float) $row->mine, (float) $row->others);
 
             $this->add('exchange', $row->date, (int) $row->id, $in ? 'Exchange — In' : 'Exchange — Out', '',
-                (int) $row->party, $in ? $weight : -$weight, 0.0, ['editexchangemetal', (int) $row->id]);
+                (int) $row->party, $in ? $weight : -$weight, 0.0, ['editexchangemetal', (int) $row->id], time: $row->created_at);
         }
     }
 
@@ -368,7 +407,7 @@ class MetalLedgerService
             ->whereIn('f.type', [0, 1])
             ->whereBetween('f.date', [self::EPOCH, $this->to])
             ->get([
-                'f.id', 'f.date', 'f.type', 'f.party', 'f.fixingrefnumber as ref', 'f.metal_type_id',
+                'f.id', 'f.date', 'f.created_at', 'f.type', 'f.party', 'f.fixingrefnumber as ref', 'f.metal_type_id',
                 DB::raw('coalesce(f.pweight, 0) as pweight'),
                 DB::raw('case when f.invoice_id > 0 then inv.total when f.bill_id > 0 then bil.total end as doc_total'),
                 DB::raw('case when f.invoice_id > 0 then inv.mine when f.bill_id > 0 then bil.mine end as doc_mine'),
@@ -387,7 +426,7 @@ class MetalLedgerService
 
             $buy = (int) $row->type === 0;
             $this->add('fixing', $row->date, (int) $row->id, $buy ? 'Metal Fixing — Buy' : 'Metal Fixing — Sell',
-                (string) $row->ref, (int) $row->party, 0.0, $buy ? -$weight : $weight, ['editfixing', (int) $row->id]);
+                (string) $row->ref, (int) $row->party, 0.0, $buy ? -$weight : $weight, ['editfixing', (int) $row->id], time: $row->created_at);
         }
     }
 
@@ -445,14 +484,14 @@ class MetalLedgerService
             ->whereBetween('r.date', [self::EPOCH, $this->to])
             ->groupBy('r.id', 'r.date', 'r.reference')
             ->get([
-                'r.id', 'r.date', 'r.reference as ref',
+                'r.id', 'r.date', DB::raw('max(r.created_at) as created_at'), 'r.reference as ref',
                 DB::raw('coalesce(sum(d.new_pweight - d.old_pweight), 0) as total'),
                 ...$this->lineSums('(d.new_pweight - d.old_pweight)'),
             ]);
 
         foreach ($rows as $row) {
             $this->add('revaluation', $row->date, (int) $row->id, 'Revaluation', (string) $row->ref, 0,
-                $this->share((float) $row->total, (float) $row->mine, (float) $row->others), 0.0, ['viewmetalrevaluations', null]);
+                $this->share((float) $row->total, (float) $row->mine, (float) $row->others), 0.0, ['viewmetalrevaluations', null], time: $row->created_at);
         }
     }
 
@@ -494,12 +533,14 @@ class MetalLedgerService
      * @param  float  $party  signed pure grams on the parties' metal account, In (+) / Out (−)
      * @param  array{0: string, 1: ?int}|null  $link  classic page and id of the record
      * @param  array<string, mixed>  $other  the other party of a P2P (['to' => id] / ['from' => id]) or a ['note']
+     * @param  string|null  $time  the created_at of the record, for a table that has one
      */
-    private function add(string $kind, ?string $date, int $id, string $type, string $reference, int $party, float $physical, float $partyAmount, ?array $link, array $other = []): void
+    private function add(string $kind, ?string $date, int $id, string $type, string $reference, int $party, float $physical, float $partyAmount, ?array $link, array $other = [], ?string $time = null): void
     {
         $this->records[] = [
             'kind' => $kind,
             'date' => $date,
+            'time' => $time,
             'id' => $id,
             'type' => $type,
             'reference' => trim($reference),

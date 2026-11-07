@@ -88,7 +88,7 @@ class TransactionModalsTest extends TestCase
         $before = DB::table('tbl_transaction_currency')->count();
 
         Livewire::test(ListTransactionCurrencies::class)
-            ->callAction('create', $this->currencyData())
+            ->callAction('create', $this->currencyData(), ['branch' => self::BRANCH])
             ->assertHasNoFormErrors();
 
         $row = $this->lastCurrency();
@@ -134,7 +134,7 @@ class TransactionModalsTest extends TestCase
         $before = DB::table('tbl_transaction_currency')->count();
 
         $page = Livewire::test(ListTransactionCurrencies::class)
-            ->callAction('create', $this->currencyData(['date' => $closed]))
+            ->callAction('create', $this->currencyData(['date' => $closed]), ['branch' => self::BRANCH])
             ->assertActionMounted('create')
             ->assertNotified(ClosedPeriodException::TITLE);
         $this->assertSame($before, DB::table('tbl_transaction_currency')->count());

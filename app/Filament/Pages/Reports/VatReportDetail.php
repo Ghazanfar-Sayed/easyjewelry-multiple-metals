@@ -15,10 +15,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * Filament replacement for vatreportdetail.php (VatreportdetailController) — the
  * per-document breakdown behind one line of the VAT Report. Opened from the VAT Report's
- * "View" action (?type=1..7 + the date range), never from the sidebar.
+ * "View" action (?type=1..8 + the date range), never from the sidebar.
  *
  *   1 Metal Sales · 2 Metal Purchase · 3 Expense · 4 VAT Paid · 5 VAT Received
  *   6 Metal Sales Return · 7 Metal Purchase Return
+ *   8 Zero Rated Sales (added after the port: the legacy row had no View button)
  *
  * Legacy rules and quirks reproduced 1:1:
  *  - an unknown / missing ?type shows an empty table (the legacy switch had no default);
@@ -34,7 +35,7 @@ use Illuminate\Support\Facades\DB;
  *    storage/app/attachments/{bills,expenses}/<id>);
  *  - types 4 and 5 read $row->total from tbl_transaction_currency, a column that does not
  *    exist: the legacy read null, so both the figure and the balance contribution are 0;
- *  - the rows are pre-sorted by VAT Credit descending (the legacy usort + DataTables order).
+ *  - the rows are listed oldest first, by date and time (legacy: by VAT Credit descending).
  */
 class VatReportDetail extends ReportPage
 {
@@ -50,7 +51,7 @@ class VatReportDetail extends ReportPage
 
     protected string $view = 'filament.pages.reports.vat-report-detail';
 
-    /** ?type=1..7 */
+    /** ?type=1..8 */
     public ?int $type = null;
 
     /** Rows + totals of the applied filter state, built once per request. */
@@ -65,6 +66,7 @@ class VatReportDetail extends ReportPage
         5 => 'VAT Received',
         6 => 'Metal Sales Return',
         7 => 'Metal Purchase Return',
+        8 => 'Zero Rated Sales',
     ];
 
     public static function canAccess(): bool
@@ -167,7 +169,7 @@ class VatReportDetail extends ReportPage
 
         switch ((int) $type) {
             case 1: // Metal Sales
-                foreach ($scope(DB::table('tbl_invoice')->whereBetween('date', $range)->where('invoicetax', 1))->get() as $row) {
+                foreach (chronological_order($scope(DB::table('tbl_invoice')->whereBetween('date', $range)->where('invoicetax', 1)))->get() as $row) {
                     $vat_debit = 0;
                     if ($row->invoicetype == 1) {
                         $vat_credit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
@@ -181,12 +183,12 @@ class VatReportDetail extends ReportPage
                     $vatbalance += $vat_credit;
                     $invoicetype = ($row->invoicetype == 2) ? "<font color='green'>Fix</font>" : "<font color='red'>Unfix</font>";
 
-                    $report_data[] = self::detailRow($row->date, 'Metal Sales ('.$invoicetype.')', $row->id, $money($ctotal), $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'Metal Sales ('.$invoicetype.')', $row->id, $money($ctotal), $vat_debit, $vat_credit);
                 }
                 break;
 
             case 2: // Metal Purchase
-                foreach ($scope(DB::table('tbl_bill')->whereBetween('date', $range)->where('billtax', 1))->get() as $row) {
+                foreach (chronological_order($scope(DB::table('tbl_bill')->whereBetween('date', $range)->where('billtax', 1)))->get() as $row) {
                     $vat_credit = 0;
                     $attachmentbtncolor = self::attachmentBadge('bills', $row->id);
 
@@ -204,12 +206,12 @@ class VatReportDetail extends ReportPage
 
                     $total_display = $money($ctotal).' &nbsp;&nbsp;|&nbsp;&nbsp; '.$money((float) $row->total * (float) $row->exchangerate);
 
-                    $report_data[] = self::detailRow($row->date, 'Metal Purchase ('.$billtype.') '.$attachmentbtncolor, $row->id, $total_display, $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'Metal Purchase ('.$billtype.') '.$attachmentbtncolor, $row->id, $total_display, $vat_debit, $vat_credit);
                 }
                 break;
 
             case 3: // Expense
-                foreach ($scope(DB::table('tbl_expense_main')->whereBetween('date', $range)->where('taxtype', 1))->get() as $row) {
+                foreach (chronological_order($scope(DB::table('tbl_expense_main')->whereBetween('date', $range)->where('taxtype', 1)))->get() as $row) {
                     $vat_credit = 0;
                     $attachmentbtncolor = self::attachmentBadge('expenses', $row->id);
 
@@ -218,34 +220,34 @@ class VatReportDetail extends ReportPage
                     $row_total = (float) $row->total * (float) $row->exchangerate;
                     $total += $row_total;
 
-                    $report_data[] = self::detailRow($row->date, 'Expense '.$attachmentbtncolor, $row->id, $money($row_total), $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'Expense '.$attachmentbtncolor, $row->id, $money($row_total), $vat_debit, $vat_credit);
                 }
                 break;
 
             case 4: // VAT Paid
-                foreach ($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 1)->where('party', 0)->where('currency', 1))->get() as $row) {
+                foreach (chronological_order($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 1)->where('party', 0)->where('currency', 1)))->get() as $row) {
                     // Legacy read $row->total; tbl_transaction_currency has no "total" column (null -> 0).
                     $vat_debit = (float) ($row->total ?? 0);
                     $vat_credit = 0;
                     $vatbalance -= $vat_debit;
 
-                    $report_data[] = self::detailRow($row->date, 'VAT Paid', $row->id, '-', $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'VAT Paid', $row->id, '-', $vat_debit, $vat_credit);
                 }
                 break;
 
             case 5: // VAT Received
-                foreach ($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 2)->where('party', 0)->where('currency', 1))->get() as $row) {
+                foreach (chronological_order($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 2)->where('party', 0)->where('currency', 1)))->get() as $row) {
                     $vat_debit = 0;
                     // Legacy read $row->total; tbl_transaction_currency has no "total" column (null -> 0).
                     $vat_credit = (float) ($row->total ?? 0);
                     $vatbalance += $vat_credit;
 
-                    $report_data[] = self::detailRow($row->date, 'VAT Received', $row->id, '-', $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'VAT Received', $row->id, '-', $vat_debit, $vat_credit);
                 }
                 break;
 
             case 6: // Metal Sales Return
-                foreach ($scope(DB::table('tbl_sales_return')->whereBetween('date', $range)->where('salesreturntax', 1))->get() as $row) {
+                foreach (chronological_order($scope(DB::table('tbl_sales_return')->whereBetween('date', $range)->where('salesreturntax', 1)))->get() as $row) {
                     $vat_credit = 0;
                     if ($row->salesreturntype == 1) {
                         $vat_debit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
@@ -258,12 +260,12 @@ class VatReportDetail extends ReportPage
                     $total += $ctotal;
                     $vatbalance -= $vat_debit;
 
-                    $report_data[] = self::detailRow($row->date, 'Metal Sales Return', $row->id, $money($ctotal), $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'Metal Sales Return', $row->id, $money($ctotal), $vat_debit, $vat_credit);
                 }
                 break;
 
             case 7: // Metal Purchase Return
-                foreach ($scope(DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('purchasereturntax', 1))->get() as $row) {
+                foreach (chronological_order($scope(DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('purchasereturntax', 1)))->get() as $row) {
                     $vat_debit = 0;
                     if ($row->purchasereturntype == 1) {
                         $vat_credit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
@@ -276,17 +278,18 @@ class VatReportDetail extends ReportPage
                     $total += $ctotal;
                     $vatbalance += $vat_credit;
 
-                    $report_data[] = self::detailRow($row->date, 'Metal Purchase Return', $row->id, $money($ctotal), $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow($row, 'Metal Purchase Return', $row->id, $money($ctotal), $vat_debit, $vat_credit);
+                }
+                break;
+
+            case 8: // Zero Rated Sales — added after the port, the invoices of the VAT Report's row
+                foreach (self::zeroRatedInvoices($range, $scope) as [$row, $ctotal, $invoicetype]) {
+                    $total += $ctotal;
+
+                    $report_data[] = self::detailRow($row, 'Zero Rated Sales ('.$invoicetype.')', $row->id, $money($ctotal), 0, 0);
                 }
                 break;
         }
-
-        // legacy usort + DataTables "order": [[5, "desc"]] — by VAT Credit descending
-        // A paginated list needs a total order, otherwise a row could shift between pages when
-        // MySQL returns the rows in a different order: the legacy sort key is kept first and a
-        // unique column breaks the ties (which the legacy page left to the DB / DataTables).
-        usort($report_data, fn (array $a, array $b) => [$b['vat_credit_raw'], (int) $a['id']]
-            <=> [$a['vat_credit_raw'], (int) $b['id']]);
 
         foreach ($report_data as &$row) {
             $row['vat_debit'] = $money($row['vat_debit_raw']);
@@ -301,11 +304,34 @@ class VatReportDetail extends ReportPage
         ];
     }
 
+    /**
+     * The invoices behind the VAT Report's "Zero Rated Sales" row, by the row's own rule: tax-free
+     * (invoicetax = 0) or carrying no VAT; an Unfix one counts its totalmaking, a Fix one its total,
+     * at its rate — so the detail adds up to the row. [row, amount, "Fix" / "Unfix" html] each.
+     *
+     * @return array<int, array{0: object, 1: float, 2: string}>
+     */
+    public static function zeroRatedInvoices(array $range, callable $scope): array
+    {
+        $invoices = chronological_order($scope(DB::table('tbl_invoice')->whereBetween('date', $range)
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('invoicetype', 1)->where(fn ($q) => $q->where('invoicetax', 0)->orWhereRaw('(totalmaking - subtotalmaking) = 0')))
+                ->orWhere(fn ($q) => $q->where('invoicetype', 2)->where(fn ($q) => $q->where('invoicetax', 0)->orWhereRaw('(total - subtotal + roundoff) = 0'))))))
+            ->get();
+
+        return $invoices->map(fn (object $row): array => [
+            $row,
+            ((int) $row->invoicetype === 1 ? (float) $row->totalmaking : (float) $row->total) * (float) $row->exchangerate,
+            (int) $row->invoicetype === 2 ? "<font color='green'>Fix</font>" : "<font color='red'>Unfix</font>",
+        ])->all();
+    }
+
     /** @return array<string, mixed> */
-    protected static function detailRow(?string $date, string $type, int|string $id, string $total, float $vat_debit, float $vat_credit): array
+    protected static function detailRow(object $document, string $type, int|string $id, string $total, float $vat_debit, float $vat_credit): array
     {
         return [
-            'date' => $date,
+            'date' => $document->date,
+            'created_at' => $document->created_at ?? null,
             'type' => $type,
             'id' => $id,
             'total' => $total,
@@ -333,10 +359,10 @@ class VatReportDetail extends ReportPage
             ->striped()
             ->columns([
                 TextColumn::make('date')
-                    ->label('Date')
+                    ->label('Date & Time')
                     ->weight('bold')
                     ->color('success')
-                    ->formatStateUsing(fn ($state) => $state === null ? '' : date('d/M/Y', strtotime((string) $state))),
+                    ->formatStateUsing(fn ($state, array $record) => $state === null ? '' : report_datetime($state, $record['created_at'] ?? null)),
                 self::cell('type', 'Type')->wrap(),
                 TextColumn::make('id')->label('ID')->weight('bold'),
                 self::cell('total', 'Total')->alignEnd(),

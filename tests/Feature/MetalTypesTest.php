@@ -123,12 +123,12 @@ class MetalTypesTest extends TestCase
         ])->assertRedirect();
         $this->assertEqualsWithDelta(0.0, (float) DB::table('tbl_metal_type')->where('id', Metal::GOLD)->value('rate'), 1e-9);
 
-        // the edit modal reads its row through ajaxedit type 43
-        $this->actingAs($this->admin)->get('/ajax/ajaxedit?type=43&id='.$platinum->id)->assertJson(['name' => 'MT Platinum 950']);
+        // the edit modal reads its row through ajaxedit type 44
+        $this->actingAs($this->admin)->get('/ajax/ajaxedit?type=44&id='.$platinum->id)->assertJson(['name' => 'MT Platinum 950']);
 
         // delete: Gold and a type in use are kept, an unused one goes
         foreach ([Metal::GOLD, $this->silver, $platinum->id] as $id) {
-            $this->actingAs($this->admin)->post('/ajax/ajaxdelete', ['id' => $id, 'type' => 43])->assertOk();
+            $this->actingAs($this->admin)->post('/ajax/ajaxdelete', ['id' => $id, 'type' => 44])->assertOk();
         }
         $this->assertTrue(DB::table('tbl_metal_type')->where('id', Metal::GOLD)->exists());
         $this->assertTrue(DB::table('tbl_metal_type')->where('id', $this->silver)->exists());

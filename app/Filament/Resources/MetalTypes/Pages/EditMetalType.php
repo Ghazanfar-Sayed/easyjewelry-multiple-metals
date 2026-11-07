@@ -5,11 +5,14 @@ namespace App\Filament\Resources\MetalTypes\Pages;
 use App\Filament\Resources\MetalTypes\MetalTypeResource;
 use App\Filament\Resources\MetalTypes\Schemas\MetalTypeForm;
 use App\Filament\Resources\MetalTypes\Tables\MetalTypesTable;
+use App\Filament\Support\GuardsEditConflict;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditMetalType extends EditRecord
 {
+    use GuardsEditConflict;
+
     protected static string $resource = MetalTypeResource::class;
 
     protected function mutateFormDataBeforeSave(array $data): array

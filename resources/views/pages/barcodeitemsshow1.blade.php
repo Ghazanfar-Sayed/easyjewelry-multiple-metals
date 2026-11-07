@@ -90,7 +90,7 @@
                     @php($rowitemcode = $row['item'])
                     <tr>
                     <td><input type="checkbox" class="form-control" checked="checked" tabindex="-1"></td>
-                    <td><input style="display:none" value="{{ $rowsubdetails->id }}" name="itemsubdetailid[]" ><input class="eachkarat" style="display:none" value="{{ $rowitemcode->karat ?? '' }}" ><input class="form-control" value="{{ $row['count'] }}" tabindex="-1" readonly></td>
+                    <td><input style="display:none" value="{{ $rowsubdetails->id }}" name="itemsubdetailid[]" ><input type="hidden" value="{{ \App\Support\EditGuard::token('barcode', $rowsubdetails->id) }}" name="itemsubdetailtoken[]"><input class="eachkarat" style="display:none" value="{{ $rowitemcode->karat ?? '' }}" ><input class="form-control" value="{{ $row['count'] }}" tabindex="-1" readonly></td>
                     <td><input  class="form-control eachitem_code" value="{{ $rowitemcode->item_code ?? '' }}" tabindex="-1" readonly></td>
                     <td><input  class="form-control" value="{{ $rowsubdetails->description }}" tabindex="-1" readonly></td>
                     <td><input class="form-control eachbarcode"  value="{{ $rowsubdetails->barcode }}" tabindex="-1" readonly></td>

@@ -3,12 +3,30 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Eloquent model for the legacy `tbl_account` table.
+ *
+ * Shareholders: every branch has one account of type SHAREHOLDERS. It holds nothing itself: its
+ * balance is the total of the partner parties of its branch (fetchshareholdersbal()), the way a
+ * receivables account is the total of its customers. So it takes no opening and no postings, it
+ * stays out of the account pickers, and its name and description can be edited but it cannot be
+ * deleted. The partner parties keep their metal, money, statements and openings.
  */
 class Account extends Model
 {
+    /** tbl_account.type of a Shareholders' Equity account (accounttypename()). */
+    public const SHAREHOLDERS = 11;
+
+    /** Name a new Shareholders account gets, and the reports' label when a branch has none. */
+    public const SHAREHOLDERS_NAME = 'Shareholders';
+
+    /** The two Chart of Accounts sections that are not an account type. */
+    public const CHART_PARTY = 'party';
+
+    public const CHART_VAT = 'vat';
+
     protected $table = 'tbl_account';
 
     protected $primaryKey = 'id';
@@ -18,4 +36,273 @@ class Account extends Model
     public $timestamps = false;
 
     protected $guarded = [];
+
+    /** QuickBooks: an account and its sub-accounts go at most five levels deep (top level included). */
+    public const MAX_DEPTH = 5;
+
+    /** id => [parent_account, name] of every account, loaded once and again after a change. */
+    private static ?array $tree = null;
+
+    protected static function booted(): void
+    {
+        // false cancels the delete: a Shareholders account can never go
+        static::deleting(fn (Account $account) => ! $account->isShareholders());
+        static::deleted(fn (Account $account) => self::releaseSubAccounts($account->id, (int) $account->parent_account));
+        static::saved(fn () => self::flushTree());
+    }
+
+    public function isShareholders(): bool
+    {
+        return (int) $this->type === self::SHAREHOLDERS;
+    }
+
+    /** The type of a sub account, which every account under it takes. Null when there is no such sub account. */
+    public static function subAccountType(int|string|null $id): ?int
+    {
+        $type = DB::table('tbl_subaccount')->where('id', (int) $id)->value('type');
+
+        return $type === null ? null : (int) $type;
+    }
+
+    /**
+     * QuickBooks: deleting a parent moves its sub-accounts up one level, to the deleted account's
+     * own parent (or the top level). Without $parent it is read from the row, so call it before
+     * the delete; the Eloquent delete passes it and runs after.
+     */
+    public static function releaseSubAccounts(int|string $id, ?int $parent = null): void
+    {
+        $parent ??= (int) DB::table('tbl_account')->where('id', (int) $id)->value('parent_account');
+
+        DB::table('tbl_account')->where('parent_account', (int) $id)->update(['parent_account' => $parent]);
+        self::flushTree();
+    }
+
+    /** Forget the loaded tree after accounts were added, renamed, moved or deleted. */
+    public static function flushTree(): void
+    {
+        self::$tree = null;
+    }
+
+    /** @return array<int, array{0: int, 1: string}> */
+    private static function tree(int|string|null $mustHave = null): array
+    {
+        if (self::$tree === null || ($mustHave && ! isset(self::$tree[(int) $mustHave]))) {
+            self::$tree = DB::table('tbl_account')->get(['id', 'parent_account', 'name'])
+                ->mapWithKeys(fn ($a) => [(int) $a->id => [(int) $a->parent_account, (string) $a->name]])->all();
+        }
+
+        return self::$tree;
+    }
+
+    /** The ids from the account up to its top-level ancestor, the account first. Cycle safe. */
+    public static function lineage(int|string $id): array
+    {
+        $tree = self::tree($id);
+        $chain = [];
+
+        for ($id = (int) $id; $id > 0 && isset($tree[$id]) && ! in_array($id, $chain, true); $id = $tree[$id][0]) {
+            $chain[] = $id;
+        }
+
+        return $chain;
+    }
+
+    /** 1 for a top-level account, 2 for its sub-account, ... */
+    public static function depth(int|string $id): int
+    {
+        return max(1, count(self::lineage($id)));
+    }
+
+    /** Every account below this one, at any level. */
+    public static function descendantIds(int|string $id): array
+    {
+        $children = [];
+        foreach (self::tree($id) as $child => [$parent]) {
+            $children[$parent][] = $child;
+        }
+
+        $found = [];
+        $queue = $children[(int) $id] ?? [];
+        while ($queue) {
+            $next = array_shift($queue);
+            if ($next === (int) $id || in_array($next, $found, true)) {
+                continue;
+            }
+            $found[] = $next;
+            array_push($queue, ...($children[$next] ?? []));
+        }
+
+        return $found;
+    }
+
+    /** How many levels the account and its sub-accounts take: 1 for an account without any. */
+    public static function subtreeHeight(int|string $id): int
+    {
+        $base = self::depth($id);
+        $height = 1;
+        foreach (self::descendantIds($id) as $child) {
+            $height = max($height, self::depth($child) - $base + 1);
+        }
+
+        return $height;
+    }
+
+    /** QuickBooks full name: "Utilities:Electricity:Shop"; the plain name for a top-level account. */
+    public static function fullName(int|string $id): string
+    {
+        $tree = self::tree($id);
+
+        return implode(':', array_map(fn (int $a) => $tree[$a][1], array_reverse(self::lineage($id))));
+    }
+
+    /** "Sub-account of Utilities:Electricity", or null for a top-level account. */
+    public static function subAccountOf(int|string $id): ?string
+    {
+        $parent = self::tree($id)[(int) $id][0] ?? 0;
+
+        return $parent > 0 && isset(self::tree()[$parent]) ? 'Sub-account of '.self::fullName($parent) : null;
+    }
+
+    /**
+     * The accounts a sub-account of this type and branch can sit under: same type, same branch,
+     * never a Shareholders account, never the account itself or one of its own sub-accounts, and
+     * only where the result stays within MAX_DEPTH levels. id => full name, sorted by it.
+     *
+     * @return array<int, string>
+     */
+    public static function parentOptions(int|string|null $type, int|string|null $branch = null, int|string|null $exceptId = null): array
+    {
+        if (! $type || (int) $type === self::SHAREHOLDERS) {
+            return [];
+        }
+
+        self::flushTree();
+
+        $except = [];
+        $height = 1;
+        if ($exceptId) {
+            $except = [(int) $exceptId, ...self::descendantIds($exceptId)];
+            $height = self::subtreeHeight($exceptId);
+        }
+
+        $options = [];
+        $ids = DB::table('tbl_account')->where('type', (int) $type)
+            ->when($branch, fn ($q) => $q->where('branch', (int) $branch))
+            ->pluck('id');
+
+        foreach ($ids as $id) {
+            if (in_array((int) $id, $except, true) || self::depth($id) + $height > self::MAX_DEPTH) {
+                continue;
+            }
+            $options[(int) $id] = self::fullName($id);
+        }
+
+        natcasesort($options);
+
+        return $options;
+    }
+
+    /**
+     * Every account a new sub-account can sit under, for the Classic add form, which narrows the
+     * list to the chosen type and branch in the browser. Only the branch's for a branch user.
+     *
+     * @return list<array{id: int, type: int, branch: int, name: string}>
+     */
+    public static function parentCandidates(int|string|null $branch = null): array
+    {
+        self::flushTree();
+
+        $candidates = [];
+        $accounts = DB::table('tbl_account')->where('type', '<>', self::SHAREHOLDERS)
+            ->when($branch, fn ($q) => $q->where('branch', (int) $branch))
+            ->get(['id', 'type', 'branch']);
+
+        foreach ($accounts as $account) {
+            if (self::depth($account->id) < self::MAX_DEPTH) {
+                $candidates[] = ['id' => (int) $account->id, 'type' => (int) $account->type, 'branch' => (int) $account->branch, 'name' => self::fullName($account->id)];
+            }
+        }
+
+        usort($candidates, fn ($a, $b) => strnatcasecmp($a['name'], $b['name']));
+
+        return $candidates;
+    }
+
+    /** Why this parent cannot take this account, or null when it can (0 = no parent is always fine). */
+    public static function parentError(int|string|null $parent, int|string $type, int|string $branch, int|string|null $selfId = null): ?string
+    {
+        $parent = (int) $parent;
+        if ($parent === 0) {
+            return null;
+        }
+
+        $row = DB::table('tbl_account')->where('id', $parent)->first(['id', 'type', 'branch']);
+        self::flushTree();
+        $loop = $selfId && ($parent === (int) $selfId || in_array($parent, self::descendantIds($selfId), true));
+
+        return match (true) {
+            $row === null => 'The parent account does not exist',
+            (int) $type === self::SHAREHOLDERS || (int) $row->type === self::SHAREHOLDERS => 'A Shareholders account has no sub-accounts',
+            (int) $row->type !== (int) $type => 'A sub-account must have the same account type as its parent',
+            (int) $row->branch !== (int) $branch => 'A sub-account must be in the same branch as its parent',
+            $loop => 'An account cannot be a sub-account of itself or of one of its own sub-accounts',
+            ! array_key_exists($parent, self::parentOptions($type, $branch, $selfId)) => 'Sub-accounts go at most '.self::MAX_DEPTH.' levels deep',
+            default => null,
+        };
+    }
+
+    /**
+     * The Type filter of the Chart of Accounts: its sections in report order. Opening Balance
+     * Equities (type 10) is not there, as the report never lists it.
+     *
+     * @return array<int|string, string>
+     */
+    public static function chartTypeOptions(): array
+    {
+        $options = [self::CHART_PARTY => 'Party Balance'];
+
+        foreach ([1, 2, 3, 4, 5, 6, 7, 8, 9, self::SHAREHOLDERS] as $type) {
+            $options[$type] = accounttypename($type);
+        }
+
+        return $options + [self::CHART_VAT => 'Federal Tax Authority'];
+    }
+
+    /**
+     * What a report prints for a partner's or Shareholders balance: what the company owes its owners
+     * is positive, a shortfall negative. Statements and the Trial Balance keep the ledger's sign.
+     */
+    public static function capital(float $balance): float
+    {
+        return 0.0 - $balance; // not -$balance: number_format() prints a negative zero as -0.00
+    }
+
+    /** Give every branch without one a Shareholders account. Safe to run again. */
+    public static function ensureShareholders(): void
+    {
+        foreach (DB::table('tbl_branch')->orderBy('id')->pluck('id') as $branch) {
+            if (DB::table('tbl_account')->where('branch', $branch)->where('type', self::SHAREHOLDERS)->exists()) {
+                continue;
+            }
+
+            DB::table('tbl_account')->insert([
+                'name' => self::SHAREHOLDERS_NAME,
+                'type' => self::SHAREHOLDERS,
+                'parentcategory' => self::SHAREHOLDERS,
+                'description' => 'The total of the partner parties of this branch.',
+                'currency' => 1,
+                'branch' => $branch,
+                'opening_edit_date' => date('Y-m-d'),
+                'opening_editor' => 0,
+                'currency_opening_balance' => 0,
+            ]);
+        }
+    }
+
+    /** What a report calls the one Shareholders line: the account's own name, as it may be renamed. */
+    public static function shareholdersLabel(int|string|null $branch = null): string
+    {
+        return (string) (branch_scope(DB::table('tbl_account')->where('type', self::SHAREHOLDERS), 'branch', $branch)
+            ->orderBy('id')->value('name') ?? self::SHAREHOLDERS_NAME);
+    }
 }

@@ -17,6 +17,10 @@ This is a 1:1 port of the legacy procedural app in `../ej` (same `tbl_*` schema,
   seeded super admin `SEED_ADMIN_EMAIL` (default `superadmin@example.com`, password `SEED_ADMIN_PASSWORD` in `.env`),
   so run the smoke test as `php artisan ej:smoke --user=superadmin@example.com`.
 
+## Best inspiration for building features
+remember always to check the feature we are building against QuickBook because it is a great inspiration for us and we admire that most.
+
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

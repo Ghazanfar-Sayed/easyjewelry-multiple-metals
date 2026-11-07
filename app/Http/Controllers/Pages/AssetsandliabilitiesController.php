@@ -2,13 +2,20 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
+use App\Models\PartyType;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of assetsandliabilities.php — Openings / Assets / Liabilities / Company Balance report. */
+/**
+ * Port of assetsandliabilities.php — Openings / Assets / Liabilities / Capital / Company Balance report.
+ *
+ * Deviation: the partners were part of the Party Balance, so capital read as a liability. They are now
+ * the Capital table, printed positive (Account::capital()), and the Company Balance total leaves them out.
+ */
 class AssetsandliabilitiesController extends PageController
 {
     public function index(Request $request)
@@ -142,8 +149,8 @@ class AssetsandliabilitiesController extends PageController
                 $type = 'Long Term Liability';
             } elseif ($rowaccount->type == 9) {
                 $type = 'Loan';
-            } elseif ($rowaccount->type == 10) {
-                continue;
+            } elseif ($rowaccount->type == 10 || $rowaccount->type == Account::SHAREHOLDERS) {
+                continue; // a Shareholders account is partners the Capital table already has
             }
 
             $balance = (float) fetchaccountbal($rowaccount->id, $getfromdate, $gettodate)[1];
@@ -167,7 +174,7 @@ class AssetsandliabilitiesController extends PageController
 
         $totalcurrencybalance = 0;
 
-        foreach (DB::table('tbl_party')->get() as $rowparty) {
+        foreach (DB::table('tbl_party')->whereNotIn('type', PartyType::partnerIds())->get() as $rowparty) {
             // Legacy called fetchpartbal($pdo,$id,$_GET['fromdate'],$_GET['todate']) but the helper only
             // accepts ($pdo,$id,$todate): the "fromdate" value was used as the to-date.
             $currencybalance = (float) fetchpartbal($rowparty->id, $getfromdate)[2];
@@ -211,8 +218,8 @@ class AssetsandliabilitiesController extends PageController
                 continue;
             } elseif ($rowaccount->type == 9) {
                 continue;
-            } elseif ($rowaccount->type == 10) {
-                continue;
+            } elseif ($rowaccount->type == 10 || $rowaccount->type == Account::SHAREHOLDERS) {
+                continue; // a Shareholders account is partners the Capital table already has
             }
 
             $balance = (float) fetchaccountbal($rowaccount->id, $getfromdate, $gettodate)[1];
@@ -269,6 +276,25 @@ class AssetsandliabilitiesController extends PageController
 
         $totalliabilities += $vatbalance;
 
+        // ---------------- Capital ----------------
+        $capitalrows = [];
+        $totalcapital = 0;
+
+        foreach (DB::table('tbl_party')->whereIn('type', PartyType::partnerIds())->get() as $rowparty) {
+            // the same date as the Party Balance above
+            $balance = Account::capital((float) fetchpartbal($rowparty->id, $getfromdate)[2]);
+
+            $totalcapital = $totalcapital + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowparty->currency), $amount_accuracy));
+
+            $capitalrows[] = [
+                'type' => 'Capital',
+                'id' => $rowparty->id,
+                'name' => fetchbranchname($rowparty->branch).' : '.$rowparty->party_name.' ('.fetchcurrencyabb($rowparty->currency).') ',
+                'balance' => number_format($balance, $amount_accuracy).' <b>'.fetchcurrencyabb($rowparty->currency).'</b>',
+                'view' => '<a type="button" class="btn btn-primary" href="'.url('/partystatement?id='.$rowparty->id).'"><i class="fas fa-eye"></i></a>',
+            ];
+        }
+
         // ---------------- Company Balance ----------------
         $totalbalance = 0;
 
@@ -290,6 +316,7 @@ class AssetsandliabilitiesController extends PageController
             'openingrows', 'totalopenings',
             'assetrows', 'totalassets',
             'liabilityrows', 'totalliabilities',
+            'capitalrows', 'totalcapital',
             'totalexpenses'
         ));
     }

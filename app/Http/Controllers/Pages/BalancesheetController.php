@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Models\PartyType;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of balancesheet.php — Partners & Equities / Sales / Inventory metal balance sheet. */
+/** Port of balancesheet.php — Capital (Partners & Equities) / Sales / Inventory metal balance sheet. */
 class BalancesheetController extends PageController
 {
     public function index(Request $request)
@@ -30,8 +31,8 @@ class BalancesheetController extends PageController
         $parties = branch_scope(DB::table('tbl_party'), 'branch', $sessionbranch)->whereIn('type', PartyType::partnerIds())->get();
 
         foreach ($parties as $rowparty) {
-            $metalbalance = (float) fetchpartbal($rowparty->id, $gettodate)[1];
-            $currencybalance = (float) fetchpartbal($rowparty->id, $gettodate)[2];
+            $metalbalance = Account::capital((float) fetchpartbal($rowparty->id, $gettodate)[1]);
+            $currencybalance = Account::capital((float) fetchpartbal($rowparty->id, $gettodate)[2]);
 
             $totalmetalbalance = $totalmetalbalance + $metalbalance;
             $totalcurrencybalance = $totalcurrencybalance + ($currencybalance * (float) number_format((float) fetchcurrencyexchangerate($rowparty->currency), $amount_accuracy));

@@ -65,7 +65,7 @@
         <table class="table table-bordered table-striped table-hover shadow-sm" id="table" width="100%">
             <thead class="bg-gradient-info text-white text-center">
                 <tr>
-                    <th>Date</th>
+                    <th>Date &amp; Time</th>
                     <th>Invoice ID</th>
                     <th>Item Code</th>
                     <th>Item Description</th>
@@ -109,7 +109,7 @@
                     @endphp
 
                     <tr>
-                        <td data-sort="{{ strtotime($rowsales->invoice_date) }}"><b>{{ date("d/m/Y", strtotime($rowsales->invoice_date)) }}</b></td>
+                        <td data-sort="{{ strtotime($rowsales->invoice_date) }}"><b>{{ report_datetime($rowsales->invoice_date, $rowsales->invoice_created_at) }}</b></td>
                         <td align="center"><b>{{ $rowsales->invoice_id }}</b></td>
                         <td><b>{{ $rowsales->item_code }}</b></td>
                         <td>{{ $rowsales->description }}</td>

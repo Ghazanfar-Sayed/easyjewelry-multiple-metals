@@ -14,7 +14,6 @@ use App\Support\LegacyAccess;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
 use UnitEnum;
@@ -46,7 +45,7 @@ class AccountResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
-    /** Type codes offered by the legacy add/edit modals (3 = Sales Income is system-only). */
+    /** Type codes offered by the legacy add/edit modals (3 = Sales Income and 11 = Shareholders' Equity are system-only). */
     public const TYPE_OPTION_CODES = [1, 2, 4, 5, 6, 7, 8, 9, 10];
 
     /** Same rule as the legacy sidebar: admins, or roles whose allowedurls include viewaccounts.php. */
@@ -78,7 +77,7 @@ class AccountResource extends Resource
     public static function allTypeOptions(): array
     {
         $options = [];
-        foreach (range(1, 10) as $code) {
+        foreach (range(1, Account::SHAREHOLDERS) as $code) {
             $options[$code] = accounttypename($code);
         }
 
@@ -101,14 +100,12 @@ class AccountResource extends Resource
         return $options;
     }
 
-    /** Sub accounts (tbl_subaccount) of one type: id => name. */
-    public static function subAccountOptions(int|string|null $type): array
+    /** Every sub account (tbl_subaccount), the "Detail Type" of the form: id => "Type > name"; only one type's with $type. */
+    public static function subAccountOptions(int|string|null $type = null): array
     {
-        if (! $type) {
-            return [];
-        }
-
-        return DB::table('tbl_subaccount')->where('type', (int) $type)->orderBy('name')->pluck('name', 'id')->all();
+        return DB::table('tbl_subaccount')->when($type, fn ($q) => $q->where('type', (int) $type))->orderBy('type')->orderBy('name')->get()
+            ->mapWithKeys(fn ($row) => [(int) $row->id => accounttypename($row->type).' > '.$row->name])
+            ->all();
     }
 
     /** id => abbreviation, as fetchselectoption($pdo,"tbl_currency","id","currency_abbreviation"). */
@@ -127,7 +124,7 @@ class AccountResource extends Resource
         return [Legacy::branch() => (string) fetchbranchname(Legacy::branch())];
     }
 
-    /** viewaccounts.php: "Type" or "Type > Sub account" when parentcategory is a tbl_subaccount id. */
+    /** viewaccounts.php: "Type" or "Type > Detail type" when parentcategory is a tbl_subaccount id. */
     public static function typePath(Account $account): string
     {
         $path = accounttypename($account->type);
@@ -141,15 +138,22 @@ class AccountResource extends Resource
     /**
      * Legacy modal: the type select posted "type" or "type-subaccountid";
      * parentcategory is the sub account id, or the type itself when none.
+     * An account under a sub account always takes the sub account's type.
      */
     public static function applyParentCategory(array $data): array
     {
-        $type = (int) ($data['type'] ?? 0);
         $sub = (int) ($data['subaccount'] ?? 0);
-        unset($data['subaccount']);
+        $subType = Account::subAccountType($sub);
+        $type = $subType ?? (int) ($data['type'] ?? 0);
+
+        // QuickBooks "Is sub-account": the parent account, 0 for a top-level one (validated by the form)
+        if (array_key_exists('is_subaccount', $data) || array_key_exists('parent_account', $data)) {
+            $data['parent_account'] = ! empty($data['is_subaccount']) && $type !== Account::SHAREHOLDERS ? (int) ($data['parent_account'] ?? 0) : 0;
+        }
+        unset($data['subaccount'], $data['is_subaccount']);
 
         $data['type'] = $type;
-        $data['parentcategory'] = $sub > 0 ? $sub : $type;
+        $data['parentcategory'] = $subType !== null ? $sub : $type;
         $data['currency'] = (int) ($data['currency'] ?? 0);
         $data['branch'] = (int) ($data['branch'] ?? 0);
         $data['description'] = (string) ($data['description'] ?? '');

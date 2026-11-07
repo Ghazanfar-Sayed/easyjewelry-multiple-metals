@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Openings\Pages;
 
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Openings\Schemas\OpeningForm;
+use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Opening;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  */
 class CreateOpening extends CreateRecord
 {
+    use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = OpeningResource::class;
@@ -27,7 +29,7 @@ class CreateOpening extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        OpeningForm::validate($data);
+        OpeningForm::validate($data, isNew: true);
 
         return $data;
     }

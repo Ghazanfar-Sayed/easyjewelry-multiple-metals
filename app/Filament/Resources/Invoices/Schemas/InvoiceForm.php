@@ -2,10 +2,13 @@
 
 namespace App\Filament\Resources\Invoices\Schemas;
 
+use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
+use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
+use App\Models\Account;
 use App\Support\Legacy;
 use Closure;
 use Filament\Forms\Components\DatePicker;
@@ -39,9 +42,10 @@ use Illuminate\Support\Str;
  *   edit       editinvoice.php
  *
  * Layout follows the legacy page top to bottom: header selects (type, hedge, tax, salesman,
- * branch), invoice number / ref / metal rate, date / party / currency (+ the party balance
- * strip from includes/partybalance.php), the line-item table, the totals block and — retail
- * and edit only — the payment rows with "Apply Credit" and "Total Payment".
+ * branch), invoice number / ref / metal rate, date / party / currency, the line-item table,
+ * the totals block and — retail and edit only — the payment rows with "Apply Credit" and
+ * "Total Payment". The party balance strip of includes/partybalance.php is the page's
+ * Widgets\PartyBalance.
  *
  * Every JavaScript formula of the old pages lives in App\Filament\Support\InvoiceMath and is
  * wired here through live() + afterStateUpdated(). Field names keep the legacy $_POST names
@@ -145,11 +149,9 @@ class InvoiceForm
         $wholesale = $mode === self::WHOLESALE;
         $edit = $mode === self::EDIT;
         $math = self::math($mode);
-        $weightAccuracy = InvoiceMath::weightAccuracy();
-        $amountAccuracy = InvoiceMath::amountAccuracy();
 
         return [
-            'party' => Select::make('party')
+            'party' => AddPartyOption::on(Select::make('party')
                 ->label('Customer')
                 ->placeholder('Select a customer')
                 ->options(fn (Get $get, $record) => self::partyOptions($get('branch'), $record?->party))
@@ -157,17 +159,7 @@ class InvoiceForm
                 ->required()
                 ->live()
                 ->default(fn ($livewire) => self::pageProperty($livewire, 'presetParty'))
-                ->afterStateUpdated(fn ($state, Get $get, Set $set, $record) => self::applyParty($state, $get, $set, $mode, $record))
-                // includes/partybalance.php: the party's metal and currency balances.
-                ->helperText(function (Get $get) use ($weightAccuracy, $amountAccuracy) {
-                    if (! $get('party')) {
-                        return 'Balances appear after choosing a customer.';
-                    }
-                    $balance = self::partyBalance((int) $get('party'));
-
-                    return 'Metal balance '.number_format($balance[1], $weightAccuracy).' g  ·  Currency balance '
-                        .number_format($balance[2], $amountAccuracy).' '.$balance[4];
-                }),
+                ->afterStateUpdated(fn ($state, Get $get, Set $set, $record) => self::applyParty($state, $get, $set, $mode, $record))),
 
             'branch' => Select::make('branch')
                 ->label('Branch')
@@ -298,7 +290,11 @@ class InvoiceForm
                     ItemPicker::TYPE_DEFAULT,
                     exclude: ItemPicker::values($get('../../items') ?? []),
                     includeBarcodeIds: $livewire instanceof EditInvoice ? $livewire->ownBarcodeIds() : [],
-                ))
+                ) + ($livewire instanceof CreateInvoice || $livewire instanceof EditInvoice ? ItemPicker::searchOtherBranches(
+                    $search,
+                    $get('../../branch'),
+                    ItemPicker::values($get('../../items') ?? [], kind: ItemPicker::OTHER_BRANCH),
+                ) : []))
                 ->afterStateUpdated(fn ($state, Get $get, Set $set) => self::applyItem($state, $get, $set, $mode))
                 ->rules([
                     fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
@@ -639,9 +635,19 @@ class InvoiceForm
             return;
         }
 
-        $info = ItemPicker::describe($value);
+        // a barcode of another branch: filled like one of this branch, transferred here when the invoice is
+        // saved (CreateInvoice::transferOnSaveAction())
+        $otherId = ItemPicker::otherBranchId($value);
+        $info = ItemPicker::describe($otherId !== null ? ItemPicker::encode(ItemPicker::BARCODE, $otherId) : $value);
         if (! $info) {
             return;
+        }
+        if ($otherId !== null) {
+            Notification::make()
+                ->warning()
+                ->title((string) ItemPicker::label($value))
+                ->body('It is transferred to '.fetchbranchname($get('../../branch')).' when you save the invoice.')
+                ->send();
         }
 
         $set('item_id', $info['item_id']);
@@ -838,7 +844,7 @@ class InvoiceForm
             return $cache[$key];
         }
 
-        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4]);
+        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
         Legacy::scope($query, 'branch', $branch);
 
         $options = [];

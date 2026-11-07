@@ -5,7 +5,10 @@ namespace App\Filament\Resources\Invoices\Pages;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
+use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
+use App\Filament\Resources\Invoices\Support\TransfersOtherBranchLines;
 use App\Filament\Support\GuardsClosingDateOnEdit;
+use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Support\Legacy;
@@ -26,7 +29,10 @@ use Illuminate\Support\Facades\DB;
  */
 class EditInvoice extends EditRecord
 {
+    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
+    use ShowsPartyBalance;
+    use TransfersOtherBranchLines;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'invoice';
@@ -151,9 +157,21 @@ class EditInvoice extends EditRecord
         return InvoiceMath::recompute($data, InvoiceMath::RETAIL);
     }
 
+    protected function resumeAfterTransferConfirmed(): void
+    {
+        $this->save();
+    }
+
+    /** No edit page moves an invoice to another branch. */
+    protected function invoiceBranch(array $data): int
+    {
+        return (int) $this->getRecord()->branch;
+    }
+
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        InvoiceSaver::update($record, $data);
+        // PORT-ERA ADDITION: barcodes of another branch are transferred here first, once the user agrees
+        $this->saveTransferringOtherBranchLines($data, fn (array $data) => InvoiceSaver::update($record, $data));
 
         return $record->refresh();
     }
@@ -171,6 +189,7 @@ class EditInvoice extends EditRecord
             $this->getSaveFormAction()->label(InvoiceResource::canPrint() ? 'Save and print' : 'Save'),
             Action::make('saveAndClose')
                 ->visible(fn () => InvoiceResource::canPrint())
+                ->disabled(fn (): bool => $this->editLocked)
                 ->label('Save and close')
                 ->color('gray')
                 ->keyBindings(['mod+shift+s'])
