@@ -79,6 +79,7 @@
         width: 100%;
         border-collapse: collapse;
         border: 1px solid #000;
+        table-layout: fixed;
     }
     table.statement th,
     table.statement td {
@@ -99,6 +100,12 @@
     }
     table.statement td.num { text-align: end; white-space: nowrap; }
     table.statement tbody tr.opening td { font-weight: bold; background-color: #f7f7f7; }
+    .metal-title { margin: 5mm 0 1.5mm; font-size: 11pt; font-weight: bold; letter-spacing: .08em; }
+    table.summary { margin: 5mm 0 0 auto; border-collapse: collapse; border: 1px solid #000; min-width: 90mm; }
+    table.summary th, table.summary td { border: 1px solid #000; padding: 2px 6px; }
+    table.summary th { background-color: #e6e6e6; text-align: center; }
+    table.summary td.num { text-align: end; white-space: nowrap; }
+    table.summary tr.total td { font-weight: bold; background-color: #f3f3f3; }
     .footnote { margin-top: 4mm; font-size: 8pt; text-align: end; }
 </style>
 @endpush
@@ -128,15 +135,23 @@
         </tr>
     </table>
 
+    {{-- one statement per metal (PartyStatement::metalSections): pure weight and amount only --}}
+    @foreach ($sections as $section)
+    <div class="metal-title">{{ mb_strtoupper(pt($section['name'])) }}</div>
     <table class="statement">
+        {{-- fixed widths so the metal tables line up under each other --}}
+        <colgroup>
+            <col style="width:9%"><col style="width:12%"><col style="width:5%"><col style="width:18%">
+            <col style="width:9%"><col style="width:9%"><col style="width:10%">
+            <col style="width:9%"><col style="width:9%"><col style="width:10%">
+        </colgroup>
         <thead>
             <tr>
                 <th rowspan="2">{{ pt('Date') }}</th>
                 <th rowspan="2">{{ pt('Type') }}</th>
                 <th rowspan="2">{{ pt('ID') }}</th>
                 <th rowspan="2">{{ pt('Reference') }}</th>
-                <th colspan="3">{{ pt('Gross Weight (g)') }}</th>
-                <th colspan="3">{{ pt('Pure Weight (g)') }}</th>
+                <th colspan="3">{{ pt(':metal Pure Weight (g)', ['metal' => pt($section['name'])]) }}</th>
                 <th colspan="3">{{ pt('Amount (:currency)', ['currency' => $currencyabb]) }}</th>
             </tr>
             <tr>
@@ -146,21 +161,15 @@
                 <th>{{ pt('Debit') }}</th>
                 <th>{{ pt('Credit') }}</th>
                 <th>{{ pt('Balance') }}</th>
-                <th>{{ pt('Debit') }}</th>
-                <th>{{ pt('Credit') }}</th>
-                <th>{{ pt('Balance') }}</th>
             </tr>
         </thead>
         <tbody>
-            @foreach ($rows as $r)
-                <tr @class(['opening' => $r['date'] === null])>
+            @foreach ($section['rows'] as $r)
+                <tr @class(['opening' => $r['date'] === null && $r['type'] === 'Opening Balance'])>
                     <td>{{ $r['date'] === null ? '-' : pdate($r['date'], 'd/M/Y') }}</td>
                     <td>{{ $typelabel((string) $r['type']) }}</td>
                     <td>{{ $r['doc_id'] }}</td>
                     <td>{{ $r['reference'] }}</td>
-                    <td class="num">{{ $w($r['g_metal_debit']) }}</td>
-                    <td class="num">{{ $w($r['g_metal_credit']) }}</td>
-                    <td class="num">{{ $w($r['g_metal_balance']) }} {{ $drcr((float) $r['g_metal_balance']) }}</td>
                     <td class="num">{{ $w($r['metal_debit']) }}</td>
                     <td class="num">{{ $w($r['metal_credit']) }}</td>
                     <td class="num">{{ $w($r['metal_balance']) }} {{ $drcr((float) $r['metal_balance']) }}</td>
@@ -172,12 +181,27 @@
         </tbody>
         <tfoot>
             <tr>
-                <th colspan="4">{{ pt('Closing Balance') }}</th>
-                <th colspan="3">{{ $w($balance[6] ?? 0) }} {{ $drcr((float) ($balance[6] ?? 0)) }}</th>
-                <th colspan="3">{{ $w($balance[1] ?? 0) }} {{ $drcr((float) ($balance[1] ?? 0)) }}</th>
-                <th colspan="3">{{ $a($balance[2] ?? 0) }} {{ $drcr((float) ($balance[2] ?? 0)) }}</th>
+                <th colspan="4">{{ pt(':metal Closing Balance', ['metal' => pt($section['name'])]) }}</th>
+                <th colspan="3">{{ $w($section['closing_metal']) }} {{ $drcr((float) $section['closing_metal']) }}</th>
+                <th colspan="3">{{ $a($section['closing_currency']) }} {{ $drcr((float) $section['closing_currency']) }}</th>
             </tr>
         </tfoot>
+    </table>
+    @endforeach
+
+    {{-- what the party owes / is owed, all metals together --}}
+    <table class="summary">
+        <tr><th colspan="2">{{ pt('Summary') }}</th></tr>
+        @foreach ($sections as $section)
+            <tr>
+                <td>{{ pt(':metal Pure Weight', ['metal' => pt($section['name'])]) }}</td>
+                <td class="num">{{ $w($section['closing_metal']) }} {{ $drcr((float) $section['closing_metal']) }}</td>
+            </tr>
+        @endforeach
+        <tr class="total">
+            <td>{{ pt('Total Amount') }}</td>
+            <td class="num">{{ $a($balance[2] ?? 0) }} {{ $drcr((float) ($balance[2] ?? 0)) }}</td>
+        </tr>
     </table>
 
     <div class="footnote">{{ $title }}</div>
