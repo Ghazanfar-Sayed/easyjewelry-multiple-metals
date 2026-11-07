@@ -2,9 +2,11 @@
 
 namespace App\Filament\Pages\Reports\Support;
 
+use App\Filament\Pages\Barcodes\BarcodeHistory;
 use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Models\PartyType;
+use App\Services\PurchaseAnalysisService;
 use App\Services\TradeAnalysis;
 use App\Services\VatRegisterService;
 use App\Support\Legacy;
@@ -39,6 +41,8 @@ use Filament\Tables\Table;
  *  - Fix / Unfix Invoices (Bills) → one row per document of that type; Over 55,000 → the documents worth
  *    at least the threshold (default AED 55,000) with the party's nationality, ID and residence
  *    and the cash received against them; "View" opens the document;
+ *  - Fix / Unfix Barcodes (purchases) → one row per barcoded piece of a bill of that type with its
+ *    supplier, filterable by In stock / Out of stock / All; "History" opens the barcode history;
  *  - Zero Rated / Tax Paid → the VAT registers of VatRegisterService (VatRegisterPage draws them);
  *  - Repeat Customers → the parties with at least N documents (default 2), filterable by
  *    nationality; By Nationality → one row per nationality, the button opens its customers.
@@ -51,7 +55,7 @@ trait AnalysisTabs
     /** The tab keys this trait draws (their labels are the page's TABS). */
     public const ANALYSIS_TABS = [
         'supplier', 'purity', 'month', 'itemsummary', 'partytype', 'profit', 'expenses', 'stock',
-        'fixinvoices', 'unfixinvoices', 'zerorated', 'taxpaid', 'over55k', 'repeat', 'nationality',
+        'fixinvoices', 'unfixinvoices', 'fixbarcodes', 'unfixbarcodes', 'zerorated', 'taxpaid', 'over55k', 'repeat', 'nationality',
     ];
 
     /** The VatRegisterService register a VAT tab draws. */
@@ -89,6 +93,7 @@ trait AnalysisTabs
             'fixinvoices' => [$title, 'one row per Fix '.$analysis::DOCUMENT.', its gold priced at the agreed rate; Amount = its total with VAT'],
             'unfixinvoices' => [$title, 'one row per Unfix '.$analysis::DOCUMENT.': only the making is charged, the weight stays open; Amount = its making with VAT'],
             'zerorated', 'taxpaid' => [$title, VatRegisterService::REGISTERS[self::VAT_TABS[$tab]]['note']],
+            'fixbarcodes', 'unfixbarcodes' => [$title, 'one row per barcoded piece of a '.($tab === 'fixbarcodes' ? 'Fix' : 'Unfix').' bill with its supplier; a transferred piece is shown where it is now', PurchaseAnalysisService::AVAILABILITY[$this->availability()]],
             'over55k' => [$title, $analysis::DOCUMENT.'s of '.fetchcurrencyabb(1).' '.number_format($this->threshold()).' or more (the cash-transaction reporting threshold for dealers in precious metals and stones), with the cash received against them'],
             'repeat' => [$title, ...$this->narrowedTo()],
             'nationality' => [$title, $money],
@@ -115,6 +120,13 @@ trait AnalysisTabs
             self::fromDatePicker()->helperText($tab === 'month' ? 'Empty = the last 12 months.' : 'Empty = 1970-01-01, like the legacy page.'),
             self::toDatePicker()->helperText('Empty = today.'),
         ];
+
+        if (in_array($tab, ['fixbarcodes', 'unfixbarcodes'], true)) {
+            $components[] = Select::make('available')
+                ->label('Stock')
+                ->placeholder('In stock')
+                ->options(PurchaseAnalysisService::AVAILABILITY);
+        }
 
         if ($tab === 'over55k') {
             $components[] = TextInput::make('threshold')
@@ -186,6 +198,7 @@ trait AnalysisTabs
                 'expenses' => $this->expenseRows(),
                 'stock' => $this->stockRows(),
                 'fixinvoices', 'unfixinvoices', 'over55k' => $this->documentRows(),
+                'fixbarcodes', 'unfixbarcodes' => $this->barcodeRows(),
                 'zerorated', 'taxpaid' => VatRegisterPage::registerRows(self::VAT_TABS[$tab], $this->dateFilter('fromdate'), $this->dateFilter('todate'), Legacy::sessionBranch()),
                 'repeat' => $this->partySummaryRows(),
                 'nationality' => $this->nationalityRows(),
@@ -225,6 +238,21 @@ trait AnalysisTabs
                     self::cell('label', 'Supplier')->wrap(),
                     self::cell('type', 'Type'),
                     ...$this->figureColumns(['qty', 'gweight', 'pweight', 'making_cost', 'cost_per_g', 'share']),
+                ],
+                'fixbarcodes', 'unfixbarcodes' => [
+                    self::cell('date', 'Date & Time'),
+                    self::cell('document', ucfirst($this->analysis()::DOCUMENT)),
+                    self::cell('label', $role)->wrap(),
+                    self::cell('type', 'Type'),
+                    self::cell('barcode', 'Barcode'),
+                    self::cell('item_code', 'Item Code'),
+                    self::cell('karat', 'Karat'),
+                    self::cell('purity', 'Purity')->alignEnd(),
+                    ...$this->figureColumns(['gweight', 'pweight', 'unitmaking', 'making']),
+                    self::cell('location', 'Location'),
+                    self::cell('branch', 'Branch'),
+                    self::cell('available', 'Available'),
+                    self::cell('out', 'Out'),
                 ],
                 'fixinvoices', 'unfixinvoices' => [
                     self::cell('date', 'Date & Time'),
@@ -270,6 +298,7 @@ trait AnalysisTabs
                 'profit', 'repeat' => [$this->viewAction(static::partyDetail())],
                 'partytype', 'nationality' => [$link($role.'s', Heroicon::OutlinedUserGroup)],
                 'fixinvoices', 'unfixinvoices', 'over55k' => [$link('View', Heroicon::OutlinedEye)],
+                'fixbarcodes', 'unfixbarcodes' => [$link('History', Heroicon::OutlinedClock)],
                 'zerorated', 'taxpaid' => [VatRegisterPage::documentAction()],
                 'expenses' => [$link('Statement', Heroicon::OutlinedDocumentText)],
                 'stock' => [],
@@ -419,6 +448,47 @@ trait AnalysisTabs
             'label' => self::partyLabel($row),
             'type' => e($row['type']),
         ]);
+    }
+
+    /** Fix Barcodes / Unfix Barcodes (purchases only; no totals row). @return array<array<string, mixed>> */
+    public function barcodeRows(): array
+    {
+        $analysis = $this->analysis();
+        if (! $analysis instanceof PurchaseAnalysisService) {
+            return [];
+        }
+
+        $report = $analysis->barcodesByBill(
+            $this->fromDate(),
+            $this->toDate(),
+            Legacy::sessionBranch(),
+            $this->currentTab() === 'fixbarcodes' ? 2 : 1,
+            $this->availability(),
+        );
+
+        return array_map(fn (array $row): array => [
+            '_link' => BarcodeHistory::getUrl(['barcode' => $row['barcode']]),
+            'date' => e(report_datetime($row['date'], $row['created_at'] ?: null)),
+            'document' => '<a href="'.e(self::billUrl($row['bill'])).'" target="_blank" class="text-primary-600 underline">'.self::bold(e($row['document'])).'</a>',
+            'label' => $row['party'] > 0 ? e($row['label']) : '<i>'.e($row['label']).'</i>',
+            'type' => e($row['type']),
+            'barcode' => self::bold(e($row['barcode'])),
+            'item_code' => e($row['item_code']),
+            'karat' => e($row['karat']),
+            'purity' => number_format($row['purity'], 3),
+            'location' => e($row['location']),
+            'branch' => e($row['branch']),
+            'available' => $row['available'] ? '<b style="color:#16a34a">YES</b>' : '<b style="color:#dc2626">NO</b>',
+            'out' => e($row['out']),
+        ] + self::formatFigures($row), $report['rows']);
+    }
+
+    /** The Stock filter of Fix / Unfix Barcodes: a PurchaseAnalysisService::AVAILABILITY key, In stock when empty. */
+    protected function availability(): string
+    {
+        $value = (string) $this->filter('available');
+
+        return array_key_exists($value, PurchaseAnalysisService::AVAILABILITY) ? $value : 'stock';
     }
 
     /** Fix Invoices / Unfix Invoices / Over 55,000. @return array<array<string, mixed>> */

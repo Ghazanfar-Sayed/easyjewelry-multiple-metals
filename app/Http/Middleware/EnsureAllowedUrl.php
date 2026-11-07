@@ -40,6 +40,8 @@ class EnsureAllowedUrl
         'purchasereportbysuppliertype' => 'purchasereportbyparty',
         'purchasereportfixbills' => 'purchasereportbyitem',
         'purchasereportunfixbills' => 'purchasereportbyitem',
+        'purchasereportfixbarcodes' => 'purchasereportbyitem',
+        'purchasereportunfixbarcodes' => 'purchasereportbyitem',
         'purchasereportexpensesbysupplier' => 'viewexpenses',
         'purchasereportstockbysupplier' => 'branch',
         'vatreportsales' => 'vatreport',

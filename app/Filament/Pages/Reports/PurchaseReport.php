@@ -27,8 +27,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Added after the port (Support\AnalysisTabs on PurchaseAnalysisService): By Supplier / By Purity /
  * By Month / Item Summary (allowed by purchasereportbyitem.php), By Supplier Type
- * (purchasereportbyparty.php), Fix Bills / Unfix Bills (one row per bill of that type, allowed by
- * purchasereportbyitem.php), Expenses By Supplier (viewexpenses.php) and Stock By Supplier
+ * (purchasereportbyparty.php), Fix Bills / Unfix Bills (one row per bill of that type) and Fix /
+ * Unfix Barcodes (one row per barcoded piece of such a bill, with its supplier), allowed by
+ * purchasereportbyitem.php, Expenses By Supplier (viewexpenses.php) and Stock By Supplier
  * (branch.php, the stock page).
  *
  * The four legacy tabs list a row per branch, item, party or user, so unlike the legacy pages they
@@ -52,6 +53,8 @@ class PurchaseReport extends TabbedReportPage
         'partytype' => ['By Supplier Type', 'purchasereportbyparty'],
         'fixinvoices' => ['Fix Bills', 'purchasereportbyitem'],
         'unfixinvoices' => ['Unfix Bills', 'purchasereportbyitem'],
+        'fixbarcodes' => ['Fix Barcodes', 'purchasereportbyitem'],
+        'unfixbarcodes' => ['Unfix Barcodes', 'purchasereportbyitem'],
         'expenses' => ['Expenses By Supplier', 'viewexpenses'],
         'stock' => ['Stock By Supplier', 'branch'],
     ];

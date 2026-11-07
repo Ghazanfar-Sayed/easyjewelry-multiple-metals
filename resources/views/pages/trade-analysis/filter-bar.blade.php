@@ -1,8 +1,9 @@
 {{-- The filter bar of the TradeAnalysis pages: From / To (left out when $noDates: the stock is what is on hand now),
      then the inputs the page asks for — $measure (By Month: "Compare on"), $suppliers, $types (party types),
-     $numbers ([name => [label, placeholder]]), $nationalities, $karats. The Filter button reloads the page with
+     $numbers ([name => [label, placeholder]]), $nationalities, $karats, $choices ([name => [options, selected]],
+     a select without an "All" row). The Filter button reloads the page with
      every input that is on it (see script.blade.php). --}}
-@php($extras = isset($measure) || isset($suppliers) || isset($types) || isset($numbers) || isset($nationalities))
+@php($extras = isset($measure) || isset($suppliers) || isset($types) || isset($numbers) || isset($nationalities) || isset($choices))
         <div class="daterangefilter">
           <div class="row">
             @if (empty($noDates))
@@ -79,6 +80,18 @@
                   @endforeach
               </select>
             </div>
+            @endisset
+
+            @isset($choices)
+            @foreach ($choices as $name => [$options, $selected])
+            <div class="col-md-2">
+              <select class="form-control" id="{{ $name }}" data-filter="{{ $name }}" autocomplete="off">
+                  @foreach ($options as $key => $label)
+                      <option value="{{ $key }}" @selected((string) $key === (string) $selected)>{{ $label }}</option>
+                  @endforeach
+              </select>
+            </div>
+            @endforeach
             @endisset
 
             @isset($karats)

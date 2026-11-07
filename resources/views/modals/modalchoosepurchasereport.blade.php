@@ -83,6 +83,18 @@
             <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportunfixbills') }}">Unfix Bills</a>
           </div>
           @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportfixbarcodes') }}">Fix Barcodes</a>
+          </div>
+          @endif
+          @if (\App\Support\LegacyAccess::allows('purchasereportbyitem'))
+          <div class="col-md-6">
+            <br>
+            <a type="button" class="btn btn-outline-danger" style="width:100%" href="{{ url('/purchasereportunfixbarcodes') }}">Unfix Barcodes</a>
+          </div>
+          @endif
           @if (\App\Support\LegacyAccess::allows('viewexpenses'))
           <div class="col-md-6">
             <br>

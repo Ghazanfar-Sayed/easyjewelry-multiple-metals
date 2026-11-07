@@ -72,7 +72,7 @@ abstract class TradeAnalysis
         'gold' => 'money', 'making' => 'money', 'net' => 'money', 'making_cost' => 'money', 'making_profit' => 'money',
         'amount' => 'money', 'vat' => 'money', 'total' => 'money',
         'value' => 'money', 'cash' => 'money', 'received' => 'money', 'average' => 'money',
-        'making_per_g' => 'per_g', 'cost_per_g' => 'per_g',
+        'making_per_g' => 'per_g', 'cost_per_g' => 'per_g', 'unitmaking' => 'per_g',
         'share' => 'percent', 'margin' => 'percent',
     ];
 
@@ -125,7 +125,7 @@ abstract class TradeAnalysis
         return [
             'qty' => 'Quantity', 'parties' => static::ROLE.'s', 'documents' => ucfirst(static::DOCUMENT).'s', 'cheques' => 'Cheques',
             'gweight' => 'G.Weight', 'pweight' => 'P.Weight', 'gold' => 'Gold Value', 'making' => 'Making', 'net' => static::NET_LABEL,
-            'making_per_g' => 'Making / g', 'share' => 'Share',
+            'making_per_g' => 'Making / g', 'unitmaking' => 'Unit Making', 'share' => 'Share',
             'making_cost' => 'Making Cost', 'cost_per_g' => 'Making / g', 'making_profit' => 'Making Profit', 'margin' => 'Margin',
             'amount' => 'Expenses', 'vat' => 'VAT', 'total' => 'Total',
             'value' => 'Amount', 'cash' => 'Cash Received', 'received' => 'Received', 'average' => 'Avg / '.ucfirst(static::DOCUMENT),

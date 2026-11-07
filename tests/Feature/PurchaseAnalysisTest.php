@@ -183,6 +183,35 @@ class PurchaseAnalysisTest extends TestCase
         );
     }
 
+    public function test_fix_and_unfix_barcodes_list_each_piece_of_their_bills_where_it_is_now(): void
+    {
+        $this->piece(1, $this->bills['unfix_a'], 'SP-S-0006', 0, self::BRANCH, [10, 9.2, 40]);
+        $barcodes = fn (int $type, string $availability, int|string|null $branch = self::BRANCH): array => array_column(
+            app(Purchases::class)->barcodesByBill(self::DATE, self::DATE, $branch, $type, $availability)['rows'], 'barcode'
+        );
+
+        // on BRANCH: A's piece, B's piece transferred in; never the opening piece (no bill)
+        $this->assertSame(['SP-S-0001', 'SP-S-0002'], $barcodes(2, 'stock'));
+        $this->assertSame(['SP-S-0004'], $barcodes(2, 'out'));
+        // oldest bill first: A's pieces, then B's
+        $this->assertSame(['SP-S-0001', 'SP-S-0004', 'SP-S-0002'], $barcodes(2, 'all'));
+        // every branch: B's piece once (its bill row on OTHER_BRANCH left with the transfer), A's piece on OTHER_BRANCH
+        $this->assertSame(['SP-S-0001', 'SP-S-0005', 'SP-S-0002'], $barcodes(2, 'stock', null));
+        $this->assertSame(['SP-S-0001', 'SP-S-0004', 'SP-S-0005', 'SP-S-0002'], $barcodes(2, 'all', null));
+        // the Unfix bill's piece is on the Unfix list only
+        $this->assertSame(['SP-S-0006'], $barcodes(1, 'all', null));
+
+        $row = app(Purchases::class)->barcodesByBill(self::DATE, self::DATE, self::BRANCH, 2, 'stock')['rows'][1];
+        $this->assertSame(
+            [$this->bills['fix_b'], 'Bill #'.$this->bills['fix_b'], 'SP Supplier B 0610', 'SP Workshop', 'SP-S-0002', 'SP-22-BC', '22', 5.0, 4.6, 30.0, 150.0, true, ''],
+            [$row['bill'], $row['document'], $row['label'], $row['type'], $row['barcode'], $row['item_code'], $row['karat'], $row['gweight'], $row['pweight'], $row['unitmaking'], $row['making'], $row['available'], $row['out']]
+        );
+        $this->assertEqualsWithDelta(0.92, $row['purity'], 0.0001);
+
+        // a bill outside the dates lists nothing
+        $this->assertSame([], app(Purchases::class)->barcodesByBill('2031-03-16', '2031-03-16', self::BRANCH, 2, 'all')['rows']);
+    }
+
     public function test_expenses_by_supplier_lists_the_expense_cheques_paid_to_suppliers(): void
     {
         // A sent bills, the utility neither sold nor bought; the customer bought, so is no supplier
@@ -275,6 +304,34 @@ class PurchaseAnalysisTest extends TestCase
             ->assertSee('Bill #'.$this->bills['unfix_a'].'<', false)
             ->assertDontSee('Bill #'.$this->bills['fix_a'].'<', false);
 
+        // the layout's barcode modals list every barcode in stock: the asserts look at the report's cells
+        $this->piece(1, $this->bills['unfix_a'], 'SP-S-0006', 0, self::BRANCH, [10, 9.2, 40]);
+
+        $this->actingAs($admin)
+            ->get('/purchasereportfixbarcodes?'.$dates)
+            ->assertOk()
+            ->assertSee('Purchase Report — Fix Barcodes')
+            ->assertSee('<td><b>SP-S-0002</b></td>', false)
+            ->assertSee('SP Supplier B 0610')
+            ->assertSee('viewbill?id='.$this->bills['fix_b'], false)
+            ->assertSee('barcodehistory?barcode=SP-S-0001', false)
+            ->assertDontSee('<td><b>SP-S-0004</b></td>', false)
+            ->assertDontSee('<td><b>SP-S-0003</b></td>', false)
+            ->assertDontSee('<td><b>SP-S-0006</b></td>', false);
+
+        $this->actingAs($admin)
+            ->get('/purchasereportfixbarcodes?'.$dates.'&available=out')
+            ->assertOk()
+            ->assertSee('<td><b>SP-S-0004</b></td>', false)
+            ->assertDontSee('<td><b>SP-S-0001</b></td>', false);
+
+        $this->actingAs($admin)
+            ->get('/purchasereportunfixbarcodes?'.$dates)
+            ->assertOk()
+            ->assertSee('Purchase Report — Unfix Barcodes')
+            ->assertSee('<td><b>SP-S-0006</b></td>', false)
+            ->assertDontSee('<td><b>SP-S-0001</b></td>', false);
+
         $this->actingAs($admin)
             ->get('/purchasereportbysuppliertype?'.$dates)
             ->assertOk()
@@ -327,6 +384,30 @@ class PurchaseAnalysisTest extends TestCase
             ->assertDontSee('SP-22-BC');
 
         $this->assertArrayNotHasKey('fixunfix', PurchaseReport::tabDefinitions());
+
+        $this->piece(1, $this->bills['unfix_a'], 'SP-S-0006', 0, self::BRANCH, [10, 9.2, 40]);
+
+        Livewire::actingAs($admin)
+            ->test(PurchaseReport::class, ['tab' => 'fixbarcodes', 'filters' => $filters])
+            ->assertOk()
+            ->assertSee('Purchase Report Fix Barcodes')
+            ->assertSee('In stock')
+            ->assertSee('SP-S-0002')
+            ->assertSee('SP Supplier B 0610')
+            ->assertDontSee('SP-S-0004')
+            ->assertDontSee('SP-S-0006');
+
+        Livewire::actingAs($admin)
+            ->test(PurchaseReport::class, ['tab' => 'fixbarcodes', 'filters' => $filters + ['available' => 'out']])
+            ->assertOk()
+            ->assertSee('SP-S-0004')
+            ->assertDontSee('SP-S-0001');
+
+        Livewire::actingAs($admin)
+            ->test(PurchaseReport::class, ['tab' => 'unfixbarcodes', 'filters' => $filters])
+            ->assertOk()
+            ->assertSee('SP-S-0006')
+            ->assertDontSee('SP-S-0001');
 
         Livewire::actingAs($admin)
             ->test(PurchaseReport::class, ['tab' => 'fixinvoices', 'filters' => $filters])

@@ -38,6 +38,12 @@ class PurchaseAnalysisService extends TradeAnalysis
         self::UNKNOWN => 'Source not found',
     ];
 
+    /** barcodesByBill(): which pieces to list, by where they are now. */
+    public const AVAILABILITY = ['stock' => 'In stock', 'out' => 'Out of stock', 'all' => 'All pieces'];
+
+    /** The document a piece left stock with (tbl_item_barcode.out_type). */
+    public const OUT_TYPES = [2 => 'Metal Invoice', 3 => 'Metal Exchange', 5 => 'Metal Transfer', 6 => 'Metal Purchase Return'];
+
     protected function tables(): array
     {
         return ['tbl_bill_details', 'tbl_bill', 'bill_id', 'billtype', 'billtax'];
@@ -57,6 +63,100 @@ class PurchaseAnalysisService extends TradeAnalysis
     protected function isOwnPayee(bool $hasInvoices, bool $hasBills): bool
     {
         return $hasBills || ! $hasInvoices;
+    }
+
+    /**
+     * One row per barcoded piece bought on a Fix ($type 2) or Unfix (1) purchase bill dated in the
+     * range, with the supplier of the bill, wherever the piece is now: a branch transfer copies the
+     * piece under the same barcode (in_type 5), so a piece is its bill row (in_type 1) and the
+     * transfer rows that follow it, and its branch, stock, location and weights are those of the
+     * last of them. Another document that brings the barcode in again (an exchange, an opening, a
+     * later bill) starts another piece. $availability: 'stock' (still on hand, available = 0),
+     * 'out' (sold, exchanged or returned) or 'all'; $branch is the branch the piece is on now.
+     * Oldest bill first.
+     *
+     * @param  int|string|null  $branch  branch id, or 'branch' / 0 / null for every branch
+     * @return array{rows: array<int, array<string, mixed>>}
+     */
+    public function barcodesByBill(?string $fromdate, ?string $todate, int|string|null $branch, int $type, string $availability = 'stock'): array
+    {
+        $bought = DB::table('tbl_item_barcode as o')
+            ->join('tbl_bill as h', fn ($join) => $join->on('h.id', '=', 'o.in_ref_id')->where('o.in_type', '=', 1))
+            ->whereBetween('h.date', $this->range($fromdate, $todate))
+            ->where('h.billtype', $type)
+            ->get(['o.id', 'o.barcode', 'h.id as bill', 'h.date', 'h.created_at', 'h.party'])
+            ->keyBy('id');
+
+        // the last row of each piece: walk every row of its barcode in id order
+        $current = [];
+        foreach (array_chunk($bought->pluck('barcode')->unique()->values()->all(), 1000) as $chunk) {
+            $head = [];
+            foreach (DB::table('tbl_item_barcode')->whereIn('barcode', $chunk)->orderBy('id')->get(['id', 'barcode', 'in_type']) as $row) {
+                $barcode = (string) $row->barcode;
+                if ((int) $row->in_type !== 5) {
+                    $head[$barcode] = (int) $row->id;
+                }
+                if (isset($head[$barcode]) && $bought->has($head[$barcode])) {
+                    $current[$head[$barcode]] = (int) $row->id;
+                }
+            }
+        }
+
+        $pieces = collect();
+        foreach (array_chunk(array_values($current), 1000) as $chunk) {
+            $query = DB::table('tbl_item_barcode')->whereIn('id', $chunk)
+                ->when($availability === 'stock', fn ($query) => $query->where('available', 0))
+                ->when($availability === 'out', fn ($query) => $query->where('available', '<>', 0));
+            $pieces = $pieces->merge(branch_scope($query, 'branch', $branch)->get());
+        }
+        $pieces = $pieces->keyBy('id');
+
+        $items = DB::table('tbl_item')->whereIn('id', $pieces->pluck('item_id')->unique()->all())->get(['id', 'item_code', 'description', 'karat'])->keyBy('id');
+        $parties = $bought->pluck('party')->map(fn ($party) => (int) $party)->unique()->all();
+        $names = fetchpartynames(array_filter($parties));
+        $types = self::partyTypes($parties);
+
+        $rows = [];
+        foreach ($current as $origin => $id) {
+            if (! $pieces->has($id)) {
+                continue;
+            }
+
+            $piece = $pieces[$id];
+            $bill = $bought[$origin];
+            $item = $items[(int) $piece->item_id] ?? null;
+            $party = (int) $bill->party;
+            $gweight = (float) $piece->gweight;
+            $inStock = (int) $piece->available === 0;
+
+            $rows[] = [
+                'id' => $id,
+                'barcode' => (string) $piece->barcode,
+                'bill' => (int) $bill->bill,
+                'document' => ucfirst(static::DOCUMENT).' #'.$bill->bill,
+                'date' => (string) $bill->date,
+                'created_at' => (string) $bill->created_at,
+                'party' => $party,
+                'label' => $party > 0 ? trim($names[$party] ?? '') : static::NO_PARTY,
+                'type' => $party > 0 ? self::typeName($types[$party] ?? 0) : '',
+                'item_code' => (string) ($item->item_code ?? ''),
+                'description' => (string) ($item->description ?? ''),
+                'karat' => (string) ($item->karat ?? ''),
+                'gweight' => $gweight,
+                'pweight' => (float) $piece->pweight,
+                'purity' => $gweight != 0 ? (float) $piece->pweight / $gweight : 0.0,
+                'unitmaking' => (float) $piece->unitmaking,
+                'making' => (float) $piece->unitmaking * $gweight,
+                'location' => $inStock && (int) $piece->location !== 0 ? (string) fetchlocationcode($piece->location) : ($inStock ? 'Unspecified' : ''),
+                'branch' => (string) fetchbranchname($piece->branch),
+                'available' => $inStock,
+                'out' => ! $inStock && isset(self::OUT_TYPES[(int) $piece->out_type]) ? self::OUT_TYPES[(int) $piece->out_type].' #'.$piece->out_ref_id : '',
+            ];
+        }
+
+        usort($rows, fn (array $a, array $b): int => [$a['date'], $a['created_at'], $a['bill'], $a['barcode']] <=> [$b['date'], $b['created_at'], $b['bill'], $b['barcode']]);
+
+        return ['rows' => $rows];
     }
 
     /** Every party that ever sent a bill. */

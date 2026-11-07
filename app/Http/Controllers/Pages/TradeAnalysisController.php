@@ -132,6 +132,23 @@ abstract class TradeAnalysisController extends PageController
         return view('pages.trade-analysis.documents', compact('analysis', 'report', 'mode', 'threshold'));
     }
 
+    /** The barcoded pieces of the Fix ($mode 'fix') / Unfix ('unfix') bills, ?available= stock (default) / out / all. */
+    protected function barcodesPage(Request $request, PurchaseAnalysisService $analysis, string $mode)
+    {
+        $availability = (string) $request->query('available', 'stock');
+        $availability = array_key_exists($availability, PurchaseAnalysisService::AVAILABILITY) ? $availability : 'stock';
+
+        $report = $analysis->barcodesByBill(
+            $request->query('fromdate'),
+            $request->query('todate'),
+            Legacy::sessionBranch(),
+            $mode === 'fix' ? 2 : 1,
+            $availability,
+        );
+
+        return view('pages.trade-analysis.barcodes', compact('analysis', 'report', 'mode', 'availability'));
+    }
+
     /** The parties with at least ?mininvoices= documents (default 2), optionally of one ?nationality=. */
     protected function repeatPage(Request $request, TradeAnalysis $analysis)
     {
