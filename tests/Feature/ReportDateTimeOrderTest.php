@@ -189,7 +189,7 @@ class ReportDateTimeOrderTest extends TestCase
             ['Metal Fixing', $fixing],
             ['Metal Sales', $invoices[1]],
             ['Metal Purchase', $bill],
-            ['Metal Transaction', $metal],
+            ['Metal Receive', $metal],
             ['Metal Sales', $invoices[2]],
             ['Currency Transaction', $payment],
             ['Metal Sales', $invoices[3]],

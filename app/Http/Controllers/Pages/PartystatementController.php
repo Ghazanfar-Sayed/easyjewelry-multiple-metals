@@ -223,7 +223,7 @@ class PartystatementController extends PageController
                 $r['g_metal_credit'] = (float) ($detail->tgweight ?? 0);
                 $type = 'Receive';
             }
-            $r['type'] = $p2p.' Metal Transaction ('.$type.')';
+            $r['type'] = trim($p2p.' Metal '.$type);
             $add($r);
         }
 
@@ -243,7 +243,7 @@ class PartystatementController extends PageController
                 $r['g_metal_debit'] = (float) ($detail->tgweight ?? 0);
                 $type = 'Pay';
             }
-            $r['type'] = 'P2P Metal Transaction ('.$type.')';
+            $r['type'] = 'P2P Metal '.$type;
             $add($r);
         }
 
