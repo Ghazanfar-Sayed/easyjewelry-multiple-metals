@@ -6,6 +6,7 @@ use App\Filament\Pages\FindTransactions;
 use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
+use App\Filament\Resources\Parties\Schemas\PartyForm;
 use App\Filament\Resources\Parties\Tables\PartiesTable;
 use App\Filament\Support\GuardsEditConflict;
 use App\Models\Party;
@@ -53,7 +54,8 @@ class EditParty extends EditRecord
         }
         $data['branch'] = (int) $data['branch'];
 
-        return $data;
+        // FTA plan F3: the tax profile, with its nullable dates (after the '' of the legacy columns)
+        return PartyForm::withTax($data);
     }
 
     protected function getHeaderActions(): array

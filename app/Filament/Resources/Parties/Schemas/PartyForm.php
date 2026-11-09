@@ -5,16 +5,23 @@ namespace App\Filament\Resources\Parties\Schemas;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Models\Party;
 use App\Models\PartyType;
+use App\Support\Countries;
+use App\Support\Emirates;
 use App\Support\Legacy;
+use App\Support\PartyTax;
+use App\Support\TaxProfile;
 use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Add / Edit Party form (legacy modaladdparty.php / modaleditparty.php).
@@ -60,6 +67,7 @@ class PartyForm
                             ->afterStateUpdated(function ($state, Set $set) {
                                 if (PartyType::hasNoTrn($state)) {
                                     $set('trn', '');
+                                    $set('vat_registered', false);
                                 }
                             }),
 
@@ -99,10 +107,18 @@ class PartyForm
                             ->dehydrated(),
 
                         TextInput::make('trn')
-                            ->label('TRN')
+                            ->label(fn (Get $get): string => Countries::isUae($get('country')) ? 'TRN' : 'Tax Number')
                             ->maxLength(15)
                             ->regex('/^[0-9]*$/')
-                            ->validationMessages(['regex' => 'The TRN may only contain digits.'])
+                            ->validationMessages(['regex' => 'The TRN may only contain digits.', 'required' => 'A VAT registered party needs its TRN.'])
+                            // FTA plan F3: a UAE TRN is exactly 15 digits; a VAT registered party needs one
+                            ->rules([fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                                $value = trim((string) $value);
+                                if ($value !== '' && Countries::isUae($get('country')) && ! preg_match(TaxProfile::TRN_PATTERN, $value)) {
+                                    $fail('The TRN must be exactly 15 digits.');
+                                }
+                            }])
+                            ->required(fn (Get $get): bool => (bool) $get('vat_registered') && ! PartyType::hasNoTrn($get('type')))
                             // "No TRN" types (Retail) have no TRN (legacy: cleared + readonly).
                             ->disabled(fn (Get $get): bool => PartyType::hasNoTrn($get('type')))
                             ->dehydrated(),
@@ -139,6 +155,80 @@ class PartyForm
                             ->visibleOn('edit'),
                     ]),
 
+                // FTA plan F3 (App\Support\PartyTax): location, VAT registration, reverse-charge
+                // declaration and self-billing agreement
+                Section::make('Tax')
+                    ->description('Where the party is and whether it is VAT registered. Used for the tax codes of its invoices and bills, the VAT return and the FTA Audit File.')
+                    ->columns(3)
+                    ->collapsible()
+                    ->components([
+                        Select::make('country')
+                            ->label('Country')
+                            ->options(Countries::LIST)
+                            ->default(Countries::UAE)
+                            ->searchable()
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function ($state, Set $set) {
+                                if (! Countries::isUae($state)) {
+                                    $set('emirate', null);
+                                }
+                            }),
+
+                        Select::make('emirate')
+                            ->label('Emirate')
+                            ->options(Emirates::LIST)
+                            ->native(false)
+                            ->visible(fn (Get $get): bool => Countries::isUae($get('country'))),
+
+                        Toggle::make('vat_registered')
+                            ->label('VAT registered')
+                            ->inline(false)
+                            ->live()
+                            ->disabled(fn (Get $get): bool => PartyType::hasNoTrn($get('type')))
+                            ->helperText(fn (Get $get): ?string => Countries::isUae($get('country')) ? 'Registered with the FTA (needs its 15-digit TRN).' : 'Registered for VAT in its own country.'),
+
+                        Fieldset::make('Reverse-charge declaration')
+                            ->columns(3)
+                            ->columnSpanFull()
+                            ->visible(fn (Get $get): bool => (bool) $get('vat_registered') && Countries::isUae($get('country')))
+                            ->schema([
+                                DatePicker::make('rc_declaration_date')
+                                    ->label('Signed On')
+                                    ->native(false)->displayFormat('d/m/Y')
+                                    ->required(fn (Get $get): bool => filled($get('rc_declaration_ref')) || filled($get('rc_declaration_expiry')))
+                                    ->helperText('Gold, silver, platinum, diamonds and precious stones bought by a registered dealer to resell (Cabinet Decision 127/2024): no VAT is charged, the buyer accounts for it.'),
+                                DatePicker::make('rc_declaration_expiry')
+                                    ->label('Valid Until')
+                                    ->native(false)->displayFormat('d/m/Y')
+                                    ->afterOrEqual('rc_declaration_date')
+                                    ->helperText('Blank = until withdrawn.'),
+                                TextInput::make('rc_declaration_ref')
+                                    ->label('Reference')
+                                    ->maxLength(100)
+                                    ->helperText('Upload the signed declaration as an attachment of the party.'),
+                            ]),
+
+                        Fieldset::make('Self-billing agreement')
+                            ->columns(3)
+                            ->columnSpanFull()
+                            ->schema([
+                                TextInput::make('self_billing_ref')
+                                    ->label('Agreement / FTA Approval Ref')
+                                    ->maxLength(100)
+                                    ->required(fn (Get $get): bool => filled($get('self_billing_from')) || filled($get('self_billing_to'))),
+                                DatePicker::make('self_billing_from')
+                                    ->label('From')
+                                    ->native(false)->displayFormat('d/m/Y')
+                                    ->required(fn (Get $get): bool => filled($get('self_billing_ref'))),
+                                DatePicker::make('self_billing_to')
+                                    ->label('To')
+                                    ->native(false)->displayFormat('d/m/Y')
+                                    ->afterOrEqual('self_billing_from')
+                                    ->helperText('Only for a supplier whose purchases you invoice yourself.'),
+                            ]),
+                    ]),
+
                 Section::make('KYC')
                     ->description('Know-your-customer details; these print on the invoice.')
                     ->columns(2)
@@ -163,6 +253,25 @@ class PartyForm
                         TextInput::make('employmentdetails')->label('Employment Details')->maxLength(1000),
                     ]),
             ]);
+    }
+
+    /**
+     * The tax profile as tbl_party columns (App\Support\PartyTax; nullable dates stay null), merged
+     * into the saved data. The form validates the same rules; this is the server-side check.
+     */
+    public static function withTax(array $data): array
+    {
+        $input = $data;
+        foreach (['rc_declaration_date', 'rc_declaration_expiry', 'self_billing_from', 'self_billing_to'] as $column) {
+            $input[$column] = (string) ($data[$column] ?? '');
+        }
+
+        [$tax, $error] = PartyTax::fromInput($input, PartyType::hasNoTrn($data['type'] ?? null));
+        if ($error !== null) {
+            throw ValidationException::withMessages(['data.'.$error['field'] => $error['message']]);
+        }
+
+        return array_merge($data, $tax);
     }
 
     /** "All Branches" replaces the single branches and the other way round. */

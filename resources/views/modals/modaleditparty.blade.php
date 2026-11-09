@@ -143,6 +143,10 @@
 
         </div>
 
+        @include('modals.partials.party-tax-fields', ['s' => 'editparty'])
+
+        <div class="col-md-12"><hr style="margin:6px 0"><b>KYC</b></div>
+
         {{-- The KYC block of the add modal (legacy modaleditparty.php had none, so these columns
              could never be corrected once the party was saved; they print on the invoice). --}}
 

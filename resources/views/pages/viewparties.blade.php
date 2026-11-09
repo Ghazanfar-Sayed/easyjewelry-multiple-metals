@@ -184,6 +184,18 @@ $(document).ready (function (){
                             $('#employmentstatuseditparty').val(data['employmentstatus'] || '');
                             $('#employmentdetailseditparty').val(data['employmentdetails']);
 
+                            // FTA plan F3: tax profile (modals/partials/party-tax-fields)
+                            $('#countryeditparty').val(data['country'] || 'AE');
+                            $('#emirateeditparty').val(data['emirate'] || '');
+                            $('#vatregisterededitparty').prop('checked', data['vat_registered'] == 1);
+                            $('#rcdeclarationdateeditparty').val(data['rc_declaration_date'] || '');
+                            $('#rcdeclarationexpiryeditparty').val(data['rc_declaration_expiry'] || '');
+                            $('#rcdeclarationrefeditparty').val(data['rc_declaration_ref'] || '');
+                            $('#selfbillingrefeditparty').val(data['self_billing_ref'] || '');
+                            $('#selfbillingfromeditparty').val(data['self_billing_from'] || '');
+                            $('#selfbillingtoeditparty').val(data['self_billing_to'] || '');
+                            $('#countryeditparty').change();
+
                             var numberformattereditparty = document.querySelector("#numberformattereditparty");
                             var itieditparty = window.intlTelInputGlobals.getInstance(numberformattereditparty);
                             itieditparty.setNumber(data['contact_number'])

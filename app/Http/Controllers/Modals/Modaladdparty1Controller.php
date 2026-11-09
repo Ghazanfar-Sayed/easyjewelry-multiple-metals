@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Models\PartyType;
+use App\Support\PartyTax;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -19,6 +21,13 @@ class Modaladdparty1Controller extends Controller
 {
     public function store(Request $request)
     {
+        // FTA plan F3: the same TRN rule as the other party forms (this form has no tax fields:
+        // a UAE party, not VAT registered)
+        [$tax, $taxError] = PartyTax::fromInput(['trn' => $request->input('trnaddparty')], PartyType::hasNoTrn($request->input('typeaddparty')));
+        if ($taxError !== null) {
+            return swal_redirect('Please try again !', $taxError['message']);
+        }
+
         foreach (DB::table('tbl_branch')->get() as $rowbranch) {
             $exists = DB::table('tbl_party')
                 ->where('contact_number', (string) $request->input('contact_numberaddparty'))
@@ -33,7 +42,7 @@ class Modaladdparty1Controller extends Controller
                     'description' => (string) $request->input('descriptionaddparty'),
                     'contact_number' => (string) $request->input('contact_numberaddparty'),
                     'email' => (string) $request->input('emailaddparty'),
-                    'trn' => (string) $request->input('trnaddparty'),
+                    'trn' => $tax['trn'],
                     'currency' => (string) $request->input('currencyaddparty'),
                     'branch' => $rowbranch->id,
                 ]);

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Models\Party;
+use App\Models\PartyType;
+use App\Support\PartyTax;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,16 +44,21 @@ class ModaleditpartyController extends Controller
             }
         }
 
+        // FTA plan F3: the tax profile (TRN, country, emirate, VAT registered, declarations)
+        [$tax, $taxError] = PartyTax::fromInput(PartyTax::classicInput($request->all(), 'editparty'), PartyType::hasNoTrn($request->input('typeeditparty')));
+        if ($taxError !== null) {
+            return swal_redirect('Please try again !', $taxError['message']);
+        }
+
         try {
             DB::table('tbl_party')
                 ->where('id', $party->id)
-                ->update([
+                ->update($tax + [
                     'party_name' => (string) $request->input('partynameeditparty'),
                     'type' => (string) $request->input('typeeditparty'),
                     'description' => (string) $request->input('descriptioneditparty'),
                     'contact_number' => (string) $request->input('contact_numbereditparty'),
                     'email' => (string) $request->input('emaileditparty'),
-                    'trn' => (string) $request->input('trneditparty'),
                     'currency' => (string) $request->input('currencyeditparty'),
                     'branch' => $branch,
                     // the KYC columns the add modal collects and the invoice prints; the legacy

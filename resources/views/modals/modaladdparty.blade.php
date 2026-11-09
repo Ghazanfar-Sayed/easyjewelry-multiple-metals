@@ -156,7 +156,9 @@
                       </div>
                                       </div>
 
+                    @include('modals.partials.party-tax-fields', ['s' => 'addparty'])
 
+                    <div class="col-md-12"><hr style="margin:6px 0"><b>KYC</b></div>
 
                     <div class="col-md-6">
 
