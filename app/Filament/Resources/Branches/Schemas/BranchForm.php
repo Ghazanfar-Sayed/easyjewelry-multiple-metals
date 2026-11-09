@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\Branches\Schemas;
 
 use App\Support\ClosingDate;
+use App\Support\Emirates;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
@@ -46,6 +48,13 @@ class BranchForm
                     ->maxLength(2000)
                     ->columnSpanFull(),
 
+                // FTA plan F2: the place of supply of the branch's sales (VAT return Boxes 1a–1g)
+                Select::make('emirate')
+                    ->label('Emirate')
+                    ->options(Emirates::LIST)
+                    ->native(false)
+                    ->helperText('Where the branch\'s supplies take place. Blank = the company emirate (Settings > General).'),
+
                 TextInput::make('closing_date')
                     ->label('Closing Date')
                     ->placeholder('dd/mm')
@@ -66,6 +75,7 @@ class BranchForm
         foreach (['name', 'email', 'landline_number', 'mobile_number', 'address'] as $column) {
             $data[$column] = (string) ($data[$column] ?? '');
         }
+        $data['emirate'] = Emirates::normalize($data['emirate'] ?? '');
         $data['closing_date'] = ClosingDate::monthDay($data['closing_date'] ?? null);
         unset($data['closing_password']);
 
@@ -87,6 +97,7 @@ class BranchForm
     public static function fill(array $data): array
     {
         $data['closing_date'] = ClosingDate::dayMonth($data['closing_date'] ?? null) ?: null;
+        $data['emirate'] = Emirates::normalize($data['emirate'] ?? '') ?: null;
 
         return $data;
     }

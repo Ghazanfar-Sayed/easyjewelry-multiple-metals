@@ -6,10 +6,11 @@ use App\Services\SiteConfig;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\TaxProfile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of generalset.php — "General" settings (POST save: tbl_config + logo/wide logo/arabic logo/favicon uploads, POST remove_*: drop one of them; print language, country, the stamp upload and the closing date + password are new). */
+/** Port of generalset.php — "General" settings (POST save: tbl_config + logo/wide logo/arabic logo/favicon uploads, POST remove_*: drop one of them; print language, country, the stamp upload, the closing date + password and the tax profile (App\Support\TaxProfile) are new). */
 class GeneralsetController extends PageController
 {
     /** Legacy remove_* submit button => tbl_config column reset to 0 after its file is deleted (remove_stamp is new). */
@@ -72,21 +73,25 @@ class GeneralsetController extends PageController
                 return swal_redirect('Please try again !', $closingError['message']);
             }
 
+            // Tax profile (FTA plan F2): the same rules as the Filament page
+            [$tax, $taxError] = TaxProfile::fromInput($request->only(['company_name', 'trn', 'emirate', ...array_keys(TaxProfile::FIELDS)]));
+            if ($taxError !== null) {
+                return swal_redirect('Please try again !', $taxError['message']);
+            }
+
             $logopicid = cfg('logopicid');
             $widelogopicid = cfg('widelogopicid');
             $widelogoarpicid = cfg('widelogoarpicid');
             $stamppicid = cfg('stamppicid');
 
-            DB::table('tbl_config')->where('id', 1)->update([
-                'company_name' => (string) $request->input('company_name', ''),
-                'website' => (string) $request->input('website', ''),
-                'trn' => (string) $request->input('trn', ''),
+            // vat_rate and usd_aed_rate are read-only on both pages and are not taken from the request
+            // (FTA: changes to the processing logic are restricted).
+            DB::table('tbl_config')->where('id', 1)->update($tax + [
+                'website' => mb_substr((string) $request->input('website', ''), 0, 50),
                 'cookie_lifetime' => (int) $request->input('cookie_lifetime', 24),
                 'exchange_rate_accuracy' => (int) $request->input('exchange_rate_accuracy', 0),
                 'weight_accuracy' => (int) $request->input('weight_accuracy', 0),
                 'amount_accuracy' => (int) $request->input('amount_accuracy', 0),
-                'vat_rate' => (float) $request->input('vat_rate', 0),
-                'usd_aed_rate' => (float) $request->input('usd_aed_rate', 0),
                 'print_language' => array_key_exists((string) $request->input('print_language'), PrintLocale::LANGUAGES) ? (string) $request->input('print_language') : PrintLocale::language(),
                 'country' => array_key_exists((string) $request->input('country'), PrintLocale::COUNTRIES) ? (string) $request->input('country') : PrintLocale::country(),
             ]);

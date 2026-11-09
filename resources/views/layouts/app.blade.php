@@ -383,6 +383,8 @@
             <button type="button" class="btn btn-warning btn-sm" data-toggle="modal" data-target="#changedisplaypicturemodal" title="Change picture"><i style="color:#ffffff" class="fas fa-edit"></i></button>
             <p style="color:white">
             {{ $rowuser->username }}
+            {{-- Port-era (FTA plan F1): software name and version, App\Support\SoftwareIdentity --}}
+            <small>{{ \App\Support\SoftwareIdentity::productVersion() }}</small>
             </p>
           </li>
           <!-- Menu Footer-->

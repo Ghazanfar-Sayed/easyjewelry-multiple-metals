@@ -8,8 +8,10 @@ use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiSettings;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
+use App\Support\Emirates;
 use App\Support\LegacyAccess;
 use App\Support\PrintLocale;
+use App\Support\TaxProfile;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -92,6 +94,13 @@ class GeneralSettings extends Page
             'company_name' => $r->company_name ?? '',
             'website' => $r->website ?? '',
             'trn' => $r->trn ?? '',
+            'company_name_ar' => $r->company_name_ar ?? '',
+            'company_address' => $r->company_address ?? '',
+            'emirate' => Emirates::normalize($r->emirate ?? '') ?: null,
+            'tax_agency_name' => $r->tax_agency_name ?? '',
+            'tan' => $r->tan ?? '',
+            'tax_agent_name' => $r->tax_agent_name ?? '',
+            'taan' => $r->taan ?? '',
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
             'exchange_rate_accuracy' => (int) ($r->exchange_rate_accuracy ?? 4),
             'weight_accuracy' => (int) ($r->weight_accuracy ?? 3),
@@ -132,11 +141,34 @@ class GeneralSettings extends Page
             ->components([
                 Form::make([
                     Section::make('Company')
+                        ->description('The legal name, address, emirate and TRN print on tax invoices and go into the VAT return and the FTA Audit File.')
                         ->columns(3)
                         ->schema([
-                            TextInput::make('company_name')->label('Company Name')->required()->maxLength(255),
-                            TextInput::make('website')->label('Website')->maxLength(255),
-                            TextInput::make('trn')->label('TRN')->maxLength(255),
+                            TextInput::make('company_name')->label('Company Name')->required()->maxLength(100),
+                            TextInput::make('company_name_ar')->label('Company Name (Arabic)')->maxLength(100)
+                                ->extraInputAttributes(['dir' => 'rtl']),
+                            TextInput::make('website')->label('Website')->maxLength(50),
+                            TextInput::make('trn')->label('TRN')
+                                ->mask('999999999999999')
+                                ->regex(TaxProfile::TRN_PATTERN)
+                                ->validationMessages(['regex' => 'The TRN must be exactly 15 digits.'])
+                                ->helperText('15 digits. Leave blank while the company is not VAT registered.'),
+                            Select::make('emirate')->label('Emirate')->options(Emirates::LIST)->native(false)
+                                ->helperText('Where a branch without its own emirate makes its supplies (VAT return Boxes 1a–1g).'),
+                            Textarea::make('company_address')->label('Company Address')->rows(2)->maxLength(500),
+                        ]),
+
+                    // FTA plan F2: the tax agency / tax agent who files for the company (FAF company table)
+                    Section::make('Tax agent')
+                        ->description('Only when a tax agency or tax agent files the VAT returns for the company. Goes into the FTA Audit File.')
+                        ->columns(4)
+                        ->collapsible()
+                        ->collapsed(fn (): bool => blank(app(SiteConfig::class)->get('tax_agency_name')) && blank(app(SiteConfig::class)->get('tax_agent_name')))
+                        ->schema([
+                            TextInput::make('tax_agency_name')->label('Tax Agency Name')->maxLength(100),
+                            TextInput::make('tan')->label('TAN (Tax Agency Number)')->maxLength(20),
+                            TextInput::make('tax_agent_name')->label('Tax Agent Name')->maxLength(100),
+                            TextInput::make('taan')->label('TAAN (Tax Agent Approval Number)')->maxLength(20),
                         ]),
 
                     Section::make('Printing')
@@ -375,18 +407,22 @@ class GeneralSettings extends Page
             throw ValidationException::withMessages(['data.ai_policy_file' => $aiError]);
         }
 
+        // Tax profile (FTA plan F2): the same rules as the classic page
+        [$tax, $taxError] = TaxProfile::fromInput($data);
+        if ($taxError !== null) {
+            throw ValidationException::withMessages(['data.'.$taxError['field'] => $taxError['message']]);
+        }
+
         $old = app(SiteConfig::class)->row();
 
-        DB::table('tbl_config')->where('id', 1)->update([
-            'company_name' => (string) ($data['company_name'] ?? ''),
+        // vat_rate and usd_aed_rate are read-only on both pages and are not taken from the request
+        // (FTA: changes to the processing logic are restricted).
+        DB::table('tbl_config')->where('id', 1)->update($tax + [
             'website' => (string) ($data['website'] ?? ''),
-            'trn' => (string) ($data['trn'] ?? ''),
             'cookie_lifetime' => (int) ($data['cookie_lifetime'] ?? 24),
             'exchange_rate_accuracy' => (int) ($data['exchange_rate_accuracy'] ?? 0),
             'weight_accuracy' => (int) ($data['weight_accuracy'] ?? 0),
             'amount_accuracy' => (int) ($data['amount_accuracy'] ?? 0),
-            'vat_rate' => (float) ($data['vat_rate'] ?? 0),
-            'usd_aed_rate' => (float) ($data['usd_aed_rate'] ?? 0),
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
         ]);

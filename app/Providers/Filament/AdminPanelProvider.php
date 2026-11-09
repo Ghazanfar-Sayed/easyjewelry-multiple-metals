@@ -11,6 +11,7 @@ use App\Services\SiteConfig;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
+use App\Support\SoftwareIdentity;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Auth\MultiFactor\Email\EmailAuthentication;
@@ -318,6 +319,11 @@ class AdminPanelProvider extends PanelProvider
                     ->url(fn () => url('/'))
                     ->visible(fn () => in_array(Legacy::role(), [1, 2, 3], true) || Permissions::landingPage() !== null)
                     ->icon(Heroicon::OutlinedArrowUturnLeft),
+                // FTA plan F1: the software name and version (App\Support\SoftwareIdentity), for information only.
+                Action::make('software-version')
+                    ->label(fn (): string => SoftwareIdentity::productVersion())
+                    ->disabled()
+                    ->icon(Heroicon::OutlinedInformationCircle),
             ])
             // Collapsed = a 64px icon rail: group icons open their items in a flyout menu,
             // every icon has a tooltip; the topbar chevron expands the full sidebar.
