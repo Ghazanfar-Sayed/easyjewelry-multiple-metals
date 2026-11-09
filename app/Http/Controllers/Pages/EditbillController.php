@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\BillImport;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -47,6 +48,10 @@ class EditbillController extends PageController
 
     public function store(Request $request)
     {
+        // FTA plan F5: the import details (customs declaration, import VAT, country of origin)
+        if (($importError = BillImport::fromClassic($request->all())[1]) !== null) {
+            return swal_redirect('Please try again !', $importError['message']);
+        }
         [$sessionbranch, $id, $roweditbill, $branch] = $this->loadBill($request);
 
         if (! $request->has('saveeditbill')) {
@@ -119,7 +124,7 @@ class EditbillController extends PageController
                 DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
                 DB::table('tbl_transaction_currency')->where('billidpaid', $id)->delete();
 
-                DB::table('tbl_bill')->where('id', $id)->update([
+                DB::table('tbl_bill')->where('id', $id)->update(BillImport::fromClassic($request->all())[0] + [
                     'billtype' => $request->input('billtype'),
                     'billhedgetype' => $request->input('billhedgetype'),
                     'billtax' => $request->input('billtax'),

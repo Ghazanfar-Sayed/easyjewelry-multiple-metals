@@ -5,8 +5,10 @@ namespace App\Filament\Resources\Bills\Support;
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Support\BillMath;
 use App\Models\BillNumber;
+use App\Support\BillImport;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The database writes of the ported EnterbillController / EnterbillwholesaleController /
@@ -48,7 +50,7 @@ final class BillWriter
 
         $details = [];
         foreach ((array) ($data['details'] ?? []) as $key => $line) {
-            if (!is_array($line)) {
+            if (! is_array($line)) {
                 continue;
             }
             $line = BillMath::recomputeLine($line, $header, $variant, $divide);
@@ -80,7 +82,13 @@ final class BillWriter
     /** tbl_bill columns shared by the insert and the update. */
     private static function billColumns(array $data): array
     {
-        return [
+        // FTA plan F5: the import details, with the classic pages' rules (the form validates them too)
+        [$import, $importError] = BillImport::fromInput($data);
+        if ($importError !== null) {
+            throw ValidationException::withMessages(['data.'.$importError['field'] => $importError['message']]);
+        }
+
+        return $import + [
             'billtype' => (int) $data['billtype'],
             'billhedgetype' => (int) $data['billhedgetype'],
             'billtax' => (int) $data['billtax'],
@@ -160,9 +168,9 @@ final class BillWriter
                     ->where('item_id', $rowbilldetail->item_id)
                     ->where('branch', $rowbilldetail->branch)
                     ->update([
-                        'rem_qty' => DB::raw('rem_qty - ' . (float) $rowbilldetail->quantity),
-                        'rem_gweight' => DB::raw('rem_gweight - ' . (float) $rowbilldetail->gweight),
-                        'rem_pweight' => DB::raw('rem_pweight - ' . (float) $rowbilldetail->pweight),
+                        'rem_qty' => DB::raw('rem_qty - '.(float) $rowbilldetail->quantity),
+                        'rem_gweight' => DB::raw('rem_gweight - '.(float) $rowbilldetail->gweight),
+                        'rem_pweight' => DB::raw('rem_pweight - '.(float) $rowbilldetail->pweight),
                     ]);
             }
         }
@@ -264,9 +272,9 @@ final class BillWriter
                         ->where('item_id', $itemId)
                         ->where('branch', $branch)
                         ->update([
-                            'rem_qty' => DB::raw('rem_qty + ' . (float) ($line['quantity'] ?? 0)),
-                            'rem_gweight' => DB::raw('rem_gweight + ' . (float) ($line['gweight'] ?? 0)),
-                            'rem_pweight' => DB::raw('rem_pweight + ' . (float) ($line['pweight'] ?? 0)),
+                            'rem_qty' => DB::raw('rem_qty + '.(float) ($line['quantity'] ?? 0)),
+                            'rem_gweight' => DB::raw('rem_gweight + '.(float) ($line['gweight'] ?? 0)),
+                            'rem_pweight' => DB::raw('rem_pweight + '.(float) ($line['pweight'] ?? 0)),
                         ]);
                 } else {
                     DB::table('tbl_item_nonbarcode')->insert([
@@ -282,7 +290,7 @@ final class BillWriter
         }
 
         if ((int) $data['billhedgetype'] === 1) {
-            $memo = 'Bill #' . $billId;
+            $memo = 'Bill #'.$billId;
 
             DB::table('tbl_fix_metal')->insert([
                 'type' => 1,
@@ -304,7 +312,7 @@ final class BillWriter
         }
 
         foreach ((array) $data['payments'] as $payment) {
-            $memo = 'Paid Bill #' . $billId;
+            $memo = 'Paid Bill #'.$billId;
 
             DB::table('tbl_transaction_currency')->insert([
                 'type' => 1,
@@ -348,7 +356,7 @@ final class BillWriter
                     ->get();
 
                 foreach ($barcodes as $b) {
-                    $sold = !((int) $b->available === 0 && (int) $b->layaway === 0 && (int) $b->soldtoshopify === 0);
+                    $sold = ! ((int) $b->available === 0 && (int) $b->layaway === 0 && (int) $b->soldtoshopify === 0);
                     $tid += $sold ? 1 : 0;
                     $pieces[] = [
                         'did' => (int) $b->id,
@@ -389,7 +397,7 @@ final class BillWriter
         }
 
         $payments = DB::table('tbl_transaction_currency')->where('billidpaid', $billId)->orderBy('id')->get()
-            ->map(fn($p) => ['method' => (int) $p->method, 'bank_account' => (int) $p->bank_account, 'amount' => (float) $p->amount])
+            ->map(fn ($p) => ['method' => (int) $p->method, 'bank_account' => (int) $p->bank_account, 'amount' => (float) $p->amount])
             ->all();
 
         return ['details' => $details, 'payments' => $payments];

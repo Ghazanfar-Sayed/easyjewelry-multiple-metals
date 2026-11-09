@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Models\BillNumber;
+use App\Support\BillImport;
 use App\Support\FormOnce;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
@@ -30,6 +31,10 @@ class EnterbillwholesaleController extends PageController
     /** Legacy isset($_POST['saveenterbill']) block. */
     public function store(Request $request)
     {
+        // FTA plan F5: the import details (customs declaration, import VAT, country of origin)
+        if (($importError = BillImport::fromClassic($request->all())[1]) !== null) {
+            return swal_redirect('Please try again !', $importError['message']);
+        }
         $sessionbranch = Legacy::sessionBranch();
 
         DB::statement("SET time_zone = '+04:00'");
@@ -89,7 +94,7 @@ class EnterbillwholesaleController extends PageController
             ) {
                 $bill_id = BillNumber::take($enterbillbranch, $request->input('billnumber'));
 
-                DB::table('tbl_bill')->insert([
+                DB::table('tbl_bill')->insert(BillImport::fromClassic($request->all())[0] + [
                     'id' => $bill_id,
                     'billtype' => (int) $request->input('billtype'),
                     'billhedgetype' => (int) $request->input('billhedgetype'),

@@ -6,6 +6,7 @@ use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
 use App\Models\BillNumber;
+use App\Support\Countries;
 use App\Support\Legacy;
 use Closure;
 use Filament\Actions\Action;
@@ -22,7 +23,6 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
@@ -213,6 +213,31 @@ class BillForm
                         Placeholder::make('party_currency_balance')
                             ->label('Party Currency Balance')
                             ->content(fn (Get $get) => ($b = BillItemPicker::partyBalance($get('party'))) ? BillMath::fmt((float) $b[2], $aa).' '.$b[4] : '-'),
+                    ]),
+
+                // FTA plan F5 (App\Support\BillImport): the customs details of an imported purchase
+                Section::make('Import details (customs)')
+                    ->description('Only for goods imported through UAE customs: the declaration number goes into the FTA Audit File, the VAT paid at customs into the VAT return.')
+                    ->columns(3)
+                    ->collapsible()
+                    ->collapsed(fn (Get $get): bool => blank($get('customs_declaration_no')))
+                    ->components([
+                        TextInput::make('customs_declaration_no')
+                            ->label('Customs Declaration / Permit No.')
+                            ->maxLength(20)
+                            ->live(onBlur: true)
+                            ->required(fn (Get $get): bool => (float) $get('import_vat_paid') > 0)
+                            ->validationMessages(['required' => 'Import VAT paid at customs needs the customs declaration number.']),
+                        TextInput::make('import_vat_paid')
+                            ->label('Import VAT Paid at Customs (AED)')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(0.01)
+                            ->live(onBlur: true),
+                        Select::make('country_of_origin')
+                            ->label('Country of Origin')
+                            ->options(Countries::LIST)
+                            ->searchable(),
                     ]),
 
                 self::linesRepeater($variant),

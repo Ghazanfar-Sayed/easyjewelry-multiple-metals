@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Models\BillNumber;
+use App\Support\BillImport;
 use App\Support\FormOnce;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
@@ -29,6 +30,10 @@ class EnterbillController extends PageController
 
     public function store(Request $request)
     {
+        // FTA plan F5: the import details (customs declaration, import VAT, country of origin)
+        if (($importError = BillImport::fromClassic($request->all())[1]) !== null) {
+            return swal_redirect('Please try again !', $importError['message']);
+        }
         if (! $request->has('saveenterbill')) {
             return back();
         }
@@ -77,7 +82,7 @@ class EnterbillController extends PageController
             ) {
                 $bill_id = BillNumber::take($enterbillbranch, $request->input('billnumber'));
 
-                DB::table('tbl_bill')->insert([
+                DB::table('tbl_bill')->insert(BillImport::fromClassic($request->all())[0] + [
                     'id' => $bill_id,
                     'billtype' => $request->input('billtype'),
                     'billhedgetype' => $request->input('billhedgetype'),

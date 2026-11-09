@@ -140,6 +140,9 @@
               </div>
           </div>
 
+          @include('partials.bill-import-fields', ['bill' => null])
+
+
           <div class="col-md-2">
           </div>
 
