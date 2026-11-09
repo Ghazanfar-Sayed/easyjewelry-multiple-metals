@@ -26,6 +26,16 @@ return [
 
     'openai_api_key' => env('OPENAI_API_KEY', ''),
 
+    // Two-factor authentication (App\Support\TwoFactor): authenticator app + recovery codes, or a
+    // code by e-mail. 'enabled' = false is the emergency off-switch (no challenge, no forced setup);
+    // users of the 'required_roles' (1 = admin) must set it up before they can use the app;
+    // 'trusted_days' is how long "Remember this device" skips the code on that browser.
+    'two_factor' => [
+        'enabled' => (bool) env('TWO_FACTOR_ENABLED', true),
+        'required_roles' => array_values(array_filter(array_map('intval', explode(',', (string) env('TWO_FACTOR_REQUIRED_ROLES', '1'))))),
+        'trusted_days' => (int) env('TWO_FACTOR_TRUSTED_DAYS', 30),
+    ],
+
     // The published Dubai retail gold rate the "Sync" button in the karat-rates dropdown reads
     // (App\Services\GoldRateFeed). Dubai Jewellery Group let us use this undocumented WordPress
     // admin-ajax action but support nothing about it, so every field is overridable from .env:

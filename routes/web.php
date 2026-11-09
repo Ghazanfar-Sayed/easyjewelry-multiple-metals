@@ -6,6 +6,7 @@ use App\Http\Controllers\Ai;
 use App\Http\Controllers\Ajax\AjaxController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\Modals;
 use App\Http\Controllers\Pages;
@@ -27,13 +28,19 @@ Route::post('/login', [LoginController::class, 'login'])->name('login.attempt');
 Route::get('/lockscr', [LoginController::class, 'showLockScreen'])->name('lockscr');
 Route::post('/lockscr', [LoginController::class, 'unlock'])->name('lockscr.unlock');
 Route::get('/signout', [LoginController::class, 'logout'])->name('signout');
+// Two-factor sign-in step (port-era, App\Support\TwoFactor): after the right password
+Route::get('/twofactor', [TwoFactorController::class, 'show'])->name('twofactor');
+Route::post('/twofactor', [TwoFactorController::class, 'verify'])->name('twofactor.verify');
+Route::post('/twofactor/email', [TwoFactorController::class, 'sendEmail'])->name('twofactor.email');
+Route::get('/twofactor/cancel', [TwoFactorController::class, 'cancel'])->name('twofactor.cancel');
 Route::get('/index', fn () => redirect('/'.(request()->getQueryString() ? '?'.request()->getQueryString() : '')));
 
 // ---- Shopify webhooks (HMAC verified, CSRF exempt) ----
 Route::post('/webhooks/shopifyinventory', [WebhookController::class, 'shopifyInventory'])->name('webhooks.shopifyinventory');
 Route::post('/webhooks/shopifyproduct', [WebhookController::class, 'shopifyProduct'])->name('webhooks.shopifyproduct');
 
-Route::middleware(['auth', 'housekeeping'])->group(function () {
+// twofactor.setup: an admin without two-factor goes to its setup page first (EnsureTwoFactorSetUp)
+Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function () {
 
     // ---- Downloads ----
     Route::get('/downloadattachment', [AttachmentController::class, 'download'])->name('downloadattachment');
@@ -48,7 +55,8 @@ Route::middleware(['auth', 'housekeeping'])->group(function () {
         Route::match(['get', 'post'], '/ajaxedit', [AjaxController::class, 'ajaxedit'])->name('ajaxedit');
         Route::post('/ajaxeditpresence', [AjaxController::class, 'ajaxeditpresence'])->name('ajaxeditpresence');
         Route::match(['get', 'post'], '/ajaxfetchbarcodedetails', [AjaxController::class, 'ajaxfetchbarcodedetails'])->name('ajaxfetchbarcodedetails');
-        Route::get('/ajaxfindbarcodeelsewhere', [AjaxController::class, 'ajaxfindbarcodeelsewhere'])->name('ajaxfindbarcodeelsewhere');        Route::match(['get', 'post'], '/ajaxgetattachmentpath', [AjaxController::class, 'ajaxgetattachmentpath'])->name('ajaxgetattachmentpath');
+        Route::get('/ajaxfindbarcodeelsewhere', [AjaxController::class, 'ajaxfindbarcodeelsewhere'])->name('ajaxfindbarcodeelsewhere');
+        Route::match(['get', 'post'], '/ajaxgetattachmentpath', [AjaxController::class, 'ajaxgetattachmentpath'])->name('ajaxgetattachmentpath');
         Route::match(['get', 'post'], '/ajaxgetbank', [AjaxController::class, 'ajaxgetbank'])->name('ajaxgetbank');
         Route::match(['get', 'post'], '/ajaxgetbarcodegweight', [AjaxController::class, 'ajaxgetbarcodegweight'])->name('ajaxgetbarcodegweight');
         Route::match(['get', 'post'], '/ajaxgetfields', [AjaxController::class, 'ajaxgetfields'])->name('ajaxgetfields');

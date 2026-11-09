@@ -3,11 +3,12 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Support\Legacy;
+use App\Support\TwoFactor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 /**
@@ -20,9 +21,19 @@ use Illuminate\Support\Facades\Hash;
  *    /?diff=1 is requested;
  *  - after login users are sent to a page chosen by role
  *    (1 admin -> dailyreport, 2 salesman -> createinvoice?branch=N, 3 -> shopifyactive).
+ *
+ * Port-era: when the user has two-factor authentication on (App\Support\TwoFactor) and the
+ * browser is not remembered, the right password (login or lock screen) leads to the code page
+ * (TwoFactorController) instead of signing in; finishLogin() runs once the code is right.
  */
 class LoginController extends Controller
 {
+    /** Session key of a sign-in waiting for its code: [user, remember, via, expires]. */
+    public const PENDING = 'twofactor.pending';
+
+    /** Minutes the code page waits before the password has to be entered again. */
+    private const PENDING_MINUTES = 5;
+
     public function showLoginForm(Request $request)
     {
         if (Auth::check()) {
@@ -47,26 +58,21 @@ class LoginController extends Controller
 
         $email = strtolower(trim($request->input('member_email')));
         $remember = $request->boolean('remember');
+        $credentials = ['useremail' => $email, 'password' => $request->input('member_password')];
 
-        if (! Auth::attempt(['useremail' => $email, 'password' => $request->input('member_password')], $remember)) {
+        $provider = Auth::getProvider();
+        $user = $provider->retrieveByCredentials($credentials);
+
+        if (! $user instanceof User || ! $provider->validateCredentials($user, $credentials)) {
             return back()->withInput($request->only('member_email'))
                 ->with('swal', ['title' => 'Login Failed', 'text' => 'Please check your Email and Password !', 'icon' => 'error']);
         }
 
-        $request->session()->regenerate();
-
-        $response = Legacy::homeRedirect();
-
-        if ($remember) {
-            $minutes = max(60, (int) cfg('cookie_lifetime', 24) * 60);
-            $response->withCookie(Cookie::forever('member_id', (string) Auth::id()))
-                ->withCookie(cookie('member_login', $email, $minutes));
-        } else {
-            $response->withCookie(Cookie::forget('member_id'))
-                ->withCookie(Cookie::forget('member_login'));
+        if (TwoFactor::needsChallenge($user, $request)) {
+            return $this->startChallenge($request, $user, $remember, 'login');
         }
 
-        return $response;
+        return $this->finishLogin($request, $user, $remember);
     }
 
     public function showLockScreen(Request $request)
@@ -79,7 +85,7 @@ class LoginController extends Controller
             return Legacy::homeRedirect();
         }
 
-        $user = DB::table('tbl_user')->where('userid', (int) $request->cookie('member_id'))->first();
+        $user = User::query()->find((int) $request->cookie('member_id'));
         if (! $user) {
             return redirect('/?diff=1')->withCookie(Cookie::forget('member_id'));
         }
@@ -91,20 +97,18 @@ class LoginController extends Controller
     {
         $request->validate(['member_password' => 'required|string']);
 
-        $user = DB::table('tbl_user')->where('userid', (int) $request->cookie('member_id'))->first();
+        $user = User::query()->find((int) $request->cookie('member_id'));
 
         if (! $user || ! Hash::check($request->input('member_password'), $user->password)) {
             return back()->with('swal', ['title' => 'Login Failed', 'text' => 'Please check your Password !', 'icon' => 'error']);
         }
 
-        Auth::loginUsingId($user->userid, true);
-        $request->session()->regenerate();
+        if (TwoFactor::needsChallenge($user, $request)) {
+            return $this->startChallenge($request, $user, true, 'lockscr');
+        }
 
-        $minutes = max(60, (int) cfg('cookie_lifetime', 24) * 60);
-
-        return Legacy::homeRedirect()
-            ->withCookie(Cookie::forever('member_id', (string) $user->userid))
-            ->withCookie(cookie('member_login', $user->useremail, $minutes));
+        // The lock screen always signed in with "Remember Me".
+        return $this->finishLogin($request, $user, true);
     }
 
     public function logout(Request $request)
@@ -115,5 +119,40 @@ class LoginController extends Controller
 
         // Like signout.php: member_id survives so the lock screen appears next time.
         return redirect('/')->withCookie(Cookie::forget('member_login'));
+    }
+
+    /**
+     * Signs the user in and sends them to their landing page with the legacy cookies:
+     * member_id (lock screen) + member_login (pre-filled e-mail) with "Remember Me", none without.
+     */
+    public function finishLogin(Request $request, User $user, bool $remember)
+    {
+        Auth::login($user, $remember);
+        $request->session()->regenerate();
+
+        $response = Legacy::homeRedirect();
+
+        if ($remember) {
+            $minutes = max(60, (int) cfg('cookie_lifetime', 24) * 60);
+            $response->withCookie(Cookie::forever('member_id', (string) $user->userid))
+                ->withCookie(cookie('member_login', (string) $user->useremail, $minutes));
+        } else {
+            $response->withCookie(Cookie::forget('member_id'))
+                ->withCookie(Cookie::forget('member_login'));
+        }
+
+        return $response;
+    }
+
+    private function startChallenge(Request $request, User $user, bool $remember, string $via)
+    {
+        $request->session()->put(self::PENDING, [
+            'user' => (int) $user->getKey(),
+            'remember' => $remember,
+            'via' => $via,
+            'expires' => now()->addMinutes(self::PENDING_MINUTES)->getTimestamp(),
+        ]);
+
+        return redirect('/twofactor');
     }
 }

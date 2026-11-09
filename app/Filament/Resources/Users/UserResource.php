@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\TwoFactor;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -172,8 +173,35 @@ class UserResource extends Resource
                     ->update(['password' => Hash::make((string) $data['password'])]);
 
                 DB::table('tbl_token_auth')->where('username', strtolower((string) $record->useremail))->delete();
+                TwoFactor::forgetDevices($record);
 
                 Notification::make()->success()->title('Password updated')->send();
+            });
+    }
+
+    /**
+     * Port-era: switch the user's two-factor authentication off (lost or new phone) — the
+     * authenticator secret, recovery codes, e-mail codes and remembered browsers
+     * (App\Support\TwoFactor::reset()). A role that must use it sets it up again at the next sign-in.
+     */
+    public static function resetTwoFactorAction(): Action
+    {
+        return Action::make('resetTwoFactor')
+            ->label('Reset 2FA')
+            ->icon(Heroicon::OutlinedShieldExclamation)
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading('Reset two-factor authentication?')
+            ->modalDescription(fn (User $record): string => $record->username.' will sign in with the password only'
+                .($record->mustUseTwoFactor() ? ' and must set up two-factor authentication again.' : ' until they set it up again.'))
+            ->modalSubmitActionLabel('Reset')
+            ->authorize(fn (User $record): bool => self::canEdit($record))
+            ->disabled(fn (User $record): bool => self::isDeleted($record) || ! $record->hasTwoFactorEnabled())
+            ->tooltip(fn (User $record): ?string => $record->hasTwoFactorEnabled() ? null : 'Two-factor authentication is off')
+            ->action(function (User $record): void {
+                TwoFactor::reset($record);
+
+                Notification::make()->success()->title('Two-factor authentication reset')->send();
             });
     }
 

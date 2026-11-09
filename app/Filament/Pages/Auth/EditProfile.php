@@ -3,10 +3,13 @@
 namespace App\Filament\Pages\Auth;
 
 use App\Filament\Pages\Support\HasReadableWidth;
+use App\Models\User;
+use App\Support\TwoFactor;
 use Closure;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Image;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -64,7 +67,7 @@ class EditProfile extends BaseEditProfile
     }
 
     /** Legacy modalchangepassword.php: password_verify(old, stored hash) must pass. */
-    protected function getCurrentPasswordFormComponent(): \Filament\Schemas\Components\Component
+    protected function getCurrentPasswordFormComponent(): Component
     {
         return TextInput::make('currentPassword')
             ->label('Old Password')
@@ -83,7 +86,7 @@ class EditProfile extends BaseEditProfile
     }
 
     /** New password: stored as bcrypt (password_hash PASSWORD_DEFAULT), no extra complexity rule as in the legacy modal. */
-    protected function getPasswordFormComponent(): \Filament\Schemas\Components\Component
+    protected function getPasswordFormComponent(): Component
     {
         return TextInput::make('password')
             ->label('New Password')
@@ -97,7 +100,7 @@ class EditProfile extends BaseEditProfile
             ->dehydrateStateUsing(fn (#[SensitiveParameter] $state): string => Hash::make((string) $state));
     }
 
-    protected function getPasswordConfirmationFormComponent(): \Filament\Schemas\Components\Component
+    protected function getPasswordConfirmationFormComponent(): Component
     {
         return TextInput::make('passwordConfirmation')
             ->label('Confirm New Password')
@@ -137,6 +140,11 @@ class EditProfile extends BaseEditProfile
 
         if ($data !== []) {
             $record->update($data);
+        }
+
+        // A new password: every remembered browser asks for the two-factor code again.
+        if (array_key_exists('password', $data) && $record instanceof User) {
+            TwoFactor::forgetDevices($record);
         }
 
         return $record;

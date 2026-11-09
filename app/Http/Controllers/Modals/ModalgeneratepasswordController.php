@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Models\Role;
+use App\Support\TwoFactor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -21,6 +22,8 @@ class ModalgeneratepasswordController extends Controller
         DB::table('tbl_user')
             ->where('userid', (int) $request->input('useridforpassword'))
             ->update(['password' => Hash::make((string) $request->input('password'))]);
+
+        TwoFactor::forgetDevices((int) $request->input('useridforpassword'));
 
         return back();
     }

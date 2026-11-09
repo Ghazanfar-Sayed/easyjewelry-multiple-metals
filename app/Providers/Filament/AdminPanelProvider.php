@@ -6,11 +6,14 @@ use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\BranchStock;
 use App\Filament\Pages\DailyReport;
+use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Services\SiteConfig;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
 use Filament\Actions\Action;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Auth\MultiFactor\Email\EmailAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -263,6 +266,15 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login(Login::class)
             ->profile(EditProfile::class, isSimple: false)
+            // Two-factor authentication (App\Support\TwoFactor, also used by the Classic login): an
+            // authenticator app with recovery codes, or a code by e-mail, managed on the profile page.
+            // "Required" is fixed when the routes are registered, so it is on for the panel and
+            // EnsureTwoFactorSetUp decides per user (only config legacy.two_factor.required_roles).
+            ->multiFactorAuthentication([
+                AppAuthentication::make()->recoverable()->regenerableRecoveryCodes(),
+                EmailAuthentication::make(),
+            ], isRequired: true)
+            ->multiFactorAuthenticationRequiredMiddlewareName(EnsureTwoFactorSetUp::class)
             ->brandName(fn () => (string) app(SiteConfig::class)->get('company_name', 'Easy Jewelry'))
             ->brandLogo(fn () => asset('assets/logo/'.app(SiteConfig::class)->get('widelogopicid').'.png'))
             ->brandLogoHeight('2.5rem')

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Support\Legacy;
+use App\Support\TwoFactor;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,8 @@ class ModalchangepasswordController extends Controller
                     DB::table('tbl_user')
                         ->where('userid', $userid)
                         ->update(['password' => $confpassword_txt1]);
+                    // A new password: every remembered browser asks for the two-factor code again.
+                    TwoFactor::forgetDevices((int) $userid);
                 } catch (QueryException) {
                     return swal_redirect('Please try again! ', 'Failed To Update');
                 }

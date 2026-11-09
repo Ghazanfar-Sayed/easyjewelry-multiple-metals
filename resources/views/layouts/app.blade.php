@@ -388,6 +388,8 @@
           <!-- Menu Footer-->
           <li class="user-footer">
             <a data-toggle="modal" data-target="#changepasswordmodal" class="btn btn-default btn-flat">Change Password</a>
+            {{-- Port-era: two-factor authentication is set up on the panel profile page (App\Support\TwoFactor) --}}
+            <a href="{{ url('/admin/profile') }}" class="btn btn-default btn-flat" title="Two-factor security"><i class="fas fa-shield-alt"></i> 2FA</a>
             <a href="{{ url('/signout') }}" class="btn btn-default btn-flat float-right">Sign out</a>
           </li>
         </ul>

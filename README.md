@@ -342,6 +342,39 @@ Port-era, no legacy file.
   `pages/ipblocking.blade.php`, `App\Filament\Pages\IpBlocking`, `App\Console\Commands\IpBlockingCommand`,
   tests in `tests/Feature/IpBlockingTest.php`.
 
+## Two-factor authentication
+
+After the right password, users with two-factor turned on enter a second code. This is port-era and
+has no legacy file. It is modelled on QuickBooks' 2-step verification.
+
+* Methods (Filament 5's own providers, registered in `AdminPanelProvider`):
+  * **Authenticator app** (TOTP), with single-use recovery codes.
+  * **6-digit code by e-mail**: valid 4 minutes, sent to `useremail` via `User::routeNotificationForMail()`.
+* Each user sets them up on the panel profile page (`/admin/profile`). The Classic user menu links to
+  it with the "2FA" button.
+* **Admins (role 1) must set it up.** Until they do, `App\Http\Middleware\EnsureTwoFactorSetUp`
+  (alias `twofactor.setup` on the Classic routes, and the panel's MFA-required middleware) sends them to
+  `/admin/multi-factor-authentication/set-up`. Other roles may turn it on themselves.
+  `TWO_FACTOR_REQUIRED_ROLES` changes which roles must use it.
+* Classic login and lock screen: when the password is right, `LoginController` stores a pending
+  sign-in (5 minutes) and redirects to `/twofactor` (`Auth\TwoFactorController`,
+  `auth/twofactor.blade.php`). There the user picks a method and enters the code; only then does
+  `finishLogin()` sign in. The panel login (`Filament\Pages\Auth\Login`) shows Filament's own code step.
+* **Remember this device for 30 days** (`TWO_FACTOR_TRUSTED_DAYS`): a random token in the `ej_device`
+  cookie, with its sha256 stored in `tbl_user_trusted_device`. Changing a password forgets all of the
+  user's remembered browsers.
+* Five wrong codes per minute lock the code step; the counter is shared by both UIs.
+* App codes cannot be reused, and each recovery code works once.
+* Lost phone: **Users > Reset 2FA** in the panel (the 2FA column shows who has it on), or
+  `php artisan ej:2fa-reset {email}` on the server.
+* `TWO_FACTOR_ENABLED=false` is the emergency off-switch: no code step, no forced setup.
+* The secret and the recovery codes are encrypted with `APP_KEY`. Changing a portal's `APP_KEY` makes
+  everyone set up two-factor again.
+* `ej:smoke` and every test (`tests/TestCase.php`) run with it off. Its own tests are in
+  `tests/Feature/TwoFactorTest.php`.
+* Code: `App\Support\TwoFactor`, `App\Filament\Support\TrustedDeviceChallenge`, migration
+  `2026_11_08_000000_add_two_factor_to_tbl_user`.
+
 ## AI Assistant
 
 **AI Assistant > Ask the Assistant** (classic `/aiassistant`, panel `/admin/ai-assistant`) is a chat

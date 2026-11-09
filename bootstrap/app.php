@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureIpAllowed;
 use App\Http\Middleware\EnsureModalPermission;
 use App\Http\Middleware\EnsureOpenPeriod;
 use App\Http\Middleware\EnsureSingleSave;
+use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Http\Middleware\Housekeeping;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'housekeeping' => Housekeeping::class,
             'modal.permission' => EnsureModalPermission::class,
             'closing.date' => EnsureOpenPeriod::class,
+            'twofactor.setup' => EnsureTwoFactorSetUp::class,
         ]);
 
         // IP Blocking (Settings > IP Blocking): runs first, for every request incl. login and Filament
