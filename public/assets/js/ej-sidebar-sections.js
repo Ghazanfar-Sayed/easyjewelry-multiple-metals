@@ -3,7 +3,7 @@
  *
  * Filament has one level of navigation groups. The classic sidebar has one more above them: section
  * headers (Sales, Purchasing, Inventory, ...). Every group of a section is rendered with
- * data-ej-section / data-ej-section-label and an x-show bound to this store
+ * data-ej-section / data-ej-section-label and a data-ej-folded bound to this store
  * (AdminPanelProvider::navigationGroup()); this file adds a heading above the first group of each
  * section and keeps track of which section is open.
  *
@@ -192,6 +192,144 @@
         });
     }
 
+    /* ---------------------------------------------------------------------------------------------
+     * Menu search (resources/views/filament/sidebar-search.blade.php).
+     *
+     * While there is a query every section counts as open, every group shows its items, and
+     * whatever does not match is hidden with .ej-nav-hidden: a link matches when each word of the
+     * query is found in its section, group or own label, so "sales return" or "vat" both work.
+     * Classes rather than inline styles, so Alpine's own x-show on the same elements is left alone;
+     * the flag that unfolds collapsed groups sits on <html>, outside the Livewire sidebar, so a
+     * re-render cannot drop it.
+     * ------------------------------------------------------------------------------------------ */
+
+    function normalise(text) {
+        return String(text || '').toLowerCase().replace(/&/g, ' and ').replace(/\s+/g, ' ').trim();
+    }
+
+    function itemsOf(group) {
+        return group.querySelectorAll(':scope > .fi-sidebar-group-items > .fi-sidebar-item');
+    }
+
+    function labelOf(item) {
+        var label = item.querySelector('.fi-sidebar-item-label');
+
+        return label ? label.textContent : '';
+    }
+
+    /** Hides what does not match the query and returns how many links are left. */
+    function applyFilter(query) {
+        var ul = list();
+        var terms = normalise(query).split(' ').filter(Boolean);
+        var filtering = terms.length > 0;
+        var matches = 0;
+        var sectionHits = {};
+
+        document.documentElement.toggleAttribute('data-ej-nav-filtering', filtering);
+
+        if (!ul) {
+            return 0;
+        }
+
+        Array.prototype.forEach.call(ul.children, function (group) {
+            if (!group.classList.contains('fi-sidebar-group')) {
+                return;
+            }
+
+            var context = (group.getAttribute('data-ej-section-label') || '') + ' ' + (group.getAttribute('data-group-label') || '');
+            var hits = 0;
+
+            Array.prototype.forEach.call(itemsOf(group), function (item) {
+                var text = normalise(context + ' ' + labelOf(item));
+                var hit = !filtering || terms.every(function (term) { return text.indexOf(term) !== -1; });
+
+                item.classList.toggle('ej-nav-hidden', !hit);
+
+                if (hit) {
+                    hits++;
+                }
+            });
+
+            group.classList.toggle('ej-nav-hidden', filtering && hits === 0);
+
+            var section = group.getAttribute('data-ej-section');
+
+            if (section) {
+                sectionHits[section] = (sectionHits[section] || 0) + hits;
+            }
+
+            matches += hits;
+        });
+
+        Array.prototype.forEach.call(ul.querySelectorAll(':scope > .ej-nav-section'), function (h) {
+            h.classList.toggle('ej-nav-hidden', filtering && !sectionHits[h.getAttribute('data-ej-section-heading')]);
+        });
+
+        return matches;
+    }
+
+    /** The links the search left on screen, in sidebar order. */
+    function visibleLinks() {
+        var ul = list();
+
+        if (!ul) {
+            return [];
+        }
+
+        return Array.prototype.filter.call(
+            ul.querySelectorAll('.fi-sidebar-group-items > .fi-sidebar-item > a[href]'),
+            function (a) { return a.offsetParent !== null; },
+        );
+    }
+
+    function searchInput() {
+        return document.getElementById('ej-nav-search-input');
+    }
+
+    // "/" anywhere outside a field jumps to the menu search, as on GitHub or YouTube.
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
+            return;
+        }
+
+        var target = event.target;
+
+        if (target && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName))) {
+            return;
+        }
+
+        if (!window.Alpine || !window.Alpine.store('ejNavSections') || !searchInput()) {
+            return;
+        }
+
+        event.preventDefault();
+        window.Alpine.store('ejNavSections').focusSearch();
+    });
+
+    // Down / up arrows walk through the results; up from the first one goes back to the field.
+    document.addEventListener('keydown', function (event) {
+        if ((event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || !document.documentElement.hasAttribute('data-ej-nav-filtering')) {
+            return;
+        }
+
+        var links = visibleLinks();
+        var at = links.indexOf(document.activeElement);
+
+        if (at === -1) {
+            return;
+        }
+
+        event.preventDefault();
+
+        if (event.key === 'ArrowDown') {
+            (links[at + 1] || links[at]).focus();
+        } else if (at === 0) {
+            searchInput().focus();
+        } else {
+            links[at - 1].focus();
+        }
+    });
+
     var observing = false;
 
     function observe() {
@@ -214,6 +352,12 @@
             window.requestAnimationFrame(function () {
                 queued = false;
                 ensureHeadings();
+
+                var store = window.Alpine && window.Alpine.store('ejNavSections');
+
+                if (store) {
+                    store.matches = applyFilter(store.query);  // a re-render brings back hidden links
+                }
             });
         }).observe(sidebar, { childList: true, subtree: true });
     }
@@ -222,12 +366,19 @@
         window.Alpine.store('ejNavSections', {
             open: '',
 
+            /** The menu search query and how many links it leaves (sidebar-search.blade.php). */
+            query: '',
+            matches: 0,
+
             init: function () {
                 var store = this;
                 var start = function () {
                     ensureHeadings();
                     store.open = initialSection();
                     observe();
+                    window.Alpine.effect(function () {
+                        store.matches = applyFilter(store.query);
+                    });
                 };
 
                 // Alpine normally starts after the body is parsed; wait for it if not.
@@ -238,15 +389,82 @@
                 }
             },
 
+            /** While searching every section is open; what does not match is hidden instead. */
             isOpen: function (key) {
-                return this.open === key;
+                return this.query.trim() !== '' || this.open === key;
             },
 
             toggle: function (key) {
+                if (this.query.trim() !== '') {
+                    return;  // the headings only show where the results are while searching
+                }
+
                 this.open = this.open === key ? '' : key;
                 remember(this.open);
             },
+
+            /** Enter in the search field: open the first link left. */
+            openFirst: function () {
+                var first = visibleLinks()[0];
+
+                if (this.query.trim() !== '' && first) {
+                    first.click();
+                }
+            },
+
+            /** Down arrow in the search field: into the results. */
+            focusFirst: function () {
+                var first = visibleLinks()[0];
+
+                if (this.query.trim() !== '' && first) {
+                    first.focus();
+                }
+            },
+
+            /** "/" or the rail button: expand the sidebar if it is the icon rail, then focus the field. */
+            focusSearch: function () {
+                var sidebar = window.Alpine.store('sidebar');
+
+                if (sidebar && !sidebar.isOpen) {
+                    sidebar.open();
+                }
+
+                window.setTimeout(function () {
+                    var input = searchInput();
+
+                    if (input) {
+                        input.focus();
+                        input.select();
+                    }
+                }, 50);
+            },
         });
+    });
+
+    // While searching, every group counts as unfolded, so the matches inside a folded group show.
+    // Filament's own groupIsCollapsed() is wrapped rather than its stored state changed (nothing is
+    // written to its localStorage). An item list cannot be forced open with CSS: Tailwind's base
+    // layer hides [hidden] with !important, and a layered !important beats any unlayered rule.
+    // Wrapped on alpine:initializing, after every store is registered but before the tree is
+    // initialised, so every x-show that reads it also depends on the query.
+    document.addEventListener('alpine:initializing', function () {
+        var sidebar = window.Alpine.store('sidebar');
+
+        if (!sidebar || typeof sidebar.groupIsCollapsed !== 'function') {
+            return;
+        }
+
+        var groupIsCollapsed = sidebar.groupIsCollapsed;
+
+        sidebar.groupIsCollapsed = function (label) {
+            var sections = window.Alpine.store('ejNavSections');
+
+            if (sections && sections.query.trim() !== '') {
+                return false;
+            }
+
+            return groupIsCollapsed.call(this, label);
+        };
     });
 
     // Filament's own store exists only once Alpine has started.

@@ -200,10 +200,13 @@ class AdminPanelProvider extends PanelProvider
             return $group;
         }
 
+        // data-ej-folded (hidden by ej-filament-layout.css in the expanded sidebar only) rather than
+        // x-show: an x-show here would wait on the x-collapse of the group's own item list, and when
+        // both change at once (clearing the menu search) Alpine never finished hiding the group.
         return $group->extraSidebarAttributes([
             'data-ej-section' => $section,
             'data-ej-section-label' => e(self::SECTIONS[$section]['label']),
-            'x-show' => "! \$store.sidebar.isOpen || \$store.ejNavSections.isOpen('{$section}')",
+            'x-bind:data-ej-folded' => "\$store.ejNavSections.isOpen('{$section}') ? false : true",
         ]);
     }
 
@@ -290,6 +293,8 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.reminders')->render())
             // The floating AI Assistant button (added after the port), the same one the classic layout shows.
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('ai.partials.launcher')->render())
+            // Menu search above the sidebar links (filters them as you type; "/" focuses it).
+            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn (): string => view('filament.sidebar-search')->render())
             ->navigationGroups(array_map(fn (string $g) => self::navigationGroup($g), self::GROUPS))
             // Legacy pages not yet rebuilt in Filament stay reachable from the panel sidebar.
             ->navigationItems(self::legacyNavigationItems())

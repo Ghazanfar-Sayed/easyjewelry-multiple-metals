@@ -231,10 +231,163 @@
     transform: none;
 }
 
+/* A group whose section is folded (data-ej-folded, AdminPanelProvider::navigationGroup()).
+   Expanded sidebar and mobile drawer only: the icon rail keeps every group icon. */
+.fi-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-folded] {
+    display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ej-nav-section-chevron {
         transition: none;
     }
+}
+
+/* Menu search (resources/views/filament/sidebar-search.blade.php) — pinned at the top of the
+   scrolling nav. The sticky box is a child of .fi-sidebar-nav, never the nav itself (see the
+   note at the top of this file). Its negative top / margin cover the nav's own padding so
+   links do not show above it while scrolling. */
+.ej-nav-search {
+    position: sticky;
+    top: calc(-1 * var(--ej-space-3));
+    z-index: 1;
+    margin: calc(-1 * var(--ej-space-3)) calc(-1 * var(--ej-space-1)) 0;
+    padding: var(--ej-space-3) var(--ej-space-1) 0;
+    background-color: var(--ej-sidebar);
+}
+
+/* Dark: the mobile drawer is gray-900; the desktop sidebar is transparent over the gray-950 body. */
+.dark .ej-nav-search {
+    background-color: var(--gray-900);
+}
+
+@media (min-width: 1024px) {
+    .dark .ej-nav-search {
+        background-color: var(--gray-950);
+    }
+}
+
+.ej-nav-search-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.ej-nav-search-icon {
+    position: absolute;
+    inset-inline-start: 10px;
+    width: 1rem;
+    height: 1rem;
+    color: var(--ej-ink-muted);
+    pointer-events: none;
+}
+
+.ej-nav-search-input {
+    width: 100%;
+    height: 36px;
+    padding-block: 0;
+    padding-inline: 32px 30px;
+    border: 1px solid var(--ej-sidebar-line);
+    border-radius: var(--radius-lg, .5rem);
+    background-color: #fff;
+    font-size: .875rem;
+    color: var(--ej-ink);
+}
+
+.ej-nav-search-input::placeholder {
+    color: var(--ej-ink-muted);
+    opacity: 1;
+}
+
+.ej-nav-search-input:focus {
+    outline: 2px solid var(--ej-focus);
+    outline-offset: -1px;
+    border-color: transparent;
+}
+
+.dark .ej-nav-search-input {
+    border-color: rgb(255 255 255 / 0.1);
+    background-color: rgb(255 255 255 / 0.05);
+    color: #fff;
+}
+
+.dark .ej-nav-search-icon,
+.dark .ej-nav-search-input::placeholder {
+    color: rgb(255 255 255 / 0.5);
+}
+
+.ej-nav-search-kbd {
+    position: absolute;
+    inset-inline-end: 8px;
+    min-width: 18px;
+    padding: 0 5px;
+    border: 1px solid var(--ej-sidebar-line);
+    border-radius: 4px;
+    font: 600 .6875rem/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-align: center;
+    color: var(--ej-ink-muted);
+    pointer-events: none;
+}
+
+.dark .ej-nav-search-kbd {
+    border-color: rgb(255 255 255 / 0.15);
+    color: rgb(255 255 255 / 0.5);
+}
+
+.ej-nav-search-rail-btn {
+    display: flex;
+    width: 40px;
+    height: 40px;
+    margin-inline: auto;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-lg, .5rem);
+    color: var(--ej-ink-muted);
+}
+
+.ej-nav-search-rail-btn svg {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+.ej-nav-search-rail-btn:hover,
+.ej-nav-search-rail-btn:focus-visible {
+    background-color: var(--ej-sidebar-hover);
+}
+
+.ej-nav-search-rail-btn:focus-visible {
+    outline: 2px solid var(--ej-focus);
+    outline-offset: -2px;
+}
+
+.dark .ej-nav-search-rail-btn {
+    color: rgb(255 255 255 / 0.6);
+}
+
+.dark .ej-nav-search-rail-btn:hover,
+.dark .ej-nav-search-rail-btn:focus-visible {
+    background-color: rgb(255 255 255 / 0.05);
+}
+
+.ej-nav-search-empty {
+    padding: var(--ej-space-3) var(--ej-space-2) 0;
+    font-size: .8125rem;
+    color: var(--ej-ink-muted);
+}
+
+.dark .ej-nav-search-empty {
+    color: rgb(255 255 255 / 0.5);
+}
+
+/* While searching (html[data-ej-nav-filtering], set by ej-sidebar-sections.js) whatever does
+   not match is hidden; the script unfolds the groups themselves. Expanded sidebar only, so
+   the icon rail keeps all of its icons. */
+html[data-ej-nav-filtering] .fi-sidebar.fi-sidebar-open .ej-nav-hidden {
+    display: none !important;
+}
+
+html[data-ej-nav-filtering] .fi-sidebar.fi-sidebar-open .fi-sidebar-group-collapse-btn {
+    visibility: hidden;
 }
 
 /* Active item / group in dark mode: the same edge marker the light theme uses. */

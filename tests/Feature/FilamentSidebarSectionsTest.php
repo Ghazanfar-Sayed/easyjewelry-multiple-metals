@@ -84,7 +84,8 @@ class FilamentSidebarSectionsTest extends TestCase
         preg_match('/<li[^>]*data-group-label="Metal Sales"[^>]*>/', $html, $tag);
 
         $this->assertStringContainsString('data-ej-section="sales"', $tag[0]);
-        $this->assertStringContainsString("x-show=\"! \$store.sidebar.isOpen || \$store.ejNavSections.isOpen('sales')\"", $tag[0]);
+        $this->assertStringContainsString("x-bind:data-ej-folded=\"\$store.ejNavSections.isOpen('sales') ? false : true\"", $tag[0]);
+        $this->assertStringNotContainsString('x-show', $tag[0], 'an x-show here waits on the x-collapse of the item list');
     }
 
     public function test_the_everyday_groups_are_not_in_a_section(): void
@@ -102,6 +103,22 @@ class FilamentSidebarSectionsTest extends TestCase
         $html = $this->actingAs($this->admin())->get('/admin/daily-report')->assertOk()->getContent();
 
         $this->assertMatchesRegularExpression('#<script src="[^"]*/assets/js/ej-sidebar-sections\.js\?v=\d+"></script>#', $html);
+    }
+
+    /** The menu search sits at the top of the sidebar nav, before the first group, bound to the store. */
+    public function test_the_menu_search_sits_above_the_sidebar_links(): void
+    {
+        $html = $this->actingAs($this->admin())->get('/admin/daily-report')->assertOk()->getContent();
+
+        $nav = strpos($html, 'class="fi-sidebar-nav"');
+        $search = strpos($html, 'id="ej-nav-search-input"');
+        $groups = strpos($html, '<ul class="fi-sidebar-nav-groups"');
+
+        $this->assertNotFalse($search, 'the menu search is missing');
+        $this->assertGreaterThan($nav, $search, 'the menu search is outside the sidebar nav');
+        $this->assertLessThan($groups, $search, 'the menu search is below the links');
+        $this->assertStringContainsString('x-model="$store.ejNavSections.query"', $html);
+        $this->assertSame(1, substr_count($html, 'id="ej-nav-search-input"'));
     }
 
     /** A section the role may open nothing under has no group, so the script draws no heading for it. */
