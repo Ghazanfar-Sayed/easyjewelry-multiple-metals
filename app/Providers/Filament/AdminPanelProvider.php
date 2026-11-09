@@ -43,32 +43,40 @@ use Throwable;
  */
 class AdminPanelProvider extends PanelProvider
 {
+    /** Groups above the first section, always on screen (AI Assistant: added after the port). */
+    public const EVERYDAY_GROUPS = ['Reminders', 'Search', 'AI Assistant'];
+
     /**
-     * Sidebar groups, in the order of the classic sidebar's sections (resources/views/layouts/app.blade.php):
-     * a page is found by the part of the business it belongs to, not by the table behind it.
+     * The sidebar's sections — the classic sidebar's section headers (resources/views/layouts/app.blade.php,
+     * data-section) with the groups laid out under each: a page is found by the part of the business it
+     * belongs to, not by the table behind it. Keys match the classic data-section keys.
      *
-     * Filament has one level of grouping, so the sections live in this order rather than as
-     * headings; the comments mark where each one starts and the two sidebars stay in step.
+     * Filament has one level of grouping, so the section level is drawn on top of it: every group of a
+     * section carries data-ej-section (navigationGroups() below) and public/assets/js/ej-sidebar-sections.js
+     * puts a heading above the first one. Like classic, the sections are an accordion: one is open at a time.
      */
+    public const SECTIONS = [
+        'sales' => ['label' => 'Sales', 'groups' => ['Metal Sales', 'Sales Return Credit Notes', 'Orders', 'Metal Layaway']],
+        'purchasing' => ['label' => 'Purchasing', 'groups' => ['Metal Purchases', 'Purchase Return Debit Notes']],
+        'inventory' => ['label' => 'Inventory', 'groups' => ['Metal Items', 'Metal Barcodes', 'Metal Transfers', 'Metal Exchanges', 'Inventory Locations', 'Metal Stocktakings']],
+        'position' => ['label' => 'Metal Position', 'groups' => ['Metal Fixings', 'Trading', 'Metal Revaluations']],
+        'parties' => ['label' => 'Parties & Settlements', 'groups' => ['Parties', 'Metal Transactions', 'Currency Transactions', 'Scheme', 'Loan']],
+        'accounting' => ['label' => 'Accounting', 'groups' => ['Accounts', 'Journals', 'Cheques', 'Bank Transfers', 'Openings']],
+        'reports' => ['label' => 'Reports', 'groups' => ['Reports', 'VAT Reports']],
+        'admin' => ['label' => 'Administration', 'groups' => ['Users', 'Settings', 'Shopify']],
+    ];
+
+    /** Sidebar groups in order: the everyday groups, then every section's groups. */
     public const GROUPS = [
-        // Everyday (AI Assistant: added after the port)
-        'Reminders', 'Search', 'AI Assistant',
-        // Sales
-        'Metal Sales', 'Sales Return Credit Notes', 'Orders', 'Metal Layaway',
-        // Purchasing
-        'Metal Purchases', 'Purchase Return Debit Notes',
-        // Inventory
-        'Metal Items', 'Metal Barcodes', 'Metal Transfers', 'Metal Exchanges', 'Inventory Locations', 'Metal Stocktakings',
-        // Metal position
-        'Metal Fixings', 'Trading', 'Metal Revaluations',
-        // Parties & settlements
-        'Parties', 'Metal Transactions', 'Currency Transactions', 'Scheme', 'Loan',
-        // Accounting
-        'Accounts', 'Journals', 'Cheques', 'Bank Transfers', 'Openings',
-        // Reports
-        'Reports', 'VAT Reports',
-        // Administration
-        'Users', 'Settings', 'Shopify',
+        ...self::EVERYDAY_GROUPS,
+        ...self::SECTIONS['sales']['groups'],
+        ...self::SECTIONS['purchasing']['groups'],
+        ...self::SECTIONS['inventory']['groups'],
+        ...self::SECTIONS['position']['groups'],
+        ...self::SECTIONS['parties']['groups'],
+        ...self::SECTIONS['accounting']['groups'],
+        ...self::SECTIONS['reports']['groups'],
+        ...self::SECTIONS['admin']['groups'],
     ];
 
     /**
@@ -177,6 +185,46 @@ class AdminPanelProvider extends PanelProvider
         }
     }
 
+    /**
+     * One navigation group, tagged with its section. A group outside every section (the everyday
+     * groups) is left as it is. In the expanded sidebar a group shows only while its section is the
+     * open one; the icon rail always shows every group icon, so nothing is out of reach there.
+     */
+    public static function navigationGroup(string $label): NavigationGroup
+    {
+        $group = NavigationGroup::make($label)->icon(self::GROUP_ICONS[$label] ?? null)->collapsed();
+
+        $section = self::sectionOf($label);
+
+        if ($section === null) {
+            return $group;
+        }
+
+        return $group->extraSidebarAttributes([
+            'data-ej-section' => $section,
+            'data-ej-section-label' => e(self::SECTIONS[$section]['label']),
+            'x-show' => "! \$store.sidebar.isOpen || \$store.ejNavSections.isOpen('{$section}')",
+        ]);
+    }
+
+    /** Key of the section a group sits under, or null for a group above the sections. */
+    public static function sectionOf(string $group): ?string
+    {
+        foreach (self::SECTIONS as $key => $section) {
+            if (in_array($group, $section['groups'], true)) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /** <script> from public/assets/js, cache-busted by its modification time. */
+    protected static function script(string $file): string
+    {
+        return '<script src="'.asset('assets/js/'.$file).'?v='.@filemtime(public_path('assets/js/'.$file)).'"></script>';
+    }
+
     /** <link> to a stylesheet in public/css, cache-busted by its modification time. */
     protected static function stylesheet(string $file): string
     {
@@ -231,7 +279,8 @@ class AdminPanelProvider extends PanelProvider
             // Colors (ej-filament-theme.css), then spacing / density / icon rail (ej-filament-layout.css).
             ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): string => self::stylesheet('ej-filament-theme.css')
                 .self::stylesheet('ej-filament-layout.css'))
-            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => self::railDefaultScript())
+            // The sidebar sections (SECTIONS): registers its Alpine store on alpine:init, so it loads in the <head>.
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => self::railDefaultScript().self::script('ej-sidebar-sections.js'))
             // The classic navbar's rate bar (Spot $, 22K g/AED, per-karat rates) in the panel
             // topbar too — one shared set of rates for both UIs (App\Services\MetalRates).
             // After the logo, not TOPBAR_START: that hook renders before the brand, which put
@@ -241,7 +290,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.reminders')->render())
             // The floating AI Assistant button (added after the port), the same one the classic layout shows.
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('ai.partials.launcher')->render())
-            ->navigationGroups(array_map(fn (string $g) => NavigationGroup::make($g)->icon(self::GROUP_ICONS[$g] ?? null)->collapsed(), self::GROUPS))
+            ->navigationGroups(array_map(fn (string $g) => self::navigationGroup($g), self::GROUPS))
             // Legacy pages not yet rebuilt in Filament stay reachable from the panel sidebar.
             ->navigationItems(self::legacyNavigationItems())
             ->userMenuItems([
