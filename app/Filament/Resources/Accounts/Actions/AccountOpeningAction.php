@@ -8,6 +8,7 @@ use App\Models\Account;
 use App\Models\Party;
 use App\Support\Legacy;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -16,8 +17,8 @@ use Filament\Support\Icons\Heroicon;
 
 /**
  * "Edit Account Opening" (legacy modals/modaleditaccountopening.php): sets
- * currency_opening_balance (+ currency) and stamps opening_edit_date and
- * opening_editor with the current user. Its "From" names the shareholder on the
+ * currency_opening_balance (+ currency), its "As of" date (opening_edit_date, QuickBooks
+ * "as of"; the legacy modal stamped today) and opening_editor with the current user. Its "From" names the shareholder on the
  * other side, as on a metal opening (Party::openingsFrom()).
  */
 class AccountOpeningAction
@@ -39,6 +40,7 @@ class AccountOpeningAction
                 'name' => $record->name,
                 'currency_opening_balance' => (float) $record->currency_opening_balance,
                 'currency' => $record->currency,
+                'opening_edit_date' => self::asOf($record),
                 'opening_from_party' => Party::openingFromDefault($record) ?: null,
             ], 'account_opening', $record->getKey()))
             ->schema([
@@ -56,6 +58,12 @@ class AccountOpeningAction
                     ->step(1 / (10 ** $amountAccuracy))
                     ->required()
                     ->suffix(fn (Account $record) => (string) fetchcurrencyabb($record->currency)),
+
+                DatePicker::make('opening_edit_date')
+                    ->label('As of')
+                    ->native(false)
+                    ->displayFormat('d/m/Y')
+                    ->required(),
 
                 Select::make('currency')
                     ->label('Currency')
@@ -78,7 +86,7 @@ class AccountOpeningAction
                 $before = captureAccountOpeningState($record->getKey());
 
                 $record->forceFill([
-                    'opening_edit_date' => date('Y-m-d'),
+                    'opening_edit_date' => ! empty($data['opening_edit_date']) ? date('Y-m-d', strtotime((string) $data['opening_edit_date'])) : date('Y-m-d'),
                     'opening_editor' => Legacy::userId(),
                     'currency_opening_balance' => (float) $data['currency_opening_balance'],
                     'currency' => (int) ($data['currency'] ?? $record->currency),
@@ -88,5 +96,15 @@ class AccountOpeningAction
 
                 Notification::make()->success()->title('Opening balance saved')->send();
             });
+    }
+
+    /** The opening's "as of" date: the one it was given, today for an account without an opening yet. */
+    private static function asOf(Account $record): string
+    {
+        $date = (string) $record->opening_edit_date;
+
+        return (int) $record->opening_editor !== 0 && $date !== '' && ! str_starts_with($date, '0000-00-00')
+            ? substr($date, 0, 10)
+            : date('Y-m-d');
     }
 }

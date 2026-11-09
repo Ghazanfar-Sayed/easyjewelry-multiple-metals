@@ -421,14 +421,15 @@ class ShareholderOpeningTest extends TestCase
         $this->assertTrue(Party::isShareholderOf($this->shareholder, $this->branch));
     }
 
-    public function test_an_older_opening_can_be_edited_without_from(): void
+    public function test_an_older_opening_needs_a_from_when_edited(): void
     {
+        // every opening goes into Shareholders, an older one too once it is edited
         $id = $this->opening(0);
         DB::table('tbl_item_nonbarcode')->insert(['item_id' => $this->nonBarcodeItem, 'rem_qty' => 1, 'rem_gweight' => 100, 'rem_pweight' => 50, 'branch' => $this->branch]);
 
         Livewire::test(EditOpening::class, ['record' => $id])
             ->call('save')
-            ->assertHasNoFormErrors();
+            ->assertHasFormErrors(['from_party' => 'required']);
 
         $this->assertSame(0, (int) DB::table('tbl_opening')->where('id', $id)->value('from_party'));
     }

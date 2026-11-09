@@ -70,9 +70,9 @@ class EditopeningController extends PageController
             return back();
         }
 
-        // an opening from before "From" existed may stay without one
+        // every opening goes into Shareholders, an older one too once it is edited
         $from_party = (int) $request->input('from_party');
-        if ($from_party !== 0 ? ! Party::isShareholderOf($from_party, $branch) : (int) ($roweditopening->from_party ?? 0) !== 0) {
+        if (! Party::isShareholderOf($from_party, $branch)) {
             return swal_redirect('Please try again !', 'Please choose the shareholder this metal came from.');
         }
 

@@ -160,4 +160,28 @@ class AccountResource extends Resource
 
         return $data;
     }
+
+    /**
+     * The opening of the add form (QuickBooks "Opening balance ... as of") onto the columns the
+     * "Opening balance" action fills: the signed amount, its date and the shareholder on the other
+     * side, stamped with the user. No amount (or a Shareholders account) leaves them untouched.
+     */
+    public static function applyOpening(array $data, int|string $userId): array
+    {
+        $amount = (float) ($data['opening_balance'] ?? 0);
+        $from = (int) ($data['opening_from_party'] ?? 0);
+        $date = (string) ($data['opening_date'] ?? '');
+        unset($data['opening_balance'], $data['opening_date'], $data['opening_from_party']);
+
+        if ($amount == 0 || (int) ($data['type'] ?? 0) === Account::SHAREHOLDERS) {
+            return $data;
+        }
+
+        return $data + [
+            'currency_opening_balance' => $amount,
+            'opening_edit_date' => $date !== '' ? date('Y-m-d', strtotime($date)) : date('Y-m-d'),
+            'opening_editor' => (int) $userId,
+            'opening_from_party' => $from,
+        ];
+    }
 }
