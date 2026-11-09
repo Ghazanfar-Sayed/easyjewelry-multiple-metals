@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Eloquent model for `tbl_vat_code` (not in the legacy app): the VAT code of a metal item
@@ -26,6 +27,20 @@ class VatCode extends Model
 
     /** The code an item gets from a karat preset: SR when taxable, ZR when not (the seeded codes). */
     public const PRESETS = [1 => 'SR', 2 => 'ZR'];
+
+    /**
+     * The FTA tax codes (Requirements Document, Appendix 3; FTA plan F4). They cannot be deleted or
+     * renamed: the lines of saved documents and the VAT reports refer to them by code.
+     */
+    public const FTA_CODES = ['SR', 'ZR', 'EX', 'OS', 'RC', 'IG', 'OA', 'IA'];
+
+    /** tbl_vat_code.kind: chosen on items / set by the tax-code rules / for VAT return corrections. */
+    public const KIND_ITEM = 'item';
+
+    public static function isFtaCode(?string $code): bool
+    {
+        return in_array(strtoupper((string) $code), self::FTA_CODES, true);
+    }
 
     public function items(): HasMany
     {
@@ -101,9 +116,12 @@ class VatCode extends Model
         return $code->code.' — '.$code->name.' ('.rtrim(rtrim(number_format((float) $code->rate, 2, '.', ''), '0'), '.').'%)';
     }
 
-    /** id => label, for the item forms. */
+    /** id => label, for the item forms: the "item" codes (RC / IG are set by the rules, OA / IA are corrections). */
     public static function options(): array
     {
-        return DB::table('tbl_vat_code')->orderBy('code')->get()->mapWithKeys(fn (object $code) => [(int) $code->id => self::label($code)])->all();
+        return DB::table('tbl_vat_code')
+            ->when(Schema::hasColumn('tbl_vat_code', 'kind'), fn ($q) => $q->where('kind', self::KIND_ITEM))
+            ->orderBy('code')->get()
+            ->mapWithKeys(fn (object $code) => [(int) $code->id => self::label($code)])->all();
     }
 }

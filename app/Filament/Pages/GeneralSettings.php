@@ -11,6 +11,7 @@ use App\Support\ClosingDate;
 use App\Support\Emirates;
 use App\Support\LegacyAccess;
 use App\Support\PrintLocale;
+use App\Support\TaxCodeResolver;
 use App\Support\TaxProfile;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -101,6 +102,8 @@ class GeneralSettings extends Page
             'tan' => $r->tan ?? '',
             'tax_agent_name' => $r->tax_agent_name ?? '',
             'taan' => $r->taan ?? '',
+            'vat_tax_free_sales_code' => TaxCodeResolver::taxFreeSalesCode(),
+            'vat_rc_purchases' => TaxCodeResolver::rcPurchases(),
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
             'exchange_rate_accuracy' => (int) ($r->exchange_rate_accuracy ?? 4),
             'weight_accuracy' => (int) ($r->weight_accuracy ?? 3),
@@ -169,6 +172,22 @@ class GeneralSettings extends Page
                             TextInput::make('tan')->label('TAN (Tax Agency Number)')->maxLength(20),
                             TextInput::make('tax_agent_name')->label('Tax Agent Name')->maxLength(100),
                             TextInput::make('taan')->label('TAAN (Tax Agent Approval Number)')->maxLength(20),
+                        ]),
+
+                    // FTA plan F4 (App\Support\TaxCodeResolver): the defaults of the tax codes of the lines
+                    Section::make('VAT rules')
+                        ->description('How lines without VAT are coded (SR, ZR, EX, OS, RC, IG) for the VAT return and the FTA Audit File. Confirm these with your tax agent; the codes are kept on each line when the document is saved.')
+                        ->columns(2)
+                        ->collapsible()
+                        ->schema([
+                            Select::make('vat_tax_free_sales_code')
+                                ->label('A tax-free sale with no other reason is')
+                                ->options(['ZR' => 'ZR — Zero Rated', 'OS' => 'OS — Out of Scope', 'EX' => 'EX — Exempt'])
+                                ->native(false)->selectablePlaceholder(false)->required()
+                                ->helperText('Exports, intra-GCC sales and sales under a buyer\'s reverse-charge declaration get their own codes first.'),
+                            Toggle::make('vat_rc_purchases')
+                                ->label('We give reverse-charge declarations to our VAT registered gold suppliers')
+                                ->helperText('Then a tax-free bill from a VAT registered UAE supplier is reverse charge (RC): the company accounts for its VAT.'),
                         ]),
 
                     Section::make('Printing')
@@ -423,6 +442,8 @@ class GeneralSettings extends Page
             'exchange_rate_accuracy' => (int) ($data['exchange_rate_accuracy'] ?? 0),
             'weight_accuracy' => (int) ($data['weight_accuracy'] ?? 0),
             'amount_accuracy' => (int) ($data['amount_accuracy'] ?? 0),
+            'vat_tax_free_sales_code' => in_array($data['vat_tax_free_sales_code'] ?? '', TaxCodeResolver::TAX_FREE_SALES_CODES, true) ? $data['vat_tax_free_sales_code'] : 'ZR',
+            'vat_rc_purchases' => ! empty($data['vat_rc_purchases']) ? 1 : 0,
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
         ]);

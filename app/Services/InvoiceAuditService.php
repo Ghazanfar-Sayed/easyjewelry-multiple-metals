@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\ClosingDate;
+use App\Support\TaxCodeStamper;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -450,10 +451,12 @@ class InvoiceAuditService
         foreach (static::pairBuckets(static::HAS_LINES ? ($before['lines'] ?? []) : [], static::HAS_LINES ? ($after['lines'] ?? []) : [], [static::class, 'lineIdentity']) as $pair) {
             if ($pair['before'] === null) {
                 $changes[] = ['field' => 'Line added', 'before' => '', 'after' => static::lineText($pair['after'])];
+
                 continue;
             }
             if ($pair['after'] === null) {
                 $changes[] = ['field' => 'Line removed', 'before' => static::lineText($pair['before']), 'after' => ''];
+
                 continue;
             }
             $title = static::lineTitle($pair['after']);
@@ -470,10 +473,12 @@ class InvoiceAuditService
         foreach (static::pairBuckets($before['payments'] ?? [], $after['payments'] ?? [], [static::class, 'paymentIdentity']) as $pair) {
             if ($pair['before'] === null) {
                 $changes[] = ['field' => 'Payment added', 'before' => '', 'after' => static::paymentText($pair['after'])];
+
                 continue;
             }
             if ($pair['after'] === null) {
                 $changes[] = ['field' => 'Payment removed', 'before' => static::paymentText($pair['before']), 'after' => ''];
+
                 continue;
             }
             if (! static::sameValue($pair['before']['amount'], $pair['after']['amount'], 'amount')) {
@@ -541,6 +546,10 @@ class InvoiceAuditService
 
     public static function record($docId, string $action, $userId, ?array $before = null): void
     {
+        // FTA plan F4: every save of an invoice, return, bill or expense cheque ends here, so the
+        // tax code of each line is stamped now (before the snapshot); a no-op for other documents
+        TaxCodeStamper::afterAudit(static::class, (int) $docId, $action);
+
         try {
             $invoiceId = (int) $docId;
             $userId = (int) $userId;

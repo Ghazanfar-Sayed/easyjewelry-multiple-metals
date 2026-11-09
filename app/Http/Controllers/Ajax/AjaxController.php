@@ -9,6 +9,7 @@ use App\Models\Account;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
+use App\Models\VatCode;
 use App\Services\BranchStockPull;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\GoldRateFeed;
@@ -478,8 +479,9 @@ class AjaxController extends Controller
                     break;
 
                 case 43:
-                    // A VAT code still given to an item is kept (the list disables its button too).
-                    if (! DB::table('tbl_item')->where('vat_code_id', $id)->exists()) {
+                    // A VAT code still given to an item, and an FTA code (FTA plan F4), is kept (the list disables its button too).
+                    if (! DB::table('tbl_item')->where('vat_code_id', $id)->exists()
+                        && ! VatCode::isFtaCode(DB::table('tbl_vat_code')->where('id', $id)->value('code'))) {
                         DB::table('tbl_vat_code')->where('id', $id)->delete();
                     }
                     break;

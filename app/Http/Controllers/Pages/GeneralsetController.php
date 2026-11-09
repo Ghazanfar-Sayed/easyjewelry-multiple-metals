@@ -6,6 +6,7 @@ use App\Services\SiteConfig;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\TaxCodeResolver;
 use App\Support\TaxProfile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -92,6 +93,10 @@ class GeneralsetController extends PageController
                 'exchange_rate_accuracy' => (int) $request->input('exchange_rate_accuracy', 0),
                 'weight_accuracy' => (int) $request->input('weight_accuracy', 0),
                 'amount_accuracy' => (int) $request->input('amount_accuracy', 0),
+                // VAT rules (FTA plan F4, App\Support\TaxCodeResolver); a form without them keeps the stored ones
+                'vat_tax_free_sales_code' => in_array((string) $request->input('vat_tax_free_sales_code'), TaxCodeResolver::TAX_FREE_SALES_CODES, true)
+                    ? (string) $request->input('vat_tax_free_sales_code') : TaxCodeResolver::taxFreeSalesCode(),
+                'vat_rc_purchases' => $request->has('vat_rc_purchases') ? ($request->boolean('vat_rc_purchases') ? 1 : 0) : (TaxCodeResolver::rcPurchases() ? 1 : 0),
                 'print_language' => array_key_exists((string) $request->input('print_language'), PrintLocale::LANGUAGES) ? (string) $request->input('print_language') : PrintLocale::language(),
                 'country' => array_key_exists((string) $request->input('country'), PrintLocale::COUNTRIES) ? (string) $request->input('country') : PrintLocale::country(),
             ]);

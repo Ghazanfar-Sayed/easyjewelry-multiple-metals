@@ -63,6 +63,9 @@ class SiteConfig
             // the VAT return periods chosen on the VAT Report page (App\Support\VatPeriods): 1-3 = the month
             // the first quarter starts in, 0 = monthly
             'vat_period' => (int) ($r->vat_period ?? 2),
+            // Settings > General "VAT rules" (FTA plan F4, App\Support\TaxCodeResolver)
+            'vat_tax_free_sales_code' => (string) ($r->vat_tax_free_sales_code ?? 'ZR'),
+            'vat_rc_purchases' => (bool) ($r->vat_rc_purchases ?? true),
             // The legacy config multiplied the stored value by 0.27218291. The column is read-only
             // in both settings screens, so a 0 (fresh install) falls back to the legacy 31.1035 —
             // every metal-rate conversion divides by this value.

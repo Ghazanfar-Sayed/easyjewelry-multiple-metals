@@ -15,3 +15,6 @@ Schedule::call(fn () => App\Services\Ai\AiFiles::prune())->daily()->name('ai-fil
 
 // IP Blocking (port-era): drop blocked attempts older than config('ipblocking.log_days').
 Schedule::call(fn () => App\Services\IpBlocking\IpBlocker::prune())->daily()->name('ip-block-log-prune');
+
+// FTA plan F4: stamp the tax code onto any document line saved without one (a save path that missed it).
+Schedule::command('ej:fta:stamp-tax-codes')->dailyAt('02:30')->withoutOverlapping();

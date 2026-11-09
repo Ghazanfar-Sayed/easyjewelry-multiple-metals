@@ -164,6 +164,30 @@
         </div>
         <br>
 
+        {{-- PORT-ERA ADDITION (FTA plan F4, App\Support\TaxCodeResolver): the defaults of the lines' tax codes. --}}
+        <div class="row">
+          <div class="col-md-12" style="color:#6c757d;margin-bottom:6px">
+            <b>VAT rules</b> — how lines without VAT are coded (SR, ZR, EX, OS, RC, IG) for the VAT return and the FTA Audit File. Confirm these with your tax agent.
+          </div>
+
+          <div class="col-md-4">
+                <label>A tax-free sale with no other reason is</label>
+                <select class="form-control" name="vat_tax_free_sales_code">
+                  @foreach (['ZR' => 'ZR — Zero Rated', 'OS' => 'OS — Out of Scope', 'EX' => 'EX — Exempt'] as $vatRuleCode => $vatRuleLabel)
+                    <option value="{{ $vatRuleCode }}" @selected(\App\Support\TaxCodeResolver::taxFreeSalesCode() === $vatRuleCode)>{{ $vatRuleLabel }}</option>
+                  @endforeach
+                </select>
+                <small style="color:#6c757d">Exports, intra-GCC sales and sales under a buyer's reverse-charge declaration get their own codes first.</small>
+          </div>
+
+          <div class="col-md-8" style="padding-top:32px">
+                <input type="hidden" name="vat_rc_purchases" value="0">
+                <label style="font-weight:normal"><input type="checkbox" name="vat_rc_purchases" value="1" @checked(\App\Support\TaxCodeResolver::rcPurchases())>
+                  We give reverse-charge declarations to our VAT registered gold suppliers (a tax-free bill from one is reverse charge, RC)</label>
+          </div>
+        </div>
+        <br>
+
         {{-- Language and country of the printed documents (App\Support\PrintLocale) --}}
         <div class="row">
 
