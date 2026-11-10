@@ -6,6 +6,7 @@ use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Support\BillMath;
 use App\Models\BillNumber;
 use App\Support\BillImport;
+use App\Support\BillReference;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -80,8 +81,13 @@ final class BillWriter
     }
 
     /** tbl_bill columns shared by the insert and the update. */
-    private static function billColumns(array $data): array
+    private static function billColumns(array $data, ?int $billId = null): array
     {
+        // FTA plan F10: a supplier's invoice number is entered on one bill only
+        if (($refError = BillReference::duplicateError($data['party'] ?? null, $data['billrefnumber'] ?? '', $billId)) !== null) {
+            throw ValidationException::withMessages(['data.billrefnumber' => $refError]);
+        }
+
         // FTA plan F5: the import details, with the classic pages' rules (the form validates them too)
         [$import, $importError] = BillImport::fromInput($data);
         if ($importError !== null) {
@@ -180,7 +186,7 @@ final class BillWriter
         DB::table('tbl_fix_metal')->where('bill_id', $billId)->delete();
         DB::table('tbl_transaction_currency')->where('billidpaid', $billId)->delete();
 
-        DB::table('tbl_bill')->where('id', $billId)->update(self::billColumns($data));
+        DB::table('tbl_bill')->where('id', $billId)->update(self::billColumns($data, $billId));
 
         $barcodes = self::insertBody($billId, $data, $userId, $branch);
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Exceptions\BranchStockPullException;
 use App\Services\BranchStockPull;
+use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -125,11 +126,14 @@ class CreateinvoiceController extends PageController
 
         // a BranchStockPullException rolls everything back and renders as a SweetAlert
         DB::transaction(function () use (
-            &$failed, $request, $branch, $userId, $invoice_id, $invoiceDate, $invoiceCurrency, $subtotalmaking, $totalmaking,
+            &$failed, $request, $branch, $userId, &$invoice_id, $invoiceDate, $invoiceCurrency, $subtotalmaking, $totalmaking,
             $createinvoicebranch, $itemIds, $productdetailsid, $productdesc, $productpurity, $productqty, $productgweight,
             $productpweight, $productunitmaking, $producttotalmaking, $productsubtotal, $productvat, $producttotal,
             $productbarcodeable, $paymentmethod, $paymentbank, $paymentamount, $foreign
         ) {
+            // FTA plan F10: the number is taken with the counter row locked (InvoiceNumber::take), which moves the counter
+            $invoice_id = InvoiceNumber::take($createinvoicebranch) ?? $invoice_id;
+
             try {
                 // Casts: ConvertEmptyStringsToNull turns a blank optional field (Invoice Ref, Rounding,
                 // Credit) into NULL, which these NOT NULL columns reject; legacy stored '' / 0 instead.
@@ -166,21 +170,6 @@ class CreateinvoiceController extends PageController
                 $failed = true;
 
                 return;
-            }
-
-            $branch_name = null;
-            if ($createinvoicebranch == 1) {
-                $branch_name = 'branch_1';
-            } elseif ($createinvoicebranch == 2) {
-                $branch_name = 'branch_2';
-            } elseif ($createinvoicebranch == 3) {
-                $branch_name = 'branch_3';
-            } elseif ($createinvoicebranch == 4) {
-                $branch_name = 'branch_4';
-            }
-
-            if ($branch_name !== null) {
-                DB::table('tbl_invoice_number')->where('id', 1)->increment($branch_name);
             }
 
             if ($foreign !== []) {

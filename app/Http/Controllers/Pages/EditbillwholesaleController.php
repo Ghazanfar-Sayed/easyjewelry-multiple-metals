@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\BillImport;
+use App\Support\BillReference;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -72,6 +73,11 @@ class EditbillwholesaleController extends PageController
         // FTA plan F5: the import details (customs declaration, import VAT, country of origin)
         if (($importError = BillImport::fromClassic($request->all())[1]) !== null) {
             return swal_redirect('Please try again !', $importError['message']);
+        }
+
+        // FTA plan F10: a supplier's invoice number is entered on one bill only
+        if (($refError = BillReference::duplicateError($request->input('party'), $request->input('billrefnumber'), (int) $request->query('id'))) !== null) {
+            return swal_redirect('Please try again !', $refError);
         }
         $vars = $this->load($request);
         $id = $vars['id'];

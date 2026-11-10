@@ -1,6 +1,8 @@
 {{-- Port of invoice1.php (stand-alone print view; never used includes/header.php) --}}
 @extends('layouts.print')
 @use('App\Support\PrintLocale')
+{{-- FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars) --}}
+@php($tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null))
 @section('print-document', '1')
 @php($showvat = PrintLocale::showVat($rowinvoice->vat))
 
@@ -136,10 +138,10 @@
                 <div class="columntype">
 
                     @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">
-                        فاتورة ضريبية
+                        {{ $tax->titleAr() }}
                     </div>@endif
 
-		            <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
+		            <div>{{ pt($tax->title()) }}</div>
 
                 </div>
 
@@ -155,7 +157,7 @@
 
 
 
-		            <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
+		            <div>{{ pt($tax->title()) }}</div>
 
                 </div>
 
@@ -182,7 +184,7 @@
 
                 <span >@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
 
-                <span >@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                <span >@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')<b>{{ pt($tax->customer['trn_label']) }}:</b> {{ $rowparty->trn }}<br>@endif</span>
             </div>
 
 
@@ -283,6 +285,8 @@
             </br>
 
             </br>
+                @include('print.partials.tax-particulars')
+
                 <table >
                     <tr style="border:0px; text-align:center;line-height:2;background-color:Gainsboro">
                                 <td colspan="10" style="border-inline-end:0px"><strong>{{ pt('Payment') }} </strong></td>
@@ -327,7 +331,7 @@
             @if (($rowbranch->landline_number ?? '') != '')  <i class='fas fa-phone-alt'></i>  : {{ $rowbranch->landline_number }}@endif
             @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-mobile'></i>  : {{ $rowbranch->mobile_number }}@endif
             @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<i class='fas fa-envelope'></i>  : {{ $rowbranch->email }}@endif
-            @if (PrintLocale::vat() && ($rowbranch->trn ?? '') != '')  <i class='fas fa-file-signature'></i>  : {{ $rowbranch->trn }}@endif
+            @if (PrintLocale::vat() && cfg('trn') != '')  <i class='fas fa-file-signature'></i>  : {{ cfg('trn') }}@endif
         </div>
 
 

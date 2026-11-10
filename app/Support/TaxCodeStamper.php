@@ -95,12 +95,18 @@ class TaxCodeStamper
         return $count;
     }
 
-    /** @param  Collection<int, object>  $rows */
-    private static function stampLines(string $kind, object $document, $rows): int
+    /**
+     * line id => the tax code the rules give it today (nothing is written): what stamp() stores, and
+     * what a print of a line saved before the codes were stamped shows.
+     *
+     * @param  Collection<int, object>  $rows
+     * @return array<int, string>
+     */
+    public static function codesFor(string $kind, object $document, $rows): array
     {
-        [, $lines, , $taxColumn, $side] = self::DOCUMENTS[$kind];
+        [, , , $taxColumn, $side] = self::DOCUMENTS[$kind];
         if ($rows->isEmpty()) {
-            return 0;
+            return [];
         }
 
         $party = (int) ($document->party ?? 0) > 0 ? DB::table('tbl_party')->where('id', (int) $document->party)->first() : null;
@@ -118,13 +124,69 @@ class TaxCodeStamper
                 ->all();
         }
 
+        // FTA plan F7: a credit / debit note keeps the VAT treatment of the invoice / bill it corrects
+        $originalCodes = self::originalCodes($kind, $document);
+
+        $codes = [];
+        foreach ($rows as $row) {
+            $row = (object) $row;
+            if (isset($originalCodes[(int) ($row->item_id ?? 0)])) {
+                $codes[(int) ($row->id ?? 0)] = $originalCodes[(int) $row->item_id];
+
+                continue;
+            }
+            $item = $items[(int) ($row->item_id ?? 0)] ?? null;
+            $vat = $kind === 'expense' ? (float) ($row->total ?? 0) - (float) ($row->subtotal ?? 0) : (float) ($row->vat ?? 0);
+            $codes[(int) ($row->id ?? 0)] = TaxCodeResolver::resolve($side, $taxable, $vat, $item->code ?? null, isset($item->taxable) ? (int) $item->taxable : null, $party, $date);
+        }
+
+        return $codes;
+    }
+
+    /**
+     * item id => the tax code of that item on the original document of a sales return (its original
+     * invoice) or a purchase return (its original bill); [] for any other document or none named.
+     *
+     * @return array<int, string>
+     */
+    private static function originalCodes(string $kind, object $document): array
+    {
+        [$originalKind, $column] = match ($kind) {
+            'salesreturn' => ['invoice', 'original_invoice_id'],
+            'purchasereturn' => ['bill', 'original_bill_id'],
+            default => [null, null],
+        };
+        $originalId = $column ? (int) ($document->{$column} ?? 0) : 0;
+        if ($originalId <= 0) {
+            return [];
+        }
+
+        [$header, $lines, $key] = self::DOCUMENTS[$originalKind];
+        $original = DB::table($header)->where('id', $originalId)->first();
+        if ($original === null) {
+            return [];
+        }
+        $originalLines = DB::table($lines)->where($key, $originalId)->orderBy('id')->get();
+        $computed = $originalLines->contains(fn ($line) => $line->vat_code === null) ? self::codesFor($originalKind, $original, $originalLines) : [];
+
+        $codes = [];
+        foreach ($originalLines as $line) {
+            // the first line of the item decides (an item sold twice on one invoice has one treatment)
+            $codes[(int) $line->item_id] ??= (string) ($line->vat_code ?? $computed[(int) $line->id] ?? '');
+        }
+
+        return array_filter($codes, fn ($code) => $code !== '');
+    }
+
+    /** @param  Collection<int, object>  $rows */
+    private static function stampLines(string $kind, object $document, $rows): int
+    {
+        $lines = self::DOCUMENTS[$kind][1];
+
         // one update per code and rate
         $groups = [];
-        foreach ($rows as $row) {
-            $item = $items[(int) ($row->item_id ?? 0)] ?? null;
-            $vat = $kind === 'expense' ? (float) $row->total - (float) $row->subtotal : (float) $row->vat;
-            $code = TaxCodeResolver::resolve($side, $taxable, $vat, $item->code ?? null, isset($item->taxable) ? (int) $item->taxable : null, $party, $date);
-            $groups[$code][] = (int) $row->id;
+        foreach (self::codesFor($kind, $document, $rows) as $id => $code) {
+            $groups[$code][] = $id;
         }
 
         foreach ($groups as $code => $ids) {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Models\BillNumber;
 use App\Support\BillImport;
+use App\Support\BillReference;
 use App\Support\FormOnce;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
@@ -33,6 +34,11 @@ class EnterbillController extends PageController
         // FTA plan F5: the import details (customs declaration, import VAT, country of origin)
         if (($importError = BillImport::fromClassic($request->all())[1]) !== null) {
             return swal_redirect('Please try again !', $importError['message']);
+        }
+
+        // FTA plan F10: a supplier's invoice number is entered on one bill only
+        if (($refError = BillReference::duplicateError($request->input('party'), $request->input('billrefnumber'), null)) !== null) {
+            return swal_redirect('Please try again !', $refError);
         }
         if (! $request->has('saveenterbill')) {
             return back();

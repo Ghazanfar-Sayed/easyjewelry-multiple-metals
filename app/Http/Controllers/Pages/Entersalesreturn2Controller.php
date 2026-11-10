@@ -26,6 +26,10 @@ class Entersalesreturn2Controller extends PageController
     /** isset($_POST['saveentersalesreturn']) */
     public function store(Request $request)
     {
+        // FTA plan F7: a tax credit note names its original invoice and credits no more than it sold
+        if (($noteError = ReturnNote::salesReturnError($request->all(), $request->input('party'), null)) !== null) {
+            return swal_redirect('Please try again !', $noteError);
+        }
         $this->branchFromRequest();
 
         if (! $request->has('saveentersalesreturn')) {

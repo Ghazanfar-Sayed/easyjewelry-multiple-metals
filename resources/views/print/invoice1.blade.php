@@ -15,6 +15,8 @@
     $fillerrows = max(0, 6 - count($rows));
     $balance = (float) $rowinvoice->total - $paidcash - $paidcard - $paidzelle - $paidcheque - $paidbank;
     $showvat = PrintLocale::showVat($rowinvoice->vat);
+    // FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars)
+    $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null);
 @endphp
 
 @section('title', 'Portal | '.cfg('company_name'))
@@ -121,8 +123,8 @@
             @if ($arlogoexists)
 
                 <div class="columntype">
-                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>@endif
-                    <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">{{ $tax->titleAr() }}</div>@endif
+                    <div>{{ pt($tax->title()) }}</div>
                 </div>
 
                 <div class="column" style="width:32%">
@@ -132,7 +134,7 @@
             @else
 
                 <div class="columntype" style="width:64%">
-                    <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
+                    <div>{{ pt($tax->title()) }}</div>
                 </div>
 
             @endif
@@ -153,7 +155,7 @@
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')<b>{{ pt($tax->customer['trn_label']) }}:</b> {{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
@@ -235,6 +237,9 @@
         <br>
         <br>
 
+        @include('print.partials.tax-particulars')
+
+
         <table>
             <tr style="border:0px; text-align:center;line-height:2;background-color:Gainsboro">
                 <td colspan="10" style="border-inline-end:0px"><strong>{{ pt('Payment') }} </strong></td>
@@ -271,7 +276,7 @@
             @if (($rowbranch->landline_number ?? '') != '')&nbsp;&nbsp;: {{ $rowbranch->landline_number }}@endif
             @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->mobile_number }}@endif
             @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->email }}@endif
-            @if (PrintLocale::vat() && ($rowbranch->trn ?? '') != '')&nbsp;&nbsp;: {{ $rowbranch->trn }}@endif
+            @if (PrintLocale::vat() && cfg('trn') != '')&nbsp;&nbsp;: {{ cfg('trn') }}@endif
         </div>
 
     </div>

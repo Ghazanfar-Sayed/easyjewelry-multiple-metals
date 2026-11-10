@@ -9,6 +9,7 @@ use App\Models\SalesReturn;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The database writes of the ported EntersalesreturnController::store() and
@@ -37,6 +38,14 @@ final class SalesReturnWriter
         }
 
         return $data;
+    }
+
+    /** FTA plan F7: a tax credit note names its original invoice and credits no more than it sold. */
+    private static function guardOriginal(array $data, ?int $returnId): void
+    {
+        if (($error = ReturnNote::salesReturnError($data, $data['party'] ?? null, $returnId)) !== null) {
+            throw ValidationException::withMessages(['data.original_invoice_id' => $error]);
+        }
     }
 
     /** The tbl_sales_return columns store() took from $_POST (creator / branch added by the caller). */
@@ -75,6 +84,7 @@ final class SalesReturnWriter
      */
     public static function create(array $data): array
     {
+        self::guardOriginal($data, null);
         $branch = (int) ($data['branch'] ?? 0);
 
         $id = DB::table('tbl_sales_return')->insertGetId(self::headerColumns($data) + [
@@ -97,6 +107,7 @@ final class SalesReturnWriter
      */
     public static function update(SalesReturn $record, array $data): array
     {
+        self::guardOriginal($data, (int) $record->getKey());
         $id = (int) $record->getKey();
         $branch = (int) ($data['branch'] ?? $record->branch);
         $before = captureSalesReturnState($id);

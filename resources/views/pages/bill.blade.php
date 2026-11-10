@@ -1,5 +1,10 @@
 {{-- Port of bill.php (stand-alone print page: purchase bill / purchase return voucher) --}}
 @extends('layouts.print')
+@php
+    // FTA plan F9: a bill under a self-billing agreement is a Self-Billed Tax Invoice (App\Support\TaxInvoice)
+    $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
+    $selfBilled = $tax?->selfBilled ?? false;
+@endphp
 @use('App\Support\PrintLocale')
 @section('print-document', '1')
 
@@ -135,7 +140,7 @@
 
 
 
-		            <div>{{ pt($title) }}</div>
+		            <div>{{ $selfBilled ? pt($tax->title()) : pt($title) }}</div>
 
                 </div>
 
@@ -153,7 +158,7 @@
 
 
 
-		            <div>{{ pt($title) }}</div>
+		            <div>{{ $selfBilled ? pt($tax->title()) : pt($title) }}</div>
 
                 </div>
 
@@ -198,7 +203,7 @@
                 <i class="fa fa-receipt" aria-hidden="true"></i> | <b>{{ pt('Type') }}</b> : {{ pt($typeuf) }}
                 <br>
                 <br>
-                <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>{{ pt($title1.' #') }}</b> : {{ $rowbill->id }}
+                <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>{{ $selfBilled ? pt('Self-Billed Invoice #') : pt($title1.' #') }}</b> : {{ $selfBilled ? \App\Support\TaxInvoice::selfBilledNumber($rowbill) : $rowbill->id }}
                 <br>
                 <br>
                 <i class="fa fa-calendar" aria-hidden="true"></i> | <b>{{ pt('Date') }}</b> : {{ pdate($rowbill->date, 'd/M/Y') }}
@@ -330,6 +335,10 @@
 
 
 
+
+        @if ($selfBilled)
+            @include('print.partials.tax-particulars')
+        @endif
 
         <div class="row">
             <div class="column" style="width:49%;text-align:center">

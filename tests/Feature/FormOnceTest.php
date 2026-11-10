@@ -127,9 +127,10 @@ class FormOnceTest extends TestCase
     public function test_a_newly_opened_form_saves_another_bill(string $page): void
     {
         $this->post($page.'?branch=1', $this->form((string) Str::uuid()));
-        $this->post($page.'?branch=1', $this->form((string) Str::uuid()));
+        // another purchase from the supplier carries its own invoice number (FTA plan F10 refuses a repeated one)
+        $this->post($page.'?branch=1', $this->form((string) Str::uuid(), 'FO-NEW-2'));
 
-        $this->assertSame([self::BASE, self::BASE + 1], $this->bills());
+        $this->assertSame([self::BASE, self::BASE + 1], array_merge($this->bills(), $this->bills('FO-NEW-2')));
     }
 
     #[DataProvider('classicPages')]

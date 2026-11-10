@@ -115,8 +115,9 @@ class FtaBillImportTest extends TestCase
     /** CreateBill's data after mutateFormDataBeforeCreate(). */
     private function panelBill(array $import): array
     {
+        // each bill its own supplier invoice number (FTA plan F10 refuses a repeated one)
         return BillWriter::normalize($import + [
-            'branch' => 1, 'billtype' => 2, 'billhedgetype' => 2, 'billtax' => 2, 'billrefnumber' => 'FTA-IMP',
+            'branch' => 1, 'billtype' => 2, 'billhedgetype' => 2, 'billtax' => 2, 'billrefnumber' => 'FTA-IMP-'.uniqid(),
             'metalozrate' => 2400, 'metalgrate' => 0, 'metalexchangerate' => 3.6725, 'date' => date('d/m/Y'),
             'party' => $this->party, 'currency' => 1, 'exchangerate' => 1, 'purchaser' => 0, 'roundoff' => 0, 'payments' => [],
             'details' => [[
