@@ -345,8 +345,8 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::get('/profitandlosssheet', [Pages\ProfitandlosssheetController::class, 'index'])->name('profitandlosssheet');
         Route::get('/tradingprofitandloss', [Pages\TradingprofitandlossController::class, 'index'])->name('tradingprofitandloss');
         Route::get('/trialbalance', [Pages\TrialbalanceController::class, 'index'])->name('trialbalance');
-// FTA plan F14: the General Ledger (opened by the profit and loss permission, like the Trial Balance)
-Route::get('/generalledger', [Pages\GeneralledgerController::class, 'index'])->name('generalledger');
+        // FTA plan F14: the General Ledger (opened by the profit and loss permission, like the Trial Balance)
+        Route::get('/generalledger', [Pages\GeneralledgerController::class, 'index'])->name('generalledger');
         Route::get('/yearendstatement', [Pages\YearendstatementController::class, 'index'])->name('yearendstatement');
         Route::get('/purchasereportbybranch', [Pages\PurchasereportbybranchController::class, 'index'])->name('purchasereportbybranch');
         Route::get('/purchasereportbybranchdetail', [Pages\PurchasereportbybranchdetailController::class, 'index'])->name('purchasereportbybranchdetail');
@@ -418,11 +418,13 @@ Route::get('/generalledger', [Pages\GeneralledgerController::class, 'index'])->n
         Route::get('/updateopening', [Pages\UpdateopeningController::class, 'index'])->name('updateopening');
         Route::get('/vatreport', [Pages\VatreportController::class, 'index'])->name('vatreport');
         Route::post('/vatreport', [Pages\VatreportController::class, 'store']);
-// FTA plan F12: the VAT 201 return (opened by the vatreport permission, EnsureAllowedUrl alias)
-Route::get('/vatreturn', [Pages\VatreturnController::class, 'index'])->name('vatreturn');
-Route::post('/vatreturn', [Pages\VatreturnController::class, 'store']);
-// FTA plan F13: the VAT return file (.xlsx / .xml)
-Route::get('/vatreturnfile', [Pages\VatreturnController::class, 'file'])->name('vatreturnfile');
+        // FTA plan F12: the VAT 201 return (opened by the vatreport permission, EnsureAllowedUrl alias)
+        Route::get('/vatreturn', [Pages\VatreturnController::class, 'index'])->name('vatreturn');
+        Route::post('/vatreturn', [Pages\VatreturnController::class, 'store']);
+        // FTA plan F13: the VAT return file (.xlsx / .xml)
+        Route::get('/vatreturnfile', [Pages\VatreturnController::class, 'file'])->name('vatreturnfile');
+        // FTA plan F15: the FTA Audit File (FAF, .csv)
+        Route::get('/ftaauditfile', [Pages\FtaauditfileController::class, 'index'])->name('ftaauditfile');
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
         Route::get('/vatreportexpenses', [Pages\VatreportexpensesController::class, 'index'])->name('vatreportexpenses');
         Route::get('/vatreportpaid', [Pages\VatreportpaidController::class, 'index'])->name('vatreportpaid');
