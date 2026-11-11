@@ -61,16 +61,21 @@ if (! function_exists('stampurl')) {
      * URL of the stamp the STAMP button prints: the one uploaded in Settings > General
      * (assets/logo/<stamppicid>.png) for every branch, else the legacy bundled image
      * assets/<$stamppath>.png ("logo" / "logo1", picked per branch by the controllers).
+     * The file's modified time rides along as ?v=, so a replaced stamp is not served from a browser or
+     * CDN cache (images are cached for 7 days).
      */
     function stampurl(string $stamppath): string
     {
         $stamppicid = cfg('stamppicid');
+        $path = 'assets/'.$stamppath.'.png';
 
         if (! empty($stamppicid) && is_file(public_path('assets/logo/'.$stamppicid.'.png'))) {
-            return asset('assets/logo/'.$stamppicid.'.png');
+            $path = 'assets/logo/'.$stamppicid.'.png';
         }
 
-        return asset('assets/'.$stamppath.'.png');
+        $modified = @filemtime(public_path($path));
+
+        return asset($path).($modified ? '?v='.$modified : '');
     }
 }
 
