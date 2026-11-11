@@ -222,6 +222,36 @@ class ShareholderOpeningTest extends TestCase
         $this->assertFalse(DB::table('tbl_party')->where('id', $this->shareholder)->exists());
     }
 
+    public function test_history_and_empty_stock_rows_do_not_keep_a_branch_in_use(): void
+    {
+        // what a deleted invoice leaves: its audit trail and the item's non-barcode row back at zero
+        $this->row('tbl_invoice_audit', ['invoice_id' => 999999, 'action' => 'Deleted', 'user_id' => 1, 'branch' => $this->branch,
+            'event_at' => now(), 'summary' => 'Invoice deleted']);
+        $item = (int) DB::table('tbl_item')->value('id');
+        $stock = $this->row('tbl_item_nonbarcode', ['item_id' => $item, 'rem_qty' => 0, 'rem_gweight' => 0, 'rem_pweight' => 0,
+            'unitmaking' => 0, 'branch' => $this->branch]);
+
+        $this->assertFalse(validatedeletebranch($this->branch));
+        $this->assertSame([], branchusage($this->branch));
+
+        Branch::query()->findOrFail($this->branch)->delete();
+
+        $this->assertFalse(DB::table('tbl_item_nonbarcode')->where('id', $stock)->exists());
+        $this->assertTrue(DB::table('tbl_invoice_audit')->where('branch', $this->branch)->exists(), 'the history stays');
+    }
+
+    public function test_stock_and_a_salesman_keep_a_branch_in_use_and_are_named(): void
+    {
+        $item = (int) DB::table('tbl_item')->value('id');
+        $this->row('tbl_item_nonbarcode', ['item_id' => $item, 'rem_qty' => 2, 'rem_gweight' => 5, 'rem_pweight' => 5,
+            'unitmaking' => 0, 'branch' => $this->branch]);
+        $this->row('tbl_salesman', ['name' => 'Branch test salesman', 'branch' => $this->branch, 'active' => 1]);
+
+        $this->assertTrue(validatedeletebranch($this->branch));
+        $this->assertSame(['Item nonbarcode' => 1, 'Salesman' => 1], branchusage($this->branch));
+        $this->assertSame('In use, cannot be deleted: Item nonbarcode (1), Salesman (1)', branchusagetext($this->branch));
+    }
+
     public function test_a_shareholder_with_an_opening_balance_keeps_the_branch_in_use(): void
     {
         DB::table('tbl_party')->where('id', $this->shareholder)->update(['currency_opening_balance' => 10]);

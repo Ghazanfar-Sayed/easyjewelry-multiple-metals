@@ -618,7 +618,24 @@ if (! function_exists('validatedeletebranch')) {
      */
     function validatedeletebranch(int|string $branchid): bool
     {
+        return branchusage($branchid, true) !== [];
+    }
+}
+
+if (! function_exists('branchusage')) {
+    /**
+     * What keeps a branch in use, as "Salesman" => 1, "Invoice" => 3: every table with a `branch` column
+     * that has a real record of it. Not counted: the untouched default shareholder and the Shareholders
+     * account (they go with the branch), history (the *_audit logs, kept after a document is deleted),
+     * AI chats and drafts, the party backup, and non-barcode stock rows that hold nothing (a deleted
+     * invoice or bill leaves its item's row at zero). With $firstOnly it stops at the first table found.
+     *
+     * @return array<string, int>
+     */
+    function branchusage(int|string $branchid, bool $firstOnly = false): array
+    {
         $shareholder = Party::untouchedShareholder($branchid);
+        $history = ['tbl_ai_conversation', 'tbl_ai_draft', 'tbl_party_backup'];
 
         $tables = DB::table('INFORMATION_SCHEMA.COLUMNS')
             ->where('TABLE_SCHEMA', DB::getDatabaseName())
@@ -626,7 +643,13 @@ if (! function_exists('validatedeletebranch')) {
             ->orderBy('TABLE_NAME')
             ->pluck('TABLE_NAME');
 
+        $usage = [];
+
         foreach ($tables as $table) {
+            if (str_ends_with($table, '_audit') || in_array($table, $history, true)) {
+                continue;
+            }
+
             $query = DB::table($table)->where('branch', $branchid);
 
             if ($table === 'tbl_party' && $shareholder) {
@@ -638,12 +661,31 @@ if (! function_exists('validatedeletebranch')) {
                 $query->where('type', '<>', Account::SHAREHOLDERS);
             }
 
-            if ($query->exists()) {
-                return true;
+            if ($table === 'tbl_item_nonbarcode') {
+                $query->where(fn ($q) => $q->where('rem_qty', '<>', 0)->orWhere('rem_gweight', '<>', 0)->orWhere('rem_pweight', '<>', 0));
+            }
+
+            if ($firstOnly ? $query->exists() : ($count = $query->count())) {
+                $usage[ucfirst(str_replace('_', ' ', preg_replace('/^tbl_/', '', $table)))] = $firstOnly ? 1 : $count;
+
+                if ($firstOnly) {
+                    break;
+                }
             }
         }
 
-        return false;
+        return $usage;
+    }
+}
+
+if (! function_exists('branchusagetext')) {
+    /** branchusage() as one line for the Delete button: "In use: Salesman (1), Invoice (3)". */
+    function branchusagetext(int|string $branchid): ?string
+    {
+        $usage = branchusage($branchid);
+
+        return $usage === [] ? null : 'In use, cannot be deleted: '
+            .implode(', ', array_map(fn ($name, $count) => "$name ($count)", array_keys($usage), $usage));
     }
 }
 

@@ -347,10 +347,14 @@ class Party extends Model
         return (int) $party->id;
     }
 
-    /** Deleting a branch: its Shareholders account and untouched default shareholder go too (the only way either is ever deleted). */
+    /** Deleting a branch: its Shareholders account, untouched default shareholder and empty non-barcode stock rows go too (the only way the first two are ever deleted). */
     public static function removeUntouchedShareholder(int|string $branch): void
     {
         DB::table('tbl_account')->where('branch', (int) $branch)->where('type', Account::SHAREHOLDERS)->delete();
+
+        // the empty non-barcode stock rows a deleted invoice or bill left behind (validatedeletebranch() skips them)
+        DB::table('tbl_item_nonbarcode')->where('branch', (int) $branch)
+            ->where('rem_qty', 0)->where('rem_gweight', 0)->where('rem_pweight', 0)->delete();
 
         if ($id = self::untouchedShareholder($branch)) {
             DB::table('tbl_party')->where('id', $id)->delete();

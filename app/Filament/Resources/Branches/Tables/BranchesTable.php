@@ -41,7 +41,7 @@ class BranchesTable
                 EditAction::make(),
                 DeleteAction::make()
                     ->disabled(fn (Branch $record) => self::inUse($record))
-                    ->tooltip(fn (Branch $record) => self::inUse($record) ? 'Branch is in use and cannot be deleted' : null)
+                    ->tooltip(fn (Branch $record) => self::inUse($record) ? branchusagetext($record->id) : null)
                     ->modalDescription('Once deleted, you will not be able to recover the branch !')
                     ->successNotification(Notification::make()->success()->title('Branch deleted')),
             ]);
