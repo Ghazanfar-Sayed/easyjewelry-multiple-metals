@@ -52,6 +52,8 @@ class EnsureAllowedUrl
         'vatreportsalesreturns' => 'vatreport',
         'vatreportpurchasereturns' => 'vatreport',
         'vatreportreceived' => 'vatreport',
+        // FTA plan F12: the VAT 201 return (marking it filed is for administrators only)
+        'vatreturn' => 'vatreport',
         'salesreportfixinvoices' => 'salesreportbyitem',
         'salesreportunfixinvoices' => 'salesreportbyitem',
         'salesreportover55000' => 'salesreportbyparty',

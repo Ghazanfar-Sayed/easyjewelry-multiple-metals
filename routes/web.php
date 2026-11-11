@@ -416,6 +416,9 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::get('/updateopening', [Pages\UpdateopeningController::class, 'index'])->name('updateopening');
         Route::get('/vatreport', [Pages\VatreportController::class, 'index'])->name('vatreport');
         Route::post('/vatreport', [Pages\VatreportController::class, 'store']);
+// FTA plan F12: the VAT 201 return (opened by the vatreport permission, EnsureAllowedUrl alias)
+Route::get('/vatreturn', [Pages\VatreturnController::class, 'index'])->name('vatreturn');
+Route::post('/vatreturn', [Pages\VatreturnController::class, 'store']);
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
         Route::get('/vatreportexpenses', [Pages\VatreportexpensesController::class, 'index'])->name('vatreportexpenses');
         Route::get('/vatreportpaid', [Pages\VatreportpaidController::class, 'index'])->name('vatreportpaid');

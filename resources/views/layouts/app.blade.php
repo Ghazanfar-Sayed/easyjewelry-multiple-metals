@@ -1848,6 +1848,13 @@
                       <p>VAT Report</p>
                     </a>
                   </li>
+                  {{-- Port-era (FTA plan F12): the VAT 201 return --}}
+                  <li class="nav-item">
+                    <a  href="{{ url('/vatreturn') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>VAT Return</p>
+                    </a>
+                  </li>
                   @foreach (\App\Services\VatRegisterService::REGISTERS as $vatRegister => $vatMeta)
                   <li class="nav-item">
                     <a  href="{{ url('/vatreport'.$vatRegister) }}"  class="nav-link">
