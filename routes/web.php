@@ -345,6 +345,8 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::get('/profitandlosssheet', [Pages\ProfitandlosssheetController::class, 'index'])->name('profitandlosssheet');
         Route::get('/tradingprofitandloss', [Pages\TradingprofitandlossController::class, 'index'])->name('tradingprofitandloss');
         Route::get('/trialbalance', [Pages\TrialbalanceController::class, 'index'])->name('trialbalance');
+// FTA plan F14: the General Ledger (opened by the profit and loss permission, like the Trial Balance)
+Route::get('/generalledger', [Pages\GeneralledgerController::class, 'index'])->name('generalledger');
         Route::get('/yearendstatement', [Pages\YearendstatementController::class, 'index'])->name('yearendstatement');
         Route::get('/purchasereportbybranch', [Pages\PurchasereportbybranchController::class, 'index'])->name('purchasereportbybranch');
         Route::get('/purchasereportbybranchdetail', [Pages\PurchasereportbybranchdetailController::class, 'index'])->name('purchasereportbybranchdetail');

@@ -1818,6 +1818,13 @@
                       <p>Trial Balance</p>
                     </a>
                   </li>
+                  {{-- Port-era (FTA plan F14): the General Ledger --}}
+                  <li class="nav-item">
+                    <a  href="{{ url('/generalledger') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>General Ledger</p>
+                    </a>
+                  </li>
                 </ul>
                 @endif
                 {{-- Added after the port: the year's final figures on one printable report (YearEndStatementService) --}}
