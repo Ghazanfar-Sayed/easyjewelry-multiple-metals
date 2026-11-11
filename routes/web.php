@@ -425,6 +425,8 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::get('/vatreturnfile', [Pages\VatreturnController::class, 'file'])->name('vatreturnfile');
         // FTA plan F15: the FTA Audit File (FAF, .csv)
         Route::get('/ftaauditfile', [Pages\FtaauditfileController::class, 'index'])->name('ftaauditfile');
+        // FTA plan F16: the register of voided invoices, returns and bills
+        Route::get('/voideddocuments', [Pages\VoideddocumentsController::class, 'index'])->name('voideddocuments');
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
         Route::get('/vatreportexpenses', [Pages\VatreportexpensesController::class, 'index'])->name('vatreportexpenses');
         Route::get('/vatreportpaid', [Pages\VatreportpaidController::class, 'index'])->name('vatreportpaid');

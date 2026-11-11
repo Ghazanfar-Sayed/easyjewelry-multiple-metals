@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Support\ClosingDate;
 use App\Support\TaxCodeStamper;
+use App\Support\VoidRegister;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -549,6 +550,9 @@ class InvoiceAuditService
         // FTA plan F4: every save of an invoice, return, bill or expense cheque ends here, so the
         // tax code of each line is stamped now (before the snapshot); a no-op for other documents
         TaxCodeStamper::afterAudit(static::class, (int) $docId, $action);
+        // FTA plan F16: a deleted invoice / return / bill is kept in the void register with its reason;
+        // outside the try below, so a failure rolls the delete back
+        VoidRegister::record(static::class, (int) $docId, $action, $before, (int) $userId);
 
         try {
             $invoiceId = (int) $docId;

@@ -57,6 +57,7 @@ class EnsureAllowedUrl
         'vatreturn' => 'vatreport',
         'vatreturnfile' => 'vatreport',
         'ftaauditfile' => 'vatreport',
+        'voideddocuments' => 'vatreport',
         'salesreportfixinvoices' => 'salesreportbyitem',
         'salesreportunfixinvoices' => 'salesreportbyitem',
         'salesreportover55000' => 'salesreportbyparty',

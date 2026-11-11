@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Support;
 
+use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Support\ClosingDateFields;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
@@ -123,7 +124,9 @@ class LegacyList
     public static function payReceiveColumn(string $name = 'type', string $label = 'Type'): TextColumn
     {
         return TextColumn::make($name)->label($label)->badge()
-            ->formatStateUsing(fn ($state) => match ((int) $state) { 1 => 'Pay', 2 => 'Receive', default => '' })
+            ->formatStateUsing(fn ($state) => match ((int) $state) {
+                1 => 'Pay', 2 => 'Receive', default => ''
+            })
             ->color(fn ($state) => (int) $state === 1 ? 'danger' : 'success');
     }
 
@@ -152,7 +155,7 @@ class LegacyList
         return TextColumn::make('barcoding_status')->label('Barcoding Status')->badge()
             ->state(fn (Model $record) => str_contains(checkbarcodingstatusbyinid($inType, $record->id), 'In-complete') ? 'In-complete' : 'Complete')
             ->color(fn ($state) => $state === 'Complete' ? 'success' : 'danger')
-            ->url(fn (Model $record) => \App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => $inType, 'id' => $record->id]))
+            ->url(fn (Model $record) => PrintBatch::getUrl(['type' => $inType, 'id' => $record->id]))
             ->tooltip('Show barcode items');
     }
 
@@ -256,7 +259,7 @@ class LegacyList
             ->schema(fn (Model $record) => ClosingDateFields::deleteSchema($type, $record->getKey()))
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
             ->action(function (Model $record, array $data, Action $action) use ($type, $what) {
-                if (! ClosingDateFields::authorizeDelete($type, $record->getKey(), $data['closing_password'] ?? null)) {
+                if (! ClosingDateFields::authorizeDeleteWith($type, $record->getKey(), $data)) {
                     $action->halt();
                 }
                 app(LegacyDeleter::class)->delete($type, (int) $record->getKey(), Legacy::userId());

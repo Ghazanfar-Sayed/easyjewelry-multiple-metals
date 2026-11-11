@@ -4,8 +4,10 @@ namespace App\Filament\Support;
 
 use App\Exceptions\ClosedPeriodException;
 use App\Support\ClosingDate;
+use App\Support\VoidRegister;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
@@ -30,23 +32,41 @@ class ClosingDateFields
             ->visible(fn () => ClosingDate::instance()->configured() && ClosingDate::instance()->passwordSet());
     }
 
-    /** The delete confirmation's extra field when the record is in a closed period. */
+    /**
+     * The delete confirmation's extra fields: the void reason of an invoice / return / bill (FTA plan
+     * F16) and the closing-date password when the record is in a closed period (none in a filed VAT
+     * period: no password opens it).
+     */
     public static function deleteSchema(int $type, mixed $id): array
     {
-        $closing = ClosingDate::instance();
-        $blocking = $closing->blocking($closing->deleteChecks($type, $id));
-
-        if ($blocking === null || ! $closing->passwordSet()) {
-            return [];
+        $fields = [];
+        if (VoidRegister::voids($type)) {
+            $fields[] = Textarea::make('void_reason')
+                ->label('Reason for voiding')
+                ->helperText('The number is kept in the register of voided documents with this reason.')
+                ->rows(2)->maxLength(VoidRegister::MAX_REASON)
+                ->required();
         }
 
-        return [
-            TextInput::make('closing_password')
+        $closing = ClosingDate::instance();
+        $blocking = $closing->blocking($closing->deleteChecks($type, $id));
+        if ($blocking !== null && empty($blocking['filed']) && $closing->passwordSet()) {
+            $fields[] = TextInput::make('closing_password')
                 ->label('Closing-date password')
                 ->helperText($closing->message($blocking))
                 ->password()->revealable()->autocomplete('off')
-                ->required(),
-        ];
+                ->required();
+        }
+
+        return $fields;
+    }
+
+    /** Guard a delete (closing date, filed VAT period) and keep its void reason; false = halt. */
+    public static function authorizeDeleteWith(int $type, mixed $id, array $data): bool
+    {
+        VoidRegister::setReason($data['void_reason'] ?? null);
+
+        return self::authorizeDelete($type, $id, $data['closing_password'] ?? null);
     }
 
     /**

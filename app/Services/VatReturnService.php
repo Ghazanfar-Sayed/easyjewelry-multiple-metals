@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ClosingDate;
 use App\Support\Emirates;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxCodeStamper;
@@ -216,6 +217,10 @@ class VatReturnService
         if (trim((string) cfg('trn')) === '') {
             $warnings[] = 'The company has no TRN (Settings > General).';
         }
+        // FTA plan F16: a filed return locks its own period; the closing date locks the books before it
+        if (! ClosingDate::instance()->configured()) {
+            $warnings[] = 'No closing date is set (Settings > General): set one so the books of past periods cannot be changed.';
+        }
 
         return [
             'boxes' => $boxes,
@@ -279,6 +284,8 @@ class VatReturnService
                 'fta_reference' => mb_substr(trim($reference), 0, 50), 'filed_on' => $filedOn, 'filed_by' => $userId, 'filed_at' => now(),
                 'updated_at' => now(), 'created_by' => $row->created_by ?? $userId, 'created_at' => $row->created_at ?? now()],
         );
+
+        ClosingDate::instance()->refreshFiled(); // FTA plan F16: the period is locked from now on
 
         return $snapshot;
     }

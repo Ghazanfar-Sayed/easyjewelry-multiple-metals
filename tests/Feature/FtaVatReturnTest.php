@@ -53,7 +53,7 @@ class FtaVatReturnTest extends TestCase
         DB::beginTransaction();
 
         $this->admin = User::where('role', 1)->firstOrFail();
-        DB::table('tbl_config')->where('id', 1)->update(['trn' => '100555666700003', 'emirate' => 'DXB', 'vat_rate' => 5, 'vat_rc_purchases' => 1]);
+        DB::table('tbl_config')->where('id', 1)->update(['trn' => '100555666700003', 'emirate' => 'DXB', 'vat_rate' => 5, 'vat_rc_purchases' => 1, 'closing_date' => '12-31']);
         app(SiteConfig::class)->refresh();
         $this->documents();
     }

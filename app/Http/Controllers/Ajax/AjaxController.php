@@ -22,6 +22,7 @@ use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTransactionKind;
 use App\Support\ReturnNote;
+use App\Support\VoidRegister;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -203,6 +204,11 @@ class AjaxController extends Controller
         // A Shareholders account and a default shareholder can be edited but never deleted.
         abort_if($type === 13 && (int) DB::table('tbl_account')->where('id', $id)->value('type') === Account::SHAREHOLDERS, 403);
         abort_if($type === 5 && (int) DB::table('tbl_party')->where('id', $id)->value('is_system') === 1, 403);
+        // FTA plan F16: an invoice, return or bill is voided with a reason (kept in tbl_voided_document)
+        VoidRegister::setReason($request->input('void_reason'));
+        if (VoidRegister::voids($type) && VoidRegister::reason() === null) {
+            return response()->json(['message' => 'Enter the reason for voiding it.'], 422);
+        }
 
         DB::transaction(function () use ($id, $type, $request) {
             switch ($type) {
@@ -574,13 +580,14 @@ class AjaxController extends Controller
             return response()->json(['locked' => false]);
         }
 
+        $filed = ! empty($blocking['filed']); // a filed VAT period (FTA plan F16) cannot be opened
         $password = (string) $request->input('closing_password');
-        $ok = $password !== '' && $closing->checkPassword($password);
+        $ok = ! $filed && $password !== '' && $closing->checkPassword($password);
 
         return response()->json([
             'locked' => true,
             'ok' => $ok,
-            'passwordSet' => $closing->passwordSet(),
+            'passwordSet' => $closing->passwordSet() && ! $filed,
             'title' => ClosedPeriodException::TITLE,
             'message' => $closing->message($blocking, $password !== '' && ! $ok),
         ]);

@@ -1869,6 +1869,13 @@
                       <p>FTA Audit File</p>
                     </a>
                   </li>
+                  {{-- Port-era (FTA plan F16): voided invoices, returns and bills --}}
+                  <li class="nav-item">
+                    <a  href="{{ url('/voideddocuments') }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Voided Documents</p>
+                    </a>
+                  </li>
                   @foreach (\App\Services\VatRegisterService::REGISTERS as $vatRegister => $vatMeta)
                   <li class="nav-item">
                     <a  href="{{ url('/vatreport'.$vatRegister) }}"  class="nav-link">

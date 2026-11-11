@@ -293,7 +293,7 @@ class TradingProfitAndLossTest extends TestCase
         $this->assertEqualsWithDelta(40.0, $pnl['sell']['rows'][1]['making_cost'], 1e-9, 'the 40.00 the bill paid');
 
         // ---- Classic delete (ajaxdelete type 9) ----
-        $this->post('/ajax/ajaxdelete', ['id' => $invoice(1), 'type' => 9])->assertOk();
+        $this->post('/ajax/ajaxdelete', ['id' => $invoice(1), 'type' => 9, 'void_reason' => 'test'])->assertOk();
 
         $after = $stock();
         $this->assertEqualsWithDelta(10.0, (float) $after->g, 1e-9);
@@ -301,6 +301,7 @@ class TradingProfitAndLossTest extends TestCase
 
         // ---- Filament delete (LegacyDeleter) ----
         $sell5At16($invoice(2));
+        \App\Support\VoidRegister::setReason('test'); // FTA plan F16: a voided invoice needs a reason
         app(LegacyDeleter::class)->deleteInvoice($invoice(2), (int) $admin->getKey());
 
         $after = $stock();
