@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\VatReturnFile\VatReturnFile;
 use App\Services\VatReturnService;
 use App\Support\Legacy;
 use App\Support\VatPeriods;
@@ -53,6 +54,27 @@ class VatreturnController extends PageController
         }
 
         return redirect('/vatreturn?year='.$year.'&period='.$period);
+    }
+
+    /**
+     * FTA plan F13: the period's VAT return file, ?format=xlsx (protected) or xml — the filed return as
+     * filed, a draft marked DRAFT. Both UIs link here.
+     */
+    public function file(Request $request)
+    {
+        [, , , $from, $to] = $this->period($request);
+        $format = (string) $request->query('format', 'xlsx');
+        if (! array_key_exists($format, VatReturnFile::FORMATS)) {
+            abort(404);
+        }
+
+        [$name, $type, $content] = app(VatReturnFile::class)->render($format, $from, $to);
+
+        return response($content, 200, [
+            'Content-Type' => $type,
+            'Content-Disposition' => 'attachment; filename="'.$name.'"',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     /** [year, period index, periods, from, to] of the request (default: the period today is in). */

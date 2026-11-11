@@ -419,6 +419,8 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
 // FTA plan F12: the VAT 201 return (opened by the vatreport permission, EnsureAllowedUrl alias)
 Route::get('/vatreturn', [Pages\VatreturnController::class, 'index'])->name('vatreturn');
 Route::post('/vatreturn', [Pages\VatreturnController::class, 'store']);
+// FTA plan F13: the VAT return file (.xlsx / .xml)
+Route::get('/vatreturnfile', [Pages\VatreturnController::class, 'file'])->name('vatreturnfile');
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
         Route::get('/vatreportexpenses', [Pages\VatreportexpensesController::class, 'index'])->name('vatreportexpenses');
         Route::get('/vatreportpaid', [Pages\VatreportpaidController::class, 'index'])->name('vatreportpaid');

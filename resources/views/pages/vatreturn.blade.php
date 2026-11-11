@@ -38,6 +38,12 @@
           </form>
           <small class="text-muted">The tax periods follow the VAT Report's setting. Click a box number to see the documents behind it.</small>
 
+          {{-- FTA plan F13: the VAT return file (a draft's file is marked DRAFT) --}}
+          <div class="mt-2">
+            <a href="{{ url('/vatreturnfile?'.$query.'&format=xlsx') }}" class="btn btn-sm btn-outline-success"><i class="fas fa-file-excel"></i> VAT return file (.xlsx)</a>
+            <a href="{{ url('/vatreturnfile?'.$query.'&format=xml') }}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-file-code"></i> VAT return file (.xml)</a>
+          </div>
+
           @foreach ($return['warnings'] as $warning)
             <div class="alert alert-warning mt-2 mb-0">{{ $warning }}</div>
           @endforeach

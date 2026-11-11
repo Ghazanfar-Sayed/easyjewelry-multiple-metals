@@ -137,7 +137,21 @@ class VatReturn extends Page
 
     protected function getHeaderActions(): array
     {
+        // FTA plan F13: the VAT return file (a draft's file is marked DRAFT)
+        $file = fn (string $format): string => url('/vatreturnfile?year='.$this->year.'&period='.$this->period.'&format='.$format);
+
         return [
+            Action::make('fileXlsx')
+                ->label('File (.xlsx)')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->color('gray')
+                ->url(fn (): string => $file('xlsx')),
+            Action::make('fileXml')
+                ->label('File (.xml)')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->color('gray')
+                ->url(fn (): string => $file('xml')),
+
             Action::make('saveDraft')
                 ->label('Save draft')
                 ->icon(Heroicon::OutlinedDocumentCheck)
