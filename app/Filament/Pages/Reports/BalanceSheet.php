@@ -8,6 +8,7 @@ use App\Filament\Resources\Items\ItemResource;
 use App\Models\Account;
 use App\Models\PartyType;
 use App\Services\BalanceSheetDifference;
+use App\Services\VatLedger;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use BackedEnum;
@@ -44,8 +45,8 @@ use UnitEnum;
  *  - "Metal Stock Making" is sum(unitmaking * gweight) over the same barcodes, plus, for
  *    non-barcoded items, fetchnonbarcodemakingrate() x the weight used above (0 until some
  *    document gives that stock a rate);
- *  - the VAT liability block ignores the date range completely (no BETWEEN at all) and is
- *    negated before it is added to the total.
+ *  - FTA plan F11: the VAT liability is the VAT Report's balance (App\Services\VatLedger) up to the
+ *    sheet's date, negated before it is added to the total (the legacy block ignored the date).
  *
  * Deviation: capital prints positive (Account::capital()), not with the ledger's minus, so the
  * legacy "Total" block is now "Difference": "Stock & Liabilities" less capital, 0 when the books agree.
@@ -239,28 +240,11 @@ class BalanceSheet extends Page implements HasTable
             $rows[] = self::figureRow($label === 'Bank' ? 'Bank Balance' : $label, $weight(0), $money($groupcurrencybalance), ChartOfAccounts::getUrl());
         }
 
-        // VAT Liability — no date range at all in the legacy queries
-        $vatbalance = 0;
+        // VAT Liability — FTA plan F11: the VAT Report's balance (App\Services\VatLedger) from the
+        // beginning to the sheet's date, every branch, negated like the legacy block (which ignored
+        // the date completely)
+        $vatbalance = -1 * app(VatLedger::class)->balance(null, $gettodate);
 
-        $vatbalance += self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_invoice where  invoicetax=1 AND invoicetype=1 ')
-            + self::sum('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_invoice where  invoicetax=1  AND invoicetype=2 ');
-
-        $vatbalance -= self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_sales_return where  salesreturntax=1 AND salesreturntype=1 ')
-            + self::sum('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_sales_return where  salesreturntax=1 AND salesreturntype=2 ');
-
-        $vatbalance -= self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_bill where billtax=1 AND billtype=1 ')
-            + self::sum('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_bill where  billtype=2  AND billtax=1 ');
-
-        $vatbalance += self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_purchase_return where  purchasereturntax=1 AND purchasereturntype=1 ')
-            + self::sum('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_purchase_return where  purchasereturntax=1  AND purchasereturntype=2 ');
-
-        $vatbalance -= self::sum('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense_main');
-
-        $vatbalance -= self::sum('select sum(amount) as stotal from tbl_transaction_currency where  type=1 AND party=0 AND currency=1 ');
-
-        $vatbalance += self::sum('select sum(amount) as stotal from tbl_transaction_currency where  type=2 AND party=0 AND currency=1 ');
-
-        $vatbalance = -1 * $vatbalance;
         $ttotalcurrencybalance += $vatbalance;
 
         $rows[] = self::figureRow('VAT Liability', $weight(0), $money($vatbalance), ChartOfAccounts::getUrl());

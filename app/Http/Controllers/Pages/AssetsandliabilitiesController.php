@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\VatLedger;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
@@ -227,44 +228,11 @@ class AssetsandliabilitiesController extends PageController
             $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowaccount->currency), $amount_accuracy));
         }
 
-        //$totalliabilities -= $totalbalance;
+        // $totalliabilities -= $totalbalance;
 
-        $vatbalance = 0;
-
-        $range = [$fromdate, $todate];
-        $bsql = branch_sql('branch', $branch);
-
-        $rowsalesvatunfix = DB::selectOne('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_invoice where (date between ? and ?) AND invoicetype=1 AND  '.$bsql, $range);
-        $rowsalesvatfix = DB::selectOne('select sum( (total-subtotal) * exchangerate) as stotal from tbl_invoice where (date between ? and ?) AND invoicetype=2 AND  '.$bsql, $range);
-
-        $vatbalance = $vatbalance + ((float) $rowsalesvatfix->stotal + (float) $rowsalesvatunfix->stotal);
-
-        $rowsalesreturnvatunfix = DB::selectOne('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_sales_return where (date between ? and ?) AND salesreturntype=1 AND  '.$bsql, $range);
-        $rowsalesreturnvatfix = DB::selectOne('select sum( (total-subtotal) * exchangerate) as stotal from tbl_sales_return where (date between ? and ?) AND salesreturntype=2 AND  '.$bsql, $range);
-
-        $vatbalance = $vatbalance - ((float) $rowsalesreturnvatfix->stotal + (float) $rowsalesreturnvatunfix->stotal);
-
-        $rowpurchasevatunfix = DB::selectOne('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_bill where (date between ? and ?)   AND billtax=1 AND billtype=1 AND  '.$bsql, $range);
-        $rowpurchasevatfix = DB::selectOne('select sum( (total-subtotal) * exchangerate) as stotal from tbl_bill where (date between ? and ?) AND billtype=2  AND billtax=1 AND  '.$bsql, $range);
-
-        $vatbalance = $vatbalance - ((float) $rowpurchasevatfix->stotal + (float) $rowpurchasevatunfix->stotal);
-
-        $rowpurchasereturnvatunfix = DB::selectOne('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_purchase_return where (date between ? and ?) AND purchasereturntype=1 AND  '.$bsql, $range);
-        $rowpurchasereturnvatfix = DB::selectOne('select sum( (total-subtotal) * exchangerate) as stotal from tbl_purchase_return where (date between ? and ?) AND purchasereturntype=2 AND  '.$bsql, $range);
-
-        $vatbalance = $vatbalance + ((float) $rowpurchasereturnvatfix->stotal + (float) $rowpurchasereturnvatunfix->stotal);
-
-        $rowexpensevat = DB::selectOne('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense_main where (date between ? and ?) AND   '.$bsql, $range);
-
-        $vatbalance = $vatbalance - (float) $rowexpensevat->stotal;
-
-        $rowvatpaid = DB::selectOne('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1 AND  '.$bsql, $range);
-
-        $vatbalance = $vatbalance - (float) $rowvatpaid->stotal;
-
-        $rowvatrecieved = DB::selectOne('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1 AND  '.$bsql, $range);
-
-        $vatbalance = $vatbalance + (float) $rowvatrecieved->stotal;
+        // FTA plan F11: the VAT Report's balance (App\Services\VatLedger), the same as the panel's
+        // Assets & Liabilities; the legacy block had no Tax / Tax-Free filter on sales and returns
+        $vatbalance = app(VatLedger::class)->balance($fromdate, $todate, $branch);
 
         $liabilityrows[] = [
             'type' => 'Federal Tax Authority',

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Models\Account;
 use App\Models\PartyType;
 use App\Services\BalanceSheetDifference;
+use App\Services\VatLedger;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
@@ -127,41 +128,11 @@ class Balancesheet1Controller extends PageController
             $accountgroups[] = ['label' => $label, 'currencybalance' => $groupcurrencybalance];
         }
 
-        // VAT Liability
-        $vatbalance = 0;
+        // VAT Liability — FTA plan F11: the VAT Report's balance (App\Services\VatLedger) from the
+        // beginning to the sheet's date, every branch, negated like the legacy block (which ignored
+        // the date completely)
+        $vatbalance = -1 * app(VatLedger::class)->balance(null, $gettodate);
 
-        $rowsalesvatunfix = DB::selectOne('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_invoice where  invoicetax=1 AND invoicetype=1 ');
-        $rowsalesvatfix = DB::selectOne('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_invoice where  invoicetax=1  AND invoicetype=2 ');
-
-        $vatbalance = $vatbalance + ((float) $rowsalesvatfix->stotal + (float) $rowsalesvatunfix->stotal);
-
-        $rowsalesreturnvatunfix = DB::selectOne('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_sales_return where  salesreturntax=1 AND salesreturntype=1 ');
-        $rowsalesreturnvatfix = DB::selectOne('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_sales_return where  salesreturntax=1 AND salesreturntype=2 ');
-
-        $vatbalance = $vatbalance - ((float) $rowsalesreturnvatfix->stotal + (float) $rowsalesreturnvatunfix->stotal);
-
-        $rowpurchasevatunfix = DB::selectOne('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_bill where billtax=1 AND billtype=1 ');
-        $rowpurchasevatfix = DB::selectOne('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_bill where  billtype=2  AND billtax=1 ');
-
-        $vatbalance = $vatbalance - ((float) $rowpurchasevatfix->stotal + (float) $rowpurchasevatunfix->stotal);
-
-        $rowpurchasereturnvatunfix = DB::selectOne('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_purchase_return where  purchasereturntax=1 AND purchasereturntype=1 ');
-        $rowpurchasereturnvatfix = DB::selectOne('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_purchase_return where  purchasereturntax=1  AND purchasereturntype=2 ');
-
-        $vatbalance = $vatbalance + ((float) $rowpurchasereturnvatfix->stotal + (float) $rowpurchasereturnvatunfix->stotal);
-
-        $rowexpensevat = DB::selectOne('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense_main');
-
-        $vatbalance = $vatbalance - (float) $rowexpensevat->stotal;
-
-        $rowvatpaid = DB::selectOne('select sum(amount) as stotal from tbl_transaction_currency where  type=1 AND party=0 AND currency=1 ');
-
-        $vatbalance = $vatbalance - (float) $rowvatpaid->stotal;
-
-        $rowvatrecieved = DB::selectOne('select sum(amount) as stotal from tbl_transaction_currency where  type=2 AND party=0 AND currency=1 ');
-
-        $vatbalance = $vatbalance + (float) $rowvatrecieved->stotal;
-        $vatbalance = -1 * $vatbalance;
         $ttotalcurrencybalance += $vatbalance;
 
         $differencelines = app(BalanceSheetDifference::class)->lines($ttotalcurrencybalance + $tttcurrencybalance, $vatbalance, $gettodate);

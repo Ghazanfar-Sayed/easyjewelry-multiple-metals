@@ -420,11 +420,12 @@ class VatRegisterTest extends TestCase
         $this->assertStringContainsString('type=8', $row['url']);
 
         $detail = VatReportDetail::build(8, self::DATE, self::DATE, self::BRANCH);
-        // the tax-free USD invoice (1000 x 3.6725); the mixed invoice carries VAT, so the row leaves it out
-        $this->assertSame([$this->id['taxfree']], array_map('intval', array_column($detail['rows'], 'id')));
-        $this->assertSame(3672.5, round($detail['total'], 6));
+        // FTA plan F11: the Zero Rated Sales register — the non-taxable line of the mixed invoice (500)
+        // and the tax-free USD invoice (1000 x 3.6725); the legacy rule (invoicetax = 0) missed both
+        $this->assertSame([$this->id['mixed'], $this->id['taxfree']], array_map('intval', array_column($detail['rows'], 'id')));
+        $this->assertSame(4172.5, round($detail['total'], 6));
         $this->assertSame(0.0, (float) $detail['vatbalance']);
-        $this->assertSame('3,672.50', explode(' ', strip_tags($row['net']))[0]);
+        $this->assertSame('4,172.50', explode(' ', strip_tags($row['net']))[0]);
 
         $admin = User::where('role', 1)->firstOrFail();
         $this->actingAs($admin)->get('/vatreport?fromdate=15/06/2031&todate=15/06/2031&branch='.self::BRANCH)->assertOk()->assertSee('type=8', false);

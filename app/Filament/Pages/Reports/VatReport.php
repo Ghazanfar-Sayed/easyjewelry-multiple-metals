@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Reports;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Filament\Support\LegacyOptions;
+use App\Services\VatLedger;
 use App\Services\VatRegisterService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -191,49 +192,28 @@ class VatReport extends ReportPage
         $ts_fix = self::sum('SELECT SUM(total * exchangerate) AS stotal FROM tbl_invoice WHERE (date BETWEEN ? AND ?) AND invoicetype=2'.$branch_sql_cond, $range);
         $box1_total_sales = $ts_unfix + $ts_fix;
 
-        $vc_unfix = self::sum('SELECT SUM((totalmaking - subtotalmaking) * exchangerate) AS stotal FROM tbl_invoice WHERE (date BETWEEN ? AND ?) AND invoicetax=1 AND invoicetype=1'.$branch_sql_cond, $range);
-        $vc_fix = self::sum('SELECT SUM((total - subtotal + roundoff) * exchangerate) AS stotal FROM tbl_invoice WHERE (date BETWEEN ? AND ?) AND invoicetax=1 AND invoicetype=2'.$branch_sql_cond, $range);
-        $box2_vat_credited = $vc_unfix + $vc_fix;
+        // FTA plan F11: every VAT figure comes from the one VAT engine (App\Services\VatLedger, built
+        // on the VAT registers): the nets are the taxable amounts (no longer VAT ÷ 0.05), zero-rated
+        // sales are the lines without VAT (the legacy filter tested invoicetax=0, but Tax-Free is 2)
+        $ledger = app(VatLedger::class)->summary($fromdate, $todate, $branch);
 
-        // box 3 = box 2 divided by 0.05
-        $box3_sales_amount = ($box2_vat_credited != 0) ? ($box2_vat_credited / 0.05) : 0;
-
-        $zs_unfix = self::sum('SELECT SUM(totalmaking * exchangerate) AS stotal FROM tbl_invoice WHERE (date BETWEEN ? AND ?) AND (invoicetax=0 OR (totalmaking - subtotalmaking) = 0) AND invoicetype=1'.$branch_sql_cond, $range);
-        $zs_fix = self::sum('SELECT SUM(total * exchangerate) AS stotal FROM tbl_invoice WHERE (date BETWEEN ? AND ?) AND (invoicetax=0 OR (total - subtotal + roundoff) = 0) AND invoicetype=2'.$branch_sql_cond, $range);
-        $box4_zero_rated = $zs_unfix + $zs_fix;
+        $box2_vat_credited = $ledger['sales']['vat'];
+        $box3_sales_amount = $ledger['sales']['net'];
+        $box4_zero_rated = $ledger['zero_rated'];
 
         // --- the eight rows ---
-        $bsql = branch_sql('branch', $branch);
-
-        $su = self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_invoice where (date between ? and ?) AND invoicetax=1 AND invoicetype=1 AND '.$bsql, $range);
-        $sf = self::sum('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_invoice where (date between ? and ?) AND invoicetax=1 AND invoicetype=2 AND '.$bsql, $range);
-        $sales_amount = $sf + $su;
-
-        $z_un = self::sum('select sum(totalmaking * exchangerate) as stotal from tbl_invoice where (date between ? and ?) AND (invoicetax=0 OR (totalmaking-subtotalmaking)=0) AND invoicetype=1 AND '.$bsql, $range);
-        $z_fx = self::sum('select sum(total * exchangerate) as stotal from tbl_invoice where (date between ? and ?) AND (invoicetax=0 OR (total-subtotal+roundoff)=0) AND invoicetype=2 AND '.$bsql, $range);
-        $zero_sales_row_total = $z_fx + $z_un;
-
-        $sru = self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_sales_return where (date between ? and ?) AND salesreturntax=1 AND salesreturntype=1 AND '.$bsql, $range);
-        $srf = self::sum('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_sales_return where (date between ? and ?) AND salesreturntax=1 AND salesreturntype=2 AND '.$bsql, $range);
-        $sales_return_amount = $srf + $sru;
-
-        $pu = self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_bill where (date between ? and ?) AND billtax=1 AND billtype=1 AND '.$bsql, $range);
-        $pf = self::sum('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_bill where (date between ? and ?) AND billtype=2 AND billtax=1 AND '.$bsql, $range);
-        $purchase_amount = $pf + $pu;
-
-        $pru = self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_purchase_return where (date between ? and ?) AND purchasereturntax=1 AND purchasereturntype=1 AND '.$bsql, $range);
-        $prf = self::sum('select sum( (total-subtotal+roundoff) * exchangerate) as stotal from tbl_purchase_return where (date between ? and ?) AND purchasereturntax=1 AND purchasereturntype=2 AND '.$bsql, $range);
-        $purchase_return_amount = $prf + $pru;
-
-        $expense_amount = self::sum('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense_main where (date between ? and ?) AND '.$bsql, $range);
-
-        $vat_paid_amount = self::sum('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1 AND '.$bsql, $range);
-        $vat_received_amount = self::sum('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1 AND '.$bsql, $range);
+        $sales_amount = $ledger['sales']['vat'];
+        $zero_sales_row_total = $ledger['zero_rated'];
+        $sales_return_amount = $ledger['salesreturns']['vat'];
+        $purchase_amount = $ledger['purchases']['vat'];
+        $purchase_return_amount = $ledger['purchasereturns']['vat'];
+        $expense_amount = $ledger['expenses']['vat'];
+        $vat_paid_amount = $ledger['paid'];
+        $vat_received_amount = $ledger['received'];
 
         // VAT ON SALES - VAT ON SALES RETURN - VAT ON PURCHASE + VAT ON PURCHASE RETURN
         // - VAT ON EXPENSE - VAT PAID + VAT RECEIVED
-        $vatbalance = $sales_amount - $sales_return_amount - $purchase_amount + $purchase_return_amount
-            - $expense_amount - $vat_paid_amount + $vat_received_amount;
+        $vatbalance = $ledger['balance'];
 
         $is_equal = (round($vatbalance, 2) == 0);
         $has_vat_payment = ($vat_paid_amount > 0 || $vat_received_amount > 0);
@@ -244,23 +224,23 @@ class VatReport extends ReportPage
             $submitted_text = $has_vat_payment ? 'Check error' : 'Submission Due';
         }
 
-        $net = fn (float $vat): float => ($vat != 0) ? ($vat / 0.05) : 0;
-
         $abb = e((string) fetchcurrencyabb(1));
         $money = fn (float $v): string => number_format($v, $amount_accuracy).' <b>'.$abb.'</b>';
+        // FTA plan F11: VAT, the real taxable amount and their sum (the legacy net was VAT ÷ 0.05)
+        $line = fn (array $part): array => [$money($part['vat']), $money($part['net']), $money($part['vat'] + $part['net'])];
 
         $rows = [];
 
-        $rows[] = self::row('VAT on Sales', $money($sales_amount), $money($net($sales_amount)), $money($sales_amount + $net($sales_amount)), $submitted_text, 1, $fromdate, $todate);
-        // legacy printed the literal "0.00" here and the same figure in Net and Total
+        $rows[] = self::row('VAT on Sales', ...[...$line($ledger['sales']), $submitted_text, 1, $fromdate, $todate]);
         // added after the port: its View opens detail type 8 (the legacy row had none)
         $rows[] = self::row('Zero Rated Sales', '0.00 <b>'.$abb.'</b>', $money($zero_sales_row_total), $money($zero_sales_row_total), $submitted_text, 8, $fromdate, $todate);
-        $rows[] = self::row('VAT on Sales Return', $money($sales_return_amount), $money($net($sales_return_amount)), $money($sales_return_amount + $net($sales_return_amount)), $submitted_text, 6, $fromdate, $todate);
-        $rows[] = self::row('VAT on Purchase', $money($purchase_amount), $money($net($purchase_amount)), $money($purchase_amount + $net($purchase_amount)), $submitted_text, 2, $fromdate, $todate);
-        $rows[] = self::row('VAT on Purchase Return', $money($purchase_return_amount), $money($net($purchase_return_amount)), $money($purchase_return_amount + $net($purchase_return_amount)), $submitted_text, 7, $fromdate, $todate);
-        $rows[] = self::row('VAT on Expense', $money($expense_amount), $money($net($expense_amount)), $money($expense_amount + $net($expense_amount)), $submitted_text, 3, $fromdate, $todate);
+        $rows[] = self::row('VAT on Sales Return', ...[...$line($ledger['salesreturns']), $submitted_text, 6, $fromdate, $todate]);
+        $rows[] = self::row('VAT on Purchase', ...[...$line($ledger['purchases']), $submitted_text, 2, $fromdate, $todate]);
+        $rows[] = self::row('VAT on Purchase Return', ...[...$line($ledger['purchasereturns']), $submitted_text, 7, $fromdate, $todate]);
+        $rows[] = self::row('VAT on Expense', ...[...$line($ledger['expenses']), $submitted_text, 3, $fromdate, $todate]);
+        // a payment or refund of VAT has no taxable amount (the legacy row showed refund ÷ 0.05)
         $rows[] = self::row('VAT Paid', $money($vat_paid_amount), '-', '-', $submitted_text, 4, $fromdate, $todate);
-        $rows[] = self::row('VAT Received', $money($vat_received_amount), $money($net($vat_received_amount)), $money($vat_received_amount + $net($vat_received_amount)), $submitted_text, 5, $fromdate, $todate);
+        $rows[] = self::row('VAT Received', $money($vat_received_amount), '-', '-', $submitted_text, 5, $fromdate, $todate);
 
         // the legacy <tfoot>: the balance in the VAT Amount column
         $rows[] = [
