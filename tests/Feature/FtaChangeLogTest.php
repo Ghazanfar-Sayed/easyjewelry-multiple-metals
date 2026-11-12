@@ -155,7 +155,7 @@ class FtaChangeLogTest extends TestCase
         $this->get('/auditlog?export=csv&period=this_year')->assertOk()->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        Livewire::actingAs($this->admin)->test(SystemAuditLog::class)->assertSee('Page Log Party')->set('area', 'File')->assertDontSee('<td>Page Log Party', false);
+        Livewire::actingAs($this->admin)->test(SystemAuditLog::class)->assertSee('Page Log Party')->set('filters.area', 'File')->assertDontSee('Page Log Party')->assertSee('FAF_TEST.csv');
 
         // admins only
         $clerk = User::where('role', '<>', 1)->first();

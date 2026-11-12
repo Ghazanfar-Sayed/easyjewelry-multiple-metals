@@ -324,6 +324,11 @@ class ChangeLog
     /** A login, logout or failed login (Login / Logout / Failed login). */
     public static function login(string $action, ?int $userId, string $who): void
     {
+        // a console command signing in (php artisan ej:smoke renders every page as a user) is not a
+        // person signing in: it would fill the log with one Login per page
+        if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+            return;
+        }
         self::event('Login', $action, $userId ? (string) $userId : '', $who, [], $userId);
     }
 
