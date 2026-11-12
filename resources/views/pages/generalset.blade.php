@@ -506,6 +506,22 @@
                   </div>
                 </div>
 
+                {{-- Port-era (FTA plan F18): the password policy (App\Support\PasswordPolicy) --}}
+                <h5 class="mt-4">Passwords</h5>
+                <div class="row">
+                  @foreach (\App\Support\PasswordPolicy::SETTINGS as $name => [$label, , $min, $max])
+                    <div class="col-md-4 form-group">
+                      @if ($min === 0 && $max === 1)
+                        <input type="hidden" name="{{ $name }}" value="0">
+                        <label style="font-weight:normal"><input type="checkbox" name="{{ $name }}" value="1" @checked(\App\Support\PasswordPolicy::setting($name))> {{ $label }}</label>
+                      @else
+                        <label>{{ $label }}</label>
+                        <input type="number" class="form-control" name="{{ $name }}" min="{{ $min }}" max="{{ $max }}" value="{{ \App\Support\PasswordPolicy::setting($name) }}" required>
+                      @endif
+                    </div>
+                  @endforeach
+                </div>
+
 
 
         </div>

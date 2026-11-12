@@ -251,7 +251,9 @@ class AiChatController extends Controller
         AiFiles::bind($files, $id);
 
         return response()->stream(function () use ($agent, $id, $message, $files) {
-            @set_time_limit(300);
+            if ((int) ini_get('max_execution_time') !== 0) {
+                @set_time_limit(300); // more time for a long answer, but never a limit where there was none
+            }
             ignore_user_abort(true); // finish and save the answer even if the tab is closed
             // PHP's own output buffer would hold the events back; tests capture the stream in one
             $live = ! app()->runningUnitTests();

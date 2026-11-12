@@ -48,7 +48,7 @@ class ChangeLog
     /** Columns that change by themselves and are not logged (table => columns). */
     public const IGNORED = [
         'tbl_config' => ['metal_rate', 'actual_metal_rate'],
-        'tbl_user' => ['last_activity', 'ipv4', 'remember_token', 'color', 'notes', 'info', 'dppicid'],
+        'tbl_user' => ['last_activity', 'ipv4', 'remember_token', 'color', 'notes', 'info', 'dppicid', 'password_changed_at'],
         'tbl_vat_return' => ['updated_at', 'created_at'],
     ];
 

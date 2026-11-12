@@ -10,6 +10,7 @@ use App\Services\SiteConfig;
 use App\Support\ClosingDate;
 use App\Support\Emirates;
 use App\Support\LegacyAccess;
+use App\Support\PasswordPolicy;
 use App\Support\PrintLocale;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxProfile;
@@ -105,6 +106,8 @@ class GeneralSettings extends Page
             'vat_tax_free_sales_code' => TaxCodeResolver::taxFreeSalesCode(),
             'vat_rc_purchases' => TaxCodeResolver::rcPurchases(),
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
+            // FTA plan F18
+            ...array_map(fn (string $name) => PasswordPolicy::setting($name), array_combine(array_keys(PasswordPolicy::SETTINGS), array_keys(PasswordPolicy::SETTINGS))),
             'exchange_rate_accuracy' => (int) ($r->exchange_rate_accuracy ?? 4),
             'weight_accuracy' => (int) ($r->weight_accuracy ?? 3),
             'amount_accuracy' => (int) ($r->amount_accuracy ?? 2),
@@ -305,6 +308,17 @@ class GeneralSettings extends Page
                                 ->required(),
                         ]),
 
+                    // FTA plan F18: the password policy (App\Support\PasswordPolicy)
+                    Section::make('Passwords')
+                        ->columns(3)
+                        ->schema(array_map(
+                            fn (string $name) => (self::isSwitch($name)
+                                ? Toggle::make($name)->inline(false)
+                                : TextInput::make($name)->integer()->minValue(PasswordPolicy::SETTINGS[$name][2])->maxValue(PasswordPolicy::SETTINGS[$name][3])->required())
+                                ->label(PasswordPolicy::SETTINGS[$name][0]),
+                            array_keys(PasswordPolicy::SETTINGS),
+                        )),
+
                     // PORT-ERA ADDITION (no legacy counterpart): the AI Assistant, saved by
                     // App\Services\Ai\AiSettings like the classic card (pages/partials/generalset-ai).
                     Section::make('AI Assistant')
@@ -403,6 +417,12 @@ class GeneralSettings extends Page
     }
 
     /** Same order of operations as GeneralsetController::store(). */
+    /** A yes / no setting of the password policy. */
+    private static function isSwitch(string $name): bool
+    {
+        return PasswordPolicy::SETTINGS[$name][2] === 0 && PasswordPolicy::SETTINGS[$name][3] === 1;
+    }
+
     public function save(): void
     {
         $data = $this->form->getState();
@@ -436,6 +456,8 @@ class GeneralSettings extends Page
 
         // vat_rate and usd_aed_rate are read-only on both pages and are not taken from the request
         // (FTA: changes to the processing logic are restricted).
+        $tax += PasswordPolicy::fromInput($data); // FTA plan F18
+
         DB::table('tbl_config')->where('id', 1)->update($tax + [
             'website' => (string) ($data['website'] ?? ''),
             'cookie_lifetime' => (int) ($data['cookie_lifetime'] ?? 24),

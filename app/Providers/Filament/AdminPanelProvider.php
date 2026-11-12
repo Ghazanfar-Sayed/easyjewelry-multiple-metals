@@ -6,6 +6,7 @@ use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\BranchStock;
 use App\Filament\Pages\DailyReport;
+use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Services\SiteConfig;
 use App\Support\Legacy;
@@ -356,6 +357,8 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                // FTA plan F18: a password an admin gave, or an expired one, is changed first
+                EnsurePasswordCurrent::class,
             ]);
     }
 }

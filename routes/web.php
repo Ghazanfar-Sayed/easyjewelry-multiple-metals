@@ -5,6 +5,7 @@ use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Http\Controllers\Ai;
 use App\Http\Controllers\Ajax\AjaxController;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BackupController;
@@ -28,6 +29,8 @@ Route::post('/login', [LoginController::class, 'login'])->name('login.attempt');
 Route::get('/lockscr', [LoginController::class, 'showLockScreen'])->name('lockscr');
 Route::post('/lockscr', [LoginController::class, 'unlock'])->name('lockscr.unlock');
 Route::get('/signout', [LoginController::class, 'logout'])->name('signout');
+// FTA plan F18: the forced password change (password.current sends a user here)
+Route::get('/changepassword', [ChangePasswordController::class, 'show'])->middleware('auth')->name('changepassword');
 // Two-factor sign-in step (port-era, App\Support\TwoFactor): after the right password
 Route::get('/twofactor', [TwoFactorController::class, 'show'])->name('twofactor');
 Route::post('/twofactor', [TwoFactorController::class, 'verify'])->name('twofactor.verify');
@@ -40,7 +43,8 @@ Route::post('/webhooks/shopifyinventory', [WebhookController::class, 'shopifyInv
 Route::post('/webhooks/shopifyproduct', [WebhookController::class, 'shopifyProduct'])->name('webhooks.shopifyproduct');
 
 // twofactor.setup: an admin without two-factor goes to its setup page first (EnsureTwoFactorSetUp)
-Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function () {
+// password.current: a password an admin gave, or an expired one, is changed first (EnsurePasswordCurrent, FTA plan F18)
+Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'])->group(function () {
 
     // ---- Downloads ----
     Route::get('/downloadattachment', [AttachmentController::class, 'download'])->name('downloadattachment');

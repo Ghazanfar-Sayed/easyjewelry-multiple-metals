@@ -47,7 +47,7 @@
 
 
 
-          <button type="button" class="btn btn-warning" id="generatepasswordadduser" data-size="12" data-character-set="a-z,A-Z,0-9,#" style="float:right" >Generate Passowrd</button>
+          <button type="button" class="btn btn-warning" id="generatepasswordadduser" data-size="{{ max(12, \App\Support\PasswordPolicy::setting('password_min_length')) }}" data-character-set="a-z,A-Z,0-9,#" style="float:right" >Generate Passowrd</button>
 
         <br>
         <br>
@@ -124,10 +124,14 @@
         if($.inArray('#', dataSet) >= 0){
           possible += '![]{}()%&*$#^<>~@|';
         }
+        // FTA plan F18: one of each kind, so the password policy accepts it
         var text = '';
-        for(var i=0; i < $('#generatepasswordadduser').attr('data-size'); i++) {
-          text += possible.charAt(Math.floor(Math.random() * possible.length));
-        }
+        do {
+          text = '';
+          for(var i=0; i < $('#generatepasswordadduser').attr('data-size'); i++) {
+            text += possible.charAt(Math.floor(Math.random() * possible.length));
+          }
+        } while (!(/[a-z]/.test(text) && /[A-Z]/.test(text) && /[0-9]/.test(text) && /[^A-Za-z0-9]/.test(text)));
 
         return text;
 

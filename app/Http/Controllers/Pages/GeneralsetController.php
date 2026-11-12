@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
+use App\Support\PasswordPolicy;
 use App\Support\PrintLocale;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxProfile;
@@ -87,6 +88,9 @@ class GeneralsetController extends PageController
 
             // vat_rate and usd_aed_rate are read-only on both pages and are not taken from the request
             // (FTA: changes to the processing logic are restricted).
+            // FTA plan F18: the password policy (a form without its fields keeps the stored ones)
+            $tax += PasswordPolicy::fromInput($request->only(array_keys(PasswordPolicy::SETTINGS)));
+
             DB::table('tbl_config')->where('id', 1)->update($tax + [
                 'website' => mb_substr((string) $request->input('website', ''), 0, 50),
                 'cookie_lifetime' => (int) $request->input('cookie_lifetime', 24),
