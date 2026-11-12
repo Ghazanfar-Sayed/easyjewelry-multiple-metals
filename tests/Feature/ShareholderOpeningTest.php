@@ -236,14 +236,15 @@ class ShareholderOpeningTest extends TestCase
         $this->assertTrue(validatedeletebranch($this->branch));
     }
 
-    public function test_a_branch_over_the_licence_limit_takes_its_untouched_shareholder_with_it(): void
+    /** FTA plan F20: records are never purged automatically — a branch above the licence limit is kept. */
+    public function test_a_branch_over_the_licence_limit_is_kept_with_its_shareholder(): void
     {
         config(['legacy.branch_limit' => DB::table('tbl_branch')->count() - 1]);
 
         (new Housekeeping)->terminate(Request::create('/')->setUserResolver(fn () => $this->admin), new Response);
 
-        $this->assertFalse(DB::table('tbl_branch')->where('id', $this->branch)->exists());
-        $this->assertFalse(DB::table('tbl_party')->where('id', $this->shareholder)->exists());
+        $this->assertTrue(DB::table('tbl_branch')->where('id', $this->branch)->exists());
+        $this->assertTrue(DB::table('tbl_party')->where('id', $this->shareholder)->exists());
     }
 
     public function test_an_ordinary_partner_used_in_from_cannot_be_deleted(): void

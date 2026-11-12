@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\Party;
 use App\Services\BackupService;
 use App\Services\ShopifyService;
 use Closure;
@@ -35,13 +34,15 @@ class Housekeeping
             // includes/deletetokenauth.php
             DB::table('tbl_token_auth')->where('is_expired', 1)->delete();
 
-            // includes/branchlimit.php — never keep more branches than the licence allows.
+            // includes/branchlimit.php deleted every branch above the licence limit (and its untouched
+            // shareholder) on each page load. FTA plan F20 (the user's decision, 2026-11-12): records are
+            // never purged automatically — a branch above the limit is kept; adding one is refused where
+            // branches are added (BranchResource::limitReached()), and one already there is only logged.
             $limit = (int) config('legacy.branch_limit', 4);
-            $keep = DB::table('tbl_branch')->orderBy('id')->limit($limit)->pluck('id');
-            foreach (DB::table('tbl_branch')->whereNotIn('id', $keep)->pluck('id') as $extra) {
-                Party::removeUntouchedShareholder($extra);
+            $surplus = DB::table('tbl_branch')->count() - $limit;
+            if ($surplus > 0) {
+                Log::warning('There are '.$surplus.' branch(es) above the licence limit of '.$limit.'; they are kept.');
             }
-            DB::table('tbl_branch')->whereNotIn('id', $keep)->delete();
         } catch (Throwable $e) {
             Log::warning('Housekeeping failed: '.$e->getMessage());
         }
