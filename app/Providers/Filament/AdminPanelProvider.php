@@ -10,6 +10,7 @@ use App\Filament\Pages\Help;
 use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Services\SiteConfig;
+use App\Services\SystemAlerts;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
@@ -307,6 +308,11 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn (): string => view('filament.metal-rates')->render())
             // The reminder box: the classic navbar's reminders, on the same side of the bar as there.
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.reminders')->render())
+            // FTA plan F21: open system alerts (administrators), with their count
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => SystemAlerts::visible() ? Blade::render(
+                '<x-filament::icon-button tag="a" :href="$href" icon="heroicon-o-exclamation-triangle" :color="$count ? \'warning\' : \'gray\'" :badge="$count ?: null" badge-color="danger" label="System alerts" />',
+                ['href' => \App\Filament\Pages\SystemAlerts::getUrl(), 'count' => SystemAlerts::count()],
+            ) : '')
             // FTA plan F23: "?" opens the manual's chapter about this page (App\Support\Manual::PAGES)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => Blade::render(
                 '<x-filament::icon-button tag="a" :href="$href" icon="heroicon-o-question-mark-circle" color="gray" label="Help: the manual\'s chapter about this page" />',

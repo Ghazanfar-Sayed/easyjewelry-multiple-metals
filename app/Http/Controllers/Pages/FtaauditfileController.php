@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Services\ChangeLog;
 use App\Services\FafExportService;
+use App\Services\SystemAlerts;
 use Illuminate\Http\Request;
 
 /**
@@ -23,6 +24,8 @@ class FtaauditfileController extends PageController
 
         if ($request->boolean('download')) {
             if ($problems !== []) {
+                SystemAlerts::auditFile($problems, $fromdate, $todate); // FTA plan F21
+
                 return swal_redirect('The FTA Audit File was not created', implode(' ', $problems));
             }
             $csv = $service->csv($data);

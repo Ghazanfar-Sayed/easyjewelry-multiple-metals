@@ -246,6 +246,9 @@ class BackupService
         DB::table('tbl_backup_file')->where('id', $backup->id)->update([
             'verified_at' => date('Y-m-d H:i:s'), 'verify_status' => $ok ? 'ok' : 'failed', 'verify_message' => mb_substr($message, 0, 500),
         ]);
+        // FTA plan F21: the administrators hear of a backup that fails its check
+        $ok ? SystemAlerts::resolve('backup:verify')
+            : SystemAlerts::raise('backup:verify', 'danger', 'A backup failed its check', $backup->file.': '.$message, '/generalbac');
 
         return [$ok, $message];
     }
@@ -393,10 +396,13 @@ class BackupService
             $this->rotate();
         } catch (Throwable $e) {
             Log::error('Backup failed: '.$e->getMessage());
+            SystemAlerts::raise('backup:failed', 'danger', 'The backup failed', $e->getMessage(), '/generalbac'); // FTA plan F21
 
             return false;
         }
         DB::table('tbl_backup')->updateOrInsert(['id' => 1], ['last_backup' => date('Y-m-d H:i:s')]);
+        SystemAlerts::resolve('backup:failed');
+        SystemAlerts::resolve('backup:missing');
 
         $email = (string) cfg('backup_email');
         if ($email !== '') {

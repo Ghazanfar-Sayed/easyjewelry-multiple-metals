@@ -57,6 +57,8 @@ class Manual
         'systemauditlog' => 'audit-logs#system-audit-log', 'admin/system-audit-log' => 'audit-logs#system-audit-log',
         'viewusers' => 'users-and-passwords', 'admin/users' => 'users-and-passwords', 'changepassword' => 'users-and-passwords#changing-your-password',
         'admin/profile' => 'users-and-passwords#changing-your-password',
+        'systemalerts' => 'system-alerts', 'admin/system-alerts' => 'system-alerts',
+        'generalbac' => 'backups', 'admin/backup-settings' => 'backups',
     ];
 
     /** @return array<string, string> slug => title, in reading order */

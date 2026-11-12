@@ -48,6 +48,9 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
 
     // ---- Downloads ----
     // FTA plan F23: the user manual (every signed-in user) and the auditor guide (administrators)
+    // FTA plan F21: system alerts for the administrators
+    Route::get('/systemalerts', [Pages\SystemalertsController::class, 'index'])->name('systemalerts');
+    Route::post('/systemalerts', [Pages\SystemalertsController::class, 'store']);
     Route::get('/help', [Pages\HelpController::class, 'index'])->name('help');
     Route::get('/help/print', [Pages\HelpController::class, 'print'])->name('help.print');
     Route::get('/help/auditor', [Pages\HelpController::class, 'auditor'])->name('help.auditor');

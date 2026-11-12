@@ -363,6 +363,20 @@
         </div>
       </li>
 
+      {{-- Port-era (FTA plan F21): open system alerts, administrators only --}}
+      @if (\App\Services\SystemAlerts::visible())
+        {{-- a plain PHP tag: an inline @php(...) here would swallow the layout's later @php ... @endphp blocks --}}
+        <?php $openAlerts = \App\Services\SystemAlerts::count(); ?>
+        <li class="nav-item">
+          <a class="nav-link" href="{{ url('/systemalerts') }}" title="System alerts" aria-label="System alerts">
+            <i class="fas fa-exclamation-triangle fa-lg {{ $openAlerts ? 'text-warning' : '' }}"></i>
+            @if ($openAlerts)
+              <span class="badge badge-danger navbar-badge">{{ $openAlerts }}</span>
+            @endif
+          </a>
+        </li>
+      @endif
+
       {{-- Port-era (FTA plan F23): the manual's chapter about this page (App\Support\Manual::PAGES) --}}
       <li class="nav-item">
         <a class="nav-link" href="{{ \App\Support\Manual::linkFor(request()->path()) }}" title="Help: the manual's chapter about this page" aria-label="Help">

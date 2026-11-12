@@ -25,3 +25,7 @@ Schedule::command('ej:fta:stamp-tax-codes')->dailyAt('02:30')->withoutOverlappin
 // FTA plan F20: check the newest backup every night (checksum, decryption, structure, row counts; a restore
 // into BACKUP_VERIFY_CONNECTION when one is set). A failure is in the log and on Settings > Backup.
 Schedule::command('ej:backup:verify')->dailyAt('03:15')->withoutOverlapping();
+
+// FTA plan F21: the system alerts for the administrators (no backup, VAT returns due / overdue, no closing date,
+// the last VAT period's FTA Audit File) — opened, e-mailed and closed by App\Services\SystemAlerts.
+Schedule::command('ej:alerts:check')->dailyAt('06:00')->withoutOverlapping();
