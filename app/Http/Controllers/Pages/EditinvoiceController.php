@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Exceptions\BranchStockPullException;
+use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
+use App\Support\ClassicInvoiceInput;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,6 +66,13 @@ class EditinvoiceController extends PageController
         if (! $request->has('saveeditinvoice')) {
             return back();
         }
+
+        // FTA plan F19: the post is checked, then its lines and totals are worked out again on the
+        // server (App\Support\ClassicInvoiceInput) — the VAT never comes from the browser
+        if (($inputError = ClassicInvoiceInput::error($request, 'exchangerateeditinvoice')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangerateeditinvoice');
 
         $userId = Legacy::userId();
         $vat_rate = (float) cfg('vat_rate');

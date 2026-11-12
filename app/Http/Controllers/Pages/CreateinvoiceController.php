@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Exceptions\BranchStockPullException;
+use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
+use App\Support\ClassicInvoiceInput;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
@@ -62,6 +64,13 @@ class CreateinvoiceController extends PageController
         if (! $request->has('savecreateinvoice')) {
             return back();
         }
+
+        // FTA plan F19: the post is checked, then its lines and totals are worked out again on the
+        // server (App\Support\ClassicInvoiceInput) — the VAT never comes from the browser
+        if (($inputError = ClassicInvoiceInput::error($request, 'exchangeratecreateinvoice')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangeratecreateinvoice');
 
         $userId = Legacy::userId();
         $vat_rate = (float) cfg('vat_rate');
@@ -282,7 +291,8 @@ class CreateinvoiceController extends PageController
         });
 
         if ($failed) {
-            return back();
+            // FTA plan F19: said, not silent (legacy re-rendered the page)
+            return swal_redirect('Please try again !', 'Duplicate Invoice #'.$invoice_id.': the invoice was not saved.')->withInput();
         }
 
         return redirect('/invoice?id='.$invoice_id);
