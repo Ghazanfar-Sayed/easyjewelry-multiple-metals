@@ -250,6 +250,20 @@ class AuditTrail
         ];
     }
 
+    /** The events as CSV text (FTA plan F17: the audit log for auditors). */
+    public static function csv(iterable $rows): string
+    {
+        $out = fopen('php://temp', 'r+');
+        fputcsv($out, ['Time', 'User', 'Event', 'Document date', 'Name', 'Reference', 'Amount', 'Branch', 'Changes']);
+        foreach ($rows as $row) {
+            $p = static::present($row);
+            fputcsv($out, [$row->event_at, $p['user'], $p['event'], $p['date'], $p['name'], $p['ref'], $p['amount'], $p['branch'], $p['summary']]);
+        }
+        rewind($out);
+
+        return (string) stream_get_contents($out);
+    }
+
     /** Bootstrap / Filament colour of an action badge. */
     public static function actionColor(string $action): string
     {

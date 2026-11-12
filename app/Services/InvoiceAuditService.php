@@ -605,6 +605,11 @@ class InvoiceAuditService
             static::recordLinkedPayments($action, $userId, $paymentsBefore, $paymentsAfter);
         } catch (Throwable $e) {
             Log::error(static::NOUN.' audit log failed: '.$e->getMessage());
+            // FTA plan F17: a change that cannot be logged is not kept — inside the save's transaction
+            // the failure rolls the save back (outside one there is nothing left to undo)
+            if (DB::transactionLevel() > 0) {
+                throw $e;
+            }
         }
     }
 }

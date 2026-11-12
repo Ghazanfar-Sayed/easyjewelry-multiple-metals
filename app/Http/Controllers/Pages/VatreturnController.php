@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\ChangeLog;
 use App\Services\VatReturnFile\VatReturnFile;
 use App\Services\VatReturnService;
 use App\Support\Legacy;
@@ -69,6 +70,7 @@ class VatreturnController extends PageController
         }
 
         [$name, $type, $content] = app(VatReturnFile::class)->render($format, $from, $to);
+        ChangeLog::exported('VAT return file', $name, hash('sha256', $content)); // FTA plan F17
 
         return response($content, 200, [
             'Content-Type' => $type,

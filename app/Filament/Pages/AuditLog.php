@@ -142,6 +142,21 @@ class AuditLog extends ReportPage
         ]);
     }
 
+    /** FTA plan F17: every event of the filter as CSV (served by the classic /auditlog). */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('csv')
+                ->label('Export all (CSV)')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->url(fn (): string => url('/auditlog').'?'.http_build_query(array_filter([
+                    'period' => $this->filter('period'), 'from' => $this->filter('from'), 'to' => $this->filter('to'),
+                    'type' => $this->filter('type'), 'action' => $this->filter('action'), 'user' => $this->filter('user'),
+                    'search' => $this->filter('search'), 'export' => 'csv',
+                ]))),
+        ];
+    }
+
     /** One event as a table record. */
     protected static function record(object $row): array
     {

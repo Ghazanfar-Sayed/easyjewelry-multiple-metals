@@ -614,6 +614,13 @@
                   <p>Audit Log</p>
                 </a>
               </li>
+              {{-- Port-era (FTA plan F17): settings, parties, users, ... changed, logins --}}
+              <li class="nav-item">
+                <a  class="nav-link" href="{{ url('/systemauditlog') }}">
+                  <i class="nav-icon fas fa-user-shield"></i>
+                  <p>System Audit Log</p>
+                </a>
+              </li>
         @endif
 
         @if ($nav['branches'])

@@ -295,6 +295,8 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::get('/invoice1', [Pages\Invoice1Controller::class, 'index'])->name('invoice1');
         Route::get('/invoice2', [Pages\Invoice2Controller::class, 'index'])->name('invoice2');
         Route::get('/auditlog', [Pages\AuditlogController::class, 'index'])->name('auditlog');
+        // FTA plan F17: settings, parties, users, roles, ... changed, logins (admin only)
+        Route::get('/systemauditlog', [Pages\SystemauditlogController::class, 'index'])->name('systemauditlog');
         Route::get('/invoiceaudit', [Pages\InvoiceauditController::class, 'index'])->name('invoiceaudit');
         Route::get('/invoiceauditdetail', [Pages\InvoiceauditdetailController::class, 'index'])->name('invoiceauditdetail');
         Route::get('/salesreturnaudit', [Pages\SalesreturnauditController::class, 'index'])->name('salesreturnaudit');

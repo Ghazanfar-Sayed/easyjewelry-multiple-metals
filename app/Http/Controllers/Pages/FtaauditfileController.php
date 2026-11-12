@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\ChangeLog;
 use App\Services\FafExportService;
 use Illuminate\Http\Request;
 
@@ -26,6 +27,7 @@ class FtaauditfileController extends PageController
             }
             $csv = $service->csv($data);
             $hash = FafExportService::keep($data, $csv);
+            ChangeLog::exported('FTA Audit File', FafExportService::fileName($data), $hash); // FTA plan F17
 
             return response($csv, 200, [
                 'Content-Type' => 'text/csv; charset=UTF-8',

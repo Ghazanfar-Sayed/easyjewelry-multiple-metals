@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\ChangeLog;
 use App\Support\Legacy;
 use App\Support\TwoFactor;
 use Illuminate\Http\Request;
@@ -64,6 +65,8 @@ class LoginController extends Controller
         $user = $provider->retrieveByCredentials($credentials);
 
         if (! $user instanceof User || ! $provider->validateCredentials($user, $credentials)) {
+            ChangeLog::login('Failed login', $user instanceof User ? (int) $user->userid : null, $email); // FTA plan F17
+
             return back()->withInput($request->only('member_email'))
                 ->with('swal', ['title' => 'Login Failed', 'text' => 'Please check your Email and Password !', 'icon' => 'error']);
         }
@@ -100,6 +103,8 @@ class LoginController extends Controller
         $user = User::query()->find((int) $request->cookie('member_id'));
 
         if (! $user || ! Hash::check($request->input('member_password'), $user->password)) {
+            ChangeLog::login('Failed login', $user ? (int) $user->userid : null, (string) ($user->useremail ?? 'lock screen')); // FTA plan F17
+
             return back()->with('swal', ['title' => 'Login Failed', 'text' => 'Please check your Password !', 'icon' => 'error']);
         }
 
