@@ -84,6 +84,28 @@ class ChangeLog
         app()->terminating(fn () => self::flush());
     }
 
+    /**
+     * Run without logging row changes (FTA plan F20: a restore replays every row of a backup — the restore
+     * itself is logged once, by BackupService).
+     *
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public static function quietly(callable $callback): mixed
+    {
+        self::flush();
+        $busy = self::$busy;
+        self::$busy = true;
+        try {
+            return $callback();
+        } finally {
+            self::$busy = $busy;
+            self::$pending = [];
+        }
+    }
+
     /** Forget whether the log table exists (tests, migrations). */
     public static function reset(): void
     {

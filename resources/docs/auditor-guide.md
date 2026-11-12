@@ -51,6 +51,7 @@ Before a file is handed out the software checks it (the FTA's output control): t
 | Passwords | {{password_rules}} A password given by an administrator, or an expired one, must be changed at the next sign-in; repeated wrong passwords pause the sign-in. |
 | Input validation | Documents are checked on the server (party, date, lines, numbers, exchange rate) before they are saved. |
 | No purging | The software never deletes records by itself; any past period can be reported and exported. |
+| Backup and restore | Scheduled backups of every table (schema and rows), compressed and encrypted (AES-256-GCM), each with its SHA-256 and row counts in a register. Daily backups are kept 30 days, monthly ones 5 years. The newest is verified every night (checksum, decryption, structure, row counts; a full restore into a spare database when one is configured). A restore takes a backup of the current data first and is logged. A closed year can be archived read-only: its FTA Audit File, filed VAT return files and a backup, with a manifest of checksums. |
 
 ## VAT rounding
 

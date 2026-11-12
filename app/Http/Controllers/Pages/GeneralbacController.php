@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\BackupService;
 use App\Services\SiteConfig;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
@@ -33,6 +34,22 @@ class GeneralbacController extends PageController
 
             // legacy: header('Location: '.$_SERVER['PHP_SELF'])
             return redirect('/generalbac');
+        }
+
+        // FTA plan F20: a backup now (e-mailed when an address is set), or the check of one backup
+        $service = app(BackupService::class);
+        if ($request->has('backupnow')) {
+            return $service->sendNow()
+                ? swal_redirect('Backup made', 'An encrypted backup was made'.((string) cfg('backup_email') !== '' ? ' and e-mailed to '.cfg('backup_email') : '').'.', 'success', '/generalbac')
+                : swal_redirect('Backup failed', 'See storage/logs/laravel.log.', 'error', '/generalbac');
+        }
+        if ($request->filled('verifybackup')) {
+            $backup = DB::table('tbl_backup_file')->where('id', (int) $request->input('verifybackup'))->first();
+            if ($backup) {
+                [$ok, $message] = $service->verify($backup);
+
+                return swal_redirect($ok ? 'Backup verified' : 'Backup failed the check', $message, $ok ? 'success' : 'error', '/generalbac');
+            }
         }
 
         return back();
