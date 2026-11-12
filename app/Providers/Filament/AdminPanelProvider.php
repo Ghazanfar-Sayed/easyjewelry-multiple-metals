@@ -6,6 +6,7 @@ use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\BranchStock;
 use App\Filament\Pages\DailyReport;
+use App\Filament\Pages\Help;
 use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Services\SiteConfig;
@@ -34,6 +35,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
@@ -305,6 +307,11 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn (): string => view('filament.metal-rates')->render())
             // The reminder box: the classic navbar's reminders, on the same side of the bar as there.
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.reminders')->render())
+            // FTA plan F23: "?" opens the manual's chapter about this page (App\Support\Manual::PAGES)
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => Blade::render(
+                '<x-filament::icon-button tag="a" :href="$href" icon="heroicon-o-question-mark-circle" color="gray" label="Help: the manual\'s chapter about this page" />',
+                ['href' => Help::linkFor(request()->path())],
+            ))
             // The floating AI Assistant button (added after the port), the same one the classic layout shows.
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('ai.partials.launcher')->render())
             // Menu search above the sidebar links (filters them as you type; "/" focuses it).

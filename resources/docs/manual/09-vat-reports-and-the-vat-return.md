@@ -1,0 +1,27 @@
+# VAT reports and the VAT return
+
+## VAT reports
+
+The VAT registers list every document line with its tax code, net amount and VAT, per document type. The **VAT Report** and the balance sheet use the same figures, so they always agree.
+
+## The VAT return
+
+Open **VAT Return** (Classic *VAT → VAT Return*, Panel *VAT Reports → VAT Return*), choose the year and the tax period.
+
+The boxes follow the FTA's VAT 201 form:
+
+{{vat_boxes}}
+
+Click a box to see the documents behind it. Credit and debit notes reduce the box of their code.
+
+### Hand-entered boxes
+
+Box 2 (tourist refunds), box 7 (import adjustments) and the *Adjustment* column are typed in. Click **Save draft** to keep them.
+
+### Mark as filed
+
+After you submit the return on the FTA portal, click **Mark as filed** (administrators only) and enter the date and the FTA reference. The return is frozen as filed, and **its period is locked for good**: nothing dated in it can be added, changed or deleted, with or without the closing-date password. Correct a later-found error with a credit note, debit note or journal dated in an open period, or with a voluntary disclosure to the FTA.
+
+### VAT return file
+
+**Download .xlsx** or **Download .xml** gives the return as a protected file that carries the software name, version, your TRN and a fingerprint, so any change to it can be seen. A draft's file is marked DRAFT.

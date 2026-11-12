@@ -47,6 +47,11 @@ Route::post('/webhooks/shopifyproduct', [WebhookController::class, 'shopifyProdu
 Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'])->group(function () {
 
     // ---- Downloads ----
+    // FTA plan F23: the user manual (every signed-in user) and the auditor guide (administrators)
+    Route::get('/help', [Pages\HelpController::class, 'index'])->name('help');
+    Route::get('/help/print', [Pages\HelpController::class, 'print'])->name('help.print');
+    Route::get('/help/auditor', [Pages\HelpController::class, 'auditor'])->name('help.auditor');
+    Route::get('/help/{chapter}', [Pages\HelpController::class, 'chapter'])->where('chapter', '[a-z0-9-]+')->name('help.chapter');
     Route::get('/downloadattachment', [AttachmentController::class, 'download'])->name('downloadattachment');
     Route::get('/downloadbackupnow', [BackupController::class, 'download'])->name('downloadbackupnow');
 

@@ -363,6 +363,13 @@
         </div>
       </li>
 
+      {{-- Port-era (FTA plan F23): the manual's chapter about this page (App\Support\Manual::PAGES) --}}
+      <li class="nav-item">
+        <a class="nav-link" href="{{ \App\Support\Manual::linkFor(request()->path()) }}" title="Help: the manual's chapter about this page" aria-label="Help">
+          <i class="far fa-question-circle fa-lg"></i>
+        </a>
+      </li>
+
       <li class="nav-item">
         {{-- the picker sits outside the link: its click must not bubble back into the link's handler --}}
         <input type="color" id="color-picker" style="display:none" value="{{ $rowuser->color }}">
