@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
 use App\Services\VatReturnService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -9,9 +10,17 @@ use App\Support\VatPeriods;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use RuntimeException;
 use UnitEnum;
@@ -24,6 +33,8 @@ use UnitEnum;
  */
 class VatReturn extends Page
 {
+    use HasPropertyFilters;
+
     protected static string|BackedEnum|null $navigationIcon = null;
 
     protected static ?string $navigationLabel = 'VAT Return';
@@ -48,6 +59,9 @@ class VatReturn extends Page
 
     public ?string $openBox = null;
 
+    /** @var array{key: string, return: array}|null */
+    private ?array $computed = null;
+
     public static function canAccess(): bool
     {
         return LegacyAccess::allows('vatreport');
@@ -63,6 +77,79 @@ class VatReturn extends Page
             }
         }
         $this->loadManual();
+    }
+
+    protected function filterComponents(): array
+    {
+        return [
+            Select::make('year')
+                ->label('Year')
+                ->options(fn () => array_combine($years = range((int) date('Y') + 1, (int) date('Y') - 6), $years))
+                ->selectablePlaceholder(false),
+            Select::make('period')
+                ->label('Tax period')
+                ->options(fn () => array_map(
+                    fn (array $p): string => $p[0].' ('.date('d/m/Y', strtotime($p[1])).' – '.date('d/m/Y', strtotime($p[2])).')',
+                    $this->periods(),
+                ))
+                ->selectablePlaceholder(false),
+            Text::make(function (): string {
+                $saved = $this->saved();
+
+                return match (true) {
+                    $saved && $saved->status === 'filed' => 'Filed '.date('d/m/Y', strtotime($saved->filed_on)).' · '.$saved->fta_reference,
+                    (bool) $saved => 'Draft',
+                    default => 'Not saved',
+                };
+            })
+                ->badge()
+                ->color(fn (): string => match ($this->saved()->status ?? null) {
+                    'filed' => 'success',
+                    null => 'gray',
+                    default => 'warning',
+                }),
+            Text::make('The tax periods follow the VAT Report\'s setting. Click a box number to see the documents behind it.')
+                ->color('gray')
+                ->columnSpanFull(),
+        ];
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                EmbeddedSchema::make('filtersForm'),
+                Group::make(fn (): array => array_map(
+                    fn (string $warning) => Callout::make()->description($warning)->warning(),
+                    $this->vatReturn()['warnings'],
+                )),
+                Section::make()
+                    ->schema([
+                        View::make('partials.vat-return-table')
+                            ->viewData(fn (): array => [
+                                'return' => $this->vatReturn(),
+                                'editable' => ! $this->isFiled(),
+                                // the hand-entered boxes / adjustments (styled by .ej-vr-input in the page view)
+                                'input' => fn (string $name, float $value): string => 'wire:model.blur="manual.'.$name.'" class="ej-vr-input"',
+                                'open' => fn (string $box): string => 'wire:click="open(\''.$box.'\')"',
+                                'money' => $this->money(...),
+                            ]),
+                    ]),
+                Section::make(fn (): string => $this->openBox !== null ? 'Box '.$this->openBox.' — '.(VatReturnService::BOXES[$this->openBox][0] ?? '') : '')
+                    ->visible(fn (): bool => $this->openBox !== null)
+                    ->schema([
+                        View::make('partials.vat-return-lines')
+                            ->viewData(fn (): array => [
+                                'lines' => $this->vatReturn()['lines'][$this->openBox] ?? [],
+                                'money' => $this->money(...),
+                            ]),
+                    ]),
+            ]);
+    }
+
+    protected function money(float $value): string
+    {
+        return number_format($value, (int) cfg('amount_accuracy'));
     }
 
     public function updatedYear(): void
@@ -108,14 +195,22 @@ class VatReturn extends Page
     public function vatReturn(): array
     {
         [, $from, $to] = $this->current();
-        $live = app(VatReturnService::class)->compute($from, $to, $this->manual);
-
-        if ($this->isFiled()) {
-            // the filed boxes, with today's lines behind them for the drill-down
-            return json_decode($this->saved()->boxes_json, true) + ['lines' => $live['lines'], 'warnings' => []];
+        $saved = $this->saved();
+        // worked out once per render (the warnings, the table and the drill-down all show it)
+        $key = json_encode([$from, $to, $this->manual, $saved->status ?? null, $saved->boxes_json ?? null]);
+        if (($this->computed['key'] ?? null) === $key) {
+            return $this->computed['return'];
         }
 
-        return $live;
+        $live = app(VatReturnService::class)->compute($from, $to, $this->manual);
+
+        // the filed boxes, with today's lines behind them for the drill-down
+        $return = ($saved->status ?? null) === 'filed'
+            ? json_decode($saved->boxes_json, true) + ['lines' => $live['lines'], 'warnings' => []]
+            : $live;
+        $this->computed = ['key' => $key, 'return' => $return];
+
+        return $return;
     }
 
     public function open(string $box): void
