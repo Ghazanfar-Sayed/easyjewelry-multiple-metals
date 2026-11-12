@@ -642,6 +642,13 @@
                   <p>System Audit Log</p>
                 </a>
               </li>
+              {{-- Port-era (FTA plan F22): scheduled and downloaded reports --}}
+              <li class="nav-item">
+                <a  class="nav-link" href="{{ url('/reportschedules') }}">
+                  <i class="nav-icon far fa-calendar-alt"></i>
+                  <p>Report Schedules</p>
+                </a>
+              </li>
         @endif
 
         @if ($nav['branches'])

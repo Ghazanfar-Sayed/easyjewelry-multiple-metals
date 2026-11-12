@@ -29,3 +29,6 @@ Schedule::command('ej:backup:verify')->dailyAt('03:15')->withoutOverlapping();
 // FTA plan F21: the system alerts for the administrators (no backup, VAT returns due / overdue, no closing date,
 // the last VAT period's FTA Audit File) — opened, e-mailed and closed by App\Services\SystemAlerts.
 Schedule::command('ej:alerts:check')->dailyAt('06:00')->withoutOverlapping();
+
+// FTA plan F22: the scheduled reports that are due (each runs once its week / month / VAT quarter / year has ended).
+Schedule::command('ej:reports:run')->hourly()->withoutOverlapping();

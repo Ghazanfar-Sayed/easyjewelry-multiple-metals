@@ -48,6 +48,9 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
 
     // ---- Downloads ----
     // FTA plan F23: the user manual (every signed-in user) and the auditor guide (administrators)
+    // FTA plan F22: report schedules and reports downloaded now (administrators)
+    Route::get('/reportschedules', [Pages\ReportschedulesController::class, 'index'])->name('reportschedules');
+    Route::post('/reportschedules', [Pages\ReportschedulesController::class, 'store']);
     // FTA plan F21: system alerts for the administrators
     Route::get('/systemalerts', [Pages\SystemalertsController::class, 'index'])->name('systemalerts');
     Route::post('/systemalerts', [Pages\SystemalertsController::class, 'store']);

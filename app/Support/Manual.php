@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Services\FafExportService;
+use App\Services\Reports\ReportCatalog;
 use App\Services\VatReturnService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -58,6 +59,7 @@ class Manual
         'viewusers' => 'users-and-passwords', 'admin/users' => 'users-and-passwords', 'changepassword' => 'users-and-passwords#changing-your-password',
         'admin/profile' => 'users-and-passwords#changing-your-password',
         'systemalerts' => 'system-alerts', 'admin/system-alerts' => 'system-alerts',
+        'reportschedules' => 'scheduled-reports', 'admin/report-schedules' => 'scheduled-reports',
         'generalbac' => 'backups', 'admin/backup-settings' => 'backups',
     ];
 
@@ -133,6 +135,7 @@ class Manual
             '{{vat_boxes}}' => self::vatBoxes(),
             '{{gl_sources}}' => self::glSources(),
             '{{faf_fields}}' => self::fafFields(),
+            '{{scheduled_reports}}' => implode("\n", array_map(fn (string $label) => '- '.$label, ReportCatalog::REPORTS)),
         ];
     }
 
