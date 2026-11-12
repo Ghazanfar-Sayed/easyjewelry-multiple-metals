@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
 use Illuminate\Database\QueryException;
@@ -59,6 +60,13 @@ class EditsalesreturnController extends PageController
         if (! $request->has('saveeditsalesreturn')) {
             return back();
         }
+
+        // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
+        // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
+        if (($inputError = ClassicDocumentInput::error($request, 'salesreturn', 'exchangerateeditsalesreturn')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicDocumentInput::normalize($request, 'salesreturn', 'exchangerateeditsalesreturn');
 
         $vat_rate = (float) cfg('vat_rate');
         $url = '/viewsalesreturns';

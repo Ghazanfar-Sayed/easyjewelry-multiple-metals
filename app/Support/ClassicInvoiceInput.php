@@ -45,7 +45,7 @@ class ClassicInvoiceInput
         }
 
         $date = trim((string) $request->input('date'));
-        if (! ($date === '' && $dateMayBeBlank) && todbdate($date) === null) {
+        if (! ($date === '' && $dateMayBeBlank) && ! ClassicDocumentInput::isDate($date)) {
             return 'Enter the date of the invoice (dd/mm/yyyy).';
         }
 

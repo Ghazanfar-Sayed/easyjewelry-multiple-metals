@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
 use Illuminate\Http\Request;
@@ -39,6 +40,13 @@ class EnterpurchasereturnController extends PageController
         if (! $request->has('savecreatepurchasereturn')) {
             return back();
         }
+
+        // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
+        // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
+        if (($inputError = ClassicDocumentInput::error($request, 'purchasereturn', 'exchangeratecreatepurchasereturn')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicDocumentInput::normalize($request, 'purchasereturn', 'exchangeratecreatepurchasereturn');
 
         $vat_rate = (float) cfg('vat_rate');
 

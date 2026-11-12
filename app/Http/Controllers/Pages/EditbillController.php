@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Support\BillImport;
 use App\Support\BillReference;
+use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -63,6 +64,13 @@ class EditbillController extends PageController
         if (! $request->has('saveeditbill')) {
             return back();
         }
+
+        // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
+        // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
+        if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateeditbill')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicDocumentInput::normalize($request, 'bill', 'exchangerateeditbill');
 
         $userid = Legacy::userId();
         $vat_rate = (float) cfg('vat_rate');
