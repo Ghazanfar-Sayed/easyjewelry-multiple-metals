@@ -3,7 +3,10 @@
      only print path was the DataTables / jsPDF export button).
 
      The figures come from App\Filament\Pages\Reports\PartyStatement::build(), so the sheet and
-     the page can never drift apart. A4 landscape, plain CSS, no CDN library. --}}
+     the page can never drift apart. A4 landscape, plain CSS, no CDN library.
+
+     The printed sheet leaves out the gross weight (debit / credit / balance and the closing gross
+     balance): it shows the pure weight and the amount only. The screen still has the gross columns. --}}
 @extends('print.layout')
 @use('App\Support\PrintLocale')
 
@@ -135,14 +138,10 @@
                 <th rowspan="2">{{ pt('Type') }}</th>
                 <th rowspan="2">{{ pt('ID') }}</th>
                 <th rowspan="2">{{ pt('Reference') }}</th>
-                <th colspan="3">{{ pt('Gross Weight (g)') }}</th>
                 <th colspan="3">{{ pt('Pure Weight (g)') }}</th>
                 <th colspan="3">{{ pt('Amount (:currency)', ['currency' => $currencyabb]) }}</th>
             </tr>
             <tr>
-                <th>{{ pt('Debit') }}</th>
-                <th>{{ pt('Credit') }}</th>
-                <th>{{ pt('Balance') }}</th>
                 <th>{{ pt('Debit') }}</th>
                 <th>{{ pt('Credit') }}</th>
                 <th>{{ pt('Balance') }}</th>
@@ -158,9 +157,6 @@
                     <td>{{ $typelabel((string) $r['type']) }}</td>
                     <td>{{ $r['doc_id'] }}</td>
                     <td>{{ $r['reference'] }}</td>
-                    <td class="num">{{ $w($r['g_metal_debit']) }}</td>
-                    <td class="num">{{ $w($r['g_metal_credit']) }}</td>
-                    <td class="num">{{ $w($r['g_metal_balance']) }} {{ $drcr((float) $r['g_metal_balance']) }}</td>
                     <td class="num">{{ $w($r['metal_debit']) }}</td>
                     <td class="num">{{ $w($r['metal_credit']) }}</td>
                     <td class="num">{{ $w($r['metal_balance']) }} {{ $drcr((float) $r['metal_balance']) }}</td>
@@ -173,7 +169,6 @@
         <tfoot>
             <tr>
                 <th colspan="4">{{ pt('Closing Balance') }}</th>
-                <th colspan="3">{{ $w($balance[6] ?? 0) }} {{ $drcr((float) ($balance[6] ?? 0)) }}</th>
                 <th colspan="3">{{ $w($balance[1] ?? 0) }} {{ $drcr((float) ($balance[1] ?? 0)) }}</th>
                 <th colspan="3">{{ $a($balance[2] ?? 0) }} {{ $drcr((float) ($balance[2] ?? 0)) }}</th>
             </tr>
