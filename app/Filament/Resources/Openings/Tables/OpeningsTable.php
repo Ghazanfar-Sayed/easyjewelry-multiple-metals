@@ -2,14 +2,17 @@
 
 namespace App\Filament\Resources\Openings\Tables;
 
+use App\Filament\Resources\OpeningAudits\OpeningAuditResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\ExchangeMath;
 use App\Models\Opening;
 use App\Models\Party;
 use App\Services\Deletion\LegacyDeleter;
+use App\Services\OpeningPieceEditor;
 use App\Support\Legacy;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -39,6 +42,18 @@ class OpeningsTable
         static $cache = [];
 
         return $cache[$record->id] ??= validateeditanddeletein(self::IN_TYPE, $record->id);
+    }
+
+    /** A locked opening whose pieces an administrator may correct (OpeningPieceEditor): Edit stays open. */
+    public static function piecesEditable(Opening $record): bool
+    {
+        return (bool) $record->locked && OpeningPieceEditor::allowed((int) $record->id);
+    }
+
+    /** Edit is disabled: locked, unless an administrator may correct its pieces. */
+    public static function editLocked(Opening $record): bool
+    {
+        return self::locked($record) && ! self::piecesEditable($record);
     }
 
     /** Why edit and delete are disabled, null while they are not. */
@@ -84,12 +99,12 @@ class OpeningsTable
                 LegacyList::dateRangeFilter(),
             ])
             ->recordActions([
-                LegacyList::link('log', 'Log', fn (Opening $record) => \App\Filament\Resources\OpeningAudits\OpeningAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
+                LegacyList::link('log', 'Log', fn (Opening $record) => OpeningAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning')
-                    ->disabled(fn (Opening $record) => self::locked($record))
-                    ->tooltip($lockedTip),
+                    ->disabled(fn (Opening $record) => self::editLocked($record))
+                    ->tooltip(fn (Opening $record) => self::piecesEditable($record) ? 'Correct the pieces that are still in stock' : self::lockedTip($record)),
                 LegacyList::deleteAction(LegacyDeleter::OPENING, 'opening')
                     ->disabled(fn (Opening $record) => self::locked($record))
                     ->tooltip($lockedTip),
