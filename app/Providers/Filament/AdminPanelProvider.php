@@ -152,12 +152,13 @@ class AdminPanelProvider extends PanelProvider
                 ->visible(fn () => LegacyAccess::allows($page));
         }
 
-        // Legacy sidebar: one top-level item per branch after Daily Report (sort 1) and the
-        // Audit Log (sort 2) (role 1 only).
+        // Legacy sidebar: one top-level item per branch, in id order, after Daily Report (sort 1), the
+        // Audit Log (2), the System Audit Log (3) and System Alerts (4) and before Help (99) (role 1 only).
+        // They start at 10 so pages added at the top level never land between two branches.
         // The branch list is read here, at panel registration, so it must survive a database
         // that has no tables yet (php artisan migrate on a fresh deployment) — hence the guard.
         // Per-user filtering happens in visible(), which Filament evaluates per request.
-        $sort = 2;
+        $sort = 9;
         foreach (self::branchRows() as $branch) {
             $items[] = NavigationItem::make($branch->name)
                 ->url(fn () => BranchStock::getUrl(['branch' => $branch->id]))
