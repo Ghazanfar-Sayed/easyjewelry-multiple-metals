@@ -23,6 +23,7 @@ use App\Support\LegacyAccess;
 use App\Support\MetalTransactionKind;
 use App\Support\PhoneNumber;
 use App\Support\ReturnNote;
+use App\Support\SupplierCredit;
 use App\Support\VoidRegister;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -824,6 +825,32 @@ class AjaxController extends Controller
     public function ajaxgetpartybal(Request $request)
     {
         return response()->json(fetchpartbal((int) $request->input('id')));
+    }
+
+    /**
+     * New (no legacy file): the supplier credit a purchase bill can use (App\Support\SupplierCredit) —
+     * the classic bill pages' "Credit Available". ?party=&bill= (the saved bill on an edit page)&branch=
+     * (the bill's branch: a party of another branch keeps its credit there).
+     */
+    public function ajaxgetsuppliercredit(Request $request)
+    {
+        $party = (int) $request->input('party');
+        $bill = (int) $request->input('bill') ?: null;
+        $branch = (int) $request->input('branch');
+        $row = DB::table('tbl_party')->where('id', $party)->first();
+        $currency = (string) fetchcurrencyabb((int) ($row->currency ?? 0));
+        $available = $row ? SupplierCredit::available($party, $bill) : 0.0;
+
+        if ($row && (int) $row->branch > 0 && $branch > 0 && (int) $row->branch !== $branch) {
+            $available = 0.0;
+            $message = 'the credit of this supplier belongs to branch '.fetchbranchname((int) $row->branch).', not to the branch of this bill.';
+        } elseif ($available > 0) {
+            $message = 'this supplier owes you '.SupplierCredit::fmt($available).' '.$currency.'. Apply some or all of it to the bill: no cash or bank moves.';
+        } else {
+            $message = 'this supplier has no money credit in your favour.';
+        }
+
+        return response()->json(['party' => $party, 'available' => $available, 'currency' => $currency, 'message' => $message]);
     }
 
     /**

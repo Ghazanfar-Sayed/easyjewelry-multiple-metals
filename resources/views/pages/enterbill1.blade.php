@@ -384,6 +384,9 @@
 
 
         </div>
+        {{-- supplier credit (App\Support\SupplierCredit): part of the bill settled from the supplier's credit --}}
+        @include('partials.supplier-credit', ['creditBill' => null, 'creditValue' => 0])
+
         <!-- /.card-body -->
 
         <div class="card-footer">
@@ -835,7 +838,7 @@ $.ajax({
                   $('#nextopenentersubdetails').attr("disabled","disabled");
               }else{
                 if(role == 2){
-                  if(Number($('#totalpaymentshow').val().replace(/,/g,'')) == Number($('#totalamountshow').val().replace(/,/g,''))){
+                  if(Number((Number($('#totalpaymentshow').val().replace(/,/g,'')) + supplierCreditAmount()).toFixed({{ (int) cfg('amount_accuracy') }})) == Number($('#totalamountshow').val().replace(/,/g,''))){
                     $('#nextopenentersubdetails').attr("disabled",false);
                   }else{
                     $('#nextopenentersubdetails').attr("disabled","disabled");

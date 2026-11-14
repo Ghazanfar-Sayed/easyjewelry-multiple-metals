@@ -393,6 +393,8 @@
 
                     @endif
 
+            @include('partials.bill-supplier-credit-print')
+
             </table>
 
         {{-- Company stamp and "Paid" stamp, toggled from the STAMP / Paid buttons above. --}}

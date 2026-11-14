@@ -8,6 +8,7 @@ use App\Filament\Support\BillMath;
 use App\Models\BillNumber;
 use App\Support\Countries;
 use App\Support\Legacy;
+use App\Support\SupplierCredit;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -23,6 +24,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
@@ -290,7 +292,63 @@ class BillForm
 
                         self::totalPlaceholder('totalpayment', 'Total Payment', fn ($t, $cur) => BillMath::fmt($t['totalpayment'], $aa).' '.$cur),
                     ]),
+
+                self::supplierCreditSection($aa),
             ]);
+    }
+
+    // ---- supplier credit (App\Support\SupplierCredit) ------------------------
+
+    /**
+     * QuickBooks "Apply credits": part of the bill settled from money the supplier already owes us.
+     * No cash or bank moves; the server refuses more than the credit or than the bill still owes.
+     */
+    protected static function supplierCreditSection(int $aa): Section
+    {
+        $available = fn (Get $get, ?Model $record): float => SupplierCredit::available((int) $get('party'), $record?->getKey() ? (int) $record->getKey() : null);
+
+        return Section::make('Supplier credit')
+            ->description('Settle the bill, fully or partly, from credit the supplier already owes you (an advance, a purchase return, an overpayment, an opening balance in your favour). No cash or bank moves.')
+            ->columns(['default' => 1, 'md' => 3])
+            ->visible(fn (Get $get) => filled($get('party')))
+            ->components([
+                Placeholder::make('supplier_credit_available')
+                    ->label('Credit available')
+                    ->content(fn (Get $get, ?Model $record) => BillMath::fmt($available($get, $record), $aa).' '.fetchcurrencyabb($get('currency'))),
+
+                TextInput::make('supplier_credit')
+                    ->label('Paid by supplier credit')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $aa))
+                    ->default(0)
+                    ->live(onBlur: true)
+                    ->suffix(fn (Get $get) => fetchcurrencyabb($get('currency')))
+                    ->helperText('At most the credit available and what the bill still owes after its payments.')
+                    ->disabled(fn (Get $get, ?Model $record) => $available($get, $record) <= 0 && BillMath::n($get('supplier_credit')) <= 0)
+                    ->hintAction(
+                        Action::make('useSupplierCredit')
+                            ->label('Use credit')
+                            ->icon(Heroicon::OutlinedArrowDownTray)
+                            ->visible(fn (Get $get, ?Model $record) => $available($get, $record) > 0)
+                            ->action(function (Get $get, Set $set, ?Model $record) use ($available, $aa) {
+                                $set('supplier_credit', round(max(0.0, min($available($get, $record), self::owedAfterPayments($get))), $aa));
+                            })
+                    ),
+
+                Placeholder::make('supplier_credit_balance_due')
+                    ->label('Still to pay')
+                    ->content(fn (Get $get) => BillMath::fmt(max(0.0, self::owedAfterPayments($get) - BillMath::n($get('supplier_credit'))), $aa).' '.fetchcurrencyabb($get('currency'))),
+            ]);
+    }
+
+    /** The bill's money (Fix = total, Unfix = total making) less its payment rows, from the form. */
+    protected static function owedAfterPayments(Get $get): float
+    {
+        $totals = BillMath::totals((array) ($get('details') ?? []), $get('roundoff'), (array) ($get('payments') ?? []));
+        $amount = SupplierCredit::amountOf((int) $get('billtype'), $totals['total'], BillMath::headerTotalMaking($totals['subtotalmaking'], $get('billtax')));
+
+        return max(0.0, $amount - $totals['totalpayment']);
     }
 
     // ---- lines --------------------------------------------------------------
