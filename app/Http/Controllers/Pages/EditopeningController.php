@@ -120,7 +120,7 @@ class EditopeningController extends PageController
             $request, $id, $opening_id, $item_id, $productindetailsid, $productdesc, $productpurity, $productqty,
             $productgweight, $productpweight, $productunitmaking, $producttotalmaking, $productbarcodeable, $dproductid,
             $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation, $dnotavailable, $dbarcode, $did,
-            $editopenningbranch
+            $editopenningbranch, $from_party
         ) {
             $before = captureOpeningState($id);
 

@@ -444,4 +444,17 @@ class OpeningBarcodeEditTest extends TestCase
 
         return User::query()->findOrFail($ids[$this->opening]);
     }
+
+    public function test_the_classic_edit_of_an_unlocked_opening_saves_its_from(): void
+    {
+        // regression: $from_party was missing from the save transaction's use() list
+        $id = $this->row('tbl_opening', ['date' => '2025-06-01', 'totalquantity' => 0, 'totalgweight' => 0, 'totalpweight' => 0,
+            'subtotalmaking' => 0, 'totalmaking' => 0, 'branch' => $this->branch, 'from_party' => $this->shareholder, 'locked' => 0]);
+
+        $this->post('/editopening?id='.$id, ['saveeditopenning' => '1', 'date' => '02/06/2025', 'from_party' => $this->shareholder, 'editopenningbranch' => $this->branch])
+            ->assertRedirect('/viewopeningsm');
+
+        $row = DB::table('tbl_opening')->where('id', $id)->first();
+        $this->assertSame(['2025-06-02', $this->shareholder], [$row->date, (int) $row->from_party]);
+    }
 }
