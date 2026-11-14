@@ -1,9 +1,6 @@
 {{-- Port of modals/modaladdparty1.php (POST handler: Modals\Modaladdparty1Controller) --}}
 {{-- Not part of includes/header.php: a page that wants this variant includes it explicitly. --}}
 @php($sessionbranchid = \App\Support\Legacy::branch())
-<style>
-  .iti { width: 88%; }
-</style>
 <form type="action" method="post" id="addpartyform" action="{{ url('/modals/modaladdparty1') }}">
 @csrf
 <div class="modal fade" id="addpartymodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
@@ -79,14 +76,7 @@
 
                   <div class="col-md-6">
 
-                  <label>Contact Number</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                  <div class="input-group">
-                    <input type="text" class="form-control" id="numberformatteraddparty"    autocomplete="off"  required>
-                    <div class="input-group-append">
-                      <span class="input-group-text"><i class="fas fa-phone" style="color:black"></i></span>
-                    </div>
-                    <input class="contact_numberaddparty"  id="contact_numberaddparty" name="contact_numberaddparty" style="display:none;"/>
-                  </div>
+                  @include('modals.partials.party-phone-field', ['s' => 'addparty'])
 
               </div>
 
@@ -189,17 +179,6 @@
                });
 
 
-               var numberformatteraddparty = document.querySelector("#numberformatteraddparty");
-               var itiaddparty = window.intlTelInput(numberformatteraddparty, {
-                  utilsScript:"https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.13/js/utils.js",
-                  autoPlaceholder : "aggressive",
-                  initialCountry :"ae",
-                  separateDialCode: true,
-                });
-
-                $("#addpartyform").on("submit", function () {
-                    $('#contact_numberaddparty').val(itiaddparty.getNumber());
-                });
 
 
 

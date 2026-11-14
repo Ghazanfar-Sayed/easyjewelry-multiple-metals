@@ -21,6 +21,7 @@ use App\Support\EditGuardRules;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTransactionKind;
+use App\Support\PhoneNumber;
 use App\Support\ReturnNote;
 use App\Support\VoidRegister;
 use Illuminate\Http\Request;
@@ -128,6 +129,8 @@ class AjaxController extends Controller
         if ($row && $type === 5) {
             // the edit modal keeps the branch while the party has records there
             $row->branchlocked = Party::branchLocked($row);
+            // the dialling-code picker and the number after it ('' + the number as saved: no code)
+            [$row->contact_country, $row->contact_local] = PhoneNumber::split($row->contact_number);
         }
 
         if ($row && ($type === 5 || $type === 13)) {
