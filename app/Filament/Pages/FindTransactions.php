@@ -37,6 +37,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -151,6 +152,42 @@ class FindTransactions extends ReportPage
                 ->placeholder('All')
                 ->visible(fn () => Legacy::branch() === 0),
         ];
+    }
+
+    /** The report filter form, with a Reset button under the filters (QuickBooks' Find has one). */
+    public function filtersForm(Schema $schema): Schema
+    {
+        return parent::filtersForm($schema)->components([
+            Section::make()
+                ->columns(['default' => 1, 'md' => 3])
+                ->schema($this->filterComponents())
+                ->footerActions([$this->resetFiltersAction()]),
+        ]);
+    }
+
+    public function resetFiltersAction(): Action
+    {
+        return Action::make('resetFilters')
+            ->label('Reset')
+            ->tooltip('Clear every filter and the results')
+            ->icon(Heroicon::OutlinedArrowPath)
+            ->color('gray')
+            ->action(fn () => $this->resetFilters());
+    }
+
+    /**
+     * Every filter back to what a fresh visit shows, the results with them. The filters live in the
+     * URL only (?filters[...], or ?party= from the History buttons), never in the session, so the page
+     * is reopened on its clean URL: a reload after a Reset cannot bring the old filters back.
+     */
+    public function resetFilters(): void
+    {
+        $this->filters = null;
+        $this->filtersForm->fill();
+        $this->result = null;
+        $this->resetPage($this->getTablePaginationPageName());
+
+        $this->redirect(static::getUrl());
     }
 
     /** The filter form only: the summary and the table follow it in the view. */
