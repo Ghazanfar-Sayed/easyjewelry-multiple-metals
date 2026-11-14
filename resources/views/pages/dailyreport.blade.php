@@ -920,6 +920,16 @@ window.location = window.location.pathname+"?fromdate="+$('#fromdate').val();
 
 });
 
+  // The chosen date applies to this load only: drop ?fromdate from the address bar so a
+  // browser refresh (or a bookmark of the page) opens on today's date again.
+  if (window.history && window.history.replaceState) {
+    var dailyreporturl = new URL(window.location.href);
+    if (dailyreporturl.searchParams.has('fromdate')) {
+      dailyreporturl.searchParams.delete('fromdate');
+      window.history.replaceState(window.history.state, '', dailyreporturl.pathname + dailyreporturl.search + dailyreporturl.hash);
+    }
+  }
+
 
     var table = $('.tabledailyreport').DataTable( {
         "scrollX": true,

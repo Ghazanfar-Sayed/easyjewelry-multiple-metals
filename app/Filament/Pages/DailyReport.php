@@ -9,8 +9,8 @@ use App\Filament\Pages\DailyReport\Fixings;
 use App\Filament\Pages\DailyReport\Journals;
 use App\Filament\Pages\DailyReport\MetalTransactions;
 use App\Filament\Pages\DailyReport\Paid;
-use App\Filament\Pages\DailyReport\Purchases;
 use App\Filament\Pages\DailyReport\PurchaseReturns;
+use App\Filament\Pages\DailyReport\Purchases;
 use App\Filament\Pages\DailyReport\Received;
 use App\Filament\Pages\DailyReport\Revaluations;
 use App\Filament\Pages\DailyReport\Sales;
@@ -63,6 +63,16 @@ class DailyReport extends Page
 
     protected static ?string $slug = 'daily-report';
 
+    /**
+     * The chosen date/branch live only as long as this page instance: HasFilters
+     * declares the property with #[Url] (so the date went into ?filters[...] and a
+     * browser refresh replayed it), and redeclaring it here without the attribute
+     * keeps it out of the URL. A fresh load or refresh opens on today again.
+     *
+     * @var array<string, mixed>|null
+     */
+    public ?array $filters = null;
+
     /** The legacy sections, in the order dailyreport.php printed them. */
     public const SECTIONS = [
         Sales::class,
@@ -83,6 +93,12 @@ class DailyReport extends Page
     public static function canAccess(): bool
     {
         return LegacyAccess::allows('dailyreport');
+    }
+
+    /** Nor are the filters kept in the session (HasFilters' default), for the same reason. */
+    public function persistsFiltersInSession(): bool
+    {
+        return false;
     }
 
     /**
