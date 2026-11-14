@@ -3,15 +3,22 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Filament\Resources\Openings\Tables\OpeningsTable;
+use App\Http\Controllers\Pages\Concerns\EditsLockedOpeningPieces;
 use App\Models\Party;
+use App\Services\OpeningPieceEditor;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of editopening.php — edit a metal opening + saveeditopenning POST handler. */
+/**
+ * Port of editopening.php — edit a metal opening + saveeditopenning POST handler. A locked opening is
+ * refused, except that an administrator corrects its in-stock pieces (EditsLockedOpeningPieces).
+ */
 class EditopeningController extends PageController
 {
+    use EditsLockedOpeningPieces;
+
     public function index(Request $request)
     {
         $id = (int) $request->query('id');
@@ -23,6 +30,10 @@ class EditopeningController extends PageController
         validatepermission(Legacy::sessionBranch(), $branch);
 
         if (! empty($roweditopening->locked)) {
+            if (OpeningPieceEditor::allowed($roweditopening)) {
+                return $this->lockedPiecesForm($id, $roweditopening);
+            }
+
             return swal_redirect('Locked', OpeningsTable::LOCKED_REASON, 'warning', url('/viewopening?id='.$id));
         }
 
@@ -63,6 +74,10 @@ class EditopeningController extends PageController
         validatepermission(Legacy::sessionBranch(), $branch);
 
         if (! empty($roweditopening->locked)) {
+            if (OpeningPieceEditor::allowed($roweditopening) && $request->has('saveeditopenning')) {
+                return $this->saveLockedPieces($request, $id);
+            }
+
             return swal_redirect('Locked', OpeningsTable::LOCKED_REASON, 'warning', url('/viewopening?id='.$id));
         }
 
@@ -105,7 +120,7 @@ class EditopeningController extends PageController
             $request, $id, $opening_id, $item_id, $productindetailsid, $productdesc, $productpurity, $productqty,
             $productgweight, $productpweight, $productunitmaking, $producttotalmaking, $productbarcodeable, $dproductid,
             $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation, $dnotavailable, $dbarcode, $did,
-            $editopenningbranch
+            $editopenningbranch, $from_party
         ) {
             $before = captureOpeningState($id);
 

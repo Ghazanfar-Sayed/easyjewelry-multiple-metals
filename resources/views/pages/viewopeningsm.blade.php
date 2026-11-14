@@ -69,7 +69,7 @@
                     @endif
                     </td>
                     <td>
-                    <a type="button" href="{{ url('/editopening?id='.$rowopening->id) }}"    class="btn btn-warning btneditviewopening" style="width:100%" {{ $r['disabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>
+                    <a type="button" href="{{ url('/editopening?id='.$rowopening->id) }}"    class="btn btn-warning btneditviewopening" style="width:100%" {{ $r['editdisabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>
                     </td>
                     <td>
                     <button type="button" id="{{ $rowopening->id }}"  class="btn btn-danger btndeleteviewopening" style="width:100%" {{ $r['disabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
