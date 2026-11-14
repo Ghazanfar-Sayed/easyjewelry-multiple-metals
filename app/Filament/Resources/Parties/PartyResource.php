@@ -108,6 +108,9 @@ class PartyResource extends Resource
         $data['type'] = (int) $data['type'];
         $data['currency'] = (int) $data['currency'];
 
+        // the contact number with its dialling code and the nationality from the country list
+        $data = PartyForm::withContact($data);
+
         // FTA plan F3: the tax profile, with its nullable dates (after the '' of the legacy columns)
         return PartyForm::withTax($data);
     }

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
+use App\Models\Party;
 use App\Models\PartyType;
+use App\Support\PartyContact;
 use App\Support\PartyTax;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,19 +30,19 @@ class Modaladdparty1Controller extends Controller
             return swal_redirect('Please try again !', $taxError['message']);
         }
 
-        foreach (DB::table('tbl_branch')->get() as $rowbranch) {
-            $exists = DB::table('tbl_party')
-                ->where('contact_number', (string) $request->input('contact_numberaddparty'))
-                ->where('currency', (int) $request->input('currencyaddparty'))
-                ->where('branch', $rowbranch->id)
-                ->count();
+        // the contact number with its dialling code, as on the other party forms (this one has no nationality)
+        [$contact, $contactError] = PartyContact::classic($request->all(), 'addparty');
+        if ($contactError !== null) {
+            return swal_redirect('Please try again !', $contactError['message']);
+        }
 
-            if ($exists == 0) {
+        foreach (DB::table('tbl_branch')->get() as $rowbranch) {
+            if (Party::branchesWithParty($contact['contact_number'], (int) $request->input('currencyaddparty'), [(int) $rowbranch->id]) === []) {
                 DB::table('tbl_party')->insert([
                     'party_name' => (string) $request->input('partynameaddparty'),
                     'type' => (string) $request->input('typeaddparty'),
                     'description' => (string) $request->input('descriptionaddparty'),
-                    'contact_number' => (string) $request->input('contact_numberaddparty'),
+                    'contact_number' => $contact['contact_number'],
                     'email' => (string) $request->input('emailaddparty'),
                     'trn' => $tax['trn'],
                     'currency' => (string) $request->input('currencyaddparty'),

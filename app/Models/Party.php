@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Legacy;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -95,7 +96,8 @@ class Party extends Model
     public static function branchesWithParty(string $contactNumber, int|string $currency, array $branches, ?int $ignoreId = null): array
     {
         return DB::table('tbl_party')
-            ->where('contact_number', $contactNumber)
+            // the same number with or without its dialling code (App\Support\PhoneNumber)
+            ->where(fn ($query) => PhoneNumber::whereSame($query, 'contact_number', $contactNumber))
             ->where('currency', (int) $currency)
             ->whereIn('branch', $branches ?: [-1])
             ->when($ignoreId, fn ($query) => $query->where('id', '<>', $ignoreId))

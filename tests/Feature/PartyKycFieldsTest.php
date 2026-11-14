@@ -78,8 +78,8 @@ class PartyKycFieldsTest extends TestCase
     /** Every KYC input of the add modal has its counterpart on the edit modal. */
     public function test_the_edit_modal_has_every_field_the_add_modal_has(): void
     {
-        $add = file_get_contents(resource_path('views/modals/modaladdparty.blade.php'));
-        $edit = file_get_contents(resource_path('views/modals/modaleditparty.blade.php'));
+        // rendered, as the nationality comes from a partial shared by both modals (party-nationality-field)
+        $add = $edit = $this->actingAs($this->admin())->get('/viewparties')->assertOk()->getContent();
 
         foreach (self::KYC as $column => $addId) {
             $this->assertStringContainsString('id="'.$addId.'"', $add, "the add modal lost {$column}");
@@ -122,7 +122,7 @@ class PartyKycFieldsTest extends TestCase
                 'placeofbirtheditparty' => 'New City',
                 'birthdayeditparty' => '1990-12-31',
                 'pideditparty' => 'NEW-PID',
-                'nationalityeditparty' => 'New',
+                'nationalityeditparty' => 'India', // a country of the list (App\Support\Countries)
                 'resedentialstatuseditparty' => 'UAE Resident',
                 'addresseditparty' => 'New address',
                 'sourceoffundeditparty' => 'Salary',
@@ -137,7 +137,7 @@ class PartyKycFieldsTest extends TestCase
         $this->assertSame('New City', $saved->placeofbirth);
         $this->assertSame('1990-12-31', (string) $saved->birthday);
         $this->assertSame('NEW-PID', $saved->pid);
-        $this->assertSame('New', $saved->nationality);
+        $this->assertSame('India', $saved->nationality);
         $this->assertSame('UAE Resident', $saved->resedentialstatus);
         $this->assertSame('New address', $saved->address);
         $this->assertSame('Salary', $saved->sourceoffund);
@@ -161,7 +161,7 @@ class PartyKycFieldsTest extends TestCase
             ->assertFormSet(['pid' => 'OLD-PID', 'nationality' => 'Old'])
             ->fillForm([
                 'pid' => 'NEW-PID',
-                'nationality' => 'New',
+                'nationality' => 'India',
                 'sourceoffund' => 'Salary',
             ])
             ->call('save')
@@ -170,7 +170,7 @@ class PartyKycFieldsTest extends TestCase
         $saved = Party::findOrFail($this->partyId);
 
         $this->assertSame('NEW-PID', $saved->pid);
-        $this->assertSame('New', $saved->nationality);
+        $this->assertSame('India', $saved->nationality);
         $this->assertSame('Salary', $saved->sourceoffund);
     }
 

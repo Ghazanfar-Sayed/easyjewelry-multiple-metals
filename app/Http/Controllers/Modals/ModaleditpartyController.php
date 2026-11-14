@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Modals;
 use App\Http\Controllers\Controller;
 use App\Models\Party;
 use App\Models\PartyType;
+use App\Support\PartyContact;
 use App\Support\PartyTax;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -50,14 +51,23 @@ class ModaleditpartyController extends Controller
             return swal_redirect('Please try again !', $taxError['message']);
         }
 
+        // the contact number with its dialling code (a number saved without one may stay so) and the
+        // nationality from the country list (or the one typed before the list, unchanged)
+        [$contact, $contactError] = PartyContact::classic($request->all(), 'editparty', $party);
+        if ($contactError !== null) {
+            return swal_redirect('Please try again !', $contactError['message']);
+        }
+        if (Party::branchesWithParty($contact['contact_number'], (int) $request->input('currencyeditparty'), [$branch], (int) $party->id) !== []) {
+            return swal_redirect('Please try again !', 'Duplicate Party ');
+        }
+
         try {
             DB::table('tbl_party')
                 ->where('id', $party->id)
-                ->update($tax + [
+                ->update($contact + $tax + [
                     'party_name' => (string) $request->input('partynameeditparty'),
                     'type' => (string) $request->input('typeeditparty'),
                     'description' => (string) $request->input('descriptioneditparty'),
-                    'contact_number' => (string) $request->input('contact_numbereditparty'),
                     'email' => (string) $request->input('emaileditparty'),
                     'currency' => (string) $request->input('currencyeditparty'),
                     'branch' => $branch,
@@ -68,7 +78,6 @@ class ModaleditpartyController extends Controller
                     // the add modal leaves it; both forms read that back as an empty date box
                     'birthday' => (string) $request->input('birthdayeditparty'),
                     'pid' => (string) $request->input('pideditparty'),
-                    'nationality' => (string) $request->input('nationalityeditparty'),
                     'resedentialstatus' => (string) $request->input('resedentialstatuseditparty'),
                     'address' => (string) $request->input('addresseditparty'),
                     'sourceoffund' => (string) $request->input('sourceoffundeditparty'),

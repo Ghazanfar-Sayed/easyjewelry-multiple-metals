@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Modals;
 use App\Http\Controllers\Controller;
 use App\Models\Party;
 use App\Models\PartyType;
+use App\Support\PartyContact;
 use App\Support\PartyTax;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -29,18 +30,22 @@ class ModaladdpartyController extends Controller
             return swal_redirect('Please try again !', $taxError['message']);
         }
 
+        // the contact number with its dialling code (UAE by default) and the nationality from the country list
+        [$contact, $contactError] = PartyContact::classic($request->all(), 'addparty');
+        if ($contactError !== null) {
+            return swal_redirect('Please try again !', $contactError['message']);
+        }
+
         try {
-            $created = Party::createInBranches($tax + [
+            $created = Party::createInBranches($contact + $tax + [
                 'party_name' => (string) $request->input('partynameaddparty'),
                 'type' => (string) $request->input('typeaddparty'),
                 'description' => (string) $request->input('descriptionaddparty'),
-                'contact_number' => (string) $request->input('contact_numberaddparty'),
                 'email' => (string) $request->input('emailaddparty'),
                 'currency' => (string) $request->input('currencyaddparty'),
                 'placeofbirth' => (string) $request->input('placeofbirthaddparty'),
                 'birthday' => (string) $request->input('birthdayaddparty'),
                 'pid' => (string) $request->input('pidaddparty'),
-                'nationality' => (string) $request->input('nationalityaddparty'),
                 'resedentialstatus' => (string) $request->input('resedentialstatusaddparty'),
                 'address' => (string) $request->input('addressaddparty'),
                 'sourceoffund' => (string) $request->input('sourceoffundaddparty'),
