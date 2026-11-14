@@ -49,6 +49,7 @@ class Manual
         'entersalesreturn' => 'returns-credit-and-debit-notes', 'viewsalesreturns' => 'returns-credit-and-debit-notes',
         'enterpurchasereturn' => 'returns-credit-and-debit-notes', 'viewpurchasereturns' => 'returns-credit-and-debit-notes',
         'admin/sales-returns' => 'returns-credit-and-debit-notes', 'admin/purchase-returns' => 'returns-credit-and-debit-notes',
+        'debitnote' => 'returns-credit-and-debit-notes#sales-debit-note--tax-debit-note', 'debitnoteprint' => 'returns-credit-and-debit-notes#sales-debit-note--tax-debit-note',
         'voideddocuments' => 'voiding-a-document', 'admin/reports/voided-documents' => 'voiding-a-document',
         'vatreport' => 'vat-reports-and-the-vat-return', 'vatreturn' => 'vat-reports-and-the-vat-return#the-vat-return',
         'admin/reports/vat-return' => 'vat-reports-and-the-vat-return#the-vat-return',

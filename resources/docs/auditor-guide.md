@@ -64,4 +64,4 @@ VAT is worked out **per line**: line VAT = line taxable amount × the VAT rate, 
 - The box for reverse-charge sales of gold to registered dealers (reported in the emirate box with no VAT).
 - VAT on the making charge only for wholesale invoices.
 - Zero rating of investment gold and its purity threshold.
-- A separate sales debit note document (not provided; an extra charge is a new invoice).
+- Sales debit notes are reported in the box of their tax code in the period they are issued (amount column), like invoices.

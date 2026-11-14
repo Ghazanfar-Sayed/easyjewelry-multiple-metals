@@ -79,6 +79,10 @@ class TaxCodeResolver
             if (! $documentTaxable) {
                 return self::taxFreeSalesCode();
             }
+            // FTA plan F8: a line without an item (a debit-note charge) that carries no VAT is not standard rated
+            if ($itemCode === null && $itemTaxable === null) {
+                return self::taxFreeSalesCode();
+            }
 
             return $itemCode ?? ((int) $itemTaxable === 2 ? 'ZR' : 'SR');
         }

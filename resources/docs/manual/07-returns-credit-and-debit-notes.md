@@ -12,6 +12,16 @@ A sales return of a taxable invoice must name the **original invoice**. The soft
 
 A purchase return reduces an earlier bill and prints as a **Debit Note** with the same correction block.
 
-## Not available
+## Sales debit note = tax debit note
 
-A separate *sales* debit note (an extra charge on an invoice already issued) is not part of the software yet. Issue a new invoice for the extra amount, or ask your tax agent.
+When the customer owes more on an invoice already issued — a price agreed later, a charge left off — issue a **debit note** on it:
+Classic: open the invoice (*View*) → **Debit note**; Panel: the invoice → **Debit note**. Enter the date, the reason and one or more
+charges (amount before VAT; VAT is added when the invoice is taxable, unless you mark the charge tax-free).
+
+The debit note:
+
+- takes the next number of the branch and prints as **Tax Debit Note** with its own number (MSDN-…), the original invoice's number and date,
+  the reason, and the original value, this debit note and the corrected value;
+- takes the invoice's customer, currency, exchange rate and branch, and counts as a sale of its own date — in the customer's balance,
+  the reports, the VAT return of its period and the FTA Audit File;
+- is never edited: if it is wrong, void it (with a reason) and issue a new one. A debit note cannot itself get a debit note.

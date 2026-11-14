@@ -442,6 +442,10 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/vatreturnfile', [Pages\VatreturnController::class, 'file'])->name('vatreturnfile');
         // FTA plan F15: the FTA Audit File (FAF, .csv)
         Route::get('/ftaauditfile', [Pages\FtaauditfileController::class, 'index'])->name('ftaauditfile');
+        // FTA plan F8: tax debit notes (issued by those who may create invoices, printed by those who may list them)
+        Route::get('/debitnote', [Pages\DebitnoteController::class, 'index'])->name('debitnote');
+        Route::post('/debitnote', [Pages\DebitnoteController::class, 'store']);
+        Route::get('/debitnoteprint', [Pages\DebitnoteController::class, 'print'])->name('debitnoteprint');
         // FTA plan F16: the register of voided invoices, returns and bills
         Route::get('/voideddocuments', [Pages\VoideddocumentsController::class, 'index'])->name('voideddocuments');
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');

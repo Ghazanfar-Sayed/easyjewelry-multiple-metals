@@ -40,6 +40,10 @@ class ClassicInvoiceInput
     public static function error(Request $request, string $rateField, bool $dateMayBeBlank = false): ?string
     {
         $party = (int) $request->input('party');
+        // FTA plan F8: a debit note is not edited — it is voided and issued again
+        if ($request->query('id') && DebitNote::isDebitNote(DB::table('tbl_invoice')->where('id', (int) $request->query('id'))->first())) {
+            return 'A debit note cannot be edited: void it and issue a new one.';
+        }
         if ($party <= 0 || ! DB::table('tbl_party')->where('id', $party)->exists()) {
             return 'Choose the party of the invoice.';
         }

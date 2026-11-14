@@ -40,6 +40,9 @@ class TaxInvoice
 
     public string $agreementRef = '';
 
+    /** FTA plan F8: a tax debit note (an extra charge on an invoice already issued) */
+    public bool $debitNote = false;
+
     public array $supplier = [];
 
     public array $customer = [];
@@ -159,6 +162,7 @@ class TaxInvoice
             $tax->customer = $company;
         } else {
             $tax->isTaxInvoice = $companyRegistered && ! $allOutOfScope;
+            $tax->debitNote = $kind === 'invoice' && DebitNote::isDebitNote($document);
             $tax->supplier = $company;
             $tax->customer = $counterparty;
         }
@@ -179,6 +183,7 @@ class TaxInvoice
     {
         return match (true) {
             $this->selfBilled => 'Self-Billed Tax Invoice',
+            $this->debitNote => $this->isTaxInvoice ? 'Tax Debit Note' : 'Debit Note',
             $this->isTaxInvoice => 'Tax Invoice',
             default => 'Invoice',
         };
@@ -188,6 +193,7 @@ class TaxInvoice
     {
         return match (true) {
             $this->selfBilled => 'فاتورة ضريبية ذاتية الإصدار',
+            $this->debitNote => $this->isTaxInvoice ? 'إشعار مدين ضريبي' : 'إشعار مدين',
             $this->isTaxInvoice => 'فاتورة ضريبية',
             default => 'فاتورة',
         };

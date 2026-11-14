@@ -58,6 +58,8 @@ class EnsureAllowedUrl
         'vatreturnfile' => 'vatreport',
         'ftaauditfile' => 'vatreport',
         'voideddocuments' => 'vatreport',
+        'debitnote' => 'createinvoice',
+        'debitnoteprint' => 'viewinvoices',
         'salesreportfixinvoices' => 'salesreportbyitem',
         'salesreportunfixinvoices' => 'salesreportbyitem',
         'salesreportover55000' => 'salesreportbyparty',

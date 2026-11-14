@@ -231,6 +231,7 @@ class FafExportService
         [$typeColumn, $taxColumn, $sign, $refColumn] = $columns[$kind];
         $purchase = in_array($kind, ['bill', 'purchasereturn'], true);
         $customs = $kind === 'bill' ? ', h.customs_declaration_no' : '';
+        $debit = $kind === 'invoice' ? ', h.debit_note_of' : ''; // FTA plan F8: debit notes print as MSDN-
 
         $rows = DB::table($detail.' as d')
             ->join($header.' as h', 'h.id', '=', 'd.'.$key)
@@ -239,7 +240,7 @@ class FafExportService
             ->whereBetween('h.date', [$from, $to])
             ->orderBy('h.date')->orderBy('h.id')->orderBy('d.id')
             ->selectRaw("h.id, h.date, h.{$typeColumn} as doctype, h.{$taxColumn} as tax, h.{$refColumn} as ref, h.exchangerate as rate,"
-                ." c.currency_abbreviation as currency, c.primary_currency as base{$customs},"
+                ." c.currency_abbreviation as currency, c.primary_currency as base{$customs}{$debit},"
                 .' p.party_name, p.trn, p.country,'
                 .' d.description, d.subtotal, d.totalmaking, d.vat, d.vat_code')
             ->get();
@@ -323,7 +324,7 @@ class FafExportService
     private static function documentNumber(string $kind, object $r): string
     {
         return match ($kind) {
-            'invoice' => ReturnNote::invoiceNumber((object) ['id' => $r->id, 'invoicetype' => $r->doctype]),
+            'invoice' => ReturnNote::invoiceNumber((object) ['id' => $r->id, 'invoicetype' => $r->doctype, 'debit_note_of' => $r->debit_note_of ?? null]),
             'salesreturn' => ((int) $r->doctype === 2 ? 'MSRF' : 'MSRU').'-'.$r->id,
             'bill' => trim((string) $r->ref) !== '' ? trim((string) $r->ref) : ReturnNote::billNumber((object) ['id' => $r->id, 'billtype' => $r->doctype]),
             'purchasereturn' => ((int) $r->doctype === 2 ? 'MPRF' : 'MPRU').'-'.$r->id,

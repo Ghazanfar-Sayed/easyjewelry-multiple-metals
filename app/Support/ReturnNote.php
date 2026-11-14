@@ -194,6 +194,11 @@ final class ReturnNote
     /** The number invoice.php printed: MSF-<id> (Fix) or MSU-<id> (Unfix). */
     public static function invoiceNumber(object $invoice): string
     {
+        // FTA plan F8: a debit note is an invoice row with its own printed series
+        if ((int) ($invoice->debit_note_of ?? 0) > 0) {
+            return DebitNote::number($invoice);
+        }
+
         return ((int) $invoice->invoicetype === 2 ? 'MSF' : 'MSU').'-'.$invoice->id;
     }
 

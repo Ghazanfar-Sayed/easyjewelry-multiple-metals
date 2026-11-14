@@ -32,6 +32,8 @@ class ClosingDateRules
         'createinvoice2' => ['date' => 'date', 'branch' => ['createinvoicebranch', 'query:branch'], 'when' => 'savecreateinvoice'],
         'createinvoicewholesale' => ['date' => ['date', 'today'], 'branch' => 'createinvoicebranch', 'when' => 'savecreateinvoice'],
         'editinvoice' => ['doc' => 'invoice', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditinvoice'],
+        // FTA plan F8: a debit note is dated in the branch of its invoice
+        'debitnote' => ['date' => 'date', 'branch' => 'doc:invoice:query:invoice', 'when' => 'savedebitnote'],
         'editinvoice1' => ['doc' => 'invoice', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditinvoice'],
         'editinvoice2' => ['doc' => 'invoice', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditinvoice'],
         // bills

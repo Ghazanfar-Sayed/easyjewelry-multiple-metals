@@ -7,12 +7,20 @@ use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\ClosingDateFields;
 use App\Models\Invoice;
+use App\Support\ClosingDate;
+use App\Support\DebitNote;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\ReturnNote;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
@@ -72,12 +80,17 @@ class ViewInvoice extends ViewRecord
     {
         $record = $this->getRecord();
         $taxFree = (int) $record->invoicetax === 2;
+        $isDebitNote = DebitNote::isDebitNote((object) $record->getAttributes());
 
         return [
-            DocumentViewActions::print(url('/admin/print/invoice/'.$record->getKey()))
-                ->disabled($taxFree)
-                ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : null),
-            EditAction::make()->color('warning'),
+            // FTA plan F8: a debit note prints as a Tax Debit Note and is never edited
+            $isDebitNote
+                ? DocumentViewActions::print(url('/debitnoteprint?id='.$record->getKey()))
+                : DocumentViewActions::print(url('/admin/print/invoice/'.$record->getKey()))
+                    ->disabled($taxFree)
+                    ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : null),
+            EditAction::make()->color('warning')->visible(! $isDebitNote),
+            $this->debitNoteAction()->visible(! $isDebitNote),
             $this->memoAction(),
             DocumentViewActions::attachments(7, $record->getKey(), url('/viewinvoices')),
             Action::make('log')
@@ -88,6 +101,56 @@ class ViewInvoice extends ViewRecord
                 // the legacy page showed the "Audit Log" button to role 1 only
                 ->visible(fn () => Legacy::role() === 1),
         ];
+    }
+
+    /**
+     * FTA plan F8: issue a tax debit note on this invoice (App\Support\DebitNote) — an extra charge, its
+     * own number, printed as a Tax Debit Note. The classic /debitnote?invoice= does the same.
+     */
+    protected function debitNoteAction(): Action
+    {
+        $taxable = (int) $this->getRecord()->invoicetax === 1;
+
+        return Action::make('debitNote')
+            ->label('Debit note')
+            ->icon(Heroicon::OutlinedDocumentPlus)
+            ->color('gray')
+            ->authorize(fn () => LegacyAccess::allows('createinvoice'))
+            ->modalHeading('Debit note on invoice '.ReturnNote::invoiceNumber((object) $this->getRecord()->getAttributes()))
+            ->modalDescription('An extra charge on this invoice (a price agreed later, a charge left off). It takes the invoice\'s customer, currency and branch, prints as a Tax Debit Note and counts as a sale of its own date.'
+                .($taxable ? '' : ' The invoice is tax-free, so it carries no VAT.'))
+            ->schema([
+                DatePicker::make('date')->label('Date')->native(false)->displayFormat('d/m/Y')->default(date('Y-m-d'))->required(),
+                TextInput::make('reason')->label('Reason')->required()->maxLength(255),
+                Repeater::make('lines')->label('Charges')
+                    ->schema([
+                        TextInput::make('description')->label('Charge')->required()->maxLength(255)->columnSpan(3),
+                        TextInput::make('amount')->label('Amount (before VAT)')->numeric()->minValue(0.01)->required(),
+                        Toggle::make('taxable')->label('VAT')->default($taxable)->disabled(! $taxable)->inline(false),
+                    ])
+                    ->columns(5)->defaultItems(1)->minItems(1)->maxItems(DebitNote::MAX_LINES),
+                ClosingDateFields::passwordField(),
+            ])
+            ->action(function (array $data, Action $action): void {
+                $invoice = DB::table('tbl_invoice')->where('id', $this->getRecord()->getKey())->first();
+                $data['lines'] = array_values($data['lines'] ?? []);
+                if (($error = DebitNote::error($invoice, $data)) !== null) {
+                    Notification::make()->danger()->title('Not issued')->body($error)->send();
+                    $action->halt();
+                }
+                if (! ClosingDateFields::authorize(ClosingDate::at($data['date'], (int) $invoice->branch), $data['closing_password'] ?? null)) {
+                    $action->halt();
+                }
+                try {
+                    $id = DebitNote::create((int) $invoice->id, $data, (int) Legacy::userId());
+                } catch (\RuntimeException $e) {
+                    Notification::make()->danger()->title('Not issued')->body($e->getMessage())->send();
+                    $action->halt();
+                }
+                Notification::make()->success()->title('Debit note '.DebitNote::number((object) ['id' => $id]).' issued')
+                    ->actions([Action::make('print')->label('Print')->url(url('/debitnoteprint?id='.$id), shouldOpenInNewTab: true)])
+                    ->persistent()->send();
+            });
     }
 
     /** ajax/ajaxupdateinvoicememo.php: update the memo and record the "Edited" audit event. */
