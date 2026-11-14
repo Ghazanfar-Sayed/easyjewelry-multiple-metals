@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\Bills\Support;
 
+use App\Exceptions\SupplierCreditException;
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Support\BillMath;
 use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
+use App\Support\SupplierCredit;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -26,6 +28,7 @@ use Illuminate\Validation\ValidationException;
  *                       productbarcodeable[] productindetailsid[]
  *   details[].pieces[]  dproductid[] countrowtypes[] dgweight[] dgweighttag[] dremarks[] dlocation[] did[] dbarcode[] dnotavailable[]
  *   payments[]          paymentmethod[] paymentbank[] paymentamount[]
+ *   supplier_credit     suppliercredit (App\Support\SupplierCredit: the part settled from the supplier's credit)
  */
 final class BillWriter
 {
@@ -76,6 +79,7 @@ final class BillWriter
         $data['metalexchangerate'] = BillMath::n($data['metalexchangerate'] ?? 0);
         $data['exchangerate'] = $header['exchangerate'];
         $data['date'] = todbdate((string) ($data['date'] ?? ''), date('Y-m-d'));
+        $data['supplier_credit'] = BillMath::a(BillMath::n($data['supplier_credit'] ?? 0));
 
         return $data;
     }
@@ -116,7 +120,32 @@ final class BillWriter
             'roundoff' => (float) $data['roundoff'],
             'total' => (float) $data['total'],
             'purchaser' => (int) $data['purchaser'],
+            'supplier_credit' => (float) ($data['supplier_credit'] ?? 0),
         ];
+    }
+
+    /**
+     * The supplier credit of the save (App\Support\SupplierCredit::guard(), supplier row locked):
+     * refused on the form's field when it is more than the supplier's credit or than the bill still
+     * owes after its payments, or the credit of another branch / currency.
+     */
+    private static function guardSupplierCredit(array $data, ?int $billId): void
+    {
+        $paid = array_reduce((array) ($data['payments'] ?? []), fn (float $c, $p) => $c + BillMath::n(is_array($p) ? ($p['amount'] ?? 0) : 0), 0.0);
+
+        try {
+            SupplierCredit::guard(
+                (int) $data['party'],
+                (int) $data['branch'],
+                (int) ($data['currency'] ?? 0),
+                (float) ($data['supplier_credit'] ?? 0),
+                SupplierCredit::amountOf((int) $data['billtype'], (float) $data['total'], (float) $data['totalmaking']),
+                $paid,
+                $billId,
+            );
+        } catch (SupplierCreditException $e) {
+            throw ValidationException::withMessages(['data.supplier_credit' => $e->getMessage()]);
+        }
     }
 
     /**
@@ -128,6 +157,8 @@ final class BillWriter
     public static function create(array $data, int $userId): array
     {
         $branch = (int) $data['branch'];
+
+        self::guardSupplierCredit($data, null);
 
         // legacy posted the number shown at page load and failed on a duplicate; taking it under lock avoids that
         $billId = BillNumber::take($branch);
@@ -156,6 +187,9 @@ final class BillWriter
     {
         $branch = (int) $data['branch'];
         $before = captureBillState($billId);
+
+        // before the rows are rewritten: the credit available leaves this bill's own effect out
+        self::guardSupplierCredit($data, $billId);
 
         foreach (DB::table('tbl_bill_details')->where('bill_id', $billId)->get() as $rowbilldetail) {
             $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();

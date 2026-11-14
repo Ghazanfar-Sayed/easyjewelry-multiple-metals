@@ -77,6 +77,7 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::match(['get', 'post'], '/ajaxgetfields', [AjaxController::class, 'ajaxgetfields'])->name('ajaxgetfields');
         Route::match(['get', 'post'], '/ajaxgetonlineusers', [AjaxController::class, 'ajaxgetonlineusers'])->name('ajaxgetonlineusers');
         Route::match(['get', 'post'], '/ajaxgetpartybal', [AjaxController::class, 'ajaxgetpartybal'])->name('ajaxgetpartybal');
+        Route::get('/ajaxgetsuppliercredit', [AjaxController::class, 'ajaxgetsuppliercredit'])->name('ajaxgetsuppliercredit');
         Route::match(['get', 'post'], '/ajaxgetpartymetalexchange', [AjaxController::class, 'ajaxgetpartymetalexchange'])->name('ajaxgetpartymetalexchange');
         Route::get('/ajaxreturnoriginaldocuments', [AjaxController::class, 'ajaxreturnoriginaldocuments'])->name('ajaxreturnoriginaldocuments');
         Route::match(['get', 'post'], '/ajaxmetalrate', [AjaxController::class, 'ajaxupdatemetalrate'])->name('ajaxmetalrate');
@@ -461,6 +462,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/viewbarcodes', [Pages\ViewbarcodesController::class, 'index'])->name('viewbarcodes');
         Route::get('/barcodehistory', [Pages\BarcodehistoryController::class, 'index'])->name('barcodehistory');
         Route::get('/viewbill', [Pages\ViewbillController::class, 'index'])->name('viewbill');
+        // supplier credit applied to a saved bill from its view page (App\Support\SupplierCredit)
+        Route::post('/applysuppliercredit', [Pages\ApplysuppliercreditController::class, 'store'])->name('applysuppliercredit');
         Route::get('/viewbills', [Pages\ViewbillsController::class, 'index'])->name('viewbills');
         Route::get('/viewbillwholesale', [Pages\ViewbillwholesaleController::class, 'index'])->name('viewbillwholesale');
         Route::get('/viewbranches', [Pages\ViewbranchesController::class, 'index'])->name('viewbranches');

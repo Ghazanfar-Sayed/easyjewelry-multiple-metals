@@ -42,6 +42,8 @@ class ClosingDateRules
         'enterbillwholesale' => ['date' => ['date', 'today'], 'branch' => ['enterbillbranch', 'query:branch'], 'when' => 'saveenterbill'],
         'editbill' => ['doc' => 'bill', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditbill'],
         'editbillwholesale' => ['doc' => 'bill', 'id' => 'query:id', 'date' => ['date', 'today'], 'branch' => 'record', 'when' => 'saveeditbill'],
+        // supplier credit applied to a saved bill from its view page: the bill's own date and branch
+        'applysuppliercredit' => ['doc' => 'bill', 'id' => 'id', 'when' => 'saveapplysuppliercredit'],
         // returns
         'entersalesreturn' => ['date' => 'date', 'branch' => 'entersalesreturnbranch', 'when' => 'saveentersalesreturn'],
         'entersalesreturn1' => ['date' => 'date', 'branch' => 'entersalesreturnbranch', 'when' => 'saveentersalesreturn'],

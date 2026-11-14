@@ -253,6 +253,8 @@
 
             @endif
 
+            @include('partials.bill-supplier-credit-print')
+
         </table>
 
         <br>

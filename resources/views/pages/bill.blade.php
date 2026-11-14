@@ -320,6 +320,8 @@
                     </tr>
                     @endif
 
+            @include('partials.bill-supplier-credit-print')
+
 
 
 

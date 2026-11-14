@@ -59,6 +59,8 @@ class EnsureAllowedUrl
         'ftaauditfile' => 'vatreport',
         'voideddocuments' => 'vatreport',
         'debitnote' => 'createinvoice',
+        // supplier credit applied to a saved bill (App\Support\SupplierCredit) is an edit of the bill
+        'applysuppliercredit' => 'editbill',
         'debitnoteprint' => 'viewinvoices',
         'salesreportfixinvoices' => 'salesreportbyitem',
         'salesreportunfixinvoices' => 'salesreportbyitem',

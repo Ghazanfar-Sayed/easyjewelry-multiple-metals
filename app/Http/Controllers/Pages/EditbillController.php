@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Exceptions\SupplierCreditException;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
+use App\Support\SupplierCredit;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -115,6 +117,10 @@ class EditbillController extends PageController
             ) {
                 $billAuditBefore = captureBillState($id);
 
+                // supplier credit applied (App\Support\SupplierCredit): this bill's own effect is left out
+                // of the credit available, so it is checked before its rows are rewritten
+                $suppliercredit = SupplierCredit::guardClassic($request, (int) $branch, (float) $totalmaking, (int) $id);
+
                 // revert the stock movements of the existing details
                 foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $rowbilldetail) {
                     $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
@@ -160,6 +166,7 @@ class EditbillController extends PageController
                     'roundoff' => (float) $request->input('roundingamount', 0),
                     'total' => (float) $request->input('totalamountshow', 0),
                     'purchaser' => $request->input('billpurchaser'),
+                    'supplier_credit' => $suppliercredit,
                 ]);
 
                 for ($i = 0; $i < count($item_id); $i++) {
@@ -286,6 +293,8 @@ class EditbillController extends PageController
 
                 recordBillAudit($id, 'Edited', $userid, $billAuditBefore);
             });
+        } catch (SupplierCreditException $e) {
+            return swal_redirect(SupplierCreditException::TITLE, $e->getMessage())->withInput();
         } catch (QueryException) {
             // legacy: a failed update skipped the rest and re-rendered the page
             return back();

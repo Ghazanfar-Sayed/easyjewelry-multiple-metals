@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Exceptions\SupplierCreditException;
 use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
 use App\Support\FormOnce;
 use App\Support\Legacy;
+use App\Support\SupplierCredit;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -94,6 +96,9 @@ class EnterbillController extends PageController
                 $productsubtotal, $productvat, $producttotal, $productbarcodeable, $dproductid, $countrowtypes,
                 $dgweight, $dgweighttag, $dremarks, $dlocation, $paymentmethod, $paymentbank, $paymentamount
             ) {
+                // supplier credit applied (App\Support\SupplierCredit), checked with the supplier locked
+                $suppliercredit = SupplierCredit::guardClassic($request, (int) $enterbillbranch, (float) $totalmaking);
+
                 $bill_id = BillNumber::take($enterbillbranch, $request->input('billnumber'));
 
                 DB::table('tbl_bill')->insert(BillImport::fromClassic($request->all())[0] + [
@@ -119,6 +124,7 @@ class EnterbillController extends PageController
                     'roundoff' => (float) $request->input('roundingamount', 0),
                     'total' => (float) $request->input('totalamountshow', 0),
                     'purchaser' => $request->input('billpurchaser'),
+                    'supplier_credit' => $suppliercredit,
                     'creator' => $userid,
                     'branch' => $enterbillbranch,
                 ]);
@@ -249,6 +255,10 @@ class EnterbillController extends PageController
 
                 return $bill_id;
             });
+        } catch (SupplierCreditException $e) {
+            FormOnce::release();
+
+            return swal_redirect(SupplierCreditException::TITLE, $e->getMessage())->withInput();
         } catch (QueryException $e) {
             // legacy re-rendered the page in silence: the bill was gone and nothing said so
             report($e);
