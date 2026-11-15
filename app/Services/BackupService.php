@@ -7,6 +7,7 @@ use App\Services\VatReturnFile\VatReturnFile;
 use App\Support\Legacy;
 use App\Support\SoftwareIdentity;
 use Illuminate\Database\Connection;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -32,10 +33,24 @@ use Throwable;
  *    storage/app/private/archive/<year> with a manifest of checksums.
  *  - sendNow() / runIfDue(): the scheduled backup (every tbl_config.backup_frequency hours): a backup,
  *    rotation, and the e-mail — now with the encrypted file (or a notice when it is too big).
+ *  - import(): a backup file an administrator uploads (downloaded from this site or another one running
+ *    this app) is checked like verify() does, re-encrypted with this site's key when it was made with
+ *    another one, kept in storage/app/private/backups/uploads and registered as kind "uploaded" — it is
+ *    then restored through restore() like any other. Uploaded backups are never rotated away.
+ *  - schema(): the database changes (migrations) a backup has against this site: a backup made by a newer
+ *    version is refused, an older one is brought up to date by `migrate` right after the restore.
  */
 class BackupService
 {
     private const MAGIC = "EJBK\x01";
+
+    /** The kind of a backup an administrator uploaded (BackupService::import()). */
+    public const UPLOADED = 'uploaded';
+
+    /** Tables every backup of this app has: a file without them is not one of its backups. */
+    private const CORE_TABLES = ['migrations', 'tbl_config', 'tbl_user', 'tbl_branch', 'tbl_party'];
+
+    public const NOT_A_BACKUP = 'This is not an Easy Jewelry backup file.';
 
     // ------------------------------------------------------------------ creating
 
@@ -168,11 +183,7 @@ class BackupService
 
     private function decrypt(string $data): string
     {
-        if (! str_starts_with($data, self::MAGIC) || strlen($data) < strlen(self::MAGIC) + 28) {
-            throw new RuntimeException('This is not an Easy Jewelry backup file.');
-        }
-        $offset = strlen(self::MAGIC);
-        $plain = openssl_decrypt(substr($data, $offset + 28), 'aes-256-gcm', $this->key(), OPENSSL_RAW_DATA, substr($data, $offset, 12), substr($data, $offset + 12, 16));
+        $plain = $this->open($data, $this->key());
         if ($plain === false) {
             throw new RuntimeException('The backup cannot be decrypted: it was changed or damaged, or it was made with another key (BACKUP_KEY / APP_KEY).');
         }
@@ -180,11 +191,52 @@ class BackupService
         return $plain;
     }
 
+    /** The file's content opened with one key; false when the key does not open it (or the file was changed). */
+    private function open(string $data, string $key): string|false
+    {
+        if (! str_starts_with($data, self::MAGIC) || strlen($data) < strlen(self::MAGIC) + 28) {
+            throw new RuntimeException(self::NOT_A_BACKUP);
+        }
+        $offset = strlen(self::MAGIC);
+
+        return openssl_decrypt(substr($data, $offset + 28), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($data, $offset, 12), substr($data, $offset + 12, 16));
+    }
+
+    /**
+     * The keys a backup key typed by an administrator can stand for: another server's BACKUP_KEY, or its
+     * APP_KEY (from which the key is derived when BACKUP_KEY is blank), with or without "base64:".
+     *
+     * @return list<string>
+     */
+    private function keysFrom(string $secret): array
+    {
+        $secret = trim($secret);
+        $keys = [$secret, 'ej-backup|'.$secret];
+        if (! str_starts_with($secret, 'base64:')) {
+            $keys[] = 'ej-backup|base64:'.$secret;
+        }
+
+        return array_map(fn (string $k) => hash('sha256', $k, true), $keys);
+    }
+
     // ------------------------------------------------------------------ reading, verifying
 
     public function path(object $backup): string
     {
-        return $this->directory().DIRECTORY_SEPARATOR.basename((string) $backup->file);
+        $dir = ($backup->kind ?? '') === self::UPLOADED ? $this->uploadDirectory() : $this->directory();
+
+        return $dir.DIRECTORY_SEPARATOR.basename((string) $backup->file);
+    }
+
+    /** Where uploaded backups are kept (private, outside the web root). */
+    public function uploadDirectory(): string
+    {
+        $dir = $this->directory().DIRECTORY_SEPARATOR.'uploads';
+        if (! is_dir($dir)) {
+            mkdir($dir, 0750, true);
+        }
+
+        return $dir;
     }
 
     /** The backup's SQL, after its checksum and decryption are checked. */
@@ -197,7 +249,7 @@ class BackupService
         if ($backup->sha256 && hash_file('sha256', $path) !== $backup->sha256) {
             throw new RuntimeException('The backup file does not match its checksum: it was changed or damaged.');
         }
-        $sql = gzdecode($this->decrypt((string) file_get_contents($path)));
+        $sql = @gzdecode($this->decrypt((string) file_get_contents($path)));
         if ($sql === false) {
             throw new RuntimeException('The backup cannot be uncompressed.');
         }
@@ -267,24 +319,292 @@ class BackupService
     // ------------------------------------------------------------------ restoring
 
     /**
-     * Replace the database with a backup. A backup of the current data is taken first (kind prerestore);
-     * the backup is checked before anything is touched.
+     * Replace the database with a backup. The backup is checked before anything is touched (a backup made
+     * by a newer version of the app is refused), a backup of the current data is taken first (kind
+     * prerestore), and a backup made by an older version is brought up to date with `migrate` after it.
      *
-     * @return object the pre-restore backup
+     * @return object the pre-restore backup (migrations_run: the database changes run after the restore)
      */
     public function restore(object $backup, int $userId): object
     {
         $sql = $this->sql($backup); // refuses a damaged / changed file before anything is touched
+        $schema = $this->schema($sql);
+        if ($schema['newer'] !== []) {
+            throw new RuntimeException($this->newerMessage($schema['newer']));
+        }
         $before = $this->create('prerestore', $userId);
 
         @set_time_limit(0);
-        ChangeLog::quietly(fn () => $this->runSql(DB::connection(), $sql));
+        ChangeLog::quietly(fn () => $this->replaceDatabase($sql));
+        unset($sql);
+        $before->migrations_run = 0;
+        if ($schema['older'] !== []) {
+            ChangeLog::quietly(fn () => $this->migrateAfterRestore());
+            $before->migrations_run = count($schema['older']);
+        }
         app(SiteConfig::class)->refresh();
 
         DB::table('tbl_backup_file')->where('id', $backup->id)->update(['restored_at' => date('Y-m-d H:i:s')]);
-        ChangeLog::exported('Restored backup', $backup->file.' (the data before it: '.$before->file.')');
+        $original = (string) ($backup->original_name ?? '');
+        ChangeLog::backup('Restored', $backup->file.($original !== '' ? ' ('.$original.')' : ''), array_filter([
+            'backup' => '#'.$backup->id.' '.$backup->kind.', made '.(($backup->made_at ?? null) ?: $backup->created_at),
+            'data before the restore' => $before->file,
+            'database changes run after it' => $before->migrations_run ?: null,
+        ]));
 
         return $before;
+    }
+
+    /** The step that replaces every table. Tests replace it: it must never run against a shared database. */
+    protected function replaceDatabase(string $sql): void
+    {
+        $this->runSql(DB::connection(), $sql);
+    }
+
+    /** Bring a restored backup made by an older version of the app up to date. Tests replace it. */
+    protected function migrateAfterRestore(): void
+    {
+        Artisan::call('migrate', ['--force' => true]);
+    }
+
+    // ------------------------------------------------------------------ schema versions
+
+    /**
+     * The database changes (migrations) of a backup against this site's. "older": this site's migrations
+     * the backup does not have (run after a restore); "newer": the backup's migrations this site does not
+     * know — neither as a file nor in its migrations table (a newer version made it); "known": how many of
+     * the backup's this site knows.
+     *
+     * @return array{backup: list<string>, older: list<string>, newer: list<string>, known: int}
+     */
+    public function schema(string $sql): array
+    {
+        $inBackup = [];
+        $offset = 0;
+        while (($at = strpos($sql, "\nINSERT INTO `migrations` ", $offset)) !== false) {
+            $end = strpos($sql, "\n", $at + 1);
+            $line = substr($sql, $at + 1, $end === false ? null : $end - $at - 1);
+            preg_match_all("/\\('[^']*','([^']+)','[^']*'\\)/", $line, $m);
+            array_push($inBackup, ...$m[1]);
+            $offset = $at + 1;
+        }
+        $inBackup = array_values(array_unique($inBackup));
+
+        $migrator = app('migrator');
+        $files = array_keys($migrator->getMigrationFiles(array_merge([database_path('migrations')], $migrator->paths())));
+        $known = array_unique(array_merge($files, DB::table('migrations')->pluck('migration')->all()));
+
+        return [
+            'backup' => $inBackup,
+            'older' => array_values(array_diff($files, $inBackup)),
+            'newer' => array_values(array_diff($inBackup, $known)),
+            'known' => count(array_intersect($inBackup, $known)),
+        ];
+    }
+
+    /** @param  list<string>  $newer */
+    private function newerMessage(array $newer): string
+    {
+        return 'This backup was made by a newer version of the app: it has '.count($newer).' database change(s) this site does not have yet (for example '
+            .$newer[0].'). Update this site to that version first, then restore it.';
+    }
+
+    // ------------------------------------------------------------------ uploading
+
+    /** The largest backup file that can be uploaded, in bytes: PHP's upload_max_filesize and post_max_size, and BACKUP_UPLOAD_MAX_MB. */
+    public static function uploadLimit(): int
+    {
+        $limits = array_filter([
+            self::iniBytes((string) ini_get('upload_max_filesize')),
+            self::iniBytes((string) ini_get('post_max_size')),
+            max(1, (int) config('backup.upload_max_mb', 64)) * 1024 * 1024,
+        ], fn (int $bytes) => $bytes > 0); // 0: no limit
+
+        return min($limits);
+    }
+
+    /** The upload limit as the forms show it: "64 MB (PHP upload_max_filesize 2G, post_max_size 2G; BACKUP_UPLOAD_MAX_MB 64)". */
+    public static function uploadLimitText(): string
+    {
+        return self::megabytes(self::uploadLimit()).' (PHP upload_max_filesize '.ini_get('upload_max_filesize').', post_max_size '.ini_get('post_max_size')
+            .'; BACKUP_UPLOAD_MAX_MB '.max(1, (int) config('backup.upload_max_mb', 64)).')';
+    }
+
+    public static function megabytes(int $bytes): string
+    {
+        return rtrim(rtrim(number_format($bytes / 1048576, 1), '0'), '.').' MB';
+    }
+
+    private static function iniBytes(string $value): int
+    {
+        $value = trim($value);
+        if ($value === '' || $value === '-1') {
+            return 0;
+        }
+        $number = (int) $value;
+
+        return match (strtolower(substr($value, -1))) {
+            'g' => $number * 1024 ** 3,
+            'm' => $number * 1024 ** 2,
+            'k' => $number * 1024,
+            default => $number,
+        };
+    }
+
+    /**
+     * Take in a backup file an administrator uploaded: check it (header, decryption, structure, that it is
+     * a backup of this app and not of a newer version) like verify() does, keep it in
+     * storage/app/private/backups/uploads — re-encrypted with this site's key when another key opened it —
+     * and register it as kind "uploaded". Nothing is restored here: that is restore(), with its own
+     * confirmation.
+     *
+     * @param  string  $source  the uploaded file (a temporary file; the caller removes it)
+     * @param  string|null  $secret  the backup key of the server the file was made on (its BACKUP_KEY, or its
+     *                               APP_KEY when that was blank). Used for this call only: never stored or logged.
+     * @return array{backup: object, notes: list<string>}
+     *
+     * @throws RuntimeException with a message for the administrator when the file is refused
+     */
+    public function import(string $source, string $originalName, ?string $secret, int $userId): array
+    {
+        $originalName = mb_substr(basename(str_replace('\\', '/', $originalName)), 0, 255) ?: 'backup.ejbk';
+        $size = is_file($source) ? (int) filesize($source) : 0;
+        if ($size === 0) {
+            throw new RuntimeException('The file is empty or did not arrive.');
+        }
+        if ($size > self::uploadLimit()) {
+            throw new RuntimeException('The file is bigger than the upload limit ('.self::megabytes(self::uploadLimit()).').');
+        }
+
+        $data = (string) file_get_contents($source);
+        if (! str_starts_with($data, self::MAGIC) || strlen($data) < strlen(self::MAGIC) + 28) {
+            throw new RuntimeException(self::NOT_A_BACKUP.' Choose a .ejbk file downloaded from Settings > Backup.');
+        }
+        $originalSha = hash('sha256', $data);
+
+        // this site's key first, then the key typed for this file
+        $ownKey = true;
+        $plain = $this->open($data, $this->key());
+        $secret = trim((string) $secret);
+        if ($plain === false && $secret !== '') {
+            $ownKey = false;
+            foreach ($this->keysFrom($secret) as $key) {
+                if (($plain = $this->open($data, $key)) !== false) {
+                    break;
+                }
+            }
+        }
+        unset($secret, $key);
+        if ($plain === false) {
+            throw new RuntimeException($ownKey
+                ? 'The file cannot be opened with this site\'s key: it was made on another server (enter that server\'s backup key), or it is damaged.'
+                : 'The backup key is wrong: the file cannot be opened with it, nor with this site\'s key. (If the key is right, the file is damaged.)');
+        }
+
+        $sql = @gzdecode($plain);
+        if ($sql === false) {
+            throw new RuntimeException('The backup file is damaged: it cannot be uncompressed.');
+        }
+        $info = $this->inspect($sql);
+        unset($sql);
+
+        $same = DB::table('tbl_backup_file')->whereNull('removed_at')
+            ->where(fn ($q) => $q->where('sha256', $originalSha)->orWhere('original_sha256', $originalSha))->first();
+        if ($same) {
+            throw new RuntimeException('This backup is in the list already (#'.$same->id.', '.$same->kind.', '.date('d/m/Y H:i', strtotime((string) $same->created_at)).').');
+        }
+
+        $bytes = $ownKey ? $data : $this->encrypt($plain);
+        unset($data, $plain);
+        $name = 'ej-'.date('Ymd-His').'-'.self::UPLOADED.'-'.bin2hex(random_bytes(3)).'.ejbk';
+        $path = $this->uploadDirectory().DIRECTORY_SEPARATOR.$name;
+        file_put_contents($path, $bytes);
+        @chmod($path, 0440);
+        unset($bytes);
+
+        $id = DB::table('tbl_backup_file')->insertGetId([
+            'kind' => self::UPLOADED,
+            'file' => $name,
+            'original_name' => $originalName,
+            'size' => filesize($path),
+            'sha256' => hash_file('sha256', $path),
+            'original_sha256' => $originalSha,
+            'tables' => count($info['counts']),
+            'rows' => array_sum($info['counts']),
+            'counts_json' => json_encode($info['counts']),
+            'created_at' => date('Y-m-d H:i:s'),
+            'made_at' => $info['made_at'],
+            'created_by' => $userId,
+        ]);
+
+        // the same check as the Verify button, recorded on the row
+        [$ok, $message] = $this->verify(DB::table('tbl_backup_file')->where('id', $id)->first());
+        if (! $ok) {
+            @chmod($path, 0640);
+            @unlink($path);
+            DB::table('tbl_backup_file')->where('id', $id)->delete();
+            throw new RuntimeException('The uploaded backup failed its check: '.$message);
+        }
+
+        ChangeLog::backup('Uploaded', $originalName.' → '.$name, array_filter([
+            'size' => number_format($size).' bytes',
+            'sha256' => $originalSha,
+            'made' => $info['made_at'],
+            'version' => $info['version'],
+            'opened with' => $ownKey ? 'this site\'s key' : 'the backup key entered (not kept)',
+        ]));
+
+        return ['backup' => DB::table('tbl_backup_file')->where('id', $id)->first(), 'notes' => $info['notes']];
+    }
+
+    /**
+     * Check a backup's SQL: the header of this app, the end mark, the tables (each with its CREATE TABLE
+     * and row count), the core tables of this app, and its database changes against this site's.
+     *
+     * @return array{counts: array<string, int>, made_at: ?string, version: ?string, notes: list<string>}
+     */
+    public function inspect(string $sql): array
+    {
+        $first = substr($sql, 0, (int) strpos($sql."\n", "\n"));
+        if (! str_starts_with($first, '-- Easy Jewelry backup')) {
+            throw new RuntimeException('This file is not a backup of this app (it has no Easy Jewelry header).');
+        }
+        if (! str_contains($sql, "\n-- ej:end")) {
+            throw new RuntimeException('The backup file is damaged: it is cut short (no end mark).');
+        }
+        preg_match_all('/^-- ej:rows `([^`]+)` (\d+)$/m', $sql, $m);
+        $counts = array_combine($m[1], array_map('intval', $m[2]));
+        if ($counts === []) {
+            throw new RuntimeException('The backup file is damaged: it has no tables.');
+        }
+        foreach (array_keys($counts) as $table) {
+            if (! str_contains($sql, "\nCREATE TABLE `".$table.'` ')) {
+                throw new RuntimeException('The backup file is damaged: the table '.$table.' has no definition.');
+            }
+        }
+        if ($missing = array_diff(self::CORE_TABLES, array_keys($counts))) {
+            throw new RuntimeException('This file is not a backup of this app: it has no '.implode(', ', $missing).' table.');
+        }
+        if ($inside = array_intersect(config('backup.skip_tables', []), array_keys($counts))) {
+            throw new RuntimeException('This file is not a backup of this app: it holds '.implode(', ', $inside).', which a backup never does.');
+        }
+
+        $schema = $this->schema($sql);
+        if ($schema['newer'] !== []) {
+            if ($schema['known'] === 0) {
+                throw new RuntimeException('This file is not a backup of this app: none of its database changes belong to it.');
+            }
+            throw new RuntimeException($this->newerMessage($schema['newer']));
+        }
+
+        $parts = explode(' · ', $first);
+        $made = isset($parts[2]) && strtotime(trim($parts[2])) ? date('Y-m-d H:i:s', strtotime(trim($parts[2]))) : null;
+        $notes = [];
+        if ($schema['older'] !== []) {
+            $notes[] = 'It was made by an older version of the app: the '.count($schema['older']).' database change(s) it does not have are run right after a restore.';
+        }
+
+        return ['counts' => $counts, 'made_at' => $made, 'version' => isset($parts[1]) ? trim($parts[1]) : null, 'notes' => $notes];
     }
 
     // ------------------------------------------------------------------ rotation

@@ -7,6 +7,8 @@ use App\Services\SiteConfig;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Throwable;
 
 /** Port of generalbac.php — "Backup" settings (POST savebackupemail). */
 class GeneralbacController extends PageController
@@ -53,5 +55,66 @@ class GeneralbacController extends PageController
         }
 
         return back();
+    }
+
+    /**
+     * FTA plan F20: an administrator uploads a backup file (downloaded from this site or another one running
+     * this app). It is checked and added to the list as "uploaded"; nothing is restored here. The backup
+     * key typed for a file from another server is used for this request only.
+     */
+    public function upload(Request $request, BackupService $service)
+    {
+        validatepermissionsettings(Legacy::branch());
+        abort_unless(Legacy::role() === 1, 403, 'Only an administrator can upload a backup.');
+
+        $file = $request->file('backupfile');
+        if (! $file || ! $file->isValid()) {
+            $tooBig = $file && in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true);
+
+            return swal_redirect('Backup not accepted', $tooBig
+                ? 'The file is bigger than the upload limit ('.BackupService::megabytes(BackupService::uploadLimit()).').'
+                : 'Choose a backup file (.ejbk) to upload.', 'error', '/generalbac');
+        }
+
+        try {
+            $result = $service->import((string) $file->getRealPath(), $file->getClientOriginalName(), $request->input('backupkey'), (int) Legacy::userId());
+        } catch (Throwable $e) {
+            return swal_redirect('Backup not accepted', $e->getMessage(), 'error', '/generalbac');
+        }
+        $b = $result['backup'];
+
+        return swal_redirect('Backup uploaded', $b->original_name.' was checked and added to the list: '.$b->tables.' tables, '.number_format((int) $b->rows).' rows'
+            .($b->made_at ? ', made '.date('d/m/Y H:i', strtotime((string) $b->made_at)) : '').'. '
+            .implode(' ', $result['notes']).' To bring its data back, press Restore on it.', 'success', '/generalbac');
+    }
+
+    /**
+     * FTA plan F20: replace the data with a listed backup — administrators only, with their password and
+     * RESTORE typed; the same BackupService::restore() as the panel (a backup of the current data first).
+     */
+    public function restore(Request $request, BackupService $service)
+    {
+        validatepermissionsettings(Legacy::branch());
+        abort_unless(Legacy::role() === 1, 403, 'Only an administrator can restore a backup.');
+
+        $backup = DB::table('tbl_backup_file')->where('id', (int) $request->input('restorebackup'))->whereNull('removed_at')->first();
+        if (! $backup) {
+            return swal_redirect('Not restored', 'That backup is not in the list.', 'error', '/generalbac');
+        }
+        $user = $request->user();
+        if (! $user || ! Hash::check((string) $request->input('password'), (string) $user->getAuthPassword()) || trim((string) $request->input('confirm')) !== 'RESTORE') {
+            return swal_redirect('Not restored', 'Enter your password and type RESTORE.', 'error', '/generalbac');
+        }
+
+        try {
+            $before = $service->restore($backup, (int) Legacy::userId());
+        } catch (Throwable $e) {
+            report($e);
+
+            return swal_redirect('Not restored', $e->getMessage(), 'error', '/generalbac');
+        }
+
+        return swal_redirect('Backup restored', 'The data from before the restore is kept in backup '.$before->file.'.'
+            .($before->migrations_run ? ' '.$before->migrations_run.' database change(s) were run to bring the backup up to this version.' : ''), 'success', '/generalbac');
     }
 }

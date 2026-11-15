@@ -23,6 +23,13 @@ return [
      */
     'verify_connection' => env('BACKUP_VERIFY_CONNECTION', ''),
 
+    /*
+     * The largest backup file an administrator can upload to restore (MB). The forms show the smallest of
+     * this, PHP's upload_max_filesize and post_max_size. The panel's uploads go through Livewire's
+     * temporary upload, whose own limit (config/livewire.php) follows this value.
+     */
+    'upload_max_mb' => (int) env('BACKUP_UPLOAD_MAX_MB', 64),
+
     // never in a backup: the register of backups itself (so a restore keeps it) and Laravel's caches
     'skip_tables' => ['tbl_backup_file', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs'],
 ];

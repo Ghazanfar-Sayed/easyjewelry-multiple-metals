@@ -155,7 +155,8 @@ class SystemAuditLog extends ReportPage
             'Added' => 'success',
             'Edited' => 'warning',
             'Deleted', 'Failed login' => 'danger',
-            'Exported' => 'info',
+            'Exported', 'Uploaded' => 'info',
+            'Restored' => 'danger',
             default => 'gray', // Login, Logout
         };
     }

@@ -293,6 +293,9 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/fixmetal', [Pages\FixmetalController::class, 'store']);
         Route::get('/generalbac', [Pages\GeneralbacController::class, 'index'])->name('generalbac');
         Route::post('/generalbac', [Pages\GeneralbacController::class, 'store']);
+        // FTA plan F20: an administrator uploads a backup file / restores a listed backup
+        Route::post('/generalbacupload', [Pages\GeneralbacController::class, 'upload'])->name('generalbacupload');
+        Route::post('/generalbacrestore', [Pages\GeneralbacController::class, 'restore'])->middleware('throttle:10,1')->name('generalbacrestore');
         // IP Blocking (port-era, admin only: "ipblocking" is in no role's allowedurls)
         Route::get('/ipblocking', [Pages\IpblockingController::class, 'index'])->name('ipblocking');
         Route::post('/ipblocking', [Pages\IpblockingController::class, 'store']);

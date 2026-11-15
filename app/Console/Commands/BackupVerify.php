@@ -17,6 +17,8 @@ class BackupVerify extends Command
     {
         $backup = DB::table('tbl_backup_file')->whereNull('removed_at')->where('kind', '<>', 'archive')
             ->when($this->argument('id'), fn ($q, $id) => $q->where('id', (int) $id))
+            // the nightly check is of this site's newest backup, not of a file an administrator uploaded
+            ->when(! $this->argument('id'), fn ($q) => $q->where('kind', '<>', BackupService::UPLOADED))
             ->orderByDesc('created_at')->orderByDesc('id')->first();
         if (! $backup) {
             $this->warn('No backup to verify.');

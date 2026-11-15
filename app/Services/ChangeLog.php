@@ -56,9 +56,9 @@ class ChangeLog
     public const SECRET = '/password|secret|token|recovery_codes|api_key|_key$/i';
 
     /** The areas of the log that are not table changes. */
-    public const EVENTS = ['Login', 'File'];
+    public const EVENTS = ['Login', 'File', 'Backup'];
 
-    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Login', 'Logout', 'Failed login', 'Exported'];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Login', 'Logout', 'Failed login', 'Exported', 'Uploaded', 'Restored'];
 
     /** @var list<array{sql: string, table: string, op: string, before: array<string, array>, connection: Connection}> */
     private static array $pending = [];
@@ -358,6 +358,21 @@ class ChangeLog
     public static function exported(string $what, string $name, string $hash = ''): void
     {
         self::event('File', 'Exported', '', $what.': '.$name, $hash !== '' ? [['field' => 'sha256', 'before' => null, 'after' => $hash]] : []);
+    }
+
+    /**
+     * A backup uploaded or restored (BackupService::import() / restore()): who, when, which file. The
+     * details are shown as they are — a backup key is never among them.
+     *
+     * @param  array<string, scalar>  $details
+     */
+    public static function backup(string $action, string $file, array $details = []): void
+    {
+        $changes = [];
+        foreach ($details as $field => $value) {
+            $changes[] = ['field' => $field, 'before' => null, 'after' => (string) $value];
+        }
+        self::event('Backup', $action, '', $file, $changes);
     }
 
     private static function event(string $area, string $action, string $id, string $label, array $changes, ?int $userId = null): void
