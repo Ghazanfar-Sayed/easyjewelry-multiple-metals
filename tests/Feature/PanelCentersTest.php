@@ -22,7 +22,7 @@ use Tests\TestCase;
  */
 class PanelCentersTest extends TestCase
 {
-    /** The only items outside the centers (and the branch items, tests/Feature/PanelTopLevelOrderTest.php). */
+    /** The only items outside the centers and the Branches group (tests/Feature/PanelTopLevelOrderTest.php). */
     private const TOP_LEVEL = ['Daily Report', 'Audit Log', 'System Audit Log', 'System Alerts', 'Help'];
 
     protected function setUp(): void
@@ -46,23 +46,29 @@ class PanelCentersTest extends TestCase
             $this->navigationOf($this->admin()),
         )));
 
-        $this->assertSame(AdminPanelProvider::GROUPS, $groups);
+        $this->assertSame([AdminPanelProvider::BRANCHES_GROUP, ...AdminPanelProvider::GROUPS], $groups, 'the Branches group first, then the centers');
 
-        $centers = array_values(array_unique(array_map(fn (string $g) => AdminPanelProvider::centerOf($g), $groups)));
+        $centers = array_values(array_unique(array_map(fn (string $g) => AdminPanelProvider::centerOf($g), array_slice($groups, 1))));
         $this->assertSame(array_keys(AdminPanelProvider::CENTERS), $centers, 'the groups of a center are not together');
     }
 
     public function test_every_item_sits_in_a_center_or_at_the_top_level(): void
     {
-        $branches = DB::table('tbl_branch')->pluck('name')->all();
+        $branches = DB::table('tbl_branch')->orderBy('id')->pluck('name')->all();
         $count = 0;
 
         foreach ($this->navigationOf($this->admin()) as $group) {
+            if ($group->getLabel() === AdminPanelProvider::BRANCHES_GROUP) {
+                $this->assertSame($branches, collect($group->getItems())->map(fn ($item) => $item->getLabel())->values()->all(), 'the Branches group lists every branch in id order');
+
+                continue;
+            }
+
             foreach ($group->getItems() as $item) {
                 $count++;
 
                 if ($group->getLabel() === null) {
-                    $this->assertContains($item->getLabel(), [...self::TOP_LEVEL, ...$branches], $item->getLabel().' sits outside every center');
+                    $this->assertContains($item->getLabel(), self::TOP_LEVEL, $item->getLabel().' sits outside every center');
 
                     continue;
                 }
