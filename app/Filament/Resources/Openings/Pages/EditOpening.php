@@ -154,12 +154,21 @@ class EditOpening extends EditRecord
         DB::transaction(function () use ($id, $branch, $data) {
             $before = captureOpeningState($id);
 
-            ExchangeMath::reverseOpeningDetails($id);
+            // as the classic edit: in-stock pieces come back under their own barcode numbers, sold /
+            // layaway / Shopify pieces are left as they are, only new pieces get new barcodes
+            $reusable = ExchangeMath::reverseOpeningDetails($id);
 
             DB::table('tbl_opening')->where('id', $id)->update(OpeningForm::headerTotals($data));
 
             foreach ((array) ($data['lines'] ?? []) as $line) {
-                $this->createdBarcodes += ExchangeMath::applyOpeningLine($id, $branch, $line);
+                $this->createdBarcodes += ExchangeMath::applyOpeningLine($id, $branch, $line, $reusable);
+            }
+
+            if (($orphans = ExchangeMath::orphanedOpeningPieces($id)) !== []) {
+                Notification::make()->danger()->title('Please try again !')
+                    ->body('These pieces are sold, on layaway or on Shopify and cannot be removed: '.implode(', ', $orphans).'.')->send();
+
+                throw ValidationException::withMessages(['data.lines' => 'Sold, layaway or Shopify pieces cannot be removed: '.implode(', ', $orphans).'.']);
             }
 
             recordOpeningAudit($id, 'Edited', Legacy::userId(), $before);
