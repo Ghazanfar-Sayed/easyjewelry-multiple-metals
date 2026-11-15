@@ -17,14 +17,17 @@ class ViewbranchesController extends PageController
 
         foreach (DB::table('tbl_branch')->get() as $rowbranch) {
             $disabled = '';
+            $inuse = null;
 
             if (validatedeletebranch($rowbranch->id)) {
                 $disabled = 'disabled';
+                $inuse = branchusagetext($rowbranch->id);
             }
 
             $rows[] = [
                 'branch' => $rowbranch,
                 'disabled' => $disabled,
+                'inuse' => $inuse,
             ];
         }
 
