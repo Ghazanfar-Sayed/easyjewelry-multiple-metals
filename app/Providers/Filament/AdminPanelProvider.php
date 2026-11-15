@@ -57,7 +57,7 @@ class AdminPanelProvider extends PanelProvider
      * sidebar (resources/views/layouts/app.blade.php, data-section) has the same centers, names, icons and
      * order, so a user switching UIs finds a page in the same place. Inside a center the groups follow the
      * task flow: the documents first, then the lists, then the center's reports; the groups are the
-     * subheadings. Only Daily Report, the audit logs, System Alerts, the branches and Help sit above them.
+     * subheadings. Only Daily Report, the audit logs, System Alerts, Help and the Branches group sit above them.
      *
      * Filament has one level of grouping, so the center level is drawn on top of it: every group of a
      * center carries data-ej-section (navigationGroup() below) and public/assets/js/ej-sidebar-sections.js
@@ -85,6 +85,9 @@ class AdminPanelProvider extends PanelProvider
             'groups' => ['Users', 'Settings', 'Shopify', 'AI Assistant']],
     ];
 
+    /** The group that holds one item per branch; it sits above the centers and belongs to none of them. */
+    public const BRANCHES_GROUP = 'Branches';
+
     /** Sidebar groups in order: every center's groups. */
     public const GROUPS = [
         ...self::CENTERS['customers']['groups'],
@@ -109,6 +112,7 @@ class AdminPanelProvider extends PanelProvider
 
     /** Sidebar icon of each group (classic Font Awesome -> Heroicon), by center. Items inside groups carry no icon, like the old panel. */
     public const GROUP_ICONS = [
+        self::BRANCHES_GROUP => Heroicon::OutlinedBuildingOffice2,  // the branches (above the centers)
         // Customer Center
         'Metal Sales' => Heroicon::OutlinedShoppingCart,            // fa-cash-register
         'Sales Return Credit Notes' => Heroicon::OutlinedArrowUturnLeft,   // fa-arrow-left
@@ -174,19 +178,18 @@ class AdminPanelProvider extends PanelProvider
                 ->visible(fn () => LegacyAccess::allows($page));
         }
 
-        // Legacy sidebar: one top-level item per branch, in id order, after Daily Report (sort 1), the
-        // Audit Log (2), the System Audit Log (3) and System Alerts (4) and before Help (99) (role 1 only).
-        // They start at 10 so pages added at the top level never land between two branches.
-        // The branch list is read here, at panel registration, so it must survive a database
+        // Legacy sidebar: the branches, in id order, in one collapsible group of their own (BRANCHES_GROUP),
+        // above the centers: closed, it is one line; opened, it lists every branch the user may open
+        // (role 1 only). The branch list is read here, at panel registration, so it must survive a database
         // that has no tables yet (php artisan migrate on a fresh deployment) — hence the guard.
-        // Per-user filtering happens in visible(), which Filament evaluates per request.
-        $sort = 9;
+        // Per-user filtering happens in visible(), which Filament evaluates per request; a group with no
+        // visible branch is not shown at all.
+        $sort = 0;
         foreach (self::branchRows() as $branch) {
             $items[] = NavigationItem::make($branch->name)
                 ->url(fn () => BranchStock::getUrl(['branch' => $branch->id]))
-                ->group(null)
+                ->group(self::BRANCHES_GROUP)
                 ->sort(++$sort)
-                ->icon(Heroicon::OutlinedBuildingOffice2)
                 ->isActiveWhen(fn () => (int) request()->query('branch') === (int) $branch->id
                     && request()->routeIs('filament.admin.pages.branch-stock'))
                 ->visible(fn () => Legacy::role() === 1
@@ -345,7 +348,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('ai.partials.launcher')->render())
             // Menu search above the sidebar links (filters them as you type; "/" focuses it).
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn (): string => view('filament.sidebar-search')->render())
-            ->navigationGroups(array_map(fn (string $g) => self::navigationGroup($g), self::GROUPS))
+            ->navigationGroups(array_map(fn (string $g) => self::navigationGroup($g), [self::BRANCHES_GROUP, ...self::GROUPS]))
             // Legacy pages not yet rebuilt in Filament stay reachable from the panel sidebar.
             ->navigationItems(self::legacyNavigationItems())
             ->userMenuItems([

@@ -585,15 +585,26 @@
               </li>
         @endif
 
-        @if ($nav['branches'])
-              @foreach ($visibleBranches as $i => $branchRow)
-              <li class="nav-item" >
-                <a href="{{ url('/branch?branch='.$branchRow->id) }}" class="nav-link">
-                  <span class="nav-icon badge bg-danger ms-2">{{ $i + 1 }}</span>
-                  <p>{{ $branchRow->name }}</p>
+        @if ($nav['branches'] && count($visibleBranches) > 0)
+              {{-- the branches in one fold-out item, like the panel's Branches group: closed it is one line,
+                   opened it lists every branch (open by itself on a branch's own page) --}}
+              <?php $onBranch = request()->is('branch') ? (int) request()->query('branch') : 0; ?>
+              <li class="nav-item ej-branches {{ $onBranch ? 'menu-open' : '' }}">
+                <a class="nav-link {{ $onBranch ? 'active' : '' }}">
+                  <i class="nav-icon fas fa-building"></i>
+                  <p>Branches<i class="right fas fa-angle-left"></i></p>
                 </a>
-              </li>
+                <ul class="nav nav-treeview">
+              @foreach ($visibleBranches as $i => $branchRow)
+                  <li class="nav-item">
+                    <a href="{{ url('/branch?branch='.$branchRow->id) }}" class="nav-link {{ $onBranch === (int) $branchRow->id ? 'active' : '' }}">
+                      <span class="nav-icon badge bg-danger ms-2">{{ $i + 1 }}</span>
+                      <p>{{ $branchRow->name }}</p>
+                    </a>
+                  </li>
               @endforeach
+                </ul>
+              </li>
         @endif
 
         @if ($section['customers'])

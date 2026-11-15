@@ -155,6 +155,32 @@ class SidebarNavigationTest extends TestCase
         }
     }
 
+    /** The branches sit in one "Branches" fold-out: closed on other pages, open with the branch marked on its own page. */
+    public function test_the_branches_are_one_fold_out_list(): void
+    {
+        $branches = DB::table('tbl_branch')->orderBy('id')->get(['id', 'name']);
+        $html = $this->sidebarOf($this->admin(), '/dailyreport');
+
+        $start = strpos($html, 'ej-branches');
+        $this->assertNotFalse($start, 'the Branches item is missing');
+        $item = substr($html, $start, (int) strpos($html, $this->header('customers')) - $start);
+
+        $this->assertStringContainsString('Branches', $item);
+        $this->assertStringContainsString('nav-treeview', $item);
+        $this->assertStringNotContainsString('menu-open', substr($item, 0, 40), 'closed away from a branch page');
+        $previous = -1;
+        foreach ($branches as $branch) {
+            $at = strpos($item, url('/branch?branch='.$branch->id));
+            $this->assertNotFalse($at, $branch->name.' is not in the Branches list');
+            $this->assertGreaterThan($previous, $at, $branch->name.' is out of order');
+            $previous = $at;
+        }
+        $this->assertSame(1, substr_count($html, url('/branch?branch='.$branches[0]->id).'"'), 'each branch is listed once');
+
+        $open = $this->sidebarOf($this->admin(), '/branch?branch='.$branches[0]->id);
+        $this->assertMatchesRegularExpression('/ej-branches menu-open/', $open, 'open on a branch page');
+    }
+
     /** Every heading folds its own section away, by mouse or from the keyboard. */
     public function test_each_section_header_is_a_control(): void
     {

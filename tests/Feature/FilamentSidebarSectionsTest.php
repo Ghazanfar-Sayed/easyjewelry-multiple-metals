@@ -62,7 +62,9 @@ class FilamentSidebarSectionsTest extends TestCase
             $this->assertArrayHasKey($group, AdminPanelProvider::GROUP_ICONS, $group.' has no icon');
             $this->assertNotNull(AdminPanelProvider::centerOf($group));
         }
-        $this->assertSame([], array_values(array_diff(array_keys(AdminPanelProvider::GROUP_ICONS), AdminPanelProvider::GROUPS)), 'an icon of a group that is gone');
+        $this->assertArrayHasKey(AdminPanelProvider::BRANCHES_GROUP, AdminPanelProvider::GROUP_ICONS, 'the Branches group has no icon');
+        $this->assertNull(AdminPanelProvider::centerOf(AdminPanelProvider::BRANCHES_GROUP), 'the Branches group belongs to no center');
+        $this->assertSame([], array_values(array_diff(array_keys(AdminPanelProvider::GROUP_ICONS), [AdminPanelProvider::BRANCHES_GROUP, ...AdminPanelProvider::GROUPS])), 'an icon of a group that is gone');
     }
 
     public function test_an_admin_sees_the_groups_tagged_with_their_center_in_order(): void
@@ -99,7 +101,7 @@ class FilamentSidebarSectionsTest extends TestCase
         $this->assertStringNotContainsString('x-show', $tag[0], 'an x-show here waits on the x-collapse of the item list');
     }
 
-    /** Every group on the page is tagged with a center: nothing is left between them. */
+    /** Every group on the page is tagged with a center, except the Branches group above them all: nothing is left between them. */
     public function test_every_group_on_the_page_is_in_a_center(): void
     {
         $html = $this->sidebarOf($this->admin(), '/admin/daily-report');
@@ -107,7 +109,9 @@ class FilamentSidebarSectionsTest extends TestCase
         preg_match_all('/<li[^>]*data-group-label="([^"]+)"[^>]*>/', $html, $tags);
 
         $this->assertNotEmpty($tags[0]);
-        foreach ($tags[0] as $i => $tag) {
+        $this->assertSame(AdminPanelProvider::BRANCHES_GROUP, html_entity_decode($tags[1][0]), 'the Branches group comes first, above the centers');
+        $this->assertStringNotContainsString('data-ej-section="', $tags[0][0], 'the Branches group never folds with a center');
+        foreach (array_slice($tags[0], 1, null, true) as $i => $tag) {
             $this->assertStringContainsString('data-ej-section="', $tag, html_entity_decode($tags[1][$i]).' is outside every center');
         }
     }
