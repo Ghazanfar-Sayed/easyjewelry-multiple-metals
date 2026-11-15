@@ -49,6 +49,9 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // the backup key of an uploaded backup (Settings > Backup) is never put back into the session
+        $exceptions->dontFlash(['backupkey']);
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

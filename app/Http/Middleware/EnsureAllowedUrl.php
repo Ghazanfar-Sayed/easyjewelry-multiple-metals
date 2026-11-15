@@ -67,6 +67,9 @@ class EnsureAllowedUrl
         'salesreportover55000' => 'salesreportbyparty',
         'salesreportrepeatcustomers' => 'salesreportbyparty',
         'salesreportbynationality' => 'salesreportbyparty',
+        // FTA plan F20: the upload / restore of a backup are posted from Settings > Backup (administrators only)
+        'generalbacupload' => 'generalbac',
+        'generalbacrestore' => 'generalbac',
     ];
 
     /** The legacy page (without ".php") whose permission opens "/$page". */

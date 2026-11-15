@@ -9,6 +9,7 @@ use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Slider;
 use Filament\Forms\Components\TextInput;
@@ -26,6 +27,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Throwable;
 use UnitEnum;
 
@@ -175,6 +177,55 @@ class BackupSettings extends Page implements HasTable
                     $this->fillForm();
                     $this->resetTable();
                 }),
+            // FTA plan F20: a backup file from this site or another one running this app, checked and added
+            // to the list as "uploaded" (BackupService::import()); it is restored from the list
+            Action::make('upload')
+                ->label('Upload a backup')
+                ->icon(Heroicon::OutlinedArrowUpTray)
+                ->color('gray')
+                ->visible(fn (): bool => Legacy::role() === 1)
+                ->modalHeading('Upload a backup')
+                ->modalDescription('A backup file (.ejbk) downloaded earlier from this site or from another site running Easy Jewelry. It is checked (header, decryption, structure, that it is a backup of this app and not of a newer version) and added to the list; nothing is restored until you press Restore on it.')
+                ->schema([
+                    FileUpload::make('file')
+                        ->label('Backup file')
+                        ->required()
+                        ->storeFiles(false)
+                        ->maxSize(intdiv(BackupService::uploadLimit(), 1024))
+                        ->helperText('Largest file: '.BackupService::uploadLimitText().'.'),
+                    TextInput::make('key')
+                        ->label('Backup key (only for a backup made on another server)')
+                        ->password()
+                        ->revealable()
+                        ->autocomplete('new-password')
+                        ->helperText('That server\'s BACKUP_KEY, or its APP_KEY when BACKUP_KEY is blank. It is used only to open this file: never stored or logged.'),
+                ])
+                ->modalSubmitActionLabel('Upload and check')
+                ->action(function (array $data, Action $action): void {
+                    if (Legacy::role() !== 1) {
+                        Notification::make()->danger()->title('Only an administrator can upload a backup')->send();
+                        $action->halt();
+                    }
+                    $file = is_array($data['file'] ?? null) ? reset($data['file']) : ($data['file'] ?? null);
+                    if (! $file instanceof TemporaryUploadedFile) {
+                        Notification::make()->danger()->title('Backup not accepted')->body('Choose a backup file (.ejbk) to upload.')->send();
+                        $action->halt();
+                    }
+                    try {
+                        $result = app(BackupService::class)->import((string) $file->getRealPath(), $file->getClientOriginalName(), $data['key'] ?? null, (int) Legacy::userId());
+                        $b = $result['backup'];
+                        Notification::make()->success()->title('Backup uploaded')
+                            ->body($b->original_name.' was checked and added to the list: '.$b->tables.' tables, '.number_format((int) $b->rows).' rows'
+                                .($b->made_at ? ', made '.date('d/m/Y H:i', strtotime((string) $b->made_at)) : '').'. '
+                                .implode(' ', $result['notes']).' To bring its data back, press Restore on it.')
+                            ->persistent()->send();
+                    } catch (Throwable $e) {
+                        Notification::make()->danger()->title('Backup not accepted')->body($e->getMessage())->persistent()->send();
+                    } finally {
+                        $file->delete();
+                    }
+                    $this->resetTable();
+                }),
             Action::make('archive')
                 ->label('Archive a year')
                 ->icon(Heroicon::OutlinedArchiveBox)
@@ -205,7 +256,7 @@ class BackupSettings extends Page implements HasTable
 
         return $table
             ->heading('Backups')
-            ->description('Every backup is encrypted. Daily backups are kept '.(int) config('backup.keep_daily_days').' days, the first of each month '.(int) config('backup.keep_monthly_months').' months; manual, pre-restore and archive backups are kept.')
+            ->description('Every backup is encrypted. Daily backups are kept '.(int) config('backup.keep_daily_days').' days, the first of each month '.(int) config('backup.keep_monthly_months').' months; manual, uploaded, pre-restore and archive backups are kept.')
             ->records(fn (): array => collect($service->list())->mapWithKeys(fn ($b) => [$b->id => (array) $b])->all())
             ->paginated([25, 50, 100])
             ->columns([
@@ -213,8 +264,10 @@ class BackupSettings extends Page implements HasTable
                     ->description(fn (array $record) => $record['username'] ?? ($record['created_by'] ? '#'.$record['created_by'] : 'scheduled')),
                 TextColumn::make('kind')->label('Kind')->badge()
                     ->formatStateUsing(fn ($state, array $record) => $state === 'archive' ? 'archive '.$record['year'] : $state)
+                    ->description(fn (array $record) => ($record['original_name'] ?? null)
+                        ? $record['original_name'].(($record['made_at'] ?? null) ? ' · made '.date('d/m/Y H:i', strtotime((string) $record['made_at'])) : '') : null)
                     ->color(fn ($state) => match ($state) {
-                        'archive' => 'info', 'prerestore' => 'warning', 'manual' => 'gray', default => 'success',
+                        'archive' => 'info', 'prerestore' => 'warning', 'manual' => 'gray', 'uploaded' => 'primary', default => 'success',
                     }),
                 TextColumn::make('size')->label('Size')->formatStateUsing(fn ($state) => number_format((int) $state / 1024).' KB')
                     ->description(fn (array $record) => number_format((int) $record['rows']).' rows · '.(int) $record['tables'].' tables'),
@@ -241,7 +294,8 @@ class BackupSettings extends Page implements HasTable
                 Action::make('restore')->label('Restore')->icon(Heroicon::OutlinedArrowUturnLeft)->color('danger')
                     ->visible(fn (array $record) => $record['removed_at'] === null && Legacy::role() === 1)
                     ->modalHeading('Restore this backup?')
-                    ->modalDescription(fn (array $record) => 'EVERY table is replaced with the backup of '.date('d/m/Y H:i', strtotime((string) $record['created_at']))
+                    ->modalDescription(fn (array $record) => 'EVERY table is replaced with the backup '.(($record['original_name'] ?? null) ?: $record['file'])
+                        .' of '.date('d/m/Y H:i', strtotime((string) (($record['made_at'] ?? null) ?: $record['created_at'])))
                         .'. Everything saved since then is replaced. A backup of the current data is taken first.')
                     ->schema([
                         TextInput::make('password')->label('Your password')->password()->required(),
@@ -256,7 +310,8 @@ class BackupSettings extends Page implements HasTable
                         }
                         try {
                             $before = $service->restore((object) $record, (int) Legacy::userId());
-                            Notification::make()->success()->title('Backup restored')->body('The data from before the restore is kept in backup '.$before->file.'.')->persistent()->send();
+                            Notification::make()->success()->title('Backup restored')->body('The data from before the restore is kept in backup '.$before->file.'.'
+                                .($before->migrations_run ? ' '.$before->migrations_run.' database change(s) were run to bring the backup up to this version.' : ''))->persistent()->send();
                         } catch (Throwable $e) {
                             report($e);
                             Notification::make()->danger()->title('Not restored')->body($e->getMessage())->persistent()->send();
