@@ -35,13 +35,13 @@ class XReport extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Sales & Purchases';
 
     protected static ?string $navigationLabel = 'X Report';
 
     protected static ?string $title = 'X Report';
 
-    protected static ?int $navigationSort = 16;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $slug = 'reports/x-report';
 

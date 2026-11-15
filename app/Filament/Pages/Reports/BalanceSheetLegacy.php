@@ -49,7 +49,7 @@ class BalanceSheetLegacy extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
 
     protected static ?string $title = 'Balance Sheet (legacy)';
 

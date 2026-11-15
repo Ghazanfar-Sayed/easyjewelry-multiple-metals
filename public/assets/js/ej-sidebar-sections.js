@@ -1,19 +1,21 @@
 /*
- * Filament sidebar sections (AdminPanelProvider::SECTIONS).
+ * Filament sidebar centers (AdminPanelProvider::CENTERS): Customer Center, Supplier Center, ...
  *
- * Filament has one level of navigation groups. The classic sidebar has one more above them: section
- * headers (Sales, Purchasing, Inventory, ...). Every group of a section is rendered with
- * data-ej-section / data-ej-section-label and a data-ej-folded bound to this store
- * (AdminPanelProvider::navigationGroup()); this file adds a heading above the first group of each
- * section and keeps track of which section is open.
+ * Filament has one level of navigation groups. The classic sidebar has one more above them: the center
+ * headers, QuickBooks style. Every group of a center is rendered with data-ej-section /
+ * data-ej-section-label and a data-ej-folded bound to this store (AdminPanelProvider::navigationGroup());
+ * this file adds a heading, with the center's icon (the <template id="ej-center-icons"> of
+ * resources/views/filament/sidebar-search.blade.php), above the first group of each center and keeps
+ * track of which center is open.
  *
  * Behaviour copies the classic sidebar (resources/views/layouts/app.blade.php):
- *   - the sections are an accordion: opening one folds the one that was open;
- *   - on load the section holding the page being shown opens, otherwise the one left open last time,
- *     and on a first visit the first section;
- *   - the choice is kept in localStorage under the classic sidebar's key, so both UIs agree.
+ *   - the centers are an accordion: opening one folds the one that was open;
+ *   - on load the center holding the page being shown opens, otherwise the one left open last time,
+ *     and on a first visit the first center;
+ *   - the choice is kept in localStorage under the classic sidebar's key, so both UIs agree. The key
+ *     of the old sections ('ej-sidebar-section') is removed: its values name sections that are gone.
  *
- * A heading is only added for a section that has a group on the page: Filament leaves out a group
+ * A heading is only added for a center that has a group on the page: Filament leaves out a group
  * whose items the role may not open, so a heading never stands on its own.
  *
  * The icon rail (collapsed desktop sidebar) shows every group icon; the headings shrink to dividers.
@@ -24,7 +26,13 @@
 (function () {
     'use strict';
 
-    var STORE = 'ej-sidebar-section';
+    var STORE = 'ej-sidebar-center';
+
+    try {
+        window.localStorage.removeItem('ej-sidebar-section');  // the sections before the centers
+    } catch (e) {
+        // storage switched off
+    }
 
     function read() {
         try {
@@ -67,10 +75,19 @@
         return keys;
     }
 
+    /** A copy of the center's icon, or null when the page has none for it. */
+    function iconOf(key) {
+        var icons = document.getElementById('ej-center-icons');
+        var icon = icons && icons.content ? icons.content.querySelector('[data-ej-center-icon="' + key + '"]') : null;
+
+        return icon ? icon.cloneNode(true) : null;
+    }
+
     function heading(key, label) {
         var li = document.createElement('li');
         var button = document.createElement('button');
         var text = document.createElement('span');
+        var icon = iconOf(key);
         var chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         var isOpen = "$store.ejNavSections.isOpen('" + key + "')";
@@ -97,6 +114,10 @@
         path.setAttribute('d', 'M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z');
         path.setAttribute('clip-rule', 'evenodd');
         chevron.appendChild(path);
+
+        if (icon) {
+            button.appendChild(icon);
+        }
 
         button.appendChild(text);
         button.appendChild(chevron);
@@ -195,9 +216,9 @@
     /* ---------------------------------------------------------------------------------------------
      * Menu search (resources/views/filament/sidebar-search.blade.php).
      *
-     * While there is a query every section counts as open, every group shows its items, and
+     * While there is a query every center counts as open, every group shows its items, and
      * whatever does not match is hidden with .ej-nav-hidden: a link matches when each word of the
-     * query is found in its section, group or own label, so "sales return" or "vat" both work.
+     * query is found in its center, group or own label, so "sales return" or "vat" both work.
      * Classes rather than inline styles, so Alpine's own x-show on the same elements is left alone;
      * the flag that unfolds collapsed groups sits on <html>, outside the Livewire sidebar, so a
      * re-render cannot drop it.

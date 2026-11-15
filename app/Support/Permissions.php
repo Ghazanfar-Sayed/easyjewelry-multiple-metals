@@ -139,7 +139,7 @@ class Permissions
             'edit' => [],
             'delete' => [],
         ]],
-        'vat_code' => ['VAT Codes', 'Metal Items', [
+        'vat_code' => ['VAT Codes', 'VAT Codes', [
             'view' => ['viewvatcodes'],
             'create' => [],
             'edit' => [],

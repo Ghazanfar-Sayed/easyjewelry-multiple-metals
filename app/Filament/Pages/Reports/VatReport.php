@@ -56,8 +56,8 @@ class VatReport extends ReportPage
 
     protected static ?string $title = 'VAT Report';
 
-    /** First of the VAT Reports group, above the page of each of its lines (Vat\VatRegisterPage). */
-    protected static string|UnitEnum|null $navigationGroup = 'VAT Reports';
+    /** VAT Center: first of the VAT Registers group, above the page of each of its lines (Vat\VatRegisterPage). */
+    protected static string|UnitEnum|null $navigationGroup = 'VAT Registers';
 
     protected static ?int $navigationSort = 0;
 

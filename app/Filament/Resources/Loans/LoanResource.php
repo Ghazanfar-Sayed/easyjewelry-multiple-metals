@@ -44,7 +44,7 @@ class LoanResource extends Resource
 
     protected static ?string $navigationLabel = 'View Loans';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $recordTitleAttribute = 'id';
 
@@ -60,7 +60,7 @@ class LoanResource extends Resource
 
         $items[] = NavigationItem::make('Enter Loan')
             ->group(static::getNavigationGroup())
-            ->sort(2)
+            ->sort(1)
             ->url(fn () => static::getUrl('create'))
             ->isActiveWhen(fn (): bool => original_request()->routeIs(CreateLoan::getRouteName()))
             ->visible(fn () => LegacyAccess::allows('enterloan'));

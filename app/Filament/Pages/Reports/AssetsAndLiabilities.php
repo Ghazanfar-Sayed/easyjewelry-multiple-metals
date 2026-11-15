@@ -64,13 +64,13 @@ class AssetsAndLiabilities extends Page
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
 
     protected static ?string $navigationLabel = 'Assets & Liabilities';
 
     protected static ?string $title = 'Assets & Liabilities';
 
-    protected static ?int $navigationSort = 12;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $slug = 'reports/assets-and-liabilities';
 

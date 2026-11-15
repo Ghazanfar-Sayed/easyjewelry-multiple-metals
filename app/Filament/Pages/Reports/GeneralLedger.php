@@ -27,13 +27,13 @@ class GeneralLedger extends Page
 {
     use HasPropertyFilters;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Accountant';
 
     protected static ?string $navigationLabel = 'General Ledger';
 
     protected static ?string $title = 'General Ledger';
 
-    protected static ?int $navigationSort = 18;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $slug = 'reports/general-ledger';
 

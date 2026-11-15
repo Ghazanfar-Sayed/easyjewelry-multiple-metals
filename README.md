@@ -686,12 +686,18 @@ How it fits together:
   * the sidebar shows a link when the role may open its page (`$page('viewinvoices')`) and a modal
     button when it has the form's permission (`$can('party.create')`); empty groups disappear;
   * **Sidebar**: every group's rule is one flag in the `$nav` map at the top of the menu, and the groups
-    are laid out under the section of the business they belong to — **Sales** (invoices, credit notes,
-    orders, layaway), **Purchasing** (bills, debit notes), **Inventory** (items, barcodes, transfers,
-    exchanges, locations, stocktakings), **Metal Position** (fixings, trading, revaluations),
-    **Parties & Settlements** (parties, metal / currency transactions, schemes, loans), **Accounting**
-    (accounts, journals, cheques, bank transfers, openings), **Reports** and **Administration** (users,
-    settings, Shopify); Daily Report, Reminders, the Audit Log and the branch links stay above the first
+    are laid out under the **center** of the business they belong to, QuickBooks style (its Customer,
+    Vendor and Report Centers) — **Customer Center** (invoices, credit notes, orders, layaway, schemes,
+    loans, parties, reminders), **Supplier Center** (bills, debit notes), **Inventory Center** (transfers,
+    stocktakings, locations, items, barcodes and Barcode Search), **Metal Center** (metal transactions,
+    fixings, exchanges, revaluations, positions), **Account Center** (currency transactions, cheques, bank
+    transfers, journals, accounts and the chart of accounts, openings), **Report Center** (Company &
+    Financial, Sales & Purchases, Stock & Metal, Accountant — with Transaction Search and Report
+    Schedules), **VAT Center** (VAT Filing, VAT Codes, VAT Registers) and **Admin Center** (users,
+    settings, Shopify, AI Assistant). Inside a center the groups follow the task flow: documents first,
+    then the lists, then the reports. Names, icons and order come from `AdminPanelProvider::CENTERS`, so
+    the panel sidebar has the very same centers; Daily Report, the Audit Log, the System Audit Log,
+    System Alerts and the branch links stay above the first
     heading. `$section` is the OR of its groups, so a heading never shows above pages the role may not
     open. The menu is an accordion: opening a group folds the open one away, and the group holding the
     current page opens itself with the link highlighted. Opening and closing a group is the
@@ -704,9 +710,11 @@ How it fits together:
     accordion of their own: opening one folds away the one that was open, so a single part of the
     business is on screen at a time (clicking the open one folds it too, leaving none). On load the
     section holding the page being shown wins; otherwise the one left open last time comes back,
-    kept in `localStorage` per browser. The Filament panel
-    has one level of grouping, so `AdminPanelProvider::GROUPS` carries the same order with the section
-    boundaries as comments. Test: `tests/Feature/SidebarNavigationTest.php`.
+    kept in `localStorage` per browser (key `ej-sidebar-center`, shared with the panel; the old
+    `ej-sidebar-section` key is removed). The Filament panel has one level of grouping, so its groups
+    are tagged with their center and `public/assets/js/ej-sidebar-sections.js` draws the center headings
+    (with the center's icon) above them. Tests: `tests/Feature/SidebarNavigationTest.php`,
+    `tests/Feature/FilamentSidebarSectionsTest.php`, `tests/Feature/PanelCentersTest.php`.
   * on a resource's list / view pages the layout disables the record buttons of the actions the role
     lacks — by the legacy class names `btnedit*`, `btndelete*`, `btnprint*` — plus links to pages it may
     not open and buttons of modal forms it may not submit (`LegacyAccess::classicRules()`);

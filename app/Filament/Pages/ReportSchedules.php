@@ -37,13 +37,13 @@ class ReportSchedules extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Accountant';
 
     protected static ?string $navigationLabel = 'Report Schedules';
 
     protected static ?string $title = 'Report Schedules';
 
-    protected static ?int $navigationSort = 99;
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $slug = 'report-schedules';
 

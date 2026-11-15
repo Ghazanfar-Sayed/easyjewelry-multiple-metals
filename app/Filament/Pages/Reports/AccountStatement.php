@@ -41,7 +41,7 @@ class AccountStatement extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Accountant';
 
     protected static ?string $title = 'Account Statement';
 

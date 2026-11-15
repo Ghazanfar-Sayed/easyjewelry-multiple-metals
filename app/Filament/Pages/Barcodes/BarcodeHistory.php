@@ -45,12 +45,12 @@ class BarcodeHistory extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    // the Search group, right after Reminders (AdminPanelProvider::GROUPS), with Transaction Search
-    protected static string|UnitEnum|null $navigationGroup = 'Search';
+    // Inventory Center > Metal Barcodes (AdminPanelProvider::CENTERS); Transaction Search is in the Report Center
+    protected static string|UnitEnum|null $navigationGroup = 'Metal Barcodes';
 
     protected static ?string $navigationLabel = 'Barcode Search';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $title = 'Barcode History';
 

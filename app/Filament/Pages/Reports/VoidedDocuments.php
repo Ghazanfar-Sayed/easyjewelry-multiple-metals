@@ -31,13 +31,13 @@ class VoidedDocuments extends Page implements HasTable
     use HasPropertyFilters;
     use InteractsWithTable;
 
-    protected static string|UnitEnum|null $navigationGroup = 'VAT Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'VAT Filing';
 
     protected static ?string $navigationLabel = 'Voided Documents';
 
     protected static ?string $title = 'Voided Documents';
 
-    protected static ?int $navigationSort = 32;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $slug = 'reports/voided-documents';
 

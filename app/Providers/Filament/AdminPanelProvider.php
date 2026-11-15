@@ -47,44 +47,54 @@ use Throwable;
  * AdminLTE pages during the transition and shares the same session, users
  * and role rules (see App\Support\LegacyAccess).
  *
- * Navigation groups mirror the legacy sidebar so users keep their bearings.
+ * Navigation: the same centers as the classic sidebar (CENTERS), so users keep their bearings.
  */
 class AdminPanelProvider extends PanelProvider
 {
-    /** Groups above the first section, always on screen (AI Assistant: added after the port). */
-    public const EVERYDAY_GROUPS = ['Reminders', 'Search', 'AI Assistant'];
-
     /**
-     * The sidebar's sections — the classic sidebar's section headers (resources/views/layouts/app.blade.php,
-     * data-section) with the groups laid out under each: a page is found by the part of the business it
-     * belongs to, not by the table behind it. Keys match the classic data-section keys.
+     * The sidebar's centers, QuickBooks style (its Customer Center, Vendor Center and Report Center): every
+     * page is found under the part of the business it serves, not the table behind it. The classic
+     * sidebar (resources/views/layouts/app.blade.php, data-section) has the same centers, names, icons and
+     * order, so a user switching UIs finds a page in the same place. Inside a center the groups follow the
+     * task flow: the documents first, then the lists, then the center's reports; the groups are the
+     * subheadings. Only Daily Report, the audit logs, System Alerts, the branches and Help sit above them.
      *
-     * Filament has one level of grouping, so the section level is drawn on top of it: every group of a
-     * section carries data-ej-section (navigationGroups() below) and public/assets/js/ej-sidebar-sections.js
-     * puts a heading above the first one. Like classic, the sections are an accordion: one is open at a time.
+     * Filament has one level of grouping, so the center level is drawn on top of it: every group of a
+     * center carries data-ej-section (navigationGroup() below) and public/assets/js/ej-sidebar-sections.js
+     * puts the center's heading, with its icon, above the first one. The centers are an accordion: one is
+     * open at a time. 'fa' is the classic sidebar's Font Awesome icon of the center.
+     *
+     * @var array<string, array{label: string, icon: Heroicon, fa: string, groups: list<string>}>
      */
-    public const SECTIONS = [
-        'sales' => ['label' => 'Sales', 'groups' => ['Metal Sales', 'Sales Return Credit Notes', 'Orders', 'Metal Layaway']],
-        'purchasing' => ['label' => 'Purchasing', 'groups' => ['Metal Purchases', 'Purchase Return Debit Notes']],
-        'inventory' => ['label' => 'Inventory', 'groups' => ['Metal Items', 'Metal Barcodes', 'Metal Transfers', 'Metal Exchanges', 'Inventory Locations', 'Metal Stocktakings']],
-        'position' => ['label' => 'Metal Position', 'groups' => ['Metal Fixings', 'Trading', 'Metal Revaluations']],
-        'parties' => ['label' => 'Parties & Settlements', 'groups' => ['Parties', 'Metal Transactions', 'Currency Transactions', 'Scheme', 'Loan']],
-        'accounting' => ['label' => 'Accounting', 'groups' => ['Accounts', 'Journals', 'Cheques', 'Bank Transfers', 'Openings']],
-        'reports' => ['label' => 'Reports', 'groups' => ['Reports', 'VAT Reports']],
-        'admin' => ['label' => 'Administration', 'groups' => ['Users', 'Settings', 'Shopify']],
+    public const CENTERS = [
+        'customers' => ['label' => 'Customer Center', 'icon' => Heroicon::OutlinedUserCircle, 'fa' => 'fa-handshake',
+            'groups' => ['Metal Sales', 'Sales Return Credit Notes', 'Orders', 'Metal Layaway', 'Scheme', 'Loan', 'Parties', 'Reminders']],
+        'suppliers' => ['label' => 'Supplier Center', 'icon' => Heroicon::OutlinedTruck, 'fa' => 'fa-truck',
+            'groups' => ['Metal Purchases', 'Purchase Return Debit Notes']],
+        'inventory' => ['label' => 'Inventory Center', 'icon' => Heroicon::OutlinedArchiveBox, 'fa' => 'fa-boxes',
+            'groups' => ['Metal Transfers', 'Metal Stocktakings', 'Inventory Locations', 'Metal Items', 'Metal Barcodes']],
+        'metal' => ['label' => 'Metal Center', 'icon' => Heroicon::OutlinedSquare3Stack3d, 'fa' => 'fa-layer-group',
+            'groups' => ['Metal Transactions', 'Metal Fixings', 'Metal Exchanges', 'Metal Revaluations', 'Trading']],
+        'accounts' => ['label' => 'Account Center', 'icon' => Heroicon::OutlinedWallet, 'fa' => 'fa-wallet',
+            'groups' => ['Currency Transactions', 'Cheques', 'Bank Transfers', 'Journals', 'Accounts', 'Openings']],
+        'reports' => ['label' => 'Report Center', 'icon' => Heroicon::OutlinedChartPie, 'fa' => 'fa-chart-pie',
+            'groups' => ['Company & Financial', 'Sales & Purchases', 'Stock & Metal', 'Accountant']],
+        'vat' => ['label' => 'VAT Center', 'icon' => Heroicon::OutlinedPercentBadge, 'fa' => 'fa-percent',
+            'groups' => ['VAT Filing', 'VAT Codes', 'VAT Registers']],
+        'admin' => ['label' => 'Admin Center', 'icon' => Heroicon::OutlinedAdjustmentsHorizontal, 'fa' => 'fa-user-cog',
+            'groups' => ['Users', 'Settings', 'Shopify', 'AI Assistant']],
     ];
 
-    /** Sidebar groups in order: the everyday groups, then every section's groups. */
+    /** Sidebar groups in order: every center's groups. */
     public const GROUPS = [
-        ...self::EVERYDAY_GROUPS,
-        ...self::SECTIONS['sales']['groups'],
-        ...self::SECTIONS['purchasing']['groups'],
-        ...self::SECTIONS['inventory']['groups'],
-        ...self::SECTIONS['position']['groups'],
-        ...self::SECTIONS['parties']['groups'],
-        ...self::SECTIONS['accounting']['groups'],
-        ...self::SECTIONS['reports']['groups'],
-        ...self::SECTIONS['admin']['groups'],
+        ...self::CENTERS['customers']['groups'],
+        ...self::CENTERS['suppliers']['groups'],
+        ...self::CENTERS['inventory']['groups'],
+        ...self::CENTERS['metal']['groups'],
+        ...self::CENTERS['accounts']['groups'],
+        ...self::CENTERS['reports']['groups'],
+        ...self::CENTERS['vat']['groups'],
+        ...self::CENTERS['admin']['groups'],
     ];
 
     /**
@@ -97,41 +107,53 @@ class AdminPanelProvider extends PanelProvider
         // still fully available at its own URLs and from the "Classic UI" user-menu item.
     ];
 
-    /** Legacy sidebar icon of each group (Font Awesome -> Heroicon). Items inside groups carry no icon, like the old panel. */
+    /** Sidebar icon of each group (classic Font Awesome -> Heroicon), by center. Items inside groups carry no icon, like the old panel. */
     public const GROUP_ICONS = [
-        'Trading' => Heroicon::OutlinedPresentationChartLine,      // fa-chart-line
-        'Scheme' => Heroicon::OutlinedBanknotes,                    // fa-money-check
-        'Loan' => Heroicon::OutlinedDocumentCurrencyDollar,        // fa-file-invoice-dollar
+        // Customer Center
         'Metal Sales' => Heroicon::OutlinedShoppingCart,            // fa-cash-register
         'Sales Return Credit Notes' => Heroicon::OutlinedArrowUturnLeft,   // fa-arrow-left
-        'Metal Purchases' => Heroicon::OutlinedShoppingBag,         // fa-shopping-basket
+        'Orders' => Heroicon::OutlinedClipboardDocumentList,        // fa-clipboard-list
         'Metal Layaway' => Heroicon::OutlinedBookmark,              // fa-bookmark
+        'Scheme' => Heroicon::OutlinedBanknotes,                    // fa-money-check
+        'Loan' => Heroicon::OutlinedDocumentCurrencyDollar,        // fa-file-invoice-dollar
+        'Parties' => Heroicon::OutlinedUsers,                       // fa-people-arrows
+        'Reminders' => Heroicon::OutlinedClock,                     // fa-clock
+        // Supplier Center
+        'Metal Purchases' => Heroicon::OutlinedShoppingBag,         // fa-shopping-basket
         'Purchase Return Debit Notes' => Heroicon::OutlinedArrowUturnLeft,
+        // Inventory Center
         'Metal Transfers' => Heroicon::OutlinedArrowsRightLeft,     // fa-exchange-alt
-        'Metal Exchanges' => Heroicon::OutlinedArrowPathRoundedSquare, // fa-random
-        'Metal Revaluations' => Heroicon::OutlinedScale, // fa-balance-scale
+        'Metal Stocktakings' => Heroicon::OutlinedClipboardDocumentCheck,
         'Inventory Locations' => Heroicon::OutlinedMapPin,          // fa-map-pin
         'Metal Items' => Heroicon::OutlinedSparkles,                // fa-gem
-        'Metal Fixings' => Heroicon::OutlinedWrenchScrewdriver,     // fa-toolbox
         'Metal Barcodes' => Heroicon::OutlinedQrCode,               // fa-barcode
-        'Metal Stocktakings' => Heroicon::OutlinedClipboardDocumentCheck,
+        // Metal Center
         'Metal Transactions' => Heroicon::OutlinedCircleStack,      // fa-coins
+        'Metal Fixings' => Heroicon::OutlinedWrenchScrewdriver,     // fa-toolbox
+        'Metal Exchanges' => Heroicon::OutlinedArrowPathRoundedSquare, // fa-random
+        'Metal Revaluations' => Heroicon::OutlinedScale,            // fa-balance-scale
+        'Trading' => Heroicon::OutlinedPresentationChartLine,      // fa-chart-line
+        // Account Center
         'Currency Transactions' => Heroicon::OutlinedBanknotes,     // fa-money-bill-wave
-        'Orders' => Heroicon::OutlinedClipboardDocumentList,        // fa-clipboard-list
-        'Bank Transfers' => Heroicon::OutlinedArrowsRightLeft,
-        'Reminders' => Heroicon::OutlinedClock,                     // fa-clock
-        'Reports' => Heroicon::OutlinedChartBar,                    // fa-clipboard-check
-        'VAT Reports' => Heroicon::OutlinedCalculator,             // added after the port
-        'Parties' => Heroicon::OutlinedUsers,                       // fa-people-arrows
         'Cheques' => Heroicon::OutlinedReceiptPercent,              // fa-receipt
+        'Bank Transfers' => Heroicon::OutlinedArrowsRightLeft,
         'Journals' => Heroicon::OutlinedBookOpen,                   // fa-book
-        'Openings' => Heroicon::OutlinedFolderOpen,                 // fa-folder-open
         'Accounts' => Heroicon::OutlinedBuildingLibrary,            // fa-university
+        'Openings' => Heroicon::OutlinedFolderOpen,                 // fa-folder-open
+        // Report Center (after the QuickBooks Report Center categories)
+        'Company & Financial' => Heroicon::OutlinedPresentationChartBar, // fa-chart-bar
+        'Sales & Purchases' => Heroicon::OutlinedDocumentChartBar,  // fa-file-invoice
+        'Stock & Metal' => Heroicon::OutlinedCubeTransparent,       // fa-cubes
+        'Accountant' => Heroicon::OutlinedCalculator,               // fa-calculator
+        // VAT Center
+        'VAT Filing' => Heroicon::OutlinedDocumentCheck,            // fa-file-signature
+        'VAT Codes' => Heroicon::OutlinedTag,                       // fa-tags
+        'VAT Registers' => Heroicon::OutlinedTableCells,            // fa-table
+        // Admin Center
         'Users' => Heroicon::OutlinedUserGroup,                     // fa-users
-        'Search' => Heroicon::OutlinedMagnifyingGlass,              // fa-search (added after the port)
-        'AI Assistant' => Heroicon::OutlinedChatBubbleLeftRight,    // fa-robot (added after the port)
         'Settings' => Heroicon::OutlinedCog6Tooth,                  // fa-cogs
         'Shopify' => Heroicon::OutlinedBuildingStorefront,          // fa-store
+        'AI Assistant' => Heroicon::OutlinedChatBubbleLeftRight,    // fa-robot (added after the port)
     ];
 
     /** Legacy pages that expect ?branch= */
@@ -195,17 +217,17 @@ class AdminPanelProvider extends PanelProvider
     }
 
     /**
-     * One navigation group, tagged with its section. A group outside every section (the everyday
-     * groups) is left as it is. In the expanded sidebar a group shows only while its section is the
-     * open one; the icon rail always shows every group icon, so nothing is out of reach there.
+     * One navigation group, tagged with its center. In the expanded sidebar a group shows only while
+     * its center is the open one; the icon rail always shows every group icon, so nothing is out of
+     * reach there. A group outside every center (none today) is left as it is.
      */
     public static function navigationGroup(string $label): NavigationGroup
     {
         $group = NavigationGroup::make($label)->icon(self::GROUP_ICONS[$label] ?? null)->collapsed();
 
-        $section = self::sectionOf($label);
+        $center = self::centerOf($label);
 
-        if ($section === null) {
+        if ($center === null) {
             return $group;
         }
 
@@ -213,17 +235,17 @@ class AdminPanelProvider extends PanelProvider
         // x-show: an x-show here would wait on the x-collapse of the group's own item list, and when
         // both change at once (clearing the menu search) Alpine never finished hiding the group.
         return $group->extraSidebarAttributes([
-            'data-ej-section' => $section,
-            'data-ej-section-label' => e(self::SECTIONS[$section]['label']),
-            'x-bind:data-ej-folded' => "\$store.ejNavSections.isOpen('{$section}') ? false : true",
+            'data-ej-section' => $center,
+            'data-ej-section-label' => e(self::CENTERS[$center]['label']),
+            'x-bind:data-ej-folded' => "\$store.ejNavSections.isOpen('{$center}') ? false : true",
         ]);
     }
 
-    /** Key of the section a group sits under, or null for a group above the sections. */
-    public static function sectionOf(string $group): ?string
+    /** Key of the center a group sits under, or null for a group outside every center. */
+    public static function centerOf(string $group): ?string
     {
-        foreach (self::SECTIONS as $key => $section) {
-            if (in_array($group, $section['groups'], true)) {
+        foreach (self::CENTERS as $key => $center) {
+            if (in_array($group, $center['groups'], true)) {
                 return $key;
             }
         }
@@ -300,7 +322,7 @@ class AdminPanelProvider extends PanelProvider
             // Colors (ej-filament-theme.css), then spacing / density / icon rail (ej-filament-layout.css).
             ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): string => self::stylesheet('ej-filament-theme.css')
                 .self::stylesheet('ej-filament-layout.css'))
-            // The sidebar sections (SECTIONS): registers its Alpine store on alpine:init, so it loads in the <head>.
+            // The sidebar centers (CENTERS): registers its Alpine store on alpine:init, so it loads in the <head>.
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => self::railDefaultScript().self::script('ej-sidebar-sections.js'))
             // The classic navbar's rate bar (Spot $, 22K g/AED, per-karat rates) in the panel
             // topbar too — one shared set of rates for both UIs (App\Services\MetalRates).
