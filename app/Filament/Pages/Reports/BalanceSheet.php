@@ -60,13 +60,13 @@ class BalanceSheet extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
 
     protected static ?string $navigationLabel = 'Balance Sheet';
 
     protected static ?string $title = 'Balance Sheet';
 
-    protected static ?int $navigationSort = 13;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $slug = 'reports/balance-sheet';
 

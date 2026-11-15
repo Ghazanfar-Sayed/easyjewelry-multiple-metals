@@ -267,26 +267,34 @@ class VatRegisterTest extends TestCase
         $this->actingAs($admin)->get('/vatreport?'.$query)->assertOk()->assertSee('vatreportreceived?fromdate=15%2F06%2F2031', false);
     }
 
-    /** "VAT Reports" next to "Reports" in the Reports section of both sidebars. */
-    public function test_the_sidebars_have_a_vat_reports_group(): void
+    /** The VAT Center of both sidebars: VAT Filing, VAT Codes and VAT Registers (one page per VAT line). */
+    public function test_the_sidebars_have_a_vat_center(): void
     {
         $admin = User::where('role', 1)->firstOrFail();
 
         $html = $this->actingAs($admin)->get('/vatreportsales')->assertOk()->getContent();
-        $group = strpos($html, '<p>VAT Reports<i');
+        $center = strpos($html, 'data-section="vat"');
+        $group = strpos($html, '<p>VAT Registers<i');
+        $this->assertNotFalse($center);
         $this->assertNotFalse($group);
-        $this->assertGreaterThan(strpos($html, '<p>Reports<i'), $group);
+        $this->assertGreaterThan($center, $group);
         $this->assertLessThan(strpos($html, 'data-section="admin"'), $group);
         foreach (array_keys(VatRegisterService::REGISTERS) as $register) {
             $this->assertStringContainsString(url('/vatreport'.$register).'"', substr($html, $group, 6000), $register);
         }
-
-        $this->assertSame('VAT Reports', VatReport::getNavigationGroup());
-        foreach (VatRegisterPage::PAGES as $page) {
-            $this->assertSame('VAT Reports', $page::getNavigationGroup());
+        foreach (['/vatreturn', '/ftaauditfile', '/voideddocuments', '/viewvatcodes'] as $link) {
+            $at = strpos($html, url($link).'"');
+            $this->assertGreaterThan($center, $at, $link);
+            $this->assertLessThan(strpos($html, 'data-section="admin"'), $at, $link);
         }
-        $at = array_search('Reports', AdminPanelProvider::GROUPS, true);
-        $this->assertSame(['Reports', 'VAT Reports'], array_slice(AdminPanelProvider::GROUPS, $at, 2));
+
+        $this->assertSame('VAT Registers', VatReport::getNavigationGroup());
+        foreach (VatRegisterPage::PAGES as $page) {
+            $this->assertSame('VAT Registers', $page::getNavigationGroup());
+        }
+        $this->assertSame(['VAT Filing', 'VAT Codes', 'VAT Registers'], AdminPanelProvider::CENTERS['vat']['groups']);
+        $at = array_search('VAT Filing', AdminPanelProvider::GROUPS, true);
+        $this->assertSame(['VAT Filing', 'VAT Codes', 'VAT Registers'], array_slice(AdminPanelProvider::GROUPS, $at, 3));
     }
 
     public function test_the_filament_pages_render_the_registers(): void

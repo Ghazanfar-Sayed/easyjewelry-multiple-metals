@@ -17,6 +17,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for profitandlosssheet.php (ProfitandlosssheetController) —
@@ -59,7 +60,9 @@ class ProfitAndLossSheet extends ReportPage
 
     protected static ?string $title = 'Metal & Currency Position';
 
-    protected static ?int $navigationSort = 15;
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
+
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $slug = 'reports/profit-and-loss-sheet';
 

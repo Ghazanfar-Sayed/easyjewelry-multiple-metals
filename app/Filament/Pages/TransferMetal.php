@@ -52,7 +52,7 @@ class TransferMetal extends Page
 
     protected static ?string $title = 'Transfer Metal';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 0;
 
     protected static ?string $slug = 'transfer-metal';
 

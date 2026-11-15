@@ -11,6 +11,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for accountbalances.php ("Account Balances"): the
@@ -32,6 +33,8 @@ class AccountBalances extends ReportPage
     protected static ?string $navigationLabel = 'Account Balances';
 
     protected static ?string $title = 'Account Balances';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Accountant';
 
     protected static ?int $navigationSort = 2;
 

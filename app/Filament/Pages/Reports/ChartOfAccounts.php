@@ -15,6 +15,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for chartofaccounts.php ("Reports > Chart of Accounts"):
@@ -47,7 +48,9 @@ class ChartOfAccounts extends ReportPage
 
     protected static ?string $title = 'Chart of Accounts';
 
-    protected static ?int $navigationSort = 3;
+    protected static string|UnitEnum|null $navigationGroup = 'Accounts';
+
+    protected static ?int $navigationSort = 0;
 
     protected static ?string $slug = 'chart-of-accounts';
 

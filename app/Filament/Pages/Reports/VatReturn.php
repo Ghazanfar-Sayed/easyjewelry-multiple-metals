@@ -41,7 +41,7 @@ class VatReturn extends Page
 
     protected static ?string $title = 'VAT Return (VAT 201)';
 
-    protected static string|UnitEnum|null $navigationGroup = 'VAT Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'VAT Filing';
 
     protected static ?int $navigationSort = 1;
 

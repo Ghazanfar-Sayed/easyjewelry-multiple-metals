@@ -15,6 +15,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for the legacy "Choose Sales Report" modal
@@ -68,7 +69,9 @@ class SalesReport extends TabbedReportPage
 
     protected static ?string $title = 'Sales Report';
 
-    protected static ?int $navigationSort = 5;
+    protected static string|UnitEnum|null $navigationGroup = 'Sales & Purchases';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $slug = 'reports/sales';
 

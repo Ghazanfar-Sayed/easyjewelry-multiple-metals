@@ -62,12 +62,12 @@ class FindTransactions extends ReportPage
     use PaginatesRowArrays;
     use PrintsReport;
 
-    // the Search group, right after Reminders (AdminPanelProvider::GROUPS), with Barcode Search
-    protected static string|UnitEnum|null $navigationGroup = 'Search';
+    // Report Center > Accountant (AdminPanelProvider::CENTERS); Barcode Search sits with the barcodes
+    protected static string|UnitEnum|null $navigationGroup = 'Accountant';
 
     protected static ?string $navigationLabel = 'Transaction Search';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $title = 'Transaction Search';
 

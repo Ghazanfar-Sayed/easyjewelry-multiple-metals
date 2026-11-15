@@ -38,13 +38,13 @@ class TrialBalance extends Page
 {
     use PrintsReport;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Accountant';
 
     protected static ?string $navigationLabel = 'Trial Balance';
 
     protected static ?string $title = 'Trial Balance';
 
-    protected static ?int $navigationSort = 17;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $slug = 'reports/trial-balance';
 

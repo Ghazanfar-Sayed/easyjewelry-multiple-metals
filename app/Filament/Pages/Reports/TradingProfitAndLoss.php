@@ -36,13 +36,13 @@ class TradingProfitAndLoss extends Page
 {
     use PrintsReport;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
 
     protected static ?string $navigationLabel = 'Profit & Loss Statement';
 
     protected static ?string $title = 'Profit & Loss Statement';
 
-    protected static ?int $navigationSort = 16;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $slug = 'reports/profit-and-loss-calculation';
 

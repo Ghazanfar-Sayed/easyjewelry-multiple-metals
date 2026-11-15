@@ -32,13 +32,13 @@ class FtaAuditFile extends Page implements HasTable
     use HasPropertyFilters;
     use InteractsWithTable;
 
-    protected static string|UnitEnum|null $navigationGroup = 'VAT Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'VAT Filing';
 
     protected static ?string $navigationLabel = 'FTA Audit File';
 
     protected static ?string $title = 'FTA Audit File';
 
-    protected static ?int $navigationSort = 31;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $slug = 'reports/fta-audit-file';
 

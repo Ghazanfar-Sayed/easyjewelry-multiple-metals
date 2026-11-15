@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\Locations\LocationChangeHistory;
 use App\Filament\Pages\Support\HasReadableWidth;
 use App\Filament\Support\LegacyOptions;
 use App\Support\Legacy;
@@ -41,7 +42,7 @@ class ChangeLocation extends Page
 
     protected static ?string $title = 'Change Location';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 0;
 
     protected static ?string $slug = 'change-location';
 
@@ -68,7 +69,7 @@ class ChangeLocation extends Page
                 ->label('History')
                 ->icon(Heroicon::OutlinedClock)
                 ->color('warning')
-                ->url(\App\Filament\Pages\Locations\LocationChangeHistory::getUrl()),
+                ->url(LocationChangeHistory::getUrl()),
         ];
     }
 
