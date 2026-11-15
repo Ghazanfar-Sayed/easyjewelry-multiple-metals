@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai;
 
+use App\Services\ChangeLog;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -39,6 +40,9 @@ class ReadOnlyGuard
     public static function run(callable $callback, bool $ownTablesOnly = false, array $insertInto = []): mixed
     {
         self::register();
+        // FTA plan F17: what was changed before the tool runs is logged now — not refused as the tool's
+        // write, nor lost with the tool's rolled-back transaction
+        ChangeLog::flush();
 
         if ($ownTablesOnly) {
             self::$ownTables = true;

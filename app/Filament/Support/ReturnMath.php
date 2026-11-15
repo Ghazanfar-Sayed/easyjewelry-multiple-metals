@@ -218,7 +218,8 @@ final class ReturnMath
     public static function purchaseAmounts(mixed $totalmaking, float $metalvalue, mixed $exchangerate, float $rate, bool $vatOnMaking): array
     {
         $subtotal = self::div(self::n($totalmaking) + $metalvalue, self::n($exchangerate));
-        $vat = ($vatOnMaking ? self::n($totalmaking) : $subtotal) * ($rate / 100);
+        // the making is in the base currency, so its VAT is converted to the document currency (FTA plan F4)
+        $vat = ($vatOnMaking ? self::div(self::n($totalmaking), self::n($exchangerate)) : $subtotal) * ($rate / 100);
 
         return ['subtotal' => self::a($subtotal), 'vat' => self::a($vat), 'total' => self::a($subtotal + $vat)];
     }

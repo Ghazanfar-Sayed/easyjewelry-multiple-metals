@@ -9,6 +9,7 @@ use App\Models\Account;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
+use App\Models\VatCode;
 use App\Services\BranchStockPull;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\GoldRateFeed;
@@ -20,7 +21,10 @@ use App\Support\EditGuardRules;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTransactionKind;
+use App\Support\PhoneNumber;
 use App\Support\ReturnNote;
+use App\Support\SupplierCredit;
+use App\Support\VoidRegister;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -126,6 +130,8 @@ class AjaxController extends Controller
         if ($row && $type === 5) {
             // the edit modal keeps the branch while the party has records there
             $row->branchlocked = Party::branchLocked($row);
+            // the dialling-code picker and the number after it ('' + the number as saved: no code)
+            [$row->contact_country, $row->contact_local] = PhoneNumber::split($row->contact_number);
         }
 
         if ($row && ($type === 5 || $type === 13)) {
@@ -202,6 +208,11 @@ class AjaxController extends Controller
         // A Shareholders account and a default shareholder can be edited but never deleted.
         abort_if($type === 13 && (int) DB::table('tbl_account')->where('id', $id)->value('type') === Account::SHAREHOLDERS, 403);
         abort_if($type === 5 && (int) DB::table('tbl_party')->where('id', $id)->value('is_system') === 1, 403);
+        // FTA plan F16: an invoice, return or bill is voided with a reason (kept in tbl_voided_document)
+        VoidRegister::setReason($request->input('void_reason'));
+        if (VoidRegister::voids($type) && VoidRegister::reason() === null) {
+            return response()->json(['message' => 'Enter the reason for voiding it.'], 422);
+        }
 
         DB::transaction(function () use ($id, $type, $request) {
             switch ($type) {
@@ -478,8 +489,9 @@ class AjaxController extends Controller
                     break;
 
                 case 43:
-                    // A VAT code still given to an item is kept (the list disables its button too).
-                    if (! DB::table('tbl_item')->where('vat_code_id', $id)->exists()) {
+                    // A VAT code still given to an item, and an FTA code (FTA plan F4), is kept (the list disables its button too).
+                    if (! DB::table('tbl_item')->where('vat_code_id', $id)->exists()
+                        && ! VatCode::isFtaCode(DB::table('tbl_vat_code')->where('id', $id)->value('code'))) {
                         DB::table('tbl_vat_code')->where('id', $id)->delete();
                     }
                     break;
@@ -572,13 +584,14 @@ class AjaxController extends Controller
             return response()->json(['locked' => false]);
         }
 
+        $filed = ! empty($blocking['filed']); // a filed VAT period (FTA plan F16) cannot be opened
         $password = (string) $request->input('closing_password');
-        $ok = $password !== '' && $closing->checkPassword($password);
+        $ok = ! $filed && $password !== '' && $closing->checkPassword($password);
 
         return response()->json([
             'locked' => true,
             'ok' => $ok,
-            'passwordSet' => $closing->passwordSet(),
+            'passwordSet' => $closing->passwordSet() && ! $filed,
             'title' => ClosedPeriodException::TITLE,
             'message' => $closing->message($blocking, $password !== '' && ! $ok),
         ]);
@@ -812,6 +825,32 @@ class AjaxController extends Controller
     public function ajaxgetpartybal(Request $request)
     {
         return response()->json(fetchpartbal((int) $request->input('id')));
+    }
+
+    /**
+     * New (no legacy file): the supplier credit a purchase bill can use (App\Support\SupplierCredit) —
+     * the classic bill pages' "Credit Available". ?party=&bill= (the saved bill on an edit page)&branch=
+     * (the bill's branch: a party of another branch keeps its credit there).
+     */
+    public function ajaxgetsuppliercredit(Request $request)
+    {
+        $party = (int) $request->input('party');
+        $bill = (int) $request->input('bill') ?: null;
+        $branch = (int) $request->input('branch');
+        $row = DB::table('tbl_party')->where('id', $party)->first();
+        $currency = (string) fetchcurrencyabb((int) ($row->currency ?? 0));
+        $available = $row ? SupplierCredit::available($party, $bill) : 0.0;
+
+        if ($row && (int) $row->branch > 0 && $branch > 0 && (int) $row->branch !== $branch) {
+            $available = 0.0;
+            $message = 'the credit of this supplier belongs to branch '.fetchbranchname((int) $row->branch).', not to the branch of this bill.';
+        } elseif ($available > 0) {
+            $message = 'this supplier owes you '.SupplierCredit::fmt($available).' '.$currency.'. Apply some or all of it to the bill: no cash or bank moves.';
+        } else {
+            $message = 'this supplier has no money credit in your favour.';
+        }
+
+        return response()->json(['party' => $party, 'available' => $available, 'currency' => $currency, 'message' => $message]);
     }
 
     /**

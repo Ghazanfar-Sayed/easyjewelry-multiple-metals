@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Reports;
 use App\Filament\Pages\Reports\Support\PaginatesRowArrays;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
+use App\Services\VatRegisterService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Forms\Components\Select;
@@ -283,7 +284,7 @@ class VatReportDetail extends ReportPage
                 break;
 
             case 8: // Zero Rated Sales — added after the port, the invoices of the VAT Report's row
-                foreach (self::zeroRatedInvoices($range, $scope) as [$row, $ctotal, $invoicetype]) {
+                foreach (self::zeroRatedInvoices($range, $branch) as [$row, $ctotal, $invoicetype]) {
                     $total += $ctotal;
 
                     $report_data[] = self::detailRow($row, 'Zero Rated Sales ('.$invoicetype.')', $row->id, $money($ctotal), 0, 0);
@@ -305,25 +306,22 @@ class VatReportDetail extends ReportPage
     }
 
     /**
-     * The invoices behind the VAT Report's "Zero Rated Sales" row, by the row's own rule: tax-free
-     * (invoicetax = 0) or carrying no VAT; an Unfix one counts its totalmaking, a Fix one its total,
-     * at its rate — so the detail adds up to the row. [row, amount, "Fix" / "Unfix" html] each.
+     * The documents behind the VAT Report's "Zero Rated Sales" row (FTA plan F11): the Zero Rated
+     * Sales register — every line without VAT, so a tax-free invoice whole and the non-taxable lines
+     * of a taxable one, the sales returns negative — so the detail adds up to the row (VatLedger).
+     * The legacy rule (invoicetax = 0) never matched: Tax-Free is 2. [row, amount, label html] each.
      *
+     * @param  array{0: string, 1: string}  $range  [from, to] as Y-m-d
      * @return array<int, array{0: object, 1: float, 2: string}>
      */
-    public static function zeroRatedInvoices(array $range, callable $scope): array
+    public static function zeroRatedInvoices(array $range, int|string|null $branch): array
     {
-        $invoices = chronological_order($scope(DB::table('tbl_invoice')->whereBetween('date', $range)
-            ->where(fn ($q) => $q
-                ->where(fn ($q) => $q->where('invoicetype', 1)->where(fn ($q) => $q->where('invoicetax', 0)->orWhereRaw('(totalmaking - subtotalmaking) = 0')))
-                ->orWhere(fn ($q) => $q->where('invoicetype', 2)->where(fn ($q) => $q->where('invoicetax', 0)->orWhereRaw('(total - subtotal + roundoff) = 0'))))))
-            ->get();
-
-        return $invoices->map(fn (object $row): array => [
-            $row,
-            ((int) $row->invoicetype === 1 ? (float) $row->totalmaking : (float) $row->total) * (float) $row->exchangerate,
-            (int) $row->invoicetype === 2 ? "<font color='green'>Fix</font>" : "<font color='red'>Unfix</font>",
-        ])->all();
+        return array_map(fn (array $row): array => [
+            (object) ['id' => $row['id'], 'date' => $row['date'], 'created_at' => $row['created_at']],
+            (float) $row['zero'],
+            ($row['kind'] === 'salesreturn' ? 'Sales Return ' : '')
+                .($row['fix'] === 'Fix' ? "<font color='green'>Fix</font>" : "<font color='red'>Unfix</font>"),
+        ], app(VatRegisterService::class)->zeroRated($range[0], $range[1], $branch)['rows']);
     }
 
     /** @return array<string, mixed> */

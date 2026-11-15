@@ -45,7 +45,7 @@
 
                 <label>Company Name</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control" name="company_name" value="{{ $company_name }}"  autocomplete="off" required>
+                  <input type="text" class="form-control" name="company_name" value="{{ $company_name }}" maxlength="100" autocomplete="off" required>
                   <div class="input-group-append">
                     <span class="input-group-text"><i class="fas fa-building" style="color:black"></i></span>
                   </div>
@@ -57,7 +57,7 @@
 
                         <label>Website</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                       <div class="input-group">
-                        <input type="text" class="form-control" name="website"  value="{{ $website }}" autocomplete="off" >
+                        <input type="text" class="form-control" name="website"  value="{{ $website }}" maxlength="50" autocomplete="off" >
 
                         <div class="input-group-append">
                           <span class="input-group-text"><i class="fas fa-globe" style="color:black"></i></span>
@@ -72,11 +72,12 @@
 
                         <label>TRN</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                         <div class="input-group">
-                          <input type="text" class="form-control trngeneralset" name="trn" value="{{ $trn }}" autocomplete="off" >
+                          <input type="text" class="form-control trngeneralset" name="trn" value="{{ $trn }}" autocomplete="off" pattern="\d{15}" title="15 digits" >
                           <div class="input-group-append">
                             <span class="input-group-text"><i class="fas fa-file-signature" style="color:black"></i></span>
                           </div>
                         </div>
+                        <small style="color:#6c757d">15 digits. Leave blank while the company is not VAT registered.</small>
 
         </div>
 
@@ -85,6 +86,107 @@
 
     </div>
     <br>
+
+        {{-- PORT-ERA ADDITION (FTA plan F2, App\Support\TaxProfile): legal name in Arabic, address and emirate —
+             printed on tax invoices and used by the VAT return and the FTA Audit File. Keep on re-port. --}}
+        <div class="row">
+
+          <div class="col-md-4">
+
+                <label>Company Name (Arabic)</label>
+                <div class="input-group">
+                  <input type="text" class="form-control" name="company_name_ar" value="{{ $company_name_ar }}" maxlength="100" dir="rtl" autocomplete="off">
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-building" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+
+          <div class="col-md-4">
+
+                <label>Emirate</label>
+                <div class="input-group">
+                  <select class="form-control" name="emirate">
+                    <option value="">—</option>
+                    @foreach (\App\Support\Emirates::LIST as $code => $label)
+                      <option value="{{ $code }}" @selected($emirate === $code)>{{ $label }}</option>
+                    @endforeach
+                  </select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-map-marker-alt" style="color:black"></i></span>
+                  </div>
+                </div>
+                <small style="color:#6c757d">Where a branch without its own emirate makes its supplies (VAT return Boxes 1a–1g).</small>
+
+          </div>
+
+          <div class="col-md-4">
+
+                <label>Company Address</label>
+                <div class="input-group">
+                  <textarea class="form-control" name="company_address" maxlength="500" autocomplete="off" style="height:50px">{{ $company_address }}</textarea>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-map-marked-alt" style="color:black"></i></span>
+                  </div>
+                </div>
+
+          </div>
+
+        </div>
+        <br>
+
+        {{-- PORT-ERA ADDITION (FTA plan F2): the tax agency / tax agent who files for the company (FTA Audit File). --}}
+        <div class="row">
+          <div class="col-md-12" style="color:#6c757d;margin-bottom:6px">
+            <b>Tax agent</b> — only when a tax agency or tax agent files the VAT returns for the company.
+          </div>
+
+          <div class="col-md-3">
+                <label>Tax Agency Name</label>
+                <input type="text" class="form-control" name="tax_agency_name" value="{{ $tax_agency_name }}" maxlength="100" autocomplete="off">
+          </div>
+
+          <div class="col-md-3">
+                <label>TAN (Tax Agency Number)</label>
+                <input type="text" class="form-control" name="tan" value="{{ $tan }}" maxlength="20" autocomplete="off">
+          </div>
+
+          <div class="col-md-3">
+                <label>Tax Agent Name</label>
+                <input type="text" class="form-control" name="tax_agent_name" value="{{ $tax_agent_name }}" maxlength="100" autocomplete="off">
+          </div>
+
+          <div class="col-md-3">
+                <label>TAAN (Tax Agent Approval Number)</label>
+                <input type="text" class="form-control" name="taan" value="{{ $taan }}" maxlength="20" autocomplete="off">
+          </div>
+        </div>
+        <br>
+
+        {{-- PORT-ERA ADDITION (FTA plan F4, App\Support\TaxCodeResolver): the defaults of the lines' tax codes. --}}
+        <div class="row">
+          <div class="col-md-12" style="color:#6c757d;margin-bottom:6px">
+            <b>VAT rules</b> — how lines without VAT are coded (SR, ZR, EX, OS, RC, IG) for the VAT return and the FTA Audit File. Confirm these with your tax agent.
+          </div>
+
+          <div class="col-md-4">
+                <label>A tax-free sale with no other reason is</label>
+                <select class="form-control" name="vat_tax_free_sales_code">
+                  @foreach (['ZR' => 'ZR — Zero Rated', 'OS' => 'OS — Out of Scope', 'EX' => 'EX — Exempt'] as $vatRuleCode => $vatRuleLabel)
+                    <option value="{{ $vatRuleCode }}" @selected(\App\Support\TaxCodeResolver::taxFreeSalesCode() === $vatRuleCode)>{{ $vatRuleLabel }}</option>
+                  @endforeach
+                </select>
+                <small style="color:#6c757d">Exports, intra-GCC sales and sales under a buyer's reverse-charge declaration get their own codes first.</small>
+          </div>
+
+          <div class="col-md-8" style="padding-top:32px">
+                <input type="hidden" name="vat_rc_purchases" value="0">
+                <label style="font-weight:normal"><input type="checkbox" name="vat_rc_purchases" value="1" @checked(\App\Support\TaxCodeResolver::rcPurchases())>
+                  We give reverse-charge declarations to our VAT registered gold suppliers (a tax-free bill from one is reverse charge, RC)</label>
+          </div>
+        </div>
+        <br>
 
         {{-- Language and country of the printed documents (App\Support\PrintLocale) --}}
         <div class="row">
@@ -402,6 +504,22 @@
                       <b>24 Hours</b>
                     </div>
                   </div>
+                </div>
+
+                {{-- Port-era (FTA plan F18): the password policy (App\Support\PasswordPolicy) --}}
+                <h5 class="mt-4">Passwords</h5>
+                <div class="row">
+                  @foreach (\App\Support\PasswordPolicy::SETTINGS as $name => [$label, , $min, $max])
+                    <div class="col-md-4 form-group">
+                      @if ($min === 0 && $max === 1)
+                        <input type="hidden" name="{{ $name }}" value="0">
+                        <label style="font-weight:normal"><input type="checkbox" name="{{ $name }}" value="1" @checked(\App\Support\PasswordPolicy::setting($name))> {{ $label }}</label>
+                      @else
+                        <label>{{ $label }}</label>
+                        <input type="number" class="form-control" name="{{ $name }}" min="{{ $min }}" max="{{ $max }}" value="{{ \App\Support\PasswordPolicy::setting($name) }}" required>
+                      @endif
+                    </div>
+                  @endforeach
                 </div>
 
 

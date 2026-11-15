@@ -117,6 +117,7 @@ $(document).ready (function (){
                             $('#landlinenumbereditbranch').val(data['landline_number']);
                             $('#mobilenumbereditbranch').val(data['mobile_number']);
                             $('#addresseditbranch').val(data['address']);
+                            $('#emirateeditbranch').val(data['emirate'] || '');
                             $('#closingdateeditbranch').val(data['closing_date'] ? data['closing_date'].split('-').reverse().join('/') : ''); // stored MM-DD -> dd/mm
                             $('#closingpasswordeditbranch').val('');
 

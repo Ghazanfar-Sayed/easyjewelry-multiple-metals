@@ -25,6 +25,9 @@
     // identical to that sheet on purpose — the two must not print different gold rates. A 0 rate
     // would be a fatal division in PHP 8, hence the guard.
     $gramrate = (float) $usd_aed_rate != 0.0 ? (float) $rowbill->metalgrate / (float) $usd_aed_rate : 0.0;
+    // FTA plan F9: a bill under a self-billing agreement is a Self-Billed Tax Invoice (App\Support\TaxInvoice)
+    $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
+    $selfBilled = $tax?->selfBilled ?? false;
 @endphp
 
 @section('title', $shortcut.'-'.$rowbill->id)
@@ -166,7 +169,7 @@
                 @if ($arlogoexists)
 
                     <div class="columntype">
-                        <div>{{ pt($title) }}</div>
+                        <div>{{ $selfBilled ? pt($tax->title()) : pt($title) }}</div>
                     </div>
 
                     <div class="column" style="width:32%">
@@ -177,7 +180,7 @@
 
                     <div class="columntype" style="width:30%; text-align:start">
                         <br>
-                        <div>{{ pt($title) }}</div>
+                        <div>{{ $selfBilled ? pt($tax->title()) : pt($title) }}</div>
                     </div>
 
                 @endif
@@ -211,7 +214,7 @@
                 | <b>{{ pt('Type') }}</b> : {{ pt($typeuf) }}
                 <br>
                 <br>
-                | <b>{{ pt($title1.' #') }}</b> : {{ $rowbill->id }}
+                | <b>{{ $selfBilled ? pt('Self-Billed Invoice #') : pt($title1.' #') }}</b> : {{ $selfBilled ? \App\Support\TaxInvoice::selfBilledNumber($rowbill) : $rowbill->id }}
                 <br>
                 <br>
                 | <b>{{ pt('Date') }}</b> : {{ pdate($rowbill->date, 'd/M/Y') }}
@@ -349,6 +352,8 @@
 
             @endif
 
+            @include('partials.bill-supplier-credit-print')
+
         </table>
 
         {{-- Company stamp and "Paid" stamp, toggled from the toolbar (see the STAMP / Paid buttons). --}}
@@ -359,6 +364,10 @@
 
         <br>
         <br>
+
+        @if ($selfBilled)
+            @include('print.partials.tax-particulars')
+        @endif
 
         <div class="row">
             <div class="column" style="width:49%;text-align:center">

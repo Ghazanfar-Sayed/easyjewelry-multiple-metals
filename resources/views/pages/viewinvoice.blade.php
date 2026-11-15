@@ -14,11 +14,17 @@
           <div class="col-sm-6">
             <h1>Metal Sales</h1>
           </div>
-          @if ($rowuser->role == 1)
           <div class="col-sm-6 text-right">
+            {{-- Port-era (FTA plan F8): a tax debit note on this invoice, or the print of this debit note --}}
+            @if (\App\Support\DebitNote::isDebitNote($roweditinvoice))
+              <a class="btn btn-default" href="{{ url('/debitnoteprint?id='.(int) $id) }}" target="_blank"><i class="fas fa-print"></i> Debit note {{ \App\Support\DebitNote::number($roweditinvoice) }}</a>
+            @elseif (\App\Support\LegacyAccess::allows('createinvoice'))
+              <a class="btn btn-default" href="{{ url('/debitnote?invoice='.(int) $id) }}"><i class="fas fa-file-medical"></i> Debit note</a>
+            @endif
+            @if ($rowuser->role == 1)
             <a class="btn btn-info" href="{{ url('/invoiceaudit') }}?invoice={{ (int) $id }}"><i class="fas fa-history"></i> Audit Log</a>
+            @endif
           </div>
-          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>

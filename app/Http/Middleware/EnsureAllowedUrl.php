@@ -22,6 +22,7 @@ class EnsureAllowedUrl
     protected const ALIASES = [
         'tradingprofitandloss' => 'profitandlosssheet',
         'trialbalance' => 'profitandlosssheet',
+        'generalledger' => 'profitandlosssheet',
         'yearendstatement' => 'profitandlosssheet',
         'barcodehistory' => 'viewbarcodes',
         'stockledger' => 'viewitems',
@@ -52,11 +53,23 @@ class EnsureAllowedUrl
         'vatreportsalesreturns' => 'vatreport',
         'vatreportpurchasereturns' => 'vatreport',
         'vatreportreceived' => 'vatreport',
+        // FTA plan F12: the VAT 201 return (marking it filed is for administrators only)
+        'vatreturn' => 'vatreport',
+        'vatreturnfile' => 'vatreport',
+        'ftaauditfile' => 'vatreport',
+        'voideddocuments' => 'vatreport',
+        'debitnote' => 'createinvoice',
+        // supplier credit applied to a saved bill (App\Support\SupplierCredit) is an edit of the bill
+        'applysuppliercredit' => 'editbill',
+        'debitnoteprint' => 'viewinvoices',
         'salesreportfixinvoices' => 'salesreportbyitem',
         'salesreportunfixinvoices' => 'salesreportbyitem',
         'salesreportover55000' => 'salesreportbyparty',
         'salesreportrepeatcustomers' => 'salesreportbyparty',
         'salesreportbynationality' => 'salesreportbyparty',
+        // FTA plan F20: the upload / restore of a backup are posted from Settings > Backup (administrators only)
+        'generalbacupload' => 'generalbac',
+        'generalbacrestore' => 'generalbac',
     ];
 
     /** The legacy page (without ".php") whose permission opens "/$page". */

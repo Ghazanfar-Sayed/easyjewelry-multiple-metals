@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Exceptions\BranchStockPullException;
+use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
+use App\Support\ClassicInvoiceInput;
+use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -44,6 +47,13 @@ class CreateinvoicewholesaleController extends PageController
             return back();
         }
 
+        // FTA plan F19: the post is checked, then its lines and totals are worked out again on the
+        // server (App\Support\ClassicInvoiceInput) — the VAT never comes from the browser
+        if (($inputError = ClassicInvoiceInput::error($request, 'exchangeratecreateinvoice', true)) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicInvoiceInput::normalize($request, InvoiceMath::WHOLESALE, 'exchangeratecreateinvoice');
+
         $vat_rate = (float) cfg('vat_rate');
         $userid = Legacy::userId();
 
@@ -81,11 +91,14 @@ class CreateinvoicewholesaleController extends PageController
         // a BranchStockPullException rolls everything back and renders as a SweetAlert
         try {
             DB::transaction(function () use (
-                $request, $userid, $date, $createinvoicebranch, $invoice_id, $subtotalmaking, $totalmaking,
+                $request, $userid, $date, $createinvoicebranch, &$invoice_id, $subtotalmaking, $totalmaking,
                 $producttotalmaking, $item_ids, $productdetailsid, $productdesc, $productpurity, $productqty,
                 $productgweight, $productpweight, $productunitmaking, $productsubtotal, $productvat, $producttotal,
                 $productbarcodeable, $foreign
             ) {
+                // FTA plan F10: the number is taken with the counter row locked (InvoiceNumber::take), which moves the counter
+                $invoice_id = InvoiceNumber::take($createinvoicebranch, $invoice_id) ?? $invoice_id;
+
                 DB::table('tbl_invoice')->insert([
                     'id' => $invoice_id,
                     'invoicetype' => (int) $request->input('invoicetype'),
@@ -113,21 +126,6 @@ class CreateinvoicewholesaleController extends PageController
                     'creator' => $userid,
                     'branch' => $createinvoicebranch,
                 ]);
-
-                $branch_name = null;
-                if ($createinvoicebranch == 1) {
-                    $branch_name = 'branch_1';
-                } elseif ($createinvoicebranch == 2) {
-                    $branch_name = 'branch_2';
-                } elseif ($createinvoicebranch == 3) {
-                    $branch_name = 'branch_3';
-                } elseif ($createinvoicebranch == 4) {
-                    $branch_name = 'branch_4';
-                }
-
-                if ($branch_name !== null) {
-                    DB::table('tbl_invoice_number')->where('id', 1)->increment($branch_name);
-                }
 
                 if ($foreign !== []) {
                     $moved = BranchStockPull::pullMany(array_keys($foreign), $createinvoicebranch, $date);
@@ -225,8 +223,9 @@ class CreateinvoicewholesaleController extends PageController
                 recordInvoiceAudit($invoice_id, 'Added', $userid);
             });
         } catch (QueryException) {
-            // Legacy: $insert->execute() returned false (duplicate invoice id) and the page was simply re-rendered.
-            return back();
+            // Legacy: $insert->execute() returned false (duplicate invoice id) and the page was simply re-rendered;
+            // FTA plan F19: now it says so
+            return swal_redirect('Please try again !', 'Duplicate Invoice #'.$invoice_id.': the invoice was not saved.')->withInput();
         }
 
         return redirect('/invoice?id='.$invoice_id);

@@ -28,7 +28,7 @@ namespace App\Filament\Support;
  *   unitmaking   = totalmaking / gweight       (typing total making)
  *   metalvalue   = (pweight / grams_per_ounce_rate) × (metalexchangerate × metalozrate)
  *   subtotal     = (totalmaking + metalvalue) / exchangerate
- *   vat          = totalmaking × vat% ; total = subtotal + vat
+ *   vat          = (totalmaking / exchangerate) × vat% ; total = subtotal + vat
  *   invoice total = Σtotal + rounding
  *
  * vat% is 0 when the invoice is tax-free (invoicetax = 2) or the item is non-taxable
@@ -236,7 +236,9 @@ class InvoiceMath
         $totalmaking = self::num($totalmaking);
         $metalvalue ??= self::wholesaleMetalValue($pweight, $metalozrate, $metalexchangerate);
         $subtotal = self::amount(self::div($totalmaking + $metalvalue, self::num($exchangerate)));
-        $vat = self::amount($totalmaking * ($vatPercent / 100));
+        // the making is in the base currency like the metal value, so its VAT is converted to the
+        // document currency of the subtotal and total (FTA plan F4; the same for AED documents)
+        $vat = self::amount(self::div($totalmaking, self::num($exchangerate)) * ($vatPercent / 100));
         $total = self::amount($subtotal + $vat);
 
         return [$subtotal, $vat, $total];

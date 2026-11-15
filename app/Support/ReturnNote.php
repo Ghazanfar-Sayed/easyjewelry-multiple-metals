@@ -65,6 +65,124 @@ final class ReturnNote
         ];
     }
 
+    /**
+     * FTA plan F7 (VAT Executive Regulation Art. 60): a tax credit note — a taxable sales return of a
+     * VAT registered company — names the tax invoice it corrects, and gives back no more of an item
+     * than that invoice sold (less what earlier credit notes of the invoice gave back). The same rule
+     * for the panel's Sales Return and the classic return pages. Null when the return may be saved.
+     *
+     * @param  array<string, mixed>  $input  the posted form (classic item_id[] / productqty[], or the panel's details[])
+     * @param  int|null  $returnId  the return being edited (its own lines are not "earlier")
+     */
+    public static function salesReturnError(array $input, int|string|null $party, ?int $returnId = null): ?string
+    {
+        $original = (int) ($input['original_invoice_id'] ?? 0);
+        $taxable = (int) ($input['salesreturntax'] ?? 0) === 1;
+        $registered = preg_match(TaxProfile::TRN_PATTERN, trim((string) cfg('trn'))) === 1;
+
+        if ($original > 0 && ! self::invoiceBelongsTo($original, $party)) {
+            return 'The original invoice is not one of this customer\'s invoices.';
+        }
+        if ($original <= 0) {
+            return $taxable && $registered && PrintLocale::vat()
+                ? 'A tax credit note must name the original tax invoice it corrects (choose the Original Invoice).'
+                : null;
+        }
+
+        $returned = [];
+        foreach (self::postedLines($input) as [$item, $quantity]) {
+            $returned[$item] = ($returned[$item] ?? 0) + $quantity;
+        }
+        if ($returned === []) {
+            return null;
+        }
+
+        $sold = DB::table('tbl_invoice_details')->where('invoice_id', $original)
+            ->whereIn('item_id', array_keys($returned))
+            ->groupBy('item_id')->selectRaw('item_id, sum(quantity) as qty')->pluck('qty', 'item_id');
+        $earlier = DB::table('tbl_sales_return_details as d')
+            ->join('tbl_sales_return as r', 'r.id', '=', 'd.salesreturn_id')
+            ->where('r.original_invoice_id', $original)
+            ->when($returnId, fn ($q) => $q->where('r.id', '<>', $returnId))
+            ->whereIn('d.item_id', array_keys($returned))
+            ->groupBy('d.item_id')->selectRaw('d.item_id, sum(d.quantity) as qty')->pluck('qty', 'item_id');
+
+        $invoice = self::invoice($original);
+        foreach ($returned as $item => $quantity) {
+            $left = (float) ($sold[$item] ?? 0) - (float) ($earlier[$item] ?? 0);
+            if ($quantity - $left > 0.0005) {
+                $name = (string) (DB::table('tbl_item')->where('id', $item)->value('item_code') ?? '#'.$item);
+
+                return sprintf('%s: %s returned, but invoice %s has only %s of it left to credit.',
+                    $name, rtrim(rtrim(number_format($quantity, 3, '.', ''), '0'), '.'), self::invoiceNumber($invoice),
+                    rtrim(rtrim(number_format(max(0, $left), 3, '.', ''), '0'), '.'));
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * FTA plan F7 / F8 (Art. 60): what a credit note (a sales return) or a debit note (a purchase
+     * return) changes on the document it corrects — the original value, what earlier notes of that
+     * document already changed, this note (the difference, with the VAT on it) and the corrected
+     * value; each as [amount excl. VAT, VAT, total] in the document currency. Null without an
+     * original document.
+     *
+     * @param  'salesreturn'|'purchasereturn'  $kind
+     * @return array{original: array{0: float, 1: float, 2: float}, earlier: array{0: float, 1: float, 2: float}, note: array{0: float, 1: float, 2: float}, corrected: array{0: float, 1: float, 2: float}}|null
+     */
+    public static function correction(string $kind, object $row): ?array
+    {
+        [$table, $column, $originalTable] = $kind === 'salesreturn'
+            ? ['tbl_sales_return', 'original_invoice_id', 'tbl_invoice']
+            : ['tbl_purchase_return', 'original_bill_id', 'tbl_bill'];
+        $originalId = (int) ($row->{$column} ?? 0);
+        $original = $originalId > 0 ? DB::table($originalTable)->where('id', $originalId)->first() : null;
+        if ($original === null) {
+            return null;
+        }
+
+        $figures = fn (object $doc): array => [(float) $doc->subtotal, (float) $doc->vat, (float) $doc->total];
+        $earlier = DB::table($table)->where($column, $originalId)->where('id', '<>', (int) $row->id)
+            ->selectRaw('coalesce(sum(subtotal), 0) as subtotal, coalesce(sum(vat), 0) as vat, coalesce(sum(total), 0) as total')->first();
+
+        $o = $figures($original);
+        $e = $figures($earlier);
+        $n = $figures($row);
+
+        return [
+            'original' => $o,
+            'earlier' => $e,
+            'note' => $n,
+            'corrected' => [$o[0] - $e[0] - $n[0], $o[1] - $e[1] - $n[1], $o[2] - $e[2] - $n[2]],
+        ];
+    }
+
+    /** [item id, quantity] per posted line: the classic item_id[] / productqty[] or the panel's details[]. @return list<array{0: int, 1: float}> */
+    public static function postedLines(array $input): array
+    {
+        $lines = [];
+        if (isset($input['details']) && is_array($input['details'])) {
+            foreach ($input['details'] as $line) {
+                if (is_array($line) && (int) ($line['item_id'] ?? 0) > 0) {
+                    $lines[] = [(int) $line['item_id'], (float) ($line['quantity'] ?? 0)];
+                }
+            }
+
+            return $lines;
+        }
+
+        $quantities = array_values((array) ($input['productqty'] ?? []));
+        foreach (array_values((array) ($input['item_id'] ?? [])) as $i => $item) {
+            if ((int) $item > 0) {
+                $lines[] = [(int) $item, (float) str_replace(',', '', (string) ($quantities[$i] ?? 0))];
+            }
+        }
+
+        return $lines;
+    }
+
     /** "Defective or damaged item — clasp broken" (either part may be empty). */
     public static function reasonText(?object $row): string
     {
@@ -76,6 +194,11 @@ final class ReturnNote
     /** The number invoice.php printed: MSF-<id> (Fix) or MSU-<id> (Unfix). */
     public static function invoiceNumber(object $invoice): string
     {
+        // FTA plan F8: a debit note is an invoice row with its own printed series
+        if ((int) ($invoice->debit_note_of ?? 0) > 0) {
+            return DebitNote::number($invoice);
+        }
+
         return ((int) $invoice->invoicetype === 2 ? 'MSF' : 'MSU').'-'.$invoice->id;
     }
 

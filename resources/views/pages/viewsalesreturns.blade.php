@@ -129,38 +129,10 @@ $(document).ready (function (){
 ]
     });
 
-    $('#table').on('click','.btndeleteviewsalesreturn', function() {
-
-                var ptype = 21;
-                var ptdh = $(this);
-                var pid = $(this).attr("id");
-
-                            swal({
-                            title: "Are you sure?",
-                            text: "Once deleted, you will not be able to recover the sales return !",
-                            icon: "warning",
-                            buttons: true,
-                            dangerMode: true,
-                          })
-                          .then((willDelete) => {
-                            if (willDelete) {
-
-                                    $.ajax({
-
-                                url:'{{ url('/ajax/ajaxdelete') }}',
-                                type:'post',
-                                data:{id:pid,type:ptype},
-                                success:function(data){
-
-                                 location.reload();
-
-                                }
-
-                                });
-                    }
-                    });
-
-});
+    $('#table').on('click', '.btndeleteviewsalesreturn', function() {
+        // FTA plan F16: voided with a reason (partials/closing-date)
+        ejVoidDelete(21, $(this).attr('id'), 'sales return');
+    });
 
 
 });

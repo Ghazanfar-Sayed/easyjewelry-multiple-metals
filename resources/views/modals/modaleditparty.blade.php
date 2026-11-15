@@ -68,15 +68,7 @@
 
           <div class="col-md-6">
 
-                  <label>Contact Number</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                  <div class="input-group">
-                    <input type="text" class="form-control" id="numberformattereditparty"  autocomplete="off" required>
-                    <div class="input-group-append">
-                      <span class="input-group-text"><i class="fas fa-phone" style="color:black"></i></span>
-                    </div>
-                    <input class="contact_numbereditparty"  id="contact_numbereditparty" name="contact_numbereditparty" style="display:none;"/>
-
-                  </div>
+                  @include('modals.partials.party-phone-field', ['s' => 'editparty', 'edit' => true])
 
               </div>
 
@@ -143,6 +135,10 @@
 
         </div>
 
+        @include('modals.partials.party-tax-fields', ['s' => 'editparty'])
+
+        <div class="col-md-12"><hr style="margin:6px 0"><b>KYC</b></div>
+
         {{-- The KYC block of the add modal (legacy modaleditparty.php had none, so these columns
              could never be corrected once the party was saved; they print on the invoice). --}}
 
@@ -184,13 +180,7 @@
 
         <div class="col-md-6">
 
-          <label>Nationality</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                <div class="input-group">
-                  <input  class="form-control" name="nationalityeditparty" id="nationalityeditparty"  autocomplete="off" >
-                  <div class="input-group-append">
-                    <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
-                  </div>
-          </div>
+          @include('modals.partials.party-nationality-field', ['s' => 'editparty', 'edit' => true])
 
         </div>
 
@@ -325,17 +315,6 @@
 
 
 
-               var numberformattereditparty = document.querySelector("#numberformattereditparty");
-               var itieditparty = window.intlTelInput(numberformattereditparty, {
-                  utilsScript:"https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.13/js/utils.js",
-                  autoPlaceholder : "aggressive",
-                  initialCountry :"ae",
-                  separateDialCode: true,
-                });
-
-                $("#editpartyform").on("submit", function () {
-                    $('#contact_numbereditparty').val(itieditparty.getNumber());
-                 });
 
 
 

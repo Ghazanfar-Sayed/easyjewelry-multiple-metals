@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Models\Party;
+use App\Models\PartyType;
+use App\Support\PartyContact;
+use App\Support\PartyTax;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 
@@ -21,19 +24,28 @@ class ModaladdpartyController extends Controller
             return swal_redirect('Please try again !', 'Select a branch');
         }
 
+        // FTA plan F3: the tax profile (TRN, country, emirate, VAT registered, declarations)
+        [$tax, $taxError] = PartyTax::fromInput(PartyTax::classicInput($request->all(), 'addparty'), PartyType::hasNoTrn($request->input('typeaddparty')));
+        if ($taxError !== null) {
+            return swal_redirect('Please try again !', $taxError['message']);
+        }
+
+        // the contact number with its dialling code (UAE by default) and the nationality from the country list
+        [$contact, $contactError] = PartyContact::classic($request->all(), 'addparty');
+        if ($contactError !== null) {
+            return swal_redirect('Please try again !', $contactError['message']);
+        }
+
         try {
-            $created = Party::createInBranches([
+            $created = Party::createInBranches($contact + $tax + [
                 'party_name' => (string) $request->input('partynameaddparty'),
                 'type' => (string) $request->input('typeaddparty'),
                 'description' => (string) $request->input('descriptionaddparty'),
-                'contact_number' => (string) $request->input('contact_numberaddparty'),
                 'email' => (string) $request->input('emailaddparty'),
-                'trn' => (string) $request->input('trnaddparty'),
                 'currency' => (string) $request->input('currencyaddparty'),
                 'placeofbirth' => (string) $request->input('placeofbirthaddparty'),
                 'birthday' => (string) $request->input('birthdayaddparty'),
                 'pid' => (string) $request->input('pidaddparty'),
-                'nationality' => (string) $request->input('nationalityaddparty'),
                 'resedentialstatus' => (string) $request->input('resedentialstatusaddparty'),
                 'address' => (string) $request->input('addressaddparty'),
                 'sourceoffund' => (string) $request->input('sourceoffundaddparty'),

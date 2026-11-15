@@ -11,17 +11,17 @@ use App\Filament\Support\ItemPicker;
 use App\Models\Account;
 use App\Support\Legacy;
 use Closure;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
-use Filament\Schemas\Components\Actions;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
@@ -110,6 +110,12 @@ class InvoiceForm
         ]);
 
         $bottomLeft = [
+            // FTA plan F6: the date of supply prints on the tax invoice when it is not the invoice date
+            DatePicker::make('supply_date')
+                ->label('Date of supply')
+                ->native(false)
+                ->displayFormat('d/m/Y')
+                ->helperText('Only when the goods are delivered on another day than the invoice date (e.g. an order delivered later).'),
             Textarea::make('memo')
                 ->label('Message on invoice')
                 ->placeholder('Optional note printed on the invoice')

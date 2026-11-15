@@ -33,7 +33,8 @@ use Illuminate\Support\Facades\DB;
  * VAT (the roundoff of a Fix document), the line view adds one adjustment row, so both views have
  * the same totals.
  *
- * VAT codes (tbl_vat_code) belong to items: a line shows the code of its item, a document the codes
+ * VAT codes (tbl_vat_code) belong to items: a line shows the code stamped on it when its document was
+ * saved (FTA plan F4, App\Support\TaxCodeStamper; before that, the code of its item), a document the codes
  * of its lines on the register (the standard-rated ones on the VAT registers, the zero-rated ones on
  * Zero Rated Sales), and the summary adds the register up per code ("No VAT code" for an item
  * without one); byVatCode() splits the VAT Report's sales and purchases the same way. Expense
@@ -50,6 +51,12 @@ class VatRegisterService
     private const ITEM_LINE = [
         'item' => 'Item', 'description' => 'Description', 'purity' => 'Karat', 'quantity' => 'Qty', 'vatcode' => 'VAT Code', 'vatrate' => 'VAT %',
     ];
+
+    /**
+     * A line's tax code: the one stamped on it when its document was saved (FTA plan F4,
+     * App\Support\TaxCodeStamper), else — not stamped yet — its item's code today.
+     */
+    private const LINE_CODE = 'coalesce(d.vat_code, vc.code)';
 
     /** The breakdown label of the lines whose item has no VAT code. */
     public const NO_VAT_CODE = 'No VAT code';
@@ -422,8 +429,8 @@ class VatRegisterService
                     ." sum(case when d.vat <> 0 then {$base} else 0 end) as standard,"
                     ." sum(case when d.vat = 0 then {$base} else 0 end) as zero,"
                     // the codes of the standard-rated lines, and of the zero-rated ones (every line of a tax-free document)
-                    ." group_concat(distinct case when h.{$tax} = 1 and d.vat <> 0 then vc.code end order by vc.code separator ', ') as vatcodes,"
-                    ." group_concat(distinct case when h.{$tax} <> 1 or d.vat = 0 then vc.code end order by vc.code separator ', ') as zerocodes");
+                    ." group_concat(distinct case when h.{$tax} = 1 and d.vat <> 0 then ".self::LINE_CODE.' end order by '.self::LINE_CODE." separator ', ') as vatcodes,"
+                    ." group_concat(distinct case when h.{$tax} <> 1 or d.vat = 0 then ".self::LINE_CODE.' end order by '.self::LINE_CODE." separator ', ') as zerocodes");
 
             foreach (branch_scope($query, 'h.branch', $branch)->get() as $document) {
                 $taxable = (int) $document->tax === 1;
@@ -468,9 +475,10 @@ class VatRegisterService
                 ->whereBetween('h.date', $this->range($fromdate, $todate))
                 ->select([
                     'h.id', 'h.date', 'h.created_at', 'h.party', "h.{$type} as doctype", "h.{$tax} as tax", 'h.exchangerate as rate',
-                    "h.{$ref} as ref", 'h.currency', 'h.branch', 'i.item_code', 'vc.code as vatcode', 'd.id as line', 'd.description', 'd.purity',
+                    "h.{$ref} as ref", 'h.currency', 'h.branch', 'i.item_code', 'd.id as line', 'd.description', 'd.purity',
                     'd.quantity', 'd.gweight', 'd.pweight', 'd.totalmaking', 'd.subtotal', 'd.vat',
                 ])
+                ->selectRaw(self::LINE_CODE.' as vatcode')
                 ->selectRaw($this->documentVat($type, 'h', false).' as docvat')
                 ->orderBy('h.id')
                 ->orderBy('d.id');

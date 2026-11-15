@@ -5,6 +5,7 @@ use App\Http\Middleware\EnsureFreshEdit;
 use App\Http\Middleware\EnsureIpAllowed;
 use App\Http\Middleware\EnsureModalPermission;
 use App\Http\Middleware\EnsureOpenPeriod;
+use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureSingleSave;
 use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Http\Middleware\Housekeeping;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'modal.permission' => EnsureModalPermission::class,
             'closing.date' => EnsureOpenPeriod::class,
             'twofactor.setup' => EnsureTwoFactorSetUp::class,
+            'password.current' => EnsurePasswordCurrent::class,
         ]);
 
         // IP Blocking (Settings > IP Blocking): runs first, for every request incl. login and Filament
@@ -47,6 +49,9 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // the backup key of an uploaded backup (Settings > Backup) is never put back into the session
+        $exceptions->dontFlash(['backupkey']);
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

@@ -27,13 +27,13 @@ class YearEndStatement extends Page
 {
     use PrintsReport;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
 
     protected static ?string $navigationLabel = 'Year-End Statement';
 
     protected static ?string $title = 'Year-End Statement';
 
-    protected static ?int $navigationSort = 18;
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $slug = 'reports/year-end-statement';
 

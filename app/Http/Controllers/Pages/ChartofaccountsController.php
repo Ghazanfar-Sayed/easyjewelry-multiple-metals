@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\VatLedger;
 use App\Support\AccountTree;
 use App\Support\BalanceCache;
 use Illuminate\Database\QueryException;
@@ -306,24 +307,12 @@ class ChartofaccountsController extends PageController
         }
 
         $vatbalance = 0;
-        $range = [$fromdate, $todate];
 
-        // NOTE: the legacy queries below use "exchange_rate" but tbl_invoice / tbl_sales_return / tbl_bill /
-        // tbl_purchase_return only have "exchangerate"; those queries failed silently and contributed 0.
+        // FTA plan F11: the VAT Report's balance (App\Services\VatLedger), negative while VAT is due
+        // (the chart's liability sign). Four of the legacy queries read "exchange_rate", a column these
+        // tables do not have, so only expenses and VAT payments ever counted.
         if ($show_vat) {
-            $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_invoice where (date between ? and ?)', $range);
-
-            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_sales_return where (date between ? and ?)', $range);
-
-            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_bill where (date between ? and ?)', $range);
-
-            $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_purchase_return where (date between ? and ?)', $range);
-
-            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense where (date between ? and ?)', $range);
-
-            $vatbalance += $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1', $range);
-
-            $vatbalance -= $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1', $range);
+            $vatbalance = -1 * app(VatLedger::class)->balance($fromdate, $todate);
         }
 
         // Federal Tax Authority Section Output

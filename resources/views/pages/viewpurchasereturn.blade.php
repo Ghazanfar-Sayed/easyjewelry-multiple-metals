@@ -633,7 +633,7 @@ $.ajax({
 
 
                         var subtotal = (Number(totalmaking) + Number(metalvalue)) / Number($('#exchangerateeditpurchasereturn').val().replace(/,/g,''));
-                        var vat = Number(totalmaking) *  (vat_rate/100);
+                        var vat = (Number(totalmaking) / Number($('#exchangerateeditpurchasereturn').val().replace(/,/g,''))) * (vat_rate/100); // making in the document currency (FTA plan F4)
                         var total = subtotal + vat;
 
 

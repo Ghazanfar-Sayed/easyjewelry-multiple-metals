@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Support\InvoiceMath;
+use App\Support\ClassicInvoiceInput;
+use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -39,6 +42,13 @@ class Createinvoice1Controller extends PageController
             return back();
         }
 
+        // FTA plan F19: the post is checked, then its lines and totals are worked out again on the
+        // server (App\Support\ClassicInvoiceInput) — the VAT never comes from the browser
+        if (($inputError = ClassicInvoiceInput::error($request, 'exchangeratecreateinvoice')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangeratecreateinvoice');
+
         $vat_rate = (float) cfg('vat_rate');
         $userid = Legacy::userId();
 
@@ -55,7 +65,11 @@ class Createinvoice1Controller extends PageController
         }
 
         try {
-            DB::transaction(function () use ($request, $branch, $userid, $invoice_id, $createinvoicebranch, $date, $subtotalmaking, $totalmaking, $producttotalmaking) {
+            DB::transaction(function () use ($request, $branch, $userid, &$invoice_id, $createinvoicebranch, $date, $subtotalmaking, $totalmaking, $producttotalmaking) {
+
+                // FTA plan F10: the number is taken with the counter row locked (InvoiceNumber::take), which moves the counter
+
+                $invoice_id = InvoiceNumber::take($createinvoicebranch, $invoice_id) ?? $invoice_id;
 
                 DB::table('tbl_invoice')->insert([
                     'id' => $invoice_id,
@@ -84,18 +98,6 @@ class Createinvoice1Controller extends PageController
                     'creator' => $userid,
                     'branch' => $createinvoicebranch,
                 ]);
-
-                // update tbl_invoice_number set branch_N = branch_N + 1 where id = 1
-                $branch_name = match ($createinvoicebranch) {
-                    1 => 'branch_1',
-                    2 => 'branch_2',
-                    3 => 'branch_3',
-                    4 => 'branch_4',
-                    default => null,
-                };
-                if ($branch_name !== null) {
-                    DB::table('tbl_invoice_number')->where('id', 1)->increment($branch_name);
-                }
 
                 $item_id = (array) $request->input('item_id', []);
                 $productdetailsid = (array) $request->input('productdetailsid', []);

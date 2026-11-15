@@ -64,6 +64,7 @@ Serve with `php artisan serve` or a virtual host pointing at `public/`.
 | *(new)* metal opening audit | `App\Services\OpeningAuditService` (+ `captureOpeningState()` / `recordOpeningAudit()`), table `tbl_opening_audit`, pages `/metalopeningaudit` + `/metalopeningauditdetail`, Filament `OpeningAuditResource` |
 | *(new)* party opening balance audit | `App\Services\PartyOpeningAuditService` (+ `capturePartyOpeningState()` / `recordPartyOpeningAudit()`; also logs every `/updateopening` run), table `tbl_party_opening_audit`, pages `/partyopeningaudit` + `/partyopeningauditdetail`, Filament `PartyOpeningAuditResource` |
 | *(new)* shareholders and Metal Opening "From" | a Shareholders account per branch (`tbl_account.type` 11, `App\Models\Account`): the total of the branch's partner parties (`fetchshareholdersbal()`), with no opening or postings of its own, editable but not deletable. A default partner party per branch (`tbl_party.is_system`, `Party::ensureShareholders()`): editable, not deletable. `tbl_opening.from_party` credits that shareholder with the opening's weight and making (`fetchpartbals()`, party statements, Trial Balance, gold sheet). `tbl_opening.locked` keeps an opening of tagged stock from being edited or deleted, because editing re-creates its pieces under new barcode numbers. The reports print capital positive and a shortfall negative (`Account::capital()`): Balance Sheet, Chart of Accounts and Account Balances, whose totals leave it out, and Assets & Liabilities, where it is its own table instead of part of the Party Balance. Statements and the Trial Balance keep the ledger's sign. Tests: `ShareholderOpeningTest`, `ShareholdersAccountTest` |
+| *(new)* locked Metal Opening: correct its pieces | An administrator (role 1) may correct the barcoded pieces of a locked opening (`tbl_opening.locked` = 1, the fresh-start stock) that are still in stock — description, purity, gross / tag weight, making (unit or total), remarks — on `/editopening?id=` (view `pages/editopening-pieces`, trait `Pages\Concerns\EditsLockedOpeningPieces`) and in the panel's Edit Opening (`$piecesOnly`, schema `Openings\Schemas\OpeningPiecesForm`); both call `App\Services\OpeningPieceEditor`. Pieces are corrected **in place** (same id and barcode number, pure weight by `DB::raw('gweight * purity')` as the barcode pages do), then each touched opening line and the opening's header totals are re-added from the pieces, so stock (pieces), the shareholder in "From" (`fetchpartbals()`) and the Trial Balance (lines) agree. Sold / out, layaway and Shopify pieces, non-barcoded lines, the date and "From" stay read-only, nothing is added or removed, and the opening stays locked (no delete). A blank keeps the stored value and a value counts as changed only at the precision the form shows. Closing date (`editopening` rule, `GuardsClosingDateOnEdit`) and edit lock apply as on the ordinary edit; the save is one "Edited" `OpeningAuditService` event whose snapshot now carries the pieces (`pieces`, compared by barcode number: "Piece <barcode> - <field>"). Non-admins, and a locked opening without pieces, still get the lock message. Test `tests/Feature/OpeningBarcodeEditTest.php` |
 | *(new)* Chart of Accounts type filter and last movement | `?accounttype=` on `/chartofaccounts` and `filters[accounttype]` on Filament `Reports\ChartOfAccounts` (`Account::chartTypeOptions()`: each account type, Party Balance, Federal Tax Authority) show one section with its own total and no Grand Total. `fetchaccountsbylastmovement()` gives the date and time each account last moved, over the balance's documents and dates, and orders the accounts newest first within their type. No time where the document stores none (expenses, loans) or was entered after its own date; an account with only an opening shows its `opening_edit_date`; a Shareholders account shows none; test `tests/Feature/ChartOfAccountsTest.php` |
 | *(new)* customer balance widget on the Filament invoice pages | `App\Filament\Resources\Invoices\Widgets\PartyBalance`, a stats widget above the Create Invoice, Create Invoice Wholesale and Edit Invoice forms (`Support\ShowsPartyBalance`), in place of the label under the Customer select. The page hands it the form's customer on every render (`#[Reactive]`), so it follows the select. The Classic pages keep `includes/partybalance.php`; test `tests/Feature/InvoicePartyBalanceWidgetTest.php` |
 | *(new)* a sub account's type | A sub account belongs to one type, chosen when it is added and locked afterwards (Filament `SubAccountForm`; Classic has no sub account edit). An account under it always takes that type: `Account::subAccountType()` decides on every save (`AccountResource::applyParentCategory()`, `ModaladdaccountController`, `ModaleditaccountController`), whatever type was posted. In the Filament account form choosing a sub account fills in the type and locks it; the Classic Add Sub Account modal takes the type chosen in Add Account; test `tests/Feature/SubAccountTypeTest.php` |
@@ -685,12 +686,18 @@ How it fits together:
   * the sidebar shows a link when the role may open its page (`$page('viewinvoices')`) and a modal
     button when it has the form's permission (`$can('party.create')`); empty groups disappear;
   * **Sidebar**: every group's rule is one flag in the `$nav` map at the top of the menu, and the groups
-    are laid out under the section of the business they belong to — **Sales** (invoices, credit notes,
-    orders, layaway), **Purchasing** (bills, debit notes), **Inventory** (items, barcodes, transfers,
-    exchanges, locations, stocktakings), **Metal Position** (fixings, trading, revaluations),
-    **Parties & Settlements** (parties, metal / currency transactions, schemes, loans), **Accounting**
-    (accounts, journals, cheques, bank transfers, openings), **Reports** and **Administration** (users,
-    settings, Shopify); Daily Report, Reminders, the Audit Log and the branch links stay above the first
+    are laid out under the **center** of the business they belong to, QuickBooks style (its Customer,
+    Vendor and Report Centers) — **Customer Center** (invoices, credit notes, orders, layaway, schemes,
+    loans, parties, reminders), **Supplier Center** (bills, debit notes), **Inventory Center** (transfers,
+    stocktakings, locations, items, barcodes and Barcode Search), **Metal Center** (metal transactions,
+    fixings, exchanges, revaluations, positions), **Account Center** (currency transactions, cheques, bank
+    transfers, journals, accounts and the chart of accounts, openings), **Report Center** (Company &
+    Financial, Sales & Purchases, Stock & Metal, Accountant — with Transaction Search and Report
+    Schedules), **VAT Center** (VAT Filing, VAT Codes, VAT Registers) and **Admin Center** (users,
+    settings, Shopify, AI Assistant). Inside a center the groups follow the task flow: documents first,
+    then the lists, then the reports. Names, icons and order come from `AdminPanelProvider::CENTERS`, so
+    the panel sidebar has the very same centers; Daily Report, the Audit Log, the System Audit Log,
+    System Alerts and the branch links stay above the first
     heading. `$section` is the OR of its groups, so a heading never shows above pages the role may not
     open. The menu is an accordion: opening a group folds the open one away, and the group holding the
     current page opens itself with the link highlighted. Opening and closing a group is the
@@ -703,9 +710,11 @@ How it fits together:
     accordion of their own: opening one folds away the one that was open, so a single part of the
     business is on screen at a time (clicking the open one folds it too, leaving none). On load the
     section holding the page being shown wins; otherwise the one left open last time comes back,
-    kept in `localStorage` per browser. The Filament panel
-    has one level of grouping, so `AdminPanelProvider::GROUPS` carries the same order with the section
-    boundaries as comments. Test: `tests/Feature/SidebarNavigationTest.php`.
+    kept in `localStorage` per browser (key `ej-sidebar-center`, shared with the panel; the old
+    `ej-sidebar-section` key is removed). The Filament panel has one level of grouping, so its groups
+    are tagged with their center and `public/assets/js/ej-sidebar-sections.js` draws the center headings
+    (with the center's icon) above them. Tests: `tests/Feature/SidebarNavigationTest.php`,
+    `tests/Feature/FilamentSidebarSectionsTest.php`, `tests/Feature/PanelCentersTest.php`.
   * on a resource's list / view pages the layout disables the record buttons of the actions the role
     lacks — by the legacy class names `btnedit*`, `btndelete*`, `btnprint*` — plus links to pages it may
     not open and buttons of modal forms it may not submit (`LegacyAccess::classicRules()`);

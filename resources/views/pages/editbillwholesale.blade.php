@@ -108,6 +108,9 @@
               </div>
           </div>
 
+          @include('partials.bill-import-fields', ['bill' => $roweditbill])
+
+
           <div class="col-md-2">
           </div>
 
@@ -362,6 +365,9 @@
 
 
         </div>
+        {{-- supplier credit (App\Support\SupplierCredit): part of the bill settled from the supplier's credit --}}
+        @include('partials.supplier-credit', ['creditBill' => (int) $id, 'creditValue' => (float) ($roweditbill->supplier_credit ?? 0)])
+
         <!-- /.card-body -->
 
         <div class="card-footer">

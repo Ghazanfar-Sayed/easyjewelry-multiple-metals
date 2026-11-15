@@ -19,6 +19,11 @@ class VatCodesTable
     /** The list rows carry items_count (counts('items')); the edit page asks the database. */
     public static function inUse(VatCode $code): bool
     {
+        // the FTA codes always stay (FTA plan F4)
+        if (VatCode::isFtaCode($code->code)) {
+            return true;
+        }
+
         return isset($code->items_count) ? $code->items_count > 0 : $code->items()->exists();
     }
 

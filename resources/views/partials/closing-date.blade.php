@@ -131,5 +131,37 @@
       $.ajax(options);
     });
   });
+
+  /**
+   * FTA plan F16: delete (void) an invoice, return or bill from a list page — asks for the reason,
+   * which ajaxdelete keeps in the register of voided documents with the number. A closed period
+   * still answers 423 above; a filed VAT period cannot be opened.
+   */
+  window.ejVoidDelete = function (type, id, noun) {
+    swal({
+      title: 'Void this ' + noun + '?',
+      text: 'It is deleted and its number is kept in the register of voided documents with the reason.',
+      icon: 'warning',
+      content: { element: 'input', attributes: { placeholder: 'Reason for voiding', maxlength: 255, autocomplete: 'off' } },
+      buttons: ['Cancel', 'Void'],
+      dangerMode: true,
+      closeOnClickOutside: false,
+    }).then(function (value) {
+      if (value === null || value === false) { return; }
+      var reason = String(value === true ? '' : value).trim();
+      if (reason === '') { swal('Not deleted !', 'Enter the reason for voiding it.', 'error'); return; }
+      $.ajax({
+        url: @json(url('/ajax/ajaxdelete')),
+        type: 'post',
+        data: { id: id, type: type, void_reason: reason },
+        success: function () { location.reload(); },
+        error: function (jqXHR) {
+          if (jqXHR.status === 423) { return; } // the closed-period handler above takes over
+          var r = jqXHR.responseJSON || {};
+          swal('Not deleted !', r.message || 'The ' + noun + ' could not be deleted.', 'error');
+        },
+      });
+    });
+  };
 })(jQuery);
 </script>

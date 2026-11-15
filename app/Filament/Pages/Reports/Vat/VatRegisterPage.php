@@ -54,7 +54,7 @@ abstract class VatRegisterPage extends ReportPage
         'received' => VatReceived::class,
     ];
 
-    protected static string|UnitEnum|null $navigationGroup = 'VAT Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'VAT Registers';
 
     protected string $view = 'filament.pages.reports.filtered-table-page';
 

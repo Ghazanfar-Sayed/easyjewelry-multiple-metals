@@ -5,6 +5,7 @@ use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Http\Controllers\Ai;
 use App\Http\Controllers\Ajax\AjaxController;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BackupController;
@@ -28,6 +29,8 @@ Route::post('/login', [LoginController::class, 'login'])->name('login.attempt');
 Route::get('/lockscr', [LoginController::class, 'showLockScreen'])->name('lockscr');
 Route::post('/lockscr', [LoginController::class, 'unlock'])->name('lockscr.unlock');
 Route::get('/signout', [LoginController::class, 'logout'])->name('signout');
+// FTA plan F18: the forced password change (password.current sends a user here)
+Route::get('/changepassword', [ChangePasswordController::class, 'show'])->middleware('auth')->name('changepassword');
 // Two-factor sign-in step (port-era, App\Support\TwoFactor): after the right password
 Route::get('/twofactor', [TwoFactorController::class, 'show'])->name('twofactor');
 Route::post('/twofactor', [TwoFactorController::class, 'verify'])->name('twofactor.verify');
@@ -40,9 +43,21 @@ Route::post('/webhooks/shopifyinventory', [WebhookController::class, 'shopifyInv
 Route::post('/webhooks/shopifyproduct', [WebhookController::class, 'shopifyProduct'])->name('webhooks.shopifyproduct');
 
 // twofactor.setup: an admin without two-factor goes to its setup page first (EnsureTwoFactorSetUp)
-Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function () {
+// password.current: a password an admin gave, or an expired one, is changed first (EnsurePasswordCurrent, FTA plan F18)
+Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'])->group(function () {
 
     // ---- Downloads ----
+    // FTA plan F23: the user manual (every signed-in user) and the auditor guide (administrators)
+    // FTA plan F22: report schedules and reports downloaded now (administrators)
+    Route::get('/reportschedules', [Pages\ReportschedulesController::class, 'index'])->name('reportschedules');
+    Route::post('/reportschedules', [Pages\ReportschedulesController::class, 'store']);
+    // FTA plan F21: system alerts for the administrators
+    Route::get('/systemalerts', [Pages\SystemalertsController::class, 'index'])->name('systemalerts');
+    Route::post('/systemalerts', [Pages\SystemalertsController::class, 'store']);
+    Route::get('/help', [Pages\HelpController::class, 'index'])->name('help');
+    Route::get('/help/print', [Pages\HelpController::class, 'print'])->name('help.print');
+    Route::get('/help/auditor', [Pages\HelpController::class, 'auditor'])->name('help.auditor');
+    Route::get('/help/{chapter}', [Pages\HelpController::class, 'chapter'])->where('chapter', '[a-z0-9-]+')->name('help.chapter');
     Route::get('/downloadattachment', [AttachmentController::class, 'download'])->name('downloadattachment');
     Route::get('/downloadbackupnow', [BackupController::class, 'download'])->name('downloadbackupnow');
 
@@ -62,6 +77,7 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::match(['get', 'post'], '/ajaxgetfields', [AjaxController::class, 'ajaxgetfields'])->name('ajaxgetfields');
         Route::match(['get', 'post'], '/ajaxgetonlineusers', [AjaxController::class, 'ajaxgetonlineusers'])->name('ajaxgetonlineusers');
         Route::match(['get', 'post'], '/ajaxgetpartybal', [AjaxController::class, 'ajaxgetpartybal'])->name('ajaxgetpartybal');
+        Route::get('/ajaxgetsuppliercredit', [AjaxController::class, 'ajaxgetsuppliercredit'])->name('ajaxgetsuppliercredit');
         Route::match(['get', 'post'], '/ajaxgetpartymetalexchange', [AjaxController::class, 'ajaxgetpartymetalexchange'])->name('ajaxgetpartymetalexchange');
         Route::get('/ajaxreturnoriginaldocuments', [AjaxController::class, 'ajaxreturnoriginaldocuments'])->name('ajaxreturnoriginaldocuments');
         Route::match(['get', 'post'], '/ajaxmetalrate', [AjaxController::class, 'ajaxupdatemetalrate'])->name('ajaxmetalrate');
@@ -277,6 +293,9 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::post('/fixmetal', [Pages\FixmetalController::class, 'store']);
         Route::get('/generalbac', [Pages\GeneralbacController::class, 'index'])->name('generalbac');
         Route::post('/generalbac', [Pages\GeneralbacController::class, 'store']);
+        // FTA plan F20: an administrator uploads a backup file / restores a listed backup
+        Route::post('/generalbacupload', [Pages\GeneralbacController::class, 'upload'])->name('generalbacupload');
+        Route::post('/generalbacrestore', [Pages\GeneralbacController::class, 'restore'])->middleware('throttle:10,1')->name('generalbacrestore');
         // IP Blocking (port-era, admin only: "ipblocking" is in no role's allowedurls)
         Route::get('/ipblocking', [Pages\IpblockingController::class, 'index'])->name('ipblocking');
         Route::post('/ipblocking', [Pages\IpblockingController::class, 'store']);
@@ -295,6 +314,8 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::get('/invoice1', [Pages\Invoice1Controller::class, 'index'])->name('invoice1');
         Route::get('/invoice2', [Pages\Invoice2Controller::class, 'index'])->name('invoice2');
         Route::get('/auditlog', [Pages\AuditlogController::class, 'index'])->name('auditlog');
+        // FTA plan F17: settings, parties, users, roles, ... changed, logins (admin only)
+        Route::get('/systemauditlog', [Pages\SystemauditlogController::class, 'index'])->name('systemauditlog');
         Route::get('/invoiceaudit', [Pages\InvoiceauditController::class, 'index'])->name('invoiceaudit');
         Route::get('/invoiceauditdetail', [Pages\InvoiceauditdetailController::class, 'index'])->name('invoiceauditdetail');
         Route::get('/salesreturnaudit', [Pages\SalesreturnauditController::class, 'index'])->name('salesreturnaudit');
@@ -345,6 +366,8 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::get('/profitandlosssheet', [Pages\ProfitandlosssheetController::class, 'index'])->name('profitandlosssheet');
         Route::get('/tradingprofitandloss', [Pages\TradingprofitandlossController::class, 'index'])->name('tradingprofitandloss');
         Route::get('/trialbalance', [Pages\TrialbalanceController::class, 'index'])->name('trialbalance');
+        // FTA plan F14: the General Ledger (opened by the profit and loss permission, like the Trial Balance)
+        Route::get('/generalledger', [Pages\GeneralledgerController::class, 'index'])->name('generalledger');
         Route::get('/yearendstatement', [Pages\YearendstatementController::class, 'index'])->name('yearendstatement');
         Route::get('/purchasereportbybranch', [Pages\PurchasereportbybranchController::class, 'index'])->name('purchasereportbybranch');
         Route::get('/purchasereportbybranchdetail', [Pages\PurchasereportbybranchdetailController::class, 'index'])->name('purchasereportbybranchdetail');
@@ -416,6 +439,19 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::get('/updateopening', [Pages\UpdateopeningController::class, 'index'])->name('updateopening');
         Route::get('/vatreport', [Pages\VatreportController::class, 'index'])->name('vatreport');
         Route::post('/vatreport', [Pages\VatreportController::class, 'store']);
+        // FTA plan F12: the VAT 201 return (opened by the vatreport permission, EnsureAllowedUrl alias)
+        Route::get('/vatreturn', [Pages\VatreturnController::class, 'index'])->name('vatreturn');
+        Route::post('/vatreturn', [Pages\VatreturnController::class, 'store']);
+        // FTA plan F13: the VAT return file (.xlsx / .xml)
+        Route::get('/vatreturnfile', [Pages\VatreturnController::class, 'file'])->name('vatreturnfile');
+        // FTA plan F15: the FTA Audit File (FAF, .csv)
+        Route::get('/ftaauditfile', [Pages\FtaauditfileController::class, 'index'])->name('ftaauditfile');
+        // FTA plan F8: tax debit notes (issued by those who may create invoices, printed by those who may list them)
+        Route::get('/debitnote', [Pages\DebitnoteController::class, 'index'])->name('debitnote');
+        Route::post('/debitnote', [Pages\DebitnoteController::class, 'store']);
+        Route::get('/debitnoteprint', [Pages\DebitnoteController::class, 'print'])->name('debitnoteprint');
+        // FTA plan F16: the register of voided invoices, returns and bills
+        Route::get('/voideddocuments', [Pages\VoideddocumentsController::class, 'index'])->name('voideddocuments');
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
         Route::get('/vatreportexpenses', [Pages\VatreportexpensesController::class, 'index'])->name('vatreportexpenses');
         Route::get('/vatreportpaid', [Pages\VatreportpaidController::class, 'index'])->name('vatreportpaid');
@@ -429,6 +465,8 @@ Route::middleware(['auth', 'twofactor.setup', 'housekeeping'])->group(function (
         Route::get('/viewbarcodes', [Pages\ViewbarcodesController::class, 'index'])->name('viewbarcodes');
         Route::get('/barcodehistory', [Pages\BarcodehistoryController::class, 'index'])->name('barcodehistory');
         Route::get('/viewbill', [Pages\ViewbillController::class, 'index'])->name('viewbill');
+        // supplier credit applied to a saved bill from its view page (App\Support\SupplierCredit)
+        Route::post('/applysuppliercredit', [Pages\ApplysuppliercreditController::class, 'store'])->name('applysuppliercredit');
         Route::get('/viewbills', [Pages\ViewbillsController::class, 'index'])->name('viewbills');
         Route::get('/viewbillwholesale', [Pages\ViewbillwholesaleController::class, 'index'])->name('viewbillwholesale');
         Route::get('/viewbranches', [Pages\ViewbranchesController::class, 'index'])->name('viewbranches');

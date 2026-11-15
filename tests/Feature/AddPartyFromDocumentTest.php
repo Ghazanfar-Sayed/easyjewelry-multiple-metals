@@ -35,7 +35,8 @@ class AddPartyFromDocumentTest extends TestCase
 {
     use InsertsLegacyRows;
 
-    private const PHONE = '0501112233';
+    /** as stored: the form saves the number with its dialling code (App\Support\PhoneNumber) */
+    private const PHONE = '+971501112233';
 
     private int $branch;
 

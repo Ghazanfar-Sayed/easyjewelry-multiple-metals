@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\VatLedger;
 use App\Support\AccountTree;
 use App\Support\BalanceCache;
 use App\Support\LegacyAccess;
@@ -14,6 +15,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for chartofaccounts.php ("Reports > Chart of Accounts"):
@@ -36,8 +38,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Legacy rules, continued:
  *  - accounts of type 10 (Opening Balance Equities) are skipped;
- *  - four of the VAT queries select "exchange_rate" from tables that only have
- *    "exchangerate"; they failed silently in the legacy app and contribute 0;
+ *  - FTA plan F11: the VAT block is the VAT Report's balance (App\Services\VatLedger); four of the
+ *    legacy VAT queries selected "exchange_rate", a column these tables lack, and contributed 0;
  *  - every figure is cached per party / account / currency for one request.
  */
 class ChartOfAccounts extends ReportPage
@@ -46,7 +48,9 @@ class ChartOfAccounts extends ReportPage
 
     protected static ?string $title = 'Chart of Accounts';
 
-    protected static ?int $navigationSort = 3;
+    protected static string|UnitEnum|null $navigationGroup = 'Accounts';
+
+    protected static ?int $navigationSort = 0;
 
     protected static ?string $slug = 'chart-of-accounts';
 
@@ -262,18 +266,12 @@ class ChartOfAccounts extends ReportPage
 
         // ---------------- Federal Tax Authority (VAT) ----------------
         $vatbalance = 0;
-        $range = [$fromdate, $todate];
 
-        // NOTE: the legacy queries below use "exchange_rate" but tbl_invoice / tbl_sales_return /
-        // tbl_bill / tbl_purchase_return only have "exchangerate"; those queries failed silently.
+        // FTA plan F11: the VAT Report's balance (App\Services\VatLedger), negative while VAT is due
+        // (the chart's liability sign). Four of the legacy queries read "exchange_rate", a column these
+        // tables do not have, so only expenses and VAT payments ever counted.
         if ($showVat) {
-            $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_invoice where (date between ? and ?)', $range);
-            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_sales_return where (date between ? and ?)', $range);
-            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_bill where (date between ? and ?)', $range);
-            $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_purchase_return where (date between ? and ?)', $range);
-            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense where (date between ? and ?)', $range);
-            $vatbalance += $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1', $range);
-            $vatbalance -= $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1', $range);
+            $vatbalance = -1 * app(VatLedger::class)->balance($fromdate, $todate);
         }
 
         $showVatSection = $showZero ? ((float) $vatbalance == 0) : ((float) $vatbalance != 0);

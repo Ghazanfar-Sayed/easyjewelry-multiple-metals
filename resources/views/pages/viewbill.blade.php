@@ -355,6 +355,9 @@
 
 
         </div>
+        {{-- settlement and "Apply supplier credit" (App\Support\SupplierCredit) --}}
+        @include('partials.bill-supplier-credit', ['bill' => $roweditbill])
+
         <!-- /.card-body -->
 
         <div class="card-footer">
@@ -371,6 +374,8 @@
   </div>
   <!-- /.content-wrapper -->
 </form>
+{{-- the form of the settlement card's "Apply supplier credit" (its fields use form="formapplysuppliercredit") --}}
+<form method="post" action="{{ url('/applysuppliercredit') }}" id="formapplysuppliercredit"></form>
 @endsection
 
 @push('scripts')

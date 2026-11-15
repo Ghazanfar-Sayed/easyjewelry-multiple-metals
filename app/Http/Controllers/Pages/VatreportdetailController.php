@@ -234,7 +234,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 8: // Zero Rated Sales — added after the port, the invoices of the VAT Report's row
-                foreach (VatReportDetail::zeroRatedInvoices($range, $scope) as [$row, $ctotal, $invoicetype]) {
+                foreach (VatReportDetail::zeroRatedInvoices($range, $branch) as [$row, $ctotal, $invoicetype]) {
                     $total += $ctotal;
 
                     $report_data[] = [

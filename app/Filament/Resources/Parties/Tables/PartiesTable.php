@@ -3,18 +3,24 @@
 namespace App\Filament\Resources\Parties\Tables;
 
 use App\Filament\Pages\FindTransactions;
+use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Models\Party;
 use App\Models\PartyType;
+use App\Support\Countries;
+use App\Support\Emirates;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -92,6 +98,13 @@ class PartiesTable
                 TextColumn::make('contact_number')->label('Contact Number')->searchable(),
                 TextColumn::make('email')->label('Email')->searchable(),
                 TextColumn::make('trn')->label('TRN')->searchable(),
+                // FTA plan F3: the tax profile (App\Support\PartyTax)
+                IconColumn::make('vat_registered')->label('VAT Reg.')->boolean()->toggleable(),
+                TextColumn::make('country')->label('Country')
+                    ->formatStateUsing(fn (?string $state, Party $record): string => Countries::isUae($state)
+                        ? trim('UAE '.Emirates::name($record->emirate))
+                        : Countries::name($state))
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('currency')->label('Currency')
                     ->state(fn (Party $record) => (string) fetchcurrencyabb($record->currency)),
                 TextColumn::make('branch')->label('Branch')->weight('bold')
@@ -113,13 +126,21 @@ class PartiesTable
                 SelectFilter::make('type')->label('Type')->options(fn () => PartyType::options()),
                 SelectFilter::make('branch')->options(fn () => PartyResource::branchOptions()),
                 SelectFilter::make('currency')->options(fn () => PartyResource::currencyOptions()),
+                // FTA plan F3: data quality of the tax profile
+                TernaryFilter::make('vat_registered')->label('VAT registered'),
+                Filter::make('tax_incomplete')
+                    ->label('Tax details incomplete')
+                    ->query(fn (Builder $query): Builder => $query->where('vat_registered', 1)->where(fn (Builder $q) => $q
+                        ->where('address', '')
+                        ->orWhere(fn (Builder $uae) => $uae->where('country', 'AE')->where(fn (Builder $e) => $e->where('emirate', '')->orWhereRaw("trn NOT REGEXP '^[0-9]{15}$'")))))
+                    ->indicator('VAT registered, but missing an address, an emirate or a 15-digit TRN'),
             ])
             ->recordActions([
                 Action::make('statement')
                     ->label('Statement')
                     ->icon(Heroicon::OutlinedDocumentText)
                     ->color('info')
-                    ->url(fn (Party $record) => \App\Filament\Pages\Reports\PartyStatement::getUrl(['party' => $record->id])),
+                    ->url(fn (Party $record) => PartyStatement::getUrl(['party' => $record->id])),
                 // every document of the party (Transaction Search)
                 Action::make('history')
                     ->label('History')

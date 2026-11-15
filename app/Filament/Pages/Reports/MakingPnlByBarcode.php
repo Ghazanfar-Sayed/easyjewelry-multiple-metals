@@ -11,6 +11,7 @@ use App\Support\LegacyAccess;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for makingpnlbybarcode.php (MakingpnlbybarcodeController) —
@@ -42,7 +43,9 @@ class MakingPnlByBarcode extends ReportPage
 
     protected static ?string $title = 'Making PnL By Barcode';
 
-    protected static ?int $navigationSort = 11;
+    protected static string|UnitEnum|null $navigationGroup = 'Stock & Metal';
+
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $slug = 'reports/making-pnl-by-barcode';
 

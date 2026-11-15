@@ -31,7 +31,7 @@ class VatCodeResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
 
-    protected static string|UnitEnum|null $navigationGroup = 'Metal Items';
+    protected static string|UnitEnum|null $navigationGroup = 'VAT Codes';
 
     protected static ?string $modelLabel = 'VAT code';
 
@@ -39,7 +39,7 @@ class VatCodeResource extends Resource
 
     protected static ?string $navigationLabel = 'VAT Codes';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'code';
 

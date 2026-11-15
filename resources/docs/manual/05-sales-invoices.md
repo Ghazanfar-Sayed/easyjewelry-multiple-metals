@@ -1,0 +1,25 @@
+# Sales invoices
+
+## What a tax invoice shows
+
+When the invoice is taxable, the print is headed **Tax Invoice / فاتورة ضريبية** and shows what the FTA requires:
+
+- your legal name, address and TRN; the customer's name, address and TRN (when registered);
+- the invoice number, the issue date and the **date of supply** (when different);
+- for each line: description, quantity, unit price, VAT rate, VAT amount and total;
+- the totals — and, for an invoice in a foreign currency, the totals and VAT **in AED** with the exchange rate;
+- on a reverse-charge sale, the statement that the buyer accounts for the VAT (Cabinet Decision 127 of 2024).
+
+A tax-free invoice prints as **Invoice**.
+
+## Numbers
+
+Invoice numbers run in sequence per branch and are taken when the invoice is saved, so two people saving at once never get the same number. A number is never used again — a deleted invoice is kept in the *Voided documents* register.
+
+## The software works the figures out
+
+The VAT, the line totals and the invoice total are worked out **on the server** when you save, from the item's taxable flag and the VAT rate — not from what the page showed. If a figure was changed by hand on the page, the saved invoice still carries the right VAT. A form that is not complete is refused with the reason (no party, a wrong date, no lines, a weight that is not a number, an exchange rate of 0).
+
+## Date of supply
+
+Leave it empty when the goods are handed over on the invoice date. Fill it when the supply happened on another day: the VAT return uses the invoice date, and the date of supply prints on the invoice.

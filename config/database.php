@@ -65,6 +65,25 @@ return [
             ]) : [],
         ],
 
+        // FTA plan F20: a spare, empty database a backup is restored into to verify it
+        // (BACKUP_VERIFY_CONNECTION=backup_verify; the same server and login as the main database)
+        'backup_verify' => [
+            'driver' => 'mysql',
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '3306'),
+            'database' => env('BACKUP_VERIFY_DATABASE', ''),
+            'username' => env('BACKUP_VERIFY_USERNAME', env('DB_USERNAME', 'root')),
+            'password' => env('BACKUP_VERIFY_PASSWORD', env('DB_PASSWORD', '')),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => false,
+            'engine' => null,
+            'timezone' => env('DB_TIMEZONE', '+04:00'),
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),

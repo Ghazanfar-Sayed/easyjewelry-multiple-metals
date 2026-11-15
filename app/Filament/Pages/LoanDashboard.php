@@ -26,7 +26,7 @@ class LoanDashboard extends Page
 
     protected static ?string $title = 'Loan Dashboard';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $slug = 'loan-dashboard';
 

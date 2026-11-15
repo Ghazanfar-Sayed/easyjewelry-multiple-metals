@@ -2,7 +2,7 @@
   Menu search at the top of the Filament sidebar (PanelsRenderHook::SIDEBAR_NAV_START).
 
   Filters the sidebar's own links as you type — a page is matched by its label, its group and its
-  section, so "sales return" finds every link of Sales Return Credit Notes. Enter opens the first
+  center, so "sales return" finds every link of Sales Return Credit Notes and "vat center" every VAT page. Enter opens the first
   match, the down arrow moves into the results, Escape clears, "/" anywhere jumps here.
   The filtering lives in public/assets/js/ej-sidebar-sections.js ($store.ejNavSections).
   It looks through the links only; the topbar search still finds records.
@@ -44,6 +44,13 @@
             <path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.452 4.391l3.328 3.329a.75.75 0 1 1-1.06 1.06l-3.329-3.328A7 7 0 0 1 2 9Z" clip-rule="evenodd" />
         </svg>
     </button>
+
+    {{-- The icon of each center (AdminPanelProvider::CENTERS), cloned into its heading by ej-sidebar-sections.js. --}}
+    <template id="ej-center-icons">
+        @foreach (\App\Providers\Filament\AdminPanelProvider::CENTERS as $centerKey => $center)
+            <span class="ej-nav-section-icon" data-ej-center-icon="{{ $centerKey }}" aria-hidden="true">{{ \Filament\Support\generate_icon_html($center['icon']) }}</span>
+        @endforeach
+    </template>
 
     <p
         class="ej-nav-search-empty"

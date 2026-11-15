@@ -267,26 +267,34 @@ class VatRegisterTest extends TestCase
         $this->actingAs($admin)->get('/vatreport?'.$query)->assertOk()->assertSee('vatreportreceived?fromdate=15%2F06%2F2031', false);
     }
 
-    /** "VAT Reports" next to "Reports" in the Reports section of both sidebars. */
-    public function test_the_sidebars_have_a_vat_reports_group(): void
+    /** The VAT Center of both sidebars: VAT Filing, VAT Codes and VAT Registers (one page per VAT line). */
+    public function test_the_sidebars_have_a_vat_center(): void
     {
         $admin = User::where('role', 1)->firstOrFail();
 
         $html = $this->actingAs($admin)->get('/vatreportsales')->assertOk()->getContent();
-        $group = strpos($html, '<p>VAT Reports<i');
+        $center = strpos($html, 'data-section="vat"');
+        $group = strpos($html, '<p>VAT Registers<i');
+        $this->assertNotFalse($center);
         $this->assertNotFalse($group);
-        $this->assertGreaterThan(strpos($html, '<p>Reports<i'), $group);
+        $this->assertGreaterThan($center, $group);
         $this->assertLessThan(strpos($html, 'data-section="admin"'), $group);
         foreach (array_keys(VatRegisterService::REGISTERS) as $register) {
             $this->assertStringContainsString(url('/vatreport'.$register).'"', substr($html, $group, 6000), $register);
         }
-
-        $this->assertSame('VAT Reports', VatReport::getNavigationGroup());
-        foreach (VatRegisterPage::PAGES as $page) {
-            $this->assertSame('VAT Reports', $page::getNavigationGroup());
+        foreach (['/vatreturn', '/ftaauditfile', '/voideddocuments', '/viewvatcodes'] as $link) {
+            $at = strpos($html, url($link).'"');
+            $this->assertGreaterThan($center, $at, $link);
+            $this->assertLessThan(strpos($html, 'data-section="admin"'), $at, $link);
         }
-        $at = array_search('Reports', AdminPanelProvider::GROUPS, true);
-        $this->assertSame(['Reports', 'VAT Reports'], array_slice(AdminPanelProvider::GROUPS, $at, 2));
+
+        $this->assertSame('VAT Registers', VatReport::getNavigationGroup());
+        foreach (VatRegisterPage::PAGES as $page) {
+            $this->assertSame('VAT Registers', $page::getNavigationGroup());
+        }
+        $this->assertSame(['VAT Filing', 'VAT Codes', 'VAT Registers'], AdminPanelProvider::CENTERS['vat']['groups']);
+        $at = array_search('VAT Filing', AdminPanelProvider::GROUPS, true);
+        $this->assertSame(['VAT Filing', 'VAT Codes', 'VAT Registers'], array_slice(AdminPanelProvider::GROUPS, $at, 3));
     }
 
     public function test_the_filament_pages_render_the_registers(): void
@@ -420,11 +428,12 @@ class VatRegisterTest extends TestCase
         $this->assertStringContainsString('type=8', $row['url']);
 
         $detail = VatReportDetail::build(8, self::DATE, self::DATE, self::BRANCH);
-        // the tax-free USD invoice (1000 x 3.6725); the mixed invoice carries VAT, so the row leaves it out
-        $this->assertSame([$this->id['taxfree']], array_map('intval', array_column($detail['rows'], 'id')));
-        $this->assertSame(3672.5, round($detail['total'], 6));
+        // FTA plan F11: the Zero Rated Sales register — the non-taxable line of the mixed invoice (500)
+        // and the tax-free USD invoice (1000 x 3.6725); the legacy rule (invoicetax = 0) missed both
+        $this->assertSame([$this->id['mixed'], $this->id['taxfree']], array_map('intval', array_column($detail['rows'], 'id')));
+        $this->assertSame(4172.5, round($detail['total'], 6));
         $this->assertSame(0.0, (float) $detail['vatbalance']);
-        $this->assertSame('3,672.50', explode(' ', strip_tags($row['net']))[0]);
+        $this->assertSame('4,172.50', explode(' ', strip_tags($row['net']))[0]);
 
         $admin = User::where('role', 1)->firstOrFail();
         $this->actingAs($admin)->get('/vatreport?fromdate=15/06/2031&todate=15/06/2031&branch='.self::BRANCH)->assertOk()->assertSee('type=8', false);

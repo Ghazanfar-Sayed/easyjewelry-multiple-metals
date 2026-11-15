@@ -4,7 +4,10 @@
     set Taxable, picks the preset code for it (SR / ZR). The POST handlers apply the same rule.
 --}}
 @php
-    $vatCodes = DB::table('tbl_vat_code')->orderBy('code')->get();
+    // the "item" codes only: RC / IG are set by the tax-code rules, OA / IA are VAT return corrections (FTA plan F4)
+    $vatCodes = DB::table('tbl_vat_code')
+        ->when(\Illuminate\Support\Facades\Schema::hasColumn('tbl_vat_code', 'kind'), fn ($q) => $q->where('kind', \App\Models\VatCode::KIND_ITEM))
+        ->orderBy('code')->get();
     $vatPresets = [1 => \App\Models\VatCode::presetFor(1), 2 => \App\Models\VatCode::presetFor(2)];
 @endphp
     <div class="col-md-6">

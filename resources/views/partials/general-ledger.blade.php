@@ -1,0 +1,52 @@
+{{--
+    FTA plan F14: the General Ledger (App\Services\TrialBalanceService::ledger()), shared by the panel
+    (filament/pages/reports/general-ledger) and the classic page (pages/generalledger).
+    $ledger, $money (fn float => string), optional $only (an account id: that account alone).
+--}}
+@php($shown = array_values(array_filter($ledger['accounts'], fn ($a) => empty($only) || $a['id'] === $only)))
+<div class="general-ledger" style="font-size:.92em">
+    <p style="margin:0 0 8px">
+        {{ $ledger['from'] ? date('d/m/Y', strtotime($ledger['from'])) : __('From the beginning') }} – {{ date('d/m/Y', strtotime($ledger['to'])) }}
+        · {{ $ledger['branch'] }}
+        · {{ __('Debits') }} {{ $money($ledger['debit']) }} · {{ __('Credits') }} {{ $money($ledger['credit']) }}
+        @unless ($ledger['balanced'])<b style="color:#c00"> · {{ __('Not balanced') }}</b>@endunless
+    </p>
+    @forelse ($shown as $account)
+        <table style="width:100%;border-collapse:collapse;margin-bottom:14px">
+            <thead>
+                <tr><th colspan="8" style="text-align:start;padding:6px;background:rgba(127,127,127,.12)">{{ $account['id'] }} · {{ $account['name'] }}</th></tr>
+                <tr>
+                    @foreach (['Date', 'Transaction', 'Source', 'Description', 'Name', 'Debit', 'Credit', 'Balance'] as $head)
+                        <th style="text-align:{{ in_array($head, ['Debit', 'Credit', 'Balance'], true) ? 'end' : 'start' }};padding:4px 6px;border-bottom:1px solid #999">{{ __($head) }}</th>
+                    @endforeach
+                </tr>
+            </thead>
+            <tbody>
+                <tr style="font-style:italic">
+                    <td colspan="7" style="padding:3px 6px">{{ __('Balance at the start') }}</td>
+                    <td style="padding:3px 6px;text-align:end">{{ $money($account['opening']) }}</td>
+                </tr>
+                @foreach ($account['lines'] as $line)
+                    <tr style="border-bottom:1px solid rgba(127,127,127,.2)">
+                        <td style="padding:3px 6px;white-space:nowrap">{{ $line['date'] ? date('d/m/Y', strtotime($line['date'])) : '—' }}</td>
+                        <td style="padding:3px 6px;white-space:nowrap">{{ $line['transaction_id'] }}</td>
+                        <td style="padding:3px 6px">{{ $line['source_type'] }}</td>
+                        <td style="padding:3px 6px">{{ $line['description'] }}</td>
+                        <td style="padding:3px 6px">{{ $line['name'] }}</td>
+                        <td style="padding:3px 6px;text-align:end">{{ $line['debit'] ? $money($line['debit']) : '' }}</td>
+                        <td style="padding:3px 6px;text-align:end">{{ $line['credit'] ? $money($line['credit']) : '' }}</td>
+                        <td style="padding:3px 6px;text-align:end">{{ $money($line['balance']) }}</td>
+                    </tr>
+                @endforeach
+                <tr style="font-weight:bold">
+                    <td colspan="5" style="padding:4px 6px">{{ __('Total') }} {{ $account['name'] }}</td>
+                    <td style="padding:4px 6px;text-align:end">{{ $money($account['debit']) }}</td>
+                    <td style="padding:4px 6px;text-align:end">{{ $money($account['credit']) }}</td>
+                    <td style="padding:4px 6px;text-align:end">{{ $money($account['closing']) }}</td>
+                </tr>
+            </tbody>
+        </table>
+    @empty
+        <p style="opacity:.7">{{ __('Nothing was posted in this period.') }}</p>
+    @endforelse
+</div>

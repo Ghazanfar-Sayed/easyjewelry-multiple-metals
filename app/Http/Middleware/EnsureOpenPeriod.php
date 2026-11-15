@@ -39,7 +39,8 @@ class EnsureOpenPeriod
                     'closing' => true,
                     'title' => ClosedPeriodException::TITLE,
                     'message' => $e->getMessage(),
-                    'passwordSet' => $closing->passwordSet(),
+                    // a filed VAT period (FTA plan F16) cannot be opened: nothing to ask
+                    'passwordSet' => $closing->passwordSet() && empty($e->blocking['filed']),
                 ], 423);
             }
 

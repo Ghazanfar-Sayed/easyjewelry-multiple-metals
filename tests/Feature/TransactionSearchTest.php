@@ -477,28 +477,24 @@ class TransactionSearchTest extends TestCase
         $this->get('/partystatement?id='.$i['a'])->assertOk()->assertSee(url('/transactionsearch?party='.$i['a']), false);
     }
 
-    public function test_both_searches_sit_in_a_search_group_right_after_reminders(): void
+    /** Transaction Search sits in the Report Center (Accountant), Barcode Search with the barcodes (Inventory Center). */
+    public function test_the_searches_sit_in_the_report_and_inventory_centers(): void
     {
         $html = $this->get('/viewparties')->assertOk()->getContent();
 
-        // classic: Reminders, then the Search group, before the first section (Sales)
-        $reminders = strpos($html, 'href="'.url('/viewreminders').'"');
-        $search = strpos($html, '<p>Search<i');
-        $sales = strpos($html, 'data-section="sales"');
-        $this->assertNotFalse($reminders);
-        $this->assertNotFalse($search, 'the Search group is missing from the sidebar');
-        $this->assertGreaterThan($reminders, $search);
-        $this->assertLessThan($sales, $search);
-        foreach (['/transactionsearch', '/barcodehistory'] as $link) {
+        // classic: each link between its center's header and the next one
+        foreach (['/transactionsearch' => ['reports', 'vat'], '/barcodehistory' => ['inventory', 'metal']] as $link => [$center, $next]) {
             $at = strpos($html, 'href="'.url($link).'"');
             $this->assertNotFalse($at, $link.' is missing from the sidebar');
-            $this->assertGreaterThan($search, $at, $link.' is not in the Search group');
-            $this->assertLessThan($sales, $at, $link.' is not in the Search group');
+            $this->assertGreaterThan(strpos($html, 'data-section="'.$center.'"'), $at, $link.' left its center');
+            $this->assertLessThan(strpos($html, 'data-section="'.$next.'"'), $at, $link.' left its center');
         }
 
-        // Filament: the Search group follows Reminders
-        $groups = AdminPanelProvider::GROUPS;
-        $this->assertSame(array_search('Reminders', $groups, true) + 1, array_search('Search', $groups, true));
+        // Filament: the same groups
+        $this->assertSame('Accountant', FindTransactions::getNavigationGroup());
+        $this->assertSame('Metal Barcodes', BarcodeHistory::getNavigationGroup());
+        $this->assertSame('reports', AdminPanelProvider::centerOf('Accountant'));
+        $this->assertSame('inventory', AdminPanelProvider::centerOf('Metal Barcodes'));
 
         $this->get(FindTransactions::getUrl())
             ->assertOk()

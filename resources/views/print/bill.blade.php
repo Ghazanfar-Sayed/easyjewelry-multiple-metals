@@ -13,6 +13,9 @@
     $currencyabb = fetchcurrencyabb($rowbill->currency);
     // Legacy: $count = 1; $totalrow = 10; while ($count <= $totalrow) { ... }
     $fillerrows = max(0, 10 - count($billdetails));
+    // FTA plan F9: a bill under a self-billing agreement is a Self-Billed Tax Invoice (App\Support\TaxInvoice)
+    $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
+    $selfBilled = $tax?->selfBilled ?? false;
 @endphp
 
 @section('title', $shortcut.'-'.$rowbill->id)
@@ -114,7 +117,7 @@
             @if ($arlogoexists)
 
                 <div class="columntype">
-                    <div>{{ pt($title) }}</div>
+                    <div>{{ $selfBilled ? pt($tax->title()) : pt($title) }}</div>
                 </div>
 
                 <div class="column" style="width:32%">
@@ -124,7 +127,7 @@
             @else
 
                 <div class="columntype">
-                    <div>{{ pt($title) }}</div>
+                    <div>{{ $selfBilled ? pt($tax->title()) : pt($title) }}</div>
                 </div>
 
             @endif
@@ -156,7 +159,7 @@
                 | <b>{{ pt('Type') }}</b> : {{ pt($typeuf) }}
                 <br>
                 <br>
-                | <b>{{ pt($title1.' #') }}</b> : {{ $rowbill->id }}
+                | <b>{{ $selfBilled ? pt('Self-Billed Invoice #') : pt($title1.' #') }}</b> : {{ $selfBilled ? \App\Support\TaxInvoice::selfBilledNumber($rowbill) : $rowbill->id }}
                 <br>
                 <br>
                 | <b>{{ pt('Date') }}</b> : {{ pdate($rowbill->date, 'd/M/Y') }}
@@ -250,6 +253,8 @@
 
             @endif
 
+            @include('partials.bill-supplier-credit-print')
+
         </table>
 
         <br>
@@ -257,6 +262,10 @@
         <br>
         <br>
         <br>
+
+        @if ($selfBilled)
+            @include('print.partials.tax-particulars')
+        @endif
 
         <div class="row">
             <div class="column" style="width:49%;text-align:center">

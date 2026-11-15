@@ -9,6 +9,7 @@ use App\Support\ClosingDate;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
 use App\Support\MetalTransactionKind;
+use App\Support\VoidRegister;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,7 @@ class LegacyDeleter
     {
         $this->guardClosingDate($type, $id);
         $this->guardEditLock($type, $id, $userId);
+        $this->guardVoidReason($type);
 
         DB::transaction(function () use ($type, $id, $userId) {
             match ($type) {
@@ -385,6 +387,7 @@ class LegacyDeleter
 
         $this->guardClosingDate($type, $id);
         $this->guardEditLock($type, $id, $userId);
+        $this->guardVoidReason($type);
 
         DB::transaction($handler);
     }
@@ -401,6 +404,16 @@ class LegacyDeleter
             }
         } catch (EditConflictException $e) {
             Notification::make()->danger()->title('Not deleted !')->body($e->getMessage())->persistent()->send();
+
+            throw new Halt;
+        }
+    }
+
+    /** FTA plan F16: an invoice, return or bill is voided with a reason (the delete actions ask for it). */
+    protected function guardVoidReason(int $type): void
+    {
+        if (VoidRegister::voids($type) && VoidRegister::reason() === null) {
+            Notification::make()->danger()->title('Not deleted !')->body('Enter the reason for voiding it.')->persistent()->send();
 
             throw new Halt;
         }

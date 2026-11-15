@@ -8,8 +8,12 @@ use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiSettings;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
+use App\Support\Emirates;
 use App\Support\LegacyAccess;
+use App\Support\PasswordPolicy;
 use App\Support\PrintLocale;
+use App\Support\TaxCodeResolver;
+use App\Support\TaxProfile;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -92,7 +96,18 @@ class GeneralSettings extends Page
             'company_name' => $r->company_name ?? '',
             'website' => $r->website ?? '',
             'trn' => $r->trn ?? '',
+            'company_name_ar' => $r->company_name_ar ?? '',
+            'company_address' => $r->company_address ?? '',
+            'emirate' => Emirates::normalize($r->emirate ?? '') ?: null,
+            'tax_agency_name' => $r->tax_agency_name ?? '',
+            'tan' => $r->tan ?? '',
+            'tax_agent_name' => $r->tax_agent_name ?? '',
+            'taan' => $r->taan ?? '',
+            'vat_tax_free_sales_code' => TaxCodeResolver::taxFreeSalesCode(),
+            'vat_rc_purchases' => TaxCodeResolver::rcPurchases(),
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
+            // FTA plan F18
+            ...array_map(fn (string $name) => PasswordPolicy::setting($name), array_combine(array_keys(PasswordPolicy::SETTINGS), array_keys(PasswordPolicy::SETTINGS))),
             'exchange_rate_accuracy' => (int) ($r->exchange_rate_accuracy ?? 4),
             'weight_accuracy' => (int) ($r->weight_accuracy ?? 3),
             'amount_accuracy' => (int) ($r->amount_accuracy ?? 2),
@@ -132,11 +147,50 @@ class GeneralSettings extends Page
             ->components([
                 Form::make([
                     Section::make('Company')
+                        ->description('The legal name, address, emirate and TRN print on tax invoices and go into the VAT return and the FTA Audit File.')
                         ->columns(3)
                         ->schema([
-                            TextInput::make('company_name')->label('Company Name')->required()->maxLength(255),
-                            TextInput::make('website')->label('Website')->maxLength(255),
-                            TextInput::make('trn')->label('TRN')->maxLength(255),
+                            TextInput::make('company_name')->label('Company Name')->required()->maxLength(100),
+                            TextInput::make('company_name_ar')->label('Company Name (Arabic)')->maxLength(100)
+                                ->extraInputAttributes(['dir' => 'rtl']),
+                            TextInput::make('website')->label('Website')->maxLength(50),
+                            TextInput::make('trn')->label('TRN')
+                                ->mask('999999999999999')
+                                ->regex(TaxProfile::TRN_PATTERN)
+                                ->validationMessages(['regex' => 'The TRN must be exactly 15 digits.'])
+                                ->helperText('15 digits. Leave blank while the company is not VAT registered.'),
+                            Select::make('emirate')->label('Emirate')->options(Emirates::LIST)->native(false)
+                                ->helperText('Where a branch without its own emirate makes its supplies (VAT return Boxes 1a–1g).'),
+                            Textarea::make('company_address')->label('Company Address')->rows(2)->maxLength(500),
+                        ]),
+
+                    // FTA plan F2: the tax agency / tax agent who files for the company (FAF company table)
+                    Section::make('Tax agent')
+                        ->description('Only when a tax agency or tax agent files the VAT returns for the company. Goes into the FTA Audit File.')
+                        ->columns(4)
+                        ->collapsible()
+                        ->collapsed(fn (): bool => blank(app(SiteConfig::class)->get('tax_agency_name')) && blank(app(SiteConfig::class)->get('tax_agent_name')))
+                        ->schema([
+                            TextInput::make('tax_agency_name')->label('Tax Agency Name')->maxLength(100),
+                            TextInput::make('tan')->label('TAN (Tax Agency Number)')->maxLength(20),
+                            TextInput::make('tax_agent_name')->label('Tax Agent Name')->maxLength(100),
+                            TextInput::make('taan')->label('TAAN (Tax Agent Approval Number)')->maxLength(20),
+                        ]),
+
+                    // FTA plan F4 (App\Support\TaxCodeResolver): the defaults of the tax codes of the lines
+                    Section::make('VAT rules')
+                        ->description('How lines without VAT are coded (SR, ZR, EX, OS, RC, IG) for the VAT return and the FTA Audit File. Confirm these with your tax agent; the codes are kept on each line when the document is saved.')
+                        ->columns(2)
+                        ->collapsible()
+                        ->schema([
+                            Select::make('vat_tax_free_sales_code')
+                                ->label('A tax-free sale with no other reason is')
+                                ->options(['ZR' => 'ZR — Zero Rated', 'OS' => 'OS — Out of Scope', 'EX' => 'EX — Exempt'])
+                                ->native(false)->selectablePlaceholder(false)->required()
+                                ->helperText('Exports, intra-GCC sales and sales under a buyer\'s reverse-charge declaration get their own codes first.'),
+                            Toggle::make('vat_rc_purchases')
+                                ->label('We give reverse-charge declarations to our VAT registered gold suppliers')
+                                ->helperText('Then a tax-free bill from a VAT registered UAE supplier is reverse charge (RC): the company accounts for its VAT.'),
                         ]),
 
                     Section::make('Printing')
@@ -254,6 +308,17 @@ class GeneralSettings extends Page
                                 ->required(),
                         ]),
 
+                    // FTA plan F18: the password policy (App\Support\PasswordPolicy)
+                    Section::make('Passwords')
+                        ->columns(3)
+                        ->schema(array_map(
+                            fn (string $name) => (self::isSwitch($name)
+                                ? Toggle::make($name)->inline(false)
+                                : TextInput::make($name)->integer()->minValue(PasswordPolicy::SETTINGS[$name][2])->maxValue(PasswordPolicy::SETTINGS[$name][3])->required())
+                                ->label(PasswordPolicy::SETTINGS[$name][0]),
+                            array_keys(PasswordPolicy::SETTINGS),
+                        )),
+
                     // PORT-ERA ADDITION (no legacy counterpart): the AI Assistant, saved by
                     // App\Services\Ai\AiSettings like the classic card (pages/partials/generalset-ai).
                     Section::make('AI Assistant')
@@ -352,6 +417,12 @@ class GeneralSettings extends Page
     }
 
     /** Same order of operations as GeneralsetController::store(). */
+    /** A yes / no setting of the password policy. */
+    private static function isSwitch(string $name): bool
+    {
+        return PasswordPolicy::SETTINGS[$name][2] === 0 && PasswordPolicy::SETTINGS[$name][3] === 1;
+    }
+
     public function save(): void
     {
         $data = $this->form->getState();
@@ -375,18 +446,26 @@ class GeneralSettings extends Page
             throw ValidationException::withMessages(['data.ai_policy_file' => $aiError]);
         }
 
+        // Tax profile (FTA plan F2): the same rules as the classic page
+        [$tax, $taxError] = TaxProfile::fromInput($data);
+        if ($taxError !== null) {
+            throw ValidationException::withMessages(['data.'.$taxError['field'] => $taxError['message']]);
+        }
+
         $old = app(SiteConfig::class)->row();
 
-        DB::table('tbl_config')->where('id', 1)->update([
-            'company_name' => (string) ($data['company_name'] ?? ''),
+        // vat_rate and usd_aed_rate are read-only on both pages and are not taken from the request
+        // (FTA: changes to the processing logic are restricted).
+        $tax += PasswordPolicy::fromInput($data); // FTA plan F18
+
+        DB::table('tbl_config')->where('id', 1)->update($tax + [
             'website' => (string) ($data['website'] ?? ''),
-            'trn' => (string) ($data['trn'] ?? ''),
             'cookie_lifetime' => (int) ($data['cookie_lifetime'] ?? 24),
             'exchange_rate_accuracy' => (int) ($data['exchange_rate_accuracy'] ?? 0),
             'weight_accuracy' => (int) ($data['weight_accuracy'] ?? 0),
             'amount_accuracy' => (int) ($data['amount_accuracy'] ?? 0),
-            'vat_rate' => (float) ($data['vat_rate'] ?? 0),
-            'usd_aed_rate' => (float) ($data['usd_aed_rate'] ?? 0),
+            'vat_tax_free_sales_code' => in_array($data['vat_tax_free_sales_code'] ?? '', TaxCodeResolver::TAX_FREE_SALES_CODES, true) ? $data['vat_tax_free_sales_code'] : 'ZR',
+            'vat_rc_purchases' => ! empty($data['vat_rc_purchases']) ? 1 : 0,
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
         ]);

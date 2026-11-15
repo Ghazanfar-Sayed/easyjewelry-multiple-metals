@@ -159,7 +159,9 @@ $(document).ready (function (){
                             $('#typeeditparty').val(data['type']);
                             $('#typeeditparty').change();
                             $('#descriptioneditparty').val(data['description']);
-                            $('#contact_numbereditparty').val(data['contact_number']);
+                            // the dialling-code picker and the digits after it ('' = a number saved without a code)
+                            $('#contact_countryeditparty')[0].selectize.setValue(data['contact_country'] || '', true);
+                            $('#contact_numbereditparty').val(data['contact_local'] || '');
                             $('#emailneditparty').val(data['email']);
                             $('#trneditparty').mask('999999999999999').val(data['trn']);
                             $('#currencyeditparty').val(data['currency']);
@@ -176,7 +178,12 @@ $(document).ready (function (){
                             // a never-filled date column reads back as 0000-00-00, which no date input accepts
                             $('#birthdayeditparty').val((data['birthday'] || '').substr(0, 10).startsWith('0000') ? '' : (data['birthday'] || '').substr(0, 10));
                             $('#pideditparty').val(data['pid']);
-                            $('#nationalityeditparty').val(data['nationality']);
+                            // a nationality typed before the country list stays, as its own option
+                            var nationalityeditparty = $('#nationalityeditparty')[0].selectize, nationality = data['nationality'] || '';
+                            if (nationality !== '' && !nationalityeditparty.options[nationality]) {
+                              nationalityeditparty.addOption({ value: nationality, text: nationality });
+                            }
+                            nationalityeditparty.setValue(nationality, true);
                             $('#resedentialstatuseditparty').val(data['resedentialstatus'] || '');
                             $('#addresseditparty').val(data['address']);
                             $('#sourceoffundeditparty').val(data['sourceoffund'] || '');
@@ -184,9 +191,17 @@ $(document).ready (function (){
                             $('#employmentstatuseditparty').val(data['employmentstatus'] || '');
                             $('#employmentdetailseditparty').val(data['employmentdetails']);
 
-                            var numberformattereditparty = document.querySelector("#numberformattereditparty");
-                            var itieditparty = window.intlTelInputGlobals.getInstance(numberformattereditparty);
-                            itieditparty.setNumber(data['contact_number'])
+                            // FTA plan F3: tax profile (modals/partials/party-tax-fields)
+                            $('#countryeditparty').val(data['country'] || 'AE');
+                            $('#emirateeditparty').val(data['emirate'] || '');
+                            $('#vatregisterededitparty').prop('checked', data['vat_registered'] == 1);
+                            $('#rcdeclarationdateeditparty').val(data['rc_declaration_date'] || '');
+                            $('#rcdeclarationexpiryeditparty').val(data['rc_declaration_expiry'] || '');
+                            $('#rcdeclarationrefeditparty').val(data['rc_declaration_ref'] || '');
+                            $('#selfbillingrefeditparty').val(data['self_billing_ref'] || '');
+                            $('#selfbillingfromeditparty').val(data['self_billing_from'] || '');
+                            $('#selfbillingtoeditparty').val(data['self_billing_to'] || '');
+                            $('#countryeditparty').change();
                           }
 
                     })

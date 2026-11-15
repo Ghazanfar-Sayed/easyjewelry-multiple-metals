@@ -90,11 +90,12 @@
                 </select>
               </div>
             @endif
-            <div class="form-group col-md-2">
+            <div class="form-group col-md-auto">
               <label>&nbsp;</label>
-              <div>
+              <div style="white-space:nowrap">
                 <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> Search</button>
-                <a class="btn btn-default" href="{{ url('/transactionsearch') }}">Reset</a>
+                {{-- back to the clean URL: every filter and the results as a fresh visit shows them (nothing is saved elsewhere) --}}
+                <a class="btn btn-default" id="reset-filters" href="{{ url('/transactionsearch') }}" title="Clear every filter and the results"><i class="fas fa-undo"></i> Reset</a>
               </div>
             </div>
           </div>

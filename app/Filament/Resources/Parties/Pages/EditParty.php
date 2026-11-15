@@ -6,6 +6,7 @@ use App\Filament\Pages\FindTransactions;
 use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
+use App\Filament\Resources\Parties\Schemas\PartyForm;
 use App\Filament\Resources\Parties\Tables\PartiesTable;
 use App\Filament\Support\GuardsEditConflict;
 use App\Models\Party;
@@ -37,7 +38,8 @@ class EditParty extends EditRecord
             $data['birthday'] = null;
         }
 
-        return $data;
+        // "+971501234567" as the dialling-code picker and the number after it
+        return PartyForm::splitContact($data);
     }
 
     /** Legacy update: the posted columns, '' when empty, integer codes. */
@@ -53,7 +55,11 @@ class EditParty extends EditRecord
         }
         $data['branch'] = (int) $data['branch'];
 
-        return $data;
+        // the contact number with its dialling code (or still without one, as saved) and the nationality
+        $data = PartyForm::withContact($data, $this->getRecord());
+
+        // FTA plan F3: the tax profile, with its nullable dates (after the '' of the legacy columns)
+        return PartyForm::withTax($data);
     }
 
     protected function getHeaderActions(): array

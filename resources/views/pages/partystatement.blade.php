@@ -85,11 +85,11 @@
                     <th>Type</th>
                     <th>ID</th>
                     <th>Reference</th>
-                    <th>Gross Metal Debit</th>
+                    <th class="grosscol">Gross Metal Debit</th>
                     <th>Pure Metal Debit</th>
-                    <th>Gross Metal Credit</th>
+                    <th class="grosscol">Gross Metal Credit</th>
                     <th>Pure Metal Credit</th>
-                    <th>Gross Metal Balance</th>
+                    <th class="grosscol">Gross Metal Balance</th>
                     <th>Pure Metal Balance</th>
                     <th>Currency Debit</th>
                     <th>Currency Credit</th>
@@ -204,6 +204,12 @@ $(document).ready (function (){
 
 
 
+    // The Print button leaves out the gross metal columns (th.grosscol): the printed statement shows
+    // the pure weight and the currency only. The screen and the copy / CSV / Excel / PDF exports keep them.
+    var printcolumns = function (idx, data, node) {
+        return table.column(idx).visible() && !$(node).hasClass('grosscol');
+    };
+
     var table = $('#statementtable').DataTable({
         "scrollX": true,
         dom: 'Bfrtip',
@@ -213,7 +219,7 @@ $(document).ready (function (){
     { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: ':visible'}, title : "{{ $title }}", footer : true  },
     { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: ':visible'}, title : "{{ $title }}", footer : true },
     { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: ':visible'}, title : "{{ $title }}", footer : true , orientation: 'landscape', },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: ':visible'}, title : "{{ $title }}", footer : true, orientation: 'landscape',  }
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: printcolumns}, title : "{{ $title }}", footer : true, orientation: 'landscape',  }
 
 ]
     });

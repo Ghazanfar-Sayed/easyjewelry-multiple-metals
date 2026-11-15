@@ -11,6 +11,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for soldoutreportbyvendor.php (SoldoutreportbyvendorController) —
@@ -40,7 +41,9 @@ class SoldOutByVendor extends ReportPage
 
     protected static ?string $title = 'Sold Out Report By Vendor';
 
-    protected static ?int $navigationSort = 10;
+    protected static string|UnitEnum|null $navigationGroup = 'Stock & Metal';
+
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $slug = 'reports/sold-out-by-vendor';
 

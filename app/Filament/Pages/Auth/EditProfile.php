@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Auth;
 
 use App\Filament\Pages\Support\HasReadableWidth;
 use App\Models\User;
+use App\Support\PasswordPolicy;
 use App\Support\TwoFactor;
 use Closure;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
@@ -85,7 +86,7 @@ class EditProfile extends BaseEditProfile
             ->dehydrated(false);
     }
 
-    /** New password: stored as bcrypt (password_hash PASSWORD_DEFAULT), no extra complexity rule as in the legacy modal. */
+    /** New password: the password policy's rules (FTA plan F18), stored by PasswordPolicy::set() on save. */
     protected function getPasswordFormComponent(): Component
     {
         return TextInput::make('password')
@@ -96,8 +97,13 @@ class EditProfile extends BaseEditProfile
             ->live(debounce: 500)
             ->same('passwordConfirmation')
             ->validationMessages(['same' => 'Failed To Update: the new passwords do not match.'])
-            ->dehydrated(fn (#[SensitiveParameter] $state): bool => filled($state))
-            ->dehydrateStateUsing(fn (#[SensitiveParameter] $state): string => Hash::make((string) $state));
+            ->helperText(fn (): string => PasswordPolicy::describe())
+            ->rule(fn () => function (string $attribute, #[SensitiveParameter] mixed $value, Closure $fail) {
+                foreach (filled($value) ? PasswordPolicy::errors((string) $value, $this->getUser()) : [] as $error) {
+                    $fail($error);
+                }
+            })
+            ->dehydrated(fn (#[SensitiveParameter] $state): bool => filled($state));
     }
 
     protected function getPasswordConfirmationFormComponent(): Component
@@ -138,12 +144,18 @@ class EditProfile extends BaseEditProfile
             $data['dppicid'] = (int) $newPicture;
         }
 
+        // FTA plan F18: a new password goes through the policy (history, date, no forced change)
+        $newPassword = $data['password'] ?? null;
+        unset($data['password']);
+
         if ($data !== []) {
             $record->update($data);
         }
 
         // A new password: every remembered browser asks for the two-factor code again.
-        if (array_key_exists('password', $data) && $record instanceof User) {
+        if (filled($newPassword) && $record instanceof User) {
+            PasswordPolicy::set((int) $record->userid, (string) $newPassword, false);
+            $record->refresh();
             TwoFactor::forgetDevices($record);
         }
 

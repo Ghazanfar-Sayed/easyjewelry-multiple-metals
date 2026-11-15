@@ -7,7 +7,9 @@ use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use App\Support\ReturnNote;
+use App\Support\TaxProfile;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -214,6 +216,11 @@ class SalesReturnForm
                     // list the party's latest invoices as soon as the dropdown opens
                     ->options(fn (Select $component): array => $component->getSearchResults(''))
                     ->disabled(fn (Get $get) => blank($get('party')))
+                    // FTA plan F7: a tax credit note names the tax invoice it corrects (ReturnNote::salesReturnError)
+                    ->required(fn (Get $get): bool => (int) $get('salesreturntax') === 1
+                        && PrintLocale::vat()
+                        && preg_match(TaxProfile::TRN_PATTERN, trim((string) cfg('trn'))) === 1)
+                    ->validationMessages(['required' => 'A tax credit note must name the original tax invoice it corrects.'])
                     ->rule(fn (Get $get) => function (string $attribute, $value, Closure $fail) use ($get) {
                         if (filled($value) && ! ReturnNote::invoiceBelongsTo($value, $get('party'))) {
                             $fail('The original invoice must belong to the selected party.');
