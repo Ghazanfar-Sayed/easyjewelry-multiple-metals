@@ -13,6 +13,7 @@ use App\Models\PartyType;
 use App\Models\User;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\OpeningPieceEditor;
+use App\Services\SiteConfig;
 use App\Services\TrialBalanceService;
 use App\Support\BalanceCache;
 use App\Support\ClosingDate;
@@ -60,6 +61,10 @@ class OpeningBarcodeEditTest extends TestCase
         parent::setUp();
 
         DB::beginTransaction();
+        // a closing date set while trying the app out locally must not close this test's dates (rolled back)
+        DB::table('tbl_config')->where('id', 1)->update(['closing_date' => null]);
+        DB::table('tbl_branch')->update(['closing_date' => null]);
+        app(SiteConfig::class)->refresh();
         BalanceCache::flush();
         PartyType::flush();
 

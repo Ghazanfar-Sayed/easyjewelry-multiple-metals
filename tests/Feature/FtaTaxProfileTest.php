@@ -32,6 +32,9 @@ class FtaTaxProfileTest extends TestCase
         parent::setUp();
 
         DB::beginTransaction();
+        // a closing date set while trying the app out locally must not close this test's dates (rolled back)
+        DB::table('tbl_config')->where('id', 1)->update(['closing_date' => null]);
+        DB::table('tbl_branch')->update(['closing_date' => null]);
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $this->admin = User::where('role', 1)->firstOrFail();
