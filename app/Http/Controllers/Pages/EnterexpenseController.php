@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\ChequePayment;
+use App\Support\FormOnce;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,12 +37,22 @@ class EnterexpenseController extends PageController
             $created_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
             $date = todbdate($request->input('date'));
 
-            DB::transaction(function () use ($request, $vat_rate, $created_at, $date) {
+            // Buy and Pay (from the bank) or Credit Party (owed to the party): App\Support\ChequePayment
+            $mode = ChequePayment::mode($request->input('payment_mode'));
+            if (($error = ChequePayment::error($mode, $request->input('expense_account'), $request->input('party'))) !== null) {
+                FormOnce::release();
+
+                return swal_redirect('Please try again !', $error)->withInput();
+            }
+            [$bank, $party] = ChequePayment::accounts($mode, $request->input('expense_account'), $request->input('party'));
+
+            DB::transaction(function () use ($request, $vat_rate, $created_at, $date, $mode, $bank, $party) {
                 $expense_id = DB::table('tbl_expense_main')->insertGetId([
                     'date' => $date,
                     'taxtype' => (int) $request->input('taxtype'),
-                    'expense_account' => (int) $request->input('expense_account'),
-                    'party' => (int) $request->input('party', 0),
+                    'payment_mode' => $mode,
+                    'expense_account' => $bank,
+                    'party' => $party,
                     'currency' => (int) $request->input('currency'),
                     'exchangerate' => (float) $request->input('exchangerateenterexpense', 0),
                     'memo' => (string) $request->input('memo', ''),
@@ -71,8 +83,9 @@ class EnterexpenseController extends PageController
                         'date' => $date,
                         'memo' => (string) ($memos[$i] ?? ''),
                         'taxtype' => (int) $request->input('taxtype'),
-                        'expense_account' => (int) $request->input('expense_account'),
-                        'party' => (int) $request->input('party', 0),
+                        'payment_mode' => $mode,
+                        'expense_account' => $bank,
+                        'party' => $party,
                         'currency' => (int) $request->input('currency'),
                         'exchangerate' => (float) $request->input('exchangerateenterexpense', 0),
                         'bank_account' => (int) $bank_accounts[$i],

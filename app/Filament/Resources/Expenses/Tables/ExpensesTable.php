@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Expenses\Tables;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\ExpenseMain;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\ChequePayment;
 use App\Support\Legacy;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -46,7 +47,10 @@ class ExpensesTable
                 LegacyList::dateColumn(),
                 TextColumn::make('id')->label('Cheque ID')->sortable()->searchable()->weight('bold'),
                 TextColumn::make('expense_account')->label('Bank')->html()
-                    ->state(fn (ExpenseMain $record) => new HtmlString(LegacyList::accountPath($record->expense_account, withCurrency: true, withBranch: true))),
+                    // a Credit Party cheque was not paid from a bank: it is owed to the party in the Party column
+                    ->state(fn (ExpenseMain $record) => ChequePayment::isCredit($record->payment_mode)
+                        ? new HtmlString('<b>'.e(ChequePayment::label(ChequePayment::CREDIT_PARTY)).'</b>')
+                        : new HtmlString(LegacyList::accountPath($record->expense_account, withCurrency: true, withBranch: true))),
                 LegacyList::partyColumn('party', 'Party'),
                 TextColumn::make('memo')->label('Memo')->searchable()->wrap(),
                 LegacyList::moneyColumn('total', 'Amount'),

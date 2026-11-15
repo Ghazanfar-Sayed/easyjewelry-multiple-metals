@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\ChequePayment;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,11 +33,13 @@ class Viewexpense1Controller extends PageController
             // the edited row is one line of a cheque: log the change on that cheque
             $chequeId = (int) DB::table('tbl_expense')->where('id', $id)->value('expense_id');
             $before = captureChequeState($chequeId);
+            // a line of a Credit Party cheque keeps no bank (App\Support\ChequePayment)
+            $creditLine = ChequePayment::isCredit(DB::table('tbl_expense')->where('id', $id)->value('payment_mode'));
 
             DB::table('tbl_expense')->where('id', $id)->update([
                 'date' => todbdate($request->input('date')),
                 'taxtype' => (int) $request->input('taxtype'),
-                'expense_account' => (int) $request->input('expense_account'),
+                'expense_account' => $creditLine ? 0 : (int) $request->input('expense_account'),
                 'party' => (int) $request->input('party', 0),
                 'currency' => (int) $request->input('currency'),
                 'exchangerate' => (float) $request->input('exchangerateeditexpense', 0),

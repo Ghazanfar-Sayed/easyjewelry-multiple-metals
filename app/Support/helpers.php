@@ -34,6 +34,7 @@ use App\Services\TransactionMetalAuditService;
 use App\Services\TransferMetalAuditService;
 use App\Services\SiteConfig;
 use App\Support\BalanceCache;
+use App\Support\ChequePayment;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -1031,6 +1032,8 @@ if (! function_exists('fetchpartbals')) {
             'schemebalance' => 'case when tc.type = 2 and tc.schemedetailsidpaid != 0 and sd.status = 1 then tc.amount end',
         ], fn ($q) => $q->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'tc.schemedetailsidpaid'), 'tc.date');
         $collect('tbl_journal', 'to_account', ['journalin' => 'amount'], fn ($q) => $q->where('to_party', 1));
+        // a Credit Party cheque (App\Support\ChequePayment) is owed to its party, like a Fix purchase bill
+        $collect('tbl_expense', 'party', ['chequecredit' => 'case when payment_mode = '.ChequePayment::CREDIT_PARTY.' then total end']);
         $collect('tbl_journal', 'from_account', ['journalout' => 'amount'], fn ($q) => $q->where('from_party', 1));
         // a metal opening credits the shareholder in its "From" with what it brought in
         $collect('tbl_opening_details as od', 'o.from_party', [
@@ -1078,7 +1081,7 @@ if (! function_exists('fetchpartbals')) {
             // ---- fix (currency) balance ----
             $fix_balance = $fixopening
                 + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin'))
-                - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix'));
+                - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix') + $v('chequecredit'));
 
             // ---- unfix gross-weight balance ----
             // tbl_fix_metal has no gweight column; the legacy query failed silently

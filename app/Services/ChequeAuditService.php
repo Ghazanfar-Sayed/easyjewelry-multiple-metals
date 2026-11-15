@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ChequePayment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -65,6 +66,7 @@ class ChequeAuditService extends InvoiceAuditService
                 'id' => (int) $row->id,
                 'ref' => (string) $row->memo,
                 'date' => (string) $row->date,
+                'payment' => ChequePayment::label($row->payment_mode ?? null),
                 'party_name' => static::partyName($row->party),
                 'expense_account' => static::accountName($row->expense_account),
                 'tax' => ((int) $row->taxtype === 1) ? 'Tax' : 'Tax-Free',
@@ -104,6 +106,7 @@ class ChequeAuditService extends InvoiceAuditService
     {
         return [
             ['label' => 'Date', 'key' => 'date', 'type' => 'date'],
+            ['label' => 'Payment', 'key' => 'payment', 'type' => 'text'],
             ['label' => 'Party', 'key' => 'party_name', 'type' => 'text'],
             ['label' => 'Expense account', 'key' => 'expense_account', 'type' => 'text'],
             ['label' => 'Tax', 'key' => 'tax', 'type' => 'text'],

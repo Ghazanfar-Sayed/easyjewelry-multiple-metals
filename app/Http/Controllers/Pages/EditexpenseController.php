@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\ChequePayment;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,14 @@ class EditexpenseController extends PageController
             $edited_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
             $date = todbdate($request->input('date'));
 
-            DB::transaction(function () use ($request, $id, $vat_rate, $edited_at, $date) {
+            // Buy and Pay (from the bank) or Credit Party (owed to the party): App\Support\ChequePayment
+            $mode = ChequePayment::mode($request->input('payment_mode'));
+            if (($error = ChequePayment::error($mode, $request->input('expense_account'), $request->input('party'))) !== null) {
+                return swal_redirect('Please try again !', $error)->withInput();
+            }
+            [$bank, $party] = ChequePayment::accounts($mode, $request->input('expense_account'), $request->input('party'));
+
+            DB::transaction(function () use ($request, $id, $vat_rate, $edited_at, $date, $mode, $bank, $party) {
                 $before = captureChequeState($id);
 
                 DB::table('tbl_expense')->where('expense_id', $id)->delete();
@@ -41,8 +49,9 @@ class EditexpenseController extends PageController
                 DB::table('tbl_expense_main')->where('id', $id)->update([
                     'date' => $date,
                     'taxtype' => (int) $request->input('taxtype'),
-                    'expense_account' => (int) $request->input('expense_account'),
-                    'party' => (int) $request->input('party', 0),
+                    'payment_mode' => $mode,
+                    'expense_account' => $bank,
+                    'party' => $party,
                     'currency' => (int) $request->input('currency'),
                     'exchangerate' => (float) $request->input('exchangerateeditexpense', 0),
                     'memo' => (string) $request->input('memo', ''),
@@ -74,8 +83,9 @@ class EditexpenseController extends PageController
                         'date' => $date,
                         'memo' => (string) ($memos[$i] ?? ''),
                         'taxtype' => (int) $request->input('taxtype'),
-                        'expense_account' => (int) $request->input('expense_account'),
-                        'party' => (int) $request->input('party', 0),
+                        'payment_mode' => $mode,
+                        'expense_account' => $bank,
+                        'party' => $party,
                         'currency' => (int) $request->input('currency'),
                         'exchangerate' => (float) $request->input('exchangerateeditexpense', 0),
                         'bank_account' => (int) $bank_accounts[$i],
