@@ -421,20 +421,19 @@ class OpeningFromShareholderTest extends TestCase
         $this->assertSame(0, (int) DB::table('tbl_party')->where('id', $this->customer)->value('opening_from_party'), 'nothing left to post');
     }
 
-    public function test_the_filament_party_form_lets_an_older_opening_stay_without_one(): void
+    public function test_the_filament_party_form_requires_one_on_an_older_opening_too(): void
     {
+        // every opening goes into Shareholders: an older one without a From gets one when edited
         DB::table('tbl_party')->where('id', $this->customer)->update(['currency_opening_balance' => 1000, 'currency_opening_creditdebit' => 1]);
 
         Livewire::test(ListParties::class)
-            ->callTableAction('opening', Party::query()->findOrFail($this->customer), data: [
-                'currency_opening_balance' => 1200, 'currency' => 1, 'currency_opening_creditdebit' => 1,
-                'metal_opening_balance' => 0, 'metal_opening_creditdebit' => 1, 'opening_from_party' => null,
-            ])
-            ->assertHasNoTableActionErrors();
+            ->mountTableAction('opening', Party::query()->findOrFail($this->customer))
+            ->assertTableActionDataSet(['opening_from_party' => $this->shareholder])
+            ->setTableActionData(['currency_opening_balance' => 1200, 'opening_from_party' => null])
+            ->callMountedTableAction()
+            ->assertHasTableActionErrors(['opening_from_party']);
 
-        $row = DB::table('tbl_party')->where('id', $this->customer)->first();
-        $this->assertEqualsWithDelta(1200, $row->currency_opening_balance, 1e-9);
-        $this->assertSame(0, (int) $row->opening_from_party);
+        $this->assertEqualsWithDelta(1000, DB::table('tbl_party')->where('id', $this->customer)->value('currency_opening_balance'), 1e-9);
     }
 
     public function test_a_partner_party_is_not_offered_a_from(): void
@@ -530,11 +529,11 @@ class OpeningFromShareholderTest extends TestCase
         $partner = $this->get('/ajax/ajaxedit?type=5&id='.$this->shareholder)->assertOk()->json();
         $this->assertSame([], $partner['shareholders'], 'a partner takes no other shareholder');
 
-        // an older opening starts empty and may stay so
+        // an older opening without a From starts on the default shareholder and needs one too
         DB::table('tbl_party')->where('id', $this->customer)->update(['currency_opening_balance' => 1000]);
         $older = $this->get('/ajax/ajaxedit?type=5&id='.$this->customer)->assertOk()->json();
-        $this->assertSame(0, $older['openingfromdefault']);
-        $this->assertFalse($older['openingfromneeded']);
+        $this->assertSame($this->shareholder, $older['openingfromdefault']);
+        $this->assertTrue($older['openingfromneeded']);
     }
 
     // ------------------------------------------------------------------ the lists

@@ -301,14 +301,14 @@ class Party extends Model
     }
 
     /**
-     * Whether saving this party or account opening needs a "From". As on a metal opening, an opening
-     * from before "From" existed may stay without one, and a branch without a shareholder has none to give.
+     * Whether saving this party or account opening needs a "From": always, so every opening goes into
+     * Shareholders (an older one without a From too, once it is edited); only a branch without a
+     * shareholder has none to give. The openings saved before this rule got the branch's default
+     * shareholder (migration 2026_11_09_000100_every_opening_from_a_shareholder).
      */
     public static function openingNeedsFrom(object $row): bool
     {
-        $hadOpening = (float) ($row->currency_opening_balance ?? 0) != 0 || (float) ($row->metal_opening_balance ?? 0) != 0;
-
-        return ((int) ($row->opening_from_party ?? 0) !== 0 || ! $hadOpening) && self::shareholderOptions($row->branch) !== [];
+        return self::shareholderOptions($row->branch) !== [];
     }
 
     /** What the "From" of an opening form starts on: its own, or the default shareholder when one has to be chosen. */
@@ -349,10 +349,14 @@ class Party extends Model
         return (int) $party->id;
     }
 
-    /** Deleting a branch: its Shareholders account and untouched default shareholder go too (the only way either is ever deleted). */
+    /** Deleting a branch: its Shareholders account, untouched default shareholder and empty non-barcode stock rows go too (the only way the first two are ever deleted). */
     public static function removeUntouchedShareholder(int|string $branch): void
     {
         DB::table('tbl_account')->where('branch', (int) $branch)->where('type', Account::SHAREHOLDERS)->delete();
+
+        // the empty non-barcode stock rows a deleted invoice or bill left behind (validatedeletebranch() skips them)
+        DB::table('tbl_item_nonbarcode')->where('branch', (int) $branch)
+            ->where('rem_qty', 0)->where('rem_gweight', 0)->where('rem_pweight', 0)->delete();
 
         if ($id = self::untouchedShareholder($branch)) {
             DB::table('tbl_party')->where('id', $id)->delete();
