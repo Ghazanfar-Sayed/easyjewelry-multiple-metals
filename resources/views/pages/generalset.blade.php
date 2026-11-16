@@ -188,6 +188,28 @@
         </div>
         <br>
 
+        {{-- PORT-ERA ADDITION (UAE Corporate Tax, App\Services\CorporateTaxService). --}}
+        <div class="row">
+          <div class="col-md-12" style="color:#6c757d;margin-bottom:6px">
+            <b>Corporate Tax</b> — the Corporate Tax TRN and the month the tax year starts in (Tax Filing &gt; Corporate Tax).
+          </div>
+
+          <div class="col-md-4">
+                <label>Corporate Tax TRN</label>
+                <input type="text" class="form-control" name="ct_trn" value="{{ cfg('ct_trn') }}" maxlength="30" autocomplete="off">
+          </div>
+
+          <div class="col-md-4">
+                <label>Corporate Tax year starts in</label>
+                <select class="form-control" name="ct_year_start_month">
+                  @foreach (\App\Services\CorporateTaxService::monthOptions() as $ctMonth => $ctMonthName)
+                    <option value="{{ $ctMonth }}" @selected((int) (cfg('ct_year_start_month') ?: 1) === $ctMonth)>{{ $ctMonthName }}</option>
+                  @endforeach
+                </select>
+          </div>
+        </div>
+        <br>
+
         {{-- Language and country of the printed documents (App\Support\PrintLocale) --}}
         <div class="row">
 

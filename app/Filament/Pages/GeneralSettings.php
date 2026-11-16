@@ -6,6 +6,7 @@ use App\Filament\Pages\Support\HasReadableWidth;
 use App\Http\Controllers\Pages\GeneralsetController;
 use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiSettings;
+use App\Services\CorporateTaxService;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
 use App\Support\Emirates;
@@ -105,6 +106,8 @@ class GeneralSettings extends Page
             'taan' => $r->taan ?? '',
             'vat_tax_free_sales_code' => TaxCodeResolver::taxFreeSalesCode(),
             'vat_rc_purchases' => TaxCodeResolver::rcPurchases(),
+            'ct_trn' => $r->ct_trn ?? '',
+            'ct_year_start_month' => min(12, max(1, (int) ($r->ct_year_start_month ?? 1))),
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
             // FTA plan F18
             ...array_map(fn (string $name) => PasswordPolicy::setting($name), array_combine(array_keys(PasswordPolicy::SETTINGS), array_keys(PasswordPolicy::SETTINGS))),
@@ -159,6 +162,12 @@ class GeneralSettings extends Page
                                 ->regex(TaxProfile::TRN_PATTERN)
                                 ->validationMessages(['regex' => 'The TRN must be exactly 15 digits.'])
                                 ->helperText('15 digits. Leave blank while the company is not VAT registered.'),
+                            // UAE Corporate Tax (App\Services\CorporateTaxService)
+                            TextInput::make('ct_trn')->label('Corporate Tax TRN')->maxLength(30)
+                                ->helperText('Prints on the Corporate Tax computation.'),
+                            Select::make('ct_year_start_month')->label('Corporate Tax year starts in')
+                                ->options(CorporateTaxService::monthOptions())
+                                ->native(false)->selectablePlaceholder(false)->required(),
                             Select::make('emirate')->label('Emirate')->options(Emirates::LIST)->native(false)
                                 ->helperText('Where a branch without its own emirate makes its supplies (VAT return Boxes 1a–1g).'),
                             Textarea::make('company_address')->label('Company Address')->rows(2)->maxLength(500),
@@ -466,6 +475,8 @@ class GeneralSettings extends Page
             'amount_accuracy' => (int) ($data['amount_accuracy'] ?? 0),
             'vat_tax_free_sales_code' => in_array($data['vat_tax_free_sales_code'] ?? '', TaxCodeResolver::TAX_FREE_SALES_CODES, true) ? $data['vat_tax_free_sales_code'] : 'ZR',
             'vat_rc_purchases' => ! empty($data['vat_rc_purchases']) ? 1 : 0,
+            'ct_trn' => mb_substr(trim((string) ($data['ct_trn'] ?? '')), 0, 30) ?: null,
+            'ct_year_start_month' => min(12, max(1, (int) ($data['ct_year_start_month'] ?? 1))),
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
         ]);

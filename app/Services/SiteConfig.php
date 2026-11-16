@@ -66,6 +66,9 @@ class SiteConfig
             // Settings > General "VAT rules" (FTA plan F4, App\Support\TaxCodeResolver)
             'vat_tax_free_sales_code' => (string) ($r->vat_tax_free_sales_code ?? 'ZR'),
             'vat_rc_purchases' => (bool) ($r->vat_rc_purchases ?? true),
+            // Settings > General "Corporate Tax" (App\Services\CorporateTaxService)
+            'ct_trn' => (string) ($r->ct_trn ?? ''),
+            'ct_year_start_month' => min(12, max(1, (int) ($r->ct_year_start_month ?? 1))),
             // The legacy config multiplied the stored value by 0.27218291. The column is read-only
             // in both settings screens, so a 0 (fresh install) falls back to the legacy 31.1035 —
             // every metal-rate conversion divides by this value.

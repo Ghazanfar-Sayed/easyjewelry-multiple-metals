@@ -101,6 +101,9 @@ class GeneralsetController extends PageController
                 'vat_tax_free_sales_code' => in_array((string) $request->input('vat_tax_free_sales_code'), TaxCodeResolver::TAX_FREE_SALES_CODES, true)
                     ? (string) $request->input('vat_tax_free_sales_code') : TaxCodeResolver::taxFreeSalesCode(),
                 'vat_rc_purchases' => $request->has('vat_rc_purchases') ? ($request->boolean('vat_rc_purchases') ? 1 : 0) : (TaxCodeResolver::rcPurchases() ? 1 : 0),
+                // UAE Corporate Tax (App\Services\CorporateTaxService); a form without them keeps the stored ones
+                'ct_trn' => $request->has('ct_trn') ? (mb_substr(trim((string) $request->input('ct_trn')), 0, 30) ?: null) : cfg('ct_trn'),
+                'ct_year_start_month' => min(12, max(1, (int) ($request->input('ct_year_start_month') ?: (cfg('ct_year_start_month') ?: 1)))),
                 'print_language' => array_key_exists((string) $request->input('print_language'), PrintLocale::LANGUAGES) ? (string) $request->input('print_language') : PrintLocale::language(),
                 'country' => array_key_exists((string) $request->input('country'), PrintLocale::COUNTRIES) ? (string) $request->input('country') : PrintLocale::country(),
             ]);

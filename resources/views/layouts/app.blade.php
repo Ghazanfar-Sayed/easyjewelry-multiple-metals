@@ -1868,7 +1868,7 @@
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-file-signature"></i>
-                  <p>VAT Filing<i class="right fas fa-angle-left"></i></p>
+                  <p>Tax Filing<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
                   {{-- Port-era (FTA plan F12): the VAT 201 return --}}
@@ -1876,6 +1876,13 @@
                     <a href="{{ url('/vatreturn') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>VAT Return</p>
+                    </a>
+                  </li>
+                  {{-- Port-era: UAE Corporate Tax (App\Services\CorporateTaxService) --}}
+                  <li class="nav-item">
+                    <a href="{{ url('/corporatetax') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Corporate Tax</p>
                     </a>
                   </li>
                   {{-- Port-era (FTA plan F15): the FTA Audit File --}}
