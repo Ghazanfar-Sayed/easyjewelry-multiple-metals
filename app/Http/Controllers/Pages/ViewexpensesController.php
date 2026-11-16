@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\ChequePayment;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,11 @@ class ViewexpensesController extends PageController
                 $expense_account = '<b>'.$typeacc.' > </b>'.fetchaccountname($rowexpense->expense_account).' ('.fetchcurrencyabb($rowaccount->currency ?? 0).')'.' ('.fetchbranchname($rowaccount->branch ?? 0).')';
             } else {
                 $expense_account = '<b>'.$typeacc.' > '.fetchsubaccountname($rowaccount->parentcategory ?? 0).' > </b>'.fetchaccountname($rowexpense->expense_account).' ('.fetchcurrencyabb($rowaccount->currency ?? 0).')'.' ('.fetchbranchname($rowaccount->branch ?? 0).')';
+            }
+
+            // a Credit Party cheque was not paid from a bank: it is owed to the party in the Party column
+            if (ChequePayment::isCredit($rowexpense->payment_mode ?? null)) {
+                $expense_account = '<span class="badge badge-info">'.e(ChequePayment::label(ChequePayment::CREDIT_PARTY)).'</span>';
             }
 
             $editorhtml = '-';

@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * How an Enter Cheque document is settled (tbl_expense_main.payment_mode, copied onto every
+ * tbl_expense line) — the QuickBooks split between "Write Checks / Expense" and "Enter Bill":
+ *
+ *  - BUY_AND_PAY (1, every cheque saved before this column): paid now from the bank in
+ *    `expense_account` (the columns of tbl_expense are named backwards: `expense_account` is the
+ *    bank, `bank_account` the expense account charged). fetchaccountbals() takes the total out of
+ *    that bank; the party, if any, is only a name on the cheque.
+ *  - CREDIT_PARTY (2): bought on credit from `party` (accounts payable): no bank, so
+ *    `expense_account` is 0 and no bank moves; fetchpartbals() credits the party with the total
+ *    (the same side as a Fix purchase bill), the party statement shows it as "Cheque (Credit)",
+ *    and the trial balance / general ledger post it to the party instead of a bank. The party is
+ *    paid later with an ordinary currency payment.
+ *
+ * Either way the expense lines charge their accounts and carry their VAT as before.
+ */
+class ChequePayment
+{
+    public const BUY_AND_PAY = 1;
+
+    public const CREDIT_PARTY = 2;
+
+    public const OPTIONS = [
+        self::BUY_AND_PAY => 'Buy and Pay',
+        self::CREDIT_PARTY => 'Credit Party',
+    ];
+
+    /** A posted / stored mode; anything unknown (an old row, a missing field) is Buy and Pay. */
+    public static function mode(mixed $value): int
+    {
+        return (int) $value === self::CREDIT_PARTY ? self::CREDIT_PARTY : self::BUY_AND_PAY;
+    }
+
+    public static function isCredit(mixed $value): bool
+    {
+        return self::mode($value) === self::CREDIT_PARTY;
+    }
+
+    public static function label(mixed $value): string
+    {
+        return self::OPTIONS[self::mode($value)];
+    }
+
+    /**
+     * The bank and party to store: a Credit Party cheque keeps no bank.
+     *
+     * @return array{0: int, 1: int} [expense_account (bank), party]
+     */
+    public static function accounts(mixed $mode, mixed $bank, mixed $party): array
+    {
+        return [self::isCredit($mode) ? 0 : (int) $bank, (int) $party];
+    }
+
+    /** Why the cheque cannot be saved, or null: Buy and Pay needs its bank, Credit Party its party. */
+    public static function error(mixed $mode, mixed $bank, mixed $party): ?string
+    {
+        if (self::isCredit($mode)) {
+            return (int) $party > 0 ? null : 'Select the party to credit (Credit Party).';
+        }
+
+        return (int) $bank > 0 ? null : 'Select the bank the cheque is paid from (Buy and Pay).';
+    }
+
+    /**
+     * The Credit Party cheques of a party in a date range, for the party statements: one row per
+     * cheque with the total of its lines (exactly what fetchpartbals() credits the party with).
+     *
+     * @param  array{0: string, 1: string}  $range
+     * @return Collection<int, object{id: int, date: string, created_at: string, memo: string, total: float}>
+     */
+    public static function partyCredits(int $party, array $range): Collection
+    {
+        return DB::table('tbl_expense as e')
+            ->join('tbl_expense_main as m', 'm.id', '=', 'e.expense_id')
+            ->where('e.party', $party)
+            ->where('e.payment_mode', self::CREDIT_PARTY)
+            ->whereBetween('e.date', $range)
+            ->groupBy('m.id', 'm.date', 'm.created_at', 'm.memo')
+            ->orderBy('m.id')
+            ->get(['m.id', 'm.date', 'm.created_at', 'm.memo', DB::raw('sum(e.total) as total')]);
+    }
+
+    /** What the Bank column of a list shows for a Credit Party cheque. */
+    public static function creditText(mixed $party): string
+    {
+        return 'Credit Party: '.fetchpartyname((int) $party);
+    }
+}

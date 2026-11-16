@@ -8,6 +8,7 @@ use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Models\ExpenseMain;
+use App\Support\ChequePayment;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -50,6 +51,9 @@ class EditExpense extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data['party'] = (int) ($data['party'] ?? 0) > 0 ? (int) $data['party'] : null;
+        // Buy and Pay for every cheque saved before the choice existed; a Credit Party one has no bank
+        $data['payment_mode'] = ChequePayment::mode($data['payment_mode'] ?? null);
+        $data['expense_account'] = (int) ($data['expense_account'] ?? 0) > 0 ? (int) $data['expense_account'] : null;
         if (str_starts_with((string) ($data['date'] ?? ''), '0000-00-00')) {
             $data['date'] = null;
         }
@@ -73,7 +77,13 @@ class EditExpense extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        return CreateExpense::normalize($data);
+        $data = CreateExpense::normalize($data);
+        if (($error = CreateExpense::paymentError($data)) !== null) {
+            Notification::make()->danger()->title($error)->send();
+            $this->halt();
+        }
+
+        return $data;
     }
 
     /** Copy of EditexpenseController::store(): delete the lines, update the header, re-insert the lines. */
@@ -93,6 +103,7 @@ class EditExpense extends EditRecord
             DB::table('tbl_expense_main')->where('id', $id)->update([
                 'date' => $date,
                 'taxtype' => $data['taxtype'],
+                'payment_mode' => $data['payment_mode'],
                 'expense_account' => $data['expense_account'],
                 'party' => $data['party'],
                 'currency' => $data['currency'],

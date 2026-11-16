@@ -182,7 +182,10 @@ class DailyreportController extends PageController
 
             $cheques[] = [
                 'row' => $rowexpense,
-                'accountname' => fetchaccountname($rowexpense->expense_account),
+                // a Credit Party cheque has no bank: it names the party it is owed to
+                'accountname' => \App\Support\ChequePayment::isCredit($rowexpense->payment_mode ?? null)
+                    ? \App\Support\ChequePayment::creditText($rowexpense->party)
+                    : fetchaccountname($rowexpense->expense_account),
                 'currencyabb' => fetchcurrencyabb($rowexpense->currency),
             ];
         }

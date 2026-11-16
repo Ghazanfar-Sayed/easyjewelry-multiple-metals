@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Support\ChequePayment;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -499,22 +500,42 @@ class TrialBalanceService
      * Cheques / expenses. tbl_expense names its two columns the opposite way round to what they
      * hold: `expense_account` is the BANK the cheque is drawn on, `bank_account` the expense
      * account charged (see TradingProfitService::accountMovement()).
+     *
+     * A Buy and Pay cheque is paid from that bank; a Credit Party one (App\Support\ChequePayment)
+     * has no bank and is owed to its party instead, as a bill is (accounts payable).
      */
     private function expenses(): void
     {
-        $rows = $this->split(
-            branch_scope(DB::table('tbl_expense as e')->leftJoin('tbl_expense_main as m', 'm.id', '=', 'e.expense_id'), 'm.branch', $this->branch),
+        $lines = fn () => branch_scope(DB::table('tbl_expense as e')->leftJoin('tbl_expense_main as m', 'm.id', '=', 'e.expense_id'), 'm.branch', $this->branch);
+        $exprs = [
+            'total' => 'coalesce(e.total, 0) * coalesce(e.exchangerate, 1)',
+            'vat' => 'coalesce(e.vat, 0) * coalesce(e.exchangerate, 1)',
+        ];
+
+        $paid = $this->split(
+            $lines()->where('e.payment_mode', '<>', ChequePayment::CREDIT_PARTY),
             'e.date',
-            [
-                'total' => 'coalesce(e.total, 0) * coalesce(e.exchangerate, 1)',
-                'vat' => 'coalesce(e.vat, 0) * coalesce(e.exchangerate, 1)',
-            ],
+            $exprs,
             ['bank' => 'e.expense_account', 'account' => 'e.bank_account'],
             ['Cash Disbursement', 'Cheque', 'e.expense_id'],
         );
 
-        foreach ($rows as $row) {
+        foreach ($paid as $row) {
             $this->post($this->accountKey($row['bank']), $row['v']['total'], -1);
+            $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
+            $this->post('vat', $row['v']['vat']);
+        }
+
+        $credited = $this->split(
+            $lines()->where('e.payment_mode', ChequePayment::CREDIT_PARTY),
+            'e.date',
+            $exprs,
+            ['party' => 'e.party', 'account' => 'e.bank_account'],
+            ['AP', 'Cheque', 'e.expense_id'],
+        );
+
+        foreach ($credited as $row) {
+            $this->post($this->sideKey($row['party'], 1), $row['v']['total'], -1);
             $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
             $this->post('vat', $row['v']['vat']);
         }

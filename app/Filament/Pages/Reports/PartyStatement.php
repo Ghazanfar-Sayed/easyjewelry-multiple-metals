@@ -6,6 +6,7 @@ use App\Filament\Pages\FindTransactions;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\Party;
+use App\Support\ChequePayment;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -632,6 +633,15 @@ class PartyStatement extends Page implements HasTable
                 'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (To)', 'doc_id' => $rowjournal->id, 'reference' => $rowjournal->memo,
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit_url' => $editUrl('editjournal', $rowjournal->id),
+            ]);
+        }
+
+        // Cheque bought on credit (Credit Party): owed to this party, no bank paid it
+        foreach (ChequePayment::partyCredits($id, $range) as $rowcheque) {
+            $add([
+                'date' => $rowcheque->date, 'time' => $rowcheque->created_at, 'type' => 'Cheque (Credit Party)', 'doc_id' => $rowcheque->id, 'reference' => (string) $rowcheque->memo,
+                'currency_credit' => (float) $rowcheque->total,
+                'edit_url' => $editUrl('editexpense', $rowcheque->id),
             ]);
         }
 

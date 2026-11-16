@@ -8,6 +8,7 @@ use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\TransactionMath;
 use App\Models\ExpenseMain;
+use App\Support\ChequePayment;
 use App\Support\LegacyAccess;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -111,7 +112,13 @@ class ViewExpense extends ViewRecord
                         TextEntry::make('currency')->label('Currency')
                             ->state(fn (ExpenseMain $record) => fetchcurrencyabb($record->currency)),
 
+                        TextEntry::make('payment_mode')->label('Payment')->badge()
+                            ->formatStateUsing(fn ($state) => ChequePayment::label($state))
+                            ->color(fn ($state) => ChequePayment::isCredit($state) ? 'info' : 'success'),
+
+                        // a Credit Party cheque has no bank: it is owed to the party
                         TextEntry::make('expense_account')->label('Bank')->html()->columnSpan(2)
+                            ->visible(fn (ExpenseMain $record) => ! ChequePayment::isCredit($record->payment_mode))
                             ->state(fn (ExpenseMain $record) => new HtmlString(LegacyList::accountPath($record->expense_account, withCurrency: true, withBranch: true))),
 
                         TextEntry::make('party')->label('Party')->placeholder('-')

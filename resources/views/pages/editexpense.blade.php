@@ -50,6 +50,8 @@
 
             <div class="col-md-3">
 
+            @include('partials.cheque-payment-mode', ['paymentmode' => $roweditexpense->payment_mode ?? null])
+
             </div>
 
             <div class="col-md-2">
@@ -117,7 +119,7 @@
 
 
 
-            <div class="col-md-4">
+            <div class="col-md-4 cheque-bank">
               <label>Bank</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                   <div class="input-group" >
                     <select  class="form-control expense_account" name="expense_account" id="expense_account" autocomplete="off"   required><option value="" disabled selected>Select Bank</option>{!! fetchselectaccount($branch,1,0,$currency) !!}</select>
@@ -131,7 +133,7 @@
 
 
               <div class="col-md-4">
-              <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+              <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i> <small class="text-danger cheque-party-required" style="display:none">credited with the total</small>
                   <div class="input-group" >
                     <select  class="form-control party" name="party" id="party" autocomplete="off"  ><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch,0,$currency,0,0) !!}</select>
                     <div class="input-group-append">
@@ -291,6 +293,8 @@ $(document).ready (function (){
   $(".expense_account,.bank_account").selectize();
 
   $(".party").selectize();
+
+@include('partials.cheque-payment-js')
 
 
   $('#date').datepicker({

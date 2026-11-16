@@ -198,7 +198,8 @@ class Manual
         return self::table(['Source type', 'Document', 'Transaction ID'], [
             ['AR', 'Invoice', 'INVOICE-n'], ['AR - Cancel', 'Credit note (sales return)', 'CREDITNOTE-n'],
             ['AP', 'Bill', 'BILL-n'], ['AP - Cancel', 'Debit note (purchase return)', 'DEBITNOTE-n'],
-            ['Cash Book', 'Payment / receipt', 'PAYMENTRECEIPT-n'], ['Cash Disbursement', 'Cheque (expense)', 'CHEQUE-n'],
+            ['Cash Book', 'Payment / receipt', 'PAYMENTRECEIPT-n'], ['Cash Disbursement', 'Cheque (expense), Buy and Pay', 'CHEQUE-n'],
+            ['AP', 'Cheque (expense), Credit Party', 'CHEQUE-n'],
             ['General Journal', 'Journal', 'JOURNAL-n'], ['Bank Transfer', 'Bank transfer', 'BANKTRANSFER-n'],
             ['Metal Fixing', 'Fixing', 'FIXING-n'], ['Position / Position Close', 'Metal position opened / closed', 'POSITION-n'],
             ['Loan / Loan Repayment', 'Loan, repayment', 'LOAN-n'],
