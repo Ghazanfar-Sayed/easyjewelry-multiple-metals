@@ -6,8 +6,10 @@ use App\Filament\Resources\Journals\JournalResource;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
+use App\Services\CorporateTaxService;
 use App\Support\Legacy;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -25,6 +27,24 @@ class EditJournal extends EditRecord
     protected static string $resource = JournalResource::class;
 
     protected static ?string $title = 'Edit Journal';
+
+    /**
+     * The Corporate Tax provision journal is changed only from the Corporate Tax page: opening its
+     * Edit URL goes back to the list with the notification.
+     */
+    public function mount(int|string $record): void
+    {
+        if (($year = CorporateTaxService::lockedJournal($record)) !== null) {
+            // the record only (no form fill, so no edit lock is claimed), then away
+            $this->record = $this->resolveRecord($record);
+            CorporateTaxService::notifyLocked($year);
+            $this->redirect($this->getResource()::getUrl('index'));
+
+            return;
+        }
+
+        parent::mount($record);
+    }
 
     /** Legacy redirected to viewjournals.php. */
     protected function getRedirectUrl(): string
@@ -53,6 +73,13 @@ class EditJournal extends EditRecord
     /** Copy of EditjournalController::store(). */
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
+        // posted while this form was open
+        if (($year = CorporateTaxService::lockedJournal($record->getKey())) !== null) {
+            CorporateTaxService::notifyLocked($year, 'Not saved !');
+
+            throw new Halt;
+        }
+
         $edited_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
 
         $before = captureJournalState((int) $record->id);

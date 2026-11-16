@@ -6,6 +6,7 @@ use App\Filament\Pages\Reports\AccountStatement;
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
 use App\Models\Account;
+use App\Services\CorporateTaxService;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -46,13 +47,14 @@ class AccountsTable
     /**
      * viewaccounts.php / ajaxdelete type 13 rule: the delete button is disabled
      * when tbl_expense (expense_account | bank_account) or tbl_bank_transfer
-     * (from_bank_account | to_bank_account) references the account.
+     * (from_bank_account | to_bank_account) references the account, and for the accounts of a
+     * Corporate Tax provision journal (CorporateTaxService::lockedAccount()).
      */
     public static function inUse(Account $account): bool
     {
         static $cache = [];
 
-        if ($account->isShareholders()) {
+        if ($account->isShareholders() || CorporateTaxService::lockedAccount($account->id) !== null) {
             return true;
         }
 
@@ -77,6 +79,9 @@ class AccountsTable
     {
         if ($account->isShareholders()) {
             return 'The total of the partner parties: it can be edited but not deleted';
+        }
+        if (($year = CorporateTaxService::lockedAccount($account->id)) !== null) {
+            return 'Used by the Corporate Tax provision for FY '.$year.': it cannot be deleted';
         }
 
         return self::inUse($account) ? 'Account is in use and cannot be deleted' : null;

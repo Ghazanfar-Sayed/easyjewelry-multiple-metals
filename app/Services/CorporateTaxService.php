@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use App\Exceptions\ClosedPeriodException;
+use App\Filament\Pages\Reports\CorporateTax;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Support\ClosingDate;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -271,6 +275,97 @@ class CorporateTaxService
     public function forget(): void
     {
         $this->ledger = [];
+        self::forgetLocks();
+    }
+
+    // ---- the locked provision journal -----------------------------------------------------------
+    //
+    // A posted year's provision is a tbl_journal row whose id is tbl_corporate_tax.journal_id. Only
+    // post() changes or removes it: every other screen (classic editjournal / ajaxdelete 37, the panel's
+    // Journals resource, LegacyDeleter) asks lockedJournal() and refuses. The guard sits in those paths,
+    // not in the database, so post() keeps working.
+
+    /** The container key of the request's map journal id => CT year. */
+    private const LOCKS = 'corporate-tax.locked-journals';
+
+    /** The container key of the request's map account id => CT year (the accounts of those journals). */
+    private const LOCKED_ACCOUNTS = 'corporate-tax.locked-accounts';
+
+    /** @return array<int, int> journal id => CT year of every posted provision (once per request) */
+    public static function lockedJournals(): array
+    {
+        if (! app()->bound(self::LOCKS)) {
+            $map = [];
+            foreach (DB::table('tbl_corporate_tax')->where('journal_id', '>', 0)->get(['year', 'journal_id']) as $row) {
+                $map[(int) $row->journal_id] = (int) $row->year;
+            }
+            app()->instance(self::LOCKS, $map);
+        }
+
+        return app(self::LOCKS);
+    }
+
+    /** The CT year whose provision this journal is, or null when it is an ordinary journal. */
+    public static function lockedJournal(int|string|null $journalId): ?int
+    {
+        $id = (int) $journalId;
+
+        return $id > 0 ? (self::lockedJournals()[$id] ?? null) : null;
+    }
+
+    /** The CT year of a provision journal that debits or credits this account, or null. */
+    public static function lockedAccount(int|string|null $accountId): ?int
+    {
+        if (! app()->bound(self::LOCKED_ACCOUNTS)) {
+            $map = [];
+            $journals = self::lockedJournals();
+            if ($journals !== []) {
+                foreach (DB::table('tbl_journal')->whereIn('id', array_keys($journals))->orderBy('id')->get() as $j) {
+                    foreach (['from', 'to'] as $side) {
+                        if ((int) $j->{$side.'_party'} === 0) {
+                            $map[(int) $j->{$side.'_account'}] ??= $journals[(int) $j->id];
+                        }
+                    }
+                }
+            }
+            app()->instance(self::LOCKED_ACCOUNTS, $map);
+        }
+
+        return app(self::LOCKED_ACCOUNTS)[(int) $accountId] ?? null;
+    }
+
+    /** Drop the request's maps (after post() wrote journal_id). */
+    public static function forgetLocks(): void
+    {
+        app()->forgetInstance(self::LOCKS);
+        app()->forgetInstance(self::LOCKED_ACCOUNTS);
+    }
+
+    public static function lockMessage(int $year): string
+    {
+        return 'This journal is the Corporate Tax provision for FY '.$year.'. Change it from the Corporate Tax page.';
+    }
+
+    public static function lockBadge(int $year): string
+    {
+        return 'Locked: Corporate Tax FY '.$year;
+    }
+
+    /** The classic Corporate Tax page of the year. */
+    public static function lockUrl(int $year): string
+    {
+        return url('/corporatetax?year='.$year);
+    }
+
+    /** The panel's refusal: a persistent notification with a link to the panel's Corporate Tax page. */
+    public static function notifyLocked(int $year, string $title = 'Locked journal'): void
+    {
+        Notification::make()->danger()->title($title)->body(self::lockMessage($year))->persistent()
+            ->actions([
+                Action::make('corporateTax')->label('Open Corporate Tax')->button()
+                    ->url(CorporateTax::getUrl(['year' => $year])),
+            ])
+            ->send();
     }
 
     // ---- saving ---------------------------------------------------------------------------------
@@ -291,7 +386,7 @@ class CorporateTaxService
      *
      * @return array{action: string, journal_id: ?int, computation: array}
      *
-     * @throws \App\Exceptions\ClosedPeriodException when the period's last day is closed
+     * @throws ClosedPeriodException when the period's last day is closed
      */
     public function post(int $year, int $userId, ?array $adjustments = null): array
     {
@@ -313,6 +408,7 @@ class CorporateTaxService
 
         if ($journalId === null && $amount <= 0) {
             $this->store($computation, $userId, ['journal_id' => null, 'posted_by' => $userId, 'posted_at' => now()->format('Y-m-d H:i:s')]);
+            self::forgetLocks();
 
             return ['action' => 'none', 'journal_id' => null, 'computation' => $computation];
         }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Models\Account;
+use App\Services\CorporateTaxService;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +69,11 @@ class ViewaccountsController extends PageController
 
             // the total of the partner parties: it can be edited but not deleted
             if ((int) $rowaccount->type === Account::SHAREHOLDERS) {
+                $disabled = 'disabled';
+            }
+
+            // debited or credited by a Corporate Tax provision journal
+            if (CorporateTaxService::lockedAccount($rowaccount->id) !== null) {
                 $disabled = 'disabled';
             }
 

@@ -64,7 +64,9 @@ class CorporateTax extends Page
 
     public function mount(): void
     {
-        $this->year = $this->service()->currentYear();
+        // ?year= (the link of a locked provision journal), otherwise the current tax year
+        $year = (int) request()->query('year');
+        $this->year = $year >= 2000 && $year <= 2100 ? $year : $this->service()->currentYear();
         $this->loadAdjustments();
     }
 

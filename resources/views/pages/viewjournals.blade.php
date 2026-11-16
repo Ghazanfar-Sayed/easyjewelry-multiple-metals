@@ -69,12 +69,20 @@
                             <a type="button" href="{{ url('/journalaudit?journal='.$rowjournal->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
                             @endif
                             </td>
+                    @if ($row['ct_year'])
+                    {{-- the Corporate Tax provision: changed only from the Corporate Tax page --}}
+                    <td>
+                            <a href="{{ \App\Services\CorporateTaxService::lockUrl($row['ct_year']) }}" class="badge badge-secondary" style="white-space:normal" title="{{ \App\Services\CorporateTaxService::lockMessage($row['ct_year']) }}"><i class="fas fa-lock"></i> {{ \App\Services\CorporateTaxService::lockBadge($row['ct_year']) }}</a>
+                            </td>
+                    <td></td>
+                    @else
                     <td>
                             <a type="button" href="{{ url('/editjournal?id='.$rowjournal->id) }}"   class="btn btn-warning btneditviewjournal" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>
                             </td>
                     <td>
                             <button type="button" id="{{ $rowjournal->id }}"  class="btn btn-danger btndeleteviewjournal" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
                             </td>
+                    @endif
                 </tr>
             @endforeach
 

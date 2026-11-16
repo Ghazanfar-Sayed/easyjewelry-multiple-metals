@@ -8,6 +8,7 @@ use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\TransactionMath;
 use App\Models\Journal;
+use App\Services\CorporateTaxService;
 use App\Support\LegacyAccess;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\TextEntry;
@@ -55,7 +56,16 @@ class ViewJournal extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            EditAction::make()->color('warning'),
+            // the Corporate Tax provision journal is changed only from the Corporate Tax page
+            EditAction::make()->color('warning')
+                ->hidden(fn () => JournalsTable::locked($this->getRecord())),
+            \Filament\Actions\Action::make('corporateTax')
+                ->label(fn () => CorporateTaxService::lockBadge((int) CorporateTaxService::lockedJournal($this->getRecord()->getKey())))
+                ->icon(\Filament\Support\Icons\Heroicon::OutlinedLockClosed)
+                ->color('gray')
+                ->tooltip(fn () => CorporateTaxService::lockMessage((int) CorporateTaxService::lockedJournal($this->getRecord()->getKey())))
+                ->url(fn () => \App\Filament\Pages\Reports\CorporateTax::getUrl(['year' => CorporateTaxService::lockedJournal($this->getRecord()->getKey())]))
+                ->visible(fn () => JournalsTable::locked($this->getRecord())),
             \Filament\Actions\Action::make('log')
                 ->label('Audit Log')
                 ->icon(\Filament\Support\Icons\Heroicon::OutlinedClock)

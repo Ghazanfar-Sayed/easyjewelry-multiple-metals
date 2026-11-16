@@ -4,6 +4,7 @@ namespace App\Services\Deletion;
 
 use App\Exceptions\ClosedPeriodException;
 use App\Exceptions\EditConflictException;
+use App\Services\CorporateTaxService;
 use App\Services\MetalRevaluationWriter;
 use App\Support\ClosingDate;
 use App\Support\EditGuard;
@@ -55,6 +56,7 @@ class LegacyDeleter
     /** Run the legacy delete for a (type, id) pair inside one transaction. */
     public function delete(int $type, int $id, int $userId = 0): void
     {
+        $this->guardCorporateTax($type, $id);
         $this->guardClosingDate($type, $id);
         $this->guardEditLock($type, $id, $userId);
         $this->guardVoidReason($type);
@@ -404,6 +406,19 @@ class LegacyDeleter
             }
         } catch (EditConflictException $e) {
             Notification::make()->danger()->title('Not deleted !')->body($e->getMessage())->persistent()->send();
+
+            throw new Halt;
+        }
+    }
+
+    /**
+     * The Corporate Tax provision journal of a year is changed or removed only by
+     * CorporateTaxService::post() (the Corporate Tax page), never from a delete action.
+     */
+    protected function guardCorporateTax(int $type, int $id): void
+    {
+        if ($type === self::JOURNAL && ($year = CorporateTaxService::lockedJournal($id)) !== null) {
+            CorporateTaxService::notifyLocked($year, 'Not deleted !');
 
             throw new Halt;
         }

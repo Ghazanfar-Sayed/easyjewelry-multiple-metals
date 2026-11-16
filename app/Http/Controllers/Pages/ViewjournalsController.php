@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\CorporateTaxService;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,8 @@ class ViewjournalsController extends PageController
                 'createdfmt' => date('d/m/Y h:i A', strtotime((string) $rowjournal->created_at) ?: 0),
                 // Legacy referenced an undefined $disabled here (always empty).
                 'disabled' => '',
+                // the Corporate Tax provision of a year: no edit / delete, a badge instead
+                'ct_year' => CorporateTaxService::lockedJournal($rowjournal->id),
             ];
         }
 
