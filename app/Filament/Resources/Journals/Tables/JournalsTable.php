@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Journals\Tables;
 
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\Journal;
+use App\Services\CorporateTaxService;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use Filament\Actions\EditAction;
@@ -24,7 +25,8 @@ use Illuminate\Support\HtmlString;
  *    (the legacy quirk of passing the party's currency id to fetchbranchname is kept);
  *  - creator + created timestamp, editor + edited timestamp ("-" when never edited);
  *  - the legacy page referenced an undefined $disabled, so nothing is disabled;
- *  - delete = ajaxdelete type 37.
+ *  - delete = ajaxdelete type 37;
+ *  - the Corporate Tax provision journal has no Edit / Delete and shows "Locked: Corporate Tax FY …".
  */
 class JournalsTable
 {
@@ -40,6 +42,12 @@ class JournalsTable
         return new HtmlString(LegacyList::accountPath($id, withBranch: true));
     }
 
+    /** The Corporate Tax provision journal: no Edit / Delete (CorporateTaxService::lockedJournal()). */
+    public static function locked(Journal $record): bool
+    {
+        return CorporateTaxService::lockedJournal($record->id) !== null;
+    }
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -53,7 +61,11 @@ class JournalsTable
                     ->state(fn (Journal $record) => self::side($record, 'from')),
                 TextColumn::make('to_account')->label('To')->html()
                     ->state(fn (Journal $record) => self::side($record, 'to')),
-                TextColumn::make('memo')->label('Memo')->searchable()->wrap(),
+                TextColumn::make('memo')->label('Memo')->searchable()->wrap()
+                    // the Corporate Tax provision of a year: changed only from the Corporate Tax page
+                    ->description(fn (Journal $record) => ($year = CorporateTaxService::lockedJournal($record->id)) !== null
+                        ? new HtmlString('<span style="display:inline-block;padding:1px 6px;border-radius:6px;font-size:.75rem;font-weight:600;background:rgba(107,114,128,.15)" title="'.e(CorporateTaxService::lockMessage($year)).'">&#128274; '.e(CorporateTaxService::lockBadge($year)).'</span>')
+                        : null),
                 LegacyList::moneyColumn('amount', 'Amount'),
                 TextColumn::make('creator')->label('Creator')->html()
                     ->state(fn (Journal $record) => new HtmlString(
@@ -73,8 +85,10 @@ class JournalsTable
                 LegacyList::link('log', 'Log', fn (Journal $record) => \App\Filament\Resources\JournalAudits\JournalAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 ViewAction::make()->color('info'),
-                EditAction::make()->color('warning'),
-                LegacyList::deleteAction(LegacyDeleter::JOURNAL, 'journal'),
+                EditAction::make()->color('warning')
+                    ->hidden(fn (Journal $record) => self::locked($record)),
+                LegacyList::deleteAction(LegacyDeleter::JOURNAL, 'journal')
+                    ->hidden(fn (Journal $record) => self::locked($record)),
             ]);
     }
 }

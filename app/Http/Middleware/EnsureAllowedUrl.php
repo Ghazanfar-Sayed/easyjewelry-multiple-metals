@@ -57,6 +57,10 @@ class EnsureAllowedUrl
         'vatreturn' => 'vatreport',
         'vatreturnfile' => 'vatreport',
         'ftaauditfile' => 'vatreport',
+        // UAE Corporate Tax (posting the provision is for administrators only)
+        'corporatetax' => 'vatreport',
+        'corporatetaxpost' => 'vatreport',
+        'corporatetaxprint' => 'vatreport',
         'voideddocuments' => 'vatreport',
         'debitnote' => 'createinvoice',
         // supplier credit applied to a saved bill (App\Support\SupplierCredit) is an edit of the bill

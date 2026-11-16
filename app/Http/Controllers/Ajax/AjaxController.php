@@ -11,6 +11,7 @@ use App\Models\PartyType;
 use App\Models\Salesman;
 use App\Models\VatCode;
 use App\Services\BranchStockPull;
+use App\Services\CorporateTaxService;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\GoldRateFeed;
 use App\Services\MetalRates;
@@ -208,6 +209,21 @@ class AjaxController extends Controller
         // A Shareholders account and a default shareholder can be edited but never deleted.
         abort_if($type === 13 && (int) DB::table('tbl_account')->where('id', $id)->value('type') === Account::SHAREHOLDERS, 403);
         abort_if($type === 5 && (int) DB::table('tbl_party')->where('id', $id)->value('is_system') === 1, 403);
+        // The Corporate Tax provision journal (and its two accounts) change only from the Corporate Tax page.
+        $ctYear = match ($type) {
+            37 => CorporateTaxService::lockedJournal($id),
+            13 => CorporateTaxService::lockedAccount($id),
+            default => null,
+        };
+        if ($ctYear !== null) {
+            return response()->json([
+                'conflict' => true,
+                'title' => 'Not deleted !',
+                'message' => $type === 37 ? CorporateTaxService::lockMessage($ctYear)
+                    : 'This account is used by the Corporate Tax provision for FY '.$ctYear.'. Change it from the Corporate Tax page.',
+                'url' => CorporateTaxService::lockUrl($ctYear),
+            ], 409);
+        }
         // FTA plan F16: an invoice, return or bill is voided with a reason (kept in tbl_voided_document)
         VoidRegister::setReason($request->input('void_reason'));
         if (VoidRegister::voids($type) && VoidRegister::reason() === null) {

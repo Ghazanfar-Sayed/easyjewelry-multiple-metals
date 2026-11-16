@@ -38,7 +38,7 @@ class FtaAuditFile extends Page implements HasTable
 
     protected static ?string $title = 'FTA Audit File';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $slug = 'reports/fta-audit-file';
 

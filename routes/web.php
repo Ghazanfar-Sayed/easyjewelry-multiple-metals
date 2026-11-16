@@ -444,6 +444,11 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/vatreturn', [Pages\VatreturnController::class, 'store']);
         // FTA plan F13: the VAT return file (.xlsx / .xml)
         Route::get('/vatreturnfile', [Pages\VatreturnController::class, 'file'])->name('vatreturnfile');
+        // UAE Corporate Tax (opened by the vatreport permission; posting the provision is for administrators)
+        Route::get('/corporatetax', [Pages\CorporatetaxController::class, 'index'])->name('corporatetax');
+        Route::post('/corporatetax', [Pages\CorporatetaxController::class, 'store']);
+        Route::post('/corporatetaxpost', [Pages\CorporatetaxController::class, 'post'])->name('corporatetaxpost');
+        Route::get('/corporatetaxprint', [Pages\CorporatetaxController::class, 'print'])->name('corporatetaxprint');
         // FTA plan F15: the FTA Audit File (FAF, .csv)
         Route::get('/ftaauditfile', [Pages\FtaauditfileController::class, 'index'])->name('ftaauditfile');
         // FTA plan F8: tax debit notes (issued by those who may create invoices, printed by those who may list them)

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\CorporateTaxService;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -9,9 +10,29 @@ use Illuminate\Support\Facades\DB;
 /** Port of editjournal.php — "Edit Journal" (tbl_journal). */
 class EditjournalController extends PageController
 {
+    /**
+     * The Corporate Tax provision journal is changed only from the Corporate Tax page: back to the
+     * list with a popup that links there.
+     */
+    public static function refuseLocked(int $id)
+    {
+        if (($year = CorporateTaxService::lockedJournal($id)) === null) {
+            return null;
+        }
+
+        return redirect('/viewjournals')->with('swal', [
+            'title' => 'Locked journal', 'text' => CorporateTaxService::lockMessage($year), 'icon' => 'warning',
+            'url' => CorporateTaxService::lockUrl($year), 'link' => 'Open Corporate Tax',
+        ]);
+    }
+
     public function index(Request $request)
     {
         $id = (int) $request->query('id');
+
+        if ($refused = self::refuseLocked($id)) {
+            return $refused;
+        }
 
         $roweditjournal = DB::table('tbl_journal')->where('id', $id)->first();
         $currency = $roweditjournal->currency ?? null;
@@ -25,6 +46,10 @@ class EditjournalController extends PageController
     public function store(Request $request)
     {
         $id = (int) $request->query('id');
+
+        if ($refused = self::refuseLocked($id)) {
+            return $refused;
+        }
 
         if ($request->has('saveeditjournal')) {
             $edited_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
