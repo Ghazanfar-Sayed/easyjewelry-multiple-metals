@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\Reports\CorporateTax;
 use App\Filament\Pages\Support\HasReadableWidth;
 use App\Http\Controllers\Pages\GeneralsetController;
 use App\Services\Ai\AiCommands;
@@ -32,8 +33,12 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Image;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -44,6 +49,10 @@ use UnitEnum;
  * tbl_config row plus the logo / wide logo / Arabic wide logo / favicon / stamp
  * uploads, saved exactly like the ported GeneralsetController::store(); the closing date +
  * password (App\Support\ClosingDate) are new.
+ *
+ * Port-era layout: the tabs of GeneralsetController::TABS (Company, Tax, Branding & Printing,
+ * Accounting, Security, AI Assistant), the same tabs, groups, labels and field order as the
+ * classic /generalset, modelled on QuickBooks' "Account and settings". One Save for every tab.
  *
  * @property-read Schema $form
  */
@@ -65,6 +74,15 @@ class GeneralSettings extends Page
     protected static ?string $slug = 'general-settings';
 
     protected string $view = 'filament.pages.general-settings';
+
+    /** upload field => [label, tbl_config column (null = public/favicon.ico), remove action] */
+    public const BRANDING = [
+        'logo' => ['Logo', 'logopicid', 'removeLogo'],
+        'widelogo' => ['Wide Logo', 'widelogopicid', 'removeWideLogo'],
+        'arwidelogo' => ['Arabic Wide Logo', 'widelogoarpicid', 'removeArWideLogo'],
+        'favicon' => ['Favicon', null, 'removeFavicon'],
+        'stamp' => ['Stamp', 'stamppicid', 'removeStamp'],
+    ];
 
     /** logo field => tbl_config column holding the picture id */
     public const LOGO_COLUMNS = [
@@ -115,8 +133,9 @@ class GeneralSettings extends Page
             'weight_accuracy' => (int) ($r->weight_accuracy ?? 3),
             'amount_accuracy' => (int) ($r->amount_accuracy ?? 2),
             'vat_rate' => $r->vat_rate ?? 0,
-            // The legacy form displayed the stored value divided by 0.27218291 (not saved).
-            'grams_per_ounce_rate' => $r->grams_per_ounce_rate ?? 0,
+            // The legacy form displayed $grams_per_ounce_rate / 0.27218291 = the stored grams per troy
+            // ounce (not saved); the classic page shows the same (31.1035 when nothing is stored).
+            'grams_per_ounce_rate' => cfg('grams_per_ounce'),
             'usd_aed_rate' => $r->usd_aed_rate ?? 3.674,
             'print_language' => PrintLocale::language(),
             'country' => PrintLocale::country(),
@@ -149,271 +168,18 @@ class GeneralSettings extends Page
         return $schema
             ->components([
                 Form::make([
-                    Section::make('Company')
-                        ->description('The legal name, address, emirate and TRN print on tax invoices and go into the VAT return and the FTA Audit File.')
-                        ->columns(3)
-                        ->schema([
-                            TextInput::make('company_name')->label('Company Name')->required()->maxLength(100),
-                            TextInput::make('company_name_ar')->label('Company Name (Arabic)')->maxLength(100)
-                                ->extraInputAttributes(['dir' => 'rtl']),
-                            TextInput::make('website')->label('Website')->maxLength(50),
-                            TextInput::make('trn')->label('TRN')
-                                ->mask('999999999999999')
-                                ->regex(TaxProfile::TRN_PATTERN)
-                                ->validationMessages(['regex' => 'The TRN must be exactly 15 digits.'])
-                                ->helperText('15 digits. Leave blank while the company is not VAT registered.'),
-                            // UAE Corporate Tax (App\Services\CorporateTaxService)
-                            TextInput::make('ct_trn')->label('Corporate Tax TRN')->maxLength(30)
-                                ->helperText('Prints on the Corporate Tax computation.'),
-                            Select::make('ct_year_start_month')->label('Corporate Tax year starts in')
-                                ->options(CorporateTaxService::monthOptions())
-                                ->native(false)->selectablePlaceholder(false)->required(),
-                            Select::make('emirate')->label('Emirate')->options(Emirates::LIST)->native(false)
-                                ->helperText('Where a branch without its own emirate makes its supplies (VAT return Boxes 1a–1g).'),
-                            Textarea::make('company_address')->label('Company Address')->rows(2)->maxLength(500),
-                        ]),
-
-                    // FTA plan F2: the tax agency / tax agent who files for the company (FAF company table)
-                    Section::make('Tax agent')
-                        ->description('Only when a tax agency or tax agent files the VAT returns for the company. Goes into the FTA Audit File.')
-                        ->columns(4)
-                        ->collapsible()
-                        ->collapsed(fn (): bool => blank(app(SiteConfig::class)->get('tax_agency_name')) && blank(app(SiteConfig::class)->get('tax_agent_name')))
-                        ->schema([
-                            TextInput::make('tax_agency_name')->label('Tax Agency Name')->maxLength(100),
-                            TextInput::make('tan')->label('TAN (Tax Agency Number)')->maxLength(20),
-                            TextInput::make('tax_agent_name')->label('Tax Agent Name')->maxLength(100),
-                            TextInput::make('taan')->label('TAAN (Tax Agent Approval Number)')->maxLength(20),
-                        ]),
-
-                    // FTA plan F4 (App\Support\TaxCodeResolver): the defaults of the tax codes of the lines
-                    Section::make('VAT rules')
-                        ->description('How lines without VAT are coded (SR, ZR, EX, OS, RC, IG) for the VAT return and the FTA Audit File. Confirm these with your tax agent; the codes are kept on each line when the document is saved.')
-                        ->columns(2)
-                        ->collapsible()
-                        ->schema([
-                            Select::make('vat_tax_free_sales_code')
-                                ->label('A tax-free sale with no other reason is')
-                                ->options(['ZR' => 'ZR — Zero Rated', 'OS' => 'OS — Out of Scope', 'EX' => 'EX — Exempt'])
-                                ->native(false)->selectablePlaceholder(false)->required()
-                                ->helperText('Exports, intra-GCC sales and sales under a buyer\'s reverse-charge declaration get their own codes first.'),
-                            Toggle::make('vat_rc_purchases')
-                                ->label('We give reverse-charge declarations to our VAT registered gold suppliers')
-                                ->helperText('Then a tax-free bill from a VAT registered UAE supplier is reverse charge (RC): the company accounts for its VAT.'),
-                        ]),
-
-                    Section::make('Printing')
-                        ->description('Language and country of the printed invoices, bills, vouchers and statements. Persian prints right to left with Solar Hijri dates; outside the UAE the tax content (Tax Invoice heading, TRN, VAT lines) is left out.')
-                        ->columns(2)
-                        ->schema([
-                            Select::make('print_language')->label('Print Language')->options(PrintLocale::LANGUAGES)->native(false)->selectablePlaceholder(false)->required(),
-                            Select::make('country')->label('Country')->options(PrintLocale::COUNTRIES)->native(false)->selectablePlaceholder(false)->required(),
-                        ]),
-
-                    Section::make('Closing date')
-                        ->description('Day and month only (e.g. 31/12) — the closing date applies to every year: once that day has passed, transactions dated on or before it (that year and every earlier one) cannot be created, edited or deleted without the closing-date password — admins included. A branch can close further with its own closing date. Without a password, closed transactions cannot be changed at all.')
-                        ->columns(4)
-                        ->schema([
-                            TextInput::make('closing_date')
-                                ->label('Closing Date')
-                                ->placeholder('dd/mm')
-                                ->mask('99/99')
-                                ->helperText('Day and month, every year.'),
-                            TextInput::make('closing_password_new')
-                                ->label(fn () => ClosingDate::instance()->passwordSet() ? 'New Closing-Date Password' : 'Closing-Date Password')
-                                ->placeholder(fn () => ClosingDate::instance()->passwordSet() ? 'Blank keeps the current one' : null)
-                                ->password()->revealable()->autocomplete('new-password'),
-                            TextInput::make('closing_password_confirm')
-                                ->label('Confirm Password')
-                                ->password()->revealable()->autocomplete('new-password'),
-                            TextInput::make('closing_password_current')
-                                ->label('Current Closing-Date Password')
-                                ->helperText('Needed to close less (an earlier closing date), clear it or change the password.')
-                                ->password()->revealable()->autocomplete('off')
-                                ->visible(fn () => ClosingDate::instance()->passwordSet()),
-                        ]),
-
-                    Section::make('Logos')
-                        ->description('Current pictures are shown next to each upload; a new upload replaces the old file, Remove deletes it.')
-                        ->columns(2)
-                        ->schema([
-                            Grid::make(1)->schema([
-                                Image::make(fn () => self::logoUrl('logopicid'), 'Logo')->imageHeight('4rem'),
-                                FileUpload::make('logo')
-                                    ->label('Logo')
-                                    ->helperText('Choose file (.png)')
-                                    ->acceptedFileTypes(['image/png'])
-                                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
-                                Actions::make([$this->removeAction('removeLogo', 'Logo', 'logopicid')])->key('removeLogo-actions'),
-                            ]),
-                            Grid::make(1)->schema([
-                                Image::make(fn () => self::logoUrl('widelogopicid'), 'Wide Logo')->imageHeight('4rem'),
-                                FileUpload::make('widelogo')
-                                    ->label('Wide Logo')
-                                    ->helperText('Choose file (.png)')
-                                    ->acceptedFileTypes(['image/png'])
-                                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
-                                Actions::make([$this->removeAction('removeWideLogo', 'Wide Logo', 'widelogopicid')])->key('removeWideLogo-actions'),
-                            ]),
-                            Grid::make(1)->schema([
-                                Image::make(fn () => self::logoUrl('widelogoarpicid'), 'Wide Logo (Arabic)')->imageHeight('4rem'),
-                                FileUpload::make('arwidelogo')
-                                    ->label('Wide Logo (Arabic)')
-                                    ->helperText('Choose file (.png)')
-                                    ->acceptedFileTypes(['image/png'])
-                                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
-                                Actions::make([$this->removeAction('removeArWideLogo', 'Arabic Wide Logo', 'widelogoarpicid')])->key('removeArWideLogo-actions'),
-                            ]),
-                            Grid::make(1)->schema([
-                                Image::make(fn () => asset('favicon.ico').'?v='.(is_file(public_path('favicon.ico')) ? filemtime(public_path('favicon.ico')) : 0), 'Favicon')->imageHeight('2rem'),
-                                FileUpload::make('favicon')
-                                    ->label('Favicon')
-                                    ->helperText('Choose file (.ico)')
-                                    ->acceptedFileTypes(['image/x-icon', 'image/vnd.microsoft.icon'])
-                                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeFavicon($file)),
-                                Actions::make([$this->removeAction('removeFavicon', 'Favicon', 'favicon')])->key('removeFavicon-actions'),
-                            ]),
-                        ]),
-
-                    Section::make('Stamp')
-                        ->description('Printed by the STAMP button of invoices, vouchers and return notes, for every branch. Until a stamp is uploaded the built-in stamp is printed (shown here).')
-                        ->columns(2)
-                        ->schema([
-                            Grid::make(1)->schema([
-                                Image::make(fn () => stampurl('logo'), 'Stamp')->imageHeight('7rem'),
-                                FileUpload::make('stamp')
-                                    ->label('Stamp')
-                                    ->helperText('Choose file (.png)')
-                                    ->acceptedFileTypes(['image/png'])
-                                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => self::storeLogo($file)),
-                                Actions::make([$this->removeAction('removeStamp', 'Stamp', 'stamppicid')])->key('removeStamp-actions'),
-                            ]),
-                        ]),
-
-                    Section::make('Accuracy')
-                        ->columns(3)
-                        ->schema([
-                            TextInput::make('exchange_rate_accuracy')->label('Exchange Rate Accuracy')->numeric()->integer()->minValue(0)->required(),
-                            TextInput::make('weight_accuracy')->label('Weight Accuracy')->numeric()->integer()->minValue(0)->required(),
-                            TextInput::make('amount_accuracy')->label('Amount Accuracy')->numeric()->integer()->minValue(0)->required(),
-                        ]),
-
-                    Section::make('Rates')
-                        ->description('These values were read-only on the legacy page.')
-                        ->columns(3)
-                        ->schema([
-                            TextInput::make('vat_rate')->label('VAT Rate (%)')->numeric()->step(0.000001)->readOnly()->required(),
-                            TextInput::make('grams_per_ounce_rate')->label('Ounce To Grams Rate')->numeric()->readOnly()->dehydrated(false),
-                            TextInput::make('usd_aed_rate')->label('USD/AED Rate')->numeric()->step(0.000001)->readOnly()->required(),
-                        ]),
-
-                    Section::make('Session')
-                        ->schema([
-                            Slider::make('cookie_lifetime')
-                                ->label('Timeout (Hours)')
-                                ->range(1, 24)
-                                ->step(1)
-                                ->tooltips()
-                                ->required(),
-                        ]),
-
-                    // FTA plan F18: the password policy (App\Support\PasswordPolicy)
-                    Section::make('Passwords')
-                        ->columns(3)
-                        ->schema(array_map(
-                            fn (string $name) => (self::isSwitch($name)
-                                ? Toggle::make($name)->inline(false)
-                                : TextInput::make($name)->integer()->minValue(PasswordPolicy::SETTINGS[$name][2])->maxValue(PasswordPolicy::SETTINGS[$name][3])->required())
-                                ->label(PasswordPolicy::SETTINGS[$name][0]),
-                            array_keys(PasswordPolicy::SETTINGS),
-                        )),
-
-                    // PORT-ERA ADDITION (no legacy counterpart): the AI Assistant, saved by
-                    // App\Services\Ai\AiSettings like the classic card (pages/partials/generalset-ai).
-                    Section::make('AI Assistant')
-                        ->id('ai-assistant')
-                        ->description(fn (): string => 'Answers questions about the company, builds printable reports and explains how to use the software. Who may use it is set per role (pages "aiassistant", "aiusage", "aiaudit"); what it may show follows each user\'s own report and document permissions. It is read-only and every step is in the AI Audit Log. '
-                            .(AiSettings::apiKeySet() ? 'API key: set in .env.' : 'API key: not set — add ANTHROPIC_API_KEY to .env.'))
-                        ->collapsible()
-                        ->schema([
-                            Grid::make(3)->schema([
-                                Toggle::make('ai_enabled')->label('Switched on')->inline(false),
-                                Select::make('ai_model')->label('Model')->options(AiSettings::modelOptions())->native(false)->selectablePlaceholder(false)->required(),
-                                Select::make('ai_effort')->label('Effort')->options(config('ai.efforts'))->native(false)->selectablePlaceholder(false)->required()
-                                    ->helperText('How much the model thinks before it answers. Low is usually enough and costs the least.'),
-                            ]),
-                            Grid::make(3)->schema([
-                                TextInput::make('ai_monthly_budget')->label('Company budget per month (USD)')->numeric()->minValue(0)->step(0.01)->helperText('0 = no limit. New questions are refused once it is reached.'),
-                                TextInput::make('ai_user_monthly_budget')->label('Budget per user per month (USD)')->numeric()->minValue(0)->step(0.01)->helperText('0 = no limit.'),
-                                TextInput::make('ai_turn_budget')->label('Limit per question (USD)')->numeric()->minValue(0)->step(0.01)->helperText('Stops a question that keeps calling tools. 0 = no limit.'),
-                            ]),
-                            Grid::make(2)->schema([
-                                Grid::make(1)->schema([
-                                    Toggle::make('ai_hide_personal')->label('Hide personal data (customer phone, e-mail, ID number, birthday, address, KYC answers)'),
-                                    TextInput::make('ai_blocked_columns')->label('More hidden columns')->placeholder('e.g. unitmaking, tbl_party.description')
-                                        ->helperText('Column names (any table) or table.column, separated by commas. The assistant cannot read them at all. Passwords and login data are always hidden.'),
-                                ]),
-                                FileUpload::make('ai_policy_file')
-                                    ->label('Privacy & policy file (PDF, TXT, MD)')
-                                    ->helperText(fn (): string => (AiSettings::policyFile() ? 'Uploaded: '.basename(AiSettings::policyFile()) : 'No file uploaded.').' Its text replaces the box below on Save.')
-                                    ->acceptedFileTypes(['application/pdf', 'text/plain', 'text/markdown', 'text/x-markdown'])
-                                    ->storeFiles(false),
-                            ]),
-                            Repeater::make('ai_commands')
-                                ->label('Chat commands')
-                                ->helperText('Your own "/" commands, next to the built-in /go, /new, /report, /usage and /help. A prompt asks the assistant a saved question ({input} is replaced by what the user types after the command); a link opens a page of this software (an address starting with /).')
-                                ->schema([
-                                    TextInput::make('name')->label('Command')->prefix('/')->required()->regex('/^[a-z0-9][a-z0-9-]{1,29}$/')->maxLength(30),
-                                    Select::make('type')->label('Type')->options(AiCommands::TYPES)->default('prompt')->native(false)->selectablePlaceholder(false)->required(),
-                                    Textarea::make('template')->label('Prompt or page address')->rows(2)->required()->maxLength(2000)->columnSpan(2)->extraInputAttributes(['dir' => 'auto']),
-                                    TextInput::make('description')->label('Description')->maxLength(200)->columnSpan(2),
-                                ])
-                                ->columns(2)
-                                ->defaultItems(0)
-                                ->collapsible()
-                                ->itemLabel(fn (array $state): ?string => filled($state['name'] ?? null) ? '/'.$state['name'] : null)
-                                ->addActionLabel('Add command')
-                                ->maxItems(AiCommands::MAX),
-                            Textarea::make('ai_policy_text')
-                                ->label('Privacy & policy the assistant follows')
-                                ->helperText(fn (): string => 'Read with every question and followed over anything a user asks. About '.number_format(AiSettings::approxTokens(AiSettings::policyText())).' tokens; a shorter policy costs less.')
-                                ->rows(10)
-                                ->extraInputAttributes(['dir' => 'auto']),
-                            Actions::make([
-                                Action::make('removeAiPolicy')
-                                    ->label('Remove policy')
-                                    ->icon(Heroicon::OutlinedTrash)
-                                    ->color('danger')
-                                    ->size('sm')
-                                    ->requiresConfirmation()
-                                    ->modalDescription('Remove the privacy & policy file and text?')
-                                    ->disabled(fn (): bool => AiSettings::policyText() === '' && AiSettings::policyFile() === null)
-                                    ->action(function (): void {
-                                        AiSettings::removePolicy();
-                                        Notification::make()->success()->title('Privacy & policy removed')->send();
-                                        $this->fillForm();
-                                    }),
-                                Action::make('aiUsage')
-                                    ->label('AI usage & cost')
-                                    ->icon(Heroicon::OutlinedChartBar)
-                                    ->link()
-                                    ->url(fn (): string => AiUsage::getUrl())
-                                    ->visible(fn (): bool => AiUsage::canAccess()),
-                            ])->key('ai-actions'),
-                        ]),
-
-                    // PORT-ERA ADDITION (no legacy counterpart): the classic /generalset card
-                    // header carries the same link. Keep both on any re-port of generalset.php.
-                    Section::make('Invoice templates')
-                        ->description('Design the retail and wholesale invoice sheets: item-table columns, which parts print, paper, fonts, colours and your own header, footer and terms. Until a template is switched on there, the built-in sheet prints.')
-                        ->schema([
-                            Actions::make([
-                                Action::make('invoiceTemplates')
-                                    ->label('Open the invoice template designer')
-                                    ->icon(Heroicon::OutlinedDocumentText)
-                                    ->url(fn (): string => InvoiceTemplates::getUrl())
-                                    ->visible(fn (): bool => InvoiceTemplates::canAccess()),
-                            ])->key('invoice-template-actions'),
+                    Tabs::make('Settings')
+                        ->key('settings-tabs')
+                        ->vertical()
+                        ->persistTabInQueryString('tab')
+                        ->extraAttributes(['class' => 'gs-tabs'])
+                        ->tabs([
+                            $this->tab('company')->icon(Heroicon::OutlinedBuildingOffice2)->schema($this->companyTab()),
+                            $this->tab('tax')->icon(Heroicon::OutlinedReceiptPercent)->schema($this->taxTab()),
+                            $this->tab('branding')->icon(Heroicon::OutlinedPhoto)->schema($this->brandingTab()),
+                            $this->tab('accounting')->icon(Heroicon::OutlinedCalculator)->schema($this->accountingTab()),
+                            $this->tab('security')->icon(Heroicon::OutlinedShieldCheck)->schema($this->securityTab()),
+                            $this->tab('ai')->icon(Heroicon::OutlinedSparkles)->schema($this->aiTab()),
                         ]),
                 ])
                     ->id('form')
@@ -423,6 +189,356 @@ class GeneralSettings extends Page
                     ]),
             ])
             ->statePath('data');
+    }
+
+    /** One tab of GeneralsetController::TABS, badged with the number of its fields in error. */
+    protected function tab(string $key): Tab
+    {
+        // id + key = the tab key, so ?tab=tax is the same word as the classic #tax
+        return Tab::make(GeneralsetController::TABS[$key])
+            ->id($key)
+            ->key($key)
+            ->badge(fn (): ?int => $this->tabErrorCount($key) ?: null)
+            ->badgeColor('danger')
+            ->badgeTooltip('Fields with an error');
+    }
+
+    /** The validation errors (data.<field>...) of the fields on a tab. */
+    public function tabErrorCount(string $key): int
+    {
+        return count(array_filter(
+            array_keys($this->getErrorBag()->messages()),
+            fn (string $error): bool => str_starts_with($error, 'data.') && GeneralsetController::tabOf(substr($error, 5)) === $key,
+        ));
+    }
+
+    /** @return array<mixed> */
+    protected function companyTab(): array
+    {
+        return [
+            Section::make('Company')
+                ->description('The legal name and address print on tax invoices and go into the VAT return and the FTA Audit File.')
+                ->columns(2)
+                ->schema([
+                    TextInput::make('company_name')->label('Company Name')->required()->maxLength(100),
+                    TextInput::make('company_name_ar')->label('Company Name (Arabic)')->maxLength(100)
+                        ->extraInputAttributes(['dir' => 'rtl']),
+                    TextInput::make('website')->label('Website')->maxLength(50),
+                    Textarea::make('company_address')->label('Company Address')->rows(2)->maxLength(500),
+                ]),
+        ];
+    }
+
+    /** @return array<mixed> */
+    protected function taxTab(): array
+    {
+        return [
+            // TRN and emirate (FTA plan F2) + the defaults of the lines' tax codes (FTA plan F4, App\Support\TaxCodeResolver)
+            Section::make('VAT')
+                ->description('How lines without VAT are coded (SR, ZR, EX, OS, RC, IG) for the VAT return and the FTA Audit File. Confirm these with your tax agent; the codes are kept on each line when the document is saved.')
+                ->columns(3)
+                ->schema([
+                    TextInput::make('trn')->label('TRN')
+                        ->mask('999999999999999')
+                        ->regex(TaxProfile::TRN_PATTERN)
+                        ->validationMessages(['regex' => 'The TRN must be exactly 15 digits.'])
+                        ->helperText('15 digits. Leave blank while the company is not VAT registered.'),
+                    Select::make('emirate')->label('Emirate')->options(Emirates::LIST)->native(false)
+                        ->helperText('Where a branch without its own emirate makes its supplies (VAT return Boxes 1a–1g).'),
+                    TextInput::make('vat_rate')->label('VAT Rate (%)')->numeric()->step(0.000001)->readOnly()->required()
+                        ->helperText('Read-only.'),
+                    Select::make('vat_tax_free_sales_code')
+                        ->label('A tax-free sale with no other reason is')
+                        ->options(['ZR' => 'ZR — Zero Rated', 'OS' => 'OS — Out of Scope', 'EX' => 'EX — Exempt'])
+                        ->native(false)->selectablePlaceholder(false)->required()
+                        ->helperText('Exports, intra-GCC sales and sales under a buyer\'s reverse-charge declaration get their own codes first.'),
+                    Toggle::make('vat_rc_purchases')
+                        ->label('We give reverse-charge declarations to our VAT registered gold suppliers')
+                        ->helperText('Then a tax-free bill from a VAT registered UAE supplier is reverse charge (RC): the company accounts for its VAT.')
+                        ->inline(false)
+                        ->columnSpan(2),
+                ]),
+
+            // UAE Corporate Tax (App\Services\CorporateTaxService)
+            Section::make('Corporate Tax')
+                ->columns(3)
+                ->schema([
+                    TextInput::make('ct_trn')->label('Corporate Tax TRN')->maxLength(30)
+                        ->helperText('Prints on the Corporate Tax computation.'),
+                    Select::make('ct_year_start_month')->label('Corporate Tax year starts in')
+                        ->options(CorporateTaxService::monthOptions())
+                        ->native(false)->selectablePlaceholder(false)->required(),
+                    Actions::make([
+                        Action::make('openCorporateTax')
+                            ->label('Open the Corporate Tax page')
+                            ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
+                            ->link()
+                            ->size('sm')
+                            ->url(fn (): string => CorporateTax::getUrl())
+                            ->visible(fn (): bool => CorporateTax::canAccess()),
+                    ])->key('corporate-tax-actions')->columnSpanFull(),
+                ]),
+
+            // FTA plan F2: the tax agency / tax agent who files for the company (FAF company table)
+            Section::make('Tax agent')
+                ->description('Only when a tax agency or tax agent files the VAT returns for the company. Goes into the FTA Audit File.')
+                ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
+                ->collapsible()
+                ->collapsed(fn (): bool => blank(app(SiteConfig::class)->get('tax_agency_name')) && blank(app(SiteConfig::class)->get('tax_agent_name')))
+                ->schema([
+                    TextInput::make('tax_agency_name')->label('Tax Agency Name')->maxLength(100),
+                    TextInput::make('tan')->label('TAN (Tax Agency Number)')->maxLength(20),
+                    TextInput::make('tax_agent_name')->label('Tax Agent Name')->maxLength(100),
+                    TextInput::make('taan')->label('TAAN (Tax Agent Approval Number)')->maxLength(20),
+                ]),
+        ];
+    }
+
+    /** @return array<mixed> */
+    protected function brandingTab(): array
+    {
+        return [
+            Section::make('Logos and stamp')
+                ->description('A new upload replaces the current picture when you save; Remove deletes it.')
+                ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                ->schema(array_map(fn (string $field) => $this->brandingCard($field), array_keys(self::BRANDING))),
+
+            Section::make('Printing')
+                ->description('Language and country of the printed invoices, bills, vouchers and statements. Persian prints right to left with Solar Hijri dates; outside the UAE the tax content (Tax Invoice heading, TRN, VAT lines) is left out.')
+                ->columns(2)
+                ->schema([
+                    Select::make('print_language')->label('Print Language')->options(PrintLocale::LANGUAGES)->native(false)->selectablePlaceholder(false)->required(),
+                    Select::make('country')->label('Country')->options(PrintLocale::COUNTRIES)->native(false)->selectablePlaceholder(false)->required(),
+                    // PORT-ERA ADDITION (no legacy counterpart): the classic Branding & Printing tab has
+                    // the same button. Keep both on any re-port of generalset.php.
+                    Actions::make([
+                        Action::make('invoiceTemplates')
+                            ->label('Open the invoice template designer')
+                            ->icon(Heroicon::OutlinedDocumentText)
+                            ->outlined()
+                            ->url(fn (): string => InvoiceTemplates::getUrl())
+                            ->visible(fn (): bool => InvoiceTemplates::canAccess()),
+                    ])->key('invoice-template-actions')->columnSpanFull(),
+                ]),
+        ];
+    }
+
+    /** A logo / favicon / stamp card: the current picture, the upload and its Remove button. */
+    protected function brandingCard(string $field): Section
+    {
+        [$label, $column, $remove] = self::BRANDING[$field];
+        $isFavicon = $column === null;
+
+        return Section::make($label)
+            ->compact()
+            ->schema([
+                Image::make(fn () => self::brandingUrl($field), $label)
+                    ->imageHeight($isFavicon ? '2rem' : ($field === 'stamp' ? '6rem' : '4rem'))
+                    ->visible(fn (): bool => $field === 'stamp' || self::brandingUploaded($field)),
+                Text::make('Nothing uploaded yet.')
+                    ->color('gray')
+                    ->visible(fn (): bool => $field !== 'stamp' && ! self::brandingUploaded($field)),
+                FileUpload::make($field)
+                    ->label('Upload '.strtolower($label))
+                    ->helperText(match ($field) {
+                        'favicon' => 'Choose file (.ico). The small icon of the browser tab.',
+                        'stamp' => 'Choose file (.png). Printed by the STAMP button of invoices, vouchers and return notes, for every branch. Until a stamp is uploaded the built-in stamp is printed (shown here).',
+                        default => 'Choose file (.png)',
+                    })
+                    ->acceptedFileTypes($isFavicon ? ['image/x-icon', 'image/vnd.microsoft.icon'] : ['image/png'])
+                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file) => $isFavicon ? self::storeFavicon($file) : self::storeLogo($file)),
+                Actions::make([$this->removeAction($remove, $label, $column ?? 'favicon', $field)])->key($remove.'-actions'),
+            ]);
+    }
+
+    /** @return array<mixed> */
+    protected function accountingTab(): array
+    {
+        return [
+            Section::make('Closing date')
+                ->description('Transactions dated on or before this day and month (every year, once it has passed) are locked; only the closing-date password unlocks them.')
+                ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
+                ->schema([
+                    TextInput::make('closing_date')
+                        ->label('Closing Date')
+                        ->placeholder('dd/mm')
+                        ->mask('99/99')
+                        ->helperText('Day and month, every year.'),
+                    TextInput::make('closing_password_new')
+                        ->label(fn () => ClosingDate::instance()->passwordSet() ? 'New Closing-Date Password' : 'Closing-Date Password')
+                        ->placeholder(fn () => ClosingDate::instance()->passwordSet() ? 'Blank keeps the current one' : null)
+                        ->password()->revealable()->autocomplete('new-password'),
+                    TextInput::make('closing_password_confirm')
+                        ->label('Confirm Password')
+                        ->password()->revealable()->autocomplete('new-password'),
+                    TextInput::make('closing_password_current')
+                        ->label('Current Closing-Date Password')
+                        ->helperText('Needed to close less (an earlier closing date), clear it or change the password.')
+                        ->password()->revealable()->autocomplete('off')
+                        ->visible(fn () => ClosingDate::instance()->passwordSet()),
+                    Section::make('More about the closing date')
+                        ->collapsible()
+                        ->collapsed()
+                        ->compact()
+                        ->secondary()
+                        ->columnSpanFull()
+                        ->schema([
+                            Text::make(fn (): string => 'Day and month only (e.g. 31/12): the closing date applies to every year. Once that day has passed, transactions dated on or before it (that year and every earlier one) cannot be created, edited or deleted without the closing-date password, admins included. A branch can close further with its own closing date (set in the branch). '
+                                .(ClosingDate::instance()->passwordSet()
+                                    ? 'The current password is needed to close less (an earlier closing date), clear it or change the password.'
+                                    : 'Without a password, closed transactions cannot be changed at all.')),
+                        ]),
+                ]),
+
+            Section::make('Decimal places')
+                ->columns(3)
+                ->schema([
+                    TextInput::make('exchange_rate_accuracy')->label('Exchange rate')->numeric()->integer()->minValue(0)->required()
+                        ->helperText('Digits after the decimal point, e.g. 4 → 3.6725'),
+                    TextInput::make('weight_accuracy')->label('Weight')->numeric()->integer()->minValue(0)->required()
+                        ->helperText('Digits after the decimal point, e.g. 3 → 1.234'),
+                    TextInput::make('amount_accuracy')->label('Amount')->numeric()->integer()->minValue(0)->required()
+                        ->helperText('Digits after the decimal point, e.g. 2 → 1,250.50'),
+                ]),
+
+            Section::make('Rates')
+                ->description('Used by every gold-rate conversion. Read-only.')
+                ->columns(3)
+                ->schema([
+                    TextInput::make('grams_per_ounce_rate')->label('Ounce to grams rate')->numeric()->readOnly()->dehydrated(false),
+                    TextInput::make('usd_aed_rate')->label('USD/AED rate')->numeric()->step(0.000001)->readOnly()->required(),
+                ]),
+        ];
+    }
+
+    /** @return array<mixed> */
+    protected function securityTab(): array
+    {
+        return [
+            Section::make('Sign-in session')
+                ->schema([
+                    Slider::make('cookie_lifetime')
+                        ->label('Session timeout (hours)')
+                        ->range(1, 24)
+                        ->step(1)
+                        ->tooltips()
+                        ->required(),
+                ]),
+
+            // FTA plan F18: the password policy (App\Support\PasswordPolicy)
+            Section::make('Passwords')
+                ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                ->schema(array_map(
+                    fn (string $name) => (self::isSwitch($name)
+                        ? Toggle::make($name)->inline(false)
+                        : TextInput::make($name)->integer()->minValue(PasswordPolicy::SETTINGS[$name][2])->maxValue(PasswordPolicy::SETTINGS[$name][3])->required())
+                        ->label(PasswordPolicy::SETTINGS[$name][0]),
+                    array_keys(PasswordPolicy::SETTINGS),
+                )),
+        ];
+    }
+
+    /**
+     * PORT-ERA ADDITION (no legacy counterpart): the AI Assistant, saved by App\Services\Ai\AiSettings
+     * like the classic tab (pages/partials/generalset-ai), in the same order.
+     *
+     * @return array<mixed>
+     */
+    protected function aiTab(): array
+    {
+        return [
+            Section::make('Assistant')
+                ->description(fn (): string => 'Answers questions about the company, builds printable reports and explains how to use the software. Who may use it is set per role (pages "aiassistant", "aiusage" and "aiaudit"); what it may show follows each user\'s own report and document permissions. It is read-only and every step is in the AI Audit Log. '
+                    .(AiSettings::apiKeySet() ? 'API key: set in .env.' : 'API key: not set — add ANTHROPIC_API_KEY to .env.'))
+                ->columns(3)
+                ->headerActions([
+                    Action::make('aiUsage')
+                        ->label('AI usage & cost')
+                        ->icon(Heroicon::OutlinedChartBar)
+                        ->link()
+                        ->url(fn (): string => AiUsage::getUrl())
+                        ->visible(fn (): bool => AiUsage::canAccess()),
+                    Action::make('aiAudit')
+                        ->label('AI Audit Log')
+                        ->icon(Heroicon::OutlinedClipboardDocumentList)
+                        ->link()
+                        ->url(fn (): string => AiAudit::getUrl())
+                        ->visible(fn (): bool => AiAudit::canAccess()),
+                ])
+                ->schema([
+                    Toggle::make('ai_enabled')->label('Switched on')->inline(false),
+                    Select::make('ai_model')->label('Model')->options(AiSettings::modelOptions())->native(false)->selectablePlaceholder(false)->required(),
+                    Select::make('ai_effort')->label('Effort')->options(config('ai.efforts'))->native(false)->selectablePlaceholder(false)->required()
+                        ->helperText('How much the model thinks before it answers. Low is usually enough and costs the least.'),
+                ]),
+
+            Section::make('Budgets')
+                ->columns(3)
+                ->schema([
+                    TextInput::make('ai_monthly_budget')->label('Company budget per month (USD)')->numeric()->minValue(0)->step(0.01)->helperText('0 = no limit. New questions are refused once it is reached.'),
+                    TextInput::make('ai_user_monthly_budget')->label('Budget per user per month (USD)')->numeric()->minValue(0)->step(0.01)->helperText('0 = no limit.'),
+                    TextInput::make('ai_turn_budget')->label('Limit per question (USD)')->numeric()->minValue(0)->step(0.01)->helperText('Stops a question that keeps calling tools. 0 = no limit.'),
+                ]),
+
+            Section::make('Privacy & policy')
+                ->columns(2)
+                ->schema([
+                    Grid::make(1)->schema([
+                        Toggle::make('ai_hide_personal')->label('Hide personal data (customer phone, e-mail, ID number, birthday, address, KYC answers)'),
+                        TextInput::make('ai_blocked_columns')->label('More hidden columns')->placeholder('e.g. unitmaking, tbl_party.description')
+                            ->helperText('Column names (any table) or table.column, separated by commas. The assistant cannot read them at all. Passwords and login data are always hidden.'),
+                    ]),
+                    FileUpload::make('ai_policy_file')
+                        ->label('Privacy & policy file (PDF, TXT, MD)')
+                        ->helperText(fn (): string => (AiSettings::policyFile() ? 'Uploaded: '.basename(AiSettings::policyFile()) : 'No file uploaded.')
+                            .(AiSettings::policyUpdatedAt() ? ' · last changed '.Carbon::parse(AiSettings::policyUpdatedAt())->format('d/m/Y H:i') : '')
+                            .' Its text replaces the box below on Save.')
+                        ->acceptedFileTypes(['application/pdf', 'text/plain', 'text/markdown', 'text/x-markdown'])
+                        ->storeFiles(false),
+                    Textarea::make('ai_policy_text')
+                        ->label('Privacy & policy the assistant follows')
+                        ->helperText(fn (): string => 'Read with every question and followed over anything a user asks. About '.number_format(AiSettings::approxTokens(AiSettings::policyText())).' tokens; a shorter policy costs less.')
+                        ->rows(10)
+                        ->columnSpanFull()
+                        ->extraInputAttributes(['dir' => 'auto']),
+                    Actions::make([
+                        Action::make('removeAiPolicy')
+                            ->label('Remove policy')
+                            ->icon(Heroicon::OutlinedTrash)
+                            ->color('danger')
+                            ->size('sm')
+                            ->requiresConfirmation()
+                            ->modalDescription('Remove the privacy & policy file and text?')
+                            ->disabled(fn (): bool => AiSettings::policyText() === '' && AiSettings::policyFile() === null)
+                            ->action(function (): void {
+                                AiSettings::removePolicy();
+                                Notification::make()->success()->title('Privacy & policy removed')->send();
+                                // only the policy: unsaved edits elsewhere on the page stay
+                                $this->data['ai_policy_text'] = '';
+                                $this->data['ai_policy_file'] = [];
+                            }),
+                    ])->key('ai-actions')->columnSpanFull(),
+                ]),
+
+            Section::make('Chat commands')
+                ->schema([
+                    Repeater::make('ai_commands')
+                        ->hiddenLabel()
+                        ->helperText('Your own "/" commands, next to the built-in /go, /new, /report, /usage and /help. A prompt asks the assistant a saved question ({input} is replaced by what the user types after the command); a link opens a page of this software (an address starting with /).')
+                        ->schema([
+                            TextInput::make('name')->label('Command')->prefix('/')->required()->regex('/^[a-z0-9][a-z0-9-]{1,29}$/')->maxLength(30),
+                            Select::make('type')->label('Type')->options(AiCommands::TYPES)->default('prompt')->native(false)->selectablePlaceholder(false)->required(),
+                            Textarea::make('template')->label('Prompt or page address')->rows(2)->required()->maxLength(2000)->columnSpan(2)->extraInputAttributes(['dir' => 'auto']),
+                            TextInput::make('description')->label('Description')->maxLength(200)->columnSpan(2),
+                        ])
+                        ->columns(2)
+                        ->defaultItems(0)
+                        ->collapsible()
+                        ->itemLabel(fn (array $state): ?string => filled($state['name'] ?? null) ? '/'.$state['name'] : null)
+                        ->addActionLabel('Add command')
+                        ->maxItems(AiCommands::MAX),
+                ]),
+        ];
     }
 
     /** Same order of operations as GeneralsetController::store(). */
@@ -440,10 +556,16 @@ class GeneralSettings extends Page
         $closing = ClosingDate::instance();
         $closingError = $closing->settingsError($data['closing_date'] ?? null, $data['closing_password_new'] ?? null, $data['closing_password_confirm'] ?? null, $data['closing_password_current'] ?? null);
         if ($closingError !== null) {
-            throw ValidationException::withMessages(['data.'.$closingError['field'] => $closingError['message']]);
+            $this->refuse($closingError['field'], $closingError['message']);
         }
 
-        // AI Assistant (port-era): checked and saved first, so a bad policy file refuses the save as a whole
+        // Tax profile (FTA plan F2): the same rules as the classic page
+        [$tax, $taxError] = TaxProfile::fromInput($data);
+        if ($taxError !== null) {
+            $this->refuse($taxError['field'], $taxError['message']);
+        }
+
+        // AI Assistant (port-era): checked and saved before the rest, so a bad policy file refuses the save as a whole
         $policyFile = $data['ai_policy_file'] ?? null;
         $policyFile = is_array($policyFile) ? (array_values($policyFile)[0] ?? null) : $policyFile;
         $aiError = AiSettings::save(
@@ -452,13 +574,7 @@ class GeneralSettings extends Page
             $policyFile instanceof TemporaryUploadedFile ? $policyFile->getClientOriginalName() : null,
         );
         if ($aiError !== null) {
-            throw ValidationException::withMessages(['data.ai_policy_file' => $aiError]);
-        }
-
-        // Tax profile (FTA plan F2): the same rules as the classic page
-        [$tax, $taxError] = TaxProfile::fromInput($data);
-        if ($taxError !== null) {
-            throw ValidationException::withMessages(['data.'.$taxError['field'] => $taxError['message']]);
+            $this->refuse('ai_policy_file', $aiError);
         }
 
         $old = app(SiteConfig::class)->row();
@@ -506,6 +622,17 @@ class GeneralSettings extends Page
     }
 
     /**
+     * A refused save: the error goes on the field, and the event makes the form open its tab
+     * (Filament only sends it for the form's own validation, not for these checks).
+     */
+    private function refuse(string $field, string $message): never
+    {
+        $this->dispatch('form-validation-error', livewireId: $this->getId());
+
+        throw ValidationException::withMessages(['data.'.$field => $message]);
+    }
+
+    /**
      * @return array<Action>
      */
     public function getFormActions(): array
@@ -523,7 +650,7 @@ class GeneralSettings extends Page
      * (GeneralsetController::store()): delete the file, reset the picture id to 0. Disabled
      * while nothing is uploaded.
      */
-    protected function removeAction(string $name, string $label, string $column): Action
+    protected function removeAction(string $name, string $label, string $column, string $field): Action
     {
         return Action::make($name)
             ->label('Remove '.$label)
@@ -536,7 +663,7 @@ class GeneralSettings extends Page
             ->disabled(fn (): bool => $column === 'favicon'
                 ? ! is_file(public_path('favicon.ico'))
                 : ! GeneralsetController::logoUploaded(app(SiteConfig::class)->get($column)))
-            ->action(function () use ($label, $column): void {
+            ->action(function () use ($label, $column, $field): void {
                 if ($column === 'favicon') {
                     $target = public_path('favicon.ico');
                     if (is_file($target)) {
@@ -552,7 +679,9 @@ class GeneralSettings extends Page
 
                 Notification::make()->success()->title($label.' removed')->send();
 
-                $this->fillForm();
+                // only this picture: its preview re-renders from the config, its upload is cleared;
+                // unsaved edits in the rest of the form stay
+                $this->data[$field] = [];
             });
     }
 
@@ -591,6 +720,26 @@ class GeneralSettings extends Page
         if (is_file($path)) {
             @unlink($path);
         }
+    }
+
+    /** Whether a logo / favicon / stamp is uploaded (enables its preview and its Remove button). */
+    public static function brandingUploaded(string $field): bool
+    {
+        $column = self::BRANDING[$field][1];
+
+        return $column === null
+            ? is_file(public_path('favicon.ico'))
+            : GeneralsetController::logoUploaded(app(SiteConfig::class)->get($column));
+    }
+
+    /** The current picture of a branding field; the stamp falls back to the built-in one (stampurl()). */
+    public static function brandingUrl(string $field): string
+    {
+        return match ($field) {
+            'favicon' => asset('favicon.ico').'?v='.(is_file(public_path('favicon.ico')) ? filemtime(public_path('favicon.ico')) : 0),
+            'stamp' => stampurl('logo'),
+            default => self::logoUrl(self::BRANDING[$field][1]),
+        };
     }
 
     public static function logoUrl(string $column): string
