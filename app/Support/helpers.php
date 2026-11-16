@@ -24,20 +24,20 @@ use App\Services\JournalAuditService;
 use App\Services\LocationChangeAuditService;
 use App\Services\MetalRevaluationAuditService;
 use App\Services\OpeningAuditService;
+use App\Services\PartyBalanceService;
 use App\Services\PartyOpeningAuditService;
 use App\Services\PurchaseReturnAuditService;
 use App\Services\SalesReturnAuditService;
 use App\Services\ShopifyService;
-use Illuminate\Support\Collection;
+use App\Services\SiteConfig;
 use App\Services\TransactionCurrencyAuditService;
 use App\Services\TransactionMetalAuditService;
 use App\Services\TransferMetalAuditService;
-use App\Services\SiteConfig;
 use App\Support\BalanceCache;
-use App\Support\ChequePayment;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -943,167 +943,8 @@ if (! function_exists('fetchpartbals')) {
      */
     function fetchpartbals(iterable $partyids, ?string $todate = null): array
     {
-        $ids = [];
-        foreach ($partyids as $id) {
-            $ids[(int) $id] = (int) $id;
-        }
-        $ids = array_values($ids);
-        $range = ['1970-01-01', todbdate($todate, date('Y-m-d'))];
-        $OZ = 31.1035;
-
-        // per-party sums: [party id => [alias => float]]
-        $sums = [];
-        $collect = function (string $table, string $partyColumn, array $exprs, ?callable $extra = null, string $dateColumn = 'date') use (&$sums, $ids, $range) {
-            $select = [$partyColumn.' as pid'];
-            foreach ($exprs as $alias => $expr) {
-                $select[] = 'sum('.$expr.') as '.$alias;
-            }
-            foreach (array_chunk($ids, 1000) as $chunk) {
-                $q = DB::table($table)->whereBetween($dateColumn, $range)->whereIn($partyColumn, $chunk);
-                if ($extra) {
-                    $extra($q);
-                }
-                foreach ($q->selectRaw(implode(', ', $select))->groupBy($partyColumn)->get() as $row) {
-                    foreach ($exprs as $alias => $expr) {
-                        $sums[(int) $row->pid][$alias] = (float) $row->{$alias};
-                    }
-                }
-            }
-        };
-
-        $collect('tbl_invoice', 'party', [
-            'salesunfix' => 'case when invoicetype = 1 then totalpweight end',
-            'salesunfixg' => 'case when invoicetype = 1 then totalgweight end',
-            'salesmakingfix' => 'case when invoicetype = 1 then totalmaking end',
-            'salesfix' => 'case when invoicetype = 2 then total end',
-        ]);
-        $collect('tbl_bill', 'party', [
-            'purchaseunfix' => 'case when billtype = 1 then totalpweight end',
-            'purchaseunfixg' => 'case when billtype = 1 then totalgweight end',
-            'purchasemakingfix' => 'case when billtype = 1 then totalmaking end',
-            'purchasefix' => 'case when billtype = 2 then total end',
-        ]);
-        $collect('tbl_sales_return', 'party', [
-            'salesreturnunfix' => 'case when salesreturntype = 1 then totalpweight end',
-            'salesreturnunfixg' => 'case when salesreturntype = 1 then totalgweight end',
-            'salesreturnmakingfix' => 'case when salesreturntype = 1 then totalmaking end',
-            'salesreturnfix' => 'case when salesreturntype = 2 then total end',
-        ]);
-        $collect('tbl_purchase_return', 'party', [
-            'purchasereturnunfix' => 'case when purchasereturntype = 1 then totalpweight end',
-            'purchasereturnunfixg' => 'case when purchasereturntype = 1 then totalgweight end',
-            'purchasereturnmakingfix' => 'case when purchasereturntype = 1 then totalmaking end',
-            'purchasereturnfix' => 'case when purchasereturntype = 2 then total end',
-        ]);
-        $collect('tbl_transaction_metal', 'party', [
-            'payunfix' => 'case when type = 1 then pweight end',
-            'payunfixg' => 'case when type = 1 then gweight end',
-            'receiveunfix' => 'case when type = 2 then pweight end',
-            'receiveunfixg' => 'case when type = 2 then gweight end',
-        ]);
-        $collect('tbl_transaction_metal', 'to_party', [
-            'payunfix1' => 'case when type = 2 then pweight end',
-            'payunfix1g' => 'case when type = 2 then gweight end',
-            'receiveunfix1' => 'case when type = 1 then pweight end',
-            'receiveunfix1g' => 'case when type = 1 then gweight end',
-        ]);
-        $collect('tbl_fix_metal', 'party', [
-            'fixmetalunfix' => 'case when type = 0 then pweight end',
-            'fixmetalunfix1' => 'case when type = 1 then pweight end',
-            'fixmetalfix' => 'case when type = 0 then amount end',
-            'fixmetalfix1' => 'case when type = 1 then amount end',
-        ]);
-        $collect('tbl_position', 'party', [
-            'positionunfix' => 'case when type = 1 then quantity end',
-            'positionunfixsell' => 'case when type = 2 then quantity end',
-            'positionfix' => 'case when type = 1 then quantity * metalozrate * 3.674 end',
-            'positionfixsell' => 'case when type = 2 then quantity * metalozrate * 3.674 end',
-        ]);
-        $collect('tbl_closed_position as t1', 't2.party', [
-            'positionunfix1' => 'case when t2.type = 1 then t1.quantity end',
-            'positionunfix1sell' => 'case when t2.type = 2 then t1.quantity end',
-            'positionfix1' => 'case when t2.type = 1 then t1.quantity * t1.metalozrate * 3.674 end',
-            'positionfix1sell' => 'case when t2.type = 2 then t1.quantity * t1.metalozrate * 3.674 end',
-        ], fn ($q) => $q->join('tbl_position as t2', 't2.id', '=', 't1.positionid'), 't1.date');
-        // scheme receipts only count once their tbl_scheme_details row has status 1
-        $collect('tbl_transaction_currency as tc', 'tc.party', [
-            'payfix' => 'case when tc.type = 1 then tc.amount end',
-            'receivefix' => 'case when tc.type = 2 and tc.schemedetailsidpaid = 0 then tc.amount end',
-            'schemebalance' => 'case when tc.type = 2 and tc.schemedetailsidpaid != 0 and sd.status = 1 then tc.amount end',
-        ], fn ($q) => $q->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'tc.schemedetailsidpaid'), 'tc.date');
-        $collect('tbl_journal', 'to_account', ['journalin' => 'amount'], fn ($q) => $q->where('to_party', 1));
-        // a Credit Party cheque (App\Support\ChequePayment) is owed to its party, like a Fix purchase bill
-        $collect('tbl_expense', 'party', ['chequecredit' => 'case when payment_mode = '.ChequePayment::CREDIT_PARTY.' then total end']);
-        $collect('tbl_journal', 'from_account', ['journalout' => 'amount'], fn ($q) => $q->where('from_party', 1));
-        // a metal opening credits the shareholder in its "From" with what it brought in
-        $collect('tbl_opening_details as od', 'o.from_party', [
-            'openingunfix' => 'od.pweight',
-            'openingunfixg' => 'od.gweight',
-            'openingfix' => 'od.totalmaking',
-        ], fn ($q) => $q->join('tbl_opening as o', 'o.id', '=', 'od.opening_id'), 'o.date');
-
-        // a party or account opening takes the shareholder in its "From" the other way
-        $openingsfrom = [];
-        foreach (Party::openingsFrom($ids) as $opening) {
-            $openingsfrom[$opening->shareholder]['metal'] = ($openingsfrom[$opening->shareholder]['metal'] ?? 0.0) + $opening->metal;
-            $openingsfrom[$opening->shareholder]['money'] = ($openingsfrom[$opening->shareholder]['money'] ?? 0.0) + $opening->money;
-        }
-
-        $parties = [];
-        foreach (array_chunk($ids, 1000) as $chunk) {
-            foreach (DB::table('tbl_party')->whereIn('id', $chunk)->get() as $party) {
-                $parties[(int) $party->id] = $party;
-            }
-        }
-        $currencies = DB::table('tbl_currency')->get()->keyBy('id');
-
-        $result = [];
-        foreach ($ids as $partyid) {
-            $party = $parties[$partyid] ?? null;
-            $v = fn (string $alias): float => $sums[$partyid][$alias] ?? 0.0;
-
-            $unfixopening = (float) ($party->metal_opening_balance ?? 0);
-            if ((int) ($party->metal_opening_creditdebit ?? 0) === 0) {
-                $unfixopening = -1 * $unfixopening;
-            }
-            $fixopening = (float) ($party->currency_opening_balance ?? 0);
-            if ((int) ($party->currency_opening_creditdebit ?? 0) === 0) {
-                $fixopening = -1 * $fixopening;
-            }
-            $unfixopening -= $openingsfrom[$partyid]['metal'] ?? 0.0;
-            $fixopening -= $openingsfrom[$partyid]['money'] ?? 0.0;
-
-            // ---- unfix (pure weight) balance ----
-            $unfix_balance = $unfixopening
-                + ($v('salesunfix') + $v('payunfix') + $v('payunfix1') + $v('fixmetalunfix') + $v('purchasereturnunfix') + ($v('positionunfix') * $OZ) + ($v('positionunfix1sell') * $OZ))
-                - ($v('purchaseunfix') + $v('receiveunfix') + $v('receiveunfix1') + $v('salesreturnunfix') + $v('fixmetalunfix1') + ($v('positionunfix1') * $OZ) + ($v('positionunfixsell') * $OZ) + $v('openingunfix'));
-
-            // ---- fix (currency) balance ----
-            $fix_balance = $fixopening
-                + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin'))
-                - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix') + $v('chequecredit'));
-
-            // ---- unfix gross-weight balance ----
-            // tbl_fix_metal has no gweight column; the legacy query failed silently
-            // (PDO silent error mode) and contributed 0, so it is left out here.
-            $unfix_balance_g = $unfixopening
-                + ($v('salesunfixg') + $v('payunfixg') + $v('payunfix1g') + $v('purchasereturnunfixg'))
-                - ($v('purchaseunfixg') + $v('receiveunfixg') + $v('receiveunfix1g') + $v('salesreturnunfixg') + $v('openingunfixg'));
-
-            $currency = $currencies[(int) ($party->currency ?? 0)] ?? null;
-
-            $result[$partyid] = [
-                $party->party_name ?? '',
-                $unfix_balance,
-                $fix_balance,
-                (int) ($currency->id ?? 0),
-                $currency->currency_abbreviation ?? '',
-                (float) ($currency->exchange_rate ?? 0),
-                $unfix_balance_g,
-            ];
-        }
-
-        return $result;
+        // the sums live in PartyBalanceService, which can also split them by creator
+        return PartyBalanceService::balances($partyids, $todate);
     }
 }
 

@@ -27,6 +27,8 @@ class EnsureAllowedUrl
         'barcodehistory' => 'viewbarcodes',
         'stockledger' => 'viewitems',
         'transactionsearch' => 'viewparties',
+        // Party Balances split by the user who created each movement
+        'partybalancesbysalesman' => 'partybalances',
         'salesreportbysupplier' => 'salesreportbyitem',
         'salesreportbypurity' => 'salesreportbyitem',
         'salesreportbymonth' => 'salesreportbyitem',

@@ -1810,6 +1810,13 @@
                       <p>Party Balances</p>
                     </a>
                   </li>
+                  {{-- Added after the port: the same balances split by the user who created each movement --}}
+                  <li class="nav-item">
+                    <a href="{{ url('/partybalancesbysalesman') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Party Balances by Salesman</p>
+                    </a>
+                  </li>
                   @endif
                   @if ($page('accountbalances'))
                   <li class="nav-item">

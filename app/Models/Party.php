@@ -6,6 +6,7 @@ use App\Support\Legacy;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -228,7 +229,7 @@ class Party extends Model
     /**
      * What metal openings credited to a shareholder in a date range, one row per opening.
      *
-     * @return \Illuminate\Support\Collection<int, object{id: int, date: string, pweight: float, gweight: float, making: float}>
+     * @return Collection<int, object{id: int, date: string, pweight: float, gweight: float, making: float}>
      */
     public static function openingCredits(int $party, array $range)
     {
@@ -248,9 +249,10 @@ class Party extends Model
      *
      * metal and money are signed the way the opening itself is, positive a debit; money is already
      * in the shareholder's currency, at today's rates (the way the Trial Balance values an opening).
+     * creator is the user who recorded the opening (opening_editor, 0 when nobody did).
      *
      * @param  iterable<int|string>  $shareholders
-     * @return \Illuminate\Support\Collection<int, object{shareholder: int, source: string, id: int, name: string, metal: float, money: float}>
+     * @return Collection<int, object{shareholder: int, source: string, id: int, name: string, metal: float, money: float, creator: int}>
      */
     public static function openingsFrom(iterable $shareholders)
     {
@@ -264,7 +266,7 @@ class Party extends Model
                 ->join('tbl_party as s', 's.id', '=', 't.opening_from_party')
                 ->whereIn('t.opening_from_party', $chunk)
                 ->orderBy('t.id')
-                ->get(['t.id', 't.party_name', 't.currency', 't.metal_opening_balance', 't.metal_opening_creditdebit', 't.currency_opening_balance', 't.currency_opening_creditdebit', 't.opening_from_party', 's.currency as shareholder_currency']);
+                ->get(['t.id', 't.party_name', 't.currency', 't.metal_opening_balance', 't.metal_opening_creditdebit', 't.currency_opening_balance', 't.currency_opening_creditdebit', 't.opening_from_party', 't.opening_editor', 's.currency as shareholder_currency']);
 
             foreach ($parties as $party) {
                 // fetchpartbals(): creditdebit 0 is a credit opening
@@ -274,6 +276,7 @@ class Party extends Model
                 $rows->push((object) [
                     'shareholder' => (int) $party->opening_from_party, 'source' => 'party', 'id' => (int) $party->id, 'name' => (string) $party->party_name,
                     'metal' => $metal, 'money' => $money * $rate($party->currency) / $rate($party->shareholder_currency),
+                    'creator' => (int) $party->opening_editor,
                 ]);
             }
 
@@ -281,12 +284,13 @@ class Party extends Model
                 ->join('tbl_party as s', 's.id', '=', 't.opening_from_party')
                 ->whereIn('t.opening_from_party', $chunk)
                 ->orderBy('t.id')
-                ->get(['t.id', 't.name', 't.currency', 't.currency_opening_balance', 't.opening_from_party', 's.currency as shareholder_currency']);
+                ->get(['t.id', 't.name', 't.currency', 't.currency_opening_balance', 't.opening_from_party', 't.opening_editor', 's.currency as shareholder_currency']);
 
             foreach ($accounts as $account) {
                 $rows->push((object) [
                     'shareholder' => (int) $account->opening_from_party, 'source' => 'account', 'id' => (int) $account->id, 'name' => (string) $account->name,
                     'metal' => 0.0, 'money' => (float) $account->currency_opening_balance * $rate($account->currency) / $rate($account->shareholder_currency),
+                    'creator' => (int) $account->opening_editor,
                 ]);
             }
         }

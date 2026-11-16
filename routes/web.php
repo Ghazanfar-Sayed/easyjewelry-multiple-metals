@@ -360,6 +360,7 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/openmetal', [Pages\OpenmetalController::class, 'store']);
         Route::get('/partybalances', [Pages\PartybalancesController::class, 'index'])->name('partybalances');
         Route::get('/partybalances1', [Pages\Partybalances1Controller::class, 'index'])->name('partybalances1');
+        Route::get('/partybalancesbysalesman', [Pages\PartybalancesbysalesmanController::class, 'index'])->name('partybalancesbysalesman');
         Route::get('/partyopenings', [Pages\PartyopeningsController::class, 'index'])->name('partyopenings');
         Route::get('/partystatement', [Pages\PartystatementController::class, 'index'])->name('partystatement');
         Route::get('/partystatement1', [Pages\Partystatement1Controller::class, 'index'])->name('partystatement1');
