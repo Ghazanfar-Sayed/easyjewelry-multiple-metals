@@ -8,25 +8,36 @@ use Illuminate\Http\Request;
 use Throwable;
 
 /**
- * The home page every user lands on after login (Legacy::homeRedirect): the quick-action tiles
- * at once, then the four widgets of App\Services\HomeDashboard, each loaded over AJAX from
- * widget() with its own spinner, so a slow figure never holds the page. The panel's Home page
- * (App\Filament\Pages\Home) shows the same.
+ * The home page every user lands on after login (Legacy::homeRedirect), QuickBooks Desktop style:
+ * the Vendor, Customer and Bank Centers (App\Support\QuickActions::centers). Next to it, on its own
+ * "Insights" tab, the four widgets of App\Services\HomeDashboard, each loaded over AJAX from widget()
+ * with its own spinner, so a slow figure never holds the page. The panel's Home and Insights pages
+ * (App\Filament\Pages) show the same.
  */
 class HomeController extends PageController
 {
-    public function index(Request $request)
+    public function index()
     {
         return view('pages.home', [
-            'tiles' => QuickActions::tiles(QuickActions::CLASSIC),
-            'widgets' => HomeDashboard::visibleWidgets(),
+            'centers' => QuickActions::centers(QuickActions::CLASSIC),
+            'hasInsights' => HomeDashboard::visibleWidgets() !== [],
+        ]);
+    }
+
+    public function insights(Request $request)
+    {
+        $widgets = HomeDashboard::visibleWidgets();
+        abort_if($widgets === [], 403);
+
+        return view('pages.insights', [
+            'widgets' => $widgets,
             'pickBranch' => HomeDashboard::canPickBranch(),
             'branches' => HomeDashboard::branchOptions(),
             'homeBranch' => HomeDashboard::branch($request->query('branch')),
         ]);
     }
 
-    /** GET /home/widget/{widget}?branch= — one widget's HTML. */
+    /** GET /insights/widget/{widget}?branch= — one widget's HTML. */
     public function widget(Request $request, string $widget)
     {
         abort_unless(isset(HomeDashboard::WIDGETS[$widget]) && HomeDashboard::canSee($widget), 403);

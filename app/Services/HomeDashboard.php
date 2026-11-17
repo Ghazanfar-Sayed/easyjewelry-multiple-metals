@@ -22,9 +22,9 @@ use App\Support\QuickActions;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The home page of both UIs (QuickBooks style): four widgets under the quick-action tiles
- * (App\Support\QuickActions). The Classic page loads each widget over AJAX
- * (Pages\HomeController::widget), the panel through lazy widgets (App\Filament\Widgets\Home);
+ * The Insights tab next to the home page of both UIs (QuickBooks Desktop's "Home Page | Insights"):
+ * four widgets. The Classic /insights loads each widget over AJAX (Pages\HomeController::widget),
+ * the panel's Insights page through lazy widgets (App\Filament\Widgets\Home);
  * both render the same partials (resources/views/home/widgets) from the arrays built here.
  *
  * Nothing here computes a balance or a stock figure of its own:
@@ -161,7 +161,7 @@ class HomeDashboard
             'total' => $total,
             'base' => (string) fetchcurrencyabb(1),
             'allBranches' => $branch === 0,
-            'chartUrl' => $this->link('/chartofaccounts?accounttype=1', fn () => ChartOfAccounts::getUrl()),
+            'chartUrl' => $this->link('/chartofaccounts?accounttype=1', fn () => ChartOfAccounts::getUrl(['filters' => ['accounttype' => '1']])),
         ];
     }
 

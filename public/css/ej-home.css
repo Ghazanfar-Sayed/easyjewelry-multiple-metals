@@ -13,6 +13,7 @@
   --ej-neg: #b91c1c;
   --ej-warn: #b45309;
   --ej-ok: #15803d;
+  --ej-card: #fff;
   color: var(--ej-ink);
 }
 .dark .ej-home {
@@ -25,6 +26,7 @@
   --ej-neg: #f87171;
   --ej-warn: #fbbf24;
   --ej-ok: #4ade80;
+  --ej-card: var(--gray-900, #0f172a);
 }
 .ej-home a { color: var(--ej-acc); }
 .ej-home a:hover { text-decoration: underline; }
@@ -81,16 +83,53 @@ a.ej-home-chip { color: var(--ej-acc); }
 .ej-home-empty { color: var(--ej-muted); font-size: .9rem; padding: .5rem 0; }
 .ej-home-empty.ok::before { content: "\2713  "; color: var(--ej-ok); font-weight: 700; }
 
-/* ---- quick-action tiles ---- */
-.ej-home-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .75rem; }
-.ej-home-tile {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem;
-  min-height: 96px; padding: .9rem .5rem; border-radius: .75rem; text-align: center;
-  background: var(--ej-acc-soft); border: 1px solid transparent; color: var(--ej-ink) !important;
-  font-weight: 600; font-size: .88rem; cursor: pointer; transition: border-color .15s, transform .15s;
+/* ---- Home | Insights tabs ---- */
+.ej-home-tabs { display: inline-flex; gap: .25rem; padding: .2rem; margin-bottom: .75rem; border-radius: 999px; background: var(--ej-soft); border: 1px solid var(--ej-line); }
+.ej-home-tabs a { padding: .2rem .9rem; border-radius: 999px; font-size: .82rem; font-weight: 600; color: var(--ej-muted) !important; text-decoration: none !important; }
+.ej-home-tabs a:hover { color: var(--ej-ink) !important; }
+.ej-home-tabs a.active { background: var(--ej-card); color: var(--ej-acc) !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+
+/* ---- the home page centers (QuickBooks Desktop's home flowchart) ---- */
+.ej-hcs { display: flex; flex-direction: column; gap: 1.25rem; }
+.ej-hc { --ej-strip: #1d4ed8; background: var(--ej-card); border: 1px solid var(--ej-line); border-radius: .75rem; overflow: hidden; }
+.ej-hc-vendors { --ej-strip: #0f766e; }
+.ej-hc-customers { --ej-strip: #1d4ed8; }
+.ej-hc-banking { --ej-strip: #15803d; }
+.ej-hc-head { background: var(--ej-strip); color: #fff; padding: .55rem 1.1rem; font-size: .95rem; font-weight: 700; letter-spacing: .02em; }
+.ej-hc-head a { color: #fff !important; }
+.ej-hc-body { padding: 1.25rem 1.1rem 1rem; }
+.ej-hc-flow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem 1.25rem; }
+.ej-hc-extras { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: 1rem; padding-top: .9rem; border-top: 1px dashed var(--ej-line); }
+.ej-hc-icon {
+  display: flex; flex-direction: column; align-items: center; gap: .45rem; width: 112px; padding: .4rem .25rem;
+  border-radius: .6rem; text-align: center; color: var(--ej-ink) !important; text-decoration: none !important; cursor: pointer;
 }
-.ej-home-tile:hover, .ej-home-tile:focus-visible { border-color: var(--ej-acc); text-decoration: none !important; transform: translateY(-1px); }
-.ej-home-tile i, .ej-home-tile svg { color: var(--ej-acc) !important; font-size: 1.6rem; width: 1.75rem; height: 1.75rem; }
+.ej-hc-icon:hover, .ej-hc-icon:focus-visible { background: var(--ej-soft); }
+.ej-hc-bubble {
+  display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%;
+  background: color-mix(in srgb, var(--ej-strip) 12%, transparent); color: var(--ej-strip);
+}
+.ej-hc-icon-main .ej-hc-bubble { width: 64px; height: 64px; background: var(--ej-strip); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
+.ej-hc-bubble i { color: inherit !important; font-size: 1.35rem; }
+.ej-hc-icon-main .ej-hc-bubble i { font-size: 1.6rem; }
+.ej-hc-bubble svg { width: 1.5rem; height: 1.5rem; }
+.ej-hc-icon-main .ej-hc-bubble svg { width: 1.8rem; height: 1.8rem; }
+.ej-hc-label { font-size: .82rem; font-weight: 600; line-height: 1.2; }
+.ej-hc-icon-main .ej-hc-label { font-size: .9rem; }
+/* the workflow arrow: a line with a head, level with the main bubbles */
+.ej-hc-arrow { position: relative; flex: 0 0 56px; height: 2px; margin-top: calc(.4rem + 32px); background: var(--ej-strip); opacity: .55; }
+.ej-hc-arrow::after { content: ""; position: absolute; right: -1px; top: -5px; border: 6px solid transparent; border-left: 8px solid var(--ej-strip); border-right: 0; }
+.dark .ej-hc-head { filter: saturate(.85) brightness(.9); }
+.dark .ej-hc-bubble { background: color-mix(in srgb, var(--ej-strip) 28%, transparent); color: #e5e7eb; }
+.dark .ej-hc-icon-main .ej-hc-bubble { background: var(--ej-strip); color: #fff; }
+@media (max-width: 575.98px) {
+  /* phones: the workflow runs down, its arrows point down */
+  .ej-hc-flow-arrows { flex-direction: column; align-items: center; flex-wrap: nowrap; }
+  .ej-hc-flow-arrows .ej-hc-arrow { flex: 0 0 22px; width: 2px; height: 22px; margin-top: 0; }
+  .ej-hc-flow-arrows .ej-hc-arrow::after { right: auto; top: auto; left: -5px; bottom: -1px; border: 6px solid transparent; border-top: 8px solid var(--ej-strip); border-bottom: 0; }
+  .ej-hc-icon { width: 96px; }
+  .ej-hc-extras, .ej-hc-flow { justify-content: center; }
+}
 
 /* ---- the "+ New" menu ---- */
 .ej-quicknew-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .25rem 1rem; padding: .5rem; }

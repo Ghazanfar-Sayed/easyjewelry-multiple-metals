@@ -8,8 +8,8 @@ use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\Widget;
 
 /**
- * One widget of the panel's Home page (App\Filament\Pages\Home): lazy, so the page shows at once;
- * the data and the markup are the Classic home page's (App\Services\HomeDashboard,
+ * One widget of the panel's Insights page (App\Filament\Pages\Insights): lazy, so the page shows at
+ * once; the data and the markup are the Classic /insights page's (App\Services\HomeDashboard,
  * resources/views/home/widgets), only the links lead into the panel.
  */
 abstract class HomeWidget extends Widget

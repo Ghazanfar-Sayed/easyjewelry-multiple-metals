@@ -2,6 +2,10 @@
 
 namespace App\Support;
 
+use App\Filament\Pages\DailyReport;
+use App\Filament\Pages\Reports\ChartOfAccounts;
+use App\Filament\Pages\Reports\PartyBalances;
+use App\Filament\Pages\Reports\PurchaseReport;
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\BankTransfers\BankTransferResource;
 use App\Filament\Resources\Bills\BillResource;
@@ -20,9 +24,9 @@ use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 
 /**
- * The "+ New" menu of the top bar and the quick-action tiles of the home page, for BOTH UIs
- * (QuickBooks' "+ New" button). One list, so the Classic navbar, the panel topbar and the two
- * home pages never drift apart.
+ * The "+ New" menu of the top bar and the three centers of the home page (QuickBooks Desktop's
+ * home flowchart: Vendor, Customer and Bank Center), for BOTH UIs. One list, so the Classic navbar,
+ * the panel topbar and the two home pages never drift apart.
  *
  * Every action names its Classic target — a page (checked like EnsureAllowedUrl does:
  * LegacyAccess::allows(page)) or a global modal (checked like Permissions::MODALS:
@@ -36,6 +40,11 @@ use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
  * Left out (no create page of their own): Credit / Debit note (a credit note IS the sales return;
  * a debit note starts from an invoice), Supplier credit (applied inside a bill), Barcodes (made by
  * bills and metal openings).
+ *
+ * The centers also link to lists and reports (links()): a page checked by LegacyAccess::allows()
+ * in Classic and by the page's or resource's canAccess() in the panel. A statement needs a party or
+ * an account, so the centers reach statements through Party Balances and the bank accounts of the
+ * Chart of Accounts, whose rows link to them.
  */
 class QuickActions
 {
@@ -45,8 +54,27 @@ class QuickActions
 
     public const GROUPS = ['Customers', 'Suppliers', 'Money', 'Stock', 'Other'];
 
-    /** The eight tiles of the home page, in order. */
-    public const TILES = ['invoice', 'receive', 'bill', 'pay', 'expense', 'journal', 'party', 'item'];
+    /**
+     * The home page: title, header link (the center's main list), the workflow icons (joined by
+     * arrows when 'arrows'), the other icons below them; key => label shown in that center.
+     */
+    public const CENTERS = [
+        'vendors' => [
+            'title' => 'Vendor Center', 'header' => 'bills', 'arrows' => true,
+            'flow' => ['bill' => 'Enter Bill', 'pay' => 'Pay Supplier'],
+            'extras' => ['purchasereturn' => 'Purchase Return', 'fixbills' => 'Fix / Unfix Bills', 'suppliers' => 'Suppliers', 'supplierbalances' => 'Supplier Balances'],
+        ],
+        'customers' => [
+            'title' => 'Customer Center', 'header' => 'customers', 'arrows' => true,
+            'flow' => ['invoice' => 'Create Invoice', 'receive' => 'Receive Payment'],
+            'extras' => ['salesreturn' => 'Sales Return', 'customers' => 'Customers', 'partybalances' => 'Party Balances'],
+        ],
+        'banking' => [
+            'title' => 'Bank Center', 'header' => 'chartofaccounts', 'arrows' => false,
+            'flow' => ['expense' => 'Expense / Cheque', 'transfer' => 'Transfer', 'journal' => 'Journal'],
+            'extras' => ['bankaccounts' => 'Bank Accounts', 'chartofaccounts' => 'Chart of Accounts', 'dailyreport' => 'Daily Report'],
+        ],
+    ];
 
     /**
      * key => [label, tile label, group, Font Awesome icon (Classic), Heroicon (Filament),
@@ -107,6 +135,108 @@ class QuickActions
     }
 
     /**
+     * Lists and reports of the home page centers (not in "+ New"):
+     * key => [label, Font Awesome icon, Heroicon, classic: ['page', 'query', 'allow' (EnsureAllowedUrl alias)],
+     *         filament: [page or resource class, resource page (null for a page), url parameters], allow]
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function links(): array
+    {
+        $parties = fn (string $label, string $fa, string $hero) => self::link($label, $fa, $hero, ['page' => 'viewparties'], [PartyResource::class, 'index']);
+        $balances = fn (string $label) => self::link($label, 'fas fa-balance-scale-left', 'heroicon-o-scale', ['page' => 'partybalances'], [PartyBalances::class]);
+
+        return [
+            'bills' => self::link('Bills', 'fas fa-file-invoice', 'heroicon-o-clipboard-document-list', ['page' => 'viewbills'], [BillResource::class, 'index']),
+            'suppliers' => $parties('Suppliers', 'fas fa-truck', 'heroicon-o-truck'),
+            'customers' => $parties('Customers', 'fas fa-users', 'heroicon-o-users'),
+            'supplierbalances' => $balances('Supplier Balances'),
+            'partybalances' => $balances('Party Balances'),
+            'fixbills' => self::link('Fix / Unfix Bills', 'fas fa-file-contract', 'heroicon-o-document-chart-bar',
+                ['page' => 'purchasereportfixbills', 'allow' => 'purchasereportbyitem'], [PurchaseReport::class, null, ['tab' => 'fixinvoices']], 'purchasereportbyitem'),
+            'chartofaccounts' => self::link('Chart of Accounts', 'fas fa-sitemap', 'heroicon-o-queue-list', ['page' => 'chartofaccounts'], [ChartOfAccounts::class]),
+            'bankaccounts' => self::link('Bank Accounts', 'fas fa-university', 'heroicon-o-building-library',
+                ['page' => 'chartofaccounts', 'query' => ['accounttype' => 1]], [ChartOfAccounts::class, null, ['filters' => ['accounttype' => '1']]]),
+            'dailyreport' => self::link('Daily Report', 'fas fa-tachometer-alt', 'heroicon-o-presentation-chart-bar', ['page' => 'dailyreport'], [DailyReport::class]),
+        ];
+    }
+
+    /**
+     * The home page centers the user may use: key => [title, url (header link or null), arrows,
+     * flow => items, extras => items]; an icon the role may not open is left out, a center left
+     * without icons is dropped.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function centers(string $ui): array
+    {
+        $actions = self::items($ui);
+        $links = self::linkItems($ui);
+        $pick = function (array $labels) use ($actions, $links): array {
+            $out = [];
+            foreach ($labels as $key => $label) {
+                if ($item = $actions[$key] ?? $links[$key] ?? null) {
+                    $out[] = ['label' => $label] + $item;
+                }
+            }
+
+            return $out;
+        };
+
+        $centers = [];
+        foreach (self::CENTERS as $key => $center) {
+            $flow = $pick($center['flow']);
+            $extras = $pick($center['extras']);
+            if ($flow === [] && $extras === []) {
+                continue;
+            }
+
+            $centers[$key] = [
+                'title' => $center['title'],
+                'url' => $links[$center['header']]['url'] ?? null,
+                'arrows' => $center['arrows'],
+                'flow' => $flow,
+                'extras' => $extras,
+            ];
+        }
+
+        return $centers;
+    }
+
+    /** @return array<string, array{key: string, label: string, icon: string, url: string, modal: null}> */
+    private static function linkItems(string $ui): array
+    {
+        $items = [];
+        foreach (self::links() as $key => $def) {
+            [$class, $page, $parameters] = $def['filament'] + [1 => null, 2 => []];
+            $allowed = $ui === self::FILAMENT
+                ? $class::canAccess() && ($def['allow'] === null || LegacyAccess::allows($def['allow']))
+                : LegacyAccess::allows($def['classic']['allow'] ?? $def['classic']['page']);
+            if (! $allowed) {
+                continue;
+            }
+
+            $items[$key] = [
+                'key' => $key,
+                'label' => $def['label'],
+                'icon' => $ui === self::FILAMENT ? $def['heroicon'] : $def['fa'],
+                'url' => $ui === self::FILAMENT
+                    ? ($page !== null ? $class::getUrl($page, $parameters) : $class::getUrl($parameters))
+                    : url('/'.$def['classic']['page']).(isset($def['classic']['query']) ? '?'.http_build_query($def['classic']['query']) : ''),
+                'modal' => null,
+            ];
+        }
+
+        return $items;
+    }
+
+    /** @return array<string, mixed> */
+    private static function link(string $label, string $fa, string $heroicon, array $classic, array $filament, ?string $allow = null): array
+    {
+        return compact('label', 'fa', 'heroicon', 'classic', 'filament', 'allow');
+    }
+
+    /**
      * The actions the logged-in user may use in that UI, in menu order.
      *
      * @return array<string, array{key: string, label: string, tile: string, group: string, icon: string, url: ?string, modal: ?string}>
@@ -146,14 +276,6 @@ class QuickActions
         }
 
         return array_filter(array_replace(array_fill_keys(self::GROUPS, []), $menu));
-    }
-
-    /** @return array<int, array<string, mixed>> the home page tiles the user may use */
-    public static function tiles(string $ui): array
-    {
-        $items = self::items($ui);
-
-        return array_values(array_filter(array_map(fn (string $key) => $items[$key] ?? null, self::TILES)));
     }
 
     /** @param  array<string, mixed>  $def */

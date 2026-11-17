@@ -112,11 +112,13 @@ A Filament panel at **`/admin`** now covers the whole application; the classic A
 remains fully available at its own URLs and is **not** being removed. Both share the same session,
 users and role rules, so you can switch at any time: the rocket icon in the classic navbar opens the
 panel, "Classic UI" in the panel's user menu goes back. Navigation groups and icons mirror the legacy
-sidebar. Both UIs land on the **home dashboard** (Classic `/home`, panel `/admin`; `HomeController`,
-`App\Filament\Pages\Home`, data in `App\Services\HomeDashboard`): quick-action tiles, then Cash & bank,
-Gold rate & stock, Today's activity and Alerts & reminders, each shown only to a role that may open the
-page it summarises. The "+ New" button in both top bars and the tiles come from one list,
-`App\Support\QuickActions`. The Daily Report stays in the menu.
+sidebar. Both UIs land on the **home page** (Classic `/home`, panel `/admin`; `HomeController`,
+`App\Filament\Pages\Home`), QuickBooks Desktop style: the Vendor, Customer and Bank Centers, their
+workflow icons joined by arrows (`App\Support\QuickActions::centers()`, the same list as the "+ New"
+button in both top bars). Its **Insights** tab (Classic `/insights`, panel `/admin/insights`; data in
+`App\Services\HomeDashboard`) holds Cash & bank, Gold rate & stock, Today's activity and Alerts &
+reminders, each shown only to a role that may open the page it summarises. The Daily Report stays in
+the menu.
 
 In the panel:
 

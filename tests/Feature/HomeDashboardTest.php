@@ -6,12 +6,12 @@ use App\Filament\Pages\BranchStock;
 use App\Filament\Pages\DailyReport\Received;
 use App\Filament\Pages\DailyReport\Sales;
 use App\Filament\Pages\Home;
+use App\Filament\Pages\Insights;
 use App\Filament\Pages\Reports\BalanceSheet;
 use App\Filament\Pages\Reports\ChartOfAccounts;
 use App\Filament\Widgets\Home\AlertsReminders;
 use App\Filament\Widgets\Home\CashBank;
 use App\Filament\Widgets\Home\GoldStock;
-use App\Filament\Widgets\Home\QuickActionTiles;
 use App\Filament\Widgets\Home\TodayActivity;
 use App\Models\Role;
 use App\Models\User;
@@ -28,9 +28,9 @@ use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * The home dashboard of both UIs (App\Services\HomeDashboard) and the "+ New" menu / tiles
- * (App\Support\QuickActions): permissions, branch rule, and figures equal to the reports they
- * summarise.
+ * The home page of both UIs (the Vendor / Customer / Bank Centers and the "+ New" menu,
+ * App\Support\QuickActions) and its Insights tab (App\Services\HomeDashboard): permissions, branch
+ * rule, and figures equal to the reports they summarise.
  *
  * Runs against the development MySQL database inside a transaction that is always rolled back:
  *
@@ -104,8 +104,23 @@ class HomeDashboardTest extends TestCase
         foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
             $this->assertSame(array_keys(QuickActions::definitions()), array_keys(QuickActions::items($ui)), $ui);
             $this->assertSame(QuickActions::GROUPS, array_keys(QuickActions::menu($ui)), $ui);
-            $this->assertSame(QuickActions::TILES, array_column(QuickActions::tiles($ui), 'key'), $ui);
+            $centers = QuickActions::centers($ui);
+            $this->assertSame(['vendors', 'customers', 'banking'], array_keys($centers), $ui);
+            $this->assertSame(['bill', 'pay'], array_column($centers['vendors']['flow'], 'key'), $ui);
+            $this->assertSame(['purchasereturn', 'fixbills', 'suppliers', 'supplierbalances'], array_column($centers['vendors']['extras'], 'key'), $ui);
+            $this->assertSame(['invoice', 'receive'], array_column($centers['customers']['flow'], 'key'), $ui);
+            $this->assertSame(['salesreturn', 'customers', 'partybalances'], array_column($centers['customers']['extras'], 'key'), $ui);
+            $this->assertSame(['expense', 'transfer', 'journal'], array_column($centers['banking']['flow'], 'key'), $ui);
+            $this->assertSame(['bankaccounts', 'chartofaccounts', 'dailyreport'], array_column($centers['banking']['extras'], 'key'), $ui);
+            $this->assertNotNull($centers['customers']['url'], $ui);
+            // the centers' lists and reports never reach the "+ New" menu
+            $this->assertArrayNotHasKey('dailyreport', QuickActions::items($ui), $ui);
         }
+
+        $classic = QuickActions::centers(QuickActions::CLASSIC);
+        $this->assertStringEndsWith('/chartofaccounts?accounttype=1', $classic['banking']['extras'][0]['url']);
+        $this->assertStringEndsWith('/purchasereportfixbills', $classic['vendors']['extras'][1]['url']);
+        $this->assertStringContainsString('tab=fixinvoices', QuickActions::centers(QuickActions::FILAMENT)['vendors']['extras'][1]['url']);
 
         // Receive payment / Pay supplier preset the Enter Transaction type in both UIs
         $classic = QuickActions::items(QuickActions::CLASSIC);
@@ -145,7 +160,12 @@ class HomeDashboardTest extends TestCase
             $this->assertArrayNotHasKey('journal', $items, $ui);
             $this->assertSame($groups, array_keys(QuickActions::menu($ui)), $ui);
             $this->assertSame(['invoice'], array_column(QuickActions::menu($ui)['Customers'], 'key'), $ui);
-            $this->assertSame(in_array('Other', $groups, true) ? ['invoice', 'party'] : ['invoice'], array_column(QuickActions::tiles($ui), 'key'), $ui);
+            // the home page: the Customer Center with Create Invoice only, the other centers hidden
+            $centers = QuickActions::centers($ui);
+            $this->assertSame(['customers'], array_keys($centers), $ui);
+            $this->assertSame(['invoice'], array_column($centers['customers']['flow'], 'key'), $ui);
+            $this->assertSame([], $centers['customers']['extras'], $ui);
+            $this->assertNull($centers['customers']['url'], $ui); // may not open the parties list
         }
 
         // in the Classic navbar of any page too
@@ -278,7 +298,7 @@ class HomeDashboardTest extends TestCase
         $this->assertSame(0, (new HomeDashboard)->todaysActivity(HomeDashboard::branch($this->otherBranch))['types']['sales']['count']);
 
         // the AJAX endpoint ignores a forged ?branch=
-        $html = (string) $this->get('/home/widget/cash?branch='.$this->otherBranch)->assertOk()->getContent();
+        $html = (string) $this->get('/insights/widget/cash?branch='.$this->otherBranch)->assertOk()->getContent();
         $this->assertStringContainsString('Home Test Bank', $html);
         $this->assertStringNotContainsString('Home Test Other Bank', $html);
 
@@ -291,44 +311,74 @@ class HomeDashboardTest extends TestCase
 
     // ------------------------------------------------------------------ pages
 
-    public function test_both_home_pages_render_for_the_super_admin(): void
+    public function test_both_home_pages_and_insights_render_for_the_super_admin(): void
     {
         $this->assertSame(url('/home'), Legacy::homeRedirect()->getTargetUrl());
 
+        // Home: the three centers, workflow arrows, the Insights tab; no widgets
         $html = (string) $this->get('/home')->assertOk()->getContent();
-        foreach (['Quick actions', 'New Invoice', 'Add Item', 'data-home-widget="cash"', 'data-home-widget="stock"', 'data-home-widget="activity"', 'data-home-widget="alerts"', 'ej-quicknew-btn', 'All branches'] as $needle) {
+        foreach (['Vendor Center', 'Customer Center', 'Bank Center', 'Enter Bill', 'Pay Supplier', 'Create Invoice', 'Receive Payment',
+            'Expense / Cheque', 'Daily Report', 'ej-hc-arrow', 'ej-quicknew-btn', url('/insights')] as $needle) {
+            $this->assertStringContainsString($needle, $html);
+        }
+        $this->assertStringNotContainsString('data-home-widget', $html);
+        $this->assertLessThan(strpos($html, 'ej-hc-customers'), strpos($html, 'ej-hc-vendors'));
+        $this->assertLessThan(strpos($html, 'ej-hc-banking'), strpos($html, 'ej-hc-customers'));
+
+        // Insights: the four widgets and the branch picker
+        $html = (string) $this->get('/insights')->assertOk()->getContent();
+        foreach (['data-home-widget="cash"', 'data-home-widget="stock"', 'data-home-widget="activity"', 'data-home-widget="alerts"', 'All branches', url('/home')] as $needle) {
             $this->assertStringContainsString($needle, $html);
         }
         foreach (array_keys(HomeDashboard::WIDGETS) as $widget) {
-            $this->get('/home/widget/'.$widget)->assertOk();
+            $this->get('/insights/widget/'.$widget)->assertOk();
         }
-        $this->get('/home/widget/nope')->assertForbidden();
+        $this->get('/insights/widget/nope')->assertForbidden();
 
-        $this->get('/admin')->assertOk()->assertSee('Quick actions');
-        Livewire::test(QuickActionTiles::class)->assertSee('New Invoice');
+        $this->get('/admin')->assertOk()->assertSee(['Vendor Center', 'Customer Center', 'Bank Center', 'Create Invoice', Insights::getUrl()]);
+        $this->get(Insights::getUrl())->assertOk()->assertSee(['Insights', 'Branch']);
         foreach ([CashBank::class => 'Total in', GoldStock::class => 'Stock value', TodayActivity::class => 'Latest documents', AlertsReminders::class => 'Alerts'] as $widget => $text) {
             Livewire::test($widget, ['pageFilters' => ['branch' => 0]])->assertOk()->assertSee($text);
         }
-        Livewire::test(Home::class)->assertOk();
+        Livewire::test(Home::class)->assertOk()->assertSee('Bank Center');
+        Livewire::test(Insights::class)->assertOk();
     }
 
     public function test_both_home_pages_render_for_a_low_permission_role(): void
+    {
+        $this->actingAs($this->lowUser('createinvoice.php,viewinvoices.php', ['invoice.view', 'invoice.create']));
+
+        $html = (string) $this->get('/home')->assertOk()->getContent();
+        $this->assertStringContainsString('Customer Center', $html);
+        $this->assertStringContainsString('Create Invoice', $html);
+        $this->assertStringNotContainsString('Vendor Center', $html);
+        $this->assertStringNotContainsString('Bank Center', $html);
+        $this->assertStringNotContainsString('entertransactionc?branch=0&amp;type=2', $html);
+        $this->assertStringNotContainsString(url('/insights'), $html); // no widget, no Insights tab
+        $this->get('/insights')->assertForbidden();
+
+        $this->get('/admin')->assertOk()->assertSee(['Customer Center', 'Create Invoice'])->assertDontSee(['Vendor Center', 'Bank Center']);
+        $this->assertFalse(Insights::canAccess());
+    }
+
+    public function test_insights_shows_only_the_widgets_of_the_role(): void
     {
         $this->actingAs($this->lowUser('createinvoice.php,viewinvoices.php,dailyreport.php', ['invoice.view', 'invoice.create', 'page.dailyreport']));
 
         $this->assertSame(['activity' => "Today's activity"], HomeDashboard::visibleWidgets());
 
-        $html = (string) $this->get('/home')->assertOk()->getContent();
+        $html = (string) $this->get('/insights')->assertOk()->getContent();
         $this->assertStringContainsString('data-home-widget="activity"', $html);
         $this->assertStringNotContainsString('data-home-widget="cash"', $html);
-        $this->assertStringContainsString('New Invoice', $html);
-        $this->assertStringNotContainsString('New Bill', $html);
-        $this->get('/home/widget/activity')->assertOk();
-        $this->get('/home/widget/cash')->assertForbidden();
-        $this->get('/home/widget/stock')->assertForbidden();
+        $this->get('/insights/widget/activity')->assertOk();
+        $this->get('/insights/widget/cash')->assertForbidden();
+        $this->get('/insights/widget/stock')->assertForbidden();
+
+        // the Daily Report puts the Bank Center on the home page, with that icon only
+        $this->assertSame(['dailyreport'], array_column(QuickActions::centers(QuickActions::CLASSIC)['banking']['extras'], 'key'));
 
         $this->assertFalse(CashBank::canView());
         $this->assertTrue(TodayActivity::canView());
-        $this->get('/admin')->assertOk()->assertSee('Quick actions')->assertDontSee('New Bill');
+        $this->get(Insights::getUrl())->assertOk();
     }
 }
