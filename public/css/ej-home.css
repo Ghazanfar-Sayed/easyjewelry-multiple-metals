@@ -89,35 +89,47 @@ a.ej-home-chip { color: var(--ej-acc); }
 .ej-home-tabs a:hover { color: var(--ej-ink) !important; }
 .ej-home-tabs a.active { background: var(--ej-card); color: var(--ej-acc) !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
 
-/* ---- the home page centers (QuickBooks Desktop's home flowchart) ---- */
-.ej-hcs { display: flex; flex-direction: column; gap: 1.25rem; }
-.ej-hc { --ej-strip: #1d4ed8; background: var(--ej-card); border: 1px solid var(--ej-line); border-radius: .75rem; overflow: hidden; }
+/* ---- the home page centers (QuickBooks Desktop's home flowchart), compact ----
+   >= 1200px: Vendor | Customer | Bank side by side, equal heights; 768-1199px: two columns, the last
+   card of an odd count (Bank) on its own full-width row; below 768px: one column. */
+.ej-hcs { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: stretch; }
+@media (min-width: 768px) {
+  .ej-hcs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ej-hc:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 1200px) {
+  .ej-hcs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ej-hc:last-child:nth-child(odd) { grid-column: auto; }
+}
+.ej-hc { --ej-strip: #1d4ed8; display: flex; flex-direction: column; min-width: 0; background: var(--ej-card); border: 1px solid var(--ej-line); border-radius: .65rem; overflow: hidden; }
 .ej-hc-vendors { --ej-strip: #0f766e; }
 .ej-hc-customers { --ej-strip: #1d4ed8; }
 .ej-hc-banking { --ej-strip: #15803d; }
-.ej-hc-head { background: var(--ej-strip); color: #fff; padding: .55rem 1.1rem; font-size: .95rem; font-weight: 700; letter-spacing: .02em; }
+.ej-hc-head { display: flex; align-items: center; height: 36px; padding: 0 14px; background: var(--ej-strip); color: #fff; font-size: .9rem; font-weight: 700; letter-spacing: .02em; }
 .ej-hc-head a { color: #fff !important; }
-.ej-hc-body { padding: 1.25rem 1.1rem 1rem; }
-.ej-hc-flow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem 1.25rem; }
-.ej-hc-extras { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: 1rem; padding-top: .9rem; border-top: 1px dashed var(--ej-line); }
+.ej-hc-body { flex: 1; padding: 14px; }
+.ej-hc-flow { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 6px 8px; }
+.ej-hc-extras { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px 4px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ej-line); justify-items: center; }
 .ej-hc-icon {
-  display: flex; flex-direction: column; align-items: center; gap: .45rem; width: 112px; padding: .4rem .25rem;
-  border-radius: .6rem; text-align: center; color: var(--ej-ink) !important; text-decoration: none !important; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 5px; width: 84px; padding: 4px 2px;
+  border-radius: .5rem; text-align: center; color: var(--ej-ink) !important; text-decoration: none !important; cursor: pointer;
 }
 .ej-hc-icon:hover, .ej-hc-icon:focus-visible { background: var(--ej-soft); }
 .ej-hc-bubble {
-  display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
   background: color-mix(in srgb, var(--ej-strip) 12%, transparent); color: var(--ej-strip);
 }
-.ej-hc-icon-main .ej-hc-bubble { width: 64px; height: 64px; background: var(--ej-strip); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
-.ej-hc-bubble i { color: inherit !important; font-size: 1.35rem; }
-.ej-hc-icon-main .ej-hc-bubble i { font-size: 1.6rem; }
-.ej-hc-bubble svg { width: 1.5rem; height: 1.5rem; }
-.ej-hc-icon-main .ej-hc-bubble svg { width: 1.8rem; height: 1.8rem; }
-.ej-hc-label { font-size: .82rem; font-weight: 600; line-height: 1.2; }
-.ej-hc-icon-main .ej-hc-label { font-size: .9rem; }
-/* the workflow arrow: a line with a head, level with the main bubbles */
-.ej-hc-arrow { position: relative; flex: 0 0 56px; height: 2px; margin-top: calc(.4rem + 32px); background: var(--ej-strip); opacity: .55; }
+.ej-hc-icon-main .ej-hc-bubble { width: 52px; height: 52px; background: var(--ej-strip); color: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .15); }
+.ej-hc-bubble i { color: inherit !important; font-size: 17px; }
+.ej-hc-icon-main .ej-hc-bubble i { font-size: 22px; }
+.ej-hc-bubble svg { width: 18px; height: 18px; }
+.ej-hc-icon-main .ej-hc-bubble svg { width: 22px; height: 22px; }
+.ej-hc-label {
+  font-size: 12.5px; font-weight: 600; line-height: 1.25; max-width: 84px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* the workflow arrow: a line with a head, level with the centre of the 52px circles */
+.ej-hc-arrow { position: relative; flex: 0 0 32px; height: 2px; margin-top: 29px; background: var(--ej-strip); opacity: .6; }
 .ej-hc-arrow::after { content: ""; position: absolute; right: -1px; top: -5px; border: 6px solid transparent; border-left: 8px solid var(--ej-strip); border-right: 0; }
 .dark .ej-hc-head { filter: saturate(.85) brightness(.9); }
 .dark .ej-hc-bubble { background: color-mix(in srgb, var(--ej-strip) 28%, transparent); color: #e5e7eb; }
@@ -125,10 +137,8 @@ a.ej-home-chip { color: var(--ej-acc); }
 @media (max-width: 575.98px) {
   /* phones: the workflow runs down, its arrows point down */
   .ej-hc-flow-arrows { flex-direction: column; align-items: center; flex-wrap: nowrap; }
-  .ej-hc-flow-arrows .ej-hc-arrow { flex: 0 0 22px; width: 2px; height: 22px; margin-top: 0; }
+  .ej-hc-flow-arrows .ej-hc-arrow { flex: 0 0 18px; width: 2px; height: 18px; margin-top: 0; }
   .ej-hc-flow-arrows .ej-hc-arrow::after { right: auto; top: auto; left: -5px; bottom: -1px; border: 6px solid transparent; border-top: 8px solid var(--ej-strip); border-bottom: 0; }
-  .ej-hc-icon { width: 96px; }
-  .ej-hc-extras, .ej-hc-flow { justify-content: center; }
 }
 
 /* ---- the "+ New" menu ---- */
