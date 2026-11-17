@@ -57,7 +57,7 @@ class AdminPanelProvider extends PanelProvider
      * sidebar (resources/views/layouts/app.blade.php, data-section) has the same centers, names, icons and
      * order, so a user switching UIs finds a page in the same place. Inside a center the groups follow the
      * task flow: the documents first, then the lists, then the center's reports; the groups are the
-     * subheadings. Only Daily Report, the audit logs, System Alerts, Help and the Branches group sit above them.
+     * subheadings. Only Home, Daily Report, the audit logs, System Alerts, Help and the Branches group sit above them.
      *
      * Filament has one level of grouping, so the center level is drawn on top of it: every group of a
      * center carries data-ej-section (navigationGroup() below) and public/assets/js/ej-sidebar-sections.js
@@ -324,7 +324,9 @@ class AdminPanelProvider extends PanelProvider
             ])
             // Colors (ej-filament-theme.css), then spacing / density / icon rail (ej-filament-layout.css).
             ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): string => self::stylesheet('ej-filament-theme.css')
-                .self::stylesheet('ej-filament-layout.css'))
+                .self::stylesheet('ej-filament-layout.css')
+                // the Home page and the "+ New" menu (shared with the classic layout)
+                .self::stylesheet('ej-home.css'))
             // The sidebar centers (CENTERS): registers its Alpine store on alpine:init, so it loads in the <head>.
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => self::railDefaultScript().self::script('ej-sidebar-sections.js'))
             // The classic navbar's rate bar (Spot $, 22K g/AED, per-karat rates) in the panel
@@ -332,6 +334,8 @@ class AdminPanelProvider extends PanelProvider
             // After the logo, not TOPBAR_START: that hook renders before the brand, which put
             // the rates to the left of it and pushed the logo into the middle of the bar.
             ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn (): string => view('filament.metal-rates')->render())
+            // "+ New": create anything from any page (App\Support\QuickActions, as in the classic navbar).
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.quick-new')->render())
             // The reminder box: the classic navbar's reminders, on the same side of the bar as there.
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.reminders')->render())
             // FTA plan F21: open system alerts (administrators), with their count
@@ -376,7 +380,8 @@ class AdminPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
-                // The legacy landing page for admins was the daily report.
+                // The home dashboard (/admin), then the daily report — the legacy landing page for admins.
+                \App\Filament\Pages\Home::class,
                 DailyReport::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')

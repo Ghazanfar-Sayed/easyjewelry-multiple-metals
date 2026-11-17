@@ -14,7 +14,8 @@ trait ChoosesBranchBeforeCreate
     public function mountAction(string $name, array $arguments = [], array $context = []): mixed
     {
         if (in_array($name, ['create', 'createP2p'], true) && BranchChooser::needed($arguments['branch'] ?? null)) {
-            return parent::mountAction(BranchChooser::ACTION, ['next' => $name]);
+            // the other arguments (e.g. the "+ New" menu's preset type) go on to the form
+            return parent::mountAction(BranchChooser::ACTION, ['next' => $name, 'carry' => $arguments]);
         }
 
         return parent::mountAction($name, $arguments, $context);
@@ -29,6 +30,8 @@ trait ChoosesBranchBeforeCreate
     {
         abort_unless(array_key_exists($branch, LegacyOptions::userBranches()), 403);
 
-        $this->replaceMountedAction($this->getMountedAction()->getArguments()['next'], ['branch' => $branch]);
+        $arguments = $this->getMountedAction()->getArguments();
+
+        $this->replaceMountedAction($arguments['next'], ['branch' => $branch] + (array) ($arguments['carry'] ?? []));
     }
 }

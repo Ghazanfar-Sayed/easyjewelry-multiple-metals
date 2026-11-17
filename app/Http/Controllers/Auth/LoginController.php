@@ -21,8 +21,8 @@ use Illuminate\Support\Facades\Hash;
  *  - "Remember Me" sets a member_id cookie (30 days, was permanent — FTA plan F18); while that cookie
  *    exists the login page becomes the lock screen (password only) unless
  *    /?diff=1 is requested;
- *  - after login users are sent to a page chosen by role
- *    (1 admin -> dailyreport, 2 salesman -> createinvoice?branch=N, 3 -> shopifyactive).
+ *  - after login users are sent to the home dashboard (/home, Legacy::homeRedirect(); the legacy
+ *    landing pages by role — dailyreport, createinvoice, shopifyactive — stay in the menu).
  *
  * Port-era: when the user has two-factor authentication on (App\Support\TwoFactor) and the
  * browser is not remembered, the right password (login or lock screen) leads to the code page

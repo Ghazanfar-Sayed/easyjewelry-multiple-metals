@@ -54,6 +54,9 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
     // FTA plan F21: system alerts for the administrators
     Route::get('/systemalerts', [Pages\SystemalertsController::class, 'index'])->name('systemalerts');
     Route::post('/systemalerts', [Pages\SystemalertsController::class, 'store']);
+    // The home dashboard (every signed-in user; each widget and tile checks its own permission)
+    Route::get('/home', [Pages\HomeController::class, 'index'])->name('home');
+    Route::get('/home/widget/{widget}', [Pages\HomeController::class, 'widget'])->where('widget', '[a-z]+')->name('home.widget');
     Route::get('/help', [Pages\HelpController::class, 'index'])->name('help');
     Route::get('/help/print', [Pages\HelpController::class, 'print'])->name('help.print');
     Route::get('/help/auditor', [Pages\HelpController::class, 'auditor'])->name('help.auditor');

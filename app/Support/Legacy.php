@@ -139,24 +139,17 @@ class Legacy
     }
 
     /**
-     * Route the user lands on after login, by role (index.php). Other roles start on the daily report
-     * or the first list they may open (Permissions::landingPage()), and in the panel when they may
-     * open no classic page at all.
+     * Route the user lands on after login (index.php). Port-era: everyone starts on the home
+     * dashboard (Pages\HomeController — tiles and widgets filtered by the role); the legacy landing
+     * pages (daily report for admins, Create Invoice for role 2, Shopify for role 3) stay in the
+     * menu. A role that may open no classic page at all still starts in the panel.
      */
     public static function homeRedirect()
     {
-        if (self::role() === 1) {
-            return redirect('/dailyreport');
-        }
-        if (self::role() === 2) {
-            return redirect('/createinvoice?branch='.self::branch());
-        }
-        if (self::role() === 3) {
-            return redirect('/shopifyactive');
+        if (in_array(self::role(), [1, 2, 3], true) || Permissions::landingPage() !== null) {
+            return redirect('/home');
         }
 
-        $page = Permissions::landingPage();
-
-        return redirect($page !== null ? '/'.$page : '/admin');
+        return redirect('/admin');
     }
 }
