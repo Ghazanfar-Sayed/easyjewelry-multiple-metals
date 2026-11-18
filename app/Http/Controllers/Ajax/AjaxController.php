@@ -204,6 +204,10 @@ class AjaxController extends Controller
         $type = (int) $request->input('type');
 
         abort_unless(LegacyAccess::can(self::DELETE_PERMISSIONS[$type] ?? []), 403);
+        // 2026-11-18: a numbered invoice, return or bill is deleted by an administrator only; others void it
+        if (! VoidedDocument::canDelete($type)) {
+            return response()->json(['title' => 'Not deleted !', 'message' => VoidedDocument::ADMIN_ONLY_DELETE.'.'], 403);
+        }
         // Only an admin may delete an admin account.
         abort_if($type === 1 && Legacy::role() !== 1 && (int) DB::table('tbl_user')->where('userid', $id)->value('role') === 1, 403);
         // An opening holding tagged stock is locked.

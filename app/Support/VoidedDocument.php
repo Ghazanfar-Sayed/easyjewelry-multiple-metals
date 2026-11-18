@@ -14,8 +14,10 @@ use Illuminate\Support\Facades\Schema;
  * lines keep their descriptions), and it is marked here with the reason, the user and the time. Its number
  * and the document as it was are in the Voided Documents register (VoidRegister) and the audit log.
  *
- * A voided document counts zero in every report (its amounts are zero; the VAT return and the FTA Audit
- * File leave it out), prints and shows "VOID", and cannot be edited, voided again or deleted.
+ * A voided document counts zero everywhere (its amounts are zero; the VAT return and the FTA Audit File
+ * leave it out), is left out of the sales and purchase reports (notVoided()), prints and shows "VOID", and
+ * cannot be edited, voided again or deleted. Only an administrator deletes one of these documents
+ * (canDelete()); everyone else voids it.
  */
 class VoidedDocument
 {
@@ -35,6 +37,76 @@ class VoidedDocument
 
     /** line columns set to zero */
     public const LINE_ZERO = ['quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'];
+
+    /**
+     * The decision of 2026-11-18: a voided document is left out of the sales and purchase REPORTS (it still
+     * shows, with its VOID badge, on its list page, in the register of voided documents, the audit logs and
+     * its view / print pages). $alias is the header table (tbl_invoice, tbl_bill, tbl_sales_return,
+     * tbl_purchase_return) or its alias in the query; null for an unaliased single-table query.
+     *
+     * @template T of \Illuminate\Contracts\Database\Query\Builder
+     *
+     * @param  T  $query
+     * @return T
+     */
+    public static function notVoided($query, ?string $alias = null)
+    {
+        return $query->whereNull(self::column($alias));
+    }
+
+    /** The same condition for raw SQL: "t1.voided_at IS NULL" (no bindings). */
+    public static function notVoidedSql(?string $alias = null): string
+    {
+        return self::column($alias).' IS NULL';
+    }
+
+    /**
+     * For a query that does not join the header (lines, barcodes, movements): leave out the rows whose
+     * document is voided. $headerTable is tbl_invoice / tbl_bill / tbl_sales_return / tbl_purchase_return,
+     * $refColumn the column holding its id (e.g. "d.invoice_id", "b.out_ref_id").
+     * "d.invoice_id NOT IN (SELECT id FROM tbl_invoice WHERE voided_at IS NOT NULL)" (no bindings).
+     */
+    public static function notVoidedRefSql(string $headerTable, string $refColumn): string
+    {
+        if (! in_array($headerTable, array_column(self::TYPES, 1), true)) {
+            throw new \InvalidArgumentException('Not a voidable document table: '.$headerTable);
+        }
+
+        return '('.$refColumn.' IS NULL OR '.$refColumn.' NOT IN (SELECT id FROM '.$headerTable.' WHERE voided_at IS NOT NULL))';
+    }
+
+    /**
+     * @template T of \Illuminate\Contracts\Database\Query\Builder
+     *
+     * @param  T  $query
+     * @return T
+     */
+    public static function notVoidedRef($query, string $headerTable, string $refColumn)
+    {
+        return $query->whereRaw(self::notVoidedRefSql($headerTable, $refColumn));
+    }
+
+    private static function column(?string $alias): string
+    {
+        return ($alias !== null && $alias !== '' ? $alias.'.' : '').'voided_at';
+    }
+
+    /**
+     * The decision of 2026-11-18: a numbered invoice (debit note), sales return, bill or purchase return is
+     * deleted by an administrator (role 1) only; everyone else voids it. Other types are not concerned.
+     */
+    public static function deleteNeedsAdmin(int $type): bool
+    {
+        return self::voidable($type);
+    }
+
+    /** May the signed-in user delete a document of this type? (false: Void only) */
+    public static function canDelete(int $type): bool
+    {
+        return ! self::deleteNeedsAdmin($type) || Legacy::role() === 1;
+    }
+
+    public const ADMIN_ONLY_DELETE = 'Only an administrator can delete; use Void';
 
     /** Can this LegacyDeleter / ajaxdelete type be voided? */
     public static function voidable(int $type): bool

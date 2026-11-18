@@ -2,7 +2,7 @@
 
 ## Users and roles
 
-Each user has a **role** that decides which pages they can open and what they can do (add, edit, delete, print). Only an administrator can create or reset an administrator. Users are managed in Classic *Users* or Panel *Users*.
+Each user has a **role** that decides which pages they can open and what they can do (add, edit, delete, print). Only an administrator can create or reset an administrator, and only an administrator can delete an invoice, debit note, sales return, bill or purchase return: other users with the delete permission void it instead (see *Voiding a document*). Users are managed in Classic *Users* or Panel *Users*.
 
 ## Password rules
 

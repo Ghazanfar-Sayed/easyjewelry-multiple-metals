@@ -177,8 +177,9 @@ class BillsTable
                     ->disabled(fn (Bill $record) => self::locked($record))
                     ->tooltip(fn (Bill $record) => self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify' : null),
                 LegacyList::deleteAction(LegacyDeleter::BILL, 'bill')
-                    ->disabled(fn (Bill $record) => self::locked($record))
-                    ->tooltip(fn (Bill $record) => self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify' : null),
+                    ->disabled(fn (Bill $record) => ! VoidedDocument::canDelete(LegacyDeleter::BILL) || self::locked($record))
+                    ->tooltip(fn (Bill $record) => ! VoidedDocument::canDelete(LegacyDeleter::BILL) ? VoidedDocument::ADMIN_ONLY_DELETE
+                        : (self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify' : null)),
             ]);
     }
 }
