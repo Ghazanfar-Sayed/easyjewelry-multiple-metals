@@ -15,7 +15,7 @@ Both ask for a **reason**. This works like QuickBooks: *Void* keeps the transact
 
 Void in the screens:
 
-- **Classic**: the list pages *View Invoices*, *View Bills*, *View Sales Returns*, *View Purchase Returns* — the **⊘** button beside the delete button.
+- **Classic**: the list pages *View Invoices*, *View Bills*, *View Sales Returns*, *View Purchase Returns* — the **⊘** button beside the delete button —, and the **Void** button at the top of each document's view page (invoice or debit note, bill, sales return, purchase return); the page then reloads with the VOID notice.
 - **Panel**: the **Void** row action of *Invoices*, *Bills*, *Sales Returns*, *Purchase Returns*, and the **Void** button on each document's view page.
 
 A voided document:
