@@ -117,6 +117,7 @@ class VatReport extends ReportPage
             });
 
         $actions[] = $this->printAction();
+        $actions[] = $this->exportAction();
 
         return $actions;
     }

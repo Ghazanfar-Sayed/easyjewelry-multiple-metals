@@ -109,7 +109,7 @@ class VatReportDetail extends ReportPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     protected function extraPrintQuery(): array

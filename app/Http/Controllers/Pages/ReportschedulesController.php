@@ -25,8 +25,8 @@ class ReportschedulesController extends PageController
             }
             $from = todbdate($request->query('fromdate'), date('Y-m-01'));
             $to = todbdate($request->query('todate'), date('Y-m-d'));
-            [$name, $type, $content] = app(ReportScheduler::class)->generate((string) $request->query('report'), $from, $to,
-                ((int) $request->query('branch')) ?: null, $request->query('format') === 'csv' ? 'csv' : 'xlsx');
+            [$name, $type, $content] = app(ReportScheduler::class)->download((string) $request->query('report'), $from, $to,
+                ((int) $request->query('branch')) ?: null, (string) $request->query('format'));
 
             return response($content, 200, ['Content-Type' => $type, 'Content-Disposition' => 'attachment; filename="'.$name.'"']);
         }

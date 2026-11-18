@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PaginatesRowArrays;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Support\Legacy;
@@ -35,6 +36,7 @@ use UnitEnum;
  */
 class StockAging extends Page implements HasTable
 {
+    use ExportsReport;
     use InteractsWithTable;
     use PaginatesRowArrays;
     use PrintsReport;
@@ -63,7 +65,7 @@ class StockAging extends Page implements HasTable
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     /** @return array<int, array<string, mixed>> */

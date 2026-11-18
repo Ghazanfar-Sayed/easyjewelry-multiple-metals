@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Services\FafExportService;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -29,6 +30,7 @@ use UnitEnum;
  */
 class FtaAuditFile extends Page implements HasTable
 {
+    use ExportsReport;
     use HasPropertyFilters;
     use InteractsWithTable;
 
@@ -85,6 +87,7 @@ class FtaAuditFile extends Page implements HasTable
                 ->icon('heroicon-o-arrow-down-tray')
                 ->url(fn (): string => url('/ftaauditfile?fromdate='.$this->fromdate.'&todate='.$this->todate.'&download=1'))
                 ->disabled(fn (): bool => $this->faf()[1] !== []),
+            $this->exportAction(),
         ];
     }
 

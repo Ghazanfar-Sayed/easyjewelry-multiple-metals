@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Services\MetalLedgerService;
@@ -36,6 +37,7 @@ use UnitEnum;
  */
 class TrialBalance extends Page
 {
+    use ExportsReport;
     use PrintsReport;
 
     protected static string|UnitEnum|null $navigationGroup = 'Accountant';
@@ -98,7 +100,7 @@ class TrialBalance extends Page
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     public function filtersForm(Schema $schema): Schema

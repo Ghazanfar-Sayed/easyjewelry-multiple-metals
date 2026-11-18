@@ -141,7 +141,7 @@ class ReportScheduler
             'name' => mb_substr(trim((string) $data['name']), 0, 100),
             'report' => $data['report'],
             'frequency' => $data['frequency'],
-            'format' => isset(ReportFile::FORMATS[$data['format'] ?? '']) ? $data['format'] : 'xlsx',
+            'format' => ReportFile::format($data['format'] ?? null),
             'recipients' => implode(', ', $emails),
             'branch' => ((int) ($data['branch'] ?? 0)) ?: null,
             'active' => array_key_exists('active', $data) ? ((bool) $data['active'] ? 1 : 0) : 1,
@@ -167,6 +167,20 @@ class ReportScheduler
         $sheets = app(ReportCatalog::class)->build($report, $from, $to, $branch);
 
         return app(ReportFile::class)->render($format, $report, $from, $to, $sheets);
+    }
+
+    /**
+     * The report file handed to a user now ("Download now" of both Report Schedules pages), logged in the
+     * System Audit Log with its checksum like every other file the software hands out.
+     *
+     * @return array{0: string, 1: string, 2: string} [file name, MIME type, content]
+     */
+    public function download(string $report, string $from, string $to, ?int $branch, string $format): array
+    {
+        $file = $this->generate($report, $from, $to, $branch, ReportFile::format($format));
+        ChangeLog::exported('Report', ReportCatalog::label($report).' ('.ReportFile::periodLabel($from, $to).') as '.strtoupper(ReportFile::format($format)), hash('sha256', $file[2]));
+
+        return $file;
     }
 
     /** Run one schedule now: the file of its last complete period, kept and e-mailed. */

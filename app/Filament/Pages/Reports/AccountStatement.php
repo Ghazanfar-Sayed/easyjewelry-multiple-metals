@@ -2,9 +2,12 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Filament\Pages\Reports\Support\TableExport;
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\Account;
+use App\Services\Reports\ReportCell;
 use App\Support\AccountCodes;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -38,6 +41,7 @@ use UnitEnum;
  */
 class AccountStatement extends Page implements HasTable
 {
+    use ExportsReport;
     use InteractsWithTable;
 
     protected static string|BackedEnum|null $navigationIcon = null;
@@ -106,6 +110,7 @@ class AccountStatement extends Page implements HasTable
                 ->icon(Heroicon::OutlinedPrinter)
                 ->color('success')
                 ->url(fn (): string => $this->printUrl(), shouldOpenInNewTab: true),
+            $this->exportAction(),
             Action::make('account')
                 ->label('Account')
                 ->icon(Heroicon::OutlinedBuildingLibrary)
@@ -208,6 +213,24 @@ class AccountStatement extends Page implements HasTable
     }
 
     /** The legacy <tfoot>: fetchaccountbal($id, $fromdate, $todate). */
+    /** Export: whose statement it is. */
+    protected function exportTitle(): string
+    {
+        $data = $this->data();
+
+        return $this->getTitle().' · '.$data['branchname'].' : '.$data['accountname'].' ('.$data['currencyabb'].')';
+    }
+
+    /** Export: the statement's rows, then its closing balance (the table's description). */
+    protected function exportSheets(): array
+    {
+        $sheet = TableExport::sheet($this, $this->exportTitle());
+        $sheet['rows'][] = [];
+        $sheet['rows'][] = [ReportCell::fromHtml('<b>'.$this->closingBalanceDescription()->toHtml().'</b>')];
+
+        return [$sheet];
+    }
+
     public function closingBalanceDescription(): HtmlString
     {
         $data = $this->data();

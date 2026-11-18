@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Openings;
 
 use App\Filament\Pages\Reports\ReportPage;
 use App\Filament\Pages\Reports\Support\PrintsReport;
+use App\Filament\Resources\AccountOpeningAudits\AccountOpeningAuditResource;
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Models\Account;
 use App\Models\Party;
@@ -61,7 +62,7 @@ class AccountOpenings extends ReportPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     protected function filterComponents(): array
@@ -171,7 +172,7 @@ class AccountOpenings extends ReportPage
                     ->label('Log')
                     ->icon(Heroicon::OutlinedClock)
                     ->color('info')
-                    ->url(fn (array $record): string => \App\Filament\Resources\AccountOpeningAudits\AccountOpeningAuditResource::urlForDocument((int) $record['_id']))
+                    ->url(fn (array $record): string => AccountOpeningAuditResource::urlForDocument((int) $record['_id']))
                     ->visible(Legacy::role() === 1),
                 Action::make('edit')
                     ->label('Edit')

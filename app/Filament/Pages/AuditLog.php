@@ -154,6 +154,7 @@ class AuditLog extends ReportPage
                     'type' => $this->filter('type'), 'action' => $this->filter('action'), 'user' => $this->filter('user'),
                     'search' => $this->filter('search'), 'export' => 'csv',
                 ]))),
+            $this->exportAction(),
         ];
     }
 

@@ -3,6 +3,8 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
+use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Services\Reports\ReportFile;
 use App\Services\VatReturnService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -34,6 +36,7 @@ use UnitEnum;
  */
 class VatReturn extends Page
 {
+    use ExportsReport;
     use HasPropertyFilters;
 
     protected static string|BackedEnum|null $navigationIcon = null;
@@ -240,6 +243,14 @@ class VatReturn extends Page
         }
     }
 
+    /** Export: the period of the return shown. */
+    protected function exportPeriod(): string
+    {
+        [, $from, $to] = $this->current();
+
+        return ReportFile::periodLabel($from, $to);
+    }
+
     protected function getHeaderActions(): array
     {
         // FTA plan F13: the VAT return file (a draft's file is marked DRAFT)
@@ -256,6 +267,7 @@ class VatReturn extends Page
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->color('gray')
                 ->url(fn (): string => $file('xml')),
+            $this->exportAction(),
 
             Action::make('saveDraft')
                 ->label('Save draft')

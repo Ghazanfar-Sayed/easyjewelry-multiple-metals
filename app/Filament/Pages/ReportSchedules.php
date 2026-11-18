@@ -96,7 +96,7 @@ class ReportSchedules extends Page implements HasTable
                     Select::make('format')->label('File')->options(ReportFile::FORMATS)->required()->default('xlsx'),
                 ])
                 ->action(function (array $data) {
-                    [$name, $type, $content] = app(ReportScheduler::class)->generate($data['report'], $data['from'], $data['to'], ((int) ($data['branch'] ?? 0)) ?: null, $data['format']);
+                    [$name, $type, $content] = app(ReportScheduler::class)->download($data['report'], $data['from'], $data['to'], ((int) ($data['branch'] ?? 0)) ?: null, $data['format']);
 
                     return response()->streamDownload(fn () => print ($content), $name, ['Content-Type' => $type]);
                 }),

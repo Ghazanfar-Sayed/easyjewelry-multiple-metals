@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Models\Account;
 use App\Models\PartyType;
@@ -59,6 +60,7 @@ use UnitEnum;
 class AssetsAndLiabilities extends Page
 {
     use CachesBalances;
+    use ExportsReport;
     use HasFiltersForm;
     use PrintsReport;
 
@@ -115,7 +117,7 @@ class AssetsAndLiabilities extends Page
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     public function filtersForm(Schema $schema): Schema

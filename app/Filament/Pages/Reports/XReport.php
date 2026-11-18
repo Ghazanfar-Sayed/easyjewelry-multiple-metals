@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PaginatesRowArrays;
 use App\Filament\Resources\Support\LegacyList;
 use App\Support\LegacyAccess;
@@ -30,6 +31,7 @@ use UnitEnum;
  */
 class XReport extends Page implements HasTable
 {
+    use ExportsReport;
     use InteractsWithTable;
     use PaginatesRowArrays;
 
@@ -60,6 +62,11 @@ class XReport extends Page implements HasTable
     {
         $this->initialFrom = todbdate(request()->query('fromdate'), null);
         $this->initialTo = todbdate(request()->query('todate'), null);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->exportAction()];
     }
 
     public function table(Table $table): Table

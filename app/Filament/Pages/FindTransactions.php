@@ -108,6 +108,7 @@ class FindTransactions extends ReportPage
                 ->color('gray')
                 ->action(fn () => $this->exportCsv()),
             $this->printAction(),
+            $this->exportAction(),
         ];
     }
 
