@@ -10,6 +10,7 @@ use App\Services\TrialBalanceService;
 use App\Services\VatLedger;
 use App\Services\VatRegisterService;
 use App\Services\VatReturnService;
+use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\ChequePayment;
 use Filament\Facades\Filament;
@@ -127,7 +128,10 @@ class FtaExpenseVatRecoverableTest extends TestCase
         $this->assertSame(15.0, round(app(VatLedger::class)->summary(self::FROM, self::TO, $this->branch)['expenses']['vat'], 2));
 
         // the General Ledger: the dinner's VAT stays on the expense account
-        $this->assertSame(['ACC-'.$this->rent => 300.0, 'ACC-'.$this->dinner => 105.0, 'SYS-51' => 15.0], $this->ledgerDebits($id));
+        // VAT Payable under its account number (FTA R1.4), sorted like ledgerDebits()
+        $expected = ['ACC-'.$this->rent => 300.0, 'ACC-'.$this->dinner => 105.0, (string) AccountCodes::system('vat') => 15.0];
+        ksort($expected);
+        $this->assertSame($expected, $this->ledgerDebits($id));
         $trial = app(TrialBalanceService::class)->build(self::FROM, self::TO, $this->branch, true);
         $this->assertEqualsWithDelta($trial['debit'], $trial['credit'], 0.001);
     }

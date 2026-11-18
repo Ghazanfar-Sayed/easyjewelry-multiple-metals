@@ -5,6 +5,7 @@ namespace App\Filament\Support;
 use App\Models\Account;
 use App\Support\AccountCodes;
 use App\Support\Legacy;
+use App\Support\RequestMemo;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -293,8 +294,6 @@ class TransactionMath
      */
     public static function partyBalance(int|string|null $partyId): array
     {
-        static $cache = [];
-
         if ($partyId === null || $partyId === '') {
             return ['', 0.0, 0.0, 0, (string) fetchcurrencyabb(1), 1.0];
         }
@@ -302,12 +301,11 @@ class TransactionMath
             return ['Federal Tax Authority', 0.0, 0.0, 1, (string) fetchcurrencyabb(1), 1.0];
         }
 
-        if (! isset($cache[(int) $partyId])) {
+        return RequestMemo::remember('transaction.partyBalance.'.(int) $partyId, function () use ($partyId) {
             $bal = fetchpartbal((int) $partyId);
-            $cache[(int) $partyId] = [(string) $bal[0], (float) $bal[1], (float) $bal[2], (int) $bal[3], (string) $bal[4], (float) $bal[5]];
-        }
 
-        return $cache[(int) $partyId];
+            return [(string) $bal[0], (float) $bal[1], (float) $bal[2], (int) $bal[3], (string) $bal[4], (float) $bal[5]];
+        });
     }
 
     /** includes/partybalance.php: name / metal / currency balance of the party picked in $partyField. */

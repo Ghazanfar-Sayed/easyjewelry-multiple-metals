@@ -12,6 +12,7 @@ use App\Filament\Support\LineTaxCode;
 use App\Models\Account;
 use App\Support\AccountCodes;
 use App\Support\Legacy;
+use App\Support\RequestMemo;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -796,9 +797,7 @@ class InvoiceForm
     /** @return array{0: string, 1: float, 2: float, 3: int, 4: string, 5: float, 6: float} fetchpartbal(), cached per request */
     public static function partyBalance(int $party): array
     {
-        static $cache = [];
-
-        return $cache[$party] ??= fetchpartbal($party);
+        return RequestMemo::remember('invoice.partyBalance.'.$party, fn () => fetchpartbal($party));
     }
 
     /**
@@ -825,10 +824,7 @@ class InvoiceForm
     /** fetchselectparty($branch): "party_name contact_number (CUR)". */
     public static function partyOptions(int|string|null $branch, int|string|null $current = null): array
     {
-        static $cache = [];
-        $key = (string) $branch;
-
-        if (! isset($cache[$key])) {
+        $options = RequestMemo::remember('invoice.partyOptions.'.$branch, function () use ($branch) {
             $query = DB::table('tbl_party');
             Legacy::scope($query, 'branch', $branch);
 
@@ -836,10 +832,9 @@ class InvoiceForm
             foreach ($query->orderBy('party_name')->get(['id', 'party_name', 'contact_number', 'currency']) as $row) {
                 $options[$row->id] = trim($row->party_name.' '.$row->contact_number).' ('.fetchcurrencyabb($row->currency).')';
             }
-            $cache[$key] = $options;
-        }
 
-        $options = $cache[$key];
+            return $options;
+        });
         if ($current && ! isset($options[(int) $current])) {
             $options[(int) $current] = fetchpartyname($current);
         }
@@ -856,25 +851,20 @@ class InvoiceForm
     /** fetchselectaccount($branch, 1): bank-type accounts of the branch with their balance. */
     public static function bankOptions(int|string|null $branch): array
     {
-        static $cache = [];
-        $key = (string) $branch;
+        return RequestMemo::remember('invoice.bankOptions.'.$branch, function () use ($branch) {
+            $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
+            Legacy::scope($query, 'branch', $branch);
 
-        if (isset($cache[$key])) {
-            return $cache[$key];
-        }
+            $options = [];
+            foreach ($query->orderBy('name')->get() as $row) {
+                $path = ($row->type == $row->parentcategory)
+                    ? accounttypename($row->type).' > '.AccountCodes::label($row->code ?? null, $row->name)
+                    : accounttypename($row->type).' > '.fetchsubaccountname($row->parentcategory).' > '.AccountCodes::label($row->code ?? null, $row->name);
 
-        $query = DB::table('tbl_account')->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
-        Legacy::scope($query, 'branch', $branch);
+                $options[$row->id] = $path.' ('.number_format((float) fetchaccountbal($row->id)[1], 2).' '.fetchcurrencyabb($row->currency).')';
+            }
 
-        $options = [];
-        foreach ($query->orderBy('name')->get() as $row) {
-            $path = ($row->type == $row->parentcategory)
-                ? accounttypename($row->type).' > '.AccountCodes::label($row->code ?? null, $row->name)
-                : accounttypename($row->type).' > '.fetchsubaccountname($row->parentcategory).' > '.AccountCodes::label($row->code ?? null, $row->name);
-
-            $options[$row->id] = $path.' ('.number_format((float) fetchaccountbal($row->id)[1], 2).' '.fetchcurrencyabb($row->currency).')';
-        }
-
-        return $cache[$key] = $options;
+            return $options;
+        });
     }
 }

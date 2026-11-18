@@ -293,7 +293,7 @@ class FtaLineTaxCodeOverrideTest extends TestCase
         // no reason: refused on the lines
         $count = DB::table('tbl_invoice')->count();
         $refused = $page(['a' => $line(), 'b' => $line(['tax_code' => 'EX'])])->call('create');
-        $refused->assertHasErrors(['data.items']);
+        $this->assertArrayHasKey('data.items', $refused->errors()->toArray(), 'refused for the missing reason, not something else: '.json_encode($refused->errors()->toArray()));
         $this->assertSame($count, DB::table('tbl_invoice')->count());
 
         $page(['a' => $line(), 'b' => $line(['tax_code' => 'EX', 'tax_code_reason' => 'Exempt financial service'])])->call('create')->assertHasNoErrors();
