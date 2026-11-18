@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Print;
 use App\Support\InvoiceTemplate;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -50,6 +51,7 @@ class InvoiceController extends PrintController
         $this->guard('invoice.print', $rowinvoice);
 
         recordInvoiceAudit($rowinvoice->id, 'Printed', Legacy::userId());
+        view()->share('voidStamp', VoidedDocument::info('invoice', $id)); // FTA plan R1.6
 
         $method = $this->invoiceMethod($rowinvoice);
         $rowparty = DB::table('tbl_party')->where('id', $rowinvoice->party)->first();

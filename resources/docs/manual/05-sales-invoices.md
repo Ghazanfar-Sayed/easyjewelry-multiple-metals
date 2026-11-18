@@ -14,7 +14,7 @@ A tax-free invoice prints as **Invoice**.
 
 ## Numbers
 
-Invoice numbers run in sequence per branch and are taken when the invoice is saved, so two people saving at once never get the same number. A number is never used again — a deleted invoice is kept in the *Voided documents* register.
+Invoice numbers run in sequence per branch and are taken when the invoice is saved, so two people saving at once never get the same number. A number is never used again — a voided invoice stays under its number at zero, and a voided or deleted one is kept in the *Voided documents* register.
 
 ## The software works the figures out
 

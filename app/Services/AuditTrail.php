@@ -270,7 +270,7 @@ class AuditTrail
         return match ($action) {
             'Added' => 'success',
             'Edited' => 'warning',
-            'Deleted' => 'danger',
+            'Deleted', 'Voided' => 'danger',
             'Printed' => 'info',
             default => 'secondary',
         };

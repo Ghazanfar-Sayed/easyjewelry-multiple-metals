@@ -155,16 +155,16 @@
                             </td>
 
                             <td>
-                            <a type="button" href="{{ url('/editbill?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%" disabled><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            @if (\App\Support\VoidedDocument::rowVoided($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@else<a type="button" href="{{ url('/editbill?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%" disabled><i style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                             </td>
                             <td>
                             <a type="button" href="{{ url('/viewbillwholesale?id='.$rowbill->id) }}" class="btn btn-primary btnviewviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
                             </td>
                             <td>
-                            <a type="button" href="{{ url('/editbillwholesale?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            @if (\App\Support\VoidedDocument::rowVoided($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@else<a type="button" href="{{ url('/editbillwholesale?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                             </td>
                             <td>
-                            <button type="button" id="{{ $rowbill->id }}" class="btn btn-danger btndeleteviewbill" style="width:100%" {{ $r['disabled'] }}><i style="color:#ffffff" class="far fa-window-close"></i></button>
+                            @include('partials.void-actions', ['row' => $rowbill, 'type' => 16, 'noun' => 'bill', 'deleteClass' => 'btndeleteviewbill', 'disabled' => $r['disabled']])
                             </td>
 
                 </tr>

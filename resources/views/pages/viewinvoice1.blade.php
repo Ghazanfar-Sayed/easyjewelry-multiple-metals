@@ -21,6 +21,7 @@
 
     <!-- Main content -->
     <section class="content">
+      @include('partials.void-banner', ['kind' => 'invoice', 'id' => $roweditinvoice->id])
 
       <!-- Default box -->
       <div class="card">

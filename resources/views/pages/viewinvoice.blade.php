@@ -18,7 +18,7 @@
             {{-- Port-era (FTA plan F8): a tax debit note on this invoice, or the print of this debit note --}}
             @if (\App\Support\DebitNote::isDebitNote($roweditinvoice))
               <a class="btn btn-default" href="{{ url('/debitnoteprint?id='.(int) $id) }}" target="_blank"><i class="fas fa-print"></i> Debit note {{ \App\Support\DebitNote::number($roweditinvoice) }}</a>
-            @elseif (\App\Support\LegacyAccess::allows('createinvoice'))
+            @elseif (\App\Support\LegacyAccess::allows('createinvoice') && ! \App\Support\VoidedDocument::rowVoided($roweditinvoice))
               <a class="btn btn-default" href="{{ url('/debitnote?invoice='.(int) $id) }}"><i class="fas fa-file-medical"></i> Debit note</a>
             @endif
             @if ($rowuser->role == 1)
@@ -31,6 +31,7 @@
 
     <!-- Main content -->
     <section class="content">
+      @include('partials.void-banner', ['kind' => 'invoice', 'id' => $roweditinvoice->id])
 
       <!-- Default box -->
       <div class="card">

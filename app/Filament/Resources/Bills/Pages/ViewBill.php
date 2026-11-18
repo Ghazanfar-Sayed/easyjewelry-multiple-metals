@@ -11,11 +11,14 @@ use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\VoidActions;
 use App\Models\Bill;
+use App\Services\Deletion\LegacyDeleter;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\SupplierCredit;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -89,7 +92,7 @@ class ViewBill extends ViewRecord
                 ->icon(Heroicon::OutlinedPencilSquare)
                 ->color('warning')
                 ->url(fn () => BillResource::getUrl('edit', ['record' => $this->getRecord()]))
-                ->visible(fn () => LegacyAccess::allows('editbill'))
+                ->visible(fn () => LegacyAccess::allows('editbill') && ! VoidedDocument::rowVoided($this->getRecord()))
                 ->disabled($locked)
                 ->tooltip($locked ? $lockedTip.' - use Edit Wholesale' : null),
             Action::make('edit_wholesale')
@@ -97,7 +100,9 @@ class ViewBill extends ViewRecord
                 ->icon(Heroicon::OutlinedPencilSquare)
                 ->color('warning')
                 ->url(fn () => BillResource::getUrl('edit-wholesale', ['record' => $this->getRecord()]))
-                ->visible(fn () => LegacyAccess::allows('editbillwholesale')),
+                ->visible(fn () => LegacyAccess::allows('editbillwholesale') && ! VoidedDocument::rowVoided($this->getRecord())),
+            VoidActions::void(LegacyDeleter::BILL, 'bill')->after(fn ($livewire) => $livewire->redirect(url()->previous()))
+                ->disabled($locked)->tooltip($locked ? $lockedTip : null),
             Action::make(static::$wholesale ? 'view_retail' : 'view_wholesale')
                 ->label(static::$wholesale ? 'View Retail' : 'View Wholesale')
                 ->icon(Heroicon::OutlinedEye)
@@ -372,6 +377,7 @@ class ViewBill extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
+                VoidActions::callout('bill', $this->getRecord()), // FTA plan R1.6
                 Section::make('Bill')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([

@@ -6,6 +6,7 @@ use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Support\ClosingDateFields;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -258,6 +259,8 @@ class LegacyList
             ->modalSubmitActionLabel('Delete')
             ->schema(fn (Model $record) => ClosingDateFields::deleteSchema($type, $record->getKey()))
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
+            // FTA plan R1.6: a voided document stays under its number
+            ->hidden(fn (Model $record) => VoidedDocument::rowVoided($record))
             ->action(function (Model $record, array $data, Action $action) use ($type, $what) {
                 if (! ClosingDateFields::authorizeDeleteWith($type, $record->getKey(), $data)) {
                     $action->halt();

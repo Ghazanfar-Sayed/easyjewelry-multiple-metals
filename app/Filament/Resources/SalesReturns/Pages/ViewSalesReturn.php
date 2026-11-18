@@ -8,10 +8,13 @@ use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Resources\SalesReturns\Tables\SalesReturnsTable;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\VoidActions;
 use App\Models\SalesReturn;
+use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\ReturnNote;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -75,8 +78,11 @@ class ViewSalesReturn extends ViewRecord
         return [
             DocumentViewActions::print(url('/admin/print/credit-note/'.$record->getKey()), 'Print Credit Note'),
             EditAction::make()->color('warning')
+                ->visible(! VoidedDocument::rowVoided($record))
                 ->disabled($locked)
                 ->tooltip($tip),
+            VoidActions::void(LegacyDeleter::SALES_RETURN, 'sales return')->after(fn ($livewire) => $livewire->redirect(url()->previous()))
+                ->disabled($locked)->tooltip($tip),
             DocumentViewActions::attachments(7, $record->getKey(), url('/viewsalesreturns')),
             Action::make('log')
                 ->label('Audit Log')
@@ -156,6 +162,7 @@ class ViewSalesReturn extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
+                VoidActions::callout('salesreturn', $this->getRecord()), // FTA plan R1.6
                 Section::make('Sales Return Credit Note')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([

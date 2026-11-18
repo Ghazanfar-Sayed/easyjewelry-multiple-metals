@@ -30,6 +30,7 @@
 
     <!-- Main content -->
     <section class="content">
+      @include('partials.void-banner', ['kind' => 'bill', 'id' => $roweditbill->id])
 
       <!-- Default box -->
       <div class="card">

@@ -114,6 +114,7 @@ class VatReturnService
             $rows = DB::table($detail.' as d')
                 ->join($header.' as h', 'h.id', '=', 'd.'.$key)
                 ->whereBetween('h.date', [$from, $to])
+                ->whereNull('h.voided_at') // FTA plan R1.6: a voided document (all zero) is left out
                 ->orderBy('h.date')->orderBy('h.id')->orderBy('d.id')
                 ->selectRaw("h.id, h.date, h.party, h.branch, h.exchangerate as rate, h.{$typeColumn} as doctype, h.{$taxColumn} as tax,"
                     .' h.total, h.subtotal, h.roundoff, h.totalmaking, h.subtotalmaking'.$customs.','

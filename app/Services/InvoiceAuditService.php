@@ -19,7 +19,7 @@ use Throwable;
  */
 class InvoiceAuditService
 {
-    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed'];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Voided'];
 
     /** Human name of the audited document ("Invoice added", "Invoice #12 history"). */
     public const NOUN = 'Invoice';
@@ -505,6 +505,10 @@ class InvoiceAuditService
         if ($action === 'Printed') {
             return static::NOUN.' printed';
         }
+        if ($action === 'Voided') {
+            // FTA plan R1.6: kept under its number at zero; the reason is the void register's
+            return static::NOUN.' voided'.(($reason = VoidRegister::reason()) !== null ? ': '.$reason : '');
+        }
 
         $parts = [];
         foreach ($changes as $change) {
@@ -533,6 +537,7 @@ class InvoiceAuditService
             'Deleted' => static::NOUN.' at the time it was deleted',
             'Added' => static::NOUN.' when it was added',
             'Printed' => static::NOUN.' when it was printed',
+            'Voided' => static::NOUN.' after it was voided',
             default => static::NOUN.' after this action',
         };
     }

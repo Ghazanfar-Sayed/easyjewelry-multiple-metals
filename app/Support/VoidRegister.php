@@ -64,7 +64,8 @@ class VoidRegister
     /** The "Deleted" audit record of a numbered document: keep it in the register (else a no-op). */
     public static function record(string $auditClass, int $id, string $action, ?array $before, int $userId): void
     {
-        if ($action !== 'Deleted' || ! isset(self::AUDITS[$auditClass]) || $id <= 0 || ! $before) {
+        // Deleted: the document is gone; Voided (FTA plan R1.6): it stays under its number at zero
+        if (! in_array($action, ['Deleted', 'Voided'], true) || ! isset(self::AUDITS[$auditClass]) || $id <= 0 || ! $before) {
             return;
         }
         [$kind, $label, $fix, $unfix] = self::AUDITS[$auditClass];
@@ -74,8 +75,12 @@ class VoidRegister
         }
 
         $isFix = ($before['type'] ?? null) === 'Fix' || (string) ($before['type'] ?? '') === '2';
+        $number = ($isFix ? $fix : $unfix).'-'.$id;
+        if ($kind === 'invoice' && $action === 'Voided' && DebitNote::isDebitNote(DB::table('tbl_invoice')->where('id', $id)->first())) {
+            $number = DebitNote::number((object) ['id' => $id]); // FTA plan F8: its own series
+        }
         DB::table('tbl_voided_document')->updateOrInsert(['kind' => $kind, 'document_id' => $id], [
-            'number' => ($isFix ? $fix : $unfix).'-'.$id,
+            'number' => $number,
             'document_date' => ($before['date'] ?? '') ?: null,
             'party_name' => $before['party_name'] ?? null,
             'branch' => (int) ($before['branch_id'] ?? 0),
@@ -87,7 +92,21 @@ class VoidRegister
             'voided_at' => date('Y-m-d H:i:s'),
             'snapshot_json' => json_encode($before),
         ]);
-        self::$reason = null; // one reason, one void
+        if ($action === 'Deleted') {
+            self::$reason = null; // one reason, one void (a void's audit summary reads it after this)
+        }
+    }
+
+    /**
+     * FTA plan R1.6: how the document was voided — kept under its number at zero (Void) or removed
+     * (Delete; only this register and the audit log keep it).
+     */
+    public static function status(object $row): string
+    {
+        $type = VoidedDocument::typeOf((string) $row->kind);
+        $kept = $type !== null && DB::table(VoidedDocument::TYPES[$type][1])->where('id', (int) $row->document_id)->whereNotNull('voided_at')->exists();
+
+        return $kept ? 'Void (kept at zero)' : 'Deleted';
     }
 
     /** The label of a kind ('Invoice', 'Bill', ...). */

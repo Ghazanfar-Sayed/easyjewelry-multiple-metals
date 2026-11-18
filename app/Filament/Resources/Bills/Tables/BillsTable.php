@@ -2,12 +2,15 @@
 
 namespace App\Filament\Resources\Bills\Tables;
 
+use App\Filament\Resources\BillAudits\BillAuditResource;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\VoidActions;
 use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -131,6 +134,7 @@ class BillsTable
                 LegacyList::dateColumn(),
                 LegacyList::fixUnfixColumn('billtype'),
                 TextColumn::make('id')->label('Bill ID')->sortable()->searchable()->weight('bold'),
+                VoidActions::statusColumn(),
                 TextColumn::make('billrefnumber')->label('Bill Ref')->searchable(),
                 LegacyList::partyColumn(),
                 LegacyList::quantityColumn()
@@ -158,17 +162,20 @@ class BillsTable
                 self::numericFilter(),
             ])
             ->recordActions([
-                LegacyList::link('log', 'Log', fn (Bill $record) => \App\Filament\Resources\BillAudits\BillAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
+                LegacyList::link('log', 'Log', fn (Bill $record) => BillAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (Bill $record) => url('/admin/print/bill/'.$record->id)),
                 ViewAction::make()->color('info'),
                 LegacyList::editLink(fn (Bill $record) => BillResource::getUrl('edit', ['record' => $record]))
-                    ->visible(fn () => LegacyAccess::allows('editbill'))
+                    ->visible(fn () => LegacyAccess::allows('editbill'))->hidden(fn ($record) => VoidedDocument::rowVoided($record))
                     ->disabled(fn (Bill $record) => self::locked($record))
                     ->tooltip(fn (Bill $record) => self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify - use Edit Wholesale' : null),
                 LegacyList::link('view_wholesale', 'View Wholesale', fn (Bill $record) => BillResource::getUrl('view-wholesale', ['record' => $record]), 'info', Heroicon::OutlinedEye),
                 LegacyList::link('edit_wholesale', 'Edit Wholesale', fn (Bill $record) => BillResource::getUrl('edit-wholesale', ['record' => $record]), 'warning', Heroicon::OutlinedPencilSquare)
-                    ->visible(fn () => LegacyAccess::allows('editbillwholesale')),
+                    ->visible(fn () => LegacyAccess::allows('editbillwholesale'))->hidden(fn ($record) => VoidedDocument::rowVoided($record)),
+                VoidActions::void(LegacyDeleter::BILL, 'bill')
+                    ->disabled(fn (Bill $record) => self::locked($record))
+                    ->tooltip(fn (Bill $record) => self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify' : null),
                 LegacyList::deleteAction(LegacyDeleter::BILL, 'bill')
                     ->disabled(fn (Bill $record) => self::locked($record))
                     ->tooltip(fn (Bill $record) => self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify' : null),

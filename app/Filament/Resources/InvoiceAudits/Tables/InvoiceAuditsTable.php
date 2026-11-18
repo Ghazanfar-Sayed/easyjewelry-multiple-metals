@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  */
 class InvoiceAuditsTable
 {
-    public const ACTIONS = ['Added' => 'Added', 'Edited' => 'Edited', 'Deleted' => 'Deleted', 'Printed' => 'Printed'];
+    public const ACTIONS = ['Added' => 'Added', 'Edited' => 'Edited', 'Deleted' => 'Deleted', 'Voided' => 'Voided', 'Printed' => 'Printed'];
 
     public const SERVICE = InvoiceAuditService::class;
 
@@ -36,7 +36,7 @@ class InvoiceAuditsTable
         return match ($action) {
             'Added' => 'success',
             'Edited' => 'warning',
-            'Deleted' => 'danger',
+            'Deleted', 'Voided' => 'danger',
             default => 'gray',
         };
     }
