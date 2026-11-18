@@ -7,6 +7,7 @@ use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Callout;
@@ -22,25 +23,33 @@ use Illuminate\Database\Eloquent\Model;
  */
 class VoidActions
 {
-    /** The Void action of a list row or a view page (the record is the document). */
-    public static function void(int $type, string $what): Action
+    /**
+     * The Void action of a list row or a view page (the record is the document).
+     *
+     * @param  string|Closure(Model): string  $what  the kind of document the window names ("debit note",
+     *                                               "sales return", "bill" ...); a closure when one list holds
+     *                                               two kinds (invoices and debit notes)
+     */
+    public static function void(int $type, string|Closure $what): Action
     {
+        $noun = fn (Model $record): string => $what instanceof Closure ? (string) $what($record) : $what;
+
         return Action::make('void')->label('Void')
             ->icon(Heroicon::OutlinedNoSymbol)->color('danger')
             ->requiresConfirmation()
-            ->modalHeading('Void this '.$what.'?')
+            ->modalHeading(fn (Model $record): string => 'Void this '.$noun($record).'?')
             ->modalDescription('It stays under its number, marked VOID, with every amount at zero; its stock and payments are undone. This cannot be reversed.')
             ->modalSubmitActionLabel('Void')
             ->schema(fn (Model $record) => ClosingDateFields::deleteSchema($type, $record->getKey()))
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
             ->hidden(fn (Model $record) => VoidedDocument::rowVoided($record))
-            ->action(function (Model $record, array $data, Action $action) use ($type, $what) {
+            ->action(function (Model $record, array $data, Action $action) use ($type, $noun) {
                 if (! ClosingDateFields::authorizeDeleteWith($type, $record->getKey(), $data)) {
                     $action->halt();
                 }
                 app(LegacyDeleter::class)->void($type, (int) $record->getKey(), Legacy::userId());
                 VoidRegister::setReason(null);
-                Notification::make()->success()->title(ucfirst($what).' voided')->body('It is kept under its number with every amount at zero.')->send();
+                Notification::make()->success()->title(ucfirst($noun($record)).' voided')->body('It is kept under its number with every amount at zero.')->send();
             });
     }
 

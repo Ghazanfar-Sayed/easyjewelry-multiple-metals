@@ -363,9 +363,13 @@ class FtaAccountCodesTest extends TestCase
             ->assertSee('1015 · Codes Bank');
 
         // Chart of Accounts
-        $this->get('/chartofaccounts?todate=2033-04-30')->assertOk()->assertSee('<b>1015</b> &middot; ', false)->assertSee('<b>2200</b> &middot; VAT Balance', false);
+        $this->get('/chartofaccounts?todate=2033-04-30')->assertOk()->assertSee('<b>1015</b> &middot; ', false)->assertSee('<b>2200</b> &middot; VAT Payable', false);
         $names = array_map(fn ($r) => trim(html_entity_decode(strip_tags((string) $r['name']))), (new ChartOfAccounts)->rows(null, '30/04/2033', false, 1));
         $this->assertContains('1015 · Codes Bank (AED)', $names);
+        // VAT Payable under its own name in both UIs, as on the Trial Balance (it said "VAT Balance")
+        $all = array_map(fn ($r) => trim(html_entity_decode(strip_tags((string) $r['name']))), (new ChartOfAccounts)->rows(null, '30/04/2033', false));
+        $this->assertContains('2200 · VAT Payable', $all);
+        $this->assertNotContains('2200 · VAT Balance (AED)', $all);
 
         // account statement
         $this->get('/accountstatement?id='.$this->bank)->assertOk()->assertSee('1015 · Codes Bank');

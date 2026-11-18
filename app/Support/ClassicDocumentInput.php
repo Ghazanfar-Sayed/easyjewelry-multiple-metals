@@ -82,7 +82,7 @@ class ClassicDocumentInput
 
         foreach (['metalozrate', 'metalgrate', 'metalexchangerate', 'roundingamount', 'credit', $rateField] as $field) {
             if ($request->has($field) && ! self::isNumber($request->input($field))) {
-                return '"'.$request->input($field).'" is not a number ('.$field.').';
+                return '"'.$request->input($field).'" is not a number ('.(ClassicInvoiceInput::HEADER_LABELS[$field] ?? 'exchange rate').').';
             }
         }
         if ($request->has($rateField) && ! (InvoiceMath::num($request->input($rateField)) > 0)) {

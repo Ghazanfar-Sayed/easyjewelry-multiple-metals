@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\TrialBalanceService;
 use App\Services\VatLedger;
 use App\Support\AccountCodes;
 use App\Support\AccountTree;
@@ -287,12 +288,13 @@ class ChartOfAccounts extends ReportPage
                 'type' => self::bold('Federal Tax Authority'),
                 'subtype' => '-',
                 'account' => self::bold('-'),
-                'name' => self::bold(e((string) AccountCodes::system('vat'))).' &middot; VAT Balance (AED)',
+                // the system account's own name, as the Trial Balance shows it (VAT Payable)
+                'name' => self::bold(e((string) AccountCodes::system('vat'))).' &middot; '.e(TrialBalanceService::SYSTEM['vat'][0]),
                 'last_movement' => '-',
                 'balance' => self::amount($vatbalance, $amountAccuracy, $baseAbb),
                 'balance_negative' => $vatbalance < 0,
             ];
-            $rows[] = self::subtotalRow('Federal Tax Authority', 'Total VAT Balance', $vatbalance, $amountAccuracy, $baseAbb);
+            $rows[] = self::subtotalRow('Federal Tax Authority', 'Total '.TrialBalanceService::SYSTEM['vat'][0], $vatbalance, $amountAccuracy, $baseAbb);
         }
 
         // ---------------- Grand total ----------------

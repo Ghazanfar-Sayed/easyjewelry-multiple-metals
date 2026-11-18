@@ -314,6 +314,13 @@ class FtaVoidDocumentTest extends TestCase
             'debit_note_of' => $invoice, 'debit_note_reason' => 'Price agreed later']);
         $this->row('tbl_invoice_details', ['invoice_id' => $note, 'item_id' => 0, 'description' => 'Extra charge', 'subtotal' => 100, 'totalmaking' => 100, 'vat' => 5, 'total' => 105, 'branch' => 1, 'vat_code' => 'SR']);
 
+        // the panel's Void window names the kind of document: a debit note on the invoice list is not "this invoice"
+        $this->panel();
+        Livewire::test(ListInvoices::class)->mountTableAction('void', Invoice::find($note))
+            ->assertMountedActionModalSee('Void this debit note?')->assertMountedActionModalDontSee('Void this invoice?');
+        Livewire::test(ListInvoices::class)->mountTableAction('void', Invoice::find($invoice))->assertMountedActionModalSee('Void this invoice?');
+        Livewire::test(ViewInvoice::class, ['record' => $note])->mountAction('void')->assertMountedActionModalSee('Void this debit note?');
+
         $this->postJson('/ajax/ajaxvoid', ['id' => $note, 'type' => LegacyDeleter::INVOICE, 'void_reason' => 'Issued in error'])->assertOk();
         $this->assertSame('MSDN-'.$note, DB::table('tbl_voided_document')->where('kind', 'invoice')->where('document_id', $note)->value('number'));
         $this->assertSame('Extra charge', DB::table('tbl_invoice_details')->where('invoice_id', $note)->value('description'));

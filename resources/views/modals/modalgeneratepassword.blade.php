@@ -30,7 +30,7 @@
 
           <input type="text" class="form-control" id="useridforpassword"  name="useridforpassword" value="" style="display:none;">
 
-          <button type="button" class="btn btn-warning" id="generatepassword" data-size="{{ max(12, \App\Support\PasswordPolicy::setting('password_min_length')) }}" data-character-set="a-z,A-Z,0-9,#" style="float:right" >Generate Passowrd</button>
+          <button type="button" class="btn btn-warning" id="generatepassword" data-size="{{ max(12, \App\Support\PasswordPolicy::setting('password_min_length')) }}" data-character-set="a-z,A-Z,0-9,#" style="float:right" >Generate Password</button>
 
           <br>
 

@@ -7,6 +7,7 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\VoidActions;
 use App\Models\Invoice;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\DebitNote;
 use App\Support\Legacy;
 use App\Support\VoidedDocument;
 use Filament\Actions\EditAction;
@@ -98,7 +99,7 @@ class InvoicesTable
                     ->tooltip(fn (Invoice $record) => (int) $record->invoicetax === 2 ? 'Tax-free invoices cannot be printed' : null),
                 ViewAction::make()->color('info'),
                 EditAction::make()->hidden(fn ($record) => VoidedDocument::rowVoided($record)),
-                VoidActions::void(LegacyDeleter::INVOICE, 'invoice'),
+                VoidActions::void(LegacyDeleter::INVOICE, fn ($record): string => DebitNote::isDebitNote($record) ? 'debit note' : 'invoice'),
                 LegacyList::deleteAction(LegacyDeleter::INVOICE, 'invoice'),
             ]);
     }

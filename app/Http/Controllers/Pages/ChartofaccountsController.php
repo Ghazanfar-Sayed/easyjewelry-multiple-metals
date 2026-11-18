@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\TrialBalanceService;
 use App\Services\VatLedger;
 use App\Support\AccountCodes;
 use App\Support\AccountTree;
@@ -330,7 +331,7 @@ class ChartofaccountsController extends PageController
                     <td><b>Federal Tax Authority</b></td>
                     <td>-</td>
                     <td><b>-</b></td>
-                    <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>'.e((string) AccountCodes::system('vat')).'</b> &middot; VAT Balance (AED)</td>
+                    <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>'.e((string) AccountCodes::system('vat')).'</b> &middot; '.e(TrialBalanceService::SYSTEM['vat'][0]).'</td>
                     <td>-</td>
                     <td class="'.$vat_red.'">'.number_format($vatbalance, $amount_accuracy).' <b>'.$base_curr_abb.'</b></td>
                     <td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/vatreport').'"><i class="fas fa-eye"></i></a></td>
@@ -339,7 +340,7 @@ class ChartofaccountsController extends PageController
                     <td><b>Federal Tax Authority</b></td>
                     <td>-</td>
                     <td>-</td>
-                    <td><i class="fas fa-calculator mr-2"></i>Total VAT Balance</td>
+                    <td><i class="fas fa-calculator mr-2"></i>Total '.e(TrialBalanceService::SYSTEM['vat'][0]).'</td>
                     <td>-</td>
                     <td class="subtotal-balance '.$vat_red.'">'.number_format($vatbalance, $amount_accuracy).' '.$base_curr_abb.'</td>
                     <td></td>
