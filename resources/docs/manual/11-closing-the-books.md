@@ -5,7 +5,7 @@ Two locks protect past figures. QuickBooks works the same way.
 | Lock | What it does | Can it be opened? |
 | --- | --- | --- |
 | **Closing date** (Settings > General) | Transactions dated on or before it cannot be added, changed or deleted. | Yes, with the closing-date password — each time, and the audit log notes it. |
-| **Filed VAT return** | Transactions dated in the filed period cannot be added, changed or deleted. | No. Not even an administrator. |
+| **Filed VAT return** | Transactions dated in the filed period cannot be added, changed, voided or deleted. | No password opens it. An administrator can reopen the return itself (own password + reason, see *The VAT return*); the filing is kept in its history. |
 
 ## Correcting a closed period
 
