@@ -19,7 +19,9 @@
             account that has a number keeps it (change it in Edit Account).
           </p>
 
-          @if ($suggestions === null)
+          @if (! $cannumber)
+            <p class="mb-0"><i class="fas fa-lock text-muted"></i> Read only: numbering accounts needs the right to edit accounts (Roles: "Accounts &amp; Sub Accounts", Edit).</p>
+          @elseif ($suggestions === null)
             <a href="{{ url('/accountcodes?suggest=1') }}" class="btn btn-primary"><i class="fas fa-magic"></i> Suggest numbers</a>
           @elseif ($suggestions === [])
             <p><b>Every account has a number.</b></p>

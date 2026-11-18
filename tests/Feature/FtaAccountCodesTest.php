@@ -12,14 +12,17 @@ use App\Filament\Resources\Accounts\Pages\EditAccount;
 use App\Filament\Resources\Accounts\Pages\ListAccounts;
 use App\Filament\Support\TransactionMath;
 use App\Models\Account;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\FafExportService;
 use App\Services\SiteConfig;
 use App\Services\TrialBalanceService;
 use App\Support\AccountCodes;
 use App\Support\BalanceCache;
+use App\Support\LegacyAccess;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
@@ -244,6 +247,52 @@ class FtaAccountCodesTest extends TestCase
             ->set('chosen.'.$rent, '6500')
             ->call('apply');
         $this->assertSame('6500', AccountCodes::of($rent));
+    }
+
+    public function test_numbering_needs_the_right_to_edit_accounts_in_both_uis(): void
+    {
+        $role = Role::create(['name' => 'Codes viewer', 'allowedurls' => 'viewaccounts.php']);
+        DB::table('tbl_role_permission')->insert(['role_id' => $role->id, 'permission' => 'account.view']);
+        $viewer = User::create([
+            'username' => 'codes.viewer', 'useremail' => 'codes.viewer@example.com', 'password' => Hash::make('secret'),
+            'role' => $role->id, 'branch' => 0, 'deleted' => 0, 'last_activity' => now(),
+            'ipv4' => '', 'info' => '', 'notes' => '', 'color' => '', 'dppicid' => 0,
+        ]);
+        LegacyAccess::flush();
+        $this->actingAs($viewer);
+        $this->assertFalse(AccountCodes::canNumber());
+
+        // a viewer sees the numbers, read only: no suggestions, no number box, no Save
+        $this->get('/accountcodes')->assertOk()->assertSee('VAT Payable')->assertSee('Read only')
+            ->assertDontSee('accountcodes?suggest=1')->assertDontSee('name="system[vat]"', false);
+        $this->get('/accountcodes?suggest=1')->assertOk()->assertDontSee('name="tick[]"', false)->assertDontSee('Number the ticked accounts');
+        // … and the server refuses a post made by hand
+        $this->post('/accountcodes', ['action' => 'number', 'code' => [$this->plain => '1017'], 'tick' => [$this->plain]])->assertForbidden();
+        $this->post('/accountcodes', ['action' => 'system', 'system' => ['vat' => '2205']])->assertForbidden();
+        $this->assertNull(AccountCodes::of($this->plain));
+        $this->assertSame('2200', AccountCodes::system('vat'));
+
+        Livewire::test(AccountCodesPage::class)->assertOk()->assertSee('Read only')->assertDontSeeHtml('wire:click="suggest"')
+            ->call('suggest')->assertForbidden();
+        Livewire::test(AccountCodesPage::class)->set('chosen', [$this->plain => '1017'])->set('ticked', [$this->plain => true])
+            ->call('apply')->assertForbidden();
+        Livewire::test(AccountCodesPage::class)->set('system.vat', '2205')->call('saveSystem')->assertForbidden();
+        $this->assertNull(AccountCodes::of($this->plain));
+
+        // with the right to edit accounts the user numbers accounts; the system numbers stay the administrator's
+        DB::table('tbl_role_permission')->insert(['role_id' => $role->id, 'permission' => AccountCodes::NUMBER_PERMISSION]);
+        LegacyAccess::flush();
+        $this->assertTrue(AccountCodes::canNumber());
+        $this->get('/accountcodes')->assertOk()->assertSee('accountcodes?suggest=1')->assertDontSee('Read only');
+        $this->post('/accountcodes', ['action' => 'number', 'code' => [$this->plain => '1017'], 'tick' => [$this->plain]])->assertRedirect('/accountcodes');
+        $this->assertSame('1017', AccountCodes::of($this->plain));
+        $this->post('/accountcodes', ['action' => 'system', 'system' => ['vat' => '2205']])->assertForbidden();
+
+        $rent = $this->row('tbl_account', ['name' => 'Codes Viewer Rent', 'type' => 2, 'parentcategory' => 2, 'currency' => 1, 'branch' => $this->branch]);
+        Livewire::test(AccountCodesPage::class)->call('suggest')->assertSee('Codes Viewer Rent')->set('chosen.'.$rent, '6501')->call('apply');
+        $this->assertSame('6501', AccountCodes::of($rent));
+        Livewire::test(AccountCodesPage::class)->set('system.vat', '2205')->call('saveSystem')->assertForbidden();
+        $this->assertSame('2200', AccountCodes::system('vat'));
     }
 
     // ------------------------------------------------------------------ the reports

@@ -227,6 +227,19 @@ class AccountCodes
         return null;
     }
 
+    /** The permission that numbers accounts: the right to edit accounts (Edit Account modal / form). */
+    public const NUMBER_PERMISSION = 'account.edit';
+
+    /**
+     * The logged-in user may number accounts ("Number the ticked accounts"). The Account Numbers page
+     * opens with "viewaccounts"; without this right it is read-only. The system numbers stay
+     * administrator-only (saveSystem()'s callers check isAdmin()).
+     */
+    public static function canNumber(): bool
+    {
+        return LegacyAccess::can(self::NUMBER_PERMISSION);
+    }
+
     /**
      * Save the administrator's system numbers. $codes: key => code ('' = the default). Every code
      * is checked first; nothing is saved when one is wrong.

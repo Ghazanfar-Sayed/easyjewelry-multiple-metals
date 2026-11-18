@@ -15,7 +15,9 @@
             Suggest numbers for the accounts that have none, check them, then confirm. Nothing changes until you confirm, and an account that has a number keeps it.
         </x-slot>
 
-        @if ($suggestions === null)
+        @if (! $this->canNumber())
+            <p class="ej-muted">Read only: numbering accounts needs the right to edit accounts (Roles: "Accounts &amp; Sub Accounts", Edit).</p>
+        @elseif ($suggestions === null)
             <x-filament::button wire:click="suggest" icon="heroicon-o-sparkles">Suggest numbers</x-filament::button>
         @elseif ($suggestions !== [])
             <table class="ej-codes">
