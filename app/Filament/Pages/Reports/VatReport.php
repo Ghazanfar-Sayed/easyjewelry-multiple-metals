@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Filament\Support\LegacyOptions;
 use App\Services\VatLedger;
 use App\Services\VatRegisterService;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\VatPeriods;
@@ -245,7 +246,7 @@ class VatReport extends ReportPage
 
         // the legacy <tfoot>: the balance in the VAT Amount column
         $rows[] = [
-            'type' => '',
+            'type' => AccountCodes::vatPayableLabel(false, true),
             'vat' => self::bold($money($vatbalance)),
             'net' => '',
             'total' => '',

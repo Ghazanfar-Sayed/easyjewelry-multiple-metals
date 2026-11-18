@@ -18,6 +18,7 @@ use App\Filament\Pages\Reports\VoidedDocuments;
 use App\Models\User;
 use App\Providers\Filament\AdminPanelProvider;
 use App\Services\VatRegisterService;
+use App\Support\AccountCodes;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -166,7 +167,7 @@ class VatRegisterTest extends TestCase
     /** Every register's title is its VAT Report line, in the VAT Report's order. */
     public function test_there_is_one_register_per_line_of_the_vat_report(): void
     {
-        $lines = array_column(array_filter(VatReport::build(self::DATE, self::DATE, self::BRANCH)['rows'], fn (array $row) => $row['type'] !== ''), 'type');
+        $lines = array_column(array_filter(VatReport::build(self::DATE, self::DATE, self::BRANCH)['rows'], fn (array $row) => $row['type'] !== AccountCodes::vatPayableLabel(false, true)), 'type');
 
         $this->assertSame($lines, array_column(VatRegisterService::REGISTERS, 'title'));
         $this->assertSame(array_keys(VatRegisterService::REGISTERS), array_keys(VatRegisterPage::PAGES));

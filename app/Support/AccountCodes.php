@@ -130,6 +130,19 @@ class AccountCodes
         return self::overrides()[$key] ?? self::defaultFor($key);
     }
 
+    /**
+     * VAT Payable as the Chart of Accounts and the Trial Balance name it: the system account's
+     * name (TrialBalanceService::SYSTEM['vat']), "2200 · VAT Payable" with its number. A page that
+     * shows the net figure due to the FTA (VatLedger::balance(), negative when the FTA owes the
+     * company) passes $refundableNote for "VAT Payable (negative: refundable)".
+     */
+    public static function vatPayableLabel(bool $withCode = true, bool $refundableNote = false): string
+    {
+        $name = TrialBalanceService::SYSTEM['vat'][0].($refundableNote ? ' (negative: refundable)' : '');
+
+        return $withCode ? self::label(self::system('vat'), $name) : $name;
+    }
+
     /** The control account of the parties of a type. */
     public static function party(int|string $type): string
     {

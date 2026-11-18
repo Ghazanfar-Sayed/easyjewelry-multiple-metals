@@ -10,6 +10,7 @@ use App\Models\Account;
 use App\Models\PartyType;
 use App\Services\BalanceSheetDifference;
 use App\Services\VatLedger;
+use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use BackedEnum;
@@ -249,7 +250,8 @@ class BalanceSheet extends Page implements HasTable
 
         $ttotalcurrencybalance += $vatbalance;
 
-        $rows[] = self::figureRow('VAT Liability', $weight(0), $money($vatbalance), ChartOfAccounts::getUrl());
+        // named and signed as on the Chart of Accounts (it said "VAT Liability")
+        $rows[] = self::figureRow(AccountCodes::vatPayableLabel(), $weight(0), $money($vatbalance), ChartOfAccounts::getUrl());
 
         $rows[] = self::totalRow($weight($ttotalmetalbalance), $money($ttotalcurrencybalance));
 

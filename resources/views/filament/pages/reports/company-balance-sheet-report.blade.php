@@ -5,12 +5,12 @@
     {{ $this->content }}
 
     <x-filament::section>
-        <x-slot name="heading">VAT Balance</x-slot>
+        <x-slot name="heading">{{ \App\Support\AccountCodes::vatPayableLabel(false, true) }}</x-slot>
 
         <table class="ej-rt">
             <tfoot>
                 <tr>
-                    <th></th>
+                    <th>{{ \App\Support\AccountCodes::vatPayableLabel(false, true) }}</th>
                     <th class="num">{!! $this->report()['vatbalance'] !!}</th>
                 </tr>
             </tfoot>
