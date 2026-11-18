@@ -142,6 +142,9 @@
             <label>Currency </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
                 <input  class="form-control" name="currencyabb" id="currencyabb"  required disabled>
+                {{-- PORT-ERA ADDITION (user decision 2026-11-18): the Federal Tax Authority has no currency of its own — the
+                     payment's currency is picked here (that of the bank used, AED by default); pages.partials.fta-currency-js --}}
+                <select class="form-control" id="ftacurrency" aria-label="Currency" autocomplete="off" style="display:none">{!! fetchselectoption('tbl_currency', 'id', 'currency_abbreviation') !!}</select>
 
                   <div class="input-group-append">
                     <span class="input-group-text"><i class="fas fa-money-check-alt" style="color:black"></i></span>
@@ -307,6 +310,7 @@ $(document).ready (function (){
   AutoNumeric.multiple(".autonumericamount",null, autonumericamount);
 
   @include('pages.partials.payment-rate-js')
+  @include('pages.partials.fta-currency-js')
 
 
 
@@ -319,13 +323,13 @@ $('.bank_account').data('selectize').setValue('',true);
 
   if(pid == 0){
 
-      var previousCurrency = $('#currency').val();
-      $('#currency').val(1);
-      $('#currencyabb').val("{{ fetchcurrencyabb(1) }}");
-      $(".currency_abbchange").html("<b>{{ fetchcurrencyabb(1) }}</b>");
-      refreshPaymentRate(previousCurrency, "{{ fetchcurrencyabb(1) }}");
+      // the Federal Tax Authority: AED by default, the currency can be changed (pages.partials.fta-currency-js)
+      showFtaCurrency(true);
+      setPaymentCurrency(1);
 
     }else{
+
+      showFtaCurrency(false);
 
       $.ajax({
 
@@ -374,8 +378,13 @@ $('.bank_account').data('selectize').setValue('',true);
                             success:function(data){
 
                               if (  $('#currency').val() != data['currency'] ){
+                                if (isFtaParty()) {
+                                  // the Federal Tax Authority: the payment follows the currency of the bank used
+                                  setPaymentCurrency(data['currency']);
+                                } else {
                                 swal("Please try again !", "Wrong Bank Selected", "error");
                                 $('.bank_account').data('selectize').setValue('',true);
+                                }
                               }
 
 
@@ -405,7 +414,12 @@ $('.bank_account').data('selectize').setValue('',true);
   $('#method').val({{ (int) $rowedittransactionc->method }})
   $('#date').val("{{ date('d/m/Y', strtotime($rowedittransactionc->date)) }} ");
   $('.party').data('selectize').setValue({{ (int) $rowedittransactionc->party }} );
+  @if ((int) $rowedittransactionc->party === 0)
+  // the Federal Tax Authority: the stored currency (the rate is set from the stored one below)
+  setPaymentCurrency({{ (int) $rowedittransactionc->currency }});
+  @else
   $('#currency').val({{ (int) $rowedittransactionc->currency }} );
+  @endif
   $('#memo').val({!! json_encode((string) $rowedittransactionc->memo) !!});
 
   if($('#method').val() == 2){

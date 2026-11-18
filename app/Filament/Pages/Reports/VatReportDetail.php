@@ -35,8 +35,10 @@ use Illuminate\Support\Facades\DB;
  *    ("totalmaking based | total based");
  *  - types 2 and 3 carry the legacy "No Attachment" badge (a glob over
  *    storage/app/attachments/{bills,expenses}/<id>);
- *  - types 4 and 5 read $row->total from tbl_transaction_currency, a column that does not
- *    exist: the legacy read null, so both the figure and the balance contribution are 0;
+ *  - types 4 and 5 (VAT Paid / Received): the legacy listed only the AED payments without a party and
+ *    read $row->total, a column tbl_transaction_currency does not have (0). Decision 2026-11-18 (VAT
+ *    payments in any currency): every payment / refund, in AED at the payment's own rate
+ *    (VatRegisterService::payments(), the figure of the VAT Report), its own amount as the total;
  *  - the rows are listed oldest first, by date and time (legacy: by VAT Credit descending).
  */
 class VatReportDetail extends ReportPage
@@ -227,24 +229,15 @@ class VatReportDetail extends ReportPage
                 break;
 
             case 4: // VAT Paid
-                foreach (chronological_order($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 1)->where('party', 0)->where('currency', 1)))->get() as $row) {
-                    // Legacy read $row->total; tbl_transaction_currency has no "total" column (null -> 0).
-                    $vat_debit = (float) ($row->total ?? 0);
-                    $vat_credit = 0;
-                    $vatbalance -= $vat_debit;
-
-                    $report_data[] = self::detailRow($row, 'VAT Paid', $row->id, '-', $vat_debit, $vat_credit);
-                }
-                break;
-
             case 5: // VAT Received
-                foreach (chronological_order($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 2)->where('party', 0)->where('currency', 1)))->get() as $row) {
-                    $vat_debit = 0;
-                    // Legacy read $row->total; tbl_transaction_currency has no "total" column (null -> 0).
-                    $vat_credit = (float) ($row->total ?? 0);
-                    $vatbalance += $vat_credit;
+                // decision 2026-11-18: every VAT payment / refund, whatever its currency, in AED at its own rate
+                // (VatRegisterService::payments(), as the VAT Report); the amount in its currency as the total
+                foreach (app(VatRegisterService::class)->payments((int) $type === 4 ? 1 : 2, $fromdate, $todate, $branch)['rows'] as $payment) {
+                    $vat_debit = (int) $type === 4 ? (float) $payment['amount'] : 0;
+                    $vat_credit = (int) $type === 5 ? (float) $payment['amount'] : 0;
+                    $vatbalance += $vat_credit - $vat_debit;
 
-                    $report_data[] = self::detailRow($row, 'VAT Received', $row->id, '-', $vat_debit, $vat_credit);
+                    $report_data[] = self::detailRow((object) $payment, (int) $type === 4 ? 'VAT Paid' : 'VAT Received', $payment['id'], e($payment['original']), $vat_debit, $vat_credit);
                 }
                 break;
 

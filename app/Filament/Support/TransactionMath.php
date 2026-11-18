@@ -277,6 +277,27 @@ class TransactionMath
         return (int) (DB::table('tbl_account')->where('id', (int) $accountId)->value('currency') ?? 0);
     }
 
+    /**
+     * Legacy "Wrong Bank Selected": a currency payment / receipt is made in its bank's currency. Checked by the
+     * panel form and, added after the port, by the Classic Enter / Edit Transaction (currency) pages on the
+     * server — the legacy pages only checked it in the browser, and a VAT payment to the Federal Tax Authority
+     * (party 0, which has no currency of its own) is made in the currency of the bank picked (decision 2026-11-18).
+     */
+    public static function bankCurrencyError(int|string|null $accountId, int|string|null $currency): ?string
+    {
+        if ($accountId === null || $accountId === '' || (int) $accountId === 0) {
+            return null;
+        }
+
+        return self::accountCurrency($accountId) !== (int) $currency ? 'Wrong Bank Selected' : null;
+    }
+
+    /** Party 0 of a currency payment / receipt: the Federal Tax Authority (a VAT payment or refund). */
+    public static function isFta(int|string|null $party): bool
+    {
+        return $party !== null && $party !== '' && is_numeric($party) && (int) $party === 0;
+    }
+
     /** Legacy getavailableitemsfortransaction(): every non-barcodeable item as "*item_code*". */
     public static function nonBarcodeItemOptions(): array
     {

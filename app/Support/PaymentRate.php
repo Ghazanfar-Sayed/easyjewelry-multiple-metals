@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  * (older code, the AI Assistant's tools) gets the rate of the day: the currency's rate now, or on an
  * edit the payment's own rate while its currency did not change.
  *
- * It matters for a VAT payment to / refund from the FTA (a payment without a party): the VAT it
+ * It matters for a VAT payment to / refund from the FTA (a payment without a party, in the currency of
+ * the bank used: since 2026-11-18 any currency, chosen on the form, TransactionMath::isFta()): the VAT it
  * settles is converted at this rate on the VAT Paid / Received registers, in the VAT balance
  * (App\Services\VatLedger) and on VAT Payable of the Trial Balance / General Ledger. A row saved
  * before the column existed has none (NULL) and keeps the old behaviour, the currency's current rate.

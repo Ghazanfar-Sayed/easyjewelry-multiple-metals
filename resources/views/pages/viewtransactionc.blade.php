@@ -133,7 +133,7 @@
           <div class="col-md-4">
             <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group" >
-                  <select  class="form-control party" name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}</select>
+                  <select  class="form-control party" name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}<option value="0">Federal Tax Authority</option></select>
                   <div class="input-group-append">
                     <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
                   </div>
@@ -318,6 +318,11 @@ $('.bank_account').data('selectize').setValue('',true);
 
   var pid = $(this).val();
 
+  // PORT-ERA ADDITION: the Federal Tax Authority (party 0, a VAT payment / refund) has no party balance and its
+  // payment is in the currency of the bank used (decision 2026-11-18), set below from the stored row
+  if (String(pid) === '0') {
+    return;
+  }
 
   $.ajax({
 
@@ -394,6 +399,10 @@ $('.bank_account').data('selectize').setValue('',true);
   $('#date').val("{{ date('d/m/Y', strtotime($rowedittransactionc->date)) }} ");
   $('.party').data('selectize').setValue({{ (int) $rowedittransactionc->party }} );
   $('#currency').val({{ (int) $rowedittransactionc->currency }} );
+  @if ((int) $rowedittransactionc->party === 0)
+  $('#currencyabb').val(@json((string) fetchcurrencyabb($rowedittransactionc->currency)));
+  $(".currency_abbchange").html("<b>" + @json(e((string) fetchcurrencyabb($rowedittransactionc->currency))) + "</b>");
+  @endif
   $('#memo').val({!! json_encode((string) $rowedittransactionc->memo) !!});
 
   if($('#method').val() == 2){

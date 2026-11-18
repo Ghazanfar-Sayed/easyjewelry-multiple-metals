@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Reports\VatReportDetail;
 use App\Filament\Resources\TransactionCurrencies\Actions\TransactionCurrencyActions;
 use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
 use App\Filament\Resources\TransactionCurrencies\Pages\ViewTransactionCurrency;
@@ -37,6 +38,10 @@ use Tests\TestCase;
  * The Exchange Rate field of Enter / Edit Transaction (user decision 2026-11-18): prefilled with the
  * currency's rate, editable, 1 for AED, above 0; the typed rate is the one saved, shown and audited.
  *
+ * A VAT payment to / refund from the FTA in a foreign currency (user decision 2026-11-18): the FTA (party 0)
+ * has no currency of its own, the payment is in the currency of the bank used (AED by default); both UIs
+ * let it be chosen, the bank must be in it, and the VAT figures take the payment's rate.
+ *
  *   APP_ENV=testing vendor/bin/phpunit --no-configuration tests/Feature/FtaVatPaymentRateTest.php
  */
 class FtaVatPaymentRateTest extends TestCase
@@ -57,6 +62,8 @@ class FtaVatPaymentRateTest extends TestCase
 
     private int $bank;
 
+    private int $aedBank;
+
     private int $customer;
 
     protected function setUp(): void
@@ -75,6 +82,7 @@ class FtaVatPaymentRateTest extends TestCase
         $this->currency = $this->row('tbl_currency', ['currency_abbreviation' => 'RTX', 'exchange_rate' => 3.75, 'primary_currency' => 0]);
         $customer = $this->customer = $this->row('tbl_party', ['party_name' => 'Rate Customer', 'type' => 1, 'contact_number' => '0512', 'currency' => $this->currency, 'branch' => $this->branch]);
         $this->bank = $this->row('tbl_account', ['name' => 'Rate RTX Bank', 'type' => 1, 'parentcategory' => 1, 'currency' => $this->currency, 'branch' => $this->branch]);
+        $this->aedBank = $this->row('tbl_account', ['name' => 'Rate AED Bank', 'type' => 1, 'parentcategory' => 1, 'currency' => 1, 'branch' => $this->branch]);
 
         $invoice = $this->row('tbl_invoice', ['invoicetype' => 2, 'invoicetax' => 1, 'date' => self::DATE, 'party' => $customer, 'currency' => $this->currency, 'exchangerate' => 3.5, 'subtotal' => 1000, 'vat' => 50, 'total' => 1050, 'subtotalmaking' => 0, 'totalmaking' => 0, 'roundoff' => 0, 'branch' => $this->branch]);
         $this->row('tbl_invoice_details', ['invoice_id' => $invoice, 'description' => 'Rate ring', 'quantity' => 1, 'subtotal' => 1000, 'vat' => 50, 'total' => 1050, 'totalmaking' => 0, 'vat_code' => 'SR', 'vat_rate' => 5, 'branch' => $this->branch]);
@@ -167,7 +175,10 @@ class FtaVatPaymentRateTest extends TestCase
         ])->assertRedirect();
         $edit($this->currency);
         $this->assertEqualsWithDelta(3.75, (float) DB::table('tbl_transaction_currency')->where('id', $classic->id)->value('exchangerate'), 0.0001, 'the same currency keeps its rate');
-        $edit(1);
+        $this->post('/edittransactionc?id='.$classic->id, [
+            'saveedittransaction' => 1, 'type' => 1, 'method' => 1, 'date' => '15/05/2034', 'party' => 0, 'currency' => 1,
+            'bank_account' => $this->aedBank, 'amount' => 12, 'memo' => 'Rate classic', 'transactionrefnumber' => '', 'chequenumber' => '', 'chequedate' => '',
+        ])->assertRedirect();
         $this->assertEqualsWithDelta(1.0, (float) DB::table('tbl_transaction_currency')->where('id', $classic->id)->value('exchangerate'), 0.0001, 'another currency takes its rate');
 
         // Filament Enter / Edit
@@ -230,7 +241,7 @@ class FtaVatPaymentRateTest extends TestCase
     public function test_aed_is_always_one_and_a_rate_of_zero_or_less_is_refused(): void
     {
         // AED: whatever is posted, the rate is 1
-        $this->classicEnter(['currency' => 1, 'memo' => 'Aed classic', 'exchangerate' => '3.67'])->assertRedirect();
+        $this->classicEnter(['currency' => 1, 'bank_account' => $this->aedBank, 'memo' => 'Aed classic', 'exchangerate' => '3.67'])->assertRedirect();
         $this->assertSame(1.0, (float) DB::table('tbl_transaction_currency')->where('memo', 'Aed classic')->value('exchangerate'));
         $this->assertSame(1.0, PaymentRate::forSave(1, null, '3.67'));
         $this->assertNull(PaymentRate::error('0', 1));
@@ -337,5 +348,204 @@ class FtaVatPaymentRateTest extends TestCase
         $old = (int) DB::table('tbl_transaction_currency')->where('party', 0)->where('type', 2)->where('branch', $this->branch)->whereNull('exchangerate')->value('id');
         Livewire::test(ViewTransactionCurrency::class, ['record' => $old])->assertSee(InvoiceMath::fmtRate(3.9))->assertSee('saved before the rate was kept');
         $this->assertSame(InvoiceMath::fmtRate(3.9), PaymentRate::fieldValue($this->currency, null));
+    }
+
+    // ------------------------------------------------------------------ the FTA in a foreign currency
+
+    public function test_a_foreign_currency_vat_payment_to_the_fta_in_both_uis(): void
+    {
+        $one = InvoiceMath::fmtRate(1);
+
+        // Classic: 200 RTX paid to the FTA from the RTX bank at the typed 3.50 → 700 AED of VAT paid
+        $this->classicEnter(['amount' => 200, 'memo' => 'Fta classic', 'exchangerate' => '3.5'])->assertRedirect();
+        $classic = DB::table('tbl_transaction_currency')->where('memo', 'Fta classic')->first();
+        $this->assertSame([0, $this->currency, $this->bank], [(int) $classic->party, (int) $classic->currency, (int) $classic->bank_account]);
+        $this->assertEqualsWithDelta(3.5, (float) $classic->exchangerate, 1e-9);
+
+        // the page: Currency is a choice for the FTA (all currencies), the bank of another currency is followed
+        $this->get('/entertransactionc?branch='.$this->branch)->assertOk()
+            ->assertSee('id="ftacurrency"', false)
+            ->assertSee('<option value="'.$this->currency.'">RTX</option>', false)
+            ->assertSee('function setPaymentCurrency', false)
+            ->assertSee('setPaymentCurrency(data[\'currency\'])', false);
+
+        // Filament: the FTA starts in AED with Currency enabled; the RTX bank brings RTX and today's rate,
+        // the typed 3.40 is saved → 136 AED
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ListTransactionCurrencies::class)
+            ->mountAction('create', ['branch' => $this->branch])
+            ->fillForm(['party' => $this->customer])
+            ->assertFormFieldIsDisabled('currency')
+            ->fillForm(['party' => 0])
+            ->assertSchemaStateSet(['currency' => 1, 'exchangerate' => $one])
+            ->assertFormFieldIsEnabled('currency')
+            ->fillForm(['bank_account' => $this->bank])
+            ->assertSchemaStateSet(['currency' => $this->currency, 'exchangerate' => InvoiceMath::fmtRate(3.75)])
+            ->fillForm(['type' => 1, 'method' => 1, 'date' => self::DATE, 'amount' => 40, 'memo' => 'Fta panel', 'exchangerate' => '3.4'])
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+        $panel = DB::table('tbl_transaction_currency')->where('memo', 'Fta panel')->first();
+        $this->assertSame([0, $this->currency, $this->bank], [(int) $panel->party, (int) $panel->currency, (int) $panel->bank_account]);
+        $this->assertEqualsWithDelta(3.4, (float) $panel->exchangerate, 1e-9);
+
+        // VAT Paid: 144 (setUp) + 700 + 136, each at its own rate
+        $paid = app(VatRegisterService::class)->report('paid', self::DATE, self::DATE, $this->branch);
+        $this->assertSame(980.0, round($paid['totals']['net']['amount'], 2));
+        $this->assertSame(980.0, round(app(VatLedger::class)->summary(self::DATE, self::DATE, $this->branch)['paid'], 2));
+        $original = collect($paid['rows'])->firstWhere('id', (int) $classic->id)['original'];
+        $this->assertStringContainsString('200', $original);
+        $this->assertStringContainsString('RTX @ 3.5', $original);
+
+        // the VAT Report Detail (VAT Paid) lists them, in AED at their rate, in both UIs
+        $detail = VatReportDetail::build(4, self::DATE, self::DATE, $this->branch);
+        $this->assertSame(980.0, round(array_sum(array_column($detail['rows'], 'vat_debit_raw')), 2));
+        $this->assertSame(-980.0, round((float) $detail['vatbalance'], 2));
+        $this->get('/vatreportdetail?fromdate=2034-05-15&todate=2034-05-15&branch='.$this->branch.'&type=4')->assertOk()
+            ->assertSee('RTX @ 3.5')->assertSee(number_format(700, (int) cfg('amount_accuracy')));
+    }
+
+    public function test_a_foreign_currency_vat_refund_from_the_fta_in_both_uis(): void
+    {
+        // Classic: 20 RTX received back at 3.70 → 74 AED; panel: 10 RTX at 3.80 → 38 AED
+        $this->classicEnter(['type' => 2, 'amount' => 20, 'memo' => 'Refund classic', 'exchangerate' => '3.7'])->assertRedirect();
+        $record = TransactionCurrencyActions::store([
+            'branch' => $this->branch, 'type' => 2, 'method' => 1, 'date' => self::DATE, 'party' => 0, 'currency' => $this->currency,
+            'bank_account' => $this->bank, 'amount' => 10, 'memo' => 'Refund panel', 'transactionrefnumber' => '', 'chequenumber' => '', 'chequedate' => null,
+            'exchangerate' => '3.8',
+        ]);
+        $this->assertEqualsWithDelta(3.7, (float) DB::table('tbl_transaction_currency')->where('memo', 'Refund classic')->value('exchangerate'), 1e-9);
+        $this->assertEqualsWithDelta(3.8, (float) $record->fresh()->exchangerate, 1e-9);
+
+        // VAT Received: 15 (setUp, today's rate) + 74 + 38
+        $summary = app(VatLedger::class)->summary(self::DATE, self::DATE, $this->branch);
+        $this->assertSame(127.0, round($summary['received'], 2));
+        $this->assertSame(round(175 - 144 + 127, 2), round($summary['balance'], 2));
+        $this->assertSame(127.0, round(app(VatRegisterService::class)->report('received', self::DATE, self::DATE, $this->branch)['totals']['net']['amount'], 2));
+        $detail = VatReportDetail::build(5, self::DATE, self::DATE, $this->branch);
+        $this->assertSame(127.0, round((float) $detail['vatbalance'], 2));
+        $this->get('/vatreportdetail?fromdate=2034-05-15&todate=2034-05-15&branch='.$this->branch.'&type=5')->assertOk()->assertSee('RTX @ 3.7');
+    }
+
+    public function test_the_five_vat_balances_agree_and_the_books_balance_with_fta_payments_in_a_foreign_currency(): void
+    {
+        $this->classicEnter(['amount' => 10, 'memo' => 'Five paid', 'exchangerate' => '3.5'])->assertRedirect();       // 35 AED
+        $this->classicEnter(['type' => 2, 'amount' => 6, 'memo' => 'Five refund', 'exchangerate' => '3.9'])->assertRedirect(); // 23.40 AED
+        $this->classicEnter(['currency' => 1, 'bank_account' => $this->aedBank, 'amount' => 10, 'memo' => 'Five aed'])->assertRedirect(); // 10 AED
+
+        $ledger = app(VatLedger::class);
+        $balance = round($ledger->balance(self::DATE, self::DATE, $this->branch), 2);
+        $this->assertSame(round(175 - 144 + 15 - 35 + 23.4 - 10, 2), $balance);
+        $money = fn (float $v): string => number_format($v, (int) cfg('amount_accuracy'));
+
+        // VAT Report, Assets & Liabilities, Company Balance Sheet, Chart of Accounts, Balance Sheet
+        $this->get('/vatreport?fromdate=15/05/2034&todate=15/05/2034&branch='.$this->branch)->assertOk()->assertSee($money($balance));
+        $this->get('/assetsandliabilities?fromdate=15/05/2034&todate=15/05/2034&branch='.$this->branch)->assertOk()->assertSee($money($balance));
+        $this->get('/companybalancesheetreport?fromdate=15/05/2034&todate=15/05/2034&branch='.$this->branch)->assertOk()->assertSee($money($balance));
+        $this->get('/chartofaccounts?fromdate=2034-05-15&todate=2034-05-15')->assertOk()->assertSee($money(-1 * $ledger->balance(self::DATE, self::DATE)));
+        $this->get('/balancesheet1?todate=15/05/2034')->assertOk()->assertSee($money(-1 * $ledger->balance(null, self::DATE)));
+
+        // Trial Balance: VAT Payable = the VAT balance; Exchange Difference takes the gap to today's 3.75
+        $trial = app(TrialBalanceService::class)->build(self::DATE, self::DATE, $this->branch);
+        $line = fn (string $label) => collect($trial['rows'])->firstWhere('label', $label);
+        $this->assertSame($balance, round((float) ($line('VAT Payable')['credit'] ?? 0) - (float) ($line('VAT Payable')['debit'] ?? 0), 2));
+        // paid: 40 × 0.15 + 10 × 0.25 = 8.50 debit; refund: 6 × (3.75 − 3.90) = −0.90 → 0.90 debit (the setUp refund has no rate: 0)
+        $difference = (float) ($line('Exchange Difference')['debit'] ?? 0) - (float) ($line('Exchange Difference')['credit'] ?? 0);
+        $this->assertSame(9.4, round($difference, 2));
+        $this->assertTrue($trial['balanced']);
+
+        $gl = app(TrialBalanceService::class)->ledger(self::DATE, self::DATE, $this->branch);
+        $this->assertTrue($gl['balanced']);
+        $this->assertSame(-$balance, round(collect($gl['accounts'])->firstWhere('id', '2200')['closing'], 2));
+    }
+
+    public function test_an_aed_fta_payment_stays_at_one_and_the_bank_must_be_in_the_payments_currency(): void
+    {
+        // AED from the AED bank: rate 1 whatever is posted, in both UIs
+        $this->classicEnter(['currency' => 1, 'bank_account' => $this->aedBank, 'memo' => 'Fta aed', 'exchangerate' => '3.75'])->assertRedirect();
+        $this->assertSame(1.0, (float) DB::table('tbl_transaction_currency')->where('memo', 'Fta aed')->value('exchangerate'));
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ListTransactionCurrencies::class)
+            ->mountAction('create', ['branch' => $this->branch])
+            ->fillForm(['party' => 0])
+            ->fillForm(['currency' => $this->currency])
+            ->assertSchemaStateSet(['exchangerate' => InvoiceMath::fmtRate(3.75)])
+            ->fillForm(['currency' => 1])
+            ->assertSchemaStateSet(['exchangerate' => InvoiceMath::fmtRate(1)])
+            ->fillForm(['type' => 1, 'method' => 1, 'date' => self::DATE, 'bank_account' => $this->aedBank, 'amount' => 9, 'memo' => 'Fta aed panel'])
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+        $this->assertSame([1, 1.0], [(int) DB::table('tbl_transaction_currency')->where('memo', 'Fta aed panel')->value('currency'), (float) DB::table('tbl_transaction_currency')->where('memo', 'Fta aed panel')->value('exchangerate')]);
+
+        // the panel: picking another currency clears a bank of the old one; a bank of another currency is refused
+        Livewire::test(ListTransactionCurrencies::class)
+            ->mountAction('create', ['branch' => $this->branch])
+            ->fillForm(['party' => 0])
+            ->fillForm(['bank_account' => $this->aedBank])
+            ->fillForm(['currency' => $this->currency])
+            ->assertSchemaStateSet(['bank_account' => null])
+            ->fillForm(['party' => $this->customer])
+            ->fillForm(['type' => 1, 'method' => 1, 'date' => self::DATE, 'bank_account' => $this->aedBank, 'amount' => 9, 'memo' => 'Wrong bank panel'])
+            ->callMountedAction()
+            ->assertHasFormErrors(['bank_account']);
+
+        // Classic: refused on the server too, for the FTA and for a party (the legacy page checked it in the browser)
+        $this->classicEnter(['currency' => $this->currency, 'bank_account' => $this->aedBank, 'memo' => 'Wrong bank fta'])->assertRedirect()->assertSessionHas('swal');
+        $this->classicEnter(['party' => $this->customer, 'currency' => $this->currency, 'bank_account' => $this->aedBank, 'memo' => 'Wrong bank party'])->assertRedirect()->assertSessionHas('swal');
+        $this->assertFalse(DB::table('tbl_transaction_currency')->whereIn('memo', ['Wrong bank fta', 'Wrong bank party', 'Wrong bank panel'])->exists());
+    }
+
+    public function test_an_fta_payment_edit_keeps_or_changes_its_currency_and_rate_and_is_audited(): void
+    {
+        $accuracy = (int) cfg('exchange_rate_accuracy', 4);
+        $this->classicEnter(['amount' => 50, 'memo' => 'Fta edit', 'exchangerate' => '3.52'])->assertRedirect();
+        $id = (int) DB::table('tbl_transaction_currency')->where('memo', 'Fta edit')->value('id');
+
+        // the Classic edit page opens on the stored currency (not AED) and rate
+        $this->get('/edittransactionc?id='.$id)->assertOk()
+            ->assertSee('setPaymentCurrency('.$this->currency.')', false)
+            ->assertSee("getAutoNumericElement('#exchangerate').set(".InvoiceMath::fmtRate(3.52).')', false);
+        $this->get('/viewtransactionc?id='.$id)->assertOk()->assertSee('<option value="0">Federal Tax Authority</option>', false)->assertSee('"RTX"', false);
+
+        $edit = fn (array $data) => $this->post('/edittransactionc?id='.$id, $data + [
+            'saveedittransaction' => 1, 'type' => 1, 'method' => 1, 'date' => '15/05/2034', 'party' => 0, 'currency' => $this->currency,
+            'bank_account' => $this->bank, 'amount' => 50, 'memo' => 'Fta edit', 'transactionrefnumber' => '', 'chequenumber' => '', 'chequedate' => '', 'exchangerate' => '3.52',
+        ])->assertRedirect();
+        $row = fn () => DB::table('tbl_transaction_currency')->where('id', $id)->first();
+
+        DB::table('tbl_currency')->where('id', $this->currency)->update(['exchange_rate' => 3.9]);
+        $edit(['amount' => 60]);
+        $this->assertSame([$this->currency, 3.52], [(int) $row()->currency, (float) $row()->exchangerate], 'the rate is kept');
+        $edit(['currency' => 1, 'bank_account' => $this->aedBank, 'amount' => 210]);
+        $this->assertSame([1, 1.0, $this->aedBank], [(int) $row()->currency, (float) $row()->exchangerate, (int) $row()->bank_account], 'to AED: 1');
+        $edit(['exchangerate' => '3.61']);
+        $this->assertSame([$this->currency, 3.61], [(int) $row()->currency, (float) $row()->exchangerate], 'back to RTX at a typed rate');
+
+        // the audit: the Added snapshot and each edit carry the currency and the rate
+        $audits = DB::table('tbl_transaction_currency_audit')->where('transaction_currency_id', $id)->orderBy('id')->get();
+        $added = json_decode($audits->firstWhere('action', 'Added')->snapshot_json, true);
+        $this->assertSame('RTX', $added['currency']);
+        $this->assertEqualsWithDelta(3.52, (float) $added['exchange_rate'], 1e-9);
+        $edits = $audits->where('action', 'Edited')->values();
+        $this->assertCount(3, $edits);
+        $toAed = collect(json_decode($edits[1]->changes_json, true))->keyBy('field');
+        $this->assertSame(['RTX', 'AED'], [$toAed['Currency']['before'] ?? null, $toAed['Currency']['after'] ?? null]);
+        $this->assertSame([number_format(3.52, $accuracy), number_format(1, $accuracy)], [$toAed['Exchange rate']['before'] ?? null, $toAed['Exchange rate']['after'] ?? null]);
+
+        // Filament: the edit modal opens on the stored currency, enabled for the FTA; a new rate is saved and audited
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ListTransactionCurrencies::class)
+            ->mountAction(TestAction::make('edit')->table($id))
+            ->assertSchemaStateSet(['party' => 0, 'currency' => $this->currency, 'exchangerate' => InvoiceMath::fmtRate(3.61)])
+            ->assertFormFieldIsEnabled('currency')
+            ->fillForm(['exchangerate' => '3.63'])
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+        $this->assertSame([$this->currency, 3.63], [(int) $row()->currency, (float) $row()->exchangerate]);
+        $last = collect(json_decode(DB::table('tbl_transaction_currency_audit')->where('transaction_currency_id', $id)->orderByDesc('id')->value('changes_json'), true))->keyBy('field');
+        $this->assertSame([number_format(3.61, $accuracy), number_format(3.63, $accuracy)], [$last['Exchange rate']['before'] ?? null, $last['Exchange rate']['after'] ?? null]);
+
+        // VAT Paid follows the last rate: 144 + 50 × 3.63
+        $this->assertSame(round(144 + 50 * 3.63, 2), round(app(VatLedger::class)->summary(self::DATE, self::DATE, $this->branch)['paid'], 2));
     }
 }
