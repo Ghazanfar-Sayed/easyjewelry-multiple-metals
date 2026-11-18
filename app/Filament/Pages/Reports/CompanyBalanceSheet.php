@@ -104,6 +104,7 @@ class CompanyBalanceSheet extends ReportPage
                     $this->filters['branch'] ?? null,
                 )),
             $this->printAction(),
+            $this->exportAction(),
         ];
     }
 

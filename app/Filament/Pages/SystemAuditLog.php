@@ -128,6 +128,7 @@ class SystemAuditLog extends ReportPage
                         'search' => $this->filter('search'), 'export' => 'csv',
                     ]));
                 }),
+            $this->exportAction(),
         ];
     }
 

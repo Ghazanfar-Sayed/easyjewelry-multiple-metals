@@ -100,7 +100,7 @@ class NonBarcodeStock extends ReportPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     /** @return array{rows: array<int, array<string, mixed>>, totals: array<string, string>} */

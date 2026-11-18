@@ -146,6 +146,7 @@ class StockLedger extends ReportPage
         }
 
         $actions[] = $this->printAction();
+        $actions[] = $this->exportAction();
 
         return $actions;
     }

@@ -3,7 +3,9 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Services\CorporateTaxService;
+use App\Services\Reports\ReportFile;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -33,6 +35,7 @@ use UnitEnum;
  */
 class CorporateTax extends Page
 {
+    use ExportsReport;
     use HasPropertyFilters;
 
     protected static string|BackedEnum|null $navigationIcon = null;
@@ -150,6 +153,14 @@ class CorporateTax extends Page
             ]);
     }
 
+    /** Export: the financial year of the computation shown. */
+    protected function exportPeriod(): string
+    {
+        $ct = $this->computation();
+
+        return 'FY '.$this->year.' · '.ReportFile::periodLabel($ct['period_from'] ?? null, $ct['period_to'] ?? null);
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -159,6 +170,7 @@ class CorporateTax extends Page
                 ->color('gray')
                 ->url(fn (): string => url('/corporatetaxprint?year='.$this->year))
                 ->openUrlInNewTab(),
+            $this->exportAction(),
 
             Action::make('saveDraft')
                 ->label('Save draft')

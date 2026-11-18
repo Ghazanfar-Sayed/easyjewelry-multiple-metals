@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -28,6 +29,7 @@ use UnitEnum;
  */
 class VoidedDocuments extends Page implements HasTable
 {
+    use ExportsReport;
     use HasPropertyFilters;
     use InteractsWithTable;
 
@@ -61,6 +63,11 @@ class VoidedDocuments extends Page implements HasTable
     {
         $this->fromdate ??= date('Y-01-01');
         $this->todate ??= date('Y-m-d');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->exportAction()];
     }
 
     /** A new filter starts the list again at page 1. */

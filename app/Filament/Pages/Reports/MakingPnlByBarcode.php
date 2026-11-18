@@ -61,7 +61,7 @@ class MakingPnlByBarcode extends ReportPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     protected function filterComponents(): array
