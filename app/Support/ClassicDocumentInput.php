@@ -97,7 +97,9 @@ class ClassicDocumentInput
     {
         [$typeField, $taxField, $noun] = self::KINDS[$kind];
 
-        return self::check($request, $typeField, $taxField, $rateField, $noun);
+        return self::check($request, $typeField, $taxField, $rateField, $noun)
+            // FTA plan R1.1: a tax code chosen for a line (permission, an active code, a reason)
+            ?? TaxCodeOverride::requestError($request, $kind, (int) $request->input($taxField, 1) !== 2);
     }
 
     /**
@@ -118,10 +120,13 @@ class ClassicDocumentInput
         $makings = array_values((array) $request->input('producttotalmaking', []));
         $postedVat = array_values((array) $request->input('productvat', []));
         $postedTotal = array_values((array) $request->input('producttotal', []));
+        // FTA plan R1.1: a tax code chosen for a line decides its VAT (checked by error())
+        $codes = array_values((array) $request->input(TaxCodeOverride::CODE_FIELD, []));
 
         $lineVat = $lineTotal = [];
         foreach ($ids as $i => $id) {
             $rate = $documentTax === 2 || (int) ($taxable[(int) $id] ?? 1) === 2 ? 0.0 : InvoiceMath::vatRate();
+            $rate = TaxCodeOverride::vatPercent($codes[$i] ?? null, $rate, $documentTax !== 2);
             $subtotal = InvoiceMath::amount($subtotals[$i] ?? 0);
             $base = $vatOnMaking ? InvoiceMath::num($makings[$i] ?? 0) / $exchangeRate : $subtotal;
             $vat = InvoiceMath::amount($base * $rate / 100);

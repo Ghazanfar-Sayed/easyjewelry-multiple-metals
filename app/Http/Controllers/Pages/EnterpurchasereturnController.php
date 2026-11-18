@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
+use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -118,7 +119,7 @@ class EnterpurchasereturnController extends PageController
                     'vat' => (float) ($productvat[$i] ?? 0),
                     'total' => (float) ($producttotal[$i] ?? 0),
                     'branch' => $createbranch,
-                ]);
+                ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     $out_type = 6;

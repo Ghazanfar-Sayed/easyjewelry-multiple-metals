@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\ClosingDate;
+use App\Support\TaxCodeOverride;
 use App\Support\TaxCodeStamper;
 use App\Support\VoidRegister;
 use Illuminate\Support\Facades\DB;
@@ -158,6 +159,8 @@ class InvoiceAuditService
                     'subtotal' => $line->subtotal,
                     'vat' => $line->vat,
                     'total' => $line->total,
+                    // FTA plan R1.1: the line's tax code, "(override: reason)" when a user chose it
+                    'tax_code' => TaxCodeOverride::auditText($line),
                 ];
             }
 
@@ -429,6 +432,8 @@ class InvoiceAuditService
             ['label' => 'Subtotal', 'key' => 'subtotal', 'type' => 'amount'],
             ['label' => 'VAT', 'key' => 'vat', 'type' => 'amount'],
             ['label' => 'Total', 'key' => 'total', 'type' => 'amount'],
+            // FTA plan R1.1 (lines saved before it have no tax code in their snapshot: not compared)
+            ['label' => 'Tax code', 'key' => 'tax_code', 'type' => 'text'],
         ];
     }
 
@@ -462,6 +467,9 @@ class InvoiceAuditService
             }
             $title = static::lineTitle($pair['after']);
             foreach ($lineFields as $field) {
+                if (! array_key_exists($field['key'], $pair['before']) || ! array_key_exists($field['key'], $pair['after'])) {
+                    continue; // a field an older snapshot does not have
+                }
                 $old = $pair['before'][$field['key']];
                 $new = $pair['after'][$field['key']];
                 if (! static::sameValue($old, $new, $field['type'])) {

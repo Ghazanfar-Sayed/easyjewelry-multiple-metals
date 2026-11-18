@@ -67,7 +67,7 @@ class TaxCodeStamper
             return 0;
         }
 
-        return self::stampLines($kind, $document, DB::table($lines)->where($key, $id)->get());
+        return self::stampLines($kind, $document, DB::table($lines)->where($key, $id)->orderBy('id')->get());
     }
 
     /**
@@ -183,9 +183,13 @@ class TaxCodeStamper
     {
         $lines = self::DOCUMENTS[$kind][1];
 
+        // FTA plan R1.1: a line whose code a user chose (with a reason) keeps it; the rules decide the rest
+        $overridden = $rows->filter(fn ($row) => (int) ($row->vat_code_override ?? 0) === 1);
+        $ruled = $rows->reject(fn ($row) => (int) ($row->vat_code_override ?? 0) === 1);
+
         // one update per code and rate
         $groups = [];
-        foreach (self::codesFor($kind, $document, $rows) as $id => $code) {
+        foreach (self::codesFor($kind, $document, $ruled) as $id => $code) {
             $groups[$code][] = $id;
         }
 
@@ -193,6 +197,29 @@ class TaxCodeStamper
             DB::table($lines)->whereIn('id', $ids)->update(['vat_code' => $code, 'vat_rate' => TaxCodeResolver::rateOf($code)]);
         }
 
+        if ($overridden->isNotEmpty() && $kind !== 'expense') {
+            self::settleOverriddenDocument($kind, $document, $rows);
+        }
+
         return $rows->count();
+    }
+
+    /**
+     * FTA plan R1.1: on a taxable document with an overridden line, the making incl. VAT (totalmaking, the
+     * VAT of an unfix document on the VAT registers) is the making plus the VAT on the making of the lines
+     * that carry VAT (TaxCodeOverride::totalMaking), not the whole making × (1 + rate).
+     *
+     * @param  Collection<int, object>  $rows
+     */
+    private static function settleOverriddenDocument(string $kind, object $document, $rows): void
+    {
+        [$header, , , $taxColumn] = self::DOCUMENTS[$kind];
+        $taxable = (int) ($document->{$taxColumn} ?? 1) === 1;
+        $subtotalmaking = (float) ($document->subtotalmaking ?? $rows->sum(fn ($row) => (float) ($row->totalmaking ?? 0)));
+        $totalmaking = TaxCodeOverride::totalMaking($rows, $subtotalmaking, $taxable);
+
+        if (abs($totalmaking - (float) ($document->totalmaking ?? 0)) >= 0.0001) {
+            DB::table($header)->where('id', (int) $document->id)->update(['totalmaking' => $totalmaking]);
+        }
     }
 }

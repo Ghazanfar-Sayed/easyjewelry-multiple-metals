@@ -23,3 +23,7 @@ The VAT, the line totals and the invoice total are worked out **on the server** 
 ## Date of supply
 
 Leave it empty when the goods are handed over on the invoice date. Fill it when the supply happened on another day: the VAT return uses the invoice date, and the date of supply prints on the invoice.
+
+## Tax code of a line
+
+The software gives every line its tax code. A user with the permission can choose another code for one line, with a reason — see *Tax codes → Changing the code of one line*.

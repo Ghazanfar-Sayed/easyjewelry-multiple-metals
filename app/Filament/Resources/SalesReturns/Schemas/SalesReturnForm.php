@@ -4,6 +4,7 @@ namespace App\Filament\Resources\SalesReturns\Schemas;
 
 use App\Filament\Support\KaratPricing;
 use App\Filament\Support\LegacyOptions;
+use App\Filament\Support\LineTaxCode;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Support\Legacy;
@@ -255,6 +256,19 @@ class SalesReturnForm
             ->minItems(1)
             ->reorderable(false)
             ->itemLabel(fn (array $state) => ($code = fetchitemcode($state['item_id'] ?? null)) ? $code.' - '.($state['description'] ?? '') : 'New item')
+            // FTA plan R1.1: change the tax code of one line (with a reason)
+            ->extraItemActions([
+                LineTaxCode::action('salesreturn', function (array $items, Get $get) {
+                    $header = self::header($get, '');
+                    foreach ($items as $key => $line) {
+                        if (is_array($line)) {
+                            $items[$key] = array_merge($line, array_intersect_key(ReturnMath::recomputeSalesLine($line, $header), array_flip(['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'])));
+                        }
+                    }
+
+                    return $items;
+                }),
+            ])
             ->columns(['default' => 2, 'lg' => 6])
             ->components([
                 Select::make('item_id')
@@ -362,6 +376,8 @@ class SalesReturnForm
                 Hidden::make('taxable')->dehydrated(),
                 // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
                 Hidden::make('karat')->dehydrated(),
+                // FTA plan R1.1: a tax code chosen for the line (blank: the rules decide)
+                ...LineTaxCode::fields(),
                 Hidden::make('barcodeable')->dehydrated(),
                 Hidden::make('indetailsid')->dehydrated(),
 
@@ -467,7 +483,7 @@ class SalesReturnForm
         $header = self::header($get, '../../');
 
         if ($driver === 'total') {
-            $rate = ReturnMath::effectiveVatRate($header['tax'], $get('taxable'));
+            $rate = ReturnMath::effectiveVatRate($header['tax'], $get('taxable'), $get('tax_code'));
             $fromTotal = ReturnMath::salesFromTotal($get('total'), $rate);
             $set('subtotal', $fromTotal['subtotal']);
             $set('vat', $fromTotal['vat']);
@@ -490,6 +506,7 @@ class SalesReturnForm
             'subtotal' => $get('subtotal'),
             'taxable' => $get('taxable'),
             'karat' => $get('karat'),
+            'tax_code' => $get('tax_code'),
         ], $header);
 
         foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {

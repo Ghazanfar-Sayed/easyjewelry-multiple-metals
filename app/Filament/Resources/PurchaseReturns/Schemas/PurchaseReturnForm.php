@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PurchaseReturns\Schemas;
 
 use App\Filament\Resources\Bills\Support\BillWriter;
 use App\Filament\Support\LegacyOptions;
+use App\Filament\Support\LineTaxCode;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Support\Legacy;
@@ -247,6 +248,20 @@ class PurchaseReturnForm
             ->minItems(1)
             ->reorderable(false)
             ->itemLabel(fn (array $state) => ReturnItemPicker::optionLabel($state['item_details'] ?? null) ?? 'New item')
+            // FTA plan R1.1: change the tax code of one line (with a reason)
+            ->extraItemActions([
+                LineTaxCode::action('purchasereturn', function (array $items, Get $get, Repeater $component) {
+                    $header = self::header($get, '');
+                    $vatOnMaking = self::vatOnMaking((string) $component->getContainer()->getOperation());
+                    foreach ($items as $key => $line) {
+                        if (is_array($line)) {
+                            $items[$key] = array_merge($line, array_intersect_key(ReturnMath::recomputePurchaseLine($line, $header, $vatOnMaking), array_flip(['pweight', 'unitmaking', 'subtotal', 'vat', 'total'])));
+                        }
+                    }
+
+                    return $items;
+                }),
+            ])
             ->columns(['default' => 2, 'lg' => 6])
             ->components([
                 Select::make('item_details')
@@ -360,6 +375,8 @@ class PurchaseReturnForm
                 Hidden::make('taxable')->dehydrated(),
                 // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
                 Hidden::make('karat')->dehydrated(),
+                // FTA plan R1.1: a tax code chosen for the line (blank: the rules decide)
+                ...LineTaxCode::fields(),
                 Hidden::make('barcodeable')->dehydrated(),
             ]);
     }
@@ -473,6 +490,7 @@ class PurchaseReturnForm
             'totalmaking' => $get('totalmaking'),
             'taxable' => $get('taxable'),
             'karat' => $get('karat'),
+            'tax_code' => $get('tax_code'),
         ], self::header($get, '../../'), self::vatOnMaking($operation));
 
         foreach (['pweight', 'unitmaking', 'subtotal', 'vat', 'total'] as $key) {

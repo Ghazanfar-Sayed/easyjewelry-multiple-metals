@@ -372,6 +372,8 @@
 
         <div class="card-footer">
         <button type="submit" class="btn btn-success btn-flat" id="saveeditinvoice" name="saveeditinvoice" style="float:right">Save</button>
+        {{-- FTA plan R1.1: change the tax code of a line, with a reason --}}
+        @include('partials.line-tax-codes', ['kind' => 'invoice', 'taxField' => 'invoicetax', 'overrides' => \App\Support\TaxCodeOverride::existing('invoice', (int) request()->query('id'))])
 
         </div>
         <!-- /.card-footer-->

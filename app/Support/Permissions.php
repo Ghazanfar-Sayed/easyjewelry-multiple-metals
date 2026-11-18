@@ -37,8 +37,12 @@ class Permissions
     /** AI Assistant: sees the AI cost of every user on the AI Usage page (without it: only their own). */
     public const AI_USAGE_ALL = 'ai.usage_all';
 
+    /** FTA plan R1.1: may give a line of an invoice / return / bill another tax code than the rules (TaxCodeOverride). */
+    public const TAX_CODE_OVERRIDE = TaxCodeOverride::PERMISSION;
+
     public const SPECIAL = [
         self::ALL_USERS => 'Documents of all users — list and print invoices, bills, layaways and transactions entered by every user (without it: only the user\'s own)',
+        self::TAX_CODE_OVERRIDE => 'Tax codes: change the tax code of a line — pick another code than the VAT rules for one line of an invoice, sales return, bill or purchase return, with a reason (audited)',
         self::AI_USAGE_ALL => 'AI Assistant: costs of all users — the AI Usage page shows every user\'s spending (without it: only the user\'s own)',
     ];
 

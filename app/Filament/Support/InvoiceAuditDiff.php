@@ -63,6 +63,8 @@ class InvoiceAuditDiff
         ['label' => 'Subtotal', 'key' => 'subtotal', 'type' => 'amount'],
         ['label' => 'VAT', 'key' => 'vat', 'type' => 'amount'],
         ['label' => 'Total', 'key' => 'total', 'type' => 'amount'],
+        // FTA plan R1.1: the line's tax code ("(override: reason)" when a user chose it)
+        ['label' => 'Tax code', 'key' => 'tax_code', 'type' => 'text'],
     ];
 
     /**
@@ -92,6 +94,9 @@ class InvoiceAuditDiff
                 $status = 'removed';
             } else {
                 foreach (static::LINE_FIELDS as $field) {
+                    if (! array_key_exists($field['key'], $pair['before']) || ! array_key_exists($field['key'], $pair['after'])) {
+                        continue; // a field an older snapshot does not have
+                    }
                     if (! static::SERVICE::sameValue($pair['before'][$field['key']] ?? '', $pair['after'][$field['key']] ?? '', $field['type'])) {
                         $changed[$field['key']] = true;
                         $status = 'changed';

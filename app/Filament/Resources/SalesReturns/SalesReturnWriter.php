@@ -8,6 +8,7 @@ use App\Filament\Support\ReturnMath;
 use App\Models\SalesReturn;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
+use App\Support\TaxCodeOverride;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -45,6 +46,11 @@ final class SalesReturnWriter
     {
         if (($error = ReturnNote::salesReturnError($data, $data['party'] ?? null, $returnId)) !== null) {
             throw ValidationException::withMessages(['data.original_invoice_id' => $error]);
+        }
+
+        // FTA plan R1.1: the tax codes chosen for lines
+        if (($taxError = TaxCodeOverride::error('salesreturn', (int) ($data['salesreturntax'] ?? 1) === 1, TaxCodeOverride::fromItems((array) ($data['details'] ?? [])), $returnId)) !== null) {
+            throw ValidationException::withMessages(['data.details' => $taxError]);
         }
     }
 
@@ -154,7 +160,7 @@ final class SalesReturnWriter
                 'vat' => ReturnMath::n($line['vat'] ?? 0),
                 'total' => ReturnMath::n($line['total'] ?? 0),
                 'branch' => $branch,
-            ]);
+            ] + TaxCodeOverride::columns($line['tax_code'] ?? null, $line['tax_code_reason'] ?? null));
 
             $barcodeable = (int) ($line['barcodeable'] ?? 0);
 
@@ -286,6 +292,9 @@ final class SalesReturnWriter
                 'vat' => (float) $row->vat,
                 'total' => (float) $row->total,
                 'taxable' => (int) ($item->taxable ?? 0),
+                // FTA plan R1.1: a tax code a user chose stays on the line
+                'tax_code' => (int) ($row->vat_code_override ?? 0) === 1 ? (string) $row->vat_code : null,
+                'tax_code_reason' => (int) ($row->vat_code_override ?? 0) === 1 ? (string) $row->vat_code_reason : null,
                 // not stored on the line: the karat comes back from the item, for KaratPricing
                 'karat' => (string) ($item->karat ?? ''),
                 'barcodeable' => $barcodeable,

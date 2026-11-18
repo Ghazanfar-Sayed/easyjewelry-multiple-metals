@@ -6,6 +6,7 @@ use App\Filament\Support\InvoiceMath;
 use App\Support\ClassicInvoiceInput;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -129,7 +130,7 @@ class Createinvoice2Controller extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $createinvoicebranch,
-                    ]);
+                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if ((int) ($productbarcodeable[$i] ?? 0) == 1) {
 

@@ -88,7 +88,8 @@ class ClassicInvoiceInput
             return 'The exchange rate must be above 0.';
         }
 
-        return null;
+        // FTA plan R1.1: a tax code chosen for a line (permission, an active code, a reason)
+        return TaxCodeOverride::requestError($request, 'invoice', (int) $request->input('invoicetax') === 1);
     }
 
     /**
@@ -105,11 +106,13 @@ class ClassicInvoiceInput
         foreach (self::LINES as $field => $key) {
             $posted[$field] = array_values((array) $request->input($field, []));
         }
+        // FTA plan R1.1: a tax code chosen for a line decides its VAT (checked by error())
+        $codes = array_values((array) $request->input(TaxCodeOverride::CODE_FIELD, []));
 
         $items = [];
         foreach ($ids as $i => $id) {
             $item = $catalogue[(int) $id] ?? null;
-            $row = ['taxable' => $item->taxable ?? 1, 'karat' => $item->karat ?? ''];
+            $row = ['taxable' => $item->taxable ?? 1, 'karat' => $item->karat ?? '', 'tax_code' => TaxCodeOverride::clean($codes[$i] ?? null)];
             foreach (self::LINES as $field => $key) {
                 $row[$key] = $posted[$field][$i] ?? 0;
             }
