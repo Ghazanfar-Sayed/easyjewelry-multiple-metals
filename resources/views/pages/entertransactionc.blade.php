@@ -195,7 +195,7 @@
         <br>
 
         <div class="row">
-            <div class="col-md-6">
+            <div class="col-md-4">
                 <div class="input-group mb-3">
 
                 <div class="input-group-prepend" >
@@ -206,7 +206,7 @@
                 </div>
 
             </div>
-            <div class="col-md-6">
+            <div class="col-md-4">
                         <div class="input-group mb-3">
                             <div class="input-group-prepend" >
                                 <span class="input-group-text" ><b>Amount</b></span>
@@ -218,6 +218,21 @@
 
             </div>
         </div>
+            {{-- PORT-ERA ADDITION (user decision 2026-11-18): the rate of the payment's currency, prefilled from
+                 tbl_currency and refilled when the currency changes, editable; 1 and read-only for the base currency
+                 (App\Support\PaymentRate) --}}
+            <div class="col-md-4">
+                        <div class="input-group mb-3">
+                            <div class="input-group-prepend" >
+                                <span class="input-group-text" ><b>Exchange Rate</b></span>
+                            </div>
+                            <input type="text" class="form-control autonumericexchangerate" id="exchangerate" name="exchangerate" aria-label="Exchange Rate" autocomplete="off" value="1" readonly required>
+                            <div class="input-group-append">
+                                <span class="input-group-text"><i class="fas fa-chart-line" style="color:black"></i></span>
+                            </div>
+                        </div>
+                        <small class="text-muted exchangerate_hint"></small>
+            </div>
 
 
 
@@ -306,6 +321,8 @@ if(branch == 0){
 
   AutoNumeric.multiple(".autonumericamount",null, autonumericamount);
 
+  @include('pages.partials.payment-rate-js')
+
 
 
   $('.party').on('change', function() {
@@ -316,9 +333,11 @@ $('.bank_account').data('selectize').setValue('',true);
 
   if(pid == 0){
 
+        var previousCurrency = $('#currency').val();
         $('#currency').val(1);
         $('#currencyabb').val("{{ fetchcurrencyabb(1) }}");
         $(".currency_abbchange").html("<b>{{ fetchcurrencyabb(1) }}</b>");
+        refreshPaymentRate(previousCurrency, "{{ fetchcurrencyabb(1) }}");
 
   }else{
 
@@ -336,9 +355,11 @@ $('.bank_account').data('selectize').setValue('',true);
 
 
 
+        var previousCurrency = $('#currency').val();
         $('#currency').val(data[3]);
         $('#currencyabb').val(data[4]);
         $(".currency_abbchange").html("<b>"+data[4]+"</b>");
+        refreshPaymentRate(previousCurrency, data[4]);
 
 
 

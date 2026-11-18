@@ -8,13 +8,17 @@ use App\Filament\Resources\TransactionCurrencies\Actions\TransactionCurrencyActi
 use App\Filament\Resources\TransactionCurrencies\Schemas\TransactionCurrencyForm;
 use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
+use App\Filament\Resources\TransactionCurrencyAudits\TransactionCurrencyAuditResource;
 use App\Models\TransactionCurrency;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PaymentRate;
+use Filament\Actions\Action;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 
@@ -23,7 +27,8 @@ use Illuminate\Support\HtmlString;
  *
  * Same figures as the legacy card: transaction number / ref, Pay-Receive type, method, date, party
  * (party 0 = "Federal Tax Authority"), currency, memo, cheque date / number (only filled for the
- * cheque method, the legacy 1970-01-01 sentinel shown as empty), bank and amount.
+ * cheque method, the legacy 1970-01-01 sentinel shown as empty), bank and amount; PORT-ERA ADDITION:
+ * the exchange rate the payment was made at (App\Support\PaymentRate).
  * The branch name the legacy card printed top right is the page subheading.
  */
 class ViewTransactionCurrency extends ViewRecord
@@ -68,11 +73,11 @@ class ViewTransactionCurrency extends ViewRecord
                 ->tooltip(TransactionCurrenciesTable::lockedTooltip($record)),
             TransactionCurrencyActions::edit(),
             DocumentViewActions::attachments(5, $record->getKey(), url('/viewtransactionsc')),
-            \Filament\Actions\Action::make('log')
+            Action::make('log')
                 ->label('Audit Log')
-                ->icon(\Filament\Support\Icons\Heroicon::OutlinedClock)
+                ->icon(Heroicon::OutlinedClock)
                 ->color('info')
-                ->url(fn () => \App\Filament\Resources\TransactionCurrencyAudits\TransactionCurrencyAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->url(fn () => TransactionCurrencyAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
                 ->visible(fn () => Legacy::role() === 1),
         ];
     }
@@ -109,6 +114,13 @@ class ViewTransactionCurrency extends ViewRecord
 
                         TextEntry::make('amount')->label('Amount')->weight('bold')
                             ->state(fn (TransactionCurrency $record) => DocumentViewActions::money($record->amount, $record->currency)),
+
+                        // the rate the payment was made at; today's for one saved before the rate was kept
+                        TextEntry::make('exchangerate')->label('Exchange Rate')
+                            ->state(fn (TransactionCurrency $record) => PaymentRate::fieldValue($record->currency, $record->exchangerate))
+                            ->helperText(fn (TransactionCurrency $record) => PaymentRate::isBase($record->currency)
+                                ? null
+                                : fetchcurrencyabb(1).' per 1 '.fetchcurrencyabb($record->currency).($record->exchangerate === null ? " (today's rate: saved before the rate was kept)" : '')),
 
                         TextEntry::make('memo')->label('Memo')->placeholder('-')->columnSpanFull(),
 

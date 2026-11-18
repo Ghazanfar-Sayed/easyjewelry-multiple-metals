@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\PaymentRate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -23,6 +24,9 @@ class ViewtransactioncController extends PageController
 
         $rowcurrencyeditransactionc = DB::table('tbl_currency')->where('id', $rowedittransactionc->currency)->first();
 
-        return view('pages.viewtransactionc', compact('id', 'rowedittransactionc', 'branch', 'rowcurrencyeditransactionc'));
+        // PORT-ERA ADDITION: the payment's rate (today's for one saved before the rate was kept)
+        $paymentRate = PaymentRate::fieldValue($rowedittransactionc->currency, $rowedittransactionc->exchangerate ?? null);
+
+        return view('pages.viewtransactionc', compact('id', 'rowedittransactionc', 'branch', 'rowcurrencyeditransactionc', 'paymentRate'));
     }
 }

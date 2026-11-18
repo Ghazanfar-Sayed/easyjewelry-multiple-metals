@@ -451,7 +451,7 @@ class InvoiceAuditService
         }
 
         foreach (static::headerFields() as $field) {
-            if (! array_key_exists($field['key'], $before) && array_key_exists($field['key'], $after) && in_array($field['key'], self::NEWER_HEADER_FIELDS, true)) {
+            if (! array_key_exists($field['key'], $before) && array_key_exists($field['key'], $after) && in_array($field['key'], static::NEWER_HEADER_FIELDS, true)) {
                 continue; // a field an older snapshot does not have
             }
             $old = $before[$field['key']] ?? '';

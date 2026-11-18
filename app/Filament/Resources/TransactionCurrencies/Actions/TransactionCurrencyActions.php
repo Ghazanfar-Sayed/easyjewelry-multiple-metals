@@ -50,6 +50,8 @@ class TransactionCurrencyActions
                 if (($draft = AiDrafts::open($arguments['ai_draft'] ?? null, ['receive_money', 'pay_money'])) !== null) {
                     $fields = ['branch', 'type', 'method', 'date', 'party', 'currency', 'bank_account', 'amount', 'memo', 'transactionrefnumber', 'chequenumber', 'chequedate'];
                     $schema?->fillPartially(array_intersect_key($draft, array_flip($fields)), $fields);
+                    // the party's currency came with the draft: its rate today in the Exchange Rate field
+                    $schema?->fillPartially([PaymentRate::FIELD => PaymentRate::fieldValue($draft['currency'] ?? null)], [PaymentRate::FIELD]);
                 }
             })
             ->using(function (array $data, CreateAction $action, array $arguments) {
@@ -113,6 +115,8 @@ class TransactionCurrencyActions
         $data['date'] = TransactionMath::fillDate($data['date'] ?? null);
         $data['chequedate'] = TransactionMath::fillDate($data['chequedate'] ?? null, treatEpochAsEmpty: true);
         $data['party'] = (int) ($data['party'] ?? 0);
+        // the stored rate; today's for a payment saved before the rate was kept (App\Support\PaymentRate)
+        $data[PaymentRate::FIELD] = PaymentRate::fieldValue($data['currency'] ?? null, $data[PaymentRate::FIELD] ?? null);
 
         return $data;
     }
@@ -144,8 +148,9 @@ class TransactionCurrencyActions
             DB::statement("SET time_zone = '+04:00'");
 
             $record = new TransactionCurrency(self::columns($data) + [
-                // FTA plan R1.5: the rate the payment is made at (App\Support\PaymentRate)
-                'exchangerate' => PaymentRate::forSave($data['currency'] ?? 0),
+                // FTA plan R1.5: the rate the payment is made at, as typed in the Exchange Rate field
+                // (App\Support\PaymentRate; a caller without the field: the currency's rate now)
+                'exchangerate' => PaymentRate::forSave($data['currency'] ?? 0, null, $data[PaymentRate::FIELD] ?? null),
                 'creator' => Legacy::userId(),
                 'branch' => (int) $data['branch'],
             ]);
@@ -167,7 +172,8 @@ class TransactionCurrencyActions
             DB::statement("SET time_zone = '+04:00'");
 
             $before = captureTransactionCurrencyState($record->getKey());
-            $record->update(self::columns($data) + ['exchangerate' => PaymentRate::forSave($data['currency'] ?? 0, $record->getKey())]);
+            // the rate typed in the Exchange Rate field; none posted: kept while the currency stays
+            $record->update(self::columns($data) + ['exchangerate' => PaymentRate::forSave($data['currency'] ?? 0, $record->getKey(), $data[PaymentRate::FIELD] ?? null)]);
             recordTransactionCurrencyAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
 
             return $record;
