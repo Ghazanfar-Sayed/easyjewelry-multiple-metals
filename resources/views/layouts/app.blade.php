@@ -1882,7 +1882,7 @@
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-file-signature"></i>
-                  <p>Tax Filing<i class="right fas fa-angle-left"></i></p>
+                  <p>VAT Filing<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
                   {{-- Port-era (FTA plan F12): the VAT 201 return --}}
