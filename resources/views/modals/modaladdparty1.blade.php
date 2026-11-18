@@ -114,7 +114,7 @@
 
               <label>TRN</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                     <div class="input-group">
-                      <input  class="form-control trnaddparty" name="trnaddparty" id="trnaddparty"  autocomplete="off" >
+                      <input  class="form-control trnaddparty" name="trnaddparty" id="trnaddparty"  autocomplete="off" inputmode="numeric" placeholder="15 digits" title="A UAE TRN is 15 digits">
                       <div class="input-group-append">
                         <span class="input-group-text"><i class="fas fa-file-signature" style="color:black"></i></span>
                       </div>
@@ -162,7 +162,7 @@
   <script>
           $(document).ready (function (){
 
-              $('#trnaddparty').mask('999999999999999');
+              // not masked: a mask dropped a 16th digit silently; the server refuses a wrong TRN with its reason (PartyTax::fromInput())
 
 
               $(".typeaddparty").on("change", function () {

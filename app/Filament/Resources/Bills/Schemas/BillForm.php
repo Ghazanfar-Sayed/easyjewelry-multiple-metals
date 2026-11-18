@@ -227,14 +227,25 @@ class BillForm
                     ->components([
                         TextInput::make('customs_declaration_no')
                             ->label('Customs Declaration / Permit No.')
-                            ->maxLength(20)
+                            // no maxlength (it cut the number silently): the rule refuses a longer one with its reason
+                            ->helperText('At most 20 characters.')
+                            ->rule(fn (): Closure => function (string $attribute, $value, Closure $fail) {
+                                if (mb_strlen(trim((string) $value)) > 20) {
+                                    $fail('The customs declaration number may be at most 20 characters.');
+                                }
+                            })
                             ->live(onBlur: true)
                             ->required(fn (Get $get): bool => (float) $get('import_vat_paid') > 0)
                             ->validationMessages(['required' => 'Import VAT paid at customs needs the customs declaration number.']),
                         TextInput::make('import_vat_paid')
                             ->label('Import VAT Paid at Customs (AED)')
                             ->numeric()
-                            ->minValue(0)
+                            // no min attribute (the browser stopped the save without the reason): the rule says why
+                            ->rule(fn (): Closure => function (string $attribute, $value, Closure $fail) {
+                                if (is_numeric($value) && (float) $value < 0) {
+                                    $fail('The import VAT must be a number of 0 or more.');
+                                }
+                            })
                             ->step(0.01)
                             ->live(onBlur: true),
                         Select::make('country_of_origin')

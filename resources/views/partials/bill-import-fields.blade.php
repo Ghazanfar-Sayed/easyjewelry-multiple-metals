@@ -13,12 +13,12 @@
 <div class="col-md-12 collapse @if ($importBill && trim((string) ($importBill->customs_declaration_no ?? '')) !== '') show @endif" id="billimportfields">
   <div class="row">
     <div class="col-md-4">
-      <label>Customs Declaration / Permit No.</label>
-      <input class="form-control" name="customsdeclarationno" maxlength="20" autocomplete="off" value="{{ $importBill->customs_declaration_no ?? '' }}">
+      <label>Customs Declaration / Permit No. <small class="text-muted">(at most 20 characters)</small></label>
+      <input class="form-control" name="customsdeclarationno" autocomplete="off" value="{{ $importBill->customs_declaration_no ?? '' }}">
     </div>
     <div class="col-md-4">
       <label>Import VAT Paid at Customs (AED)</label>
-      <input type="number" step="0.01" min="0" class="form-control" name="importvatpaid" autocomplete="off" value="{{ ($importBill && (float) $importBill->import_vat_paid != 0) ? number_format((float) $importBill->import_vat_paid, 2, '.', '') : '' }}">
+      <input type="number" step="0.01" class="form-control" name="importvatpaid" placeholder="0 or more" autocomplete="off" value="{{ ($importBill && (float) $importBill->import_vat_paid != 0) ? number_format((float) $importBill->import_vat_paid, 2, '.', '') : '' }}">
     </div>
     <div class="col-md-4">
       <label>Country of Origin</label>

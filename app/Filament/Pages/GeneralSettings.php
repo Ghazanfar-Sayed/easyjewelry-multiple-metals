@@ -239,7 +239,8 @@ class GeneralSettings extends Page
                 ->columns(3)
                 ->schema([
                     TextInput::make('trn')->label('TRN')
-                        ->mask('999999999999999')
+                        // no mask: a mask dropped a 16th digit silently; the rule below refuses it with its reason
+                        ->inputMode('numeric')
                         ->regex(TaxProfile::TRN_PATTERN)
                         ->validationMessages(['regex' => 'The TRN must be exactly 15 digits.'])
                         ->helperText('15 digits. Leave blank while the company is not VAT registered.'),
