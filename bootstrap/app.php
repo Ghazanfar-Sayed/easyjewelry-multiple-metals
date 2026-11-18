@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureAllowedUrl;
 use App\Http\Middleware\EnsureFreshEdit;
 use App\Http\Middleware\EnsureIpAllowed;
 use App\Http\Middleware\EnsureModalPermission;
+use App\Http\Middleware\EnsureNotVoided;
 use App\Http\Middleware\EnsureOpenPeriod;
 use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureSingleSave;
@@ -38,6 +39,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // one save per opened create form: the forms of App\Support\FormOnceRules
         $middleware->appendToGroup('web', EnsureSingleSave::class);
+
+        // FTA plan R1.6: a voided document is not edited (the classic edit pages of EnsureNotVoided::PATHS)
+        $middleware->appendToGroup('web', EnsureNotVoided::class);
 
         // Unauthenticated users go to the login page (index.php in the old app).
         $middleware->redirectGuestsTo(fn () => '/');

@@ -43,6 +43,9 @@ class DebitNote
         if ($invoice === null) {
             return 'The invoice does not exist.';
         }
+        if (VoidedDocument::rowVoided($invoice)) {
+            return 'The invoice is voided: no debit note can be issued on it.'; // FTA plan R1.6
+        }
         if (self::isDebitNote($invoice)) {
             return 'This is a debit note: issue the debit note on its original invoice '.ReturnNote::invoiceNumber((object) ['id' => $invoice->debit_note_of, 'invoicetype' => $invoice->invoicetype]).'.';
         }

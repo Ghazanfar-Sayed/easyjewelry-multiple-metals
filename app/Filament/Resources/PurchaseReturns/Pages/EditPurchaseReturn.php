@@ -7,6 +7,7 @@ use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
+use App\Filament\Support\RefusesVoidedEdit;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
@@ -19,8 +20,9 @@ use Illuminate\Support\Facades\DB;
  */
 class EditPurchaseReturn extends EditRecord
 {
-    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
+    use GuardsEditConflict;
+    use RefusesVoidedEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'purchase_return';
@@ -36,6 +38,7 @@ class EditPurchaseReturn extends EditRecord
 
         // legacy validatepermission($sessionbranch, $roweditpurchasereturn->branch)
         validatepermission(Legacy::sessionBranch(), (int) $this->getRecord()->branch);
+        $this->refuseVoided('purchasereturn'); // FTA plan R1.6
     }
 
     protected function mutateFormDataBeforeFill(array $data): array
@@ -55,6 +58,8 @@ class EditPurchaseReturn extends EditRecord
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
+        $this->refuseVoided('purchasereturn', open: false);
+
         return DB::transaction(fn () => PurchaseReturnWriter::update($record, $data));
     }
 
@@ -79,7 +84,7 @@ class EditPurchaseReturn extends EditRecord
     {
         return [
             Action::make('view')->label('View')->icon(Heroicon::OutlinedEye)->color('info')
-                ->url(fn () => \App\Filament\Resources\PurchaseReturns\PurchaseReturnResource::getUrl('view', ['record' => $this->getRecord()])),
+                ->url(fn () => PurchaseReturnResource::getUrl('view', ['record' => $this->getRecord()])),
             Action::make('print')->label('Print Debit Note')->icon(Heroicon::OutlinedPrinter)->color('success')
                 ->authorize(fn () => PurchaseReturnResource::canPrint())
                 ->url(fn () => url('/admin/print/debit-note/'.$this->getRecord()->getKey()))->openUrlInNewTab(),

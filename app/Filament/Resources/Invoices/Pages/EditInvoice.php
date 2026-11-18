@@ -11,6 +11,7 @@ use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
+use App\Filament\Support\RefusesVoidedEdit;
 use App\Support\DebitNote;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -33,6 +34,7 @@ class EditInvoice extends EditRecord
 {
     use GuardsClosingDateOnEdit;
     use GuardsEditConflict;
+    use RefusesVoidedEdit;
     use ShowsPartyBalance;
     use TransfersOtherBranchLines;
 
@@ -66,6 +68,7 @@ class EditInvoice extends EditRecord
         }
 
         parent::mount($record);
+        $this->refuseVoided('invoice'); // FTA plan R1.6
 
         // FTA plan F8: a debit note is not edited — it is voided and issued again (its save is refused too)
         if (DebitNote::isDebitNote((object) $invoice->getAttributes())) {
@@ -181,6 +184,7 @@ class EditInvoice extends EditRecord
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
+        $this->refuseVoided('invoice', open: false);
         // FTA plan F8: a debit note is never saved through the invoice form
         if (DebitNote::isDebitNote((object) $record->getAttributes())) {
             Notification::make()->danger()->title('A debit note cannot be edited')->body('Void it and issue a new one.')->send();

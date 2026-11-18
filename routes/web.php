@@ -66,6 +66,7 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
     Route::prefix('ajax')->name('ajax.')->middleware('closing.date')->group(function () {
         Route::post('/ajaxclosingcheck', [AjaxController::class, 'ajaxclosingcheck'])->name('ajaxclosingcheck');
         Route::match(['get', 'post'], '/ajaxdelete', [AjaxController::class, 'ajaxdelete'])->name('ajaxdelete');
+        Route::post('/ajaxvoid', [AjaxController::class, 'ajaxvoid'])->name('ajaxvoid'); // FTA plan R1.6
         Route::match(['get', 'post'], '/ajaxdeleteattachment', [AjaxController::class, 'ajaxdeleteattachment'])->name('ajaxdeleteattachment');
         Route::match(['get', 'post'], '/ajaxedit', [AjaxController::class, 'ajaxedit'])->name('ajaxedit');
         Route::post('/ajaxeditpresence', [AjaxController::class, 'ajaxeditpresence'])->name('ajaxeditpresence');

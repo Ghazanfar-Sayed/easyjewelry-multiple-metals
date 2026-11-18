@@ -101,6 +101,7 @@ class ClosingDateRules
         'modals/modalsalesfixing' => ['date' => 'datesalesfixing'],
         // ajax writers
         'ajax/ajaxdelete' => ['delete' => true, 'methods' => ['GET', 'POST']],
+        'ajax/ajaxvoid' => ['delete' => true], // FTA plan R1.6: a void is guarded exactly like a delete
         'ajax/ajaxsetpartymetalexchange' => ['doc' => 'exchange_metal', 'id' => 'id', 'methods' => ['GET', 'POST']],
     ];
 

@@ -7,10 +7,13 @@ use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\VoidActions;
 use App\Models\PurchaseReturn;
+use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\ReturnNote;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -72,7 +75,8 @@ class ViewPurchaseReturn extends ViewRecord
 
         return [
             DocumentViewActions::print(url('/admin/print/debit-note/'.$record->getKey()), 'Print Debit Note'),
-            EditAction::make()->color('warning'),
+            EditAction::make()->color('warning')->visible(! VoidedDocument::rowVoided($record)),
+            VoidActions::void(LegacyDeleter::PURCHASE_RETURN, 'purchase return')->after(fn ($livewire) => $livewire->redirect(url()->previous())),
             Action::make('log')
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)
@@ -135,6 +139,7 @@ class ViewPurchaseReturn extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
+                VoidActions::callout('purchasereturn', $this->getRecord()), // FTA plan R1.6
                 Section::make('Purchase Return Debit Note')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([

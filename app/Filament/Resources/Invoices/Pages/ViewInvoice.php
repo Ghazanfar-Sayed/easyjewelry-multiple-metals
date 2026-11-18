@@ -8,12 +8,15 @@ use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\VoidActions;
 use App\Models\Invoice;
+use App\Services\Deletion\LegacyDeleter;
 use App\Support\ClosingDate;
 use App\Support\DebitNote;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\ReturnNote;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -81,6 +84,7 @@ class ViewInvoice extends ViewRecord
         $record = $this->getRecord();
         $taxFree = (int) $record->invoicetax === 2;
         $isDebitNote = DebitNote::isDebitNote((object) $record->getAttributes());
+        $voided = VoidedDocument::rowVoided($record); // FTA plan R1.6
 
         return [
             // FTA plan F8: a debit note prints as a Tax Debit Note and is never edited
@@ -89,8 +93,9 @@ class ViewInvoice extends ViewRecord
                 : DocumentViewActions::print(url('/admin/print/invoice/'.$record->getKey()))
                     ->disabled($taxFree)
                     ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : null),
-            EditAction::make()->color('warning')->visible(! $isDebitNote),
-            $this->debitNoteAction()->visible(! $isDebitNote),
+            EditAction::make()->color('warning')->visible(! $isDebitNote && ! $voided),
+            VoidActions::void(LegacyDeleter::INVOICE, $isDebitNote ? 'debit note' : 'invoice')->after(fn ($livewire) => $livewire->redirect(url()->previous())),
+            $this->debitNoteAction()->visible(! $isDebitNote && ! $voided),
             $this->memoAction(),
             DocumentViewActions::attachments(7, $record->getKey(), url('/viewinvoices')),
             Action::make('log')
@@ -268,6 +273,7 @@ class ViewInvoice extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
+                VoidActions::callout('invoice', $this->getRecord()), // FTA plan R1.6
                 Section::make('Invoice')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([

@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Print;
 
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use NumberFormatter;
 
 /**
  * /admin/print/bill/{id}                — bill.php (purchase bill; ?type=2 redirects to the purchase return's Debit Note)
@@ -122,6 +122,7 @@ class BillController extends PrintController
         $branch = $rowbill->branch;
 
         validatepermission(Legacy::sessionBranch(), $branch);
+        view()->share('voidStamp', VoidedDocument::info($type == 2 ? 'purchasereturn' : 'bill', $id)); // FTA plan R1.6
 
         $this->guard($type == 2 ? 'purchase_return.print' : 'bill.print', $rowbill);
 

@@ -118,10 +118,10 @@
                         <a type="button" href="{{ url('/viewinvoice?id='.$rowinvoice->id) }}" class="btn btn-primary btnviewviewinvoice" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
                       </td>
                     <td>
-                        <a type="button" href="{{ url('/editinvoice?id='.$rowinvoice->id) }}" class="btn btn-warning btneditviewinvoice" style="width:100%" {{ $row['disabled'] }}><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                        @if (\App\Support\VoidedDocument::rowVoided($rowinvoice))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@else<a type="button" href="{{ url('/editinvoice?id='.$rowinvoice->id) }}" class="btn btn-warning btneditviewinvoice" style="width:100%" {{ $row['disabled'] }}><i style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                       </td>
                     <td>
-                        <button type="button" id="{{ $rowinvoice->id }}" class="btn btn-danger btndeleteviewinvoice" style="width:100%" {{ $row['disabled'] }}><i style="color:#ffffff" class="far fa-window-close"></i></button>
+                        @include('partials.void-actions', ['row' => $rowinvoice, 'type' => 9, 'noun' => \App\Support\DebitNote::isDebitNote($rowinvoice) ? 'debit note' : 'invoice', 'deleteClass' => 'btndeleteviewinvoice', 'disabled' => $row['disabled']])
                       </td>
                 </tr>
             @endforeach

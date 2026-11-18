@@ -9,6 +9,7 @@
       <th class="text-left">Voided</th>
       <th class="text-left">Document</th>
       <th class="text-left">Number</th>
+      <th class="text-left">Kept as</th>
       <th class="text-left">Date</th>
       <th class="text-left">Party</th>
       <th class="text-left">Branch</th>
@@ -24,6 +25,7 @@
         <td>{{ date('d/m/Y H:i', strtotime($row->voided_at)) }}</td>
         <td>{{ \App\Support\VoidRegister::label($row->kind) }}</td>
         <td><strong>{{ $row->number }}</strong></td>
+        <td>{{ \App\Support\VoidRegister::status($row) }}</td>
         <td>{{ $row->document_date ? date('d/m/Y', strtotime($row->document_date)) : '' }}</td>
         <td>{{ $row->party_name }}</td>
         <td>{{ $row->branch ? (fetchbranchname($row->branch) ?: $row->branch) : '' }}</td>
@@ -33,7 +35,7 @@
         <td>{{ $row->username ?? $row->voided_by }}</td>
       </tr>
     @empty
-      <tr><td colspan="10" class="text-center">No document was voided in this period.</td></tr>
+      <tr><td colspan="11" class="text-center">No document was voided in this period.</td></tr>
     @endforelse
   </tbody>
 </table>

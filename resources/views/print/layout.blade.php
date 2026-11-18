@@ -72,6 +72,7 @@
     <a href="{{ $backUrl ?? url('/admin') }}">Back</a>
 </div>
 
+@include('print.partials.void-stamp', ['voidStamp' => $voidStamp ?? null])
 @yield('content')
 
 @stack('scripts')

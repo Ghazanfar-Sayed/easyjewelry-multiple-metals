@@ -4,9 +4,11 @@ namespace App\Filament\Resources\PurchaseReturns\Tables;
 
 use App\Filament\Resources\PurchaseReturnAudits\PurchaseReturnAuditResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\VoidActions;
 use App\Models\PurchaseReturn;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
@@ -37,6 +39,7 @@ class PurchaseReturnsTable
                 LegacyList::dateColumn(),
                 LegacyList::fixUnfixColumn('purchasereturntype'),
                 TextColumn::make('id')->label('Purchase Return ID')->sortable()->searchable()->weight('bold'),
+                VoidActions::statusColumn(),
                 TextColumn::make('purchasereturnrefnumber')->label('Purchase Return Ref')->searchable(),
                 LegacyList::partyColumn(),
                 LegacyList::quantityColumn(),
@@ -58,7 +61,8 @@ class PurchaseReturnsTable
                     ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (PurchaseReturn $record) => url('/admin/print/debit-note/'.$record->id)),
                 ViewAction::make()->color('info'),
-                EditAction::make()->color('warning'),
+                EditAction::make()->color('warning')->hidden(fn ($record) => VoidedDocument::rowVoided($record)),
+                VoidActions::void(LegacyDeleter::PURCHASE_RETURN, 'purchase return'),
                 LegacyList::deleteAction(LegacyDeleter::PURCHASE_RETURN, 'purchase return'),
             ]);
     }

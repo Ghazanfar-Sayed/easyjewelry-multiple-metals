@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\Bills\Pages;
 
+use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Resources\Bills\Support\BillWriter;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
+use App\Filament\Support\RefusesVoidedEdit;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Notifications\Notification;
@@ -26,8 +28,9 @@ use Illuminate\Support\Facades\DB;
  */
 class EditBill extends EditRecord
 {
-    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
+    use GuardsEditConflict;
+    use RefusesVoidedEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'bill';
@@ -51,6 +54,7 @@ class EditBill extends EditRecord
     public function mount(int|string $record): void
     {
         parent::mount($record);
+        $this->refuseVoided('bill'); // FTA plan R1.6
 
         validatepermission(Legacy::sessionBranch(), $this->getRecord()->branch);
 
@@ -88,6 +92,7 @@ class EditBill extends EditRecord
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
+        $this->refuseVoided('bill', open: false);
         if ($this->isLocked()) {
             Notification::make()->danger()->title('Bill cannot be edited: items have been sold, put on layaway or listed on Shopify.')->send();
 
@@ -110,7 +115,7 @@ class EditBill extends EditRecord
     protected function getRedirectUrl(): ?string
     {
         if ($this->savedBarcodes > 0) {
-            return \App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => BillWriter::IN_TYPE, 'id' => $this->getRecord()->getKey()]);
+            return PrintBatch::getUrl(['type' => BillWriter::IN_TYPE, 'id' => $this->getRecord()->getKey()]);
         }
 
         return $this->getResource()::getUrl('index');

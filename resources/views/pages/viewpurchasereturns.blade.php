@@ -98,10 +98,10 @@
                     <a type="button" href="{{ url('/viewpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-primary btnviewviewpurchasereturn" style="width:100%"><i  style="color:#ffffff" class="fas fa-eye"></i></a>
                     </td>
                     <td>
-                    <a type="button" href="{{ url('/editpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-warning btneditviewpurchasereturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>
+                    @if (\App\Support\VoidedDocument::rowVoided($rowpurchasereturn))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@else<a type="button" href="{{ url('/editpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-warning btneditviewpurchasereturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                     </td>
                     <td>
-                    <button type="button" id="{{ $rowpurchasereturn->id }}"  class="btn btn-danger btndeleteviewpurchasereturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
+                    @include('partials.void-actions', ['row' => $rowpurchasereturn, 'type' => 22, 'noun' => 'purchase return', 'deleteClass' => 'btndeleteviewpurchasereturn', 'disabled' => $disabled])
                     </td>
                 </tr>
             @endforeach

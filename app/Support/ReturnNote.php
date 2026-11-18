@@ -83,6 +83,9 @@ final class ReturnNote
         if ($original > 0 && ! self::invoiceBelongsTo($original, $party)) {
             return 'The original invoice is not one of this customer\'s invoices.';
         }
+        if ($original > 0 && VoidedDocument::isVoided('invoice', $original)) {
+            return 'The original invoice is voided: nothing on it can be returned.'; // FTA plan R1.6
+        }
         if ($original <= 0) {
             return $taxable && $registered && PrintLocale::vat()
                 ? 'A tax credit note must name the original tax invoice it corrects (choose the Original Invoice).'
