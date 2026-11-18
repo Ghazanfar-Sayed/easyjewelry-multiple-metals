@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  *
  *   invoice / bill / return  Fix: total − subtotal + roundoff, Unfix: totalmaking − subtotalmaking,
  *                            only on a taxable document (invoicetax / billtax / … = 1);
- *   expense cheque           total − subtotal of tbl_expense_main;
+ *   expense cheque           total − subtotal of tbl_expense_main, less the lines marked "VAT not
+ *                            recoverable" (FTA plan R1.2: that VAT is a cost, not input VAT);
  *   VAT payment              tbl_transaction_currency without a party: type 1 paid, type 2 received
  *                            back (TrialBalanceService::currencyTransactions()), at today's currency rate.
  *
@@ -328,15 +329,23 @@ class VatRegisterService
             ->get();
 
         $accounts = [];
+        // FTA plan R1.2: the VAT of a line marked "VAT not recoverable" is a cost, not input VAT
+        $blocked = [];
         foreach (array_chunk($cheques->pluck('id')->all(), 1000) as $chunk) {
             $lines = DB::table('tbl_expense as e')
                 ->join('tbl_account as a', 'a.id', '=', 'e.bank_account')
                 ->whereIn('e.expense_id', $chunk)
-                ->get(['e.expense_id', 'a.name']);
+                ->get(['e.expense_id', 'a.name', 'e.subtotal', 'e.total', 'e.vat_recoverable']);
             foreach ($lines as $line) {
                 $accounts[(int) $line->expense_id][(string) $line->name] = true;
+                if ((int) ($line->vat_recoverable ?? 1) === 0) {
+                    $blocked[(int) $line->expense_id]['net'] = ($blocked[(int) $line->expense_id]['net'] ?? 0.0) + (float) $line->subtotal;
+                    $blocked[(int) $line->expense_id]['vat'] = ($blocked[(int) $line->expense_id]['vat'] ?? 0.0) + (float) $line->total - (float) $line->subtotal;
+                }
             }
         }
+        $cheques = $cheques->reject(fn (object $cheque): bool => isset($blocked[(int) $cheque->id])
+            && abs((float) $cheque->total - (float) $cheque->subtotal - $blocked[(int) $cheque->id]['vat']) < 0.005)->values();
 
         $parties = $this->parties($cheques->pluck('party')->all());
 
@@ -351,9 +360,9 @@ class VatRegisterService
             'memo' => (string) $cheque->memo,
             'currency' => $this->currency((int) $cheque->currency, (float) $cheque->exchangerate),
             'branchname' => $this->name('branch', (int) $cheque->branch),
-            'net' => (float) $cheque->subtotal * (float) $cheque->exchangerate,
-            'vat' => ((float) $cheque->total - (float) $cheque->subtotal) * (float) $cheque->exchangerate,
-            'total' => (float) $cheque->total * (float) $cheque->exchangerate,
+            'net' => ((float) $cheque->subtotal - ($blocked[(int) $cheque->id]['net'] ?? 0.0)) * (float) $cheque->exchangerate,
+            'vat' => ((float) $cheque->total - (float) $cheque->subtotal - ($blocked[(int) $cheque->id]['vat'] ?? 0.0)) * (float) $cheque->exchangerate,
+            'total' => ((float) $cheque->total - ($blocked[(int) $cheque->id]['net'] ?? 0.0) - ($blocked[(int) $cheque->id]['vat'] ?? 0.0)) * (float) $cheque->exchangerate,
         ] + $parties((int) $cheque->party))->all();
 
         return $this->collect($rows, fn (): bool => true, ['net', 'vat', 'total']);
@@ -540,6 +549,8 @@ class VatRegisterService
         $lines = $this->cheques($fromdate, $todate, $branch)
             ->join('tbl_expense as e', 'e.expense_id', '=', 'm.id')
             ->leftJoin('tbl_account as a', 'a.id', '=', 'e.bank_account')
+            // FTA plan R1.2: a line whose VAT is not recoverable is not input VAT
+            ->where(fn ($q) => $q->where('e.vat_recoverable', 1)->orWhereNull('e.vat_recoverable'))
             ->orderBy('e.id')
             ->get(['m.id', 'm.date', 'm.created_at', 'm.party', 'm.currency', 'm.branch', 'm.exchangerate', 'a.name as account', 'e.id as line', 'e.memo', 'e.subtotal', 'e.total']);
 

@@ -14,5 +14,7 @@ class ChequeAuditDiff extends InvoiceAuditDiff
         ['label' => 'Amount', 'key' => 'subtotal', 'type' => 'amount'],
         ['label' => 'VAT', 'key' => 'vat', 'type' => 'amount'],
         ['label' => 'Total', 'key' => 'total', 'type' => 'amount'],
+        // FTA plan R1.2
+        ['label' => 'VAT recoverable', 'key' => 'vat_recoverable', 'type' => 'text'],
     ];
 }

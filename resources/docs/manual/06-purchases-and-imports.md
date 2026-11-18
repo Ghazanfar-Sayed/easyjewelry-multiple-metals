@@ -4,6 +4,16 @@
 
 Enter the supplier's own invoice number in **Bill Ref**. The same number for the same supplier is refused, so a supplier invoice cannot be entered twice.
 
+## Cheques and expenses: VAT not recoverable
+
+Some VAT on expenses cannot be recovered under the UAE rules (for example entertainment of customers, or goods and services blocked by the Executive Regulation). On **Enter / Edit Cheque** each account line has **VAT recoverable** (Classic: *Yes* / *No (a cost)*; Panel: a tick box, ticked by default). Set it to *No* for such a line. The supplier still charged the VAT, so the cheque total does not change, but:
+
+- the VAT return leaves the line out of **box 9** (recoverable expenses);
+- the *VAT on Expense* register, the VAT Report and the VAT payable balance leave its VAT out;
+- the General Ledger and the Profit & Loss put the whole line, VAT included, on the expense account.
+
+The switch of every line is in the cheque's audit log, before and after each change.
+
 ## Imports through UAE customs
 
 On a bill for goods imported through customs, fill the **Import** section:

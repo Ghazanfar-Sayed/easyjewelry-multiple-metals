@@ -69,6 +69,7 @@ class EditExpense extends EditRecord
                 'bank_account' => (int) $row->bank_account,
                 'memo' => (string) $row->memo,
                 'subtotal' => ExpenseMath::money($row->subtotal),
+                'vat_recoverable' => (int) ($row->vat_recoverable ?? 1) === 1,
             ])
             ->all();
 
