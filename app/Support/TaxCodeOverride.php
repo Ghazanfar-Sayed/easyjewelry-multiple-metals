@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Services\VatReturnService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Per-line tax code override (FTA plan R1.1; QuickBooks lets the tax code of each line be changed).
@@ -161,9 +162,10 @@ class TaxCodeOverride
     }
 
     /**
-     * The overridden lines of a saved document, in line order: line index => [item_id, code, reason].
+     * The overridden lines of a saved document, in line order: line index => [item_id, code, reason, rank]
+     * (rank: the place of the line among the lines of the same item, from 0; the edit pages match on it).
      *
-     * @return array<int, array{item_id: int, code: string, reason: string}>
+     * @return array<int, array{item_id: int, code: string, reason: string, rank: int}>
      */
     public static function existing(string $kind, int $id): array
     {
@@ -173,10 +175,160 @@ class TaxCodeOverride
         [, $lines, $key] = TaxCodeStamper::DOCUMENTS[$kind];
 
         $out = [];
+        $seen = [];
         foreach (DB::table($lines)->where($key, $id)->orderBy('id')->get(['item_id', 'vat_code', 'vat_code_override', 'vat_code_reason'])->values() as $i => $line) {
+            $rank = $seen[(int) $line->item_id] = ($seen[(int) $line->item_id] ?? -1) + 1;
             if ((int) $line->vat_code_override === 1) {
-                $out[$i] = ['item_id' => (int) $line->item_id, 'code' => (string) $line->vat_code, 'reason' => (string) $line->vat_code_reason];
+                $out[$i] = ['item_id' => (int) $line->item_id, 'code' => (string) $line->vat_code, 'reason' => (string) $line->vat_code_reason, 'rank' => $rank];
             }
+        }
+
+        return $out;
+    }
+
+    /**
+     * A Classic edit page without the "Line tax codes" control (editinvoice1 / editinvoice2) re-creates the
+     * lines of the document: the overrides its lines carried are put back into the post (CODE_FIELD /
+     * REASON_FIELD, by the index of item_id[]) so the VAT follows them (normalize()) and the new lines keep
+     * them (columnsFromRequest()). Whatever the browser posted in those fields is ignored: the page has no
+     * control for them. Called after the post was checked: the overrides come from the saved lines.
+     *
+     * A saved override goes to the posted line that is the same line (match()): the same barcode, else the
+     * same item in the same place among the lines of that item, else the next line of the same item. An
+     * override no line takes any more (its line was removed or changed to another item), and an SR override
+     * on a document switched to tax-free, are dropped: the rules decide that line, and the audit log of the
+     * save says so (droppedNote()).
+     *
+     * @return list<array{item_id: int, code: string, reason: string}> the overrides dropped
+     */
+    public static function keepExisting(Request $request, string $kind, int $id, bool $documentTaxable): array
+    {
+        self::$dropped = [];
+
+        $items = array_values((array) $request->input('item_id', []));
+        $details = array_values((array) $request->input('productdetailsid', []));
+        $posted = [];
+        foreach ($items as $i => $itemId) {
+            $posted[$i] = ['item_id' => (int) $itemId, 'details_id' => (int) ($details[$i] ?? 0)];
+        }
+
+        $codes = array_fill(0, count($items), '');
+        $reasons = array_fill(0, count($items), '');
+        [$matched, $saved] = self::match(self::existingLines($kind, $id), $posted);
+        foreach ($matched as $i => $override) {
+            $codes[$i] = $override['code'];
+            $reasons[$i] = $override['reason'];
+        }
+
+        $dropped = array_values(array_map(fn (array $o) => ['item_id' => $o['item_id'], 'code' => $o['code'], 'reason' => $o['reason']], $saved));
+
+        // a tax-free document charges no VAT: an SR line cannot stay SR
+        if (! $documentTaxable) {
+            foreach ($codes as $i => $code) {
+                if ($code === 'SR') {
+                    $dropped[] = ['item_id' => (int) $items[$i], 'code' => $code, 'reason' => $reasons[$i]];
+                    $codes[$i] = '';
+                    $reasons[$i] = '';
+                }
+            }
+        }
+
+        $request->merge([self::CODE_FIELD => $codes, self::REASON_FIELD => $reasons]);
+        self::$dropped = $dropped;
+
+        return $dropped;
+    }
+
+    /**
+     * Pairs the saved overrides with the posted lines. A posted line takes at most one override; the
+     * passes go from the surest to the loosest: the same item and barcode (a barcode is on one line
+     * only), the same item in the same place among the lines of that item (the 2nd chain line stays the
+     * 2nd), then the next free line of the same item.
+     *
+     * @param  list<array{item_id: int, details_id: int, rank: int, code: string, reason: string}>  $saved
+     * @param  array<int, array{item_id: int, details_id: int}>  $posted  line index => line
+     * @return array{0: array<int, array>, 1: array<int, array>} [line index => override, the overrides left over]
+     */
+    public static function match(array $saved, array $posted): array
+    {
+        $rank = [];
+        $seen = [];
+        foreach ($posted as $i => $line) {
+            $rank[$i] = $seen[$line['item_id']] = ($seen[$line['item_id']] ?? -1) + 1;
+        }
+
+        $passes = [
+            fn (array $o, array $line, int $i) => $o['details_id'] > 0 && $line['details_id'] === $o['details_id'],
+            fn (array $o, array $line, int $i) => $rank[$i] === $o['rank'],
+            fn (array $o, array $line, int $i) => true,
+        ];
+
+        $matched = [];
+        foreach ($passes as $pass) {
+            foreach ($saved as $k => $override) {
+                foreach ($posted as $i => $line) {
+                    if (isset($matched[$i]) || $line['item_id'] !== $override['item_id'] || ! $pass($override, $line, $i)) {
+                        continue;
+                    }
+                    $matched[$i] = $override;
+                    unset($saved[$k]);
+                    break;
+                }
+            }
+        }
+        ksort($matched);
+
+        return [$matched, $saved];
+    }
+
+    /**
+     * What the audit log of a save adds when keepExisting() dropped overrides ('' when none); read once.
+     */
+    public static function droppedNote(): string
+    {
+        $dropped = self::$dropped;
+        self::$dropped = [];
+        if ($dropped === []) {
+            return '';
+        }
+
+        $names = DB::table('tbl_item')->whereIn('id', array_column($dropped, 'item_id'))->pluck('item_code', 'id');
+        $parts = array_map(fn (array $o) => ($names[$o['item_id']] ?? 'item #'.$o['item_id']).' '.$o['code'].' ('.$o['reason'].')', $dropped);
+
+        return ' — tax code override dropped, the rules decide the line now: '.implode(', ', $parts);
+    }
+
+    /** @var list<array{item_id: int, code: string, reason: string}> the overrides the last keepExisting() dropped */
+    private static array $dropped = [];
+
+    /**
+     * The overridden lines of a saved document, in line order, with their barcode (item_details_id, 0
+     * where the line table has none) and their place among the lines of the same item (rank, from 0).
+     *
+     * @return list<array{item_id: int, details_id: int, rank: int, code: string, reason: string}>
+     */
+    private static function existingLines(string $kind, int $id): array
+    {
+        if ($id <= 0 || ! isset(TaxCodeStamper::DOCUMENTS[$kind])) {
+            return [];
+        }
+        [, $lines, $key] = TaxCodeStamper::DOCUMENTS[$kind];
+        $hasDetails = Schema::hasColumn($lines, 'item_details_id');
+
+        $out = [];
+        $seen = [];
+        foreach (DB::table($lines)->where($key, $id)->orderBy('id')->get() as $line) {
+            $rank = $seen[(int) $line->item_id] = ($seen[(int) $line->item_id] ?? -1) + 1;
+            if ((int) $line->vat_code_override !== 1) {
+                continue;
+            }
+            $out[] = [
+                'item_id' => (int) $line->item_id,
+                'details_id' => $hasDetails ? (int) $line->item_details_id : 0,
+                'rank' => $rank,
+                'code' => (string) $line->vat_code,
+                'reason' => (string) $line->vat_code_reason,
+            ];
         }
 
         return $out;

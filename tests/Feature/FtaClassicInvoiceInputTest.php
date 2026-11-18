@@ -107,7 +107,10 @@ class FtaClassicInvoiceInputTest extends TestCase
             'Enter the date' => ['date' => '31/31/2026'],
             'Add at least one line' => ['item_id' => []],
             'is not a number' => ['productqty' => ['abc']],
-            'cannot be negative' => ['productgweight' => [-5]],
+            // the field's label, never its internal name ("the gweight")
+            'Line 1: the gross weight cannot be negative.' => ['productgweight' => [-5]],
+            '"abc" is not a number (pure weight)' => ['productpweight' => ['abc']],
+            '"x" is not a number (rate per ounce)' => ['metalozrate' => 'x'],
             'exchange rate must be above 0' => ['exchangeratecreateinvoice' => 0],
             'invoice type' => ['invoicetax' => 7],
         ];

@@ -163,7 +163,7 @@ $(document).ready (function (){
                             $('#contact_countryeditparty')[0].selectize.setValue(data['contact_country'] || '', true);
                             $('#contact_numbereditparty').val(data['contact_local'] || '');
                             $('#emailneditparty').val(data['email']);
-                            $('#trneditparty').mask('999999999999999').val(data['trn']);
+                            $('#trneditparty').val(data['trn']);
                             $('#currencyeditparty').val(data['currency']);
                             $('#brancheditparty').val(data['branch']);
                             // the branch stays while the party has records there (legacy: always read-only)

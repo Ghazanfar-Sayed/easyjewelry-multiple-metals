@@ -15,7 +15,7 @@
 @php
     $ejTaxCodes = \App\Support\TaxCodeOverride::codes($kind);
     $ejTaxCanEdit = \App\Support\TaxCodeOverride::allowed();
-    $ejTaxInitial = array_values(array_map(fn ($o) => ['item_id' => $o['item_id'], 'code' => $o['code'], 'reason' => $o['reason']], $overrides ?? []));
+    $ejTaxInitial = array_values(array_map(fn ($o) => ['item_id' => $o['item_id'], 'code' => $o['code'], 'reason' => $o['reason'], 'rank' => $o['rank'] ?? null], $overrides ?? []));
 @endphp
 
 @if ($ejTaxCanEdit)
@@ -115,23 +115,34 @@
         if ($count.length && $count.text() !== String(n)) { $count.text(n).toggle(n > 0); }
     }
 
-    // edit pages: the lines whose code was chosen get it back, matched by item in line order
+    // edit pages: the lines whose code was chosen get it back, matched by item and the place of the line
+    // among the lines of that item (the 2nd chain line stays the 2nd), then by item in line order — as the
+    // server does for the pages without this control (TaxCodeOverride::match())
     function init() {
         if (initialised) { return; }
         initialised = true;
         var pending = initial.slice();
-        rows().forEach(function (tr) {
-            var $tr = ensure(tr);
-            var item = String($tr.find('[name="item_id[]"]').val() || '');
-            for (var k = 0; k < pending.length; k++) {
-                if (String(pending[k].item_id) === item) {
+        var seen = {};
+        var list = rows().map(function (tr) {
+            var item = String(ensure(tr).find('[name="item_id[]"]').val() || '');
+            seen[item] = (seen[item] === undefined ? -1 : seen[item]) + 1;
+            return { tr: tr, item: item, rank: seen[item], done: false };
+        });
+        [true, false].forEach(function (sameRank) {
+            list.forEach(function (row) {
+                if (row.done) { return; }
+                for (var k = 0; k < pending.length; k++) {
+                    if (String(pending[k].item_id) !== row.item) { continue; }
+                    if (sameRank && pending[k].rank !== null && pending[k].rank !== row.rank) { continue; }
+                    var $tr = $(row.tr);
                     $tr.find('input[name="line_tax_code[]"]').val(pending[k].code);
                     $tr.find('input[name="line_tax_reason[]"]').val(pending[k].reason);
                     pending.splice(k, 1);
-                    reflect(tr, false);
+                    row.done = true;
+                    reflect(row.tr, false);
                     break;
                 }
-            }
+            });
         });
         count();
     }

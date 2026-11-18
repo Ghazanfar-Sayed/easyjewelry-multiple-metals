@@ -30,6 +30,19 @@ class ClassicInvoiceInput
         'productvat' => 'vat', 'producttotal' => 'total', 'productbarcodeable' => 'barcodeable',
     ];
 
+    /** InvoiceMath line key => what the page calls the field (the messages name it, never the internal key) */
+    public const LINE_LABELS = [
+        'quantity' => 'quantity', 'gweight' => 'gross weight', 'purity' => 'purity', 'pweight' => 'pure weight',
+        'unitmaking' => 'unit making', 'totalmaking' => 'making', 'subtotal' => 'subtotal', 'vat' => 'VAT', 'total' => 'total',
+        'barcodeable' => 'item kind',
+    ];
+
+    /** Header fields checked as numbers => what the page calls them */
+    public const HEADER_LABELS = [
+        'metalozrate' => 'rate per ounce', 'metalgrate' => 'rate per gram', 'metalexchangerate' => 'metal exchange rate',
+        'roundingamount' => 'rounding', 'credit' => 'credit',
+    ];
+
     /** posted totals field => InvoiceMath key */
     public const TOTALS = [
         'totalquantityshow' => 'totalquantity', 'totalgweightshow' => 'totalgweight', 'totalpweightshow' => 'totalpweight',
@@ -70,18 +83,19 @@ class ClassicInvoiceInput
 
         foreach (self::LINES as $field => $key) {
             foreach (array_values((array) $request->input($field, [])) as $i => $value) {
+                $label = self::LINE_LABELS[$key] ?? $key;
                 if (! self::isNumber($value)) {
-                    return 'Line '.($i + 1).': "'.$value.'" is not a number ('.$key.').';
+                    return 'Line '.($i + 1).': "'.$value.'" is not a number ('.$label.').';
                 }
                 if (in_array($key, ['quantity', 'gweight', 'purity', 'pweight'], true) && InvoiceMath::num($value) < 0) {
-                    return 'Line '.($i + 1).': the '.$key.' cannot be negative.';
+                    return 'Line '.($i + 1).': the '.$label.' cannot be negative.';
                 }
             }
         }
 
         foreach (['metalozrate', 'metalgrate', 'metalexchangerate', 'roundingamount', 'credit', $rateField] as $field) {
             if ($request->has($field) && ! self::isNumber($request->input($field))) {
-                return '"'.$request->input($field).'" is not a number ('.$field.').';
+                return '"'.$request->input($field).'" is not a number ('.(self::HEADER_LABELS[$field] ?? 'exchange rate').').';
             }
         }
         if ($request->has($rateField) && ! (InvoiceMath::num($request->input($rateField)) > 0)) {

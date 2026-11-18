@@ -135,14 +135,24 @@ class PartyForm
 
                         TextInput::make('trn')
                             ->label(fn (Get $get): string => Countries::isUae($get('country')) ? 'TRN' : 'Tax Number')
-                            ->maxLength(15)
+                            // no maxlength: it dropped a 16th digit silently; the rule below refuses it with its reason
+                            ->inputMode('numeric')
+                            ->placeholder(fn (Get $get): string => Countries::isUae($get('country')) ? '15 digits' : 'Digits, at most 15')
                             ->regex('/^[0-9]*$/')
                             ->validationMessages(['regex' => 'The TRN may only contain digits.', 'required' => 'A VAT registered party needs its TRN.'])
-                            // FTA plan F3: a UAE TRN is exactly 15 digits; a VAT registered party needs one
+                            // FTA plan F3: a UAE TRN is exactly 15 digits, a foreign tax number at most 15 (App\Support\PartyTax);
+                            // a VAT registered party needs one
                             ->rules([fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
                                 $value = trim((string) $value);
-                                if ($value !== '' && Countries::isUae($get('country')) && ! preg_match(TaxProfile::TRN_PATTERN, $value)) {
-                                    $fail('The TRN must be exactly 15 digits.');
+                                if ($value === '' || ! ctype_digit($value)) {
+                                    return; // blank, or the regex rule says why
+                                }
+                                if (Countries::isUae($get('country'))) {
+                                    if (! preg_match(TaxProfile::TRN_PATTERN, $value)) {
+                                        $fail('The TRN must be exactly 15 digits.');
+                                    }
+                                } elseif (strlen($value) > 15) {
+                                    $fail('The tax number may only contain digits (at most 15).');
                                 }
                             }])
                             ->required(fn (Get $get): bool => (bool) $get('vat_registered') && ! PartyType::hasNoTrn($get('type')))

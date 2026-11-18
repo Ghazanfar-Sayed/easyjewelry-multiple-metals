@@ -575,6 +575,8 @@ class InvoiceAuditService
         // FTA plan F16: a deleted invoice / return / bill is kept in the void register with its reason;
         // outside the try below, so a failure rolls the delete back
         VoidRegister::record(static::class, (int) $docId, $action, $before, (int) $userId);
+        // FTA plan R1.1: a line override an edit could not keep (TaxCodeOverride::keepExisting())
+        $taxCodeNote = $action === 'Edited' ? TaxCodeOverride::droppedNote() : '';
 
         try {
             $invoiceId = (int) $docId;
@@ -618,7 +620,7 @@ class InvoiceAuditService
                 'party_name' => $state['party_name'] ?? null,
                 'total' => $state['total'] ?? null,
                 'currency_abb' => $state['currency'] ?? null,
-                'summary' => static::summaryText($action, $changes).static::closingDateNote($action),
+                'summary' => static::summaryText($action, $changes).$taxCodeNote.static::closingDateNote($action),
                 'changes_json' => json_encode($changes),
                 'snapshot_json' => json_encode($state),
                 'previous_json' => $previous ? json_encode($previous) : null,

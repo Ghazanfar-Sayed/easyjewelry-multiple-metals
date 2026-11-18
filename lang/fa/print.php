@@ -217,10 +217,6 @@ return [
     'Other' => 'سایر',
 
     // ---- UAE reverse-charge declaration (hedge vouchers, printed for the UAE only) ------
-    'This invoice contains the following declarations as defined in Clause 1 of Article(2) of Cabinet Decesion No.(25) of 2018 dated 22nd May, 2018 issued under Federal Decree Law. This is a provisional declaration as the template of declaration still to be provided by the FTA.' => 'این فاکتور شامل اقرارهای زیر مطابق بند 1 ماده (2) تصمیم شماره (25) سال 2018 هیئت وزیران مورخ 22 مه 2018، صادرشده به موجب فرمان-قانون فدرال است. این اقرار موقت است، زیرا قالب اقرارنامه هنوز از سوی اداره مالیات فدرال (FTA) ارائه نشده است.',
-    '2) The Recipient is registered on the date fo supply.' => '2) گیرنده در تاریخ عرضه ثبت‌نام شده است.',
-    '3) The Recipient shall calculate Tax on the value of the Goods supplied to him.' => '3) گیرنده باید مالیات را بر ارزش کالاهای عرضه‌شده به خود محاسبه کند.',
-    '4) The Recipient of the Goods shall calculate the Tax on the value of the Goods supplied to him and shall be responsible for all applicable Tax obligations related to the supply and for calculating the Due Tax in respect of such supplies. And this invoice does not contain any VAT liability as the above conditions are satisfied and hereby accepted and acknowledged by the Recepient Registrant in the State' => '4) گیرنده کالا باید مالیات را بر ارزش کالاهای عرضه‌شده به خود محاسبه کند و مسئول همه تعهدات مالیاتی مربوط به این عرضه و محاسبه مالیات متعلق به آن است. این فاکتور هیچ بدهی مالیات بر ارزش افزوده‌ای ندارد، زیرا شرایط بالا برقرار است و از سوی گیرنده ثبت‌نام‌شده در کشور پذیرفته و تأیید شده است.',
 
     // ---- Statement row types (Party / Account Statement build()) -----------------------
     'Opening Balance' => 'مانده اول دوره',

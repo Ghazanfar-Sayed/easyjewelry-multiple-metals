@@ -16,6 +16,8 @@ use UnitEnum;
  * accounts no table holds (VAT Payable, Sales — Gold …, the party control accounts and Shareholders),
  * which an administrator may change, and "Number accounts": a suggested number for every chart
  * account without one, by account type, that the user confirms — nothing is numbered silently.
+ * The page opens with "viewaccounts"; numbering accounts needs the right to edit accounts
+ * (account.edit, as the Edit Account form): without it the page is read-only.
  * The classic page /accountcodes does the same (App\Support\AccountCodes holds the rules).
  */
 class AccountCodes extends Page
@@ -54,6 +56,12 @@ class AccountCodes extends Page
     public static function isAdmin(): bool
     {
         return (bool) Auth::user()?->isAdmin();
+    }
+
+    /** May number accounts: the right to edit accounts (the Edit Account form's, AccountResource 'edit'). */
+    public static function canNumber(): bool
+    {
+        return Codes::canNumber();
     }
 
     /** 'party:1' => 'party-1': a wire:model path takes no colon. */
@@ -110,6 +118,8 @@ class AccountCodes extends Page
 
     public function suggest(): void
     {
+        abort_unless(self::canNumber(), 403);
+
         $this->suggestions = Codes::suggest(Legacy::branch() ?: null);
         $this->chosen = [];
         $this->ticked = [];
@@ -128,7 +138,7 @@ class AccountCodes extends Page
 
     public function apply(): void
     {
-        abort_unless(self::canAccess(), 403);
+        abort_unless(self::canNumber(), 403);
 
         $codes = [];
         foreach ($this->chosen as $id => $code) {

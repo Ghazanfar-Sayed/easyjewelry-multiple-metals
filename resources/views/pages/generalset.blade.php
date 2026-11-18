@@ -155,7 +155,7 @@
                 <div class="col-md-4 form-group">
                   <label>TRN</label>
                   <div class="input-group">
-                    <input type="text" class="form-control trngeneralset" name="trn" value="{{ old('trn', $trn) }}" autocomplete="off" pattern="\d{15}" title="15 digits">
+                    <input type="text" class="form-control trngeneralset" name="trn" value="{{ old('trn', $trn) }}" autocomplete="off" inputmode="numeric" placeholder="15 digits" title="15 digits">
                     <div class="input-group-append">
                       <span class="input-group-text"><i class="fas fa-file-signature" style="color:black"></i></span>
                     </div>
@@ -513,7 +513,7 @@
 <script>
 $(document).ready(function() {
 
-  $('.trngeneralset').mask('999999999999999');
+  // the TRN is not masked: a mask dropped a 16th digit silently; the server refuses anything but 15 digits (TaxProfile::trnError())
 
   // Closing date (new): day and month only (dd/mm), blank = none
   $('#closing_date').mask('99/99');

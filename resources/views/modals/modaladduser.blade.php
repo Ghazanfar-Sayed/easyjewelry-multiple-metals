@@ -47,7 +47,7 @@
 
 
 
-          <button type="button" class="btn btn-warning" id="generatepasswordadduser" data-size="{{ max(12, \App\Support\PasswordPolicy::setting('password_min_length')) }}" data-character-set="a-z,A-Z,0-9,#" style="float:right" >Generate Passowrd</button>
+          <button type="button" class="btn btn-warning" id="generatepasswordadduser" data-size="{{ max(12, \App\Support\PasswordPolicy::setting('password_min_length')) }}" data-character-set="a-z,A-Z,0-9,#" style="float:right" >Generate Password</button>
 
         <br>
         <br>
