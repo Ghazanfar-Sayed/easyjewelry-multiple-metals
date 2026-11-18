@@ -199,12 +199,10 @@
 
             <tr style="border:0px">
                 <td colspan="7" rowspan="4" style="width:60%;padding:1%;font-size:8px;line-height: 15px;">
-                    {{-- UAE reverse-charge declaration (Cabinet Decision No. 25 of 2018): UAE only. --}}
-                    @if (PrintLocale::vat())
-                    {{ pt('This invoice contains the following declarations as defined in Clause 1 of Article(2) of Cabinet Decesion No.(25) of 2018 dated 22nd May, 2018 issued under Federal Decree Law. This is a provisional declaration as the template of declaration still to be provided by the FTA.') }}
-                    <br>{{ pt('2) The Recipient is registered on the date fo supply.') }}
-                    {{ pt('3) The Recipient shall calculate Tax on the value of the Goods supplied to him.') }}
-                    {{ pt('4) The Recipient of the Goods shall calculate the Tax on the value of the Goods supplied to him and shall be responsible for all applicable Tax obligations related to the supply and for calculating the Due Tax in respect of such supplies. And this invoice does not contain any VAT liability as the above conditions are satisfied and hereby accepted and acknowledged by the Recepient Registrant in the State') }}
+                    {{-- FTA plan F6: the reverse-charge statement of the tax invoice (Cabinet Decision No. 127 of 2024), only on a UAE
+                         print of a document with a reverse-charge line (the old Cabinet Decision No. 25 of 2018 text is gone) --}}
+                    @if (PrintLocale::vat() && \App\Support\TaxInvoice::hasReverseCharge((($type ?? null) == 2 ? 'salesreturn' : 'invoice'), $rowinvoice, array_column($rows, 'detail')))
+                        @include('print.partials.reverse-charge-statement')
                     @endif
                 </td>
             </tr>

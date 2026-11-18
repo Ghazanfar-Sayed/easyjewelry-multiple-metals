@@ -125,6 +125,17 @@ class FtaTaxInvoiceTest extends TestCase
                 ->assertSee('Taxable Amount')->assertDontSee('Cabinet Decision No. 127 of 2024')->assertDontSee('No.(25) of 2018');
         }
 
+        // the hedge vouchers (Classic + panel) carry the same statement under the same rule, never the
+        // old "Cabinet Decesion No.(25) of 2018" text
+        foreach (['/hedgevoucher?id=%d', '/admin/print/invoice/%d/hedge-voucher'] as $url) {
+            $this->actingAs($this->admin)->get(sprintf($url, $rc))->assertOk()
+                ->assertSee('Cabinet Decision No. 127 of 2024')->assertDontSee('Decesion')->assertDontSee('No.(25) of 2018');
+            $this->actingAs($this->admin)->get(sprintf($url, $retail))->assertOk()
+                ->assertDontSee('Cabinet Decision No. 127 of 2024')->assertDontSee('Decesion');
+        }
+        $this->assertTrue(TaxInvoice::hasReverseCharge('invoice', DB::table('tbl_invoice')->find($rc)));
+        $this->assertFalse(TaxInvoice::hasReverseCharge('invoice', DB::table('tbl_invoice')->find($retail)));
+
         // the template designer's preview has the particulars too (sample data, no database rows)
         $this->actingAs($this->admin)->get('/admin/print/invoice-template?doc=wholesale')->assertOk()->assertSee('Taxable Amount');
     }

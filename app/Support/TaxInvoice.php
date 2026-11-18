@@ -66,6 +66,32 @@ class TaxInvoice
     public ?string $supplyDate = null;
 
     /**
+     * Whether a document has a reverse-charge (RC) line: the rule of the reverse-charge statement
+     * (print/partials/reverse-charge-statement), on the tax invoice and on the hedge vouchers of an
+     * invoice / bill / return. Codes as stamped at save; a line saved before the codes existed gets
+     * today's rule.
+     *
+     * @param  string  $kind  invoice / salesreturn / bill / purchasereturn (TaxCodeStamper::DOCUMENTS)
+     * @param  iterable<object>|null  $lines  the document's lines (read when not given)
+     */
+    public static function hasReverseCharge(string $kind, object $document, ?iterable $lines = null): bool
+    {
+        if (! isset(TaxCodeStamper::DOCUMENTS[$kind])) {
+            return false;
+        }
+        [, $linesTable, $key] = TaxCodeStamper::DOCUMENTS[$kind];
+        $lines = $lines === null
+            ? DB::table($linesTable)->where($key, $document->id ?? 0)->orderBy('id')->get()
+            : collect($lines)->map(fn ($line) => (object) $line);
+
+        $computed = $lines->contains(fn ($line) => data_get($line, 'vat_code') === null)
+            ? TaxCodeStamper::codesFor($kind, $document, $lines)
+            : [];
+
+        return $lines->contains(fn ($line) => (string) (data_get($line, 'vat_code') ?? ($computed[(int) data_get($line, 'id', 0)] ?? '')) === 'RC');
+    }
+
+    /**
      * @param  string  $kind  invoice / salesreturn / bill (App\Support\TaxCodeStamper::DOCUMENTS)
      * @param  object  $document  the tbl_invoice / tbl_sales_return / tbl_bill row
      */

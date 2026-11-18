@@ -103,8 +103,7 @@
 
     @if ($tax->reverseCharge)
         <div class="rc">
-            {{ \App\Support\TaxInvoice::RC_STATEMENT }}
-            @if (\App\Support\PrintLocale::arabic())<div class="rc-ar">{{ \App\Support\TaxInvoice::RC_STATEMENT_AR }}</div>@endif
+            @include('print.partials.reverse-charge-statement')
         </div>
     @endif
 </div>
