@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\PartyType;
+use App\Support\VoidedDocument;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -464,7 +465,7 @@ abstract class TradeAnalysis
         [$details, $header, $parent, $typeColumn, $taxColumn] = $this->tables();
 
         $query = DB::table($details.' as d')
-            ->join($header.' as h', 'h.id', '=', 'd.'.$parent)
+            ->join($header.' as h', fn ($join) => VoidedDocument::notVoided($join->on('h.id', '=', 'd.'.$parent), 'h'))
             ->whereBetween('h.date', $this->range($fromdate, $todate))
             ->when($type !== null, fn ($query) => $query->where('h.'.$typeColumn, $type))
             ->groupBy('h.id')
@@ -625,7 +626,7 @@ abstract class TradeAnalysis
         [$details, $header, $parent, $type] = $this->tables();
 
         $query = DB::table($details.' as d')
-            ->join($header.' as h', 'h.id', '=', 'd.'.$parent)
+            ->join($header.' as h', fn ($join) => VoidedDocument::notVoided($join->on('h.id', '=', 'd.'.$parent), 'h'))
             ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
             ->whereBetween('h.date', $this->range($fromdate, $todate))
             ->when($karat !== null, fn ($query) => $query->where('i.karat', $karat))
@@ -660,7 +661,7 @@ abstract class TradeAnalysis
         [$details, $header, $parent, $type] = $this->tables();
 
         $query = DB::table($details.' as d')
-            ->join($header.' as h', 'h.id', '=', 'd.'.$parent)
+            ->join($header.' as h', fn ($join) => VoidedDocument::notVoided($join->on('h.id', '=', 'd.'.$parent), 'h'))
             ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
             ->whereBetween('h.date', $this->range($fromdate, $todate))
             ->groupBy('h.party', 'doctype')
@@ -742,7 +743,7 @@ abstract class TradeAnalysis
     {
         $found = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
-            foreach (DB::table($table)->whereIn('party', $chunk)->distinct()->pluck('party') as $party) {
+            foreach (VoidedDocument::notVoided(DB::table($table))->whereIn('party', $chunk)->distinct()->pluck('party') as $party) {
                 $found[(int) $party] = true;
             }
         }

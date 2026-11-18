@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\MetalRevaluation;
+use App\Support\VoidedDocument;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -158,7 +159,7 @@ class TradingProfitService
         $fix = $typeValue === 2;
 
         $row = branch_scope(
-            DB::table($table)->whereBetween('date', $range)->where($typeColumn, $typeValue),
+            VoidedDocument::notVoided(DB::table($table))->whereBetween('date', $range)->where($typeColumn, $typeValue),
             'branch',
             $branch
         )->selectRaw(
@@ -223,7 +224,7 @@ class TradingProfitService
                 .' else greatest(0, avg(unitmaking)) end as rate');
 
         $query = DB::table($details.' as d')
-            ->join($table.' as h', 'h.id', '=', 'd.'.$parent)
+            ->join($table.' as h', fn ($join) => VoidedDocument::notVoided($join->on('h.id', '=', 'd.'.$parent), 'h'))
             ->join('tbl_item as i', 'i.id', '=', 'd.item_id')
             ->leftJoin('tbl_item_barcode as b', 'b.id', '=', 'd.item_details_id')
             ->leftJoinSub($rates, 'n', fn ($join) => $join->on('n.item_id', '=', 'd.item_id')->on('n.branch', '=', 'd.branch'))

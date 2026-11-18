@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
@@ -94,7 +95,7 @@ class PurchaseReportPartyDetail extends ReportDetailPage
         $totaltotalpurchase = 0;
         $totaltotalpurchaseprimary = 0;
 
-        $bills = chronological_order(DB::table('tbl_bill')
+        $bills = chronological_order(VoidedDocument::notVoided(DB::table('tbl_bill'))
             ->whereBetween('date', [$fromdate, $todate])
             ->where('party', $this->recordId))
             ->get();

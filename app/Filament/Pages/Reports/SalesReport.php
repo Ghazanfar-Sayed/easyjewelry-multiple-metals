@@ -8,6 +8,7 @@ use App\Services\SalesAnalysisService;
 use App\Services\TradeAnalysis;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Support\Icons\Heroicon;
@@ -243,7 +244,7 @@ class SalesReport extends TabbedReportPage
         $totaltotalsales = 0;
 
         foreach (DB::table('tbl_branch')->get() as $rowbranch) {
-            $base = fn () => DB::table('tbl_invoice')
+            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_invoice'))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('branch', $rowbranch->id);
 
@@ -344,7 +345,7 @@ class SalesReport extends TabbedReportPage
     FROM tbl_invoice_details t2
     INNER JOIN tbl_invoice t1 ON t1.id = t2.invoice_id
     INNER JOIN tbl_item i ON i.id = t2.item_id
-    WHERE (t1.date between ? and ?) AND {$branchQueryPart}
+    WHERE (t1.date between ? and ?) AND ".VoidedDocument::notVoidedSql('t1')." AND {$branchQueryPart}
     GROUP BY i.id, sales_month, invoice_id, t1.date
     ORDER BY sales_month ASC, t1.date ASC, max(t1.created_at) ASC, invoice_id ASC, i.item_code ASC
 ", [$fromdate, $todate]);
@@ -460,7 +461,7 @@ class SalesReport extends TabbedReportPage
 
         // every party's invoice sums in one grouped query (was 7 queries per party).
         // Legacy did not filter on invoicetype for the weights (unlike every other tab).
-        $sums = DB::table('tbl_invoice')
+        $sums = VoidedDocument::notVoided(DB::table('tbl_invoice'))
             ->whereBetween('date', [$fromdate, $todate])
             ->selectRaw('party,
                 sum(totalpweight) as spweight, sum(totalgweight) as sgweight,
@@ -557,7 +558,7 @@ class SalesReport extends TabbedReportPage
         $totaltotalsales = 0;
 
         foreach ($salesmen as $rowsalesman) {
-            $base = fn () => DB::table('tbl_invoice')
+            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_invoice'))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('salesman', $rowsalesman->id);
 

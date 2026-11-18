@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\VoidedDocument;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -81,7 +82,7 @@ class PurchaseAnalysisService extends TradeAnalysis
     public function barcodesByBill(?string $fromdate, ?string $todate, int|string|null $branch, int $type, string $availability = 'stock'): array
     {
         $bought = DB::table('tbl_item_barcode as o')
-            ->join('tbl_bill as h', fn ($join) => $join->on('h.id', '=', 'o.in_ref_id')->where('o.in_type', '=', 1))
+            ->join('tbl_bill as h', fn ($join) => VoidedDocument::notVoided($join->on('h.id', '=', 'o.in_ref_id')->where('o.in_type', '=', 1), 'h'))
             ->whereBetween('h.date', $this->range($fromdate, $todate))
             ->where('h.billtype', $type)
             ->get(['o.id', 'o.barcode', 'h.id as bill', 'h.date', 'h.created_at', 'h.party'])

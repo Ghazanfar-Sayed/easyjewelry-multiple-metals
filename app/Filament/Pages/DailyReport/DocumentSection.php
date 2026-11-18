@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\DailyReport;
 
+use App\Support\VoidedDocument;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,7 +28,7 @@ abstract class DocumentSection extends ReportSection
         $totalamount = 0;
         $totalgweight = 0;
 
-        $records = chronological_order(branch_scope(DB::table(static::$dbTable)->whereBetween('date', $range), 'branch', $branch))->get();
+        $records = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table(static::$dbTable))->whereBetween('date', $range), 'branch', $branch))->get();
 
         foreach ($records as $row) {
             $totalamount += ((float) $row->total * (float) $row->exchangerate);
