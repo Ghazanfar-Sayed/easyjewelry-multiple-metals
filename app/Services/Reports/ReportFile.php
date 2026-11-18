@@ -221,7 +221,11 @@ class ReportFile
             'simpleTables' => true,
             'packTableData' => true,
         ]);
-        @set_time_limit(300);
+        // more time for a long report, but never a limit where there was none (a CLI run, the scheduler,
+        // the test suite): set_time_limit(300) there would stop the whole process 300 s later
+        if ((int) ini_get('max_execution_time') !== 0) {
+            @set_time_limit(300);
+        }
         $mpdf->SetCreator(SoftwareIdentity::productVersion());
         $mpdf->SetTitle($title);
 
