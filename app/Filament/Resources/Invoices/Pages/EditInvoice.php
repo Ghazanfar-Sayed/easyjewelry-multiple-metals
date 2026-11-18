@@ -142,6 +142,9 @@ class EditInvoice extends EditRecord
                 'subtotal' => InvoiceMath::fmtAmount($row->subtotal),
                 'vat' => InvoiceMath::fmtAmount($row->vat),
                 'total' => InvoiceMath::fmtAmount($row->total),
+                // FTA plan R1.1: a tax code a user chose stays on the line
+                'tax_code' => (int) ($row->vat_code_override ?? 0) === 1 ? (string) $row->vat_code : null,
+                'tax_code_reason' => (int) ($row->vat_code_override ?? 0) === 1 ? (string) $row->vat_code_reason : null,
             ];
         }
         $data['items'] = $items;

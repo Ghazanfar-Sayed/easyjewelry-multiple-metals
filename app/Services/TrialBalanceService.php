@@ -28,7 +28,8 @@ use Illuminate\Support\Facades\DB;
  *   Payment            Dr party            Cr bank      (no party: Dr VAT Payable — a VAT payment)
  *   Receipt            Dr bank             Cr party     (a scheme instalment whose scheme detail is
  *                                                         not status 1 yet: Cr Scheme Deposits)
- *   Cheque / expense   Dr expense account  Dr VAT       Cr bank
+ *   Cheque / expense   Dr expense account  Dr VAT       Cr bank   (VAT marked "not recoverable": all on
+ *                                                                    the expense account, FTA plan R1.2)
  *   Bank transfer      Dr to-bank          Cr from-bank (a cross-currency difference: Exchange Difference)
  *   Journal            Dr to side          Cr from side (an account or a party each)
  *   Loan               Dr Loans to Customers           Cr bank
@@ -509,7 +510,8 @@ class TrialBalanceService
         $lines = fn () => branch_scope(DB::table('tbl_expense as e')->leftJoin('tbl_expense_main as m', 'm.id', '=', 'e.expense_id'), 'm.branch', $this->branch);
         $exprs = [
             'total' => 'coalesce(e.total, 0) * coalesce(e.exchangerate, 1)',
-            'vat' => 'coalesce(e.vat, 0) * coalesce(e.exchangerate, 1)',
+            // FTA plan R1.2: VAT marked "not recoverable" is a cost — it stays on the expense account
+            'vat' => 'case when coalesce(e.vat_recoverable, 1) = 0 then 0 else coalesce(e.vat, 0) end * coalesce(e.exchangerate, 1)',
         ];
 
         $paid = $this->split(

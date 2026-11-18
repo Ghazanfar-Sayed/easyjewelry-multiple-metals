@@ -7,6 +7,7 @@ use App\Filament\Support\ExpenseMath;
 use App\Models\ExpenseMain;
 use App\Support\ChequePayment;
 use App\Support\Legacy;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -159,6 +160,8 @@ class ExpenseForm
                         TableColumn::make('Amount')->markAsRequired(),
                         TableColumn::make('VAT'),
                         TableColumn::make('Total'),
+                        // FTA plan R1.2
+                        TableColumn::make('VAT recoverable'),
                     ])
                     ->schema([
                         Select::make('bank_account')
@@ -186,6 +189,14 @@ class ExpenseForm
                         Placeholder::make('total')
                             ->label('Total')
                             ->content(fn (Get $get) => ExpenseMath::money(ExpenseMath::line($get('subtotal'), $get('../../taxtype'))[2])),
+
+                        // FTA plan R1.2: untick when the VAT cannot be recovered (entertainment, blocked
+                        // under the UAE rules): it is then a cost, not input VAT (App\Support\ExpenseVat)
+                        Checkbox::make('vat_recoverable')
+                            ->label('VAT recoverable')
+                            ->default(true)
+                            ->helperText(fn (Get $get) => $get('vat_recoverable') === false ? 'Not recoverable: a cost' : null)
+                            ->live(),
                     ])
                     ->addActionLabel('Add account')
                     ->defaultItems(0)

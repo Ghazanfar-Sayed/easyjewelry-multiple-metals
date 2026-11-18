@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\ClosingDate;
+use App\Support\TaxCodeOverride;
 use App\Support\TaxCodeStamper;
 use App\Support\VoidRegister;
 use Illuminate\Support\Facades\DB;
@@ -158,6 +159,8 @@ class InvoiceAuditService
                     'subtotal' => $line->subtotal,
                     'vat' => $line->vat,
                     'total' => $line->total,
+                    // FTA plan R1.1: the line's tax code, "(override: reason)" when a user chose it
+                    'tax_code' => TaxCodeOverride::auditText($line),
                 ];
             }
 
@@ -173,6 +176,8 @@ class InvoiceAuditService
                 'id' => (int) $row->id,
                 'ref' => (string) $row->invoicerefnumber,
                 'date' => (string) $row->date,
+                // FTA plan F6 / R1.3: the date of supply (blank: the invoice date)
+                'supply_date' => (string) ($row->supply_date ?? ''),
                 'party_name' => static::partyName($row->party),
                 'type' => ((int) $row->invoicetype === 2) ? 'Fix' : 'Unfix',
                 'hedge' => ((int) $row->invoicehedgetype === 1) ? 'Hedge' : 'W/O Hedge',
@@ -275,10 +280,14 @@ class InvoiceAuditService
         ];
     }
 
+    /** Header fields added after snapshots were first written: not compared against a snapshot without them. */
+    protected const NEWER_HEADER_FIELDS = ['supply_date'];
+
     public static function headerFields(): array
     {
         return [
             ['label' => 'Date', 'key' => 'date', 'type' => 'date'],
+            ['label' => 'Date of supply', 'key' => 'supply_date', 'type' => 'date'],
             ['label' => 'Reference', 'key' => 'ref', 'type' => 'text'],
             ['label' => 'Customer', 'key' => 'party_name', 'type' => 'text'],
             ['label' => 'Type', 'key' => 'type', 'type' => 'text'],
@@ -429,6 +438,8 @@ class InvoiceAuditService
             ['label' => 'Subtotal', 'key' => 'subtotal', 'type' => 'amount'],
             ['label' => 'VAT', 'key' => 'vat', 'type' => 'amount'],
             ['label' => 'Total', 'key' => 'total', 'type' => 'amount'],
+            // FTA plan R1.1 (lines saved before it have no tax code in their snapshot: not compared)
+            ['label' => 'Tax code', 'key' => 'tax_code', 'type' => 'text'],
         ];
     }
 
@@ -440,6 +451,9 @@ class InvoiceAuditService
         }
 
         foreach (static::headerFields() as $field) {
+            if (! array_key_exists($field['key'], $before) && array_key_exists($field['key'], $after) && in_array($field['key'], self::NEWER_HEADER_FIELDS, true)) {
+                continue; // a field an older snapshot does not have
+            }
             $old = $before[$field['key']] ?? '';
             $new = $after[$field['key']] ?? '';
             if (! static::sameValue($old, $new, $field['type'])) {
@@ -462,6 +476,9 @@ class InvoiceAuditService
             }
             $title = static::lineTitle($pair['after']);
             foreach ($lineFields as $field) {
+                if (! array_key_exists($field['key'], $pair['before']) || ! array_key_exists($field['key'], $pair['after'])) {
+                    continue; // a field an older snapshot does not have
+                }
                 $old = $pair['before'][$field['key']];
                 $new = $pair['after'][$field['key']];
                 if (! static::sameValue($old, $new, $field['type'])) {

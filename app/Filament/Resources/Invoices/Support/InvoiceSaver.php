@@ -6,8 +6,10 @@ use App\Filament\Support\InvoiceMath;
 use App\Models\Invoice;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -62,6 +64,7 @@ class InvoiceSaver
         $userId = Legacy::userId();
         $date = todbdate($data['date'] ?? null, date('Y-m-d'));
         $items = self::lines($data);
+        self::guardTaxCodes($items, $data, null);
         $payments = $wholesale ? [] : self::payments($data);
         $currency = self::currency($data);
 
@@ -133,6 +136,7 @@ class InvoiceSaver
         $userId = Legacy::userId();
         $date = todbdate($data['date'] ?? null, date('Y-m-d'));
         $items = self::lines($data);
+        self::guardTaxCodes($items, $data, $id);
         $payments = self::payments($data);
         $currency = (int) ($data['currency'] ?? 0) ?: (int) $record->currency;
 
@@ -232,6 +236,9 @@ class InvoiceSaver
                 'subtotal' => InvoiceMath::num($row['subtotal'] ?? 0),
                 'vat' => InvoiceMath::num($row['vat'] ?? 0),
                 'total' => InvoiceMath::num($row['total'] ?? 0),
+                // FTA plan R1.1: the tax code a user chose for the line (null: the rules decide)
+                'tax_code' => TaxCodeOverride::clean($row['tax_code'] ?? null),
+                'tax_code_reason' => trim((string) ($row['tax_code_reason'] ?? '')),
             ];
         }
 
@@ -276,9 +283,26 @@ class InvoiceSaver
     }
 
     /** [subtotalmaking, totalmaking] — Σ line making, plus VAT when the invoice is taxed. */
+    /**
+     * FTA plan R1.1: the tax codes chosen for lines (TaxCodeOverride::error()) — refused with the reason
+     * on the line repeater.
+     */
+    protected static function guardTaxCodes(array $items, array $data, ?int $id): void
+    {
+        $error = TaxCodeOverride::error('invoice', (int) ($data['invoicetax'] ?? 1) === 1, TaxCodeOverride::fromItems($items), $id);
+        if ($error !== null) {
+            throw ValidationException::withMessages(['data.items' => $error]);
+        }
+    }
+
     protected static function making(array $items, array $data): array
     {
         $subtotalmaking = array_sum(array_column($items, 'totalmaking'));
+
+        // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
+        if (TaxCodeOverride::anyIn($items)) {
+            return [$subtotalmaking, TaxCodeOverride::totalMaking($items, $subtotalmaking, (int) ($data['invoicetax'] ?? 1) === 1)];
+        }
 
         return [$subtotalmaking, InvoiceMath::invoiceTotalMaking($subtotalmaking, $data['invoicetax'] ?? 1)];
     }
@@ -301,7 +325,7 @@ class InvoiceSaver
                 'vat' => $row['vat'],
                 'total' => $row['total'],
                 'branch' => $branch,
-            ]);
+            ] + TaxCodeOverride::columns($row['tax_code'] ?? null, $row['tax_code_reason'] ?? null));
 
             if ($row['barcodeable'] === 1) {
                 DB::table('tbl_item_barcode')->where('id', $row['item_details_id'])->update([

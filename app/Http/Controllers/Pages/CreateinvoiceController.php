@@ -8,6 +8,7 @@ use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -157,6 +158,8 @@ class CreateinvoiceController extends PageController
                     'metalgrate' => (float) $request->input('metalgrate'),
                     'metalexchangerate' => (float) $request->input('metalexchangerate'),
                     'date' => $invoiceDate,
+                    // FTA plan R1.3: the date of supply (null: the invoice date)
+                    'supply_date' => ClassicInvoiceInput::supplyDate($request, $invoiceDate),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $invoiceCurrency,
                     'exchangerate' => (float) $request->input('exchangeratecreateinvoice'),
@@ -206,7 +209,7 @@ class CreateinvoiceController extends PageController
                     'vat' => (float) ($productvat[$i] ?? 0),
                     'total' => (float) ($producttotal[$i] ?? 0),
                     'branch' => $createinvoicebranch,
-                ]);
+                ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     DB::table('tbl_item_barcode')->where('id', $productdetailsid[$i] ?? null)->update([

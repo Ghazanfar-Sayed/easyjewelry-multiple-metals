@@ -10,6 +10,7 @@ use App\Support\ClassicDocumentInput;
 use App\Support\FormOnce;
 use App\Support\Legacy;
 use App\Support\SupplierCredit;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -142,7 +143,7 @@ class Enterbill1Controller extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $enterbillbranch,
-                    ]);
+                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if (($productbarcodeable[$i] ?? null) == 1) {
                         foreach (array_keys($dproductid, $item_id[$i]) as $x) {

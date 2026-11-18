@@ -9,6 +9,7 @@ use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\SupplierCredit;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -69,7 +70,10 @@ final class BillWriter
         $data['totalgweight'] = $totals['totalgweight'];
         $data['totalpweight'] = $totals['totalpweight'];
         $data['subtotalmaking'] = $totals['subtotalmaking'];
-        $data['totalmaking'] = BillMath::headerTotalMaking($totals['subtotalmaking'], $header['billtax']);
+        $data['totalmaking'] = TaxCodeOverride::anyIn($details)
+            // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
+            ? TaxCodeOverride::totalMaking($details, $totals['subtotalmaking'], $header['billtax'] === 1)
+            : BillMath::headerTotalMaking($totals['subtotalmaking'], $header['billtax']);
         $data['subtotal'] = $totals['subtotal'];
         $data['vat'] = $totals['vat'];
         $data['roundoff'] = BillMath::n($data['roundoff'] ?? 0);
@@ -90,6 +94,11 @@ final class BillWriter
         // FTA plan F10: a supplier's invoice number is entered on one bill only
         if (($refError = BillReference::duplicateError($data['party'] ?? null, $data['billrefnumber'] ?? '', $billId)) !== null) {
             throw ValidationException::withMessages(['data.billrefnumber' => $refError]);
+        }
+
+        // FTA plan R1.1: the tax codes chosen for lines
+        if (($taxError = TaxCodeOverride::error('bill', (int) ($data['billtax'] ?? 2) === 1, TaxCodeOverride::fromItems((array) ($data['details'] ?? [])), $billId)) !== null) {
+            throw ValidationException::withMessages(['data.details' => $taxError]);
         }
 
         // FTA plan F5: the import details, with the classic pages' rules (the form validates them too)
@@ -251,7 +260,7 @@ final class BillWriter
                 'vat' => (float) ($line['vat'] ?? 0),
                 'total' => (float) ($line['total'] ?? 0),
                 'branch' => $branch,
-            ];
+            ] + TaxCodeOverride::columns($line['tax_code'] ?? null, $line['tax_code_reason'] ?? null);
 
             try {
                 if (filled($line['indetailsid'] ?? null)) {
@@ -431,6 +440,9 @@ final class BillWriter
                 'karat' => (string) ($item->karat ?? ''),
                 'barcodeable' => (int) ($item->barcodeable ?? 0),
                 'indetailsid' => (int) $row->id,
+                // FTA plan R1.1: a tax code a user chose stays on the line
+                'tax_code' => (int) ($row->vat_code_override ?? 0) === 1 ? (string) $row->vat_code : null,
+                'tax_code_reason' => (int) ($row->vat_code_override ?? 0) === 1 ? (string) $row->vat_code_reason : null,
                 'tid' => $tid,
                 'pieces' => $pieces,
             ];

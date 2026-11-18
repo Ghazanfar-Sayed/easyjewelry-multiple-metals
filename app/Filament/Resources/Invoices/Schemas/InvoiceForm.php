@@ -8,6 +8,7 @@ use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
+use App\Filament\Support\LineTaxCode;
 use App\Models\Account;
 use App\Support\Legacy;
 use Closure;
@@ -316,6 +317,8 @@ class InvoiceForm
             Hidden::make('taxable')->dehydrated(),
             // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
             Hidden::make('karat')->dehydrated(),
+            // FTA plan R1.1: a tax code chosen for the line (blank: the rules decide)
+            ...LineTaxCode::fields(),
 
             TextInput::make('description')
                 ->label('Description')
@@ -407,6 +410,15 @@ class InvoiceForm
             ->reorderable(false)
             ->addActionLabel('Add lines')
             ->addActionAlignment(Alignment::Start)
+            // FTA plan R1.1: change the tax code of one line (with a reason)
+            ->extraItemActions([
+                LineTaxCode::action('invoice', fn (array $items, Get $get) => InvoiceMath::recomputeLines($items, InvoiceMath::header([
+                    'metalozrate' => $get('metalozrate'),
+                    'metalexchangerate' => $get('metalexchangerate'),
+                    'exchangerate' => $get('exchangerate'),
+                    'invoicetax' => $get('invoicetax'),
+                ]), $math)),
+            ])
             ->columnSpanFull();
     }
 
@@ -680,7 +692,7 @@ class InvoiceForm
     public static function recomputeRow(Get $get, Set $set, string $math, ?string $trigger = null): void
     {
         $row = [];
-        foreach (['pid', 'item_id', 'barcodeable', 'taxable', 'karat', 'description', 'purity', 'quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
+        foreach (['pid', 'item_id', 'barcodeable', 'taxable', 'karat', 'tax_code', 'description', 'purity', 'quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
             $row[$field] = $get($field);
         }
 

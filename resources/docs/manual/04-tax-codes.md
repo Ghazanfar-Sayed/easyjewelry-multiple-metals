@@ -19,6 +19,25 @@ Every line of an invoice, return, bill or cheque carries a **tax code** that say
 
 Expense lines: VAT charged → **SR**, otherwise **OS**.
 
+## Changing the code of one line
+
+When the rules give a line the wrong code, a user whose role has the permission *Tax codes: change the tax code of a line* (Settings → Roles, special permissions; admins always have it) can choose another code for that one line, as in QuickBooks:
+
+- **Classic** — on the invoice, sales return, bill or purchase return page click **Line tax codes** next to Save / Next. Pick the code of a line, write the reason, click **Apply**. A line with its own code shows the code in a yellow badge.
+- **Panel** — click the **%** button of the line (*Tax code*), pick the code, write the reason, click **Apply**.
+
+Choose *The rules decide* to give the line back to the rules. The reason is required, and only the active line codes can be chosen (not the adjustment codes OA / IA).
+
+The VAT of the line follows the code, worked out again on the server when the document is saved:
+
+| Code chosen | VAT on the line |
+| --- | --- |
+| SR | the VAT rate — only on a document switched to **Tax** (refused on a tax-free one) |
+| ZR, EX, OS, IG | none |
+| RC | none charged; the reverse charge is accounted for on the VAT return (boxes 3 and 10 for a purchase) |
+
+The line keeps the chosen code: later saves, the nightly stamp and changes to the rules leave it alone. The VAT registers, the VAT return, the FTA Audit File and the General Ledger use it, so the line lands in the box of its code. The audit log of the document shows the code of every line — *ZR (override: reason)* for a chosen one — before and after each change. Anyone may save a document whose lines were given a code by someone else, but only a user with the permission can change or remove those codes.
+
 ## Item codes
 
 An item's own code (Classic *VAT Codes*, Panel *VAT Codes*) is used for steps 2 and 5. The FTA codes cannot be renamed or deleted. These rules are defaults for your tax agent to confirm.

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Bills\Schemas;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
+use App\Filament\Support\LineTaxCode;
 use App\Models\BillNumber;
 use App\Support\Countries;
 use App\Support\Legacy;
@@ -372,6 +373,20 @@ class BillForm
                 // legacy edit wholesale: a line with sold / layaway / Shopify pieces cannot be removed
                 ->disabled(fn (array $arguments, Repeater $component) => (int) ($component->getRawItemState($arguments['item'])['tid'] ?? 0) > 0))
             ->itemLabel(fn (array $state) => ($code = fetchitemcode($state['item_id'] ?? null)) ? $code.' - '.($state['description'] ?? '') : 'New item')
+            // FTA plan R1.1: change the tax code of one line (with a reason)
+            ->extraItemActions([
+                LineTaxCode::action('bill', function (array $items, Get $get, Repeater $component) use ($variant) {
+                    $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true)];
+                    $divide = self::dividesMetalByExchangeRate($variant, (string) $component->getContainer()->getOperation());
+                    foreach ($items as $key => $line) {
+                        if (is_array($line)) {
+                            $items[$key] = array_merge($line, array_intersect_key(self::computeLine($line, $header, $variant, $divide), array_flip(['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'])));
+                        }
+                    }
+
+                    return $items;
+                }),
+            ])
             ->columns(['default' => 2, 'lg' => 6])
             ->components(array_values(array_filter([
                 BillItemPicker::itemSelect(function (Get $get, Set $set, string $operation) use ($variant) {
@@ -498,6 +513,8 @@ class BillForm
                 Hidden::make('taxable')->dehydrated(),
                 // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
                 Hidden::make('karat')->dehydrated(),
+                // FTA plan R1.1: a tax code chosen for the line (blank: the rules decide)
+                ...LineTaxCode::fields(),
                 Hidden::make('barcodeable')->dehydrated(),
                 Hidden::make('indetailsid')->dehydrated(),
                 Hidden::make('tid')->default(0)->dehydrated(),
@@ -596,6 +613,7 @@ class BillForm
             'totalmaking' => $get('totalmaking'),
             'taxable' => $get('taxable'),
             'karat' => $get('karat'),
+            'tax_code' => $get('tax_code'),
         ], [
             'billtax' => $get('../../billtax'),
             'metalozrate' => $get('../../metalozrate'),

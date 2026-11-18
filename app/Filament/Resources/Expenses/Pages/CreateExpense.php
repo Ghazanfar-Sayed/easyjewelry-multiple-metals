@@ -8,6 +8,7 @@ use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\ExpenseMain;
 use App\Support\ChequePayment;
+use App\Support\ExpenseVat;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
@@ -65,6 +66,8 @@ class CreateExpense extends CreateRecord
             'bank_account' => (int) ($line['bank_account'] ?? 0),
             'memo' => (string) ($line['memo'] ?? ''),
             'subtotal' => ExpenseMath::toFloat($line['subtotal'] ?? 0),
+            // FTA plan R1.2: "VAT not recoverable" (a cost, not input VAT)
+            'vat_recoverable' => ExpenseVat::flag($line['vat_recoverable'] ?? true),
         ], (array) ($data['lines'] ?? [])));
 
         [$data['subtotal'], $data['vat'], $data['total']] = ExpenseMath::totals($data['lines'], $data['taxtype']);
@@ -133,6 +136,7 @@ class CreateExpense extends CreateRecord
                 'subtotal' => $subtotal,
                 'vat' => $vat,
                 'total' => $total,
+                'vat_recoverable' => (int) ($line['vat_recoverable'] ?? 1),
             ]);
         }
     }

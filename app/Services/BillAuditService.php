@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\TaxCodeOverride;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -58,6 +59,8 @@ class BillAuditService extends InvoiceAuditService
                     'subtotal' => $line->subtotal,
                     'vat' => $line->vat,
                     'total' => $line->total,
+                    // FTA plan R1.1: the line's tax code, "(override: reason)" when a user chose it
+                    'tax_code' => TaxCodeOverride::auditText($line),
                 ];
             }
 

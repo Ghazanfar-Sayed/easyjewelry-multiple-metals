@@ -385,7 +385,8 @@ class TradingProfitService
             ->whereBetween('e.date', $range)
             ->whereIn('e.bank_account', $ids);
 
-        $cheques = (float) branch_scope($cheques, 'm.branch', $branch)->sum(DB::raw('e.subtotal * e.exchangerate'));
+        // FTA plan R1.2: VAT marked "not recoverable" is part of the cost
+        $cheques = (float) branch_scope($cheques, 'm.branch', $branch)->sum(DB::raw('(e.subtotal + case when coalesce(e.vat_recoverable, 1) = 0 then e.total - e.subtotal else 0 end) * e.exchangerate'));
 
         $journalIn = $this->journals('to_account', 'to_party', $ids, $range, $branch);
         $journalOut = $this->journals('from_account', 'from_party', $ids, $range, $branch);

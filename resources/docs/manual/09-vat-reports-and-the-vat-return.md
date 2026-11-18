@@ -12,7 +12,7 @@ The boxes follow the FTA's VAT 201 form:
 
 {{vat_boxes}}
 
-Click a box to see the documents behind it. Credit and debit notes reduce the box of their code.
+Click a box to see the documents behind it. Credit and debit notes reduce the box of their code. A line whose code a user chose (*Tax codes → Changing the code of one line*) is in the box of that code; expense lines marked *VAT not recoverable* are not in box 9.
 
 ### Hand-entered boxes
 

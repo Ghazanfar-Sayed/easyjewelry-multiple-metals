@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\ChequePayment;
+use App\Support\ExpenseVat;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -59,6 +60,8 @@ class ChequeAuditService extends InvoiceAuditService
                     'subtotal' => $line->subtotal,
                     'vat' => $line->vat,
                     'total' => $line->total,
+                    // FTA plan R1.2
+                    'vat_recoverable' => ExpenseVat::label($line->vat_recoverable ?? 1),
                 ];
             }
 
@@ -128,6 +131,8 @@ class ChequeAuditService extends InvoiceAuditService
             ['label' => 'Amount', 'key' => 'subtotal', 'type' => 'amount'],
             ['label' => 'VAT', 'key' => 'vat', 'type' => 'amount'],
             ['label' => 'Total', 'key' => 'total', 'type' => 'amount'],
+            // FTA plan R1.2 (older snapshots have no such field: not compared)
+            ['label' => 'VAT recoverable', 'key' => 'vat_recoverable', 'type' => 'text'],
         ];
     }
 
@@ -146,6 +151,7 @@ class ChequeAuditService extends InvoiceAuditService
             .($memo !== '' ? ' | '.$memo : '')
             .' | Amount '.static::formatNumber($line['subtotal'], $acc['amount'])
             .' | VAT '.static::formatNumber($line['vat'], $acc['amount'])
-            .' | Total '.static::formatNumber($line['total'], $acc['amount']);
+            .' | Total '.static::formatNumber($line['total'], $acc['amount'])
+            .(($line['vat_recoverable'] ?? 'Yes') !== 'Yes' ? ' | VAT not recoverable' : '');
     }
 }

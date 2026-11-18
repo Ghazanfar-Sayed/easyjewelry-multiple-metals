@@ -8,8 +8,10 @@ use App\Filament\Support\ReturnMath;
 use App\Models\PurchaseReturn;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
+use App\Support\TaxCodeOverride;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The database writes of the ported EnterpurchasereturnController::store() and
@@ -72,6 +74,7 @@ final class PurchaseReturnWriter
     /** enterpurchasereturn.php: header + details + barcodes out / non-barcode stock. */
     public static function create(array $data): PurchaseReturn
     {
+        self::guardTaxCodes($data, null);
         $branch = (int) ($data['branch'] ?? 0);
 
         $id = DB::table('tbl_purchase_return')->insertGetId(self::headerColumns($data) + [
@@ -93,6 +96,7 @@ final class PurchaseReturnWriter
     public static function update(PurchaseReturn $record, array $data): PurchaseReturn
     {
         $id = (int) $record->getKey();
+        self::guardTaxCodes($data, $id);
         $branch = (int) ($data['branch'] ?? $record->branch);
         $before = capturePurchaseReturnState($id);
 
@@ -112,6 +116,14 @@ final class PurchaseReturnWriter
         recordPurchaseReturnAudit($id, 'Edited', Legacy::userId(), $before);
 
         return $record->refresh();
+    }
+
+    /** FTA plan R1.1: the tax codes chosen for lines (TaxCodeOverride::error()). */
+    private static function guardTaxCodes(array $data, ?int $returnId): void
+    {
+        if (($error = TaxCodeOverride::error('purchasereturn', (int) ($data['purchasereturntax'] ?? 1) === 1, TaxCodeOverride::fromItems((array) ($data['details'] ?? [])), $returnId)) !== null) {
+            throw ValidationException::withMessages(['data.details' => $error]);
+        }
     }
 
     /** The per-line loop of store(): details row, then barcode out (out_type 6) or tbl_item_nonbarcode. */
@@ -143,7 +155,7 @@ final class PurchaseReturnWriter
                 'vat' => ReturnMath::n($line['vat'] ?? 0),
                 'total' => ReturnMath::n($line['total'] ?? 0),
                 'branch' => $branch,
-            ]);
+            ] + TaxCodeOverride::columns($line['tax_code'] ?? null, $line['tax_code_reason'] ?? null));
 
             $barcodeable = (int) ($line['barcodeable'] ?? 0);
 
@@ -240,6 +252,9 @@ final class PurchaseReturnWriter
                 'vat' => (float) $row->vat,
                 'total' => (float) $row->total,
                 'taxable' => (int) ($item->taxable ?? 0),
+                // FTA plan R1.1: a tax code a user chose stays on the line
+                'tax_code' => (int) ($row->vat_code_override ?? 0) === 1 ? (string) $row->vat_code : null,
+                'tax_code_reason' => (int) ($row->vat_code_override ?? 0) === 1 ? (string) $row->vat_code_reason : null,
                 // not stored on the line: the karat comes back from the item, for KaratPricing
                 'karat' => (string) ($item->karat ?? ''),
                 'barcodeable' => $barcodeable,
