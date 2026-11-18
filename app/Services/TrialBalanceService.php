@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Support\AccountCodes;
 use App\Support\ChequePayment;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -94,8 +95,8 @@ class TrialBalanceService
 
     private const PARTNERS_ORDER = 70;
 
-    /** The lines no table holds: key => [label, sort order, income / expense line?] */
-    private const SYSTEM = [
+    /** The lines no table holds: key => [label, sort order, income / expense line?] (their numbers: App\Support\AccountCodes) */
+    public const SYSTEM = [
         'loans' => ['Loans to Customers', 31, false],
         'stock_making' => ['Metal Stock Making (Metal Openings)', 32, false],
         'vat' => ['VAT Payable', 51, false],
@@ -217,8 +218,11 @@ class TrialBalanceService
      * name; an income / expense account starts at zero, what it did before the From date being in
      * Retained Earnings. The debits equal the credits.
      *
-     * Account IDs: ACC-<id> for a chart account, PTY-<type> for the parties of a type, SHAREHOLDERS,
-     * SYS-<order> for a line no table holds (VAT Payable, Sales — Gold …).
+     * Account IDs (FTA plan R1.4): a chart account's number (tbl_account.code) when it has one, else
+     * ACC-<id>; the control account of the parties of a type, the Shareholders line and every line no
+     * table holds (VAT Payable, Sales — Gold …) their fixed numbers (App\Support\AccountCodes:
+     * 1201…, 3100, 2200, 4000 …, which an administrator may change). Before R1.4 these were
+     * PTY-<type>, SHAREHOLDERS and SYS-<order>.
      *
      * @return array{from: ?string, to: string, branch: string, accounts: list<array<string, mixed>>, debit: float, credit: float, balanced: bool}
      */
@@ -241,24 +245,25 @@ class TrialBalanceService
         $partners = array_flip(PartyType::partnerIds());
 
         // line key => [account id, account name, sort order, income / expense?]
-        $accountOf = function (string $key) use ($accountRows, $parties, $partners): array {
+        $codes = $this->systemCodes();
+        $accountOf = function (string $key) use ($accountRows, $parties, $partners, &$codes): array {
             [$kind, $id] = array_pad(explode(':', $key, 2), 2, null);
             if ($kind === 'account') {
                 $account = $accountRows[(int) $id] ?? null;
                 [$order, $pnl] = self::ACCOUNT_TYPES[(int) ($account->type ?? 0)] ?? [self::OTHER_ACCOUNT_ORDER, false];
 
-                return ['ACC-'.(int) $id, $account ? Account::fullName($id) : 'Account #'.(int) $id.' (deleted)', $order, $pnl];
+                return [AccountCodes::normalize($account->code ?? null) ?? 'ACC-'.(int) $id, $account ? Account::fullName($id) : 'Account #'.(int) $id.' (deleted)', $order, $pnl];
             }
             if ($kind === 'party') {
                 $type = (int) ($parties[(int) $id]->type ?? 0);
 
                 return isset($partners[$type])
-                    ? ['SHAREHOLDERS', Account::shareholdersLabel($this->branch), self::PARTNERS_ORDER, false]
-                    : ['PTY-'.$type, 'Parties — '.PartyType::name($type), self::PARTIES_ORDER, false];
+                    ? [$codes['shareholders'], Account::shareholdersLabel($this->branch), self::PARTNERS_ORDER, false]
+                    : [$codes['party:'.$type] ??= AccountCodes::party($type), 'Parties — '.PartyType::name($type), self::PARTIES_ORDER, false];
             }
             [$label, $order, $pnl] = self::SYSTEM[$key];
 
-            return ['SYS-'.$order, $label, $order, $pnl];
+            return [$codes[$key] ?? 'SYS-'.$order, $label, $order, $pnl];
         };
 
         $ledger = [];
@@ -718,6 +723,7 @@ class TrialBalanceService
             array_filter(array_keys($this->lines), fn (string $key) => str_starts_with($key, 'party:')),
         ));
         $partners = array_flip(PartyType::partnerIds());
+        $codes = $this->systemCodes();
 
         foreach ($this->lines as $key => [$before, $period]) {
             [$kind, $id] = array_pad(explode(':', $key, 2), 2, null);
@@ -732,6 +738,7 @@ class TrialBalanceService
                 $meta = [
                     // QuickBooks full name: a sub-account reads "Parent:Child"
                     'label' => $account ? Account::fullName($id) : 'Account #'.(int) $id.' (deleted)',
+                    'code' => AccountCodes::normalize($account->code ?? null),
                     'note' => implode(' · ', $note),
                     'order' => $order,
                     'pnl' => $pnl,
@@ -746,6 +753,7 @@ class TrialBalanceService
                     $key = 'shareholders';
                     $meta = [
                         'label' => Account::shareholdersLabel($this->branch),
+                        'code' => $codes['shareholders'],
                         'note' => '',
                         'order' => self::PARTNERS_ORDER,
                         'pnl' => false,
@@ -759,6 +767,7 @@ class TrialBalanceService
                     ]);
                     $meta = [
                         'label' => $party ? (string) $party->party_name : 'Party #'.(int) $id.' (deleted)',
+                        'code' => null,
                         'note' => implode(' · ', $note),
                         'order' => $partner ? self::PARTNERS_ORDER : self::PARTIES_ORDER,
                         'pnl' => false,
@@ -770,6 +779,7 @@ class TrialBalanceService
                     $key = 'parties:'.$type;
                     $meta = [
                         'label' => 'Parties — '.PartyType::name($type),
+                        'code' => $codes['party:'.$type] ??= AccountCodes::party($type),
                         'note' => '',
                         'order' => self::PARTIES_ORDER,
                         'pnl' => false,
@@ -778,7 +788,7 @@ class TrialBalanceService
                 }
             } else {
                 [$label, $order, $pnl] = self::SYSTEM[$key];
-                $meta = ['label' => $label, 'note' => '', 'order' => $order, 'pnl' => $pnl, 'link' => [$key, null, $pnl]];
+                $meta = ['label' => $label, 'code' => $codes[$key] ?? null, 'note' => '', 'order' => $order, 'pnl' => $pnl, 'link' => [$key, null, $pnl]];
             }
 
             if ($meta['pnl']) {
@@ -791,7 +801,7 @@ class TrialBalanceService
 
         if ($retained != 0.0 || $showZero) {
             [$label, $order] = self::SYSTEM['retained_earnings'];
-            $add('retained_earnings', ['label' => $label, 'note' => '', 'order' => $order, 'pnl' => false, 'link' => ['retained_earnings', null, false]], $retained);
+            $add('retained_earnings', ['label' => $label, 'code' => $codes['retained_earnings'] ?? null, 'note' => '', 'order' => $order, 'pnl' => false, 'link' => ['retained_earnings', null, false]], $retained);
         }
 
         $rows = [];
@@ -805,6 +815,7 @@ class TrialBalanceService
             $rows[] = [
                 'key' => $key,
                 'label' => $line['label'],
+                'code' => $line['code'] ?? null,
                 'note' => $line['note'],
                 'order' => $line['order'],
                 'pnl' => $line['pnl'],
@@ -933,7 +944,13 @@ class TrialBalanceService
     /** @return array<int, object> every account by id (a document may post to another branch's) */
     private function accounts(): array
     {
-        return $this->accounts ??= DB::table('tbl_account')->get(['id', 'name', 'type', 'currency', 'branch'])->keyBy('id')->all();
+        return $this->accounts ??= DB::table('tbl_account')->get(['id', 'code', 'name', 'type', 'currency', 'branch'])->keyBy('id')->all();
+    }
+
+    /** @return array<string, string> system key ('vat', 'shareholders', 'party:<type>' …) => its number (AccountCodes) */
+    private function systemCodes(): array
+    {
+        return array_map(fn (array $row) => $row['code'], AccountCodes::systemAccounts());
     }
 
     /**

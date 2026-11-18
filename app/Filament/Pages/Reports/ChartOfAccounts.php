@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Reports;
 use App\Models\Account;
 use App\Models\PartyType;
 use App\Services\VatLedger;
+use App\Support\AccountCodes;
 use App\Support\AccountTree;
 use App\Support\BalanceCache;
 use App\Support\LegacyAccess;
@@ -250,8 +251,10 @@ class ChartOfAccounts extends ReportPage
                 'type' => self::bold(e($type)),
                 'subtype' => $issub ? self::bold(e((string) $this->cachedSubAccountName($rowaccount->parentcategory))) : '-',
                 'account' => self::bold((string) $rowaccount->id),
-                // the Shareholders accounts share one name, one per branch
+                // the Shareholders accounts share one name, one per branch; FTA plan R1.4: QuickBooks
+                // "1010 · Cash" (a Shareholders account: the system number)
                 'name' => '<span style="'.$indent.'">'
+                    .(($code = AccountCodes::normalize((int) $rowaccount->type === Account::SHAREHOLDERS ? AccountCodes::system('shareholders') : ($rowaccount->code ?? null))) !== null ? self::bold(e($code)).' &middot; ' : '')
                     .((int) $rowaccount->type === Account::SHAREHOLDERS ? e((string) fetchbranchname($rowaccount->branch)).' : ' : '')
                     .e((string) $rowaccount->name).' ('.e((string) $accAbb).')</span>',
                 'last_movement' => $rowaccount->lastmovement ?: '-',
@@ -284,7 +287,7 @@ class ChartOfAccounts extends ReportPage
                 'type' => self::bold('Federal Tax Authority'),
                 'subtype' => '-',
                 'account' => self::bold('-'),
-                'name' => 'VAT Balance (AED)',
+                'name' => self::bold(e((string) AccountCodes::system('vat'))).' &middot; VAT Balance (AED)',
                 'last_movement' => '-',
                 'balance' => self::amount($vatbalance, $amountAccuracy, $baseAbb),
                 'balance_negative' => $vatbalance < 0,

@@ -1562,6 +1562,13 @@
                       <p>View Accounts</p>
                     </a>
                   </li>
+                  {{-- Port-era (FTA plan R1.4): QuickBooks account numbers --}}
+                  <li class="nav-item">
+                    <a href="{{ url('/accountcodes') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Account Numbers</p>
+                    </a>
+                  </li>
                   @endif
                 </ul>
               </li>

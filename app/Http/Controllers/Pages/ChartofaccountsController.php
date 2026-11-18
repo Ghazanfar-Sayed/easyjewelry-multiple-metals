@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Models\Account;
 use App\Models\PartyType;
 use App\Services\VatLedger;
+use App\Support\AccountCodes;
 use App\Support\AccountTree;
 use App\Support\BalanceCache;
 use Illuminate\Database\QueryException;
@@ -271,16 +272,20 @@ class ChartofaccountsController extends PageController
             $html = '<tr>
                     <td><b>'.$type.'</b></td>';
 
+            // FTA plan R1.4: QuickBooks "1010 · Cash" (a Shareholders account: the system number)
+            $code = (int) $rowaccount->type === Account::SHAREHOLDERS ? AccountCodes::system('shareholders') : ($rowaccount->code ?? null);
+            $codeprefix = AccountCodes::normalize($code) !== null ? '<b>'.e($code).'</b> &middot; ' : '';
+
             if ($rowaccount->type == $rowaccount->parentcategory) {
                 $html .= '<td>-</td>';
                 $html .= '<td><b>'.$rowaccount->id.'</b></td>';
                 // the Shareholders accounts share one name, one per branch
-                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.((int) $rowaccount->type === Account::SHAREHOLDERS ? fetchbranchname($rowaccount->branch).' : ' : '').$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
+                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$codeprefix.((int) $rowaccount->type === Account::SHAREHOLDERS ? fetchbranchname($rowaccount->branch).' : ' : '').$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
             } else {
                 $parent_name = $this->getCachedSubAccountName($rowaccount->parentcategory);
                 $html .= '<td><b>'.$parent_name.'</b></td>';
                 $html .= '<td><b>'.$rowaccount->id.'</b></td>';
-                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
+                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$codeprefix.$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
             }
 
             $html .= '<td>'.($rowaccount->lastmovement ?: '-').'</td>';
@@ -325,7 +330,7 @@ class ChartofaccountsController extends PageController
                     <td><b>Federal Tax Authority</b></td>
                     <td>-</td>
                     <td><b>-</b></td>
-                    <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VAT Balance (AED)</td>
+                    <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>'.e((string) AccountCodes::system('vat')).'</b> &middot; VAT Balance (AED)</td>
                     <td>-</td>
                     <td class="'.$vat_red.'">'.number_format($vatbalance, $amount_accuracy).' <b>'.$base_curr_abb.'</b></td>
                     <td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/vatreport').'"><i class="fas fa-eye"></i></a></td>

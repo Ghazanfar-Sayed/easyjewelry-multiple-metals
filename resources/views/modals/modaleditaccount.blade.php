@@ -22,6 +22,20 @@
 
       <h3 style="text-align:center"><b>Edit Account</b></h3>
 
+        <div class="row" id="codeeditaccountwrap">
+
+        {{-- FTA plan R1.4: QuickBooks account number (optional, unique; App\Support\AccountCodes) --}}
+        <div class="col-md-6">
+            <label>Account No. <small class="text-muted">(optional)</small></label>
+                      <div class="input-group">
+                        <input type="text" class="form-control" name="codeeditaccount" id="codeeditaccount" maxlength="20" pattern="[A-Za-z0-9][A-Za-z0-9.\-]*" title="Up to 20 letters, digits, dots or dashes" autocomplete="off" placeholder="e.g. 1010">
+                        <div class="input-group-append">
+                          <span class="input-group-text"><i class="fas fa-hashtag" style="color:black"></i></span>
+                        </div>
+                </div>
+        </div>
+        </div>
+
         <div class="row">
 
         <div class="col-md-6">

@@ -23,6 +23,8 @@
         <div class="card-header">
           <h3 class="card-title">View Accounts</h3>
           <button type="button" class="btn btn-warning btn-flat" style="float:right" data-toggle="modal" data-target="#addaccountmodal" data-backdrop="static" data-keyboard="false">Add Account</button>
+          {{-- FTA plan R1.4: system account numbers and the "Number accounts" helper --}}
+          <a href="{{ url('/accountcodes') }}" class="btn btn-default btn-flat mr-2" style="float:right"><i class="fas fa-hashtag"></i> Account Numbers</a>
         </div>
         <div class="card-body">
 
@@ -32,6 +34,7 @@
                 <tr>
 
                     <th>ID</th>
+                    <th>Account No.</th>
                     <th>Name</th>
                     <th>Description</th>
                     <th>Currency</th>
@@ -48,6 +51,8 @@
                 <tr>
 
                     <td><b>{{ $rowaccount->id }}<b></td>
+                    {{-- FTA plan R1.4: the QuickBooks account number (a Shareholders account: the system one) --}}
+                    <td>{{ (int) $rowaccount->type === \App\Models\Account::SHAREHOLDERS ? \App\Support\AccountCodes::system('shareholders') : $rowaccount->code }}</td>
                     <td><b>{{ $row['type'] }}</b> > {{ $rowaccount->name }}@if ($subof = \App\Models\Account::subAccountOf($rowaccount->id))<br><small class="text-muted">{{ $subof }}</small>@endif</td>
                     <td>{!! $rowaccount->description !!}</td>
                     <td>{{ fetchcurrencyabb($rowaccount->currency) }}</td>
@@ -87,11 +92,11 @@ $(document).ready (function (){
         "scrollX": true,
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4]}, title: 'Accounts'  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4]},title: 'Accounts'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4]}, title: 'Accounts' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4]}, title: 'Accounts'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4]}, title: 'Accounts'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5]}, title: 'Accounts'  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5]},title: 'Accounts'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5]}, title: 'Accounts' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5]}, title: 'Accounts'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5]}, title: 'Accounts'  }
 ]
     });
 
@@ -108,6 +113,9 @@ $(document).ready (function (){
                           success:function(data){
                             $('#editaccountid').val(data['id']);
                             $('#nameeditaccount').val(data['name']);
+                            // FTA plan R1.4: the account number (a Shareholders account takes the system one)
+                            $('#codeeditaccount').val(data['code'] || '');
+                            $('#codeeditaccountwrap').toggle(data['type'] != 11);
                             if( data['parentcategory'] == data['type'] ){
                               $('#typeeditaccount').val(data['type']);
 

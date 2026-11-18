@@ -104,7 +104,7 @@ class ChequePaymentModeTest extends TestCase
         $this->assertEqualsWithDelta(-(1000 + $vat), $this->supplierBalance(), 0.001, 'owed to the party with its VAT');
         $this->assertEqualsWithDelta(1000 + $vat, (float) fetchaccountbal($this->expense)[1], 0.001, 'the expense is charged as on a paid cheque');
         $this->assertTrialBalanceBalanced();
-        $this->assertSame([['AP', 'PTY-2', 'CPM Supplier', round(1000 + $vat, 6)]], $this->ledgerCreditsOf($id), 'the General Ledger credits the party (AP), not a bank');
+        $this->assertSame([['AP', '1202', 'CPM Supplier', round(1000 + $vat, 6)]], $this->ledgerCreditsOf($id), 'the General Ledger credits the party (AP), not a bank');
 
         // the statements and lists show it as a credit of the party, never a bank payment
         $this->get('/partystatement?id='.$this->supplier)->assertOk()->assertSee('Cheque (Credit Party)');

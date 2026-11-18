@@ -23,6 +23,8 @@ class EnsureAllowedUrl
         'tradingprofitandloss' => 'profitandlosssheet',
         'trialbalance' => 'profitandlosssheet',
         'generalledger' => 'profitandlosssheet',
+        // FTA plan R1.4: account numbers
+        'accountcodes' => 'viewaccounts',
         'yearendstatement' => 'profitandlosssheet',
         'barcodehistory' => 'viewbarcodes',
         'stockledger' => 'viewitems',

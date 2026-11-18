@@ -54,6 +54,7 @@ class Manual
         'vatreport' => 'vat-reports-and-the-vat-return', 'vatreturn' => 'vat-reports-and-the-vat-return#the-vat-return',
         'admin/reports/vat-return' => 'vat-reports-and-the-vat-return#the-vat-return',
         'generalledger' => 'general-ledger-and-fta-audit-file#general-ledger', 'admin/reports/general-ledger' => 'general-ledger-and-fta-audit-file#general-ledger',
+        'accountcodes' => 'general-ledger-and-fta-audit-file#account-numbers', 'admin/account-codes' => 'general-ledger-and-fta-audit-file#account-numbers',
         'ftaauditfile' => 'general-ledger-and-fta-audit-file#fta-audit-file', 'admin/reports/fta-audit-file' => 'general-ledger-and-fta-audit-file#fta-audit-file',
         'auditlog' => 'audit-logs', 'admin/audit-log' => 'audit-logs',
         'systemauditlog' => 'audit-logs#system-audit-log', 'admin/system-audit-log' => 'audit-logs#system-audit-log',

@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Models\Account;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -259,7 +260,7 @@ class TransactionMath
             if ((int) $row->type !== (int) $row->parentcategory) {
                 $path .= ($subaccounts[$row->parentcategory] ?? '').' > ';
             }
-            $path .= $row->name;
+            $path .= AccountCodes::label($row->code ?? null, $row->name);
             $label = $path.' ('.number_format((float) fetchaccountbal($row->id)[1], 2).' '.($currencies[$row->currency] ?? '').')';
             if ($withBranchName && $all) {
                 $label .= ' ('.($branches[$row->branch] ?? '').')';
