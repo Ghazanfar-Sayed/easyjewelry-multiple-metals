@@ -234,7 +234,7 @@ class BackupSettings extends Page implements HasTable
                 ->modalDescription('Keeps the year\'s FTA Audit File, its filed VAT return files and a backup read-only on the server, for the five years the FTA can ask for them.')
                 ->schema([
                     Select::make('year')->label('Year')->required()
-                        ->options(fn () => array_combine($years = range((int) date('Y') - 1, max(2018, (int) date('Y') - 10)), $years)),
+                        ->options(fn () => array_combine($years = BackupService::archivableYears(), $years)),
                 ])
                 ->action(function (array $data): void {
                     try {

@@ -107,14 +107,39 @@
         </div>
       @endif
 
-      {{-- Port-era (FTA plan F20): the register of backups (App\Services\BackupService). Restore is for
-           administrators (password + RESTORE); archiving a year is on the panel's Settings > Backup page. --}}
+      {{-- FTA plan F20: an administrator archives a closed year (the panel's "Archive a year"): the same
+           BackupService::archive(), the same years; the archive backup then shows in the list below. --}}
+      @if ($isAdmin)
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">Archive a year</h3></div>
+          <form method="post" action="{{ url('/generalbacarchive') }}" id="archiveyearform" autocomplete="off">
+            @csrf
+            <div class="card-body">
+              <p class="text-muted mb-2">Keeps the year's FTA Audit File, its filed VAT return files and a backup read-only on the server, for the five years the FTA can ask for them.</p>
+              <div class="form-group mb-0">
+                <label for="archiveyear">Year</label>
+                <select class="form-control" id="archiveyear" name="archiveyear" required style="max-width:200px">
+                  <option value="" disabled selected>Select Year</option>
+                  @foreach (\App\Services\BackupService::archivableYears() as $archiveYear)
+                    <option value="{{ $archiveYear }}">{{ $archiveYear }}</option>
+                  @endforeach
+                </select>
+              </div>
+            </div>
+            <div class="card-footer">
+              <button type="submit" class="btn btn-default" style="float:right"><i class="fas fa-archive"></i> Archive a year</button>
+            </div>
+          </form>
+        </div>
+      @endif
+
+      {{-- Port-era (FTA plan F20): the register of backups (App\Services\BackupService). Restore and
+           Archive a year are for administrators (Restore: password + RESTORE). --}}
       <div class="card">
         <div class="card-header"><h3 class="card-title">Backups</h3></div>
         <div class="card-body table-responsive p-0">
           <p class="px-3 pt-3 text-muted">Every backup is encrypted. Daily backups are kept {{ (int) config('backup.keep_daily_days') }} days, the first of each month
-            {{ (int) config('backup.keep_monthly_months') }} months; manual, uploaded, pre-restore and archive backups are kept. Archive a year from the
-            <a href="{{ url('/admin/backup-settings') }}">Backup page of the panel</a>.</p>
+            {{ (int) config('backup.keep_monthly_months') }} months; manual, uploaded, pre-restore and archive backups are kept.</p>
           <table class="table table-sm table-striped">
             <thead><tr><th>Made</th><th>Kind</th><th>Size</th><th>Rows</th><th>Verified</th><th>Status</th><th></th></tr></thead>
             <tbody>
@@ -204,6 +229,26 @@ $(document).ready(function() {
     $('#restorebackupwhen').text($(this).data('when'));
     $('#restorepassword, #restoreconfirm').val('');
     $('#restorebackupmodal').modal('show');
+  });
+
+  // FTA plan F20: Archive a year asks first (it cannot be undone: the year's files stay read-only)
+  $('#archiveyearform').on('submit', function(e) {
+    var form = this;
+    if ($(form).data('confirmed')) { return; }
+    e.preventDefault();
+    var year = $('#archiveyear').val();
+    if (!year) { return; }
+    swal({
+      title: 'Archive ' + year + '?',
+      text: 'The FTA Audit File of ' + year + ', its filed VAT return files and a backup are kept read-only on the server. A year is archived once.',
+      icon: 'warning',
+      buttons: ['Cancel', 'Archive'],
+    }).then(function (ok) {
+      if (!ok) { return; }
+      $(form).data('confirmed', true);
+      $('#loader').show();
+      form.submit();
+    });
   });
 
   // a backup bigger than the upload limit is stopped before it is sent (PHP would drop it)

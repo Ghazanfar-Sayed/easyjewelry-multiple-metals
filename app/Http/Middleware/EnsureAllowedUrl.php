@@ -78,6 +78,7 @@ class EnsureAllowedUrl
         // FTA plan F20: the upload / restore of a backup are posted from Settings > Backup (administrators only)
         'generalbacupload' => 'generalbac',
         'generalbacrestore' => 'generalbac',
+        'generalbacarchive' => 'generalbac',
     ];
 
     /** The legacy page (without ".php") whose permission opens "/$page". */

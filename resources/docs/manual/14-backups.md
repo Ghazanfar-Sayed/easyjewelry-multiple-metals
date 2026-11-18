@@ -38,4 +38,6 @@ To bring back a backup you downloaded earlier — from this site, or from anothe
 
 Once a year has ended and its VAT returns are filed, **Archive a year** (administrators) keeps, read-only on the server: the year's FTA Audit File, the files of its filed VAT returns and a backup, with a list of their fingerprints. The FTA can ask for records of the last five years.
 
+On either Backup page (Classic: the *Archive a year* box; panel: the **Archive a year** button at the top), choose the year — last year back to ten years ago — and confirm. A year is archived once; its backup then appears in the list as **archive** with the year, and the archive is written in the **System Audit Log**.
+
 The software never deletes records by itself: invoices, logs and VAT returns of past years stay available, and the FTA Audit File can be made for any past period.
