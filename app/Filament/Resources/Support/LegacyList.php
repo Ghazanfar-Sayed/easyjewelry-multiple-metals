@@ -261,7 +261,14 @@ class LegacyList
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
             // FTA plan R1.6: a voided document stays under its number
             ->hidden(fn (Model $record) => VoidedDocument::rowVoided($record))
+            // 2026-11-18: an invoice, return or bill is deleted by an administrator only (others void it)
+            ->disabled(fn () => ! VoidedDocument::canDelete($type))
+            ->tooltip(fn () => VoidedDocument::canDelete($type) ? null : VoidedDocument::ADMIN_ONLY_DELETE)
             ->action(function (Model $record, array $data, Action $action) use ($type, $what) {
+                if (! VoidedDocument::canDelete($type)) {
+                    Notification::make()->danger()->title('Not deleted !')->body(VoidedDocument::ADMIN_ONLY_DELETE.'.')->send();
+                    $action->halt();
+                }
                 if (! ClosingDateFields::authorizeDeleteWith($type, $record->getKey(), $data)) {
                     $action->halt();
                 }

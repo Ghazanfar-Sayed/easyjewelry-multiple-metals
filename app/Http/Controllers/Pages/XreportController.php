@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -28,7 +29,7 @@ class XreportController extends PageController
 
         $rows = [];
 
-        $invoices = chronological_order(DB::table('tbl_invoice')->whereBetween('date', [$fromdate, $todate]))->get();
+        $invoices = chronological_order(VoidedDocument::notVoided(DB::table('tbl_invoice'))->whereBetween('date', [$fromdate, $todate]))->get();
 
         // the line items and party names of every listed invoice in one query each (was one per invoice)
         $vatinvoices = $invoices->filter(fn ($i) => (float) $i->total - (float) $i->subtotal != 0);

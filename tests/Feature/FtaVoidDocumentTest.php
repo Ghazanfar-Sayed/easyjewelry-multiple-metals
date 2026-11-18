@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Reports\PurchaseReportPartyDetail;
+use App\Filament\Pages\Reports\SalesReportPartyDetail;
 use App\Filament\Resources\Bills\Pages\ListBills;
 use App\Filament\Resources\Bills\Pages\ViewBill;
 use App\Filament\Resources\Invoices\Pages\EditInvoice;
@@ -14,6 +16,7 @@ use App\Filament\Resources\SalesReturns\Pages\ViewSalesReturn;
 use App\Models\Bill;
 use App\Models\Invoice;
 use App\Models\PurchaseReturn;
+use App\Models\Role;
 use App\Models\SalesReturn;
 use App\Models\User;
 use App\Services\Deletion\LegacyDeleter;
@@ -22,12 +25,14 @@ use App\Services\SiteConfig;
 use App\Services\VatReturnService;
 use App\Support\ClosingDate;
 use App\Support\DebitNote;
+use App\Support\Permissions;
 use App\Support\ReturnNote;
 use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
 use Filament\Facades\Filament;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
@@ -369,5 +374,135 @@ class FtaVoidDocumentTest extends TestCase
         $this->assertFalse(VoidedDocument::isVoided('invoice', $closed));
         $this->postJson('/ajax/ajaxvoid', ['id' => $closed, 'type' => LegacyDeleter::INVOICE, 'void_reason' => 'x', 'closing_password' => 'void-secret'])->assertOk();
         $this->assertTrue(VoidedDocument::isVoided('invoice', $closed));
+    }
+
+    // ---------------------------------------------------------------- 2026-11-18: Delete for admins, reports
+
+    /** A clerk who may view and delete the four documents (and so void them) but is no administrator. */
+    private function clerk(): User
+    {
+        $role = Role::create(['name' => 'Void clerk', 'allowedurls' => 'viewinvoices.php,viewbills.php,viewsalesreturns.php,viewpurchasereturns.php']);
+        DB::table('tbl_role_permission')->insert(['role_id' => $role->id, 'permission' => Permissions::ALL_USERS]); // sees the admin's documents
+        foreach (['invoice', 'bill', 'sales_return', 'purchase_return'] as $group) {
+            foreach (['view', 'delete'] as $action) {
+                DB::table('tbl_role_permission')->insert(['role_id' => $role->id, 'permission' => $group.'.'.$action]);
+            }
+        }
+
+        return User::create([
+            'username' => 'void.clerk', 'useremail' => 'void.clerk@example.com', 'password' => Hash::make('secret'),
+            'role' => $role->id, 'branch' => 0, 'deleted' => 0, 'last_activity' => now(),
+            'ipv4' => '', 'info' => '', 'notes' => '', 'color' => '', 'dppicid' => 0,
+        ]);
+    }
+
+    public function test_only_an_administrator_deletes_a_numbered_document_others_void_it(): void
+    {
+        [$invoice] = $this->invoice();
+        [$bill] = $this->bill();
+        [$salesReturn] = $this->salesReturn();
+        [$purchaseReturn] = $this->purchaseReturn();
+        $clerk = $this->clerk();
+        $this->actingAs($clerk);
+
+        // classic: the Delete button is disabled with the reason, Void is there; the server refuses Delete
+        $this->get('/viewinvoices')->assertOk()->assertSee(VoidedDocument::ADMIN_ONLY_DELETE)->assertSee('btnvoid', false)
+            ->assertDontSee('btn btn-danger btndeleteviewinvoice', false);
+        $this->get('/viewbills')->assertOk()->assertSee(VoidedDocument::ADMIN_ONLY_DELETE);
+        foreach ([LegacyDeleter::INVOICE => $invoice, LegacyDeleter::BILL => $bill, LegacyDeleter::SALES_RETURN => $salesReturn, LegacyDeleter::PURCHASE_RETURN => $purchaseReturn] as $type => $id) {
+            $this->postJson('/ajax/ajaxdelete', ['id' => $id, 'type' => $type, 'void_reason' => 'remove it'])
+                ->assertStatus(403)->assertJson(['message' => VoidedDocument::ADMIN_ONLY_DELETE.'.']);
+            $this->assertTrue(DB::table(VoidedDocument::TYPES[$type][1])->where('id', $id)->exists(), 'type '.$type.' kept');
+        }
+
+        // LegacyDeleter refuses too (delete() and the kind's own method)
+        VoidRegister::setReason('remove it');
+        foreach ([fn () => app(LegacyDeleter::class)->delete(LegacyDeleter::INVOICE, $invoice, $clerk->userid),
+            fn () => app(LegacyDeleter::class)->deleteBill($bill, $clerk->userid)] as $call) {
+            try {
+                $call();
+                $this->fail('A non-administrator deleted a numbered document');
+            } catch (Halt) {
+            }
+        }
+        $this->assertTrue(DB::table('tbl_invoice')->where('id', $invoice)->exists());
+        $this->assertTrue(DB::table('tbl_bill')->where('id', $bill)->exists());
+        VoidRegister::setReason(null);
+
+        // panel: Delete disabled with the tooltip, Void still works
+        $this->panel();
+        Livewire::test(ListInvoices::class)
+            ->assertTableActionDisabled('delete', Invoice::find($invoice))
+            ->assertTableActionVisible('void', Invoice::find($invoice))
+            ->callTableAction('delete', Invoice::find($invoice), data: ['void_reason' => 'remove it']);
+        $this->assertTrue(DB::table('tbl_invoice')->where('id', $invoice)->exists(), 'a disabled panel Delete does nothing');
+        Livewire::test(ListBills::class)->assertTableActionDisabled('delete', Bill::find($bill));
+        Livewire::test(ListSalesReturns::class)->assertTableActionDisabled('delete', SalesReturn::find($salesReturn));
+        Livewire::test(ListPurchaseReturns::class)->assertTableActionDisabled('delete', PurchaseReturn::find($purchaseReturn));
+
+        Livewire::test(ListBills::class)->callTableAction('void', Bill::find($bill), data: ['void_reason' => 'Clerk voids'])->assertHasNoTableActionErrors();
+        $this->assertTrue(VoidedDocument::isVoided('bill', $bill));
+        $this->postJson('/ajax/ajaxvoid', ['id' => $invoice, 'type' => LegacyDeleter::INVOICE, 'void_reason' => 'Clerk voids'])->assertOk();
+        $this->assertTrue(VoidedDocument::isVoided('invoice', $invoice));
+
+        // other deletes are not concerned
+        $this->assertTrue(VoidedDocument::canDelete(LegacyDeleter::JOURNAL));
+        $this->assertTrue(VoidedDocument::canDelete(5));
+    }
+
+    public function test_an_administrator_still_deletes_in_both_uis(): void
+    {
+        [$invoice] = $this->invoice();
+        [$bill] = $this->bill();
+
+        $this->get('/viewinvoices')->assertOk()->assertSee('btndeleteviewinvoice', false)->assertDontSee(VoidedDocument::ADMIN_ONLY_DELETE);
+        $this->postJson('/ajax/ajaxdelete', ['id' => $invoice, 'type' => LegacyDeleter::INVOICE, 'void_reason' => 'Never issued'])->assertOk();
+        $this->assertFalse(DB::table('tbl_invoice')->where('id', $invoice)->exists());
+        $this->assertSame('Never issued', DB::table('tbl_voided_document')->where('kind', 'invoice')->where('document_id', $invoice)->value('reason'));
+
+        $this->panel();
+        Livewire::test(ListBills::class)
+            ->assertTableActionEnabled('delete', Bill::find($bill))
+            ->callTableAction('delete', Bill::find($bill), data: ['void_reason' => 'Entered by mistake'])->assertHasNoTableActionErrors();
+        $this->assertFalse(DB::table('tbl_bill')->where('id', $bill)->exists());
+    }
+
+    public function test_a_voided_document_is_left_out_of_the_sales_and_purchase_reports_but_stays_on_its_list(): void
+    {
+        [$keep] = $this->invoice('2034-05-02');
+        [$void] = $this->invoice('2034-05-03');
+        [$keepBill] = $this->bill('2034-05-04');
+        [$voidBill] = $this->bill('2034-05-05');
+        VoidRegister::setReason('Entered twice');
+        app(LegacyDeleter::class)->voidNow(LegacyDeleter::INVOICE, $void, $this->admin->userid);
+        VoidRegister::setReason('Wrong supplier');
+        app(LegacyDeleter::class)->voidNow(LegacyDeleter::BILL, $voidBill, $this->admin->userid);
+
+        $range = ['fromdate' => '01/05/2034', 'todate' => '31/05/2034'];
+
+        // classic Sales / Purchase Report party detail
+        $sales = collect($this->get('/salesreportbypartydetail?'.http_build_query(['id' => $this->customer] + $range))->assertOk()->viewData('rows'))
+            ->map(fn ($row) => (int) $row['rowinvoice']->id)->all();
+        $this->assertContains($keep, $sales);
+        $this->assertNotContains($void, $sales);
+        $purchases = collect($this->get('/purchasereportbypartydetail?'.http_build_query(['id' => $this->supplier] + $range))->assertOk()->viewData('rows'))
+            ->map(fn ($row) => (int) $row['rowbill']->id)->all();
+        $this->assertContains($keepBill, $purchases);
+        $this->assertNotContains($voidBill, $purchases);
+
+        // panel: the same detail pages
+        $this->panel();
+        $panelSales = array_column(Livewire::withQueryParams(['id' => $this->customer] + $range)->test(SalesReportPartyDetail::class)->instance()->rows(), '_invoice');
+        $this->assertContains($keep, $panelSales);
+        $this->assertNotContains($void, $panelSales);
+        $panelPurchases = array_column(Livewire::withQueryParams(['id' => $this->supplier] + $range)->test(PurchaseReportPartyDetail::class)->instance()->rows(), '_bill');
+        $this->assertContains($keepBill, $panelPurchases);
+        $this->assertNotContains($voidBill, $panelPurchases);
+
+        // the list pages keep it, with its VOID badge (classic and panel)
+        $this->get('/viewinvoices')->assertOk()->assertSee('Entered twice')->assertSee('>VOID<', false);
+        $this->get('/viewbills')->assertOk()->assertSee('Wrong supplier');
+        Livewire::test(ListInvoices::class)->assertCanSeeTableRecords([Invoice::find($void), Invoice::find($keep)])->assertSee('VOID');
+        Livewire::test(ListBills::class)->assertCanSeeTableRecords([Bill::find($voidBill)]);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -27,7 +28,7 @@ class PurchasereportbypartydetailController extends PageController
         $totaltotalpurchase = 0;
         $totaltotalpurchaseprimary = 0;
 
-        $bills = chronological_order(DB::table('tbl_bill')
+        $bills = chronological_order(VoidedDocument::notVoided(DB::table('tbl_bill'))
             ->whereBetween('date', [$fromdate, $todate])
             ->where('party', $id))
             ->get();

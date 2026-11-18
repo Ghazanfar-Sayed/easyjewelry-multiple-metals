@@ -80,8 +80,9 @@ class SalesReturnsTable
                     ->disabled(fn (SalesReturn $record) => self::locked($record))
                     ->tooltip(fn (SalesReturn $record) => self::locked($record) ? 'Returned items have been sold, put on layaway or listed on Shopify' : null),
                 LegacyList::deleteAction(LegacyDeleter::SALES_RETURN, 'sales return')
-                    ->disabled(fn (SalesReturn $record) => self::locked($record))
-                    ->tooltip(fn (SalesReturn $record) => self::locked($record) ? 'Returned items have been sold, put on layaway or listed on Shopify' : null),
+                    ->disabled(fn (SalesReturn $record) => ! VoidedDocument::canDelete(LegacyDeleter::SALES_RETURN) || self::locked($record))
+                    ->tooltip(fn (SalesReturn $record) => ! VoidedDocument::canDelete(LegacyDeleter::SALES_RETURN) ? VoidedDocument::ADMIN_ONLY_DELETE
+                        : (self::locked($record) ? 'Returned items have been sold, put on layaway or listed on Shopify' : null)),
             ]);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Reports;
 use App\Filament\Pages\Reports\Support\PaginatesRowArrays;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -94,6 +95,7 @@ class SoldOutByVendor extends ReportPage
             .' INNER JOIN tbl_invoice t1 ON t1.id = t2.invoice_id'
             .' INNER JOIN tbl_item_barcode ib ON ib.id = t2.item_details_id'
             .' WHERE t2.item_details_id != 0 AND t1.date BETWEEN ? AND ?'
+            .' AND '.VoidedDocument::notVoidedSql('t1') // a voided invoice is not listed (decision 2026-11-18)
             .' ORDER BY t1.date, t1.created_at, t1.id, t2.id';
 
         $items = DB::select($sql, [$fromdate, $todate]);

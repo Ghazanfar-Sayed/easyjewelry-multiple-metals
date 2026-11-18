@@ -8,6 +8,7 @@ use App\Filament\Support\LegacyOptions;
 use App\Services\VatRegisterService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use Filament\Forms\Components\Select;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -170,7 +171,7 @@ class VatReportDetail extends ReportPage
 
         switch ((int) $type) {
             case 1: // Metal Sales
-                foreach (chronological_order($scope(DB::table('tbl_invoice')->whereBetween('date', $range)->where('invoicetax', 1)))->get() as $row) {
+                foreach (chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_invoice'))->whereBetween('date', $range)->where('invoicetax', 1)))->get() as $row) {
                     $vat_debit = 0;
                     if ($row->invoicetype == 1) {
                         $vat_credit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
@@ -189,7 +190,7 @@ class VatReportDetail extends ReportPage
                 break;
 
             case 2: // Metal Purchase
-                foreach (chronological_order($scope(DB::table('tbl_bill')->whereBetween('date', $range)->where('billtax', 1)))->get() as $row) {
+                foreach (chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_bill'))->whereBetween('date', $range)->where('billtax', 1)))->get() as $row) {
                     $vat_credit = 0;
                     $attachmentbtncolor = self::attachmentBadge('bills', $row->id);
 
@@ -248,7 +249,7 @@ class VatReportDetail extends ReportPage
                 break;
 
             case 6: // Metal Sales Return
-                foreach (chronological_order($scope(DB::table('tbl_sales_return')->whereBetween('date', $range)->where('salesreturntax', 1)))->get() as $row) {
+                foreach (chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_sales_return'))->whereBetween('date', $range)->where('salesreturntax', 1)))->get() as $row) {
                     $vat_credit = 0;
                     if ($row->salesreturntype == 1) {
                         $vat_debit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
@@ -266,7 +267,7 @@ class VatReportDetail extends ReportPage
                 break;
 
             case 7: // Metal Purchase Return
-                foreach (chronological_order($scope(DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('purchasereturntax', 1)))->get() as $row) {
+                foreach (chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_purchase_return'))->whereBetween('date', $range)->where('purchasereturntax', 1)))->get() as $row) {
                     $vat_debit = 0;
                     if ($row->purchasereturntype == 1) {
                         $vat_credit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;

@@ -57,6 +57,7 @@ class LegacyDeleter
     /** Run the legacy delete for a (type, id) pair inside one transaction. */
     public function delete(int $type, int $id, int $userId = 0): void
     {
+        $this->guardAdminDelete($type);
         $this->guardCorporateTax($type, $id);
         $this->guardClosingDate($type, $id);
         $this->guardEditLock($type, $id, $userId);
@@ -88,6 +89,7 @@ class LegacyDeleter
     /** ajaxdelete type 9 */
     public function deleteInvoice(int $id, int $userId): void
     {
+        $this->guardAdminDelete(self::INVOICE);
         $before = captureInvoiceState($id);
         $this->reverseInvoiceStock($id);
         DB::table('tbl_invoice')->where('id', $id)->delete();
@@ -152,6 +154,7 @@ class LegacyDeleter
     /** ajaxdelete type 16 */
     public function deleteBill(int $id, int $userId = 0): void
     {
+        $this->guardAdminDelete(self::BILL);
         $before = captureBillState($id);
         $this->reverseBillStock($id);
         DB::table('tbl_bill')->where('id', $id)->delete();
@@ -225,6 +228,7 @@ class LegacyDeleter
     /** ajaxdelete type 21 */
     public function deleteSalesReturn(int $id, int $userId = 0): void
     {
+        $this->guardAdminDelete(self::SALES_RETURN);
         $before = captureSalesReturnState($id);
         $this->reverseSalesReturnStock($id);
         DB::table('tbl_sales_return')->where('id', $id)->delete();
@@ -248,6 +252,7 @@ class LegacyDeleter
     /** ajaxdelete type 22 */
     public function deletePurchaseReturn(int $id, int $userId = 0): void
     {
+        $this->guardAdminDelete(self::PURCHASE_RETURN);
         $before = capturePurchaseReturnState($id);
         $this->reversePurchaseReturnStock($id);
         DB::table('tbl_purchase_return')->where('id', $id)->delete();
@@ -344,6 +349,20 @@ class LegacyDeleter
             $record($id, 'Voided', $userId, $before);
         });
         VoidRegister::setReason(null); // one reason, one void
+    }
+
+    /**
+     * The decision of 2026-11-18: a numbered invoice (debit note), sales return, bill or purchase return is
+     * deleted by an administrator (role 1) only; everyone else voids it (the delete actions are disabled
+     * for them, this is the backstop).
+     */
+    protected function guardAdminDelete(int $type): void
+    {
+        if (! VoidedDocument::canDelete($type)) {
+            Notification::make()->danger()->title('Not deleted !')->body(VoidedDocument::ADMIN_ONLY_DELETE.'.')->persistent()->send();
+
+            throw new Halt;
+        }
     }
 
     /** A voided document is kept under its number: it is not voided again, nor deleted. */

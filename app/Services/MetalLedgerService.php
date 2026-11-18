@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\MetalRevaluation;
 use App\Support\MetalTransactionKind;
+use App\Support\VoidedDocument;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -259,7 +260,8 @@ class MetalLedgerService
     private function documents(): void
     {
         foreach (self::DOCUMENTS as $table => [$typeColumn, $refColumn, $direction, $label, $page]) {
-            $rows = branch_scope(DB::table($table.' as h'), 'h.branch', $this->branch)
+            // a voided document (all zero, its edit page refused) is not listed (decision 2026-11-18)
+            $rows = branch_scope(VoidedDocument::notVoided(DB::table($table.' as h'), 'h'), 'h.branch', $this->branch)
                 ->whereIn('h.'.$typeColumn, [1, 2])
                 ->whereBetween('h.date', [self::EPOCH, $this->to])
                 ->get(['h.id', 'h.date', 'h.created_at', 'h.party', 'h.'.$typeColumn.' as type', 'h.'.$refColumn.' as ref', DB::raw('coalesce(h.totalpweight, 0) as total')]);

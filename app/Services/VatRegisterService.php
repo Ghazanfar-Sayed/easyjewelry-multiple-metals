@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Filament\Support\LegacyOptions;
 use App\Models\VatCode;
 use App\Support\PaymentRate;
+use App\Support\VoidedDocument;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -434,7 +435,8 @@ class VatRegisterService
             $sign = $signed ? $sign : 1;
             $base = "case when h.{$type} = 2 then d.subtotal else d.totalmaking end";
 
-            $query = DB::table($header.' as h')
+            // a voided document (all zero) is left out, as in the VAT return (decision 2026-11-18)
+            $query = VoidedDocument::notVoided(DB::table($header.' as h'), 'h')
                 ->join($details.' as d', 'd.'.$parent, '=', 'h.id')
                 ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
                 ->leftJoin('tbl_vat_code as vc', 'vc.id', '=', 'i.vat_code_id')
@@ -489,7 +491,7 @@ class VatRegisterService
             [$header, $details, $parent, $type, $tax, $sign, $label, $ref] = self::DOCUMENTS[$kind];
             $sign = $signed ? $sign : 1;
 
-            $query = DB::table($details.' as d')
+            $query = VoidedDocument::notVoided(DB::table($details.' as d'), 'h')
                 ->join($header.' as h', 'h.id', '=', 'd.'.$parent)
                 ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
                 ->leftJoin('tbl_vat_code as vc', 'vc.id', '=', 'i.vat_code_id')

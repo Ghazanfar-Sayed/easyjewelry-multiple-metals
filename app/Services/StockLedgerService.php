@@ -7,6 +7,7 @@ use App\Support\Fifo\MarketRate;
 use App\Support\Fifo\Movement;
 use App\Support\Fifo\ReferencePrice;
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -696,9 +697,14 @@ class StockLedgerService
         $averages = [];
 
         // ---- the nine document movements, valued by the FIFO of the P&L ----
+        $voided = $this->voidedDocuments();
         foreach (app(FifoProfitService::class)->results() as $row) {
             /** @var Movement $mv */
             $mv = $row['movement'];
+            // a voided invoice / bill / return (every quantity at zero) is not listed (decision 2026-11-18)
+            if (isset($voided[self::FIFO_DOCS[$mv->kind] ?? ''][$mv->documentId])) {
+                continue;
+            }
             $in = $mv->isIn();
             $sign = $in ? 1.0 : -1.0;
             $date = $this->dbDate($mv->date);
@@ -787,6 +793,25 @@ class StockLedgerService
         }
 
         return $movements;
+    }
+
+    /**
+     * The voided documents (App\Support\VoidedDocument), by document kind: they stay under their number
+     * at zero but are left out of the stock ledger. A voided document's barcodes were released (or removed)
+     * when it was voided, so only the non-barcode lines need this.
+     *
+     * @return array<string, array<int, true>>
+     */
+    protected function voidedDocuments(): array
+    {
+        $voided = [];
+        foreach (VoidedDocument::TYPES as [, $table]) {
+            $kind = array_search($table, array_map(fn (array $d) => $d[0], self::DOCUMENTS), true);
+            $ids = DB::table($table)->whereNotNull('voided_at')->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $voided[$kind] = array_fill_keys($ids, true);
+        }
+
+        return $voided;
     }
 
     /** The average FIFO cost per pure gram on hand at the end of $date (0 when nothing was ever on hand). */

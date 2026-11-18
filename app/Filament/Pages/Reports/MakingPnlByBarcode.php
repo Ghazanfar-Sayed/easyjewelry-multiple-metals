@@ -8,6 +8,7 @@ use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\ExchangeMetals\ExchangeMetalResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
@@ -99,8 +100,8 @@ class MakingPnlByBarcode extends ReportPage
         $money = fn (float $v): string => number_format($v, $amountAccuracy).' <b>'.$abb.'</b>';
 
         // by the date and time of the sale
-        $items = chronological_order(DB::table('tbl_invoice_details as t1')
-            ->join('tbl_invoice as t2', 't1.invoice_id', '=', 't2.id')
+        $items = chronological_order(VoidedDocument::notVoided(DB::table('tbl_invoice_details as t1')
+            ->join('tbl_invoice as t2', 't1.invoice_id', '=', 't2.id'), 't2')
             ->whereBetween('t2.date', [$fromdate, $todate])
             ->where('t1.item_details_id', '!=', 0)
             ->select('t1.*', 't2.date as invoice_date', 't2.created_at as invoice_created_at'), 't2.')

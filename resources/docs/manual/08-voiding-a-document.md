@@ -11,6 +11,8 @@ An invoice, debit note, sales return, bill or purchase return carries a number t
 
 Both ask for a **reason**. This works like QuickBooks: *Void* keeps the transaction in the books at zero so the number sequence has no gap at all, which is what the FTA expects; *Delete* is kept for a document entered by mistake that was never issued (a test or a duplicate), and the register still explains its number.
 
+**Only an administrator can delete** one of these documents. Every other user, even one whose role has the delete permission, voids it: their Delete button is greyed out with the hint *Only an administrator can delete; use Void*, and the server refuses a delete from them too. The Void button needs the same delete permission. Deleting anything else (parties, items, journals, payments...) is unchanged.
+
 Void in the screens:
 
 - **Classic**: the list pages *View Invoices*, *View Bills*, *View Sales Returns*, *View Purchase Returns* — the **⊘** button beside the delete button.
@@ -19,7 +21,9 @@ Void in the screens:
 A voided document:
 
 - shows **VOID** with the reason on its view page and a VOID stamp on its print;
-- counts **zero** in every report: the VAT registers, the VAT return and the FTA Audit File leave it out, and the general ledger, party balances and the sales and purchase reports see only zeros;
+- is **left out of the sales and purchase reports**: the Sales Report and Purchase Report (every tab and detail page, and their analyses: by month, purity, supplier, nationality, Fix / Unfix, over 55,000, profit by customer...), the trading P&L (gross profit), Making P&L by barcode, the X Report, the Daily Report's sales, sales returns, purchases and purchase returns, the Stock Ledger, Sold Out by Vendor, the VAT report detail and the VAT registers, the Gold sheet of the trial balance and the non-barcode stock movements;
+- still shows, with its **VOID** badge, in its list (*View Invoices*, *Invoices*...), in the Voided Documents register, the audit log and its view and print pages;
+- counts **zero** everywhere else: the VAT return and the FTA Audit File leave it out, and the general ledger, trial balance and party balances see only zeros;
 - cannot be edited, voided again or deleted, and takes no debit note or sales return. Enter a new document instead.
 
 A bill or sales return whose barcodes have since been sold, put on layaway or listed on Shopify cannot be voided (nor deleted).

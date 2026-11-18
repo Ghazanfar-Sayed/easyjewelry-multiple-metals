@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
@@ -89,7 +90,7 @@ class PurchaseReportPurchaserDetail extends ReportDetailPage
         $totalcurrencypurchase = 0;
         $totaltotalpurchase = 0;
 
-        $bills = chronological_order(DB::table('tbl_bill')
+        $bills = chronological_order(VoidedDocument::notVoided(DB::table('tbl_bill'))
             ->whereBetween('date', [$fromdate, $todate])
             ->where('purchaser', $this->recordId))
             ->get();

@@ -110,7 +110,12 @@
                     <a type="button" href="{{ url('/editinvoice?id='.$rowinvoice->id) }}"   class="btn btn-warning btneditviewinvoice" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>
                     </td>
                     <td>
+                    @if (\App\Support\VoidedDocument::canDelete(9))
                     <button type="button" id="{{ $rowinvoice->id }}"  class="btn btn-danger btndeleteviewinvoice" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
+                    @else
+                    {{-- 2026-11-18: an invoice is deleted by an administrator only; others void it from Invoices --}}
+                    <span class="btn btn-danger disabled ej-admin-delete" aria-disabled="true" style="width:100%;cursor:not-allowed" title="{{ \App\Support\VoidedDocument::ADMIN_ONLY_DELETE }}"><i style="color:#ffffff" class="far fa-window-close"></i></span>
+                    @endif
                     </td>
 
                 </tr>

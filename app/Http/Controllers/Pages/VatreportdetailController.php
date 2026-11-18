@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Filament\Pages\Reports\VatReportDetail;
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -48,7 +49,7 @@ class VatreportdetailController extends PageController
 
         switch ($type) {
             case 1: // Metal Sales
-                $stmt = chronological_order($scope(DB::table('tbl_invoice')->whereBetween('date', $range)->where('invoicetax', 1)))->get();
+                $stmt = chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_invoice'))->whereBetween('date', $range)->where('invoicetax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
@@ -77,7 +78,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 2: // Metal Purchase
-                $stmt = chronological_order($scope(DB::table('tbl_bill')->whereBetween('date', $range)->where('billtax', 1)))->get();
+                $stmt = chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_bill'))->whereBetween('date', $range)->where('billtax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
@@ -178,7 +179,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 6: // Metal Sales Return
-                $stmt = chronological_order($scope(DB::table('tbl_sales_return')->whereBetween('date', $range)->where('salesreturntax', 1)))->get();
+                $stmt = chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_sales_return'))->whereBetween('date', $range)->where('salesreturntax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
@@ -206,7 +207,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 7: // Metal Purchase Return
-                $stmt = chronological_order($scope(DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('purchasereturntax', 1)))->get();
+                $stmt = chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_purchase_return'))->whereBetween('date', $range)->where('purchasereturntax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_debit = 0;

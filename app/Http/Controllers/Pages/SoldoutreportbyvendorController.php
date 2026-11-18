@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\VoidedDocument;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ class SoldoutreportbyvendorController extends PageController
         // The legacy file first built a COALESCE/CASE query joining tbl_bill and
         // tbl_exchange_metal, then immediately overwrote $query with the one below,
         // so only this one ever ran.
+        // a voided invoice (decision 2026-11-18) is not listed: its barcodes are back in stock
         $items = DB::select('SELECT
     ib.barcode,
     ib.in_type,
@@ -26,6 +28,7 @@ INNER JOIN tbl_invoice t1 ON t1.id = t2.invoice_id
 INNER JOIN tbl_item_barcode ib ON ib.id = t2.item_details_id
 WHERE t2.item_details_id != 0
 AND t1.date BETWEEN ? AND ?
+AND '.VoidedDocument::notVoidedSql('t1').'
 ORDER BY t1.date, t1.created_at, t1.id, t2.id
 ', [$fromdate, $todate]);
 

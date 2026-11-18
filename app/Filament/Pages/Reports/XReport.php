@@ -6,6 +6,7 @@ use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PaginatesRowArrays;
 use App\Filament\Resources\Support\LegacyList;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -153,7 +154,7 @@ class XReport extends Page implements HasTable
 
         $rows = [];
 
-        $invoices = chronological_order(DB::table('tbl_invoice')->whereBetween('date', [$fromdate, $todate]))->get();
+        $invoices = chronological_order(VoidedDocument::notVoided(DB::table('tbl_invoice'))->whereBetween('date', [$fromdate, $todate]))->get();
 
         // the line items and party names of every listed invoice in one query each (was one per invoice)
         $vatinvoices = $invoices->filter(fn ($i) => (float) $i->total - (float) $i->subtotal != 0);
