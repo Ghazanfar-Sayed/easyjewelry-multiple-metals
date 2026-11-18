@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Filament\Support\LegacyOptions;
 use App\Models\VatCode;
+use App\Support\PaymentRate;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -20,9 +21,14 @@ use Illuminate\Support\Facades\DB;
  *   expense cheque           total − subtotal of tbl_expense_main, less the lines marked "VAT not
  *                            recoverable" (FTA plan R1.2: that VAT is a cost, not input VAT);
  *   VAT payment              tbl_transaction_currency without a party: type 1 paid, type 2 received
- *                            back (TrialBalanceService::currencyTransactions()), at today's currency rate.
+ *                            back (TrialBalanceService::currencyTransactions()), at the payment's own
+ *                            rate (FTA plan R1.5: tbl_transaction_currency.exchangerate,
+ *                            App\Support\PaymentRate); one saved before that rate was kept: today's rate.
  *
- * Other amounts are in the base currency at the document's exchangerate.
+ * Other amounts are in the base currency at the document's exchangerate: a supply / purchase in a
+ * foreign currency is converted at the rate of its date of supply, the FTA rule (Federal Decree-Law
+ * No. 8 of 2017 on VAT, Art. 69: amounts in a foreign currency are converted into AED at the UAE
+ * Central Bank rate on the date of supply), so the VAT return boxes never move with a later rate.
  *
  * Standard rated or zero rated is decided per line: a line that carries VAT is standard rated, one
  * that carries none (a non-taxable item, or any line of a tax-free document) is zero rated, so a
@@ -131,7 +137,7 @@ class VatRegisterService
             'text' => ['reference' => 'Reference', 'method' => 'Method', 'bank' => 'Bank', 'cheque' => 'Cheque No', 'original' => 'Amount in Currency', 'branchname' => 'Branch', 'memo' => 'Memo'],
             'figures' => ['amount' => 'Amount'],
             'breakdown' => ['method' => 'Method'],
-            'note' => 'A currency payment without a party is VAT paid to the authority (as on the Trial Balance), in any currency at the current rate. The total equals VAT Paid on the VAT Report, and is taken off the VAT due.',
+            'note' => 'A currency payment without a party is VAT paid to the authority (as on the Trial Balance), in any currency at the rate of the payment (the current rate for a payment saved before that rate was kept). The total equals VAT Paid on the VAT Report, and is taken off the VAT due.',
         ],
         'received' => [
             'title' => 'VAT Received',
@@ -139,7 +145,7 @@ class VatRegisterService
             'text' => ['reference' => 'Reference', 'method' => 'Method', 'bank' => 'Bank', 'cheque' => 'Cheque No', 'original' => 'Amount in Currency', 'branchname' => 'Branch', 'memo' => 'Memo'],
             'figures' => ['amount' => 'Amount'],
             'breakdown' => ['method' => 'Method'],
-            'note' => 'A currency receipt without a party is VAT refunded by the authority (as on the Trial Balance), in any currency at the current rate. The total equals VAT Received on the VAT Report, and is added to the VAT due.',
+            'note' => 'A currency receipt without a party is VAT refunded by the authority (as on the Trial Balance), in any currency at the rate of the receipt (the current rate for one saved before that rate was kept). The total equals VAT Received on the VAT Report, and is added to the VAT due.',
         ],
     ];
 
@@ -370,7 +376,10 @@ class VatRegisterService
 
     /**
      * The VAT paid to ($type 1) or received back from ($type 2) the authority: currency transactions
-     * without a party, at today's rate of their currency.
+     * without a party, at the payment's own rate (FTA plan R1.5 / F11: what the payment settled, in AED
+     * on the day it was made), or today's rate of its currency when the payment has none (saved
+     * before tbl_transaction_currency.exchangerate existed). TrialBalanceService posts VAT Payable the
+     * same way, so the five VAT balances agree.
      */
     public function payments(int $type, ?string $fromdate, ?string $todate, int|string|null $branch = null): array
     {
@@ -382,10 +391,10 @@ class VatRegisterService
             ->whereBetween('date', $this->range($fromdate, $todate))
             ->where('party', 0)
             ->where('type', $type)
-            ->select(['id', 'date', 'created_at', 'method', 'currency', 'amount', 'bank_account', 'chequenumber', 'memo', 'transactionrefnumber', 'branch']);
+            ->select(['id', 'date', 'created_at', 'method', 'currency', 'amount', 'exchangerate', 'bank_account', 'chequenumber', 'memo', 'transactionrefnumber', 'branch']);
 
         $rows = chronological_order(branch_scope($query, 'branch', $branch))->get()->map(function (object $row) use ($rates, $banks, $accuracy, $type): array {
-            $rate = $rates[(int) $row->currency] ?? 1.0;
+            $rate = PaymentRate::of($row->exchangerate, $rates[(int) $row->currency] ?? 1.0);
 
             return [
                 'kind' => 'payment',
@@ -443,6 +452,9 @@ class VatRegisterService
 
             foreach (branch_scope($query, 'h.branch', $branch)->get() as $document) {
                 $taxable = (int) $document->tax === 1;
+                // the document's own rate, never the payment's: the FTA converts a supply at the rate
+                // of its date of supply (Decree-Law No. 8 of 2017, Art. 69), and the VAT return boxes
+                // (App\Services\VatReturnService) are built on these figures
                 $rate = (float) $document->rate * $sign;
                 $standard = $taxable ? (float) $document->standard * $rate : 0.0;
                 $vat = $taxable ? (float) $document->docvat * $rate : 0.0;

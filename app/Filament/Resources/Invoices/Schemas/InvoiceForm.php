@@ -10,6 +10,7 @@ use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Filament\Support\LineTaxCode;
 use App\Models\Account;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use Closure;
 use Filament\Actions\Action;
@@ -868,8 +869,8 @@ class InvoiceForm
         $options = [];
         foreach ($query->orderBy('name')->get() as $row) {
             $path = ($row->type == $row->parentcategory)
-                ? accounttypename($row->type).' > '.$row->name
-                : accounttypename($row->type).' > '.fetchsubaccountname($row->parentcategory).' > '.$row->name;
+                ? accounttypename($row->type).' > '.AccountCodes::label($row->code ?? null, $row->name)
+                : accounttypename($row->type).' > '.fetchsubaccountname($row->parentcategory).' > '.AccountCodes::label($row->code ?? null, $row->name);
 
             $options[$row->id] = $path.' ('.number_format((float) fetchaccountbal($row->id)[1], 2).' '.fetchcurrencyabb($row->currency).')';
         }

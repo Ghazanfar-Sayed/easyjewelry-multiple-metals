@@ -11,6 +11,7 @@ use App\Models\TransactionCurrency;
 use App\Services\Ai\AiDrafts;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
+use App\Support\PaymentRate;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
@@ -143,6 +144,8 @@ class TransactionCurrencyActions
             DB::statement("SET time_zone = '+04:00'");
 
             $record = new TransactionCurrency(self::columns($data) + [
+                // FTA plan R1.5: the rate the payment is made at (App\Support\PaymentRate)
+                'exchangerate' => PaymentRate::forSave($data['currency'] ?? 0),
                 'creator' => Legacy::userId(),
                 'branch' => (int) $data['branch'],
             ]);
@@ -164,7 +167,7 @@ class TransactionCurrencyActions
             DB::statement("SET time_zone = '+04:00'");
 
             $before = captureTransactionCurrencyState($record->getKey());
-            $record->update(self::columns($data));
+            $record->update(self::columns($data) + ['exchangerate' => PaymentRate::forSave($data['currency'] ?? 0, $record->getKey())]);
             recordTransactionCurrencyAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
 
             return $record;

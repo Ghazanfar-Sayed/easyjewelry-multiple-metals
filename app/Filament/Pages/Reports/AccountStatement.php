@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Reports;
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\Account;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -251,7 +252,8 @@ class AccountStatement extends Page implements HasTable
 
         $currencyabb = (string) fetchcurrencyabb($rowaccount->currency);
         $branchname = (string) fetchbranchname($rowaccount->branch);
-        $accountname = (string) $rowaccount->name;
+        // FTA plan R1.4: QuickBooks "1010 · Cash"
+        $accountname = AccountCodes::label($rowaccount->code ?? null, (string) $rowaccount->name);
         $title = $branchname.' : '.$accountname.' ('.$currencyabb.')';
 
         // ---- opening balance ----

@@ -4,6 +4,8 @@
 
 The VAT registers list every document line with its tax code, net amount and VAT, per document type. The **VAT Report** and the balance sheet use the same figures, so they always agree.
 
+**Foreign currency.** A document in a foreign currency is converted to AED at its own exchange rate, the rate of its date of supply — the VAT return boxes too. A VAT payment to the FTA or a refund from it (a payment or receipt without a party) keeps the exchange rate of the day it was entered: **VAT Paid**, **VAT Received** and the VAT balance count it at that rate, so a later change of the currency's rate does not change the VAT you settled. Payments entered before this rate was kept count at the currency's current rate.
+
 ## The VAT return
 
 Open **VAT Return** (Classic *VAT → VAT Return*, Panel *VAT Reports → VAT Return*), choose the year and the tax period.

@@ -11,6 +11,7 @@ use App\Filament\Resources\Expenses\Tables\ExpensesTable;
 use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Account;
 use App\Models\ExpenseMain;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -168,8 +169,8 @@ class ExpenseResource extends Resource
 
         $typeacc = accounttypename($row->type);
         $path = ($row->type == $row->parentcategory)
-            ? $typeacc.' > '.$row->name
-            : $typeacc.' > '.fetchsubaccountname($row->parentcategory).' > '.$row->name;
+            ? $typeacc.' > '.AccountCodes::label($row->code ?? null, $row->name)
+            : $typeacc.' > '.fetchsubaccountname($row->parentcategory).' > '.AccountCodes::label($row->code ?? null, $row->name);
 
         return $path.' ('.number_format((float) fetchaccountbal($row->id)[1], 2).' '.fetchcurrencyabb($row->currency).')';
     }

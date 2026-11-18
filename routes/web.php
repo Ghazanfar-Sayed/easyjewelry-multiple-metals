@@ -468,6 +468,9 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/vatreportsalesreturns', [Pages\VatreportsalesreturnsController::class, 'index'])->name('vatreportsalesreturns');
         Route::get('/vatreportzerorated', [Pages\VatreportzeroratedController::class, 'index'])->name('vatreportzerorated');
         Route::get('/viewaccounts', [Pages\ViewaccountsController::class, 'index'])->name('viewaccounts');
+        // FTA plan R1.4: account numbers (system accounts + "Number accounts"), opened by viewaccounts
+        Route::get('/accountcodes', [Pages\AccountcodesController::class, 'index'])->name('accountcodes');
+        Route::post('/accountcodes', [Pages\AccountcodesController::class, 'store']);
         Route::get('/viewbarcodes', [Pages\ViewbarcodesController::class, 'index'])->name('viewbarcodes');
         Route::get('/barcodehistory', [Pages\BarcodehistoryController::class, 'index'])->name('barcodehistory');
         Route::get('/viewbill', [Pages\ViewbillController::class, 'index'])->name('viewbill');

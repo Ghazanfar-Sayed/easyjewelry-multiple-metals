@@ -7,6 +7,7 @@ use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
 use App\Models\Account;
 use App\Services\CorporateTaxService;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -97,6 +98,9 @@ class AccountsTable
             ->striped()
             ->columns([
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
+                // FTA plan R1.4: the QuickBooks account number (a Shareholders account: the system one)
+                TextColumn::make('code')->label('Account No.')->sortable()->searchable()->placeholder('—')
+                    ->state(fn (Account $record) => $record->isShareholders() ? AccountCodes::system('shareholders') : $record->code),
                 TextColumn::make('type')->label('Account Type')->badge()->sortable()
                     ->formatStateUsing(fn (Account $record) => AccountResource::typePath($record)),
                 TextColumn::make('name')->label('Name')->sortable()->searchable()->weight('bold')

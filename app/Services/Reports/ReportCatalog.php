@@ -100,10 +100,10 @@ class ReportCatalog
     private function trialBalance(string $from, string $to, ?int $branch): array
     {
         $tb = app(TrialBalanceService::class)->build($from, $to, $branch);
-        $rows = array_map(fn ($r) => [$this->cell($r['label'] ?? ''), $this->cell($r['note'] ?? ''), $r['debit'] ?? '', $r['credit'] ?? ''], $tb['rows']);
-        $rows[] = ['Total', '', $tb['debit'], $tb['credit']];
+        $rows = array_map(fn ($r) => [$this->cell($r['code'] ?? ''), $this->cell($r['label'] ?? ''), $this->cell($r['note'] ?? ''), $r['debit'] ?? '', $r['credit'] ?? ''], $tb['rows']);
+        $rows[] = ['', 'Total', '', $tb['debit'], $tb['credit']];
 
-        return [['title' => 'Trial balance', 'headers' => ['Account', 'Note', 'Debit', 'Credit'], 'rows' => $rows]];
+        return [['title' => 'Trial balance', 'headers' => ['Account No.', 'Account', 'Note', 'Debit', 'Credit'], 'rows' => $rows]];
     }
 
     private function generalLedger(string $from, string $to, ?int $branch): array

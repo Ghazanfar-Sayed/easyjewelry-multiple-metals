@@ -123,6 +123,9 @@ class VatReturnService
 
             foreach ($rows as $documentLines) {
                 $first = $documentLines->first();
+                // the document's own rate (FTA plan R1.5 leaves the boxes here): a foreign-currency
+                // supply is converted into AED at the rate of its date of supply (Federal Decree-Law
+                // No. 8 of 2017 on VAT, Art. 69), never at the rate of the payment that settled it
                 $rate = (float) $first->rate ?: 1.0;
                 $fix = (int) $first->doctype === 2;
                 $taxable = (int) $first->tax === 1;
