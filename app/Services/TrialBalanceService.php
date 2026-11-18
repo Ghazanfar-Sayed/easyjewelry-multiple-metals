@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\PartyType;
 use App\Support\AccountCodes;
 use App\Support\ChequePayment;
+use App\Support\PaymentRate;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -461,6 +462,12 @@ class TrialBalanceService
      * scheme instalment only reaches the party once its tbl_scheme_details row is status 1
      * (fetchpartbals()); until then it is a deposit the company holds. No party: a VAT payment
      * or refund, the way every VAT report reads it.
+     *
+     * FTA plan R1.5 (F11): the bank side is valued at today's rate, as every currency balance here,
+     * but a VAT payment / refund settles VAT at the payment's own rate (tbl_transaction_currency.
+     * exchangerate, taken when it was saved; App\Services\VatRegisterService::payments() reads the
+     * same), so VAT Payable equals the VAT Report. The difference between the two rates is an
+     * exchange difference. A payment saved before the rate was kept (NULL) uses today's rate.
      */
     private function currencyTransactions(): void
     {
@@ -476,7 +483,7 @@ class TrialBalanceService
                 'receive' => '(case when tc.type = 2 then coalesce(tc.amount, 0) else 0 end)',
                 'receive_party' => '(case when tc.type = 2 and (tc.schemedetailsidpaid = 0 or sd.status = 1) then coalesce(tc.amount, 0) else 0 end)',
             ],
-            ['bank' => 'tc.bank_account', 'party' => 'tc.party', 'currency' => 'tc.currency'],
+            ['bank' => 'tc.bank_account', 'party' => 'tc.party', 'currency' => 'tc.currency', 'payrate' => 'tc.exchangerate'],
             ['Cash Book', 'Payment / Receipt', 'tc.id'],
         );
 
@@ -488,8 +495,11 @@ class TrialBalanceService
             $this->post($this->accountKey($row['bank']), $v['pay'], -1, $rate);
 
             if ((int) $row['party'] === 0) {
-                $this->post('vat', $v['pay'], 1, $rate);
-                $this->post('vat', $v['receive'], -1, $rate);
+                $vatRate = PaymentRate::of($row['payrate'], $rate);
+                $this->post('vat', $v['pay'], 1, $vatRate);
+                $this->post('vat', $v['receive'], -1, $vatRate);
+                $this->post('exchange_difference', $v['pay'], 1, $rate - $vatRate);
+                $this->post('exchange_difference', $v['receive'], -1, $rate - $vatRate);
 
                 continue;
             }

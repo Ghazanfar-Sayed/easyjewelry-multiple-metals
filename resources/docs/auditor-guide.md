@@ -57,7 +57,7 @@ Before a file is handed out the software checks it (the FTA's output control): t
 
 ## VAT rounding
 
-VAT is worked out **per line**: line VAT = line taxable amount × the VAT rate, rounded half up (0.005 → 0.01) to {{amount_accuracy}} decimals, the company's amount accuracy. The document's VAT is the sum of its rounded line VAT; a rounding amount entered on the document (shown separately) adjusts the document total, not the line VAT. The VAT return adds the stored line amounts of the period and rounds each box to 2 decimals. Amounts in a foreign currency are converted to AED at the document's exchange rate, line by line.
+VAT is worked out **per line**: line VAT = line taxable amount × the VAT rate, rounded half up (0.005 → 0.01) to {{amount_accuracy}} decimals, the company's amount accuracy. The document's VAT is the sum of its rounded line VAT; a rounding amount entered on the document (shown separately) adjusts the document total, not the line VAT. The VAT return adds the stored line amounts of the period and rounds each box to 2 decimals. Amounts in a foreign currency are converted to AED at the document's exchange rate (the rate of the date of supply, Federal Decree-Law No. 8 of 2017, Art. 69), line by line, in the registers and in every VAT return box. A VAT payment to or refund from the FTA in a foreign currency is converted at the payment's own rate, stored with the payment when it is entered (`tbl_transaction_currency.exchangerate`): VAT Paid, VAT Received, the VAT balance and VAT Payable on the trial balance use it, and the difference to the bank's current-rate value is an exchange difference. A payment entered before the rate was stored is converted at the currency's current rate.
 
 ## Points to confirm with the tax agent
 

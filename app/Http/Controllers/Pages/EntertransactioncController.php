@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Services\Ai\AiDrafts;
 use App\Support\Legacy;
+use App\Support\PaymentRate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -52,6 +53,8 @@ class EntertransactioncController extends PageController
             'chequedate' => todbdate($request->input('chequedate'), '1970-01-01'),
             'bank_account' => (int) $request->input('bank_account'),
             'amount' => (float) $request->input('amount', 0),
+            // PORT-ERA ADDITION (FTA plan R1.5): the rate the payment is made at (App\Support\PaymentRate)
+            'exchangerate' => PaymentRate::forSave($request->input('currency')),
             'creator' => Legacy::userId(),
             'branch' => (int) $request->input('entertransactioncbranch'),
         ]);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\PaymentRate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -52,6 +53,8 @@ class EdittransactioncController extends PageController
             'chequedate' => todbdate($request->input('chequedate'), '1970-01-01'),
             'bank_account' => (int) $request->input('bank_account'),
             'amount' => (float) $request->input('amount', 0),
+            // PORT-ERA ADDITION (FTA plan R1.5): kept while the currency stays (App\Support\PaymentRate)
+            'exchangerate' => PaymentRate::forSave($request->input('currency'), $id),
         ]);
         recordTransactionCurrencyAudit($id, 'Edited', Legacy::userId(), $before);
 

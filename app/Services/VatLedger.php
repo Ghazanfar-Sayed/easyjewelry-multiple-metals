@@ -16,9 +16,12 @@ namespace App\Services;
  * - the net (taxable) amounts are the amounts of the lines that carry VAT, not VAT ÷ 5 %;
  * - zero-rated sales are every line without VAT (the whole of a tax-free document), sales returns
  *   negative;
- * - a VAT payment / refund is a currency transaction without a party; tbl_transaction_currency keeps
- *   no rate, so a payment in another currency counts at its currency's current rate (FTA payments are
- *   in AED in practice).
+ * - a VAT payment / refund is a currency transaction without a party. FTA plan R1.5: one in another
+ *   currency counts at the payment's own rate (tbl_transaction_currency.exchangerate, taken when it was
+ *   saved, App\Support\PaymentRate), so the VAT it settled does not move with a later rate; a payment
+ *   saved before that rate was kept counts at its currency's current rate, as before. Only VAT Paid /
+ *   Received and so the balance use it: the VAT on documents (and every VAT return box) stays at the
+ *   document's rate, the rate of the date of supply (Federal Decree-Law No. 8 of 2017, Art. 69).
  */
 class VatLedger
 {
