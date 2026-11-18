@@ -22,7 +22,7 @@ The VAT, the line totals and the invoice total are worked out **on the server** 
 
 ## Date of supply
 
-Leave it empty when the goods are handed over on the invoice date. Fill it when the supply happened on another day: the VAT return uses the invoice date, and the date of supply prints on the invoice.
+The **Date of supply** field (Classic: next to the invoice date on every create and edit invoice page; Panel: under the lines) shows the invoice date and follows it while you leave it alone. Change it only when the goods are handed over on another day (an order delivered later). A date that does not exist (31/02) is refused. When it differs from the invoice date it is kept with the invoice, printed on the tax invoice and shown in the audit log; the VAT return uses the invoice date.
 
 ## Tax code of a line
 

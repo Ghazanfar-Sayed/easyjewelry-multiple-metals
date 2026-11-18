@@ -176,6 +176,8 @@ class InvoiceAuditService
                 'id' => (int) $row->id,
                 'ref' => (string) $row->invoicerefnumber,
                 'date' => (string) $row->date,
+                // FTA plan F6 / R1.3: the date of supply (blank: the invoice date)
+                'supply_date' => (string) ($row->supply_date ?? ''),
                 'party_name' => static::partyName($row->party),
                 'type' => ((int) $row->invoicetype === 2) ? 'Fix' : 'Unfix',
                 'hedge' => ((int) $row->invoicehedgetype === 1) ? 'Hedge' : 'W/O Hedge',
@@ -278,10 +280,14 @@ class InvoiceAuditService
         ];
     }
 
+    /** Header fields added after snapshots were first written: not compared against a snapshot without them. */
+    protected const NEWER_HEADER_FIELDS = ['supply_date'];
+
     public static function headerFields(): array
     {
         return [
             ['label' => 'Date', 'key' => 'date', 'type' => 'date'],
+            ['label' => 'Date of supply', 'key' => 'supply_date', 'type' => 'date'],
             ['label' => 'Reference', 'key' => 'ref', 'type' => 'text'],
             ['label' => 'Customer', 'key' => 'party_name', 'type' => 'text'],
             ['label' => 'Type', 'key' => 'type', 'type' => 'text'],
@@ -445,6 +451,9 @@ class InvoiceAuditService
         }
 
         foreach (static::headerFields() as $field) {
+            if (! array_key_exists($field['key'], $before) && array_key_exists($field['key'], $after) && in_array($field['key'], self::NEWER_HEADER_FIELDS, true)) {
+                continue; // a field an older snapshot does not have
+            }
             $old = $before[$field['key']] ?? '';
             $new = $after[$field['key']] ?? '';
             if (! static::sameValue($old, $new, $field['type'])) {

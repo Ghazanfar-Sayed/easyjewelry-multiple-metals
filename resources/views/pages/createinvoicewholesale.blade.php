@@ -211,6 +211,9 @@
           </div>
           </div>
 
+          {{-- FTA plan R1.3: the date of supply --}}
+          @include('partials.supply-date', ['supplyDate' => null, 'col' => 'col-md-3'])
+
             <div class="col-md-3">
             <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">

@@ -88,8 +88,29 @@ class ClassicInvoiceInput
             return 'The exchange rate must be above 0.';
         }
 
+        // FTA plan R1.3: the date of supply, when one is given, is a real date
+        $supply = trim((string) $request->input('supply_date', ''));
+        if ($supply !== '' && ! ClassicDocumentInput::isDate($supply)) {
+            return 'Enter the date of supply as dd/mm/yyyy, or leave it blank when it is the invoice date.';
+        }
+
         // FTA plan R1.1: a tax code chosen for a line (permission, an active code, a reason)
         return TaxCodeOverride::requestError($request, 'invoice', (int) $request->input('invoicetax') === 1);
+    }
+
+    /**
+     * FTA plan R1.3: the date of supply to store (Y-m-d), or null when it is blank or the invoice date
+     * itself (the print then shows the invoice date), as the panel stores it (InvoiceSaver::supplyDate()).
+     */
+    public static function supplyDate(Request $request, ?string $invoiceDate): ?string
+    {
+        $supply = trim((string) $request->input('supply_date', ''));
+        if ($supply === '' || ! ClassicDocumentInput::isDate($supply)) {
+            return null;
+        }
+        $supply = todbdate($supply);
+
+        return $supply !== substr((string) $invoiceDate, 0, 10) ? $supply : null;
     }
 
     /**

@@ -83,6 +83,8 @@ class Createinvoice1Controller extends PageController
                     'metalgrate' => (float) $request->input('metalgrate'),
                     'metalexchangerate' => (float) $request->input('metalexchangerate'),
                     'date' => $date,
+                    // FTA plan R1.3: the date of supply (null: the invoice date)
+                    'supply_date' => ClassicInvoiceInput::supplyDate($request, $date),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $request->input('currency'),
                     'exchangerate' => (float) $request->input('exchangeratecreateinvoice'),
