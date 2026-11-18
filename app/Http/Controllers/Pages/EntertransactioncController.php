@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Support\TransactionMath;
 use App\Services\Ai\AiDrafts;
 use App\Support\Legacy;
 use App\Support\PaymentRate;
@@ -47,6 +48,11 @@ class EntertransactioncController extends PageController
         // PORT-ERA ADDITION (user decision 2026-11-18): the Exchange Rate field must be above 0
         if (($rateError = PaymentRate::error($request->input(PaymentRate::FIELD), $request->input('currency'))) !== null) {
             return swal_redirect('Please try again !', $rateError)->withInput();
+        }
+        // PORT-ERA ADDITION (user decision 2026-11-18): the payment is made in its bank's currency (the legacy page
+        // only checked it in the browser); for the Federal Tax Authority (party 0) the posted currency is the one picked
+        if (($bankError = TransactionMath::bankCurrencyError($request->input('bank_account'), $request->input('currency'))) !== null) {
+            return swal_redirect('Please try again !', $bankError)->withInput();
         }
 
         $id = DB::table('tbl_transaction_currency')->insertGetId([

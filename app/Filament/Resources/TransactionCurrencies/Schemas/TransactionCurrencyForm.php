@@ -26,10 +26,16 @@ use Illuminate\Validation\Rule;
  * Legacy behaviours reproduced:
  *  - branch = the user's branch; a user who sees every branch picks it first
  *    (the legacy "choose branch" modal) and the branch is fixed on edit;
- *  - party list = fetchselectparty($branch) + "Federal Tax Authority" (party 0, currency 1);
+ *  - party list = fetchselectparty($branch) + "Federal Tax Authority" (party 0);
  *  - the currency follows the party (ajaxgetpartybal) and is read-only;
  *  - bank = fetchselectaccount($branch, 1) restricted to the transaction currency
  *    (legacy swal "Wrong Bank Selected" when the currencies differed);
+ *
+ * PORT-ERA ADDITION (user decision 2026-11-18): a VAT payment to / refund from the Federal Tax Authority
+ * (party 0) may be in a foreign currency. The FTA has no currency of its own, so the payment is made in the
+ * currency of the bank used: choosing the FTA sets AED and makes Currency a choice; the bank list shows every
+ * bank, and a bank in another currency switches the payment to the bank's currency; changing the currency
+ * clears a bank of another one. The Exchange Rate field then works as for any party.
  *  - cheque date / number only for the Cheque method (cleared otherwise; the legacy JS compared
  *    the method with 2, which is the "Credit/Debit Card" option - the label is used here);
  *  - party balance box (includes/partybalance.php) refreshed when the party changes.
@@ -129,7 +135,8 @@ class TransactionCurrencyForm
 
                                     return;
                                 }
-                                $currency = (int) $state === 0 ? 1 : (int) fetchpartycurrency($state);
+                                // the Federal Tax Authority: AED to start with, the currency of the bank used can be chosen
+                                $currency = TransactionMath::isFta($state) ? 1 : (int) fetchpartycurrency($state);
                                 $set('currency', $currency);
                                 // another currency: its rate today; the same one keeps the rate typed
                                 if ((int) $previous !== $currency || ! (InvoiceMath::num($get(PaymentRate::FIELD)) > 0) || PaymentRate::isBase($currency)) {
@@ -141,9 +148,18 @@ class TransactionCurrencyForm
                         Select::make('currency')
                             ->label('Currency')
                             ->options(fn () => TransactionMath::currencyAbbreviations())
-                            ->disabled()
+                            // the party's currency; the Federal Tax Authority's is chosen (decision 2026-11-18)
+                            ->disabled(fn (Get $get): bool => ! TransactionMath::isFta($get('party')))
                             ->dehydrated()
                             ->required()
+                            ->selectablePlaceholder(false)
+                            ->live()
+                            ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                                if (TransactionMath::bankCurrencyError($get('bank_account'), $state) !== null) {
+                                    $set('bank_account', null);
+                                }
+                                $set(PaymentRate::FIELD, PaymentRate::fieldValue($state));
+                            })
                             ->columnSpan(2),
 
                         TextInput::make('memo')
@@ -168,13 +184,23 @@ class TransactionCurrencyForm
 
                         Select::make('bank_account')
                             ->label('Bank')
-                            ->options(fn (Get $get) => TransactionMath::accountOptions($get('branch'), $get('currency')))
+                            // the Federal Tax Authority: every bank, the payment follows the bank's currency
+                            ->options(fn (Get $get) => TransactionMath::accountOptions($get('branch'), TransactionMath::isFta($get('party')) ? null : $get('currency')))
                             ->placeholder('Select Bank')
                             ->searchable()
                             ->required()
+                            ->live()
+                            ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                                if (! TransactionMath::isFta($get('party')) || TransactionMath::bankCurrencyError($state, $get('currency')) === null) {
+                                    return;
+                                }
+                                $currency = TransactionMath::accountCurrency($state);
+                                $set('currency', $currency);
+                                $set(PaymentRate::FIELD, PaymentRate::fieldValue($currency));
+                            })
                             ->rule(fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
-                                if ($value !== null && $value !== '' && TransactionMath::accountCurrency($value) !== (int) $get('currency')) {
-                                    $fail('Wrong Bank Selected');
+                                if (($error = TransactionMath::bankCurrencyError($value, $get('currency'))) !== null) {
+                                    $fail($error);
                                 }
                             })
                             ->columnSpan(2),
