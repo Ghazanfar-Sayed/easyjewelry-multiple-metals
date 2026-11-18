@@ -15,6 +15,9 @@
           <div class="col-sm-6">
             <h1>Metal Sales</h1>
           </div>
+          <div class="col-sm-6 text-right">
+            @include('partials.void-actions', ['onViewPage' => true, 'row' => $roweditinvoice, 'type' => 9, 'noun' => \App\Support\DebitNote::isDebitNote($roweditinvoice) ? 'debit note' : 'invoice'])
+          </div>
         </div>
       </div><!-- /.container-fluid -->
     </section>

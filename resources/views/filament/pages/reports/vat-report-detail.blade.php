@@ -15,7 +15,7 @@
             <thead>
                 <tr>
                     <th class="num">Total</th>
-                    <th class="num">VAT Balance</th>
+                    <th class="num">Total VAT</th>
                 </tr>
             </thead>
             <tbody>

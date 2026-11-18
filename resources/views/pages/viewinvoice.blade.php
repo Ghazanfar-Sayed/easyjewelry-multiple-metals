@@ -24,6 +24,7 @@
             @if ($rowuser->role == 1)
             <a class="btn btn-info" href="{{ url('/invoiceaudit') }}?invoice={{ (int) $id }}"><i class="fas fa-history"></i> Audit Log</a>
             @endif
+            @include('partials.void-actions', ['onViewPage' => true, 'row' => $roweditinvoice, 'type' => 9, 'noun' => \App\Support\DebitNote::isDebitNote($roweditinvoice) ? 'debit note' : 'invoice'])
           </div>
         </div>
       </div><!-- /.container-fluid -->

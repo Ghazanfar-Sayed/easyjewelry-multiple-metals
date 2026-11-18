@@ -33,6 +33,7 @@ use Filament\Facades\Filament;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Js;
 use Livewire\Livewire;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
@@ -455,6 +456,79 @@ class FtaVoidDocumentTest extends TestCase
         // other deletes are not concerned
         $this->assertTrue(VoidedDocument::canDelete(LegacyDeleter::JOURNAL));
         $this->assertTrue(VoidedDocument::canDelete(5));
+    }
+
+    /**
+     * 2026-11-18: the classic VIEW page of each document has Void too (partials/void-actions with
+     * onViewPage, ejVoid → POST /ajax/ajaxvoid → reload), for a user with the list's delete permission,
+     * gone once voided (the VOID banner shows); a view page has no Delete.
+     */
+    public function test_each_classic_view_page_voids_its_document(): void
+    {
+        [$invoice] = $this->invoice();
+        $note = $this->row('tbl_invoice', ['invoicetype' => 2, 'invoicetax' => 1, 'date' => '2034-04-20', 'party' => $this->customer, 'currency' => 1, 'exchangerate' => 1,
+            'subtotal' => 100, 'vat' => 5, 'total' => 105, 'subtotalmaking' => 100, 'totalmaking' => 105, 'roundoff' => 0, 'branch' => 1,
+            'debit_note_of' => $invoice, 'debit_note_reason' => 'Price agreed later']);
+        [$bill] = $this->bill();
+        [$wholesale] = $this->bill('2034-04-14');
+        [$salesReturn] = $this->salesReturn();
+        [$purchaseReturn] = $this->purchaseReturn();
+
+        $pages = [
+            ['/viewinvoice?id='.$invoice, LegacyDeleter::INVOICE, $invoice, 'invoice'],
+            ['/viewinvoice?id='.$note, LegacyDeleter::INVOICE, $note, 'debit note'],
+            ['/viewbill?id='.$bill, LegacyDeleter::BILL, $bill, 'bill'],
+            ['/viewbillwholesale?id='.$wholesale, LegacyDeleter::BILL, $wholesale, 'bill'],
+            ['/viewsalesreturn?id='.$salesReturn, LegacyDeleter::SALES_RETURN, $salesReturn, 'sales return'],
+            ['/viewpurchasereturn?id='.$purchaseReturn, LegacyDeleter::PURCHASE_RETURN, $purchaseReturn, 'purchase return'],
+        ];
+        $button = fn (int $type, int $id, string $noun): string => 'onclick="ejVoid('.$type.', '.$id.', '.Js::from($noun)->toHtml().')"';
+
+        // a user who may view but not delete sees no Void (ajaxvoid would refuse them)
+        $this->actingAs($this->viewPagesUser('view.clerk', ['view']));
+        foreach ($pages as [$url, $type, $id]) {
+            $this->get($url)->assertOk()->assertDontSee('ejVoid('.$type.', '.$id.',', false);
+        }
+
+        // a user with the delete permission (no administrator) voids from each view page
+        $this->actingAs($this->viewPagesUser('void.viewer', ['view', 'delete']));
+        foreach ($pages as [$url, $type, $id, $noun]) {
+            $this->get($url)->assertOk()->assertSee($button($type, $id, $noun), false)
+                ->assertDontSee('btndeleteview', false); // no Delete on a view page
+            $this->postJson('/ajax/ajaxvoid', ['id' => $id, 'type' => $type, 'void_reason' => 'Voided from '.$url])->assertOk()->assertJson(['voided' => true]);
+            // the reload: the VOID banner with the reason, no Void any more
+            $this->get($url)->assertOk()->assertSee('Voided from '.$url)->assertDontSee('ejVoid('.$type.', '.$id.',', false);
+        }
+        $this->assertTrue(VoidedDocument::isVoided('invoice', $note));
+        $this->assertTrue(VoidedDocument::isVoided('purchasereturn', $purchaseReturn));
+
+        // the variant view of an invoice (viewinvoice1) has it too
+        [$other] = $this->invoice('2034-04-21');
+        $this->actingAs($this->admin);
+        $this->get('/viewinvoice1?id='.$other)->assertOk()->assertSee($button(LegacyDeleter::INVOICE, $other, 'invoice'), false);
+
+        // a document of a filed VAT period: the view page offers Void, the server refuses with no password
+        [$filed] = $this->invoice('2034-02-10');
+        $this->get('/viewinvoice?id='.$filed)->assertOk()->assertSee($button(LegacyDeleter::INVOICE, $filed, 'invoice'), false);
+        $this->postJson('/ajax/ajaxvoid', ['id' => $filed, 'type' => LegacyDeleter::INVOICE, 'void_reason' => 'late'])
+            ->assertStatus(423)->assertJson(['closing' => true, 'passwordSet' => false]);
+        $this->assertFalse(VoidedDocument::isVoided('invoice', $filed));
+    }
+
+    /** A user (no administrator) who opens the four lists and view pages with these permissions of each document. */
+    private function viewPagesUser(string $name, array $actions): User
+    {
+        $role = Role::create(['name' => $name, 'allowedurls' => 'viewinvoices.php,viewinvoice.php,viewinvoice1.php,viewbills.php,viewbill.php,viewbillwholesale.php,'
+            .'viewsalesreturns.php,viewsalesreturn.php,viewpurchasereturns.php,viewpurchasereturn.php']);
+        DB::table('tbl_role_permission')->insert(['role_id' => $role->id, 'permission' => Permissions::ALL_USERS]);
+        foreach (['invoice', 'bill', 'sales_return', 'purchase_return'] as $group) {
+            foreach ($actions as $action) {
+                DB::table('tbl_role_permission')->insert(['role_id' => $role->id, 'permission' => $group.'.'.$action]);
+            }
+        }
+
+        return User::create(['username' => $name, 'useremail' => $name.'@example.com', 'password' => Hash::make('secret'),
+            'role' => $role->id, 'branch' => 0, 'deleted' => 0, 'last_activity' => now(), 'ipv4' => '', 'info' => '', 'notes' => '', 'color' => '', 'dppicid' => 0]);
     }
 
     public function test_an_administrator_still_deletes_in_both_uis(): void

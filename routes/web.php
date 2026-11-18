@@ -297,6 +297,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         // FTA plan F20: an administrator uploads a backup file / restores a listed backup
         Route::post('/generalbacupload', [Pages\GeneralbacController::class, 'upload'])->name('generalbacupload');
         Route::post('/generalbacrestore', [Pages\GeneralbacController::class, 'restore'])->middleware('throttle:10,1')->name('generalbacrestore');
+        // ... and archives a closed year (the panel's "Archive a year")
+        Route::post('/generalbacarchive', [Pages\GeneralbacController::class, 'archive'])->middleware('throttle:10,1')->name('generalbacarchive');
         // IP Blocking (port-era, admin only: "ipblocking" is in no role's allowedurls)
         Route::get('/ipblocking', [Pages\IpblockingController::class, 'index'])->name('ipblocking');
         Route::post('/ipblocking', [Pages\IpblockingController::class, 'store']);

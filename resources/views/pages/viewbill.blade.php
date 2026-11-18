@@ -22,11 +22,12 @@
           <div class="col-sm-6">
             <h1>Metal Purchases</h1>
           </div>
-          @if ($role == 1)
           <div class="col-sm-6 text-right">
+            @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/billaudit') }}?bill={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
+            @endif
+            @include('partials.void-actions', ['onViewPage' => true, 'row' => $roweditbill, 'type' => 16, 'noun' => 'bill'])
           </div>
-          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>

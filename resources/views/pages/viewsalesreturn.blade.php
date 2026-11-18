@@ -25,6 +25,7 @@
             @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/salesreturnaudit') }}?salesreturn={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
             @endif
+            @include('partials.void-actions', ['onViewPage' => true, 'row' => $roweditsalesreturn, 'type' => 21, 'noun' => 'sales return'])
           </div>
         </div>
       </div><!-- /.container-fluid -->
