@@ -39,6 +39,9 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
 
     public const TOTAL_LABEL = 'Amount';
 
+    /** The exchange rate (tbl_transaction_currency.exchangerate, FTA plan R1.5) came after the first snapshots. */
+    protected const NEWER_HEADER_FIELDS = ['exchange_rate'];
+
     /** Link columns of tbl_transaction_currency => label of the document they point at. */
     public const LINKS = [
         'invoiceidpaid' => 'Invoice',
@@ -92,6 +95,8 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
                 'cheque_date' => $isCheque ? (string) $row->chequedate : '',
                 'total' => $row->amount,
                 'currency' => (string) (DB::table('tbl_currency')->where('id', $row->currency)->value('currency_abbreviation') ?? ''),
+                // the rate the payment is made at (App\Support\PaymentRate); blank for one saved before it was kept
+                'exchange_rate' => $row->exchangerate ?? '',
                 'linked' => implode(', ', $linked),
                 'memo' => (string) $row->memo,
                 'creator' => static::userName($row->creator),
@@ -107,6 +112,16 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
         }
     }
 
+    /** A payment saved before its rate was kept has none: shown blank, not as 0. */
+    public static function displayValue($value, string $type): string
+    {
+        if ($type === 'rate' && ($value === null || $value === '')) {
+            return '';
+        }
+
+        return parent::displayValue($value, $type);
+    }
+
     public static function headerFields(): array
     {
         return [
@@ -119,6 +134,7 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
             ['label' => 'Cheque number', 'key' => 'cheque_number', 'type' => 'text'],
             ['label' => 'Cheque date', 'key' => 'cheque_date', 'type' => 'date'],
             ['label' => 'Currency', 'key' => 'currency', 'type' => 'text'],
+            ['label' => 'Exchange rate', 'key' => 'exchange_rate', 'type' => 'rate'],
             ['label' => 'Amount', 'key' => 'total', 'type' => 'amount'],
             ['label' => 'Linked to', 'key' => 'linked', 'type' => 'text'],
             ['label' => 'Memo', 'key' => 'memo', 'type' => 'text'],

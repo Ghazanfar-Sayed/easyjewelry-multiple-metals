@@ -5,8 +5,10 @@ namespace App\Filament\Resources\TransactionCurrencies\Schemas;
 use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
 use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\EditGuardField;
+use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
+use App\Support\PaymentRate;
 use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -31,6 +33,11 @@ use Illuminate\Validation\Rule;
  *  - cheque date / number only for the Cheque method (cleared otherwise; the legacy JS compared
  *    the method with 2, which is the "Credit/Debit Card" option - the label is used here);
  *  - party balance box (includes/partybalance.php) refreshed when the party changes.
+ *
+ * PORT-ERA ADDITION (user decision 2026-11-18, QuickBooks style): an Exchange Rate field, the rate the
+ * payment is made at (tbl_transaction_currency.exchangerate, App\Support\PaymentRate): prefilled with
+ * the currency's rate and refilled when the party brings another currency, editable, above 0, at the
+ * exchange-rate accuracy; 1 and read-only for the base currency. The edit form shows the stored rate.
  */
 class TransactionCurrencyForm
 {
@@ -113,14 +120,21 @@ class TransactionCurrencyForm
                             ->searchable()
                             ->required()
                             ->live()
-                            ->afterStateUpdated(function ($state, Set $set) {
+                            ->afterStateUpdated(function ($state, Get $get, Set $set) {
                                 $set('bank_account', null);
+                                $previous = $get('currency');
                                 if ($state === null || $state === '') {
                                     $set('currency', null);
+                                    $set(PaymentRate::FIELD, PaymentRate::fieldValue(null));
 
                                     return;
                                 }
-                                $set('currency', (int) $state === 0 ? 1 : (int) fetchpartycurrency($state));
+                                $currency = (int) $state === 0 ? 1 : (int) fetchpartycurrency($state);
+                                $set('currency', $currency);
+                                // another currency: its rate today; the same one keeps the rate typed
+                                if ((int) $previous !== $currency || ! (InvoiceMath::num($get(PaymentRate::FIELD)) > 0) || PaymentRate::isBase($currency)) {
+                                    $set(PaymentRate::FIELD, PaymentRate::fieldValue($currency));
+                                }
                             })
                             ->columnSpan(2),
 
@@ -163,7 +177,7 @@ class TransactionCurrencyForm
                                     $fail('Wrong Bank Selected');
                                 }
                             })
-                            ->columnSpan(3),
+                            ->columnSpan(2),
 
                         TextInput::make('amount')
                             ->label('Amount')
@@ -172,12 +186,38 @@ class TransactionCurrencyForm
                             ->step(1 / (10 ** $amountAccuracy))
                             ->required()
                             ->suffix(fn (Get $get) => fetchcurrencyabb($get('currency') ?: 1))
-                            ->columnSpan(3),
+                            ->columnSpan(2),
+
+                        self::exchangeRateField()->columnSpan(2),
                     ]),
 
                 TransactionMath::partyBalanceSection(),
 
                 ClosingDateFields::passwordField(),
             ]);
+    }
+
+    /**
+     * The rate the payment is made at (App\Support\PaymentRate): today's rate of the currency, editable,
+     * above 0, at the exchange-rate accuracy (as the invoice / bill Exchange Rate fields); 1 and
+     * read-only for the base currency.
+     */
+    public static function exchangeRateField(): TextInput
+    {
+        return TextInput::make(PaymentRate::FIELD)
+            ->label('Exchange Rate')
+            ->numeric()
+            ->required()
+            ->default(fn () => PaymentRate::fieldValue(null))
+            ->step(1 / (10 ** InvoiceMath::rateAccuracy()))
+            ->readOnly(fn (Get $get): bool => PaymentRate::isBase($get('currency')))
+            ->helperText(fn (Get $get): ?string => PaymentRate::isBase($get('currency'))
+                ? null
+                : fetchcurrencyabb(1).' per 1 '.fetchcurrencyabb($get('currency')))
+            ->rule(fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                if (($error = PaymentRate::error($value ?? '', $get('currency'))) !== null) {
+                    $fail($error);
+                }
+            });
     }
 }

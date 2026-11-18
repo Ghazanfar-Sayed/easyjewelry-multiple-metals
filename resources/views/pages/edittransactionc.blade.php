@@ -191,7 +191,7 @@
         <br>
 
         <div class="row">
-            <div class="col-md-6">
+            <div class="col-md-4">
             <div class="input-group mb-3">
 
               <div class="input-group-prepend" >
@@ -202,7 +202,7 @@
               </div>
 
             </div>
-            <div class="col-md-6">
+            <div class="col-md-4">
                         <div class="input-group mb-3">
                             <div class="input-group-prepend" >
                                 <span class="input-group-text" ><b>Amount</b></span>
@@ -214,6 +214,20 @@
 
             </div>
         </div>
+            {{-- PORT-ERA ADDITION (user decision 2026-11-18): the payment's stored rate, refilled when the currency
+                 changes, editable; 1 and read-only for the base currency (App\Support\PaymentRate) --}}
+            <div class="col-md-4">
+                        <div class="input-group mb-3">
+                            <div class="input-group-prepend" >
+                                <span class="input-group-text" ><b>Exchange Rate</b></span>
+                            </div>
+                            <input type="text" class="form-control autonumericexchangerate" id="exchangerate" name="exchangerate" aria-label="Exchange Rate" autocomplete="off" value="1" readonly required>
+                            <div class="input-group-append">
+                                <span class="input-group-text"><i class="fas fa-chart-line" style="color:black"></i></span>
+                            </div>
+                        </div>
+                        <small class="text-muted exchangerate_hint"></small>
+            </div>
 
 
 
@@ -292,6 +306,8 @@ $(document).ready (function (){
 
   AutoNumeric.multiple(".autonumericamount",null, autonumericamount);
 
+  @include('pages.partials.payment-rate-js')
+
 
 
   $('.party').on('change', function() {
@@ -303,9 +319,11 @@ $('.bank_account').data('selectize').setValue('',true);
 
   if(pid == 0){
 
+      var previousCurrency = $('#currency').val();
       $('#currency').val(1);
       $('#currencyabb').val("{{ fetchcurrencyabb(1) }}");
       $(".currency_abbchange").html("<b>{{ fetchcurrencyabb(1) }}</b>");
+      refreshPaymentRate(previousCurrency, "{{ fetchcurrencyabb(1) }}");
 
     }else{
 
@@ -323,9 +341,12 @@ $('.bank_account').data('selectize').setValue('',true);
 
 
 
+      // the stored currency (set below on load) keeps the stored rate; another one takes today's
+      var previousCurrency = $('#currency').val();
       $('#currency').val(data[3]);
       $('#currencyabb').val(data[4]);
       $(".currency_abbchange").html("<b>"+data[4]+"</b>");
+      refreshPaymentRate(previousCurrency, data[4]);
 
 
 
@@ -407,6 +428,14 @@ $('.bank_account').data('selectize').setValue('',true);
 
   $('.bank_account').data('selectize').setValue({{ (int) $rowedittransactionc->bank_account }} );
   AutoNumeric.getAutoNumericElement('#amount').set({{ (float) $rowedittransactionc->amount }} );
+  // PORT-ERA ADDITION: the stored rate (today's for a payment saved without one); 1 read-only for the base currency
+  AutoNumeric.getAutoNumericElement('#exchangerate').set({{ $paymentRate }});
+  @if (\App\Support\PaymentRate::isBase($rowedittransactionc->currency))
+  $('#exchangerate').prop('readonly', true);
+  @else
+  $('#exchangerate').prop('readonly', false);
+  $('.exchangerate_hint').text(baseCurrencyAbb + ' per 1 ' + @json((string) ($rowcurrencyeditransactionc->currency_abbreviation ?? '')));
+  @endif
 
 
 

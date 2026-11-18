@@ -20,7 +20,7 @@ use League\CommonMark\Extension\HeadingPermalink\HeadingPermalinkExtension;
  * The facts that come from the software are not typed into the text but filled in when it is shown, so
  * they cannot drift: {{version}}, {{vendor}}, {{tax_codes}} (tbl_vat_code), {{vat_boxes}} (the VAT 201
  * boxes and the code → box map of VatReturnService), {{gl_sources}}, {{faf_fields}} (FafExportService),
- * {{password_rules}} (PasswordPolicy), {{amount_accuracy}}.
+ * {{password_rules}} (PasswordPolicy), {{amount_accuracy}}, {{exchange_rate_accuracy}}.
  */
 class Manual
 {
@@ -132,6 +132,7 @@ class Manual
             '{{version}}' => SoftwareIdentity::productVersion(),
             '{{vendor}}' => SoftwareIdentity::vendorName() ?: '(vendor name not set: FTA_VENDOR_NAME)',
             '{{amount_accuracy}}' => (string) (int) cfg('amount_accuracy'),
+            '{{exchange_rate_accuracy}}' => (string) (int) cfg('exchange_rate_accuracy', 4),
             '{{password_rules}}' => PasswordPolicy::describe(),
             '{{tax_codes}}' => self::taxCodes(),
             '{{vat_boxes}}' => self::vatBoxes(),

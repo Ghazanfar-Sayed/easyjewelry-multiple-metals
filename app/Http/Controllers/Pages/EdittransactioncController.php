@@ -25,8 +25,11 @@ class EdittransactioncController extends PageController
         validatepermission($sessionbranch, $branch);
 
         $rowcurrencyeditransactionc = DB::table('tbl_currency')->where('id', $rowedittransactionc->currency)->first();
+        // PORT-ERA ADDITION: the Exchange Rate field (the stored rate; today's for a payment saved without one)
+        $paymentRate = PaymentRate::fieldValue($rowedittransactionc->currency, $rowedittransactionc->exchangerate ?? null);
+        $currencyRates = PaymentRate::rates();
 
-        return view('pages.edittransactionc', compact('id', 'rowedittransactionc', 'branch', 'rowcurrencyeditransactionc'));
+        return view('pages.edittransactionc', compact('id', 'rowedittransactionc', 'branch', 'rowcurrencyeditransactionc', 'paymentRate', 'currencyRates'));
     }
 
     public function store(Request $request)
@@ -37,6 +40,11 @@ class EdittransactioncController extends PageController
 
         if (! $request->has('saveedittransaction')) {
             return back();
+        }
+
+        // PORT-ERA ADDITION (user decision 2026-11-18): the Exchange Rate field must be above 0
+        if (($rateError = PaymentRate::error($request->input(PaymentRate::FIELD), $request->input('currency'))) !== null) {
+            return swal_redirect('Please try again !', $rateError)->withInput();
         }
 
         $before = captureTransactionCurrencyState($id);
@@ -53,8 +61,9 @@ class EdittransactioncController extends PageController
             'chequedate' => todbdate($request->input('chequedate'), '1970-01-01'),
             'bank_account' => (int) $request->input('bank_account'),
             'amount' => (float) $request->input('amount', 0),
-            // PORT-ERA ADDITION (FTA plan R1.5): kept while the currency stays (App\Support\PaymentRate)
-            'exchangerate' => PaymentRate::forSave($request->input('currency'), $id),
+            // PORT-ERA ADDITION (FTA plan R1.5): the rate typed in the Exchange Rate field; none posted:
+            // kept while the currency stays (App\Support\PaymentRate)
+            'exchangerate' => PaymentRate::forSave($request->input('currency'), $id, $request->input(PaymentRate::FIELD)),
         ]);
         recordTransactionCurrencyAudit($id, 'Edited', Legacy::userId(), $before);
 
