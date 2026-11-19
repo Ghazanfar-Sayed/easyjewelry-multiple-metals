@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Invoices\Tables;
 
 use App\Filament\Resources\InvoiceAudits\InvoiceAuditResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\Invoice;
 use App\Services\Deletion\LegacyDeleter;
@@ -85,6 +86,7 @@ class InvoicesTable
                 TextColumn::make('created_at')->label('Created At')->sortable()->toggleable(),
                 TextColumn::make('edited_at')->label('Edited At')->sortable()->toggleable(),
                 LegacyList::attachmentColumn('invoices'),
+                EInvoiceActions::statusColumn('invoice'), // e-invoicing register (B2): Draft / Due soon / OVERDUE / Posted
             ])
             ->filters([
                 LegacyList::branchFilter(),

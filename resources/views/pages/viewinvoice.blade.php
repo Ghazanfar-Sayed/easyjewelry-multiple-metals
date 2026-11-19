@@ -29,6 +29,8 @@
             @if ($rowuser->role == 1)
             <a class="btn btn-info" href="{{ url('/invoiceaudit') }}?invoice={{ (int) $id }}"><i class="fas fa-history"></i> Audit Log</a>
             @endif
+            {{-- E-invoicing register (B2): Draft / Due in N days / OVERDUE / Posted badge and the Post button --}}
+            @include('partials.einvoice-status', ['type' => 'invoice', 'row' => $roweditinvoice])
             @include('partials.void-actions', ['onViewPage' => true, 'row' => $roweditinvoice, 'type' => 9, 'noun' => \App\Support\DebitNote::isDebitNote($roweditinvoice) ? 'debit note' : 'invoice'])
           </div>
         </div>

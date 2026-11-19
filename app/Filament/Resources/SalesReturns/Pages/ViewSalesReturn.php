@@ -8,6 +8,7 @@ use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Resources\SalesReturns\Tables\SalesReturnsTable;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\SalesReturn;
 use App\Services\Deletion\LegacyDeleter;
@@ -67,7 +68,8 @@ class ViewSalesReturn extends ViewRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        return DocumentViewActions::branchName($this->getRecord());
+        // e-invoicing register (B2): the branch and the Draft / Due in N days / OVERDUE / Posted badge
+        return EInvoiceActions::subheading('salesreturn', $this->getRecord());
     }
 
     protected function getHeaderActions(): array
@@ -77,6 +79,7 @@ class ViewSalesReturn extends ViewRecord
         $tip = $locked ? 'Returned items have been sold, put on layaway or listed on Shopify' : null;
 
         return [
+            EInvoiceActions::viewPageAction('salesreturn'), // e-invoicing register (B2): Post a draft (einvoice_post)
             DocumentViewActions::print(url('/admin/print/credit-note/'.$record->getKey()), 'Print Credit Note'),
             DocumentViewActions::ftaPrint(url('/admin/print/credit-note/'.$record->getKey()), 'salesreturn'),
             EditAction::make()->color('warning')

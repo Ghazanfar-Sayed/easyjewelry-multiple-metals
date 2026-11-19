@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PurchaseReturns\Tables;
 
 use App\Filament\Resources\PurchaseReturnAudits\PurchaseReturnAuditResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\PurchaseReturn;
 use App\Services\Deletion\LegacyDeleter;
@@ -51,6 +52,7 @@ class PurchaseReturnsTable
                 LegacyList::timestampColumn('created_at', 'Created', 'd/M/Y H:i'),
                 LegacyList::timestampColumn('edited_at', 'Edited', 'd/M/Y H:i')->color('danger'),
                 LegacyList::branchColumn(),
+                EInvoiceActions::statusColumn('purchasereturn'), // e-invoicing register (B2): Draft / Due soon / OVERDUE / Posted
             ])
             ->filters([
                 LegacyList::branchFilter(),

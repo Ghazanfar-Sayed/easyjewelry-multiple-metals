@@ -66,6 +66,8 @@ class EnsureAllowedUrl
         'corporatetaxpost' => 'vatreport',
         'corporatetaxprint' => 'vatreport',
         'voideddocuments' => 'vatreport',
+        // E-invoicing register (B2): the list is for VAT report users; posting needs einvoice_post
+        'einvoicing' => 'vatreport',
         'debitnote' => 'createinvoice',
         // supplier credit applied to a saved bill (App\Support\SupplierCredit) is an edit of the bill
         'applysuppliercredit' => 'editbill',

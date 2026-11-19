@@ -1913,6 +1913,13 @@
                       <p>Voided Documents</p>
                     </a>
                   </li>
+                  {{-- E-invoicing register (B2): drafts to post within 13 days, posted documents (Pages\EinvoicingController) --}}
+                  <li class="nav-item">
+                    <a href="{{ url('/einvoicing') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>E-Invoicing</p>
+                    </a>
+                  </li>
                 </ul>
               </li>
         @endif

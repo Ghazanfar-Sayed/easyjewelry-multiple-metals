@@ -7,6 +7,7 @@ use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\PurchaseReturn;
 use App\Services\Deletion\LegacyDeleter;
@@ -67,7 +68,8 @@ class ViewPurchaseReturn extends ViewRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        return DocumentViewActions::branchName($this->getRecord());
+        // e-invoicing register (B2): the branch and the Draft / Due in N days / OVERDUE / Posted badge
+        return EInvoiceActions::subheading('purchasereturn', $this->getRecord());
     }
 
     protected function getHeaderActions(): array
@@ -75,6 +77,7 @@ class ViewPurchaseReturn extends ViewRecord
         $record = $this->getRecord();
 
         return [
+            EInvoiceActions::viewPageAction('purchasereturn'), // e-invoicing register (B2): Post a draft (einvoice_post)
             DocumentViewActions::print(url('/admin/print/debit-note/'.$record->getKey()), 'Print Debit Note'),
             DocumentViewActions::ftaPrint(url('/admin/print/debit-note/'.$record->getKey()), 'purchasereturn'),
             EditAction::make()->color('warning')->visible(! VoidedDocument::rowVoided($record) && ! PostedDocument::rowPosted($record)),

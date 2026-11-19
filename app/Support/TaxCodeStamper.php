@@ -72,13 +72,19 @@ class TaxCodeStamper
 
     /**
      * Stamps the documents of $kind that have unstamped lines (all of them when $all); returns the
-     * number of lines.
+     * number of lines. $from / $to (Y-m-d): only the documents dated in that range (the e-invoicing
+     * register stamps the range it shows).
      */
-    public static function stampMissing(string $kind, bool $all = false, ?callable $progress = null): int
+    public static function stampMissing(string $kind, bool $all = false, ?callable $progress = null, ?string $from = null, ?string $to = null): int
     {
         [$header, $lines, $key] = self::DOCUMENTS[$kind];
 
-        $ids = DB::table($lines)->when(! $all, fn ($q) => $q->whereNull('vat_code'))->distinct()->orderBy($key)->pluck($key);
+        $ids = DB::table($lines.' as l')
+            ->when(! $all, fn ($q) => $q->whereNull('l.vat_code'))
+            ->when($from !== null || $to !== null, fn ($q) => $q->join($header.' as h', 'h.id', '=', 'l.'.$key)
+                ->when($from !== null, fn ($d) => $d->where('h.date', '>=', $from))
+                ->when($to !== null, fn ($d) => $d->where('h.date', '<=', $to)))
+            ->distinct()->orderBy('l.'.$key)->pluck('l.'.$key);
 
         $count = 0;
         foreach ($ids->chunk(500) as $chunk) {

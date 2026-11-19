@@ -119,6 +119,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
     });
     // Settings > General "AI Assistant" card (its own form; checks the generalset permission)
     Route::post('/generalset/ai', [Pages\AisettingsController::class, 'store'])->name('generalset.ai');
+    // E-invoicing register (B2): post tax documents from the register or a document's view page (checks einvoice_post itself)
+    Route::post('/einvoicepost', [Pages\EinvoicingController::class, 'post'])->name('einvoicepost');
 
     // ---- Modal form handlers (modals/*.php POST blocks) ----
     // Each modal form needs the role permission listed in Permissions::MODALS.
@@ -461,6 +463,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/debitnoteprint', [Pages\DebitnoteController::class, 'print'])->name('debitnoteprint');
         // FTA plan F16: the register of voided invoices, returns and bills
         Route::get('/voideddocuments', [Pages\VoideddocumentsController::class, 'index'])->name('voideddocuments');
+        // E-invoicing register (B2): drafts and posted tax documents, Post / Post selected (Pages\EinvoicingController)
+        Route::get('/einvoicing', [Pages\EinvoicingController::class, 'index'])->name('einvoicing');
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
         Route::get('/vatreportexpenses', [Pages\VatreportexpensesController::class, 'index'])->name('vatreportexpenses');
         Route::get('/vatreportpaid', [Pages\VatreportpaidController::class, 'index'])->name('vatreportpaid');

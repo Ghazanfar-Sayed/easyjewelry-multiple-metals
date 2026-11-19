@@ -26,6 +26,8 @@
             @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/salesreturnaudit') }}?salesreturn={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
             @endif
+            {{-- E-invoicing register (B2): Draft / Due in N days / OVERDUE / Posted badge and the Post button --}}
+            @include('partials.einvoice-status', ['type' => 'salesreturn', 'row' => $roweditsalesreturn])
             @include('partials.void-actions', ['onViewPage' => true, 'row' => $roweditsalesreturn, 'type' => 21, 'noun' => 'sales return'])
           </div>
         </div>

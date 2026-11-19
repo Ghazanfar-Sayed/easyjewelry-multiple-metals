@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Bills\Tables;
 use App\Filament\Resources\BillAudits\BillAuditResource;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
@@ -156,6 +157,7 @@ class BillsTable
                 LegacyList::timestampColumn('created_at', 'Created'),
                 LegacyList::timestampColumn('edited_at', 'Edited'),
                 LegacyList::attachmentColumn('bills'),
+                EInvoiceActions::statusColumn('bill'), // e-invoicing register (B2): Draft / Due soon / OVERDUE / Posted
             ])
             ->filters([
                 LegacyList::branchFilter(),

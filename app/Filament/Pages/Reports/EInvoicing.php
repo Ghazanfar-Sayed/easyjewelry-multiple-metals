@@ -1,0 +1,225 @@
+<?php
+
+namespace App\Filament\Pages\Reports;
+
+use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
+use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\LegacyOptions;
+use App\Models\EInvoiceRegisterRow;
+use App\Services\EInvoice\PostingService;
+use App\Support\EInvoiceUi;
+use App\Support\Legacy;
+use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\FontWeight;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Livewire\Attributes\Url;
+use UnitEnum;
+
+/**
+ * "VAT Filing › E-Invoicing" (e-invoicing register B2): the invoices, debit notes, bills, expenses, credit
+ * notes and debit notes in the register (App\Services\EInvoice\PostingService::registerQuery), drafts to
+ * post within 13 days of their date and posted documents — tiles, filters, View / Edit (drafts) / Post per
+ * row and "Post selected". Open to VAT report users; posting needs einvoice_post. The classic /einvoicing
+ * shows the same.
+ */
+class EInvoicing extends Page implements HasTable
+{
+    use HasPropertyFilters;
+    use InteractsWithTable;
+
+    protected static string|UnitEnum|null $navigationGroup = 'VAT Filing';
+
+    protected static ?string $navigationLabel = 'E-Invoicing';
+
+    protected static ?string $title = 'E-Invoicing';
+
+    protected static ?int $navigationSort = 5;
+
+    protected static ?string $slug = 'reports/e-invoicing';
+
+    protected string $view = 'filament.pages.reports.einvoicing';
+
+    #[Url]
+    public ?string $type = null;
+
+    #[Url]
+    public ?string $status = null;
+
+    #[Url]
+    public ?string $fromdate = null;
+
+    #[Url]
+    public ?string $todate = null;
+
+    #[Url]
+    public ?int $party = null;
+
+    #[Url]
+    public ?int $branch = null;
+
+    #[Url]
+    public ?string $search = null;
+
+    public static function canAccess(): bool
+    {
+        return LegacyAccess::allows('vatreport');
+    }
+
+    public function mount(): void
+    {
+        $this->status = $this->status ?: EInvoiceUi::DEFAULT_STATUS;
+        EInvoiceUi::stampRange($this->fromdate, $this->todate);
+    }
+
+    public function getSubheading(): ?string
+    {
+        return 'Tax documents to post within '.PostedDocument::DEADLINE_DAYS.' days of their date. Posted documents are final and ready to send to the FTA.';
+    }
+
+    /** A new filter starts the list again at page 1; a new date range gets its tax codes stamped. */
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['type', 'status', 'fromdate', 'todate', 'party', 'branch', 'search'], true)) {
+            $this->resetPage($this->getTablePaginationPageName());
+        }
+        if (in_array($property, ['fromdate', 'todate'], true)) {
+            EInvoiceUi::stampRange($this->fromdate, $this->todate);
+        }
+    }
+
+    /** A tile filters the list by its status. */
+    public function showStatus(string $status): void
+    {
+        $this->status = isset(EInvoiceUi::STATUS_FILTERS[$status]) ? $status : EInvoiceUi::DEFAULT_STATUS;
+        $this->resetPage($this->getTablePaginationPageName());
+    }
+
+    public function filters(): array
+    {
+        return EInvoiceUi::filters([
+            'type' => $this->type, 'status' => $this->status, 'from' => $this->fromdate, 'to' => $this->todate,
+            'party' => $this->party, 'branch' => $this->branch, 'search' => $this->search,
+        ]);
+    }
+
+    /** @return array{draft: int, due_soon: int, overdue: int, posted_this_month: int} */
+    public function tiles(): array
+    {
+        return EInvoiceUi::tiles($this->filters());
+    }
+
+    protected function getViewData(): array
+    {
+        return [
+            'enabled' => PostedDocument::enabled(),
+            'startDate' => PostedDocument::startDate(),
+            'settingsUrl' => EInvoiceUi::settingsUrl(true),
+            'tiles' => $this->tiles(),
+        ];
+    }
+
+    protected function filterComponents(): array
+    {
+        return [
+            Select::make('type')->label('Type')->placeholder('All types')->options(PostedDocument::LABELS),
+            Select::make('status')->label('Status')->options(EInvoiceUi::STATUS_FILTERS)->selectablePlaceholder(false),
+            TextInput::make('search')->label('Search')->placeholder('Number, party or TRN')->live(debounce: 500),
+            DatePicker::make('fromdate')->label('From')->native(false)->displayFormat('d/m/Y'),
+            DatePicker::make('todate')->label('To')->native(false)->displayFormat('d/m/Y'),
+            Select::make('party')->label('Party')->placeholder('All parties')->searchable()
+                ->options(fn () => EInvoiceUi::parties($this->filters())),
+            Select::make('branch')->label('Branch')->placeholder('All')
+                ->options(fn () => Legacy::branch() == 0 ? LegacyOptions::branches() : [])
+                ->visible(fn () => Legacy::branch() == 0),
+        ];
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            EmbeddedSchema::make('filtersForm'),
+            EmbeddedTable::make(),
+        ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        $money = fn ($v): string => number_format((float) $v, (int) cfg('amount_accuracy'));
+
+        return $table
+            ->query(function (): Builder {
+                $filters = $this->filters();
+                $postedMonth = (bool) $filters['posted_month'];
+                unset($filters['posted_month']);
+
+                return EInvoiceRegisterRow::register($filters)
+                    ->when($postedMonth, fn ($q) => $q->where('posted_at', '>=', date('Y-m-01 00:00:00')));
+            })
+            ->defaultSort(fn (Builder $query) => $query->orderBy('deadline')->orderBy('doc_number'))
+            ->paginated([25, 50, 100])
+            ->defaultPaginationPageOption(50)
+            ->striped()
+            ->emptyStateHeading(fn () => $this->status === EInvoiceUi::DEFAULT_STATUS ? 'Nothing to post' : 'No document matches these filters')
+            ->emptyStateDescription(fn () => PostedDocument::enabled() ? null : 'E-invoicing is off — set the start date in General Settings › Tax.')
+            ->checkIfRecordIsSelectableUsing(fn (Model $record): bool => EInvoiceUi::isDraft((object) $record->getAttributes()))
+            ->columns([
+                TextColumn::make('doc_type')->label('Type')
+                    ->formatStateUsing(fn (?string $state) => PostedDocument::LABELS[$state] ?? $state),
+                TextColumn::make('doc_number')->label('Number')->weight(FontWeight::Bold)->sortable()
+                    ->url(fn (Model $record) => EInvoiceUi::viewUrl($record->doc_type, (int) $record->doc_id, true)),
+                TextColumn::make('issue_date')->label('Issue date')->date('d/m/Y')->sortable(),
+                TextColumn::make('deadline')->label('Deadline')->date('d/m/Y')->sortable(),
+                TextColumn::make('days_left')->label('Days left')->sortable()
+                    ->state(fn (Model $record) => EInvoiceUi::isDraft((object) $record->getAttributes()) ? EInvoiceUi::daysLeftText((int) $record->days_left) : '—')
+                    ->color(fn (Model $record) => ! EInvoiceUi::isDraft((object) $record->getAttributes()) ? 'gray'
+                        : ((int) $record->days_left < 0 ? 'danger' : ((int) $record->days_left <= PostedDocument::DUE_SOON_DAYS ? 'warning' : null)))
+                    ->weight(fn (Model $record) => EInvoiceUi::isDraft((object) $record->getAttributes()) && (int) $record->days_left <= PostedDocument::DUE_SOON_DAYS ? FontWeight::Bold : null),
+                TextColumn::make('party_name')->label('Party')->wrap()->sortable()
+                    ->description(fn (Model $record) => ($record->party_trn ?? '') !== '' ? 'TRN '.$record->party_trn : null),
+                TextColumn::make('net')->label('Net')->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
+                TextColumn::make('vat')->label('VAT')->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable(),
+                TextColumn::make('total')->label('Total')->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable(),
+                TextColumn::make('status')->label('Status')->badge()
+                    ->formatStateUsing(fn (Model $record) => EInvoiceUi::pill((object) $record->getAttributes())[0])
+                    ->color(fn (?string $state) => PostedDocument::STATUS_COLORS[$state] ?? 'gray')
+                    ->tooltip(fn (Model $record) => EInvoiceUi::pill((object) $record->getAttributes())[2]),
+                TextColumn::make('posted_by_name')->label('Posted')
+                    ->description(fn (Model $record) => $record->posted_at ? $record->posted_at->format('d/m/Y H:i') : null),
+                TextColumn::make('fta_status')->label('FTA')
+                    ->formatStateUsing(fn (?string $state) => $state ? (EInvoiceUi::FTA_LABELS[$state] ?? $state) : '')
+                    ->badge()->color('info'),
+            ])
+            ->recordActions([
+                Action::make('view')->label('View')->icon(Heroicon::OutlinedEye)->color('gray')
+                    ->url(fn (Model $record) => EInvoiceUi::viewUrl($record->doc_type, (int) $record->doc_id, true)),
+                Action::make('edit')->label('Edit')->icon(Heroicon::OutlinedPencilSquare)->color('warning')
+                    ->url(fn (Model $record) => EInvoiceUi::editUrl($record->doc_type, (int) $record->doc_id, true))
+                    ->visible(fn (Model $record) => EInvoiceUi::isDraft((object) $record->getAttributes())
+                        && EInvoiceUi::editUrl($record->doc_type, (int) $record->doc_id, true) !== null),
+                EInvoiceActions::registerRowAction(),
+            ])
+            ->toolbarActions([
+                EInvoiceActions::bulkAction(),
+            ]);
+    }
+
+    public static function canPost(): bool
+    {
+        return PostingService::canPost();
+    }
+}

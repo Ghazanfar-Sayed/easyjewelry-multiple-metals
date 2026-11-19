@@ -11,6 +11,7 @@ use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
@@ -78,7 +79,8 @@ class ViewBill extends ViewRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        return DocumentViewActions::branchName($this->getRecord());
+        // e-invoicing register (B2): the branch and the Draft / Due in N days / OVERDUE / Posted badge
+        return EInvoiceActions::subheading('bill', $this->getRecord());
     }
 
     protected function getHeaderActions(): array
@@ -88,6 +90,7 @@ class ViewBill extends ViewRecord
         $lockedTip = 'Items of this bill have been sold, put on layaway or listed on Shopify';
 
         return [
+            EInvoiceActions::viewPageAction('bill'), // e-invoicing register (B2): Post a draft (einvoice_post)
             DocumentViewActions::print(url('/admin/print/bill/'.$record->getKey())),
             // a bill under a self-billing agreement: the Self-Billed Tax Invoice (SBI-n, ?format=fta)
             DocumentViewActions::ftaPrint(url('/admin/print/bill/'.$record->getKey()), 'bill')

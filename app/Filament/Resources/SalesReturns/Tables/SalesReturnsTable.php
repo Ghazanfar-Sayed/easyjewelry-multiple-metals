@@ -4,6 +4,7 @@ namespace App\Filament\Resources\SalesReturns\Tables;
 
 use App\Filament\Resources\SalesReturnAudits\SalesReturnAuditResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\SalesReturn;
 use App\Services\Deletion\LegacyDeleter;
@@ -63,6 +64,7 @@ class SalesReturnsTable
                 TextColumn::make('created_at')->label('Created')->sortable()->toggleable(),
                 TextColumn::make('edited_at')->label('Edited')->sortable()->toggleable()->color('danger'),
                 LegacyList::branchColumn(),
+                EInvoiceActions::statusColumn('salesreturn'), // e-invoicing register (B2): Draft / Due soon / OVERDUE / Posted
             ])
             ->filters([
                 LegacyList::branchFilter(),
