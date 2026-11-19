@@ -3,7 +3,8 @@
 @php
     // FTA plan F9: a bill under a self-billing agreement is a Self-Billed Tax Invoice (App\Support\TaxInvoice)
     $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
-    $selfBilled = $tax?->selfBilled ?? false;
+    // Only in the FTA tax-invoice layout (Settings > General > Tax); off = the existing bill layout
+    $selfBilled = \App\Support\TaxInvoice::ftaLayout() && ($tax?->selfBilled ?? false);
 @endphp
 @use('App\Support\PrintLocale')
 @section('print-document', '1')

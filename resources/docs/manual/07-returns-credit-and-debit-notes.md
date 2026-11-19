@@ -6,11 +6,11 @@ A sales return of a taxable invoice must name the **original invoice**. The soft
 
 - allows at most the quantities that invoice sold;
 - keeps the tax code and VAT rate of the original lines;
-- prints a **Tax Credit Note** with the original value, the corrected value, the difference and the VAT on the difference, and the reason.
+- prints a **Tax Credit Note** with the reason and, when the FTA tax-invoice layout is on (Settings > General, *Tax* tab; see *Sales invoices*), the original value, the corrected value, the difference and the VAT on the difference.
 
 ## Purchase return = debit note
 
-A purchase return reduces an earlier bill and prints as a **Debit Note** with the same correction block.
+A purchase return reduces an earlier bill and prints as a **Debit Note**, with the same correction block when the FTA tax-invoice layout is on.
 
 ## Sales debit note = tax debit note
 

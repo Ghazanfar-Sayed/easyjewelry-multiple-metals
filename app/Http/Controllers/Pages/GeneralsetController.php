@@ -9,6 +9,7 @@ use App\Support\Legacy;
 use App\Support\PasswordPolicy;
 use App\Support\PrintLocale;
 use App\Support\TaxCodeResolver;
+use App\Support\TaxInvoice;
 use App\Support\TaxProfile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +41,7 @@ class GeneralsetController extends PageController
     /** Field => tab, for the fields not covered by a rule in tabOf() (password policy, ai_*). */
     public const TAB_FIELDS = [
         'company_name' => 'company', 'company_name_ar' => 'company', 'website' => 'company', 'company_address' => 'company',
-        'trn' => 'tax', 'emirate' => 'tax', 'vat_rate' => 'tax', 'vat_tax_free_sales_code' => 'tax', 'vat_rc_purchases' => 'tax',
+        'trn' => 'tax', 'emirate' => 'tax', 'vat_rate' => 'tax', 'vat_tax_free_sales_code' => 'tax', 'vat_rc_purchases' => 'tax', 'print_fta_layout' => 'tax',
         'ct_trn' => 'tax', 'ct_year_start_month' => 'tax', 'tax_agency_name' => 'tax', 'tan' => 'tax', 'tax_agent_name' => 'tax', 'taan' => 'tax',
         'logo' => 'branding', 'widelogo' => 'branding', 'arwidelogo' => 'branding', 'favicon' => 'branding', 'stamp' => 'branding',
         'print_language' => 'branding', 'country' => 'branding',
@@ -137,6 +138,8 @@ class GeneralsetController extends PageController
                 'vat_tax_free_sales_code' => in_array((string) $request->input('vat_tax_free_sales_code'), TaxCodeResolver::TAX_FREE_SALES_CODES, true)
                     ? (string) $request->input('vat_tax_free_sales_code') : TaxCodeResolver::taxFreeSalesCode(),
                 'vat_rc_purchases' => $request->has('vat_rc_purchases') ? ($request->boolean('vat_rc_purchases') ? 1 : 0) : (TaxCodeResolver::rcPurchases() ? 1 : 0),
+                // Tax invoice print layout (App\Support\TaxInvoice::ftaLayout()); a form without it keeps the stored one
+                'print_fta_layout' => $request->has('print_fta_layout') ? ($request->boolean('print_fta_layout') ? 1 : 0) : (TaxInvoice::ftaLayout() ? 1 : 0),
                 // UAE Corporate Tax (App\Services\CorporateTaxService); a form without them keeps the stored ones
                 'ct_trn' => $request->has('ct_trn') ? (mb_substr(trim((string) $request->input('ct_trn')), 0, 30) ?: null) : cfg('ct_trn'),
                 'ct_year_start_month' => min(12, max(1, (int) ($request->input('ct_year_start_month') ?: (cfg('ct_year_start_month') ?: 1)))),
