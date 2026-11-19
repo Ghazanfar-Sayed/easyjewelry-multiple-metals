@@ -10,6 +10,7 @@ use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
@@ -165,6 +166,9 @@ class BillsTable
                 LegacyList::link('log', 'Log', fn (Bill $record) => BillAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (Bill $record) => url('/admin/print/bill/'.$record->id)),
+                // a bill under a self-billing agreement: the Self-Billed Tax Invoice (SBI-n, ?format=fta)
+                LegacyList::ftaPrintLink(fn (Bill $record) => url('/admin/print/bill/'.$record->id), 'bill')
+                    ->visible(fn (Bill $record) => TaxInvoice::billSelfBilled((object) $record->getAttributes())),
                 ViewAction::make()->color('info'),
                 LegacyList::editLink(fn (Bill $record) => BillResource::getUrl('edit', ['record' => $record]))
                     ->visible(fn () => LegacyAccess::allows('editbill'))->hidden(fn ($record) => VoidedDocument::rowVoided($record))

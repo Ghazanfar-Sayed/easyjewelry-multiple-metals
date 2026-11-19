@@ -26,7 +26,7 @@
     $gramrate = (float) $usd_aed_rate != 0.0 ? (float) $rowinvoice->metalgrate / (float) $usd_aed_rate : 0.0;
     // FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars)
     $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null);
-    $fta = \App\Support\TaxInvoice::ftaLayout(); // Settings > General > Tax; off = the existing layout
+    $fta = \App\Support\TaxInvoice::ftaLayout(); // ?format=fta: the FTA tax-invoice print; without it the existing layout
 @endphp
 
 @push('head')
@@ -183,7 +183,8 @@
         <button type="button" id="stampbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>STAMP</b></button>
         <button type="button" id="paidbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>{{ pt('Paid') }}</b></button>
         {{-- back to the normal (retail) sheet of the same invoice --}}
-        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ url('/invoice?id='.$rowinvoice->id) }}'"><b>{{ pt('Retail') }}</b></button>
+        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ \App\Support\TaxInvoice::keepFormat(url('/invoice?id='.$rowinvoice->id)) }}'"><b>{{ pt('Retail') }}</b></button>
+        @include('print.partials.format-switch', ['ftaKind' => 'invoice', 'classic' => true])
         <br><br>
     </div>
 

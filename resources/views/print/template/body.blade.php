@@ -7,7 +7,7 @@
      Every part is printed only when the template's section flag AND the print locale allow it: a
      flag can hide something, never force it. So the UAE-only content (the TRNs, the reverse-charge
      declaration, the Arabic captions) keeps its PrintLocale::vat() / arabic() guard, and the VAT
-     lines keep PrintLocale::showVat(). With the FTA tax-invoice layout on (Settings > General > Tax,
+     lines keep PrintLocale::showVat(). In the FTA tax-invoice print (?format=fta,
      App\Support\TaxInvoice::ftaLayout()) the tax particulars (FTA plan F6,
      print/partials/tax-particulars) print whatever the template's flags say.
 
@@ -51,7 +51,7 @@
     // preview's sample invoice needs no database rows
     $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null,
         collect($wholesale ? $lines : array_column($lines, 'details'))->filter()->values());
-    $fta = \App\Support\TaxInvoice::ftaLayout(); // Settings > General > Tax; off = the existing layout
+    $fta = \App\Support\TaxInvoice::ftaLayout(); // ?format=fta: the FTA tax-invoice print; without it the existing layout
 @endphp
 
 <div class="tpl-page">
@@ -118,7 +118,7 @@
         @endif
     </div>
 
-    {{-- FTA layout (Settings > General > Tax): the tax particulars and, when a line is reverse charge,
+    {{-- FTA tax-invoice print (?format=fta): the tax particulars and, when a line is reverse charge,
          the Cabinet Decision 127/2024 statement. No template flag hides them; the old "declaration"
          section (the repealed Cabinet Decision 25/2018 text) is replaced by this. --}}
     @if ($fta)

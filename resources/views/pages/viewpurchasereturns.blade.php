@@ -93,6 +93,7 @@
                     @endif
                     <td>
                     <a type="button" href="{{ url('/admin/print/debit-note/'.$rowpurchasereturn->id) }}" target="_blank" class="btn btn-success btnprintviewpurchasereturn" style="width:100%" title="Print Debit Note" {{ $disabledvat }}><i  style="color:#ffffff" class="fas fa-print"></i></a>
+                    <a type="button" href="{{ url('/admin/print/debit-note/'.$rowpurchasereturn->id.'?format=fta') }}" target="_blank" class="btn btn-outline-success btn-sm mt-1 btnprintftaviewpurchasereturn" style="width:100%" title="{{ \App\Support\TaxInvoice::ftaPrintLabel('purchasereturn') }}. {{ \App\Support\TaxInvoice::FTA_PRINT_TOOLTIP }}" {{ $disabledvat }}><i class="fas fa-file-invoice"></i> FTA</a>
                     </td>
                     <td>
                     <a type="button" href="{{ url('/viewpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-primary btnviewviewpurchasereturn" style="width:100%"><i  style="color:#ffffff" class="fas fa-eye"></i></a>

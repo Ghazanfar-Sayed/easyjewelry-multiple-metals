@@ -6,7 +6,7 @@
 @use('App\Support\PrintLocale')
 {{-- FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars) --}}
 @php($tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null))
-@php($fta = \App\Support\TaxInvoice::ftaLayout()) {{-- Settings > General > Tax; off = the existing layout --}}
+@php($fta = \App\Support\TaxInvoice::ftaLayout()) {{-- ?format=fta: the FTA tax-invoice print; without it the existing layout --}}
 @section('print-document', '1')
 @php($showvat = PrintLocale::showVat($rowinvoice->vat))
 @section('title'){{ $rowparty->party_name ?? '' }}@if ($rowinvoice->branch != 2) {{ pt('Invoice #:id', ['id' => $rowinvoice->id]) }}@endif
@@ -269,7 +269,8 @@
         <button type="button" id="stampbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>STAMP</b></button>
         <button type="button" id="paidbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>{{ pt('Paid') }}</b></button>
         {{-- switches to the wholesale sheet of the same invoice (pages/invoicewholesale.blade.php) --}}
-        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ url('/invoice?id='.$rowinvoice->id.'&layout=wholesale') }}'"><b>{{ pt('Wholesale') }}</b></button>
+        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ \App\Support\TaxInvoice::keepFormat(url('/invoice?id='.$rowinvoice->id.'&layout=wholesale')) }}'"><b>{{ pt('Wholesale') }}</b></button>
+        @include('print.partials.format-switch', ['ftaKind' => 'invoice', 'classic' => true])
         <br><br>
     </div>
 

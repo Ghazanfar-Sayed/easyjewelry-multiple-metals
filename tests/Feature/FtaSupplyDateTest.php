@@ -110,14 +110,12 @@ class FtaSupplyDateTest extends TestCase
         $this->post('/createinvoice?branch='.$this->home, $this->form(['supply_date' => '14/05/2032']))->assertRedirect();
         $invoice = $this->newest();
         $this->assertSame('2032-05-14', substr((string) $invoice->supply_date, 0, 10));
-        // printed only in the FTA tax-invoice layout (Settings > General > Tax); the existing layout, the
-        // default, has no such line
-        DB::table('tbl_config')->where('id', 1)->update(['print_fta_layout' => 0]);
-        app(SiteConfig::class)->refresh();
+        // printed only in the FTA tax-invoice print (?format=fta); the everyday print, in the existing
+        // layout, has no such line
         $this->get('/invoice?id='.$invoice->id)->assertOk()->assertDontSee('Date of Supply')->assertDontSee('14/May/2032');
-        DB::table('tbl_config')->where('id', 1)->update(['print_fta_layout' => 1]);
-        app(SiteConfig::class)->refresh();
-        $this->get('/invoice?id='.$invoice->id)->assertOk()->assertSee('Date of Supply')->assertSee('14/May/2032');
+        $this->get('/invoice?id='.$invoice->id.'&format=fta')->assertOk()->assertSee('Date of Supply')->assertSee('14/May/2032');
+        $this->get('/admin/print/invoice/'.$invoice->id)->assertOk()->assertDontSee('Date of Supply');
+        $this->get('/admin/print/invoice/'.$invoice->id.'?format=fta')->assertOk()->assertSee('Date of Supply')->assertSee('14/May/2032');
         $added = DB::table('tbl_invoice_audit')->where('invoice_id', $invoice->id)->where('action', 'Added')->first();
         $this->assertSame('2032-05-14', substr((string) json_decode($added->snapshot_json, true)['supply_date'], 0, 10));
 

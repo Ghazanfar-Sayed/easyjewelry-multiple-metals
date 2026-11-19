@@ -29,7 +29,7 @@
     $gramrate = (float) $usd_aed_rate != 0.0 ? (float) $rowbill->metalgrate / (float) $usd_aed_rate : 0.0;
     // FTA plan F9: a bill under a self-billing agreement is a Self-Billed Tax Invoice (App\Support\TaxInvoice)
     $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
-    // Only in the FTA tax-invoice layout (Settings > General > Tax); off = the existing bill layout
+    // Only in the FTA tax-invoice print (?format=fta); the everyday print is the existing bill layout
     $selfBilled = \App\Support\TaxInvoice::ftaLayout() && ($tax?->selfBilled ?? false);
 @endphp
 
@@ -189,7 +189,8 @@
         <button type="button" id="stampbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>STAMP</b></button>
         <button type="button" id="paidbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>{{ pt('Paid') }}</b></button>
         {{-- back to the normal sheet of the same bill --}}
-        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ url('/bill?id='.$rowbill->id) }}'"><b>{{ pt('Bill') }}</b></button>
+        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ \App\Support\TaxInvoice::keepFormat(url('/bill?id='.$rowbill->id)) }}'"><b>{{ pt('Bill') }}</b></button>
+        @if ($tax?->selfBilled) @include('print.partials.format-switch', ['ftaKind' => 'bill', 'classic' => true]) @endif
         <br><br>
     </div>
 

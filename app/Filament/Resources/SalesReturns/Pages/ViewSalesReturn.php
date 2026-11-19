@@ -77,6 +77,7 @@ class ViewSalesReturn extends ViewRecord
 
         return [
             DocumentViewActions::print(url('/admin/print/credit-note/'.$record->getKey()), 'Print Credit Note'),
+            DocumentViewActions::ftaPrint(url('/admin/print/credit-note/'.$record->getKey()), 'salesreturn'),
             EditAction::make()->color('warning')
                 ->visible(! VoidedDocument::rowVoided($record))
                 ->disabled($locked)

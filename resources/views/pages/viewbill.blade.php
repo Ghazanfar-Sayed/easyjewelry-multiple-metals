@@ -23,6 +23,11 @@
             <h1>Metal Purchases</h1>
           </div>
           <div class="col-sm-6 text-right">
+            {{-- Port-era: the everyday print and, for a bill under a self-billing agreement, the Self-Billed Tax Invoice (partials/print-choice) --}}
+            @if (\App\Support\LegacyAccess::can('bill.print'))
+              @include('partials.print-choice', ['printUrl' => url('/bill?id='.(int) request()->query('id')), 'kind' => 'bill',
+                  'showFta' => \App\Support\TaxInvoice::billSelfBilled($roweditbill)])
+            @endif
             @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/billaudit') }}?bill={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
             @endif

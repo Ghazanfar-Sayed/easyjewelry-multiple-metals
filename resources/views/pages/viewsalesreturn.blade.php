@@ -21,6 +21,7 @@
           <div class="col-sm-6 text-right">
             @if (\App\Support\LegacyAccess::can('sales_return.print'))
             <a class="btn btn-success" href="{{ url('/admin/print/credit-note/'.(int) request()->query('id')) }}" target="_blank"><i class="fas fa-print"></i> Print Credit Note</a>
+            @include('partials.print-choice', ['printUrl' => url('/admin/print/credit-note/'.(int) request()->query('id')), 'kind' => 'salesreturn', 'showNormal' => false])
             @endif
             @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/salesreturnaudit') }}?salesreturn={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>

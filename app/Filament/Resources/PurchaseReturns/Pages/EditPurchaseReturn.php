@@ -9,6 +9,7 @@ use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\RefusesVoidedEdit;
 use App\Support\Legacy;
+use App\Support\TaxInvoice;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Icons\Heroicon;
@@ -88,6 +89,10 @@ class EditPurchaseReturn extends EditRecord
             Action::make('print')->label('Print Debit Note')->icon(Heroicon::OutlinedPrinter)->color('success')
                 ->authorize(fn () => PurchaseReturnResource::canPrint())
                 ->url(fn () => url('/admin/print/debit-note/'.$this->getRecord()->getKey()))->openUrlInNewTab(),
+            Action::make('printFta')->label(TaxInvoice::ftaPrintLabel('purchasereturn'))->icon(Heroicon::OutlinedDocumentCheck)->color('success')->outlined()
+                ->tooltip(TaxInvoice::FTA_PRINT_TOOLTIP)
+                ->authorize(fn () => PurchaseReturnResource::canPrint())
+                ->url(fn () => TaxInvoice::ftaUrl(url('/admin/print/debit-note/'.$this->getRecord()->getKey())))->openUrlInNewTab(),
         ];
     }
 }

@@ -72,6 +72,7 @@ class SalesReturnsTable
                 LegacyList::link('log', 'Log', fn (SalesReturn $record) => SalesReturnAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (SalesReturn $record) => url('/admin/print/credit-note/'.$record->id)),
+                LegacyList::ftaPrintLink(fn (SalesReturn $record) => url('/admin/print/credit-note/'.$record->id), 'salesreturn'),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning')->hidden(fn ($record) => VoidedDocument::rowVoided($record))
                     ->disabled(fn (SalesReturn $record) => self::locked($record))

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Print;
 
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ class BillController extends PrintController
     {
         // a purchase return prints as a Debit Note (ReturnNoteController)
         if ($request->query('type') == 2) {
-            return redirect()->route('admin.print.debit-note', ['id' => $id]);
+            return redirect()->route('admin.print.debit-note', ['id' => $id] + TaxInvoice::formatParams());
         }
 
         $vars = $this->billContext($request, $id);

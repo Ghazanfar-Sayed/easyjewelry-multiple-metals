@@ -16,6 +16,7 @@ use App\Support\DebitNote;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\ReturnNote;
+use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -93,6 +94,11 @@ class ViewInvoice extends ViewRecord
                 : DocumentViewActions::print(url('/admin/print/invoice/'.$record->getKey()))
                     ->disabled($taxFree)
                     ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : null),
+            // the same invoice in the full FTA tax-invoice format (?format=fta); a debit note has its own print
+            DocumentViewActions::ftaPrint(url('/admin/print/invoice/'.$record->getKey()), 'invoice')
+                ->visible(! $isDebitNote)
+                ->disabled($taxFree)
+                ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : TaxInvoice::FTA_PRINT_TOOLTIP),
             EditAction::make()->color('warning')->visible(! $isDebitNote && ! $voided),
             VoidActions::void(LegacyDeleter::INVOICE, $isDebitNote ? 'debit note' : 'invoice')->after(fn ($livewire) => $livewire->redirect(url()->previous())),
             $this->debitNoteAction()->visible(! $isDebitNote && ! $voided),

@@ -18,6 +18,7 @@ use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\SupplierCredit;
+use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -87,6 +88,9 @@ class ViewBill extends ViewRecord
 
         return [
             DocumentViewActions::print(url('/admin/print/bill/'.$record->getKey())),
+            // a bill under a self-billing agreement: the Self-Billed Tax Invoice (SBI-n, ?format=fta)
+            DocumentViewActions::ftaPrint(url('/admin/print/bill/'.$record->getKey()), 'bill')
+                ->visible(TaxInvoice::billSelfBilled((object) $record->getAttributes())),
             Action::make('edit')
                 ->label('Edit')
                 ->icon(Heroicon::OutlinedPencilSquare)

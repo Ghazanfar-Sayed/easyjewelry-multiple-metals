@@ -19,6 +19,7 @@
           <div class="col-sm-6 text-right">
             @if (\App\Support\LegacyAccess::can('purchase_return.print'))
             <a class="btn btn-success" href="{{ url('/admin/print/debit-note/'.(int) request()->query('id')) }}" target="_blank"><i class="fas fa-print"></i> Print Debit Note</a>
+            @include('partials.print-choice', ['printUrl' => url('/admin/print/debit-note/'.(int) request()->query('id')), 'kind' => 'purchasereturn', 'showNormal' => false])
             @endif
             @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/purchasereturnaudit') }}?purchasereturn={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
