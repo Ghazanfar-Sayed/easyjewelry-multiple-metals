@@ -17,7 +17,7 @@
     $showvat = PrintLocale::showVat($rowinvoice->vat);
     // FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars)
     $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null);
-    $fta = \App\Support\TaxInvoice::ftaLayout(); // Settings > General > Tax; off = the existing layout
+    $fta = \App\Support\TaxInvoice::ftaLayout(); // ?format=fta: the FTA tax-invoice print; without it the existing layout
 @endphp
 
 @section('title', 'Portal | '.cfg('company_name'))
@@ -108,6 +108,10 @@
     }
     td { border: 2px solid black; }
 </style>
+@endpush
+
+@push('toolbar')
+    @include('print.partials.format-switch', ['ftaKind' => 'invoice'])
 @endpush
 
 @section('content')

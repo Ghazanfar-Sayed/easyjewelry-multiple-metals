@@ -60,6 +60,7 @@ class PurchaseReturnsTable
                 LegacyList::link('log', 'Log', fn (PurchaseReturn $record) => PurchaseReturnAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (PurchaseReturn $record) => url('/admin/print/debit-note/'.$record->id)),
+                LegacyList::ftaPrintLink(fn (PurchaseReturn $record) => url('/admin/print/debit-note/'.$record->id), 'purchasereturn'),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning')->hidden(fn ($record) => VoidedDocument::rowVoided($record)),
                 VoidActions::void(LegacyDeleter::PURCHASE_RETURN, 'purchase return'),

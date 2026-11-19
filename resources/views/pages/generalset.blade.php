@@ -211,21 +211,6 @@
               </div>
             </div>
 
-            {{-- PORT-ERA ADDITION: the tax invoice print layout (App\Support\TaxInvoice::ftaLayout()), off by default. --}}
-            <div class="gs-group">
-              <h5>Tax invoice print</h5>
-              <div class="row">
-                <div class="col-md-12 form-group">
-                  <div class="custom-control custom-switch">
-                    <input type="hidden" name="print_fta_layout" value="0">
-                    <input type="checkbox" class="custom-control-input" id="print_fta_layout" name="print_fta_layout" value="1" @checked($gsOn('print_fta_layout', \App\Support\TaxInvoice::ftaLayout()))>
-                    <label class="custom-control-label" for="print_fta_layout">Print invoices in the FTA tax-invoice layout</label>
-                  </div>
-                  <small class="gs-help">Off: invoices, credit notes and bills print in your existing layout. On: they show the full tax-invoice particulars the FTA asks for (Tax Invoice title by tax status, seller and buyer TRN and address, date of supply, VAT % per line, AED totals and exchange rate, reverse-charge statement).</small>
-                </div>
-              </div>
-            </div>
-
             {{-- PORT-ERA ADDITION (UAE Corporate Tax, App\Services\CorporateTaxService). --}}
             <div class="gs-group">
               <h5>Corporate Tax</h5>

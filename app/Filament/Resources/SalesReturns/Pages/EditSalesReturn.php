@@ -10,6 +10,7 @@ use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\RefusesVoidedEdit;
 use App\Support\Legacy;
+use App\Support\TaxInvoice;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -106,6 +107,10 @@ class EditSalesReturn extends EditRecord
             Action::make('print')->label('Print Credit Note')->icon(Heroicon::OutlinedPrinter)->color('success')
                 ->authorize(fn () => SalesReturnResource::canPrint())
                 ->url(fn () => url('/admin/print/credit-note/'.$this->getRecord()->getKey()))->openUrlInNewTab(),
+            Action::make('printFta')->label(TaxInvoice::ftaPrintLabel('salesreturn'))->icon(Heroicon::OutlinedDocumentCheck)->color('success')->outlined()
+                ->tooltip(TaxInvoice::FTA_PRINT_TOOLTIP)
+                ->authorize(fn () => SalesReturnResource::canPrint())
+                ->url(fn () => TaxInvoice::ftaUrl(url('/admin/print/credit-note/'.$this->getRecord()->getKey())))->openUrlInNewTab(),
         ];
     }
 }

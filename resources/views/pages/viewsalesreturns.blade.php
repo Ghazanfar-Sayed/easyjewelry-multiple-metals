@@ -82,6 +82,7 @@
                     {{-- Legacy had this button commented out; it now prints the (Tax) Credit Note. --}}
                     <td>
                     <a type="button" href="{{ url('/admin/print/credit-note/'.$rowsalesreturn->id) }}" target="_blank" class="btn btn-success btnprintviewsalesreturn" style="width:100%" title="Print Credit Note"><i  style="color:#ffffff" class="fas fa-print"></i></a>
+                    <a type="button" href="{{ url('/admin/print/credit-note/'.$rowsalesreturn->id.'?format=fta') }}" target="_blank" class="btn btn-outline-success btn-sm mt-1 btnprintftaviewsalesreturn" style="width:100%" title="{{ \App\Support\TaxInvoice::ftaPrintLabel('salesreturn') }}. {{ \App\Support\TaxInvoice::FTA_PRINT_TOOLTIP }}"><i class="fas fa-file-invoice"></i> FTA</a>
                     </td>
                     <td>
                     <a type="button" href="{{ url('/viewsalesreturn?id='.$rowsalesreturn->id) }}"    class="btn btn-primary btnviewviewsalesreturn" style="width:100%" ><i  style="color:#ffffff" class="fas fa-eye"></i></a>

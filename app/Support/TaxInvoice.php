@@ -205,16 +205,68 @@ class TaxInvoice
         return $tax;
     }
 
+    /** The print request parameter that asks for the FTA tax-invoice layout: ?format=fta. */
+    public const FORMAT_PARAM = 'format';
+
+    public const FORMAT_FTA = 'fta';
+
+    /** Tooltip of every "(FTA format)" print button, both UIs. */
+    public const FTA_PRINT_TOOLTIP = 'Includes TRNs, addresses, date of supply, VAT % per line, AED totals and the FTA statements.';
+
     /**
-     * Settings > General > Tax "Print invoices in the FTA tax-invoice layout" (tbl_config.print_fta_layout,
-     * off by default). Off: the invoice, credit-note and bill sheets print in the company's existing
-     * layout (no tax particulars, plain TRN, no self-billed heading). On: they print what this class
-     * works out (partials/tax-particulars, labelled TRN, the title by tax status, ...). Only the print
-     * changes: the stored codes, dates and VAT are the same either way.
+     * Whoever prints chooses the layout each time. The everyday print (no parameter) is the company's
+     * existing layout (no tax particulars, plain TRN, no self-billed heading); the print asked for with
+     * ?format=fta shows what this class works out (partials/tax-particulars, labelled TRN, the title by
+     * tax status, the correction block of a credit / debit note, ...). Only the print changes: the stored
+     * codes, dates and VAT are the same either way.
      */
     public static function ftaLayout(): bool
     {
-        return (bool) (app(SiteConfig::class)->row()->print_fta_layout ?? false);
+        return request()->query(self::FORMAT_PARAM) === self::FORMAT_FTA;
+    }
+
+    /** $url with ?format=fta (or &format=fta) added: the FTA print of the same document and layout. */
+    public static function ftaUrl(string $url): string
+    {
+        return $url.(str_contains($url, '?') ? '&' : '?').self::FORMAT_PARAM.'='.self::FORMAT_FTA;
+    }
+
+    /** $url carrying the current print's choice, for the links that switch a sheet to another layout. */
+    public static function keepFormat(string $url): string
+    {
+        return self::ftaLayout() ? self::ftaUrl($url) : $url;
+    }
+
+    /** Query parameters carrying the current print's choice (for route() / redirects). */
+    public static function formatParams(): array
+    {
+        return self::ftaLayout() ? [self::FORMAT_PARAM => self::FORMAT_FTA] : [];
+    }
+
+    /**
+     * The label of the FTA print button: invoice, salesreturn (credit note), purchasereturn (debit note)
+     * or bill (self-billed bills only; any other bill prints the same either way, so it has none).
+     */
+    public static function ftaPrintLabel(string $kind): string
+    {
+        return match ($kind) {
+            'salesreturn' => 'Print Tax Credit Note (FTA format)',
+            'purchasereturn' => 'Print Tax Debit Note (FTA format)',
+            'bill' => 'Print Self-Billed Tax Invoice',
+            default => 'Print Tax Invoice (FTA format)',
+        };
+    }
+
+    /** A bill whose FTA print differs from the everyday one: issued under a valid self-billing agreement. */
+    public static function billSelfBilled(object $bill): bool
+    {
+        // the same test as for('bill', ...)->selfBilled, without reading the lines
+        $party = (int) ($bill->party ?? 0) > 0 ? DB::table('tbl_party')->where('id', (int) $bill->party)->first() : null;
+        $trn = trim((string) app(SiteConfig::class)->get('trn'));
+
+        return PrintLocale::vat() && preg_match(TaxProfile::TRN_PATTERN, $trn) === 1 && $party !== null
+            && PartyTax::isUaeRegistered($party)
+            && PartyTax::hasSelfBilling($party, substr((string) ($bill->date ?? ''), 0, 10));
     }
 
     /** The heading a sheet prints: title() in the FTA layout, else the existing "Tax Invoice" / "Invoice" by print country. */

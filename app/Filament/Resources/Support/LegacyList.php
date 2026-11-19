@@ -6,6 +6,7 @@ use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Support\ClosingDateFields;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Closure;
 use Filament\Actions\Action;
@@ -229,6 +230,17 @@ class LegacyList
     public static function printLink(Closure $url): Action
     {
         return self::link('print', 'Print', $url, 'success', Heroicon::OutlinedPrinter, true)
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
+    }
+
+    /**
+     * The row's second print: the same sheet in the full FTA tax-invoice format (?format=fta). Short
+     * "FTA" label next to Print; the full name (TaxInvoice::ftaPrintLabel()) and what it adds on hover.
+     */
+    public static function ftaPrintLink(Closure $url, string $kind = 'invoice'): Action
+    {
+        return self::link('printFta', 'FTA', fn ($record) => TaxInvoice::ftaUrl((string) $url($record)), 'success', Heroicon::OutlinedDocumentCheck, true)
+            ->tooltip(TaxInvoice::ftaPrintLabel($kind).'. '.TaxInvoice::FTA_PRINT_TOOLTIP)
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
     }
 

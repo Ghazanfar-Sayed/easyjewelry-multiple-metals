@@ -27,7 +27,7 @@
     $gramrate = (float) $usd_aed_rate != 0.0 ? (float) $rowbill->metalgrate / (float) $usd_aed_rate : 0.0;
     // FTA plan F9: a bill under a self-billing agreement is a Self-Billed Tax Invoice (App\Support\TaxInvoice)
     $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
-    // Only in the FTA tax-invoice layout (Settings > General > Tax); off = the existing bill layout
+    // Only in the FTA tax-invoice print (?format=fta); the everyday print is the existing bill layout
     $selfBilled = \App\Support\TaxInvoice::ftaLayout() && ($tax?->selfBilled ?? false);
 @endphp
 
@@ -147,7 +147,8 @@
     <button type="button" id="stampbtn">STAMP</button>
     <button type="button" id="paidbtn">{{ pt('Paid') }}</button>
     {{-- back to the normal sheet of the same bill (print.bill) --}}
-    <a href="{{ url('/admin/print/bill/'.$rowbill->id) }}">{{ pt('Bill') }}</a>
+    <a href="{{ \App\Support\TaxInvoice::keepFormat(url('/admin/print/bill/'.$rowbill->id)) }}">{{ pt('Bill') }}</a>
+    @if ($tax?->selfBilled) @include('print.partials.format-switch', ['ftaKind' => 'bill']) @endif
 @endpush
 
 @section('content')

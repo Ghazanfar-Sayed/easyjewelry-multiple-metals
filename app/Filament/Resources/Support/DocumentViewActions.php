@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Support;
 
+use App\Support\TaxInvoice;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Storage;
  * legacy view*.php document pages).
  *
  *  - print()       : the legacy print page (voucherc.php / voucherm.php) in a new tab;
+ *  - ftaPrint()    : the same print in the full FTA tax-invoice format (?format=fta, TaxInvoice::ftaLayout());
  *  - attachments() : modals/modalattachment.php as a read-only listing. The download links are the
  *                    ones ajax/ajaxgetattachmentpath.php produced
  *                    (/downloadattachment?file=<id>/<name>&type=<n>), and uploading / deleting stays
@@ -27,6 +29,22 @@ class DocumentViewActions
             ->icon(Heroicon::OutlinedPrinter)
             ->color('success')
             ->url($url, shouldOpenInNewTab: true)
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
+    }
+
+    /**
+     * The second print button next to print(): the same sheet in the full FTA tax-invoice format
+     * ($url + ?format=fta). $kind: invoice / salesreturn / purchasereturn / bill (TaxInvoice::ftaPrintLabel()).
+     */
+    public static function ftaPrint(string $url, string $kind = 'invoice'): Action
+    {
+        return Action::make('printFta')
+            ->label(TaxInvoice::ftaPrintLabel($kind))
+            ->icon(Heroicon::OutlinedDocumentCheck)
+            ->color('success')
+            ->outlined()
+            ->tooltip(TaxInvoice::FTA_PRINT_TOOLTIP)
+            ->url(TaxInvoice::ftaUrl($url), shouldOpenInNewTab: true)
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
     }
 

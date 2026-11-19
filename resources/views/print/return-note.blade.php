@@ -148,6 +148,7 @@
 
 @push('toolbar')
     <button type="button" id="stampbtn">STAMP</button>
+    @include('print.partials.format-switch', ['ftaKind' => $credited ? 'salesreturn' : 'purchasereturn'])
 @endpush
 
 @section('content')
@@ -284,7 +285,7 @@
 
         {{-- FTA plan F7 / F8 (VAT Executive Regulation Art. 60): the value of the original document, what
              earlier notes changed, this note (the difference and the VAT on it) and the corrected value --}}
-        {{-- Only in the FTA tax-invoice layout (Settings > General > Tax); off = the existing note layout --}}
+        {{-- Only in the FTA tax-invoice print (?format=fta); the everyday print is the existing note layout --}}
         @php($correction = PrintLocale::vat() && \App\Support\TaxInvoice::ftaLayout() ? \App\Support\ReturnNote::correction($credited ? 'salesreturn' : 'purchasereturn', $row) : null)
         @if ($correction)
             <table class="lines">

@@ -15,7 +15,6 @@ use App\Support\LegacyAccess;
 use App\Support\PasswordPolicy;
 use App\Support\PrintLocale;
 use App\Support\TaxCodeResolver;
-use App\Support\TaxInvoice;
 use App\Support\TaxProfile;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -125,7 +124,6 @@ class GeneralSettings extends Page
             'taan' => $r->taan ?? '',
             'vat_tax_free_sales_code' => TaxCodeResolver::taxFreeSalesCode(),
             'vat_rc_purchases' => TaxCodeResolver::rcPurchases(),
-            'print_fta_layout' => TaxInvoice::ftaLayout(),
             'ct_trn' => $r->ct_trn ?? '',
             'ct_year_start_month' => min(12, max(1, (int) ($r->ct_year_start_month ?? 1))),
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
@@ -260,15 +258,6 @@ class GeneralSettings extends Page
                         ->helperText('Then a tax-free bill from a VAT registered UAE supplier is reverse charge (RC): the company accounts for its VAT.')
                         ->inline(false)
                         ->columnSpan(2),
-                ]),
-
-            // Off by default: invoices, credit notes and bills keep the company's existing layout (App\Support\TaxInvoice::ftaLayout())
-            Section::make('Tax invoice print')
-                ->schema([
-                    Toggle::make('print_fta_layout')
-                        ->label('Print invoices in the FTA tax-invoice layout')
-                        ->helperText('Off: invoices, credit notes and bills print in your existing layout. On: they show the full tax-invoice particulars the FTA asks for (Tax Invoice title by tax status, seller and buyer TRN and address, date of supply, VAT % per line, AED totals and exchange rate, reverse-charge statement).')
-                        ->inline(false),
                 ]),
 
             // UAE Corporate Tax (App\Services\CorporateTaxService)
@@ -603,7 +592,6 @@ class GeneralSettings extends Page
             'amount_accuracy' => (int) ($data['amount_accuracy'] ?? 0),
             'vat_tax_free_sales_code' => in_array($data['vat_tax_free_sales_code'] ?? '', TaxCodeResolver::TAX_FREE_SALES_CODES, true) ? $data['vat_tax_free_sales_code'] : 'ZR',
             'vat_rc_purchases' => ! empty($data['vat_rc_purchases']) ? 1 : 0,
-            'print_fta_layout' => ! empty($data['print_fta_layout']) ? 1 : 0,
             'ct_trn' => mb_substr(trim((string) ($data['ct_trn'] ?? '')), 0, 30) ?: null,
             'ct_year_start_month' => min(12, max(1, (int) ($data['ct_year_start_month'] ?? 1))),
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',

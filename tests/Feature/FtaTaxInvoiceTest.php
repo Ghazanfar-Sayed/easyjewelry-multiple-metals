@@ -3,6 +3,12 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\GeneralSettings;
+use App\Filament\Resources\Bills\Pages\ViewBill;
+use App\Filament\Resources\Invoices\Pages\ViewInvoice;
+use App\Filament\Resources\PurchaseReturns\Pages\EditPurchaseReturn;
+use App\Filament\Resources\PurchaseReturns\Pages\ViewPurchaseReturn;
+use App\Filament\Resources\SalesReturns\Pages\EditSalesReturn;
+use App\Filament\Resources\SalesReturns\Pages\ViewSalesReturn;
 use App\Models\User;
 use App\Services\SiteConfig;
 use App\Support\ReturnNote;
@@ -22,10 +28,10 @@ use Tests\TestCase;
  * tax credit note names its original invoice, credits no more than it sold, keeps its VAT treatment
  * and prints the correction.
  *
- * All of that prints only with Settings > General > Tax "Print invoices in the FTA tax-invoice layout"
- * on (TaxInvoice::ftaLayout(), tbl_config.print_fta_layout); setUp() turns it on. Off, the default, the
- * sheets print in the company's existing layout (the test_the_existing_layout_* cases); the VOID stamp,
- * the hedge vouchers and the stored data are the same either way.
+ * All of that prints only in the FTA tax-invoice print, which whoever prints asks for each time with
+ * ?format=fta (TaxInvoice::ftaLayout(); the "(FTA format)" buttons next to Print in both UIs). The
+ * everyday print, without it, is the company's existing layout (the test_the_everyday_print_* cases);
+ * the VOID stamp, the hedge vouchers and the stored data are the same either way. There is no setting.
  *
  * Runs against the development MySQL database inside a transaction that is always rolled back:
  *
@@ -57,7 +63,6 @@ class FtaTaxInvoiceTest extends TestCase
             'trn' => '100555666700003', 'company_name' => 'Gold Souk Jewellers LLC', 'company_name_ar' => 'مجوهرات سوق الذهب',
             'company_address' => 'Shop 12, Gold Souk, Deira', 'emirate' => 'DXB', 'country' => 'AE', 'print_language' => 'en',
             'vat_rate' => 5, 'invoice_retail_template' => null, 'invoice_wholesale_template' => null,
-            'print_fta_layout' => 1, // the FTA tax-invoice layout; the existing-layout cases turn it off
         ]);
         app(SiteConfig::class)->refresh();
 
@@ -109,7 +114,7 @@ class FtaTaxInvoiceTest extends TestCase
         $this->assertSame('ZR', $tax->lines[0]['code'], 'an export, computed for an unstamped line');
         $this->assertSame('India', $tax->customer['address']);
 
-        $this->actingAs($this->admin)->get('/admin/print/invoice/'.$id)->assertOk()
+        $this->actingAs($this->admin)->get('/admin/print/invoice/'.$id.'?format=fta')->assertOk()
             ->assertSee('Date of Supply')->assertSee('exchange rate')->assertSee('3,672.50')->assertSee('India');
     }
 
@@ -124,7 +129,7 @@ class FtaTaxInvoiceTest extends TestCase
             '/admin/print/invoice/%d', '/admin/print/invoice/%d?layout=1', '/admin/print/invoice/%d?layout=2', '/admin/print/invoice/%d?layout=wholesale',
             '/invoice?id=%d', '/invoice1?id=%d', '/invoice2?id=%d', '/invoice?id=%d&layout=wholesale',
         ];
-        foreach ($sheets as $url) {
+        foreach (array_map(fn (string $url) => TaxInvoice::ftaUrl($url), $sheets) as $url) {
             $rcPage = $this->actingAs($this->admin)->get(sprintf($url, $rc))->assertOk();
             $rcPage->assertSee('Taxable Amount')->assertSee('Tax Invoice')->assertSee('Recipient')
                 ->assertSee('TRN:', false)->assertSee(self::TRN)->assertSee('Cabinet Decision No. 127 of 2024')
@@ -146,7 +151,7 @@ class FtaTaxInvoiceTest extends TestCase
         $this->assertFalse(TaxInvoice::hasReverseCharge('invoice', DB::table('tbl_invoice')->find($retail)));
 
         // the template designer's preview has the particulars too (sample data, no database rows)
-        $this->actingAs($this->admin)->get('/admin/print/invoice-template?doc=wholesale')->assertOk()->assertSee('Taxable Amount');
+        $this->actingAs($this->admin)->get('/admin/print/invoice-template?doc=wholesale&format=fta')->assertOk()->assertSee('Taxable Amount');
     }
 
     public function test_a_tax_credit_note_names_its_invoice_and_credits_no_more_than_it_sold(): void
@@ -182,7 +187,7 @@ class FtaTaxInvoiceTest extends TestCase
         $correction = ReturnNote::correction('salesreturn', DB::table('tbl_sales_return')->find($note));
         $this->assertSame([[1000.0, 50.0, 1050.0], [500.0, 25.0, 525.0], [500.0, 25.0, 525.0]], [$correction['original'], $correction['note'], $correction['corrected']]);
 
-        $this->actingAs($this->admin)->get('/admin/print/credit-note/'.$note)->assertOk()
+        $this->actingAs($this->admin)->get('/admin/print/credit-note/'.$note.'?format=fta')->assertOk()
             ->assertSee('Original value')->assertSee('This credit note (difference)')->assertSee('Corrected value')->assertSee('1,050.00');
     }
 
@@ -202,7 +207,7 @@ class FtaTaxInvoiceTest extends TestCase
         $this->assertFalse(TaxInvoice::for('bill', DB::table('tbl_bill')->find($outside))->selfBilled, 'outside the agreement');
         $this->assertFalse(TaxInvoice::for('bill', DB::table('tbl_bill')->find($unregistered))->selfBilled, 'supplier not VAT registered');
 
-        foreach (['/admin/print/bill/%d', '/admin/print/bill/%d?layout=wholesale', '/bill?id=%d'] as $url) {
+        foreach (['/admin/print/bill/%d?format=fta', '/admin/print/bill/%d?layout=wholesale&format=fta', '/bill?id=%d&format=fta', '/bill?id=%d&layout=wholesale&format=fta'] as $url) {
             $this->actingAs($this->admin)->get(sprintf($url, $bill))->assertOk()
                 ->assertSee('Self-Billed Tax Invoice')->assertSee('SBI-'.$bill)->assertSee('SBA-2031-07')->assertSee('Taxable Amount');
             $this->actingAs($this->admin)->get(sprintf($url, $outside))->assertOk()
@@ -210,55 +215,29 @@ class FtaTaxInvoiceTest extends TestCase
         }
     }
 
-    // ------------------------------------------------------------------ the layout option
+    // ------------------------------------------------------------------ the two prints
 
-    /** Settings > General > Tax: the option is off unless an administrator turns it on, in both UIs. */
-    public function test_the_layout_option_is_off_by_default_and_saved_from_both_settings_pages(): void
+    /** No setting: the FTA format is chosen when printing (?format=fta), the everyday print is the default. */
+    public function test_there_is_no_layout_setting(): void
     {
-        $column = DB::selectOne("SHOW COLUMNS FROM tbl_config LIKE 'print_fta_layout'");
-        $this->assertSame('0', (string) $column->Default);
-        $this->layout(false);
+        $this->assertNull(DB::selectOne("SHOW COLUMNS FROM tbl_config LIKE 'print_fta_layout'"), 'the column is gone');
         $this->assertFalse(TaxInvoice::ftaLayout());
 
-        // Classic /generalset: the Tax tab has the switch; a save without the field keeps the stored value
         $this->actingAs($this->admin)->get('/generalset')->assertOk()
-            ->assertSee('Print invoices in the FTA tax-invoice layout')->assertSee('name="print_fta_layout"', false);
-        $form = ['save' => 'save', 'company_name' => 'Gold Souk Jewellers LLC', 'trn' => '100555666700003', 'emirate' => 'DXB',
-            'cookie_lifetime' => 24, 'exchange_rate_accuracy' => 4, 'weight_accuracy' => 3, 'amount_accuracy' => 2, 'print_language' => 'en', 'country' => 'AE'];
-        DB::table('tbl_config')->where('id', 1)->update(['closing_date' => null, 'closing_password' => null]); // a local closing date must not refuse the saves
-        app(SiteConfig::class)->refresh();
-        $this->actingAs($this->admin)->post('/generalset', $form + ['print_fta_layout' => '1'])->assertRedirect('/generalset');
-        $this->assertSame(1, (int) DB::table('tbl_config')->where('id', 1)->value('print_fta_layout'));
-        app(SiteConfig::class)->refresh();
-        $this->assertTrue(TaxInvoice::ftaLayout());
-        $this->actingAs($this->admin)->post('/generalset', $form)->assertRedirect('/generalset');
-        $this->assertSame(1, (int) DB::table('tbl_config')->where('id', 1)->value('print_fta_layout'), 'a form without the field keeps it');
-        $this->actingAs($this->admin)->post('/generalset', $form + ['print_fta_layout' => '0'])->assertRedirect('/generalset');
-        $this->assertSame(0, (int) DB::table('tbl_config')->where('id', 1)->value('print_fta_layout'));
+            ->assertDontSee('print_fta_layout', false)->assertDontSee('FTA tax-invoice layout')->assertDontSee('Tax invoice print');
 
-        // Filament Settings > General, Tax tab
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        app(SiteConfig::class)->refresh();
         Livewire::actingAs($this->admin)->test(GeneralSettings::class)
-            ->assertSee('Print invoices in the FTA tax-invoice layout')
-            ->assertFormSet(['print_fta_layout' => false])
-            ->fillForm(['print_fta_layout' => true])->call('save')->assertHasNoFormErrors();
-        $this->assertSame(1, (int) DB::table('tbl_config')->where('id', 1)->value('print_fta_layout'));
-        app(SiteConfig::class)->refresh();
-        Livewire::actingAs($this->admin)->test(GeneralSettings::class)
-            ->assertFormSet(['print_fta_layout' => true])
-            ->fillForm(['print_fta_layout' => false])->call('save')->assertHasNoFormErrors();
-        $this->assertSame(0, (int) DB::table('tbl_config')->where('id', 1)->value('print_fta_layout'));
+            ->assertDontSee('FTA tax-invoice layout')->assertDontSee('Tax invoice print');
     }
 
     /**
-     * Off (the default): every invoice sheet of both UIs prints as before the FTA tax-invoice work
-     * (origin/awjb12-old-print 34d4ede): "Tax Invoice" heading, the party's TRN without a label, no tax
+     * The everyday print (no ?format): every invoice sheet of both UIs prints as before the FTA tax-invoice
+     * work (origin/awjb12-old-print 34d4ede): "Tax Invoice" heading, the party's TRN without a label, no tax
      * particulars, no date of supply, and on the wholesale sheet the old reverse-charge declaration.
      */
-    public function test_the_existing_layout_prints_every_invoice_sheet_without_the_tax_particulars(): void
+    public function test_the_everyday_print_shows_every_invoice_sheet_without_the_tax_particulars(): void
     {
-        $this->layout(false);
         $dealer = $this->party(['party_name' => 'Dealer LLC', 'type' => 2, 'trn' => self::TRN, 'vat_registered' => 1, 'rc_declaration_date' => '2031-01-01', 'emirate' => 'SHJ']);
         $rc = $this->invoice($dealer, 2, [[1, 5000, 0]], ['supply_date' => '2031-06-20']);
         recordinvoiceaudit($rc, 'Added', $this->admin->userid); // stamps RC
@@ -278,41 +257,170 @@ class FtaTaxInvoiceTest extends TestCase
         // the date of supply stays stored (and editable); it is simply not printed
         $this->assertSame('2031-06-20', substr((string) DB::table('tbl_invoice')->where('id', $rc)->value('supply_date'), 0, 10));
 
-        // the same sheet in the FTA layout
-        $this->layout(true);
-        $this->actingAs($this->admin)->get('/admin/print/invoice/'.$rc)->assertOk()
+        // the same sheet in the FTA format
+        $this->actingAs($this->admin)->get('/admin/print/invoice/'.$rc.'?format=fta')->assertOk()
             ->assertSee('Taxable Amount')->assertSee('Date of Supply')->assertSee('Cabinet Decision No. 127 of 2024');
 
-        // the hedge vouchers are a separate document: the same statement in both layouts
-        foreach ([false, true] as $on) {
-            $this->layout($on);
+        // the hedge vouchers are a separate document: the same statement in both prints
+        foreach ([false, true] as $fta) {
             foreach (['/hedgevoucher?id=%d', '/admin/print/invoice/%d/hedge-voucher'] as $url) {
-                $this->actingAs($this->admin)->get(sprintf($url, $rc))->assertOk()
+                $url = sprintf($url, $rc);
+                $this->actingAs($this->admin)->get($fta ? TaxInvoice::ftaUrl($url) : $url)->assertOk()
                     ->assertSee('Cabinet Decision No. 127 of 2024')->assertDontSee('Decesion');
             }
         }
 
-        // the template designer's preview: no particulars in the existing layout
-        $this->layout(false);
+        // the template designer's preview: no particulars in the everyday print
         $this->actingAs($this->admin)->get('/admin/print/invoice-template?doc=wholesale')->assertOk()->assertDontSee('Taxable Amount');
     }
 
-    /** A voided invoice prints VOID in both layouts (the stamp is not part of the layout option). */
-    public function test_the_void_stamp_prints_in_both_layouts(): void
+    /** Each sheet links to its other print, and its Retail / Wholesale / Built-in links keep the choice. */
+    public function test_a_sheet_switches_between_the_two_prints_and_keeps_the_choice_across_layouts(): void
+    {
+        $id = $this->invoice($this->party(['party_name' => 'Switch Buyer']), 1, [[1, 1000, 50]]);
+
+        $this->actingAs($this->admin)->get('/admin/print/invoice/'.$id)->assertOk()
+            ->assertSee('Print Tax Invoice (FTA format)')->assertSee('/admin/print/invoice/'.$id.'?layout=wholesale"', false);
+        $this->actingAs($this->admin)->get('/admin/print/invoice/'.$id.'?format=fta')->assertOk()
+            ->assertSee('Usual print')->assertSee('/admin/print/invoice/'.$id.'?layout=wholesale&amp;format=fta', false);
+        $this->actingAs($this->admin)->get('/admin/print/invoice/'.$id.'?layout=wholesale&format=fta')->assertOk()
+            ->assertSee('Taxable Amount')->assertSee('/admin/print/invoice/'.$id.'?format=fta', false);
+        $this->actingAs($this->admin)->get('/invoice?id='.$id)->assertOk()->assertSee('Print Tax Invoice (FTA format)');
+        $this->actingAs($this->admin)->get('/invoice?id='.$id.'&format=fta')->assertOk()
+            ->assertSee('Usual print')->assertSee('/invoice?id='.$id.'&amp;layout=wholesale&amp;format=fta', false);
+
+        // a sales return reached through /invoice?type=2 keeps the choice to its credit note
+        $note = $this->salesReturn($this->party(['party_name' => 'Return Buyer']), $id, 1, 500, 25);
+        $this->actingAs($this->admin)->get('/invoice?id='.$note.'&type=2&format=fta')
+            ->assertRedirect(route('admin.print.credit-note', ['id' => $note, 'format' => 'fta']));
+        $this->actingAs($this->admin)->get('/admin/print/invoice/'.$note.'?type=2')
+            ->assertRedirect(route('admin.print.credit-note', ['id' => $note]));
+    }
+
+    /** The two buttons on the view pages of both UIs, each opening its own print. */
+    public function test_the_view_pages_offer_both_prints(): void
+    {
+        $party = $this->party(['party_name' => 'Button Buyer']);
+        $invoice = $this->invoice($party, 1, [[1, 1000, 50]]);
+        $note = $this->salesReturn($party, $invoice, 1, 500, 25);
+
+        // Classic viewinvoice / viewinvoice1: Print + Print Tax Invoice (FTA format)
+        foreach (['/viewinvoice?id=', '/viewinvoice1?id='] as $page) {
+            $this->actingAs($this->admin)->get($page.$invoice)->assertOk()
+                ->assertSee('href="'.url('/invoice?id='.$invoice).'"', false)
+                ->assertSee('href="'.url('/invoice?id='.$invoice).'&amp;format=fta"', false)
+                ->assertSee('Print Tax Invoice (FTA format)')->assertSee(TaxInvoice::FTA_PRINT_TOOLTIP);
+        }
+        $this->actingAs($this->admin)->get('/invoice?id='.$invoice)->assertOk()->assertDontSee('Taxable Amount');
+        $this->actingAs($this->admin)->get('/invoice?id='.$invoice.'&format=fta')->assertOk()->assertSee('Taxable Amount');
+
+        // Classic viewsalesreturn: Print Credit Note + Print Tax Credit Note (FTA format)
+        $this->actingAs($this->admin)->get('/viewsalesreturn?id='.$note)->assertOk()
+            ->assertSee('Print Credit Note')->assertSee('Print Tax Credit Note (FTA format)')
+            ->assertSee(url('/admin/print/credit-note/'.$note).'?format=fta', false);
+        $this->actingAs($this->admin)->get('/admin/print/credit-note/'.$note)->assertOk()->assertDontSee('Corrected value');
+        $this->actingAs($this->admin)->get('/admin/print/credit-note/'.$note.'?format=fta')->assertOk()->assertSee('Corrected value');
+
+        // the panel's view pages and list rows
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->actingAs($this->admin);
+        Livewire::test(ViewInvoice::class, ['record' => $invoice])
+            ->assertActionVisible('print')->assertActionHasUrl('print', url('/admin/print/invoice/'.$invoice))
+            ->assertActionVisible('printFta')->assertActionHasLabel('printFta', 'Print Tax Invoice (FTA format)')
+            ->assertActionHasUrl('printFta', url('/admin/print/invoice/'.$invoice).'?format=fta');
+        Livewire::test(ViewSalesReturn::class, ['record' => $note])
+            ->assertActionHasLabel('printFta', 'Print Tax Credit Note (FTA format)')
+            ->assertActionHasUrl('printFta', url('/admin/print/credit-note/'.$note).'?format=fta');
+        Livewire::test(EditSalesReturn::class, ['record' => $note])
+            ->assertActionHasUrl('print', url('/admin/print/credit-note/'.$note))
+            ->assertActionHasUrl('printFta', url('/admin/print/credit-note/'.$note).'?format=fta');
+
+        // a tax-free invoice prints neither
+        $taxFree = $this->invoice($party, 2, [[1, 1000, 0]]);
+        Livewire::test(ViewInvoice::class, ['record' => $taxFree])->assertActionDisabled('print')->assertActionDisabled('printFta');
+    }
+
+    /** The self-billed choice only for a bill under a self-billing agreement; the debit-note choice on a purchase return. */
+    public function test_the_self_billed_and_debit_note_prints_are_offered_only_where_they_apply(): void
+    {
+        $supplier = $this->party(['party_name' => 'Karat Refinery LLC', 'type' => 2, 'trn' => self::TRN, 'vat_registered' => 1,
+            'self_billing_ref' => 'SBA-2031-07', 'self_billing_from' => '2031-01-01', 'self_billing_to' => '2031-12-31']);
+        $bill = $this->bill($supplier, '2031-06-15');
+        $plain = $this->bill($supplier, '2032-02-01'); // outside the agreement
+
+        foreach (['/viewbill?id=', '/viewbillwholesale?id='] as $page) {
+            $this->actingAs($this->admin)->get($page.$bill)->assertOk()->assertSee('Print Self-Billed Tax Invoice')->assertSee('format=fta', false);
+            $this->actingAs($this->admin)->get($page.$plain)->assertOk()->assertSee('fa-print', false)->assertDontSee('Print Self-Billed Tax Invoice');
+        }
+        $this->actingAs($this->admin)->get('/bill?id='.$bill)->assertOk()->assertDontSee('SBI-'.$bill)->assertSee('Print Self-Billed Tax Invoice');
+        $this->actingAs($this->admin)->get('/bill?id='.$plain)->assertOk()->assertDontSee('Print Self-Billed Tax Invoice');
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->actingAs($this->admin);
+        Livewire::test(ViewBill::class, ['record' => $bill])->assertActionVisible('print')
+            ->assertActionVisible('printFta')->assertActionHasLabel('printFta', 'Print Self-Billed Tax Invoice')
+            ->assertActionHasUrl('printFta', url('/admin/print/bill/'.$bill).'?format=fta');
+        Livewire::test(ViewBill::class, ['record' => $plain])->assertActionVisible('print')->assertActionHidden('printFta');
+
+        $return = $this->row('tbl_purchase_return', [
+            'purchasereturntype' => 2, 'purchasereturntax' => 1, 'original_bill_id' => $bill, 'reason' => ReturnNote::PURCHASE_REASONS[0],
+            'date' => self::DATE, 'party' => $supplier, 'currency' => 1, 'exchangerate' => 1,
+            'subtotal' => 500, 'vat' => 25, 'total' => 525, 'subtotalmaking' => 0, 'totalmaking' => 0, 'branch' => $this->branch,
+        ]);
+        $this->row('tbl_purchase_return_details', [
+            'purchasereturn_id' => $return, 'item_id' => $this->item, 'description' => 'Gold bar', 'quantity' => 1, 'gweight' => 10, 'pweight' => 9.99,
+            'subtotal' => 500, 'totalmaking' => 0, 'vat' => 25, 'total' => 525, 'branch' => $this->branch,
+        ]);
+        $this->actingAs($this->admin)->get('/viewpurchasereturn?id='.$return)->assertOk()
+            ->assertSee('Print Debit Note')->assertSee('Print Tax Debit Note (FTA format)');
+        Livewire::test(ViewPurchaseReturn::class, ['record' => $return])
+            ->assertActionHasLabel('printFta', 'Print Tax Debit Note (FTA format)')
+            ->assertActionHasUrl('printFta', url('/admin/print/debit-note/'.$return).'?format=fta');
+        Livewire::test(EditPurchaseReturn::class, ['record' => $return])
+            ->assertActionHasUrl('printFta', url('/admin/print/debit-note/'.$return).'?format=fta');
+        $this->actingAs($this->admin)->get('/admin/print/debit-note/'.$return)->assertOk()->assertDontSee('Corrected value');
+        $this->actingAs($this->admin)->get('/admin/print/debit-note/'.$return.'?format=fta')->assertOk()->assertSee('Corrected value');
+        $this->actingAs($this->admin)->get('/bill?id='.$return.'&type=2&format=fta')
+            ->assertRedirect(route('admin.print.debit-note', ['id' => $return, 'format' => 'fta']));
+    }
+
+    /** A voided document prints VOID in both prints, panel and Classic alike. */
+    public function test_the_void_stamp_prints_in_both_prints(): void
     {
         $id = $this->invoice($this->party(['party_name' => 'Voided Buyer']), 1, [[1, 0, 0]]);
         DB::table('tbl_invoice')->where('id', $id)->update(['voided_at' => now(), 'voided_by' => $this->admin->userid, 'void_reason' => 'Entered twice']);
 
-        foreach ([false, true] as $on) {
-            $this->layout($on);
-            $this->actingAs($this->admin)->get('/admin/print/invoice/'.$id)->assertOk()->assertSee('ej-void-stamp', false)->assertSee('Entered twice');
+        foreach (['', 'format=fta'] as $format) {
+            $this->actingAs($this->admin)->get('/admin/print/invoice/'.$id.($format ? '?'.$format : ''))->assertOk()
+                ->assertSee('ej-void-stamp', false)->assertSee('Entered twice');
         }
     }
 
-    /** Off: the credit note prints without the correction block, a self-billed bill as a plain bill. */
-    public function test_the_existing_layout_prints_credit_notes_and_bills_as_before(): void
+    /** The Classic print pages (/invoice, /invoice1, /invoice2, wholesale, /bill) say VOID too, in both prints. */
+    public function test_a_voided_document_prints_void_on_the_classic_print_pages(): void
     {
-        $this->layout(false);
+        $id = $this->invoice($this->party(['party_name' => 'Voided Buyer']), 1, [[1, 0, 0]]);
+        $live = $this->invoice($this->party(['party_name' => 'Live Buyer']), 1, [[1, 1000, 50]]);
+        DB::table('tbl_invoice')->where('id', $id)->update(['voided_at' => now(), 'voided_by' => $this->admin->userid, 'void_reason' => 'Entered twice']);
+        $bill = $this->bill($this->party(['party_name' => 'Voided Supplier', 'type' => 2]), self::DATE);
+        DB::table('tbl_bill')->where('id', $bill)->update(['voided_at' => now(), 'voided_by' => $this->admin->userid, 'void_reason' => 'Supplier cancelled']);
+
+        foreach (['', '&format=fta'] as $format) {
+            foreach (['/invoice?id=%d', '/invoice1?id=%d', '/invoice2?id=%d', '/invoice?id=%d&layout=wholesale'] as $url) {
+                $this->actingAs($this->admin)->get(sprintf($url, $id).$format)->assertOk()
+                    ->assertSee('ej-void-stamp', false)->assertSee('Entered twice');
+                $this->actingAs($this->admin)->get(sprintf($url, $live).$format)->assertOk()->assertDontSee('ej-void-stamp', false);
+            }
+            foreach (['/bill?id=%d', '/bill?id=%d&layout=wholesale'] as $url) {
+                $this->actingAs($this->admin)->get(sprintf($url, $bill).$format)->assertOk()
+                    ->assertSee('ej-void-stamp', false)->assertSee('Supplier cancelled');
+            }
+        }
+    }
+
+    /** The everyday print: the credit note without the correction block, a self-billed bill as a plain bill. */
+    public function test_the_everyday_print_shows_credit_notes_and_bills_as_before(): void
+    {
         $party = $this->party(['party_name' => 'Return Buyer']);
         $invoice = $this->invoice($party, 1, [[2, 1000, 50]]);
         $note = $this->salesReturn($party, $invoice, 1, 500, 25);
@@ -325,15 +433,11 @@ class FtaTaxInvoiceTest extends TestCase
         $bill = $this->bill($supplier, '2031-06-15');
         $this->assertTrue(TaxInvoice::for('bill', DB::table('tbl_bill')->find($bill))->selfBilled, 'the agreement still applies');
         foreach (['/admin/print/bill/%d', '/admin/print/bill/%d?layout=wholesale', '/bill?id=%d', '/bill?id=%d&layout=wholesale'] as $url) {
-            $this->actingAs($this->admin)->get(sprintf($url, $bill))->assertOk()
-                ->assertDontSee('Self-Billed Tax Invoice')->assertDontSee('SBI-'.$bill)->assertDontSee('Taxable Amount');
+            // the sheet offers its other print ("Print Self-Billed Tax Invoice"), but is itself a plain bill
+            $page = $this->actingAs($this->admin)->get(sprintf($url, $bill))->assertOk()
+                ->assertDontSee('SBI-'.$bill)->assertDontSee('SBA-2031-07')->assertDontSee('Taxable Amount')->assertSee('Print Self-Billed Tax Invoice');
+            $this->assertSame(1, substr_count($page->getContent(), 'Self-Billed Tax Invoice'), 'only the switch names it');
         }
-    }
-
-    private function layout(bool $on): void
-    {
-        DB::table('tbl_config')->where('id', 1)->update(['print_fta_layout' => $on ? 1 : 0]);
-        app(SiteConfig::class)->refresh();
     }
 
     // ------------------------------------------------------------------ data

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -54,6 +55,8 @@ class Invoice1Controller extends PageController
                 recordSalesReturnAudit($rowinvoice->id, 'Printed', Legacy::userId());
             }
         }
+        // FTA plan R1.6: a voided document prints VOID, in the everyday and the FTA print alike (layouts/print)
+        view()->share('voidStamp', VoidedDocument::info($type == 2 ? 'salesreturn' : 'invoice', $rowinvoice->id));
 
         $method = 'Cash';
 

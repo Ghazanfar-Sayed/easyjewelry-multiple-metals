@@ -97,6 +97,10 @@ class InvoicesTable
                 LegacyList::printLink(fn (Invoice $record) => url('/admin/print/invoice/'.$record->id))
                     ->disabled(fn (Invoice $record) => (int) $record->invoicetax === 2)
                     ->tooltip(fn (Invoice $record) => (int) $record->invoicetax === 2 ? 'Tax-free invoices cannot be printed' : null),
+                // the same invoice in the full FTA tax-invoice format (?format=fta); a debit note has its own print
+                LegacyList::ftaPrintLink(fn (Invoice $record) => url('/admin/print/invoice/'.$record->id), 'invoice')
+                    ->hidden(fn (Invoice $record) => DebitNote::isDebitNote($record))
+                    ->disabled(fn (Invoice $record) => (int) $record->invoicetax === 2),
                 ViewAction::make()->color('info'),
                 EditAction::make()->hidden(fn ($record) => VoidedDocument::rowVoided($record)),
                 VoidActions::void(LegacyDeleter::INVOICE, fn ($record): string => DebitNote::isDebitNote($record) ? 'debit note' : 'invoice'),

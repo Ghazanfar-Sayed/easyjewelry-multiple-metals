@@ -113,6 +113,10 @@
                       </td>
                     <td>
                         <a type="button" href="{{ url('/invoice?id='.$rowinvoice->id) }}" class="btn btn-success btnprintviewinvoice" style="width:100%" {{ $row['disabledvat'] }}><i style="color:#ffffff" class="fas fa-print"></i></a>
+                        {{-- Port-era: the same invoice in the full FTA tax-invoice format (?format=fta); a debit note has its own print --}}
+                        @unless (\App\Support\DebitNote::isDebitNote($rowinvoice))
+                        <a type="button" href="{{ url('/invoice?id='.$rowinvoice->id.'&format=fta') }}" target="_blank" class="btn btn-outline-success btn-sm mt-1 btnprintftaviewinvoice" style="width:100%" title="{{ \App\Support\TaxInvoice::ftaPrintLabel('invoice') }}. {{ \App\Support\TaxInvoice::FTA_PRINT_TOOLTIP }}" {{ $row['disabledvat'] }}><i class="fas fa-file-invoice"></i> FTA</a>
+                        @endunless
                       </td>
                     <td>
                         <a type="button" href="{{ url('/viewinvoice?id='.$rowinvoice->id) }}" class="btn btn-primary btnviewviewinvoice" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>

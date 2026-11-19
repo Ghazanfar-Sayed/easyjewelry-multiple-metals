@@ -75,6 +75,7 @@ class ViewPurchaseReturn extends ViewRecord
 
         return [
             DocumentViewActions::print(url('/admin/print/debit-note/'.$record->getKey()), 'Print Debit Note'),
+            DocumentViewActions::ftaPrint(url('/admin/print/debit-note/'.$record->getKey()), 'purchasereturn'),
             EditAction::make()->color('warning')->visible(! VoidedDocument::rowVoided($record)),
             VoidActions::void(LegacyDeleter::PURCHASE_RETURN, 'purchase return')->after(fn ($livewire) => $livewire->redirect(url()->previous())),
             Action::make('log')

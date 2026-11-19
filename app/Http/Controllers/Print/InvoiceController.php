@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Print;
 use App\Support\InvoiceTemplate;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,7 @@ class InvoiceController extends PrintController
 
         // a sales return prints as a (Tax) Credit Note
         if ($type == 2) {
-            return redirect()->route('admin.print.credit-note', ['id' => $id]);
+            return redirect()->route('admin.print.credit-note', ['id' => $id] + TaxInvoice::formatParams());
         }
 
         $rowinvoice = DB::table('tbl_invoice')->where('id', $id)->first();
