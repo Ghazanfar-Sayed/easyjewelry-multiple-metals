@@ -17,6 +17,7 @@
     $showvat = PrintLocale::showVat($rowinvoice->vat);
     // FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars)
     $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null);
+    $fta = \App\Support\TaxInvoice::ftaLayout(); // Settings > General > Tax; off = the existing layout
 @endphp
 
 @section('title', 'Portal | '.cfg('company_name'))
@@ -123,8 +124,8 @@
             @if ($arlogoexists)
 
                 <div class="columntype">
-                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">{{ $tax->titleAr() }}</div>@endif
-                    <div>{{ pt($tax->title()) }}</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">{{ $tax->printTitleAr() }}</div>@endif
+                    <div>{{ pt($tax->printTitle()) }}</div>
                 </div>
 
                 <div class="column" style="width:32%">
@@ -134,7 +135,7 @@
             @else
 
                 <div class="columntype" style="width:64%">
-                    <div>{{ pt($tax->title()) }}</div>
+                    <div>{{ pt($tax->printTitle()) }}</div>
                 </div>
 
             @endif
@@ -155,7 +156,7 @@
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')<b>{{ pt($tax->customer['trn_label']) }}:</b> {{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')@if ($fta)<b>{{ pt($tax->customer['trn_label']) }}:</b> @endif{{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
@@ -237,7 +238,7 @@
         <br>
         <br>
 
-        @include('print.partials.tax-particulars')
+        @if ($fta) @include('print.partials.tax-particulars') @endif
 
 
         <table>
@@ -276,7 +277,9 @@
             @if (($rowbranch->landline_number ?? '') != '')&nbsp;&nbsp;: {{ $rowbranch->landline_number }}@endif
             @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->mobile_number }}@endif
             @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->email }}@endif
-            @if (PrintLocale::vat() && cfg('trn') != '')&nbsp;&nbsp;: {{ cfg('trn') }}@endif
+            {{-- FTA layout: the company TRN; the existing layout printed tbl_branch.trn (no such column, so nothing) --}}
+            @php($sheettrn = $fta ? cfg('trn') : ($rowbranch->trn ?? ''))
+            @if (PrintLocale::vat() && $sheettrn != '')&nbsp;&nbsp;: {{ $sheettrn }}@endif
         </div>
 
     </div>

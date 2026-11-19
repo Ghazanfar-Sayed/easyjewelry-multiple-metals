@@ -6,6 +6,7 @@
 @use('App\Support\PrintLocale')
 {{-- FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars) --}}
 @php($tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null))
+@php($fta = \App\Support\TaxInvoice::ftaLayout()) {{-- Settings > General > Tax; off = the existing layout --}}
 @section('print-document', '1')
 @php($showvat = PrintLocale::showVat($rowinvoice->vat))
 @section('title'){{ $rowparty->party_name ?? '' }}@if ($rowinvoice->branch != 2) {{ pt('Invoice #:id', ['id' => $rowinvoice->id]) }}@endif
@@ -279,9 +280,9 @@
                 @if ($arlogoexists)
                 <div class="columntype">
                     @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">
-                        {{ $tax->titleAr() }}
+                        {{ $tax->printTitleAr() }}
                     </div>@endif
-                    <div>{{ pt($tax->title()) }}</div>
+                    <div>{{ pt($tax->printTitle()) }}</div>
                 </div>
                 <div class="column" style="width:32%">
                     <img src="{{ asset('assets/logo/'.$widelogoarpicid.'.png') }}" width="100%" style="opacity:1 !important;filter:none !important;">
@@ -289,9 +290,9 @@
                 @else
                 <div class="columntype" style="width:64%">
                 @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">
-                        {{ $tax->titleAr() }}
+                        {{ $tax->printTitleAr() }}
                     </div>@endif
-                    <div>{{ pt($tax->title()) }}</div>
+                    <div>{{ pt($tax->printTitle()) }}</div>
                 </div>
                 @endif
                 </div>
@@ -309,7 +310,7 @@
                 <span>{{ $rowparty->party_name ?? '' }}<br></span>
                 <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                 @if (($rowparty->email ?? '') != '')<span>{{ $rowparty->email }}<br></span>@endif
-                @if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')<span><b>{{ pt($tax->customer['trn_label']) }}:</b> {{ $rowparty->trn }}<br></span>@endif
+                @if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')<span>@if ($fta)<b>{{ pt($tax->customer['trn_label']) }}:</b> @endif{{ $rowparty->trn }}<br></span>@endif
             </div>
             </div>
             <div class="column" style="margin-inline-start:12%;">
@@ -391,7 +392,7 @@
                 <img src="{{ stampurl('logo') }}" alt="STAMP">
             </div>
 
-            @include('print.partials.tax-particulars')
+            @if ($fta) @include('print.partials.tax-particulars') @endif
 
 
             <!-- MEMO -->
@@ -459,9 +460,9 @@
                 @if ($arlogoexists)
                 <div class="columntype">
                     @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">
-                        {{ $tax->titleAr() }}
+                        {{ $tax->printTitleAr() }}
                     </div>@endif
-                    <div>{{ pt($tax->title()) }}</div>
+                    <div>{{ pt($tax->printTitle()) }}</div>
                 </div>
                 <div class="column" style="width:32%">
                     <img src="{{ asset('assets/logo/'.$widelogoarpicid.'.png') }}" width="100%" style="opacity:1 !important;filter:none !important;">

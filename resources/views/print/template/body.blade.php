@@ -5,10 +5,11 @@
      two UIs cannot drift the way the four built-in sheets can (they have no shared body).
 
      Every part is printed only when the template's section flag AND the print locale allow it: a
-     flag can hide something, never force it. So the UAE-only content (the TRNs, the Arabic
-     captions) keeps its PrintLocale::vat() / arabic() guard, and the VAT lines keep
-     PrintLocale::showVat(). The tax particulars (FTA plan F6, print/partials/tax-particulars) are
-     mandatory in a VAT country and print whatever the template's flags say.
+     flag can hide something, never force it. So the UAE-only content (the TRNs, the reverse-charge
+     declaration, the Arabic captions) keeps its PrintLocale::vat() / arabic() guard, and the VAT
+     lines keep PrintLocale::showVat(). With the FTA tax-invoice layout on (Settings > General > Tax,
+     App\Support\TaxInvoice::ftaLayout()) the tax particulars (FTA plan F6,
+     print/partials/tax-particulars) print whatever the template's flags say.
 
      Expects (both documents): $doc, $tpl, $preview, $rowinvoice, $rowparty, $rowbranch, $shortcut.
      Retail adds $rows and $totalgweight; wholesale adds $invoicedetails, $duedatecalc and $fmt. --}}
@@ -50,6 +51,7 @@
     // preview's sample invoice needs no database rows
     $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null,
         collect($wholesale ? $lines : array_column($lines, 'details'))->filter()->values());
+    $fta = \App\Support\TaxInvoice::ftaLayout(); // Settings > General > Tax; off = the existing layout
 @endphp
 
 <div class="tpl-page">
@@ -72,7 +74,7 @@
                         @if ($field('party_contact'))<span>{{ $rowparty->contact_number ?? '' }}<br></span>@endif
                         @if ($field('party_email') && ($rowparty->email ?? '') != '')<span>{{ $rowparty->email }}<br></span>@endif
                         @if ($field('party_address') && ($rowparty->address ?? '') != '')<span>{{ $rowparty->address }}<br></span>@endif
-                        @if ($field('party_trn') && PrintLocale::vat() && ($rowparty->trn ?? '') != '')<span><b>{{ pt($tax->customer['trn_label']) }}:</b> {{ $rowparty->trn }}<br></span>@endif
+                        @if ($field('party_trn') && PrintLocale::vat() && ($rowparty->trn ?? '') != '')<span>@if ($fta)<b>{{ pt($tax->customer['trn_label']) }}:</b> @endif{{ $rowparty->trn }}<br></span>@endif
                     </div>
                 </div>
             @endif
@@ -116,10 +118,22 @@
         @endif
     </div>
 
-    {{-- FTA plan F6: the tax particulars and, when a line is reverse charge, the Cabinet Decision
-         127/2024 statement. Mandatory in a VAT country, so no template flag hides them; the old
-         "declaration" section (the repealed Cabinet Decision 25/2018 text) is replaced by this. --}}
-    @include('print.partials.tax-particulars')
+    {{-- FTA layout (Settings > General > Tax): the tax particulars and, when a line is reverse charge,
+         the Cabinet Decision 127/2024 statement. No template flag hides them; the old "declaration"
+         section (the repealed Cabinet Decision 25/2018 text) is replaced by this. --}}
+    @if ($fta)
+        @include('print.partials.tax-particulars')
+    @elseif ($wholesale && $section('declaration') && PrintLocale::vat())
+        {{-- The existing layout: the UAE reverse-charge declaration, word for word as the built-in
+             wholesale sheet prints it (Cabinet Decision No. 25 of 2018), so it reuses the existing
+             lang/fa translations instead of introducing a second wording. --}}
+        <div class="tpl-freetext" style="font-size:.7em;line-height:1.4;margin-top:6px">
+            {{ pt('This invoice contains the following declarations as defined in Clause 1 of Article(2) of Cabinet Decesion No.(25) of 2018 dated 22nd May, 2018 issued under Federal Decree Law. This is a provisional declaration as the template of declaration still to be provided by the FTA.') }}
+            <br>{{ pt('2) The Recipient is registered on the date fo supply.') }}
+            {{ pt('3) The Recipient shall calculate Tax on the value of the Goods supplied to him.') }}
+            {{ pt('4) The Recipient of the Goods shall calculate the Tax on the value of the Goods supplied to him and shall be responsible for all applicable Tax obligations related to the supply and for calculating the Due Tax in respect of such supplies. And this invoice does not contain any VAT liability as the above conditions are satisfied and hereby accepted and acknowledged by the Recepient Registrant in the State') }}
+        </div>
+    @endif
 
     @if ($section('stamp') || $section('paid_stamp'))
         <div class="tpl-stamp-area">

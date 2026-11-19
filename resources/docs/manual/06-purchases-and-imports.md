@@ -28,4 +28,4 @@ The bill then goes to boxes 6 and 10 of the VAT return, and its declaration numb
 
 ## Self-billed tax invoices
 
-When a supplier has a self-billing agreement (see *Parties*), the bill prints as a **Self-Billed Tax Invoice** with your own sequential number (SBI-...) and the agreement reference. Without a valid agreement it prints as a normal bill.
+When a supplier has a self-billing agreement (see *Parties*) and the FTA tax-invoice layout is on (Settings > General, *Tax* tab; see *Sales invoices*), the bill prints as a **Self-Billed Tax Invoice** with your own sequential number (SBI-...) and the agreement reference. Without a valid agreement it prints as a normal bill.

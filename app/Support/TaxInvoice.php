@@ -205,6 +205,30 @@ class TaxInvoice
         return $tax;
     }
 
+    /**
+     * Settings > General > Tax "Print invoices in the FTA tax-invoice layout" (tbl_config.print_fta_layout,
+     * off by default). Off: the invoice, credit-note and bill sheets print in the company's existing
+     * layout (no tax particulars, plain TRN, no self-billed heading). On: they print what this class
+     * works out (partials/tax-particulars, labelled TRN, the title by tax status, ...). Only the print
+     * changes: the stored codes, dates and VAT are the same either way.
+     */
+    public static function ftaLayout(): bool
+    {
+        return (bool) (app(SiteConfig::class)->row()->print_fta_layout ?? false);
+    }
+
+    /** The heading a sheet prints: title() in the FTA layout, else the existing "Tax Invoice" / "Invoice" by print country. */
+    public function printTitle(): string
+    {
+        return self::ftaLayout() ? $this->title() : (PrintLocale::vat() ? 'Tax Invoice' : 'Invoice');
+    }
+
+    /** The Arabic heading a sheet prints: titleAr() in the FTA layout, else the existing fixed one. */
+    public function printTitleAr(): string
+    {
+        return self::ftaLayout() ? $this->titleAr() : 'فاتورة ضريبية';
+    }
+
     public function title(): string
     {
         return match (true) {

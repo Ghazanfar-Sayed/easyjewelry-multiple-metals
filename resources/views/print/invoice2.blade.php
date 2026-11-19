@@ -17,6 +17,7 @@
     $showvat = PrintLocale::showVat($rowinvoice->vat);
     // FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars)
     $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null);
+    $fta = \App\Support\TaxInvoice::ftaLayout(); // Settings > General > Tax; off = the existing layout
 @endphp
 
 @section('title'){{ $rowparty->party_name ?? '' }}@if ($rowinvoice->branch != 2) {{ pt('Invoice #:id', ['id' => $rowinvoice->id]) }}@endif @endsection
@@ -132,8 +133,8 @@
             @if ($arlogoexists)
 
                 <div class="columntype">
-                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">{{ $tax->titleAr() }}</div>@endif
-                    <div>{{ pt($tax->title()) }}</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">{{ $tax->printTitleAr() }}</div>@endif
+                    <div>{{ pt($tax->printTitle()) }}</div>
                 </div>
 
                 <div class="column" style="width:32%">
@@ -143,8 +144,8 @@
             @else
 
                 <div class="columntype" style="width:64%;">
-                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">{{ $tax->titleAr() }}</div>@endif
-                    <div>{{ pt($tax->title()) }}</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">{{ $tax->printTitleAr() }}</div>@endif
+                    <div>{{ pt($tax->printTitle()) }}</div>
                 </div>
 
             @endif
@@ -165,7 +166,7 @@
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')<b>{{ pt($tax->customer['trn_label']) }}:</b> {{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')@if ($fta)<b>{{ pt($tax->customer['trn_label']) }}:</b> @endif{{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
@@ -265,7 +266,7 @@
 
         <br>
 
-        @include('print.partials.tax-particulars')
+        @if ($fta) @include('print.partials.tax-particulars') @endif
 
 
         <table>
@@ -315,7 +316,7 @@
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')<b>{{ pt($tax->customer['trn_label']) }}:</b> {{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')@if ($fta)<b>{{ pt($tax->customer['trn_label']) }}:</b> @endif{{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
@@ -391,7 +392,7 @@
 
         <br>
 
-        @include('print.partials.tax-particulars')
+        @if ($fta) @include('print.partials.tax-particulars') @endif
 
 
         <table>
