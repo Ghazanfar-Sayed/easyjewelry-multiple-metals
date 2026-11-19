@@ -14,6 +14,13 @@
 @if ($einvoiceBadge !== null)
   <span class="badge {{ \App\Support\EInvoiceUi::BADGE_CLASSES[$einvoiceBadge['status']] ?? 'badge-secondary' }} p-2 mr-1 align-middle ej-einvoice-badge"
         title="{{ $einvoiceBadge['tooltip'] }}" data-toggle="tooltip"><i class="fas {{ \App\Support\PostedDocument::rowPosted($row) ? 'fa-lock' : 'fa-file-invoice' }}"></i> {{ $einvoiceBadge['label'] }}</span>
+  {{-- e-invoicing W0: what it goes out as, and what keeps a draft from being sent --}}
+  @php($einvoiceSending = \App\Support\EInvoiceUi::sending($einvoiceType, (int) $row->id))
+  <span class="badge badge-light p-2 mr-1 align-middle ej-einvoice-sent" title="Sent as">{{ $einvoiceSending['label'] }}</span>
+  @if ($einvoiceSending['messages'] !== [])
+    <span class="badge badge-warning p-2 mr-1 align-middle ej-einvoice-notready" data-toggle="tooltip" data-html="true"
+          title="{{ implode('<br>', array_map('e', $einvoiceSending['messages'])) }}"><i class="fas fa-exclamation-triangle"></i> Not ready ({{ count($einvoiceSending['messages']) }})</span>
+  @endif
   @if ($einvoiceDoc !== null)
     <button type="button" class="btn btn-danger ej-einvoice-post" data-einvoice-docs='@json([$einvoiceDoc])'><i class="fas fa-lock"></i> Post</button>
   @endif

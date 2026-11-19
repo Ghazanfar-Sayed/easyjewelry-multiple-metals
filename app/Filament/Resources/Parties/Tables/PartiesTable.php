@@ -11,6 +11,7 @@ use App\Models\PartyType;
 use App\Support\Countries;
 use App\Support\Emirates;
 use App\Support\Legacy;
+use App\Support\PartyEInvoice;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -100,6 +101,12 @@ class PartiesTable
                 TextColumn::make('trn')->label('TRN')->searchable(),
                 // FTA plan F3: the tax profile (App\Support\PartyTax)
                 IconColumn::make('vat_registered')->label('VAT Reg.')->boolean()->toggleable(),
+                // E-invoicing W0 (App\Support\PartyEInvoice): ready / data missing, for parties with a TRN
+                TextColumn::make('einvoice')->label('E-invoice')->badge()
+                    ->state(fn (Party $record): ?string => PartyEInvoice::badge($record->getAttributes())['label'] ?? null)
+                    ->color(fn (Party $record): string => PartyEInvoice::badge($record->getAttributes())['color'] ?? 'gray')
+                    ->tooltip(fn (Party $record): ?string => PartyEInvoice::badge($record->getAttributes())['tooltip'] ?? null)
+                    ->toggleable(),
                 TextColumn::make('country')->label('Country')
                     ->formatStateUsing(fn (?string $state, Party $record): string => Countries::isUae($state)
                         ? trim('UAE '.Emirates::name($record->emirate))
@@ -134,6 +141,11 @@ class PartiesTable
                         ->where('address', '')
                         ->orWhere(fn (Builder $uae) => $uae->where('country', 'AE')->where(fn (Builder $e) => $e->where('emirate', '')->orWhereRaw("trn NOT REGEXP '^[0-9]{15}$'")))))
                     ->indicator('VAT registered, but missing an address, an emirate or a 15-digit TRN'),
+                // E-invoicing W0: has a TRN but lacks a buyer field of the e-invoice
+                Filter::make('einvoice_missing')
+                    ->label(PartyEInvoice::FILTER_LABEL)
+                    ->query(fn (Builder $query): Builder => PartyEInvoice::whereMissing($query))
+                    ->indicator(PartyEInvoice::FILTER_LABEL),
             ])
             ->recordActions([
                 Action::make('statement')

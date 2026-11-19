@@ -183,6 +183,7 @@ class PostedDocument
     public static function forget(): void
     {
         app()->instance(self::class.'.rows', new ArrayObject);
+        app()->instance(EInvoiceUi::class.'.sending', new ArrayObject); // e-invoicing W0: "Sent as" / readiness
     }
 
     private static function memo(): ArrayObject

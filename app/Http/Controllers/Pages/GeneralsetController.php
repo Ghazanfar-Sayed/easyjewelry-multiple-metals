@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Services\Ai\AiSettings;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
+use App\Support\EInvoiceSettings;
 use App\Support\Legacy;
 use App\Support\PasswordPolicy;
 use App\Support\PostedDocument;
@@ -42,7 +43,8 @@ class GeneralsetController extends PageController
     public const TAB_FIELDS = [
         'company_name' => 'company', 'company_name_ar' => 'company', 'website' => 'company', 'company_address' => 'company',
         'trn' => 'tax', 'emirate' => 'tax', 'vat_rate' => 'tax', 'vat_tax_free_sales_code' => 'tax', 'vat_rc_purchases' => 'tax',
-        'ct_trn' => 'tax', 'ct_year_start_month' => 'tax', 'einvoice_start_date' => 'tax', 'tax_agency_name' => 'tax', 'tan' => 'tax', 'tax_agent_name' => 'tax', 'taan' => 'tax',
+        'ct_trn' => 'tax', 'ct_year_start_month' => 'tax', 'einvoice_start_date' => 'tax', 'einvoice_iban' => 'tax', 'einvoice_payment_means' => 'tax', 'einvoice_payment_terms' => 'tax',
+        'einvoice_unit_gram' => 'tax', 'einvoice_unit_piece' => 'tax', 'einvoice_unit_carat' => 'tax', 'einvoice_send_b2c' => 'tax', 'tax_agency_name' => 'tax', 'tan' => 'tax', 'tax_agent_name' => 'tax', 'taan' => 'tax',
         'logo' => 'branding', 'widelogo' => 'branding', 'arwidelogo' => 'branding', 'favicon' => 'branding', 'stamp' => 'branding',
         'print_language' => 'branding', 'country' => 'branding',
         'closing_date' => 'accounting', 'closing_password_new' => 'accounting', 'closing_password_confirm' => 'accounting', 'closing_password_current' => 'accounting',
@@ -116,6 +118,14 @@ class GeneralsetController extends PageController
             if ($einvoiceError !== null) {
                 return $this->refuse($request, 'einvoice_start_date', $einvoiceError);
             }
+
+            // E-invoicing W0 (App\Support\EInvoiceSettings): IBAN, payment means and terms, unit codes, B2C;
+            // a form without them keeps the stored ones
+            [$einvoiceSettings, $einvoiceSettingsError] = EInvoiceSettings::fromInput($request->only(array_keys(EInvoiceSettings::DEFAULTS)));
+            if ($einvoiceSettingsError !== null) {
+                return $this->refuse($request, $einvoiceSettingsError['field'], $einvoiceSettingsError['message']);
+            }
+            $tax += $einvoiceSettings;
 
             // AI Assistant tab (port-era): the same save as POST /generalset/ai (AisettingsController),
             // only when the form carries the AI tab, so a form without it keeps the stored AI settings.

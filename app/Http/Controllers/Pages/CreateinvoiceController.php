@@ -160,6 +160,8 @@ class CreateinvoiceController extends PageController
                     'date' => $invoiceDate,
                     // FTA plan R1.3: the date of supply (null: the invoice date)
                     'supply_date' => ClassicInvoiceInput::supplyDate($request, $invoiceDate),
+                    // E-invoicing W0: the payment due date (blank = date + payment terms)
+                    'due_date' => \App\Support\EInvoiceSettings::dueDate($request->input('due_date'), $invoiceDate),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $invoiceCurrency,
                     'exchangerate' => (float) $request->input('exchangeratecreateinvoice'),

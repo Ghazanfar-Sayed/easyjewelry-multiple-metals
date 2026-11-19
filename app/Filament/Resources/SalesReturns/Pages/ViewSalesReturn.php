@@ -197,6 +197,9 @@ class ViewSalesReturn extends ViewRecord
                             ->formatStateUsing(fn ($state) => ReturnNote::invoiceLabel($state) ?? '#'.$state),
                         TextEntry::make('reason')->label('Reason')->columnSpan(2)->placeholder('-')
                             ->state(fn (SalesReturn $record) => ReturnNote::reasonText($record) ?: null),
+                        // E-invoicing W0: the credit note reason code (BTAE-03)
+                        TextEntry::make('credit_note_reason_code')->label('Credit Note Reason Code')->columnSpan(2)->placeholder('-')
+                            ->formatStateUsing(fn ($state) => \App\Support\EInvoiceCodes::reasonLabel($state) ?: $state),
                     ]),
 
                 Section::make('Items')

@@ -222,6 +222,50 @@
                   <small class="gs-help">Leave empty to keep e-invoicing off.</small>
                 </div>
               </div>
+
+              {{-- E-invoicing W0 (App\Support\EInvoiceSettings, PINT-AE code lists): what the e-invoices need from the shop.
+                   The provider's API key is never here: it lives in .env. --}}
+              @php($gsEinv = \App\Support\EInvoiceSettings::all())
+              <p class="gs-help mb-2"><b>Sending e-invoices</b> — sales invoices and credit notes to customers with a TRN are sent as e-invoices (PINT-AE).</p>
+              <div class="row">
+                <div class="col-md-4 form-group">
+                  <label>Shop IBAN</label>
+                  <input type="text" class="form-control" name="einvoice_iban" value="{{ old('einvoice_iban', $gsEinv['einvoice_iban']) }}" maxlength="34" autocomplete="off" placeholder="AE + 21 digits">
+                  <small class="gs-help">For payment by credit transfer (needed with payment means 30).</small>
+                </div>
+                <div class="col-md-4 form-group">
+                  <label>Default payment means</label>
+                  <select class="form-control" name="einvoice_payment_means">
+                    @foreach (\App\Support\EInvoiceCodes::PAYMENT_MEANS as $gsMeansCode => $gsMeansName)
+                      <option value="{{ $gsMeansCode }}" @selected((string) old('einvoice_payment_means', $gsEinv['einvoice_payment_means']) === (string) $gsMeansCode)>{{ $gsMeansName }}</option>
+                    @endforeach
+                  </select>
+                  <small class="gs-help">UN/CEFACT 4461 code, as the UAE list allows.</small>
+                </div>
+                <div class="col-md-4 form-group">
+                  <label>Default payment terms (days)</label>
+                  <input type="number" class="form-control" name="einvoice_payment_terms" min="0" max="{{ \App\Support\EInvoiceSettings::MAX_TERMS }}" step="1" value="{{ old('einvoice_payment_terms', $gsEinv['einvoice_payment_terms']) }}">
+                  <small class="gs-help">An invoice's due date is its date + these days unless one is entered on the invoice.</small>
+                </div>
+                @foreach (\App\Support\EInvoiceSettings::UNITS as $gsUnitColumn => $gsUnitLabel)
+                  <div class="col-md-4 form-group">
+                    <label>Unit code — {{ strtolower($gsUnitLabel) }}</label>
+                    <select class="form-control" name="{{ $gsUnitColumn }}">
+                      @foreach (\App\Support\EInvoiceCodes::UNIT_CODES as $gsUnitCode => $gsUnitName)
+                        <option value="{{ $gsUnitCode }}" @selected(old($gsUnitColumn, $gsEinv[$gsUnitColumn]) === $gsUnitCode)>{{ $gsUnitName }}</option>
+                      @endforeach
+                    </select>
+                  </div>
+                @endforeach
+                <div class="col-md-12 form-group">
+                  <div class="custom-control custom-switch">
+                    <input type="hidden" name="einvoice_send_b2c" value="0">
+                    <input type="checkbox" class="custom-control-input" id="einvoice_send_b2c" name="einvoice_send_b2c" value="1" @checked($gsOn('einvoice_send_b2c', $gsEinv['einvoice_send_b2c'] === 1))>
+                    <label class="custom-control-label" for="einvoice_send_b2c">Send walk-in (B2C) sales as reporting-only</label>
+                  </div>
+                  <small class="gs-help">Off: sales and returns to customers without a TRN are not sent (B2C is outside phase 1). On: they are reported to the FTA only.</small>
+                </div>
+              </div>
             </div>
 
             {{-- PORT-ERA ADDITION (UAE Corporate Tax, App\Services\CorporateTaxService). --}}

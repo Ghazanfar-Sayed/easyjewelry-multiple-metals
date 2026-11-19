@@ -7,6 +7,7 @@ use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\LineTaxCode;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
+use App\Support\EInvoiceCodes;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
 use App\Support\ReturnNote;
@@ -233,7 +234,30 @@ class SalesReturnForm
                     ->label('Reason')
                     ->options(ReturnNote::reasonOptions(ReturnNote::SALES_REASONS))
                     ->default(fn (string $operation) => $operation === 'create' ? ReturnNote::SALES_REASONS[0] : null)
-                    ->required(),
+                    ->required()
+                    ->live()
+                    // E-invoicing W0: the reason code follows the reason until one is chosen
+                    ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                        if (blank($get('credit_note_reason_code')) || $get('credit_note_reason_code') === EInvoiceCodes::suggestedReason($get('reason_previous'))) {
+                            $set('credit_note_reason_code', EInvoiceCodes::suggestedReason($state));
+                        }
+                        $set('reason_previous', $state);
+                    }),
+
+                // E-invoicing W0: the credit note reason code (BTAE-03, PINT-AE IBR-158-AE), required while
+                // e-invoicing is on; the free-text reason stays the note
+                Select::make('credit_note_reason_code')
+                    ->label('Credit Note Reason Code')
+                    ->options(EInvoiceCodes::CREDIT_NOTE_REASONS)
+                    ->native(false)
+                    ->default(fn (string $operation) => $operation === 'create' ? EInvoiceCodes::suggestedReason(ReturnNote::SALES_REASONS[0]) : null)
+                    ->required(fn (Get $get): bool => ReturnNote::reasonCodeRequired($get('date'), $get('party')))
+                    ->validationMessages(['required' => 'Choose the credit note reason code (e-invoicing is on).'])
+                    ->columnSpan(['lg' => 2]),
+
+                Hidden::make('reason_previous')
+                    ->default(fn (string $operation) => $operation === 'create' ? ReturnNote::SALES_REASONS[0] : null)
+                    ->dehydrated(false),
 
                 TextInput::make('reason_details')
                     ->label('Reason Details')

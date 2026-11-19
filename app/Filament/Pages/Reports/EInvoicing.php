@@ -200,6 +200,12 @@ class EInvoicing extends Page implements HasTable
                     ->tooltip(fn (Model $record) => EInvoiceUi::pill((object) $record->getAttributes())[2]),
                 TextColumn::make('posted_by_name')->label('Posted')
                     ->description(fn (Model $record) => $record->posted_at ? $record->posted_at->format('d/m/Y H:i') : null),
+                // e-invoicing W0: what the document goes out as, and what keeps a draft from being sent
+                TextColumn::make('sent_as')->label('Sent as')->wrap()
+                    ->state(fn (Model $record): string => EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['label'])
+                    ->color(fn (Model $record): ?string => EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['target'] === null ? 'gray' : null)
+                    ->description(fn (Model $record): ?string => self::notReady($record) === [] ? null : '⚠ Not ready ('.count(self::notReady($record)).')')
+                    ->tooltip(fn (Model $record): ?string => self::notReady($record) === [] ? null : implode("\n", self::notReady($record))),
                 TextColumn::make('fta_status')->label('FTA')
                     ->formatStateUsing(fn (?string $state) => $state ? (EInvoiceUi::FTA_LABELS[$state] ?? $state) : '')
                     ->badge()->color('info'),
@@ -216,6 +222,14 @@ class EInvoicing extends Page implements HasTable
             ->toolbarActions([
                 EInvoiceActions::bulkAction(),
             ]);
+    }
+
+    /** The readiness messages of a draft row (empty for posted rows, ready drafts and documents not sent). */
+    protected static function notReady(Model $record): array
+    {
+        return EInvoiceUi::isDraft((object) $record->getAttributes())
+            ? EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['messages']
+            : [];
     }
 
     public static function canPost(): bool

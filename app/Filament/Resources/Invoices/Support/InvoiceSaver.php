@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Invoices\Support;
 
 use App\Filament\Support\InvoiceMath;
 use App\Models\Invoice;
+use App\Support\EInvoiceSettings;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\TaxCodeOverride;
@@ -91,6 +92,8 @@ class InvoiceSaver
                     'date' => $date,
                     // FTA plan F6: the date of supply, kept only when it differs from the invoice date
                     'supply_date' => self::supplyDate($data, $date),
+                    // E-invoicing W0: the payment due date (blank = date + payment terms)
+                    'due_date' => EInvoiceSettings::dueDate($data['due_date'] ?? null, $date),
                     'party' => (int) ($data['party'] ?? 0),
                     'currency' => $currency,
                     'exchangerate' => InvoiceMath::num($data['exchangerate'] ?? 1),
@@ -181,6 +184,8 @@ class InvoiceSaver
                 'date' => $date,
                 // FTA plan F6: the date of supply, kept only when it differs from the invoice date
                 'supply_date' => self::supplyDate($data, $date),
+                // E-invoicing W0: the payment due date (blank = date + payment terms)
+                'due_date' => EInvoiceSettings::dueDate($data['due_date'] ?? null, $date),
                 'party' => (int) ($data['party'] ?? 0),
                 'currency' => $currency,
                 'exchangerate' => InvoiceMath::num($data['exchangerate'] ?? 1),

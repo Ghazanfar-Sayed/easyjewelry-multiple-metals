@@ -108,6 +108,11 @@ class ClassicInvoiceInput
             return 'Enter the date of supply as dd/mm/yyyy, or leave it blank when it is the invoice date.';
         }
 
+        // E-invoicing W0: the due date, when one is given, is a real date not before the invoice date
+        if (($dueError = EInvoiceSettings::dueDateError($request->input('due_date', ''), todbdate((string) $request->input('date', ''), null))) !== null) {
+            return $dueError;
+        }
+
         // FTA plan R1.1: a tax code chosen for a line (permission, an active code, a reason)
         return TaxCodeOverride::requestError($request, 'invoice', (int) $request->input('invoicetax') === 1);
     }

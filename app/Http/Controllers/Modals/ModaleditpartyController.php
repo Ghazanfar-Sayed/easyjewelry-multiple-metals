@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Support\PartyContact;
+use App\Support\PartyEInvoice;
 use App\Support\PartyTax;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -50,6 +51,13 @@ class ModaleditpartyController extends Controller
         if ($taxError !== null) {
             return swal_redirect('Please try again !', $taxError['message']);
         }
+
+        // E-invoicing W0: the buyer data (city, legal registration); a form without it keeps the stored values
+        [$einvoice, $einvoiceError] = PartyEInvoice::fromInput(PartyEInvoice::classicInput($request->all(), 'editparty'), $party);
+        if ($einvoiceError !== null) {
+            return swal_redirect('Please try again !', $einvoiceError['message']);
+        }
+        $tax += $einvoice;
 
         // the contact number with its dialling code (a number saved without one may stay so) and the
         // nationality from the country list (or the one typed before the list, unchanged)

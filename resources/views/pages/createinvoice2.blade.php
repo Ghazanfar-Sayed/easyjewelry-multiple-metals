@@ -215,7 +215,9 @@
           </div>
 
           {{-- FTA plan R1.3: the date of supply --}}
-          @include('partials.supply-date', ['supplyDate' => null])
+          @include('partials.supply-date', ['supplyDate' => null, 'col' => 'col-md-2'])
+          {{-- E-invoicing W0: the payment due date (blank = date + payment terms) --}}
+          @include('partials.due-date', ['dueDate' => null, 'col' => 'col-md-2'])
 
             <div class="col-md-4">
             <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>

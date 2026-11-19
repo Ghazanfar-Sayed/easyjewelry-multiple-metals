@@ -8,6 +8,8 @@ use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Services\EInvoice\PostingService;
+use App\Services\EInvoice\Readiness;
+use ArrayObject;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -196,6 +198,37 @@ class EInvoiceUi
         };
 
         return ['label' => $label, 'status' => $status, 'tooltip' => 'E-invoicing: post by '.date('d/m/Y', strtotime((string) $deadline)).' ('.self::daysLeftText($days).')'];
+    }
+
+    // ---- e-invoicing W0: what is sent and whether it is ready -----------------------------------------
+
+    /**
+     * What a document goes out as ("Sent as"): its readiness target's label, or why it is not sent, and the
+     * readiness messages of a DRAFT (posted documents are final: nothing to fix; empty = ready / not sent).
+     * Read once per request (PostedDocument::forget() clears it).
+     *
+     * @return array{label: string, target: ?string, messages: list<string>}
+     */
+    public static function sending(string $type, int $id): array
+    {
+        $app = app();
+        if (! $app->bound(self::class.'.sending')) {
+            $app->instance(self::class.'.sending', new ArrayObject);
+        }
+        $memo = $app->make(self::class.'.sending');
+        $key = $type.':'.$id;
+        if (! $memo->offsetExists($key)) {
+            $row = PostedDocument::row($type, $id);
+            $memo[$key] = $row === null
+                ? ['label' => '', 'target' => null, 'messages' => []]
+                : [
+                    'label' => Readiness::targetLabel($type, $row),
+                    'target' => Readiness::sendTarget($type, $row),
+                    'messages' => PostedDocument::rowPosted($row) ? [] : Readiness::check($type, $id),
+                ];
+        }
+
+        return $memo[$key];
     }
 
     // ---- links -------------------------------------------------------------------------------------

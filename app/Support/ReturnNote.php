@@ -58,11 +58,61 @@ final class ReturnNote
         $reason = (string) ($input['reason'] ?? '');
         $details = trim((string) ($input['reason_details'] ?? ''));
 
-        return [
+        $columns = [
             $column => $original > 0 && $belongs ? $original : null,
             'reason' => in_array($reason, $isInvoice ? self::SALES_REASONS : self::PURCHASE_REASONS, true) ? $reason : null,
             'reason_details' => $details !== '' ? mb_substr($details, 0, 500) : null,
         ];
+        // E-invoicing W0: the credit note reason code (BTAE-03) of a sales return, from the code list only;
+        // blank = the code of the chosen reason (EInvoiceCodes::REASON_SUGGESTIONS), none for "Other"
+        if ($isInvoice) {
+            $columns['credit_note_reason_code'] = self::reasonCode($input);
+        }
+
+        return $columns;
+    }
+
+    /** E-invoicing W0: the posted reason code, or the suggested code of the posted reason; null when neither. */
+    public static function reasonCode(array $input): ?string
+    {
+        $code = trim((string) ($input['credit_note_reason_code'] ?? ''));
+        if ($code === '') {
+            return EInvoiceCodes::suggestedReason((string) ($input['reason'] ?? ''));
+        }
+
+        return isset(EInvoiceCodes::CREDIT_NOTE_REASONS[$code]) ? $code : null;
+    }
+
+    /**
+     * E-invoicing W0: is the credit note reason code (BTAE-03, required on every e-invoice credit note,
+     * PINT-AE IBR-158-AE) required for a sales return dated $date to $party? Yes while e-invoicing is on,
+     * the return is dated on or after its start date (Settings › Tax) and it goes out as an e-invoice: the
+     * customer has a TRN, or walk-in (B2C) sales are sent too.
+     */
+    public static function reasonCodeRequired(mixed $date, int|string|null $party = null): bool
+    {
+        $start = PostedDocument::startDate();
+        $date = ClosingDate::ymd(todbdate((string) $date, null));
+        if ($start === null || ($date !== null && $date < $start)) {
+            return false;
+        }
+        $row = (int) $party > 0 ? DB::table('tbl_party')->where('id', (int) $party)->first(['trn']) : null;
+
+        return ($row !== null && PartyEInvoice::isBusiness($row)) || EInvoiceSettings::sendB2c();
+    }
+
+    /** E-invoicing W0: why the credit note reason code cannot be saved, or null. */
+    public static function reasonCodeError(array $input, int|string|null $party): ?string
+    {
+        $code = trim((string) ($input['credit_note_reason_code'] ?? ''));
+        if ($code !== '' && ! isset(EInvoiceCodes::CREDIT_NOTE_REASONS[$code])) {
+            return 'Choose the credit note reason code from the list.';
+        }
+        if (self::reasonCode($input) === null && self::reasonCodeRequired($input['date'] ?? null, $party)) {
+            return 'Choose the credit note reason code (e-invoicing is on): why the customer is credited.';
+        }
+
+        return null;
     }
 
     /**
@@ -76,6 +126,10 @@ final class ReturnNote
      */
     public static function salesReturnError(array $input, int|string|null $party, ?int $returnId = null): ?string
     {
+        if (($codeError = self::reasonCodeError($input, $party)) !== null) {
+            return $codeError; // E-invoicing W0
+        }
+
         $original = (int) ($input['original_invoice_id'] ?? 0);
         $taxable = (int) ($input['salesreturntax'] ?? 0) === 1;
         $registered = preg_match(TaxProfile::TRN_PATTERN, trim((string) cfg('trn'))) === 1;

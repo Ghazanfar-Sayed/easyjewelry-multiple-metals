@@ -10,6 +10,8 @@ use App\Services\Ai\AiSettings;
 use App\Services\CorporateTaxService;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
+use App\Support\EInvoiceCodes;
+use App\Support\EInvoiceSettings;
 use App\Support\Emirates;
 use App\Support\LegacyAccess;
 use App\Support\PasswordPolicy;
@@ -129,6 +131,7 @@ class GeneralSettings extends Page
             'ct_trn' => $r->ct_trn ?? '',
             'ct_year_start_month' => min(12, max(1, (int) ($r->ct_year_start_month ?? 1))),
             'einvoice_start_date' => PostedDocument::startDate(),
+            ...EInvoiceSettings::all(), // E-invoicing W0
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
             // FTA plan F18
             ...array_map(fn (string $name) => PasswordPolicy::setting($name), array_combine(array_keys(PasswordPolicy::SETTINGS), array_keys(PasswordPolicy::SETTINGS))),
@@ -271,6 +274,29 @@ class GeneralSettings extends Page
                     DatePicker::make('einvoice_start_date')->label('E-invoicing start date')
                         ->native(false)->displayFormat('d/m/Y')->format('Y-m-d')
                         ->helperText('Leave empty to keep e-invoicing off.'),
+
+                    // E-invoicing W0 (App\Support\EInvoiceSettings, PINT-AE code lists); the provider's API key is never here (.env)
+                    Text::make('Sending e-invoices — sales invoices and credit notes to customers with a TRN are sent as e-invoices (PINT-AE).')
+                        ->columnSpanFull(),
+                    TextInput::make('einvoice_iban')->label('Shop IBAN')
+                        ->maxLength(34)->placeholder('AE + 21 digits')
+                        ->helperText('For payment by credit transfer (needed with payment means 30).'),
+                    Select::make('einvoice_payment_means')->label('Default payment means')
+                        ->options(EInvoiceCodes::PAYMENT_MEANS)
+                        ->native(false)->selectablePlaceholder(false)->required()
+                        ->helperText('UN/CEFACT 4461 code, as the UAE list allows.'),
+                    TextInput::make('einvoice_payment_terms')->label('Default payment terms (days)')
+                        ->numeric()->integer()->minValue(0)->maxValue(EInvoiceSettings::MAX_TERMS)->required()
+                        ->helperText('An invoice due date is its date + these days unless one is entered on the invoice.'),
+                    ...array_map(
+                        fn (string $column): Select => Select::make($column)->label('Unit code — '.strtolower(EInvoiceSettings::UNITS[$column]))
+                            ->options(EInvoiceCodes::UNIT_CODES)->native(false)->selectablePlaceholder(false)->required(),
+                        array_keys(EInvoiceSettings::UNITS),
+                    ),
+                    Toggle::make('einvoice_send_b2c')->label('Send walk-in (B2C) sales as reporting-only')
+                        ->helperText('Off: sales and returns to customers without a TRN are not sent (B2C is outside phase 1). On: they are reported to the FTA only.')
+                        ->inline(false)
+                        ->columnSpanFull(),
                 ]),
 
             // UAE Corporate Tax (App\Services\CorporateTaxService)
@@ -597,6 +623,12 @@ class GeneralSettings extends Page
             $this->refuse('einvoice_start_date', $einvoiceError);
         }
 
+        // E-invoicing W0: IBAN, payment means and terms, unit codes, B2C (App\Support\EInvoiceSettings)
+        [$einvoiceSettings, $einvoiceSettingsError] = EInvoiceSettings::fromInput(array_intersect_key($data, EInvoiceSettings::DEFAULTS));
+        if ($einvoiceSettingsError !== null) {
+            $this->refuse($einvoiceSettingsError['field'], $einvoiceSettingsError['message']);
+        }
+
         $old = app(SiteConfig::class)->row();
 
         // vat_rate and usd_aed_rate are read-only on both pages and are not taken from the request
@@ -614,6 +646,7 @@ class GeneralSettings extends Page
             'ct_trn' => mb_substr(trim((string) ($data['ct_trn'] ?? '')), 0, 30) ?: null,
             'ct_year_start_month' => min(12, max(1, (int) ($data['ct_year_start_month'] ?? 1))),
             'einvoice_start_date' => $einvoiceStart,
+            ...$einvoiceSettings,
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
         ]);

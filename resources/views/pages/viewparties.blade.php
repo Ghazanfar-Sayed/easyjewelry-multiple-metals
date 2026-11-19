@@ -44,6 +44,12 @@
       <div class="card">
         <div class="card-header">
           <h3 class="card-title">View Parties</h3>
+          {{-- E-invoicing W0 (App\Support\PartyEInvoice): business parties (with a TRN) that lack buyer data --}}
+          @if ($einvoiceMissingOnly)
+            <a href="{{ url('/viewparties') }}" class="btn btn-sm btn-outline-secondary ml-3" title="Show every party"><i class="fas fa-times"></i> {{ \App\Support\PartyEInvoice::FILTER_LABEL }} ({{ $einvoiceMissing }})</a>
+          @elseif ($einvoiceMissing > 0)
+            <a href="{{ url('/viewparties?einvoice=missing') }}" class="btn btn-sm btn-outline-warning ml-3"><i class="fas fa-file-invoice"></i> {{ \App\Support\PartyEInvoice::FILTER_LABEL }}: {{ $einvoiceMissing }}</a>
+          @endif
           <button type="button" class="btn btn-warning btn-flat" style="float:right" data-toggle="modal" data-target="#addpartymodal" data-backdrop="static" data-keyboard="false">Add Party</button>
         </div>
         <div class="card-body">
@@ -60,6 +66,7 @@
                     <th>Contact Number</th>
                     <th>Email</th>
                     <th>TRN</th>
+                    <th>E-invoice</th>
                     <th>Currency</th>
                     <th>Branch</th>
                     <th>Attachment(s)</th>
@@ -83,6 +90,7 @@
                     <td>{{ $rowparty->contact_number }}</td>
                     <td>{{ $rowparty->email }}</td>
                     <td>{{ $rowparty->trn }}</td>
+                    <td>@if ($row['einvoice'])<span class="badge {{ $row['einvoice']['class'] }}" title="{{ $row['einvoice']['tooltip'] }}" data-toggle="tooltip">{{ $row['einvoice']['label'] }}</span>@endif</td>
                     <td>{{ fetchcurrencyabb($rowparty->currency) }}</td>
                     <td><b>{{ fetchbranchname($rowparty->branch) }}</b></td>
                     <td>
@@ -131,11 +139,11 @@ $(document).ready (function (){
         dataSrc:[0]
     },
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties'  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]},title: 'Parties'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Parties'  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]},title: 'Parties'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Parties' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Parties'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Parties'  }
 ]
     });
 
@@ -201,6 +209,12 @@ $(document).ready (function (){
                             $('#selfbillingrefeditparty').val(data['self_billing_ref'] || '');
                             $('#selfbillingfromeditparty').val(data['self_billing_from'] || '');
                             $('#selfbillingtoeditparty').val(data['self_billing_to'] || '');
+                            // E-invoicing W0: the buyer data (App\Support\PartyEInvoice)
+                            $('#cityeditparty').val(data['city'] || '');
+                            $('#legalregtypeeditparty').val(data['legal_reg_type'] || '');
+                            $('#legalregideditparty').val(data['legal_reg_id'] || '');
+                            $('#legalregauthorityeditparty').val(data['legal_reg_authority'] || '');
+                            $('#legalregcountryeditparty').val(data['legal_reg_country'] || '');
                             $('#countryeditparty').change();
                           }
 

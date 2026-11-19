@@ -10,6 +10,7 @@ use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Filament\Support\LineTaxCode;
 use App\Models\Account;
+use App\Support\EInvoiceSettings;
 use App\Support\AccountCodes;
 use App\Support\Legacy;
 use App\Support\RequestMemo;
@@ -113,12 +114,22 @@ class InvoiceForm
         ]);
 
         $bottomLeft = [
-            // FTA plan F6: the date of supply prints on the tax invoice when it is not the invoice date
-            DatePicker::make('supply_date')
-                ->label('Date of supply')
-                ->native(false)
-                ->displayFormat('d/m/Y')
-                ->helperText('Only when the goods are delivered on another day than the invoice date (e.g. an order delivered later).'),
+            Grid::make(['default' => 1, 'md' => 2])->components([
+                // FTA plan F6: the date of supply prints on the tax invoice when it is not the invoice date
+                DatePicker::make('supply_date')
+                    ->label('Date of supply')
+                    ->native(false)
+                    ->displayFormat('d/m/Y')
+                    ->helperText('Only when the goods are delivered on another day than the invoice date (e.g. an order delivered later).'),
+                // E-invoicing W0: the payment due date (IBT-009); blank = date + Settings › Tax › E-invoicing payment terms
+                DatePicker::make('due_date')
+                    ->label('Due date')
+                    ->native(false)
+                    ->displayFormat('d/m/Y')
+                    ->afterOrEqual('date')
+                    ->validationMessages(['after_or_equal' => 'The due date cannot be before the invoice date.'])
+                    ->helperText(fn (): string => 'Blank = the invoice date + '.EInvoiceSettings::paymentTerms().' days. Not printed.'),
+            ]),
             Textarea::make('memo')
                 ->label('Message on invoice')
                 ->placeholder('Optional note printed on the invoice')

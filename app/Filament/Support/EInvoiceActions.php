@@ -224,8 +224,13 @@ class EInvoiceActions
 
         return new HtmlString(Blade::render(
             '<span style="display:inline-flex;gap:.6rem;align-items:center;flex-wrap:wrap">@if ($branch !== null && $branch !== \'\')<span>{{ $branch }}</span>@endif'
-            .'<span title="{{ $tip }}" class="ej-einvoice-badge"><x-filament::badge :color="$color" :icon="$icon">{{ $label }}</x-filament::badge></span></span>',
+            .'<span title="{{ $tip }}" class="ej-einvoice-badge"><x-filament::badge :color="$color" :icon="$icon">{{ $label }}</x-filament::badge></span>'
+            // e-invoicing W0: what it goes out as, and what keeps a draft from being sent
+            .'<span title="Sent as" class="ej-einvoice-sent"><x-filament::badge color="gray">{{ $sentAs }}</x-filament::badge></span>'
+            .'@if ($notReady !== [])<span title="{{ implode(\' • \', $notReady) }}" class="ej-einvoice-notready"><x-filament::badge color="warning" icon="heroicon-o-exclamation-triangle">Not ready ({{ count($notReady) }})</x-filament::badge></span>@endif</span>',
             [
+                'sentAs' => ($sending = EInvoiceUi::sending(PostedDocument::typeOfRow($type, (object) $record->getAttributes()), (int) $record->getKey()))['label'],
+                'notReady' => $sending['messages'],
                 'branch' => is_string($branch) ? $branch : (string) $branch,
                 'label' => $badge['label'],
                 'tip' => $badge['tooltip'],

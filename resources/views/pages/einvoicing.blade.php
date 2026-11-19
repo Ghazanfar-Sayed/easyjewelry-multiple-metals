@@ -160,6 +160,7 @@
                   <th class="text-right">Total</th>
                   <th>Status</th>
                   <th>Posted</th>
+                  <th>Sent as</th>
                   <th>FTA</th>
                   <th></th>
                 </tr>
@@ -188,6 +189,17 @@
                     <td class="text-right">{{ $money($row->total) }}</td>
                     <td><span class="badge ejei-pill {{ \App\Support\EInvoiceUi::BADGE_CLASSES[$pillStatus] ?? 'badge-secondary' }}" @if ($pillTip) title="{{ $pillTip }}" data-toggle="tooltip" @endif>{{ $pillLabel }}</span></td>
                     <td>@if ($row->posted_at){{ $row->posted_by_name }}<div class="ejei-muted">{{ date('d/m/Y H:i', strtotime($row->posted_at)) }}</div>@endif</td>
+                    {{-- e-invoicing W0: what the document goes out as, and what keeps a draft from being sent --}}
+                    @php($sending = \App\Support\EInvoiceUi::sending($row->doc_type, (int) $row->doc_id))
+                    <td class="ejei-wrap">
+                      <span class="{{ $sending['target'] ? '' : 'ejei-muted' }}">{{ $sending['label'] }}</span>
+                      @if ($draft && $sending['messages'] !== [])
+                        <details class="ejei-notready">
+                          <summary><span class="badge badge-warning" title="{{ implode(' • ', $sending['messages']) }}" data-toggle="tooltip"><i class="fas fa-exclamation-triangle"></i> Not ready ({{ count($sending['messages']) }})</span></summary>
+                          <ul class="mb-0 pl-3 small">@foreach ($sending['messages'] as $sendingMessage)<li>{{ $sendingMessage }}</li>@endforeach</ul>
+                        </details>
+                      @endif
+                    </td>
                     <td>{{ $row->fta_status ? (\App\Support\EInvoiceUi::FTA_LABELS[$row->fta_status] ?? $row->fta_status) : '' }}</td>
                     <td class="text-right">
                       <a href="{{ \App\Support\EInvoiceUi::viewUrl($row->doc_type, (int) $row->doc_id) }}" class="btn btn-sm btn-primary" title="View"><i class="fas fa-eye"></i></a>
@@ -196,7 +208,7 @@
                     </td>
                   </tr>
                 @empty
-                  <tr><td colspan="{{ $canPost ? 14 : 13 }}" class="text-center text-muted py-4">
+                  <tr><td colspan="{{ $canPost ? 15 : 14 }}" class="text-center text-muted py-4">
                     {{ $status === 'needs' ? 'Nothing to post: every document in the register is posted.' : 'No document in the register matches these filters.' }}</td></tr>
                 @endforelse
               </tbody>
