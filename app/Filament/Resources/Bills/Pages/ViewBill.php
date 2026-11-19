@@ -17,6 +17,7 @@ use App\Services\Deletion\LegacyDeleter;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
 use App\Support\SupplierCredit;
 use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
@@ -96,7 +97,7 @@ class ViewBill extends ViewRecord
                 ->icon(Heroicon::OutlinedPencilSquare)
                 ->color('warning')
                 ->url(fn () => BillResource::getUrl('edit', ['record' => $this->getRecord()]))
-                ->visible(fn () => LegacyAccess::allows('editbill') && ! VoidedDocument::rowVoided($this->getRecord()))
+                ->visible(fn () => LegacyAccess::allows('editbill') && ! VoidedDocument::rowVoided($this->getRecord()) && ! PostedDocument::rowPosted($this->getRecord()))
                 ->disabled($locked)
                 ->tooltip($locked ? $lockedTip.' - use Edit Wholesale' : null),
             Action::make('edit_wholesale')
@@ -104,7 +105,7 @@ class ViewBill extends ViewRecord
                 ->icon(Heroicon::OutlinedPencilSquare)
                 ->color('warning')
                 ->url(fn () => BillResource::getUrl('edit-wholesale', ['record' => $this->getRecord()]))
-                ->visible(fn () => LegacyAccess::allows('editbillwholesale') && ! VoidedDocument::rowVoided($this->getRecord())),
+                ->visible(fn () => LegacyAccess::allows('editbillwholesale') && ! VoidedDocument::rowVoided($this->getRecord()) && ! PostedDocument::rowPosted($this->getRecord())),
             VoidActions::void(LegacyDeleter::BILL, 'bill')->after(fn ($livewire) => $livewire->redirect(url()->previous()))
                 ->disabled($locked)->tooltip($locked ? $lockedTip : null),
             Action::make(static::$wholesale ? 'view_retail' : 'view_wholesale')

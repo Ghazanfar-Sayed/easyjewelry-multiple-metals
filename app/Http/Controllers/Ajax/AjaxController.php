@@ -24,6 +24,7 @@ use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTransactionKind;
 use App\Support\PhoneNumber;
+use App\Support\PostedDocument;
 use App\Support\ReturnNote;
 use App\Support\SupplierCredit;
 use App\Support\VoidedDocument;
@@ -233,6 +234,10 @@ class AjaxController extends Controller
         // FTA plan R1.6: a voided document stays under its number — it is not deleted afterwards
         if (VoidedDocument::voidable($type) && VoidedDocument::isVoided(VoidedDocument::TYPES[$type][0], $id)) {
             return response()->json(['message' => 'This '.VoidedDocument::TYPES[$type][4].' is voided: it is kept under its number with every amount at zero.'], 422);
+        }
+        // E-invoicing register: a posted invoice, debit note, bill, expense or return is final, for everyone
+        if (($postedError = PostedDocument::legacyTypeError($type, $id)) !== null) {
+            return response()->json(['title' => 'Not deleted !', 'message' => $postedError], 422);
         }
         // FTA plan F16: an invoice, return or bill is voided with a reason (kept in tbl_voided_document)
         VoidRegister::setReason($request->input('void_reason'));
@@ -1091,6 +1096,10 @@ class AjaxController extends Controller
 
         if ($current === null || (string) $current === $memo) {
             return response('');
+        }
+        // E-invoicing register: the memo of a posted invoice is part of it — final
+        if (($postedError = PostedDocument::editError(PostedDocument::INVOICE, $id)) !== null) {
+            return response()->json(['message' => $postedError], 422);
         }
 
         $before = captureInvoiceState($id);

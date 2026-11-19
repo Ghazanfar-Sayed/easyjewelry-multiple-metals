@@ -6,9 +6,10 @@
      With 'onViewPage' => true (2026-11-18): the Void button of the document's classic VIEW page, in its
      header — for a user with the list's delete permission (AjaxController::DELETE_PERMISSIONS, which
      POST /ajax/ajaxvoid checks), greyed out on the rows the list greys out, nothing once voided (the
-     VOID banner says so). The page reloads after voiding. A view page has no Delete. --}}
+     VOID banner says so). The page reloads after voiding. A view page has no Delete.
+     E-invoicing register: a posted document has neither Void nor Delete (final for everyone). --}}
 @if (! empty($onViewPage))
-  @if ($row && ! \App\Support\VoidedDocument::rowVoided($row) && \App\Support\LegacyAccess::can(\App\Http\Controllers\Ajax\AjaxController::DELETE_PERMISSIONS[$type] ?? []))
+  @if ($row && ! \App\Support\VoidedDocument::rowVoided($row) && ! \App\Support\PostedDocument::rowPosted($row) && \App\Support\LegacyAccess::can(\App\Http\Controllers\Ajax\AjaxController::DELETE_PERMISSIONS[$type] ?? []))
     @php
       // the list's rule for its Edit / Void / Delete cell: viewinvoices + viewpurchasereturns grey them out
       // for role 2, viewbills + viewsalesreturns while the document's tagged stock is still in (validateeditanddeletein)
@@ -22,6 +23,9 @@
   @endif
 @elseif (\App\Support\VoidedDocument::rowVoided($row))
   <span class="badge badge-danger p-2" style="width:100%" title="{{ $row->void_reason }}">VOID</span>
+@elseif (\App\Support\PostedDocument::rowPosted($row))
+  {{-- e-invoicing register: posted is final for everyone: no Void, no Delete --}}
+  <span class="badge badge-primary p-2" style="width:100%" title="Posted for e-invoicing: final. Correct it with a credit note / debit note.">POSTED</span>
 @else
   <div class="btn-group" style="width:100%">
     <button type="button" class="btn btn-outline-danger btnvoid" title="Void: keep the number, every amount to zero" onclick="ejVoid({{ $type }}, {{ (int) $row->id }}, @js($noun))" {{ $disabled }}><i class="fas fa-ban"></i></button>

@@ -181,6 +181,12 @@ class TaxCodeStamper
     /** @param  Collection<int, object>  $rows */
     private static function stampLines(string $kind, object $document, $rows): int
     {
+        // E-invoicing register: a posted document is final — its lines keep the codes they were posted
+        // with (the nightly re-stamp, the VAT return's stampMissing and a later audit never change them)
+        if (PostedDocument::rowPosted($document)) {
+            return 0;
+        }
+
         $lines = self::DOCUMENTS[$kind][1];
 
         // FTA plan R1.1: a line whose code a user chose (with a reason) keeps it; the rules decide the rest

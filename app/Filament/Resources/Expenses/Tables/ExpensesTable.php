@@ -7,6 +7,7 @@ use App\Models\ExpenseMain;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\ChequePayment;
 use App\Support\Legacy;
+use App\Support\PostedDocument;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -77,6 +78,7 @@ class ExpensesTable
                     ->disabled(fn (ExpenseMain $record) => self::locked($record))
                     ->tooltip(fn (ExpenseMain $record) => self::lockedTooltip($record)),
                 EditAction::make()->color('warning')
+                    ->hidden(fn (ExpenseMain $record) => PostedDocument::rowPosted($record)) // e-invoicing: posted is final
                     ->disabled(fn (ExpenseMain $record) => self::locked($record))
                     ->tooltip(fn (ExpenseMain $record) => self::lockedTooltip($record)),
                 LegacyList::deleteAction(LegacyDeleter::EXPENSE, 'cheque')

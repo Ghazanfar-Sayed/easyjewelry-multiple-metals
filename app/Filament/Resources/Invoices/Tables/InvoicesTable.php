@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\DebitNote;
 use App\Support\Legacy;
+use App\Support\PostedDocument;
 use App\Support\VoidedDocument;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -102,7 +103,7 @@ class InvoicesTable
                     ->hidden(fn (Invoice $record) => DebitNote::isDebitNote($record))
                     ->disabled(fn (Invoice $record) => (int) $record->invoicetax === 2),
                 ViewAction::make()->color('info'),
-                EditAction::make()->hidden(fn ($record) => VoidedDocument::rowVoided($record)),
+                EditAction::make()->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record)),
                 VoidActions::void(LegacyDeleter::INVOICE, fn ($record): string => DebitNote::isDebitNote($record) ? 'debit note' : 'invoice'),
                 LegacyList::deleteAction(LegacyDeleter::INVOICE, 'invoice'),
             ]);

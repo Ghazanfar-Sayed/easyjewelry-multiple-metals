@@ -15,6 +15,7 @@ use App\Support\ClosingDate;
 use App\Support\DebitNote;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
 use App\Support\ReturnNote;
 use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
@@ -86,6 +87,7 @@ class ViewInvoice extends ViewRecord
         $taxFree = (int) $record->invoicetax === 2;
         $isDebitNote = DebitNote::isDebitNote((object) $record->getAttributes());
         $voided = VoidedDocument::rowVoided($record); // FTA plan R1.6
+        $posted = PostedDocument::rowPosted($record); // e-invoicing register: posted is final (a debit note on it stays allowed)
 
         return [
             // FTA plan F8: a debit note prints as a Tax Debit Note and is never edited
@@ -99,10 +101,10 @@ class ViewInvoice extends ViewRecord
                 ->visible(! $isDebitNote)
                 ->disabled($taxFree)
                 ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : TaxInvoice::FTA_PRINT_TOOLTIP),
-            EditAction::make()->color('warning')->visible(! $isDebitNote && ! $voided),
+            EditAction::make()->color('warning')->visible(! $isDebitNote && ! $voided && ! $posted),
             VoidActions::void(LegacyDeleter::INVOICE, $isDebitNote ? 'debit note' : 'invoice')->after(fn ($livewire) => $livewire->redirect(url()->previous())),
             $this->debitNoteAction()->visible(! $isDebitNote && ! $voided),
-            $this->memoAction(),
+            $this->memoAction()->visible(! $posted),
             DocumentViewActions::attachments(7, $record->getKey(), url('/viewinvoices')),
             Action::make('log')
                 ->label('Audit Log')
@@ -181,8 +183,13 @@ class ViewInvoice extends ViewRecord
                     ->rows(3)
                     ->maxLength(1000),
             ])
-            ->action(function (array $data) {
+            ->action(function (array $data, Action $action) {
                 $id = (int) $this->getRecord()->getKey();
+                // e-invoicing register: the memo of a posted invoice is part of it — final
+                if (($error = PostedDocument::editError(PostedDocument::INVOICE, $id)) !== null) {
+                    Notification::make()->danger()->title('Not allowed')->body($error)->send();
+                    $action->halt();
+                }
 
                 $before = captureInvoiceState($id);
                 DB::table('tbl_invoice')->where('id', $id)->update(['memo' => (string) ($data['memo'] ?? '')]);

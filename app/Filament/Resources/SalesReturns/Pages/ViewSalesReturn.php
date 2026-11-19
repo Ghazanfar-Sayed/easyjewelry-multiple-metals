@@ -13,6 +13,7 @@ use App\Models\SalesReturn;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
 use App\Support\ReturnNote;
 use App\Support\VoidedDocument;
 use Filament\Actions\Action;
@@ -79,7 +80,7 @@ class ViewSalesReturn extends ViewRecord
             DocumentViewActions::print(url('/admin/print/credit-note/'.$record->getKey()), 'Print Credit Note'),
             DocumentViewActions::ftaPrint(url('/admin/print/credit-note/'.$record->getKey()), 'salesreturn'),
             EditAction::make()->color('warning')
-                ->visible(! VoidedDocument::rowVoided($record))
+                ->visible(! VoidedDocument::rowVoided($record) && ! PostedDocument::rowPosted($record))
                 ->disabled($locked)
                 ->tooltip($tip),
             VoidActions::void(LegacyDeleter::SALES_RETURN, 'sales return')->after(fn ($livewire) => $livewire->redirect(url()->previous()))

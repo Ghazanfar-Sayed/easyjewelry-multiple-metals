@@ -7,6 +7,7 @@ use App\Filament\Resources\Expenses\Tables\ExpensesTable;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
+use App\Filament\Support\RefusesVoidedEdit;
 use App\Models\ExpenseMain;
 use App\Support\ChequePayment;
 use App\Support\Legacy;
@@ -22,6 +23,7 @@ class EditExpense extends EditRecord
 {
     use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
+    use RefusesVoidedEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'expense';
@@ -34,6 +36,7 @@ class EditExpense extends EditRecord
     public function mount(int|string $record): void
     {
         parent::mount($record);
+        $this->refuseVoided('expense'); // e-invoicing register: a posted cheque is final
 
         if (ExpensesTable::locked($this->getRecord())) {
             Notification::make()->warning()->title(ExpensesTable::lockedTooltip($this->getRecord()))->send();
@@ -91,6 +94,7 @@ class EditExpense extends EditRecord
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         /** @var ExpenseMain $record */
+        $this->refuseVoided('expense', open: false); // e-invoicing register: a posted cheque is final
         $id = (int) $record->id;
         $vat_rate = ExpenseMath::vatRate();
         $edited_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');

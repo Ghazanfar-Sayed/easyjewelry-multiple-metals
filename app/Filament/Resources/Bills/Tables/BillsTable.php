@@ -10,6 +10,7 @@ use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
 use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Filament\Actions\ViewAction;
@@ -171,12 +172,12 @@ class BillsTable
                     ->visible(fn (Bill $record) => TaxInvoice::billSelfBilled((object) $record->getAttributes())),
                 ViewAction::make()->color('info'),
                 LegacyList::editLink(fn (Bill $record) => BillResource::getUrl('edit', ['record' => $record]))
-                    ->visible(fn () => LegacyAccess::allows('editbill'))->hidden(fn ($record) => VoidedDocument::rowVoided($record))
+                    ->visible(fn () => LegacyAccess::allows('editbill'))->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record))
                     ->disabled(fn (Bill $record) => self::locked($record))
                     ->tooltip(fn (Bill $record) => self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify - use Edit Wholesale' : null),
                 LegacyList::link('view_wholesale', 'View Wholesale', fn (Bill $record) => BillResource::getUrl('view-wholesale', ['record' => $record]), 'info', Heroicon::OutlinedEye),
                 LegacyList::link('edit_wholesale', 'Edit Wholesale', fn (Bill $record) => BillResource::getUrl('edit-wholesale', ['record' => $record]), 'warning', Heroicon::OutlinedPencilSquare)
-                    ->visible(fn () => LegacyAccess::allows('editbillwholesale'))->hidden(fn ($record) => VoidedDocument::rowVoided($record)),
+                    ->visible(fn () => LegacyAccess::allows('editbillwholesale'))->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record)),
                 VoidActions::void(LegacyDeleter::BILL, 'bill')
                     ->disabled(fn (Bill $record) => self::locked($record))
                     ->tooltip(fn (Bill $record) => self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify' : null),

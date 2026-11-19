@@ -159,13 +159,13 @@
                             </td>
 
                             <td>
-                            @if (\App\Support\VoidedDocument::rowVoided($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@else<a type="button" href="{{ url('/editbill?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%" disabled><i style="color:#ffffff" class="fas fa-edit"></i></a>@endif
+                            @if (\App\Support\VoidedDocument::rowVoided($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@elseif (\App\Support\PostedDocument::rowPosted($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Posted for e-invoicing: final, it cannot be changed">POSTED</span>@else<a type="button" href="{{ url('/editbill?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%" disabled><i style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                             </td>
                             <td>
                             <a type="button" href="{{ url('/viewbillwholesale?id='.$rowbill->id) }}" class="btn btn-primary btnviewviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
                             </td>
                             <td>
-                            @if (\App\Support\VoidedDocument::rowVoided($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@else<a type="button" href="{{ url('/editbillwholesale?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>@endif
+                            @if (\App\Support\VoidedDocument::rowVoided($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@elseif (\App\Support\PostedDocument::rowPosted($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Posted for e-invoicing: final, it cannot be changed">POSTED</span>@else<a type="button" href="{{ url('/editbillwholesale?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                             </td>
                             <td>
                             @include('partials.void-actions', ['row' => $rowbill, 'type' => 16, 'noun' => 'bill', 'deleteClass' => 'btndeleteviewbill', 'disabled' => $r['disabled']])

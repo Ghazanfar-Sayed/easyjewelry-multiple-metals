@@ -99,7 +99,7 @@
                     <a type="button" href="{{ url('/viewpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-primary btnviewviewpurchasereturn" style="width:100%"><i  style="color:#ffffff" class="fas fa-eye"></i></a>
                     </td>
                     <td>
-                    @if (\App\Support\VoidedDocument::rowVoided($rowpurchasereturn))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@else<a type="button" href="{{ url('/editpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-warning btneditviewpurchasereturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>@endif
+                    @if (\App\Support\VoidedDocument::rowVoided($rowpurchasereturn))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@elseif (\App\Support\PostedDocument::rowPosted($rowpurchasereturn))<span class="btn btn-secondary disabled" style="width:100%" title="Posted for e-invoicing: final, it cannot be changed">POSTED</span>@else<a type="button" href="{{ url('/editpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-warning btneditviewpurchasereturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                     </td>
                     <td>
                     @include('partials.void-actions', ['row' => $rowpurchasereturn, 'type' => 22, 'noun' => 'purchase return', 'deleteClass' => 'btndeleteviewpurchasereturn', 'disabled' => $disabled])

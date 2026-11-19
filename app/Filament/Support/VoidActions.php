@@ -5,6 +5,7 @@ namespace App\Filament\Support;
 use App\Filament\Resources\Support\ResourcePermission;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\PostedDocument;
 use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
 use Closure;
@@ -42,7 +43,8 @@ class VoidActions
             ->modalSubmitActionLabel('Void')
             ->schema(fn (Model $record) => ClosingDateFields::deleteSchema($type, $record->getKey()))
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
-            ->hidden(fn (Model $record) => VoidedDocument::rowVoided($record))
+            // e-invoicing register: a posted document is final (LegacyDeleter::void refuses it too)
+            ->hidden(fn (Model $record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record))
             ->action(function (Model $record, array $data, Action $action) use ($type, $noun) {
                 if (! ClosingDateFields::authorizeDeleteWith($type, $record->getKey(), $data)) {
                     $action->halt();

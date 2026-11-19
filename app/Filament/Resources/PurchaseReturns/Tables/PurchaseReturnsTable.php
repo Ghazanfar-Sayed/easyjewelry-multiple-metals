@@ -8,6 +8,7 @@ use App\Filament\Support\VoidActions;
 use App\Models\PurchaseReturn;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\PostedDocument;
 use App\Support\VoidedDocument;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -62,7 +63,7 @@ class PurchaseReturnsTable
                 LegacyList::printLink(fn (PurchaseReturn $record) => url('/admin/print/debit-note/'.$record->id)),
                 LegacyList::ftaPrintLink(fn (PurchaseReturn $record) => url('/admin/print/debit-note/'.$record->id), 'purchasereturn'),
                 ViewAction::make()->color('info'),
-                EditAction::make()->color('warning')->hidden(fn ($record) => VoidedDocument::rowVoided($record)),
+                EditAction::make()->color('warning')->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record)),
                 VoidActions::void(LegacyDeleter::PURCHASE_RETURN, 'purchase return'),
                 LegacyList::deleteAction(LegacyDeleter::PURCHASE_RETURN, 'purchase return'),
             ]);

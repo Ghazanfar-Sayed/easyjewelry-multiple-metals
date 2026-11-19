@@ -63,6 +63,7 @@ class ViewExpense extends ViewRecord
 
         return [
             EditAction::make()->color('warning')
+                ->visible(! \App\Support\PostedDocument::rowPosted($record)) // e-invoicing register: posted is final
                 ->disabled(fn () => ExpensesTable::locked($record))
                 ->tooltip(fn () => ExpensesTable::lockedTooltip($record)),
             DocumentViewActions::attachments(2, $record->getKey(), url('/viewexpenses')),

@@ -6,6 +6,7 @@ use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Support\ClosingDateFields;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\PostedDocument;
 use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Closure;
@@ -271,8 +272,8 @@ class LegacyList
             ->modalSubmitActionLabel('Delete')
             ->schema(fn (Model $record) => ClosingDateFields::deleteSchema($type, $record->getKey()))
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
-            // FTA plan R1.6: a voided document stays under its number
-            ->hidden(fn (Model $record) => VoidedDocument::rowVoided($record))
+            // FTA plan R1.6: a voided document stays under its number; e-invoicing: a posted one is final
+            ->hidden(fn (Model $record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record))
             // 2026-11-18: an invoice, return or bill is deleted by an administrator only (others void it)
             ->disabled(fn () => ! VoidedDocument::canDelete($type))
             ->tooltip(fn () => VoidedDocument::canDelete($type) ? null : VoidedDocument::ADMIN_ONLY_DELETE)

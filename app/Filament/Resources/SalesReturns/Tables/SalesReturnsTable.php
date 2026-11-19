@@ -8,6 +8,7 @@ use App\Filament\Support\VoidActions;
 use App\Models\SalesReturn;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\PostedDocument;
 use App\Support\VoidedDocument;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -74,7 +75,7 @@ class SalesReturnsTable
                 LegacyList::printLink(fn (SalesReturn $record) => url('/admin/print/credit-note/'.$record->id)),
                 LegacyList::ftaPrintLink(fn (SalesReturn $record) => url('/admin/print/credit-note/'.$record->id), 'salesreturn'),
                 ViewAction::make()->color('info'),
-                EditAction::make()->color('warning')->hidden(fn ($record) => VoidedDocument::rowVoided($record))
+                EditAction::make()->color('warning')->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record))
                     ->disabled(fn (SalesReturn $record) => self::locked($record))
                     ->tooltip(fn (SalesReturn $record) => self::locked($record) ? 'Returned items have been sold, put on layaway or listed on Shopify' : null),
                 VoidActions::void(LegacyDeleter::SALES_RETURN, 'sales return')

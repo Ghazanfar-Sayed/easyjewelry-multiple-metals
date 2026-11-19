@@ -10,6 +10,7 @@ use App\Support\ClosingDate;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
 use App\Support\MetalTransactionKind;
+use App\Support\PostedDocument;
 use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
 use Filament\Notifications\Notification;
@@ -63,6 +64,7 @@ class LegacyDeleter
         $this->guardEditLock($type, $id, $userId);
         $this->guardVoidReason($type);
         $this->guardVoided($type, $id, 'Not deleted !');
+        $this->guardPosted($type, $id, 'Not deleted !');
 
         DB::transaction(function () use ($type, $id, $userId) {
             match ($type) {
@@ -289,6 +291,7 @@ class LegacyDeleter
             throw new Halt;
         }
         $this->guardVoided($type, $id, 'Not voided !');
+        $this->guardPosted($type, $id, 'Not voided !');
 
         try {
             $this->voidNow($type, $id, $userId);
@@ -324,6 +327,7 @@ class LegacyDeleter
         if (VoidedDocument::isVoided($kind, $id)) {
             throw new \RuntimeException('The '.VoidedDocument::noun($kind).' is voided already.');
         }
+        PostedDocument::guardLegacy($type, $id); // e-invoicing register: posted is final (a RuntimeException)
         // a bill / sales return whose barcodes have gone on (sold, on layaway, on Shopify) keeps them (the
         // list pages disable its Delete for the same reason)
         $inType = [self::BILL => 1, self::SALES_RETURN => 7][$type] ?? null;
@@ -372,6 +376,16 @@ class LegacyDeleter
             Notification::make()->danger()->title($title)
                 ->body('This '.VoidedDocument::TYPES[$type][4].' is voided: it is kept under its number with every amount at zero.')
                 ->persistent()->send();
+
+            throw new Halt;
+        }
+    }
+
+    /** E-invoicing register: a posted document is final for everyone — not deleted, not voided. */
+    protected function guardPosted(int $type, int $id, string $title): void
+    {
+        if (($error = PostedDocument::legacyTypeError($type, $id)) !== null) {
+            Notification::make()->danger()->title($title)->body($error)->persistent()->send();
 
             throw new Halt;
         }

@@ -12,6 +12,7 @@ use App\Models\PurchaseReturn;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
 use App\Support\ReturnNote;
 use App\Support\VoidedDocument;
 use Filament\Actions\Action;
@@ -76,7 +77,7 @@ class ViewPurchaseReturn extends ViewRecord
         return [
             DocumentViewActions::print(url('/admin/print/debit-note/'.$record->getKey()), 'Print Debit Note'),
             DocumentViewActions::ftaPrint(url('/admin/print/debit-note/'.$record->getKey()), 'purchasereturn'),
-            EditAction::make()->color('warning')->visible(! VoidedDocument::rowVoided($record)),
+            EditAction::make()->color('warning')->visible(! VoidedDocument::rowVoided($record) && ! PostedDocument::rowPosted($record)),
             VoidActions::void(LegacyDeleter::PURCHASE_RETURN, 'purchase return')->after(fn ($livewire) => $livewire->redirect(url()->previous())),
             Action::make('log')
                 ->label('Audit Log')
