@@ -26,10 +26,13 @@ class DebitNote
 {
     public const MAX_LINES = 20;
 
+    /** The series of the debit notes: MSDN-<id>. */
+    public const PREFIX = 'MSDN';
+
     /** The printed number of a debit note. */
     public static function number(object $note): string
     {
-        return 'MSDN-'.$note->id;
+        return self::PREFIX.'-'.$note->id;
     }
 
     public static function isDebitNote(?object $invoice): bool

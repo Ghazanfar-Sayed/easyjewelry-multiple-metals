@@ -7,6 +7,7 @@ use App\Services\SiteConfig;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\PasswordPolicy;
+use App\Support\PostedDocument;
 use App\Support\PrintLocale;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxProfile;
@@ -41,7 +42,7 @@ class GeneralsetController extends PageController
     public const TAB_FIELDS = [
         'company_name' => 'company', 'company_name_ar' => 'company', 'website' => 'company', 'company_address' => 'company',
         'trn' => 'tax', 'emirate' => 'tax', 'vat_rate' => 'tax', 'vat_tax_free_sales_code' => 'tax', 'vat_rc_purchases' => 'tax',
-        'ct_trn' => 'tax', 'ct_year_start_month' => 'tax', 'tax_agency_name' => 'tax', 'tan' => 'tax', 'tax_agent_name' => 'tax', 'taan' => 'tax',
+        'ct_trn' => 'tax', 'ct_year_start_month' => 'tax', 'einvoice_start_date' => 'tax', 'tax_agency_name' => 'tax', 'tan' => 'tax', 'tax_agent_name' => 'tax', 'taan' => 'tax',
         'logo' => 'branding', 'widelogo' => 'branding', 'arwidelogo' => 'branding', 'favicon' => 'branding', 'stamp' => 'branding',
         'print_language' => 'branding', 'country' => 'branding',
         'closing_date' => 'accounting', 'closing_password_new' => 'accounting', 'closing_password_confirm' => 'accounting', 'closing_password_current' => 'accounting',
@@ -108,6 +109,14 @@ class GeneralsetController extends PageController
                 return $this->refuse($request, $taxError['field'], $taxError['message']);
             }
 
+            // E-invoicing register: the start date (empty = off); a form without it keeps the stored one
+            [$einvoiceStart, $einvoiceError] = $request->has('einvoice_start_date')
+                ? PostedDocument::startDateFromInput($request->input('einvoice_start_date'))
+                : [PostedDocument::startDate(), null];
+            if ($einvoiceError !== null) {
+                return $this->refuse($request, 'einvoice_start_date', $einvoiceError);
+            }
+
             // AI Assistant tab (port-era): the same save as POST /generalset/ai (AisettingsController),
             // only when the form carries the AI tab, so a form without it keeps the stored AI settings.
             if ($request->has('ai_settings_form')) {
@@ -140,6 +149,7 @@ class GeneralsetController extends PageController
                 // UAE Corporate Tax (App\Services\CorporateTaxService); a form without them keeps the stored ones
                 'ct_trn' => $request->has('ct_trn') ? (mb_substr(trim((string) $request->input('ct_trn')), 0, 30) ?: null) : cfg('ct_trn'),
                 'ct_year_start_month' => min(12, max(1, (int) ($request->input('ct_year_start_month') ?: (cfg('ct_year_start_month') ?: 1)))),
+                'einvoice_start_date' => $einvoiceStart,
                 'print_language' => array_key_exists((string) $request->input('print_language'), PrintLocale::LANGUAGES) ? (string) $request->input('print_language') : PrintLocale::language(),
                 'country' => array_key_exists((string) $request->input('country'), PrintLocale::COUNTRIES) ? (string) $request->input('country') : PrintLocale::country(),
             ]);

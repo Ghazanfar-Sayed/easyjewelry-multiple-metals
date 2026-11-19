@@ -102,6 +102,7 @@ class InvoiceauditController extends PageController
             'Deleted' => 'danger',
             'Voided' => 'danger',
             'Printed' => 'info',
+            'Posted' => 'primary', // e-invoicing register: posted, final
         ];
         $color = $colors[$action] ?? 'secondary';
 

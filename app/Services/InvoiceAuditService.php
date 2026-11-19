@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\EInvoice\PostingService;
 use App\Support\ClosingDate;
 use App\Support\TaxCodeOverride;
 use App\Support\TaxCodeStamper;
@@ -20,7 +21,7 @@ use Throwable;
  */
 class InvoiceAuditService
 {
-    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Voided'];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Voided', 'Posted'];
 
     /** Human name of the audited document ("Invoice added", "Invoice #12 history"). */
     public const NOUN = 'Invoice';
@@ -246,7 +247,7 @@ class InvoiceAuditService
      */
     protected static function recordLinkedPayments(string $action, int $userId, array $before, array $after): void
     {
-        if ($action === 'Printed') {
+        if ($action === 'Printed' || $action === 'Posted') {
             return;
         }
 
@@ -522,6 +523,10 @@ class InvoiceAuditService
         if ($action === 'Printed') {
             return static::NOUN.' printed';
         }
+        if ($action === 'Posted') {
+            // E-invoicing register: posted, final (App\Services\EInvoice\PostingService)
+            return static::NOUN.' posted for e-invoicing'.(($note = PostingService::auditNote()) !== null ? ' — '.$note : '');
+        }
         if ($action === 'Voided') {
             // FTA plan R1.6: kept under its number at zero; the reason is the void register's
             return static::NOUN.' voided'.(($reason = VoidRegister::reason()) !== null ? ': '.$reason : '');
@@ -555,6 +560,7 @@ class InvoiceAuditService
             'Added' => static::NOUN.' when it was added',
             'Printed' => static::NOUN.' when it was printed',
             'Voided' => static::NOUN.' after it was voided',
+            'Posted' => static::NOUN.' as it was posted for e-invoicing',
             default => static::NOUN.' after this action',
         };
     }

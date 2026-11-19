@@ -21,7 +21,7 @@ use Throwable;
  */
 class ChequeAuditService extends InvoiceAuditService
 {
-    public const ACTIONS = ['Added', 'Edited', 'Deleted'];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Posted'];
 
     public const NOUN = 'Cheque';
 

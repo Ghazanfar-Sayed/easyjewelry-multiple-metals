@@ -40,9 +40,13 @@ class Permissions
     /** FTA plan R1.1: may give a line of an invoice / return / bill another tax code than the rules (TaxCodeOverride). */
     public const TAX_CODE_OVERRIDE = TaxCodeOverride::PERMISSION;
 
+    /** E-invoicing register: may post a tax document (final for everyone; App\Services\EInvoice\PostingService). */
+    public const EINVOICE_POST = 'einvoice_post';
+
     public const SPECIAL = [
         self::ALL_USERS => 'Documents of all users — list and print invoices, bills, layaways and transactions entered by every user (without it: only the user\'s own)',
         self::TAX_CODE_OVERRIDE => 'Tax codes: change the tax code of a line — pick another code than the VAT rules for one line of an invoice, sales return, bill or purchase return, with a reason (audited)',
+        self::EINVOICE_POST => 'Post tax documents — post invoices, debit notes, bills, expenses, credit notes and debit notes for e-invoicing. Posting is final: nobody, administrators included, can edit, delete, void or unpost a posted document',
         self::AI_USAGE_ALL => 'AI Assistant: costs of all users — the AI Usage page shows every user\'s spending (without it: only the user\'s own)',
     ];
 

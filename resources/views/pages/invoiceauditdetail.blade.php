@@ -6,7 +6,7 @@
     $lineFields = $audit['diff']::LINE_FIELDS;
     $hasPayments = $audit['service']::HAS_PAYMENTS;
     $hasLines = $audit['service']::HAS_LINES;
-    $badgeColors = ['Added' => 'success', 'Edited' => 'warning', 'Deleted' => 'danger', 'Voided' => 'danger', 'Printed' => 'info'];
+    $badgeColors = ['Added' => 'success', 'Edited' => 'warning', 'Deleted' => 'danger', 'Voided' => 'danger', 'Printed' => 'info', 'Posted' => 'primary'];
 @endphp
 
 @push('head')

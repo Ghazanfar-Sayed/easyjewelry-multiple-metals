@@ -211,6 +211,19 @@
               </div>
             </div>
 
+            {{-- E-invoicing register (App\Support\PostedDocument): documents dated on/after the start date are drafts until posted; posting is final. --}}
+            <div class="gs-group">
+              <h5>E-invoicing</h5>
+              <p class="gs-help">From this date, every invoice, debit note, bill, expense, credit note and debit note that involves VAT is in the e-invoicing register: a draft until it is posted, to be posted within 13 days of its date. A posted document is final for everyone, administrators included: it can no longer be edited, deleted or voided, only corrected with a credit note or debit note.</p>
+              <div class="row">
+                <div class="col-md-4 form-group">
+                  <label>E-invoicing start date</label>
+                  <input type="date" class="form-control" name="einvoice_start_date" value="{{ old('einvoice_start_date', \App\Support\PostedDocument::startDate()) }}" autocomplete="off">
+                  <small class="gs-help">Leave empty to keep e-invoicing off.</small>
+                </div>
+              </div>
+            </div>
+
             {{-- PORT-ERA ADDITION (UAE Corporate Tax, App\Services\CorporateTaxService). --}}
             <div class="gs-group">
               <h5>Corporate Tax</h5>

@@ -13,11 +13,13 @@ use App\Support\ClosingDate;
 use App\Support\Emirates;
 use App\Support\LegacyAccess;
 use App\Support\PasswordPolicy;
+use App\Support\PostedDocument;
 use App\Support\PrintLocale;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxProfile;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -126,6 +128,7 @@ class GeneralSettings extends Page
             'vat_rc_purchases' => TaxCodeResolver::rcPurchases(),
             'ct_trn' => $r->ct_trn ?? '',
             'ct_year_start_month' => min(12, max(1, (int) ($r->ct_year_start_month ?? 1))),
+            'einvoice_start_date' => PostedDocument::startDate(),
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
             // FTA plan F18
             ...array_map(fn (string $name) => PasswordPolicy::setting($name), array_combine(array_keys(PasswordPolicy::SETTINGS), array_keys(PasswordPolicy::SETTINGS))),
@@ -258,6 +261,16 @@ class GeneralSettings extends Page
                         ->helperText('Then a tax-free bill from a VAT registered UAE supplier is reverse charge (RC): the company accounts for its VAT.')
                         ->inline(false)
                         ->columnSpan(2),
+                ]),
+
+            // E-invoicing register (App\Support\PostedDocument): drafts until posted, posting is final
+            Section::make('E-invoicing')
+                ->description('From this date, every invoice, debit note, bill, expense, credit note and debit note that involves VAT is in the e-invoicing register: a draft until it is posted, to be posted within 13 days of its date. A posted document is final for everyone, administrators included: it can no longer be edited, deleted or voided, only corrected with a credit note or debit note.')
+                ->columns(3)
+                ->schema([
+                    DatePicker::make('einvoice_start_date')->label('E-invoicing start date')
+                        ->native(false)->displayFormat('d/m/Y')->format('Y-m-d')
+                        ->helperText('Leave empty to keep e-invoicing off.'),
                 ]),
 
             // UAE Corporate Tax (App\Services\CorporateTaxService)
@@ -578,6 +591,12 @@ class GeneralSettings extends Page
             $this->refuse('ai_policy_file', $aiError);
         }
 
+        // E-invoicing register: the start date (empty = off)
+        [$einvoiceStart, $einvoiceError] = PostedDocument::startDateFromInput($data['einvoice_start_date'] ?? null);
+        if ($einvoiceError !== null) {
+            $this->refuse('einvoice_start_date', $einvoiceError);
+        }
+
         $old = app(SiteConfig::class)->row();
 
         // vat_rate and usd_aed_rate are read-only on both pages and are not taken from the request
@@ -594,6 +613,7 @@ class GeneralSettings extends Page
             'vat_rc_purchases' => ! empty($data['vat_rc_purchases']) ? 1 : 0,
             'ct_trn' => mb_substr(trim((string) ($data['ct_trn'] ?? '')), 0, 30) ?: null,
             'ct_year_start_month' => min(12, max(1, (int) ($data['ct_year_start_month'] ?? 1))),
+            'einvoice_start_date' => $einvoiceStart,
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
         ]);

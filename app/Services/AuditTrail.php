@@ -272,6 +272,7 @@ class AuditTrail
             'Edited' => 'warning',
             'Deleted', 'Voided' => 'danger',
             'Printed' => 'info',
+            'Posted' => 'primary', // e-invoicing register: posted, final
             default => 'secondary',
         };
     }

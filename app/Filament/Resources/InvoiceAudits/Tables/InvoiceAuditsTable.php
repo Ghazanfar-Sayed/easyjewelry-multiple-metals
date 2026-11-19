@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  */
 class InvoiceAuditsTable
 {
-    public const ACTIONS = ['Added' => 'Added', 'Edited' => 'Edited', 'Deleted' => 'Deleted', 'Voided' => 'Voided', 'Printed' => 'Printed'];
+    public const ACTIONS = ['Added' => 'Added', 'Edited' => 'Edited', 'Deleted' => 'Deleted', 'Voided' => 'Voided', 'Printed' => 'Printed', 'Posted' => 'Posted'];
 
     public const SERVICE = InvoiceAuditService::class;
 
@@ -37,6 +37,7 @@ class InvoiceAuditsTable
             'Added' => 'success',
             'Edited' => 'warning',
             'Deleted', 'Voided' => 'danger',
+            'Posted' => 'primary', // e-invoicing register: posted, final
             default => 'gray',
         };
     }
