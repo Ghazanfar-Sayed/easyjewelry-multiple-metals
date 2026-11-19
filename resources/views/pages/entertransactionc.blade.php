@@ -84,9 +84,11 @@
                     <label>Type </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                         <div class="input-group">
                         <select  class="form-control" name="type" id="type"  required>
-                        <option value="" disabled selected>Select Type</option>
-                        <option value="1">Pay</option>
-                        <option value="2">Receive</option>
+                        {{-- port-era: ?type=1|2 presets the type (the "+ New" menu's Pay supplier / Receive payment) --}}
+                        <?php $presetType = in_array((string) request()->query('type'), ['1', '2'], true) ? (string) request()->query('type') : ''; ?>
+                        <option value="" disabled @selected($presetType === '')>Select Type</option>
+                        <option value="1" @selected($presetType === '1')>Pay</option>
+                        <option value="2" @selected($presetType === '2')>Receive</option>
                         </select>
                         <div class="input-group-append">
                             <span class="input-group-text"><i class="fas fa-print" style="color:black"></i></span>

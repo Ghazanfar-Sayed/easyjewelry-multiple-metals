@@ -214,6 +214,8 @@ class BranchStock extends Page
                 'id' => (int) $item->id,
                 'karat' => (string) $karat,
                 'item_code' => (string) $item->item_code,
+                // 1 barcoded / 2 non-barcoded (the home dashboard splits the stock by it)
+                'barcodeable' => (int) $item->barcodeable,
                 'description' => (string) $item->description,
                 'quantity' => $quantity,
                 'gweight' => $gweight,

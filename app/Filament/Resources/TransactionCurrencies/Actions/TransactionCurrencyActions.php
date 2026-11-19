@@ -45,6 +45,11 @@ class TransactionCurrencyActions
                 $schema?->fill();
                 $schema?->fillPartially(['branch' => $arguments['branch'] ?? TransactionMath::defaultBranch()], ['branch']);
 
+                // port-era: the "+ New" menu's Receive payment / Pay supplier preset the type (App\Support\QuickActions)
+                if (in_array((string) ($arguments['type'] ?? ''), ['1', '2'], true)) {
+                    $schema?->fillPartially(['type' => (int) $arguments['type']], ['type']);
+                }
+
                 // PORT-ERA ADDITION: a receipt / payment the AI Assistant prepared (?ai_draft=, App\Services\Ai\AiDrafts),
                 // filled in for the user to check and save; nothing is saved until they press Save
                 if (($draft = AiDrafts::open($arguments['ai_draft'] ?? null, ['receive_money', 'pay_money'])) !== null) {
