@@ -7,6 +7,7 @@ use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\LegacyOptions;
 use App\Models\EInvoiceRegisterRow;
 use App\Services\EInvoice\PostingService;
+use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceUi;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -27,6 +28,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Url;
 use UnitEnum;
 
@@ -213,10 +215,15 @@ class EInvoicing extends Page implements HasTable
                 TextColumn::make('sent_as')->label('Sent as')->wrap()
                     ->state(fn (Model $record): string => EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['label'])
                     ->color(fn (Model $record): ?string => EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['target'] === null ? 'gray' : null)
-                    ->description(fn (Model $record): ?string => implode(' · ', array_filter([
-                        self::notReady($record) === [] ? null : '⚠ Not ready ('.count(self::notReady($record)).')',
-                        EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['note'],
-                    ])) ?: null)
+                    ->description(fn (Model $record): ?HtmlString => ($parts = array_filter([
+                        // e-invoicing W3: received from the supplier — its e-invoice matched (✓ received, green) or still waiting (amber)
+                        ($cell = EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['target'] === null
+                            ? EInvoiceReceivedUi::registerCell($record->doc_type, (int) $record->doc_id) : null) === null ? null
+                            : '<span class="'.($cell === 'waiting' ? 'ej-einvoice-waiting' : 'ej-einvoice-received').'" style="font-weight:600;color:'
+                                .($cell === 'waiting' ? 'rgb(217 119 6)' : 'rgb(22 163 74)').'">'.e($cell).'</span>',
+                        self::notReady($record) === [] ? null : e('⚠ Not ready ('.count(self::notReady($record)).')'),
+                        ($note = EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['note']) ? e($note) : null,
+                    ])) === [] ? null : new HtmlString(implode(' · ', $parts)))
                     ->tooltip(fn (Model $record): ?string => self::notReady($record) === [] ? null : implode("\n", self::notReady($record))),
                 TextColumn::make('fta_status')->label('FTA')
                     ->formatStateUsing(fn (?string $state) => $state ? (EInvoiceUi::FTA_LABELS[$state] ?? $state) : '')

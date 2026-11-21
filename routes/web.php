@@ -124,6 +124,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
     });
     // Settings > General "AI Assistant" card (its own form; checks the generalset permission)
     Route::post('/generalset/ai', [Pages\AisettingsController::class, 'store'])->name('generalset.ai');
+    // Settings > General > Tax > E-invoicing "Test connection" (e-invoicing W3; checks the generalset permission)
+    Route::post('/generalset/einvoicetest', [Pages\GeneralsetController::class, 'einvoiceTest'])->name('generalset.einvoicetest');
     // E-invoicing register (B2): post tax documents from the register or a document's view page (checks einvoice_post itself)
     Route::post('/einvoicepost', [Pages\EinvoicingController::class, 'post'])->name('einvoicepost');
 

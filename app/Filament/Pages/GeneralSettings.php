@@ -8,9 +8,11 @@ use App\Http\Controllers\Pages\GeneralsetController;
 use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiSettings;
 use App\Services\CorporateTaxService;
+use App\Services\EInvoice\Connection;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
 use App\Support\EInvoiceCodes;
+use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceSettings;
 use App\Support\Emirates;
 use App\Support\LegacyAccess;
@@ -132,6 +134,9 @@ class GeneralSettings extends Page
             'ct_year_start_month' => min(12, max(1, (int) ($r->ct_year_start_month ?? 1))),
             'einvoice_start_date' => PostedDocument::startDate(),
             ...EInvoiceSettings::all(), // E-invoicing W0
+            // E-invoicing W3: the shop at the e-invoicing provider (App\Services\EInvoice\Connection)
+            'einvoice_taxpayer_id' => Connection::taxpayerId() ?? '',
+            'einvoice_grant_id' => Connection::grantId() ?? '',
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
             // FTA plan F18
             ...array_map(fn (string $name) => PasswordPolicy::setting($name), array_combine(array_keys(PasswordPolicy::SETTINGS), array_keys(PasswordPolicy::SETTINGS))),
@@ -274,6 +279,28 @@ class GeneralSettings extends Page
                     DatePicker::make('einvoice_start_date')->label('E-invoicing start date')
                         ->native(false)->displayFormat('d/m/Y')->format('Y-m-d')
                         ->helperText('Leave empty to keep e-invoicing off.'),
+
+                    // E-invoicing W3 (App\Services\EInvoice\Connection): the shop at the e-invoicing provider; the provider
+                    // and its API key come from .env (EINVOICE_PROVIDER + the provider's key) and are never entered here
+                    Text::make(fn () => 'E-invoicing provider — Provider: '.EInvoiceReceivedUi::connection()['label'].' — '.EInvoiceReceivedUi::connection()['mode_label']
+                        .'. The provider and its API key are set in the server\'s .env (EINVOICE_PROVIDER and the provider\'s key), never here.')
+                        ->columnSpanFull(),
+                    TextInput::make('einvoice_taxpayer_id')->label('Taxpayer ID at the e-invoicing provider')
+                        ->maxLength(Connection::MAX_ID)
+                        ->helperText('The shop\'s id at the provider (shown in its dashboard).'),
+                    TextInput::make('einvoice_grant_id')->label('Grant ID (optional)')
+                        ->maxLength(Connection::MAX_ID)
+                        ->helperText('Only when the provider gave the shop a grant (access through an accountant\'s account).'),
+                    Actions::make([
+                        Action::make('einvoiceTestConnection')->label('Test connection')
+                            ->icon(Heroicon::OutlinedSignal)->color('gray')
+                            ->tooltip('Uses the saved IDs: save first.')
+                            ->action(function (): void {
+                                $test = EInvoiceReceivedUi::testConnection();
+                                Notification::make()->title($test['title'])->body($test['text'])
+                                    ->{$test['ok'] ? 'success' : 'danger'}()->send();
+                            }),
+                    ])->key('einvoice-connection-actions')->verticalAlignment('end'),
 
                     // E-invoicing W0 (App\Support\EInvoiceSettings, PINT-AE code lists); the provider's API key is never here (.env)
                     Text::make('Sending e-invoices — sales invoices and credit notes to customers with a TRN are sent as e-invoices (PINT-AE).')
@@ -629,6 +656,12 @@ class GeneralSettings extends Page
             $this->refuse($einvoiceSettingsError['field'], $einvoiceSettingsError['message']);
         }
 
+        // E-invoicing W3: the shop's taxpayer / grant id at the provider (App\Services\EInvoice\Connection)
+        [$einvoiceConnection, $einvoiceConnectionError] = Connection::fromInput(array_intersect_key($data, Connection::SETTINGS));
+        if ($einvoiceConnectionError !== null) {
+            $this->refuse($einvoiceConnectionError['field'], $einvoiceConnectionError['message']);
+        }
+
         $old = app(SiteConfig::class)->row();
 
         // vat_rate and usd_aed_rate are read-only on both pages and are not taken from the request
@@ -650,6 +683,8 @@ class GeneralSettings extends Page
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
         ]);
+
+        Connection::save($einvoiceConnection);
 
         $closing->saveSettings($data['closing_date'] ?? null, $data['closing_password_new'] ?? null);
 

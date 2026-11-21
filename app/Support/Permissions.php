@@ -50,7 +50,7 @@ class Permissions
         self::ALL_USERS => 'Documents of all users — list and print invoices, bills, layaways and transactions entered by every user (without it: only the user\'s own)',
         self::TAX_CODE_OVERRIDE => 'Tax codes: change the tax code of a line — pick another code than the VAT rules for one line of an invoice, sales return, bill or purchase return, with a reason (audited)',
         self::EINVOICE_POST => 'Post tax documents — post invoices, debit notes, bills, expenses, credit notes and debit notes for e-invoicing. Posting is final: nobody, administrators included, can edit, delete, void or unpost a posted document',
-        self::EINVOICE_INBOUND => 'Manage received e-invoices — fetch and upload supplier e-invoices, match them to bills, expenses and purchase returns, create those from them, ignore and restore them (viewing them needs only the VAT reports)',
+        self::EINVOICE_INBOUND => 'Manage received e-invoices — fetch and upload supplier e-invoices, match them to bills, expenses and purchase returns (self-billed ones from customers to sales invoices and sales returns), create those from them, ignore and restore them (viewing them needs only the VAT reports)',
         self::AI_USAGE_ALL => 'AI Assistant: costs of all users — the AI Usage page shows every user\'s spending (without it: only the user\'s own)',
     ];
 

@@ -50,6 +50,40 @@ class Connection
         return self::get('einvoice_inbound_last_sync');
     }
 
+    /** The settings fields (General Settings › Tax › E-invoicing) => label. */
+    public const SETTINGS = [
+        'einvoice_taxpayer_id' => 'Taxpayer ID at the e-invoicing provider',
+        'einvoice_grant_id' => 'Grant ID',
+    ];
+
+    public const MAX_ID = 100;
+
+    /**
+     * The taxpayer / grant id of a settings form, checked: trimmed, at most MAX_ID characters of letters, digits,
+     * "_", "-", ".", ":". Only the fields the form carries (a form without them keeps the stored values).
+     *
+     * @return array{0: array<string, string>, 1: ?array{field: string, message: string}}
+     */
+    public static function fromInput(array $input): array
+    {
+        $values = [];
+        foreach (self::SETTINGS as $column => $label) {
+            if (! array_key_exists($column, $input)) {
+                continue;
+            }
+            $value = trim((string) $input[$column]);
+            if (mb_strlen($value) > self::MAX_ID) {
+                return [[], ['field' => $column, 'message' => $label.' is at most '.self::MAX_ID.' characters.']];
+            }
+            if ($value !== '' && ! preg_match('/^[A-Za-z0-9_.:\-]+$/', $value)) {
+                return [[], ['field' => $column, 'message' => $label.' may only hold letters, digits and _ - . : (as the provider shows it).']];
+            }
+            $values[$column] = $value;
+        }
+
+        return [$values, null];
+    }
+
     /** Save some of the columns (null / '' clears). @param  array<string, ?string>  $values */
     public static function save(array $values): void
     {

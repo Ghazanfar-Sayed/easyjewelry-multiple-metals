@@ -223,6 +223,30 @@
                 </div>
               </div>
 
+              {{-- E-invoicing W3 (App\Services\EInvoice\Connection): the shop at the e-invoicing provider. The provider and
+                   its API key come from .env (EINVOICE_PROVIDER + the provider's key) and are never entered here. --}}
+              @php($gsConn = \App\Support\EInvoiceReceivedUi::connection())
+              <p class="gs-help mb-2" id="gs-einvoice-provider"><b>E-invoicing provider</b> — Provider: {{ $gsConn['label'] }}
+                <span class="badge {{ $gsConn['mode_class'] }}">{{ $gsConn['mode_label'] }}</span>
+                <br>The provider and its API key are set in the server's .env (EINVOICE_PROVIDER and the provider's key), never here.</p>
+              <div class="row">
+                <div class="col-md-4 form-group">
+                  <label>Taxpayer ID at the e-invoicing provider</label>
+                  <input type="text" class="form-control" name="einvoice_taxpayer_id" value="{{ old('einvoice_taxpayer_id', $gsConn['taxpayer_id']) }}" maxlength="{{ \App\Services\EInvoice\Connection::MAX_ID }}" autocomplete="off">
+                  <small class="gs-help">The shop's id at the provider (shown in its dashboard).</small>
+                </div>
+                <div class="col-md-4 form-group">
+                  <label>Grant ID (optional)</label>
+                  <input type="text" class="form-control" name="einvoice_grant_id" value="{{ old('einvoice_grant_id', $gsConn['grant_id']) }}" maxlength="{{ \App\Services\EInvoice\Connection::MAX_ID }}" autocomplete="off">
+                  <small class="gs-help">Only when the provider gave the shop a grant (access through an accountant's account).</small>
+                </div>
+                <div class="col-md-4 form-group d-flex align-items-end">
+                  <button type="submit" class="btn btn-outline-primary" id="gs-einvoice-test" formaction="{{ url('/generalset/einvoicetest') }}" formnovalidate>
+                    <i class="fas fa-plug"></i> Test connection</button>
+                </div>
+              </div>
+              <small class="gs-help d-block mb-3">Save the IDs first: Test connection uses the saved ones.</small>
+
               {{-- E-invoicing W0 (App\Support\EInvoiceSettings, PINT-AE code lists): what the e-invoices need from the shop.
                    The provider's API key is never here: it lives in .env. --}}
               @php($gsEinv = \App\Support\EInvoiceSettings::all())

@@ -4,6 +4,7 @@ namespace App\Filament\Support;
 
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Services\EInvoice\PostingService;
+use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceUi;
 use App\Support\Legacy;
 use App\Support\PostedDocument;
@@ -218,8 +219,27 @@ class EInvoiceActions
     {
         $branch = DocumentViewActions::branchName($record);
         $badge = EInvoiceUi::badge(PostedDocument::typeOfRow($type, (object) $record->getAttributes()), $record);
+        // e-invoicing W3: the received supplier (or customer self-billed) e-invoice matched to it, or "waiting"
+        $received = EInvoiceReceivedUi::receivedState($type, $record);
+        $receivedHtml = $received === null ? '' : Blade::render(
+            '@if ($url)<a href="{{ $url }}" title="{{ $tip }}" class="{{ $class }}">@else<span title="{{ $tip }}" class="{{ $class }}">@endif'
+            .'<x-filament::badge :color="$color" :icon="$icon">{{ $label }}</x-filament::badge>@if ($url)</a>@else</span>@endif',
+            [
+                'url' => $received['panel_url'], 'tip' => $received['tooltip'], 'label' => $received['label'],
+                'class' => $received['state'] === 'received' ? 'ej-einvoice-received' : 'ej-einvoice-waiting',
+                'color' => $received['state'] === 'received' ? 'success' : 'warning',
+                'icon' => $received['state'] === 'received' ? Heroicon::OutlinedInboxArrowDown : Heroicon::OutlinedClock,
+            ],
+        );
         if ($badge === null) {
-            return $branch;
+            if ($receivedHtml === '') {
+                return $branch;
+            }
+
+            return new HtmlString(Blade::render(
+                '<span style="display:inline-flex;gap:.6rem;align-items:center;flex-wrap:wrap">@if ($branch !== null && $branch !== \'\')<span>{{ $branch }}</span>@endif{!! $received !!}</span>',
+                ['branch' => is_string($branch) ? $branch : (string) $branch, 'received' => $receivedHtml],
+            ));
         }
 
         return new HtmlString(Blade::render(
@@ -227,10 +247,11 @@ class EInvoiceActions
             .'<span title="{{ $tip }}" class="ej-einvoice-badge"><x-filament::badge :color="$color" :icon="$icon">{{ $label }}</x-filament::badge></span>'
             // e-invoicing W0: what it goes out as, and what keeps a draft from being sent
             .'<span title="Sent as{{ $note ? \' — \'.$note : \'\' }}" class="ej-einvoice-sent"><x-filament::badge color="gray">{{ $sentAs }}</x-filament::badge></span>'
-            .'@if ($notReady !== [])<span title="{{ implode(\' • \', $notReady) }}" class="ej-einvoice-notready"><x-filament::badge color="warning" icon="heroicon-o-exclamation-triangle">Not ready ({{ count($notReady) }})</x-filament::badge></span>@endif</span>',
+            .'@if ($notReady !== [])<span title="{{ implode(\' • \', $notReady) }}" class="ej-einvoice-notready"><x-filament::badge color="warning" icon="heroicon-o-exclamation-triangle">Not ready ({{ count($notReady) }})</x-filament::badge></span>@endif{!! $received !!}</span>',
             [
                 'sentAs' => ($sending = EInvoiceUi::sending(PostedDocument::typeOfRow($type, (object) $record->getAttributes()), (int) $record->getKey()))['label'],
                 'notReady' => $sending['messages'],
+                'received' => $receivedHtml,
                 'note' => $sending['note'],
                 'branch' => is_string($branch) ? $branch : (string) $branch,
                 'label' => $badge['label'],

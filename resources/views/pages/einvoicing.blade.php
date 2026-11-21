@@ -203,6 +203,11 @@
                     @php($sending = \App\Support\EInvoiceUi::sending($row->doc_type, (int) $row->doc_id))
                     <td class="ejei-wrap">
                       <span class="{{ $sending['target'] ? '' : 'ejei-muted' }}" @if ($sending['note']) title="{{ $sending['note'] }}" data-toggle="tooltip" @endif>{{ $sending['label'] }}</span>
+                      {{-- e-invoicing W3: received from the supplier — its e-invoice matched (✓ received) or still waiting --}}
+                      @php($receivedCell = $sending['target'] === null ? \App\Support\EInvoiceReceivedUi::registerCell($row->doc_type, (int) $row->doc_id) : null)
+                      @if ($receivedCell !== null)
+                        <span class="badge {{ $receivedCell === 'waiting' ? 'badge-warning ej-einvoice-waiting' : 'badge-success ej-einvoice-received' }} ml-1">{{ $receivedCell }}</span>
+                      @endif
                       @if ($sending['note'])<div class="ejei-muted ejei-provider-note">{{ $sending['note'] }}</div>@endif
                       @if ($draft && $sending['messages'] !== [])
                         <details class="ejei-notready">
