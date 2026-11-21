@@ -43,4 +43,10 @@ class EInvoiceRegisterRow extends Model
     {
         return static::query()->fromSub(PostingService::registerQuery($filters), 'einvoice_register');
     }
+
+    /** @return Builder<static> E-invoicing W3 "purchases without a received e-invoice" (InboundMatcher::withoutReceivedQuery) */
+    public static function withoutReceived(array $filters = []): Builder
+    {
+        return static::query()->fromSub(\App\Services\EInvoice\Inbound\InboundMatcher::withoutReceivedQuery($filters), 'einvoice_register');
+    }
 }

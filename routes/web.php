@@ -472,6 +472,18 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/voideddocuments', [Pages\VoideddocumentsController::class, 'index'])->name('voideddocuments');
         // E-invoicing register (B2): drafts and posted tax documents, Post / Post selected (Pages\EinvoicingController)
         Route::get('/einvoicing', [Pages\EinvoicingController::class, 'index'])->name('einvoicing');
+        // E-invoicing W3: received supplier e-invoices (For review / Matched / Ignored, Match / Create / Ignore); the
+        // actions need einvoice_inbound (Pages\EinvoicereceivedController)
+        Route::get('/einvoicereceived', [Pages\EinvoicereceivedController::class, 'index'])->name('einvoicereceived');
+        Route::get('/einvoicereceivedxml', [Pages\EinvoicereceivedController::class, 'xml'])->name('einvoicereceivedxml');
+        Route::post('/einvoicereceivedfetch', [Pages\EinvoicereceivedController::class, 'fetch'])->name('einvoicereceivedfetch');
+        Route::post('/einvoicereceivedupload', [Pages\EinvoicereceivedController::class, 'upload'])->name('einvoicereceivedupload');
+        Route::post('/einvoicereceivedtest', [Pages\EinvoicereceivedController::class, 'test'])->name('einvoicereceivedtest');
+        Route::post('/einvoicereceivedmatch', [Pages\EinvoicereceivedController::class, 'match'])->name('einvoicereceivedmatch');
+        Route::post('/einvoicereceivedignore', [Pages\EinvoicereceivedController::class, 'ignore'])->name('einvoicereceivedignore');
+        Route::post('/einvoicereceivedrestore', [Pages\EinvoicereceivedController::class, 'restore'])->name('einvoicereceivedrestore');
+        Route::post('/einvoicereceivedunmatch', [Pages\EinvoicereceivedController::class, 'unmatch'])->name('einvoicereceivedunmatch');
+        Route::post('/einvoicereceivedparty', [Pages\EinvoicereceivedController::class, 'party'])->name('einvoicereceivedparty');
         Route::get('/vatreportdetail', [Pages\VatreportdetailController::class, 'index'])->name('vatreportdetail');
         Route::get('/vatreportexpenses', [Pages\VatreportexpensesController::class, 'index'])->name('vatreportexpenses');
         Route::get('/vatreportpaid', [Pages\VatreportpaidController::class, 'index'])->name('vatreportpaid');

@@ -326,7 +326,8 @@ class EInvoiceReceivedUi
     {
         $status = DB::table('tbl_einvoice_inbound')->where('id', $inboundId)->value('status') ?? InboundMatcher::STATUS_NEW;
 
-        return self::pageUrl($panel, ['tab' => $status, $panel ? 'record' : 'show' => $inboundId]);
+        // the panel opens the row's Details slide-over from the URL (Filament's ?tableAction=&tableActionRecord=)
+        return self::pageUrl($panel, $panel ? ['tab' => $status, 'tableAction' => 'details', 'tableActionRecord' => $inboundId] : ['tab' => $status, 'show' => $inboundId]);
     }
 
     public static function settingsUrl(bool $panel = false): string

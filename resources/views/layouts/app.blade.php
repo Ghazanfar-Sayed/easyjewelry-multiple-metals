@@ -1932,6 +1932,13 @@
                       <p>E-Invoicing</p>
                     </a>
                   </li>
+                  {{-- E-invoicing W3: received supplier e-invoices, For review / Matched / Ignored (Pages\EinvoicereceivedController) --}}
+                  <li class="nav-item">
+                    <a href="{{ url('/einvoicereceived') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Received E-Invoices</p>
+                    </a>
+                  </li>
                 </ul>
               </li>
         @endif
