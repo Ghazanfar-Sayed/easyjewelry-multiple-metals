@@ -109,7 +109,7 @@ class FilamentGeneralJournalTest extends TestCase
         return DB::table('tbl_journal')->where('entry_no', $entryNo)->orderBy('id')->get()->all();
     }
 
-    /** The page's form button (Post journal entry / Save changes), in the form-actions component. */
+    /** The page's form button (Save), in the form-actions component. */
     private function formAction(string $name): TestAction
     {
         return TestAction::make($name)->schemaComponent('form-actions', 'content');
@@ -347,7 +347,7 @@ class FilamentGeneralJournalTest extends TestCase
         $second = (int) $this->rowsOf($entryNo)[1]->id;
 
         $page = Livewire::test(ViewJournal::class, ['record' => $second])
-            ->assertSee('General journal entry #'.$entryNo)
+            ->assertSee('View Journal #'.$entryNo)
             ->assertSee('FGJ Account A')
             ->assertSee('FGJ Account B')
             ->assertSee('FGJ Account C')

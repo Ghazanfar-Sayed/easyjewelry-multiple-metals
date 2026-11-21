@@ -130,14 +130,13 @@ class JournalsTable
                     })
                     ->description(function (Journal $record) {
                         $lines = (int) $record->entry_lines;
-                        $html = e($lines.' account '.($lines === 1 ? 'posting' : 'postings'));
+                        $text = $lines.' account '.($lines === 1 ? 'posting' : 'postings');
                         // the Corporate Tax provision of a year: changed only from the Corporate Tax page
                         if (($year = CorporateTaxService::lockedJournal($record->id)) !== null) {
-                            $html .= ' <span style="display:inline-block;padding:1px 6px;border-radius:6px;font-size:.75rem;font-weight:600;background:rgba(107,114,128,.15)" title="'
-                                .e(CorporateTaxService::lockMessage($year)).'">&#128274; '.e(CorporateTaxService::lockBadge($year)).'</span>';
+                            $text .= ' · '.CorporateTaxService::lockBadge($year);
                         }
 
-                        return new HtmlString($html);
+                        return $text;
                     }),
                 LegacyList::branchColumn()->toggleable()->visibleFrom('md'),
                 TextColumn::make('entry_total')->label('Amount')->alignEnd()->html()

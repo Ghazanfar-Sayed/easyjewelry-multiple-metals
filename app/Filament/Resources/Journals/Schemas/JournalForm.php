@@ -15,9 +15,8 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
-use Filament\Schemas\Components\Flex;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -44,7 +43,7 @@ class JournalForm
         return $schema
             ->columns(1)
             ->components([
-                Section::make('General journal entry')
+                Section::make('Journal')
                     ->description('Every entry needs equal debits and credits. It posts to the ledgers and reports at once.')
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
                     ->components([
@@ -108,28 +107,39 @@ class JournalForm
                     ->description('Debit or credit one account or party per line. Type a debit and the credit of that line clears, and the other way round.')
                     ->components([
                         self::linesRepeater(),
+                    ]),
 
-                        Flex::make([
-                            Text::make(fn (Get $get) => 'Debit  '.self::money(self::totals($get('lines'))['debit']).' '.self::abb($get))
-                                ->weight(FontWeight::SemiBold)
-                                ->grow(false),
-                            Text::make(fn (Get $get) => 'Credit  '.self::money(self::totals($get('lines'))['credit']).' '.self::abb($get))
-                                ->weight(FontWeight::SemiBold)
-                                ->grow(false),
-                            Text::make(fn (Get $get) => ($d = self::totals($get('lines'))['difference']) == 0
-                                ? 'Balanced'
-                                : 'Difference '.self::money($d).' '.self::abb($get))
-                                ->badge()
-                                ->color(fn (Get $get) => self::totals($get('lines'))['difference'] == 0 ? 'success' : 'warning')
-                                ->grow(false),
-                        ])
-                            ->from('sm'),
+                // the totals block of the other entry forms (Enter Cheque / Expense): bottom right, one entry per total
+                Grid::make(3)
+                    ->components([
+                        Section::make()
+                            ->columnStart(3)
+                            ->components([
+                                TextEntry::make('total_debit')
+                                    ->label('Total debit')
+                                    ->weight(FontWeight::Bold)
+                                    ->state(fn (Get $get) => self::money(self::totals($get('lines'))['debit']).' '.self::abb($get)),
 
-                        Text::make(fn (Get $get) => ($rate = (float) $get('exchangerate')) > 0 && (int) $get('currency') !== 1
-                            ? 'Base-currency total: '.self::money(self::totals($get('lines'))['debit'] * $rate).' '.fetchcurrencyabb(1)
-                                .' (1 '.self::abb($get).' = '.rtrim(rtrim(number_format($rate, 6, '.', ''), '0'), '.').' '.fetchcurrencyabb(1).').'
-                            : 'Post only when the totals are balanced: the entry is refused otherwise.')
-                            ->color('gray'),
+                                TextEntry::make('total_credit')
+                                    ->label('Total credit')
+                                    ->weight(FontWeight::Bold)
+                                    ->state(fn (Get $get) => self::money(self::totals($get('lines'))['credit']).' '.self::abb($get)),
+
+                                TextEntry::make('balance')
+                                    ->hiddenLabel()
+                                    ->badge()
+                                    ->color(fn (Get $get) => self::totals($get('lines'))['difference'] == 0 ? 'success' : 'warning')
+                                    ->state(fn (Get $get) => ($d = self::totals($get('lines'))['difference']) == 0
+                                        ? 'Balanced'
+                                        : 'Difference '.self::money($d).' '.self::abb($get)),
+
+                                TextEntry::make('base_total')
+                                    ->label('Base-currency total')
+                                    ->weight(FontWeight::Bold)
+                                    ->visible(fn (Get $get) => (int) $get('currency') !== 1 && (float) $get('exchangerate') > 0)
+                                    ->state(fn (Get $get) => self::money(self::totals($get('lines'))['debit'] * (float) $get('exchangerate')).' '.fetchcurrencyabb(1))
+                                    ->helperText(fn (Get $get) => '1 '.self::abb($get).' = '.rtrim(rtrim(number_format((float) $get('exchangerate'), 6, '.', ''), '0'), '.').' '.fetchcurrencyabb(1)),
+                            ]),
                     ]),
             ]);
     }

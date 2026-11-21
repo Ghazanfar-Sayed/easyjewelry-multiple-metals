@@ -21,12 +21,9 @@ use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
-use Filament\Schemas\Components\Flex;
 use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
-use Filament\Support\Enums\FontWeight;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
@@ -77,7 +74,7 @@ class ViewJournal extends ViewRecord
 
     public function getTitle(): string|Htmlable
     {
-        return 'General journal entry #'.$this->getRecord()->getKey();
+        return 'View Journal #'.$this->getRecord()->getKey();
     }
 
     public function getSubheading(): string|Htmlable|null
@@ -114,117 +111,105 @@ class ViewJournal extends ViewRecord
     public function infolist(Schema $schema): Schema
     {
         $entry = fn (): array => $this->entry();
-        $acc = (int) cfg('amount_accuracy');
-        $money = fn ($v) => number_format((float) $v, $acc);
+        $money = fn ($v, $currency = null) => DocumentViewActions::money($v, $currency ?? ($entry()['currency'] ?? 1));
         $base = fn (): bool => (int) ($entry()['currency'] ?? 1) !== 1;
+        $difference = fn (): float => round(abs(($entry()['total_debit'] ?? 0) - ($entry()['total_credit'] ?? 0)), (int) cfg('amount_accuracy'));
 
+        // the same sections as View Cheque / View Bill: the document, its lines table, Totals, Record
         return $schema
             ->columns(1)
             ->components([
-                Section::make('General journal entry')
-                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
+                Section::make('Journal')
+                    ->columns(['md' => 2, 'xl' => 3])
                     ->components([
-                        TextEntry::make('entry_no')->label('Journal #')->weight(FontWeight::Bold)
-                            ->state(fn () => '#'.($entry()['entry_no'] ?? '')),
+                        TextEntry::make('entry_no')->label('Journal #')->weight('bold')
+                            ->state(fn () => (string) ($entry()['entry_no'] ?? '')),
                         TextEntry::make('entry_date')->label('Date')
                             ->state(fn () => DocumentViewActions::date($entry()['date'] ?? null)),
-                        TextEntry::make('entry_branch')->label('Branch')
-                            ->state(fn () => $entry()['branch_name'] ?? ''),
                         TextEntry::make('entry_currency')->label('Currency')
-                            ->state(fn () => $entry()['currency_abb'] ?? '')
-                            ->helperText(fn () => $base()
-                                ? 'Rate '.number_format((float) ($entry()['exchangerate'] ?? 1), TransactionMath::exchangeRateAccuracy()).' to '.fetchcurrencyabb(1)
-                                : null),
-                        TextEntry::make('entry_memo')->label('Memo / description')->placeholder('-')
+                            ->state(fn () => $entry()['currency_abb'] ?? ''),
+                        TextEntry::make('entry_memo')->label('Memo')->placeholder('-')
                             ->state(fn () => $entry()['memo'] ?? '')
-                            ->columnSpanFull(),
-                        TextEntry::make('entry_creator')->label('Created by')
-                            ->state(fn () => ($entry()['creator_name'] ?? '') ?: '-')
-                            ->helperText(fn () => LegacyList::fmtDate($entry()['created_at'] ?? null, 'd/m/Y h:i A')),
-                        TextEntry::make('entry_editor')->label('Last edited by')
-                            ->state(fn () => ($entry()['editor_name'] ?? '') ?: '-')
-                            ->helperText(fn () => ($entry()['edited_at'] ?? null) ? LegacyList::fmtDate($entry()['edited_at'], 'd/m/Y h:i A') : 'Never edited'),
+                            ->columnSpan(2),
                     ]),
 
                 Section::make('Lines')
-                    ->description(fn () => 'Amounts in '.($entry()['currency_abb'] ?? '').'. Select an account or a party to open its statement.')
                     ->components([
                         RepeatableEntry::make('entry_lines')
                             ->hiddenLabel()
                             ->state(fn () => $this->lineRows())
                             ->placeholder('No lines.')
                             ->table([
-                                TableColumn::make('Account / party'),
-                                TableColumn::make('Debit')->alignment(Alignment::End)->width('12rem'),
-                                TableColumn::make('Credit')->alignment(Alignment::End)->width('12rem'),
+                                TableColumn::make('Account / Party')->width('60%'),
+                                TableColumn::make('Debit')->alignment(Alignment::End),
+                                TableColumn::make('Credit')->alignment(Alignment::End),
                             ])
                             ->schema([
-                                // labels show only when the table stacks on a narrow screen
-                                TextEntry::make('account')->label('Account / party')->html(),
-                                TextEntry::make('debit')->label('Debit')->alignEnd()->html(),
-                                TextEntry::make('credit')->label('Credit')->alignEnd()->html(),
+                                // the account / party opens its statement when the user may see it
+                                TextEntry::make('account')->hiddenLabel()->html()
+                                    ->url(fn (TextEntry $component) => data_get($component->getContainer()->getConstantState(), 'url'))
+                                    ->color(fn (TextEntry $component) => data_get($component->getContainer()->getConstantState(), 'url') ? 'primary' : null),
+                                TextEntry::make('debit')->hiddenLabel()->alignEnd()->placeholder('-'),
+                                TextEntry::make('credit')->hiddenLabel()->alignEnd()->placeholder('-'),
                             ]),
+                    ]),
 
-                        Flex::make([
-                            Text::make(fn () => 'Debit  '.$money($entry()['total_debit'] ?? 0).' '.($entry()['currency_abb'] ?? ''))
-                                ->weight(FontWeight::SemiBold)->grow(false),
-                            Text::make(fn () => 'Credit  '.$money($entry()['total_credit'] ?? 0).' '.($entry()['currency_abb'] ?? ''))
-                                ->weight(FontWeight::SemiBold)->grow(false),
-                            Text::make(fn () => round(abs(($entry()['total_debit'] ?? 0) - ($entry()['total_credit'] ?? 0)), $acc) == 0
-                                ? 'Balanced'
-                                : 'Difference '.$money(abs(($entry()['total_debit'] ?? 0) - ($entry()['total_credit'] ?? 0))))
-                                ->badge()
-                                ->color(fn () => round(abs(($entry()['total_debit'] ?? 0) - ($entry()['total_credit'] ?? 0)), $acc) == 0 ? 'success' : 'warning')
-                                ->grow(false),
-                        ])->from('sm'),
-
-                        Text::make(fn () => 'Base-currency total: '.$money($entry()['base_total'] ?? 0).' '.fetchcurrencyabb(1))
-                            ->weight(FontWeight::Bold)
+                Section::make('Totals')
+                    ->columns(['md' => 3])
+                    ->components([
+                        TextEntry::make('total_debit')->label('Total debit')->weight('bold')
+                            ->state(fn () => $money($entry()['total_debit'] ?? 0)),
+                        TextEntry::make('total_credit')->label('Total credit')->weight('bold')
+                            ->state(fn () => $money($entry()['total_credit'] ?? 0)),
+                        TextEntry::make('balance')->label('Status')->badge()
+                            ->state(fn () => $difference() == 0 ? 'Balanced' : 'Difference '.$money($difference()))
+                            ->color(fn () => $difference() == 0 ? 'success' : 'warning'),
+                        TextEntry::make('base_total')->label('Base-currency total')->weight('bold')
+                            ->state(fn () => $money($entry()['base_total'] ?? 0, 1))
                             ->visible($base),
+                    ]),
+
+                Section::make('Record')
+                    ->columns(['md' => 2, 'xl' => 4])
+                    ->collapsed()
+                    ->components([
+                        // the legacy page kept the exchange rate in a display:none block
+                        TextEntry::make('entry_rate')->label('Exchange Rate')
+                            ->state(fn () => number_format((float) ($entry()['exchangerate'] ?? 1), TransactionMath::exchangeRateAccuracy())),
+                        TextEntry::make('entry_branch')->label('Branch')
+                            ->state(fn () => $entry()['branch_name'] ?? ''),
+                        TextEntry::make('entry_creator')->label('Creator')->html()
+                            ->state(fn () => new HtmlString('<b>'.e(($entry()['creator_name'] ?? '') ?: '-').'</b>'
+                                .(($created = LegacyList::fmtDate($entry()['created_at'] ?? null, 'd/m/Y h:i A')) !== '' ? '<br>'.$created : ''))),
+                        TextEntry::make('entry_editor')->label('Editor')->html()
+                            ->state(fn () => ($entry()['editor_name'] ?? '') !== ''
+                                ? new HtmlString('<b>'.e($entry()['editor_name']).'</b><br>'.LegacyList::fmtDate($entry()['edited_at'] ?? null, 'd/m/Y h:i A'))
+                                : '-'),
                     ]),
             ]);
     }
 
-    /** The entry's lines as table rows (account / party linked to its statement), then a Total row. */
+    /** The entry's lines as table rows: the account / party (and its statement url), debit, credit. */
     protected function lineRows(): array
     {
         $entry = $this->entry();
-        $acc = (int) cfg('amount_accuracy');
-        $abb = e($entry['currency_abb'] ?? '');
-        $cell = fn (float $v) => $v > 0 ? number_format($v, $acc).' <span class="text-gray-500">'.$abb.'</span>' : '';
+        $cell = fn (float $v) => $v > 0 ? DocumentViewActions::money($v, $entry['currency'] ?? 1) : null;
 
-        $rows = [];
-        foreach ($entry['lines'] ?? [] as $line) {
-            $rows[] = [
-                'account' => new HtmlString($this->sideLink($line)),
-                'debit' => new HtmlString($cell((float) $line['debit'])),
-                'credit' => new HtmlString($cell((float) $line['credit'])),
-            ];
-        }
-        if ($rows !== []) {
-            $rows[] = [
-                'account' => new HtmlString('<b>Total</b>'),
-                'debit' => new HtmlString('<b>'.$cell((float) ($entry['total_debit'] ?? 0)).'</b>'),
-                'credit' => new HtmlString('<b>'.$cell((float) ($entry['total_credit'] ?? 0)).'</b>'),
-            ];
-        }
-
-        return $rows;
+        return array_map(fn (array $line) => [
+            'account' => new HtmlString($line['is_party'] ? '<b>Party > </b>'.e((string) fetchpartyname($line['id'])) : LegacyList::accountPath($line['id'], withBranch: true)),
+            'url' => $this->statementUrl($line),
+            'debit' => $cell((float) $line['debit']),
+            'credit' => $cell((float) $line['credit']),
+        ], $entry['lines'] ?? []);
     }
 
-    /** "Type > [Sub > ] Account (Branch)" or "Party > name", linked to its statement when the user may open it. */
-    protected function sideLink(array $line): string
+    /** The party / account statement of a line, when the user may open it. */
+    protected function statementUrl(array $line): ?string
     {
         if ($line['is_party']) {
-            $html = '<b>Party > </b>'.e((string) fetchpartyname($line['id']));
-            $url = PartyStatement::canAccess() ? PartyStatement::getUrl().'?party='.(int) $line['id'] : null;
-        } else {
-            $html = LegacyList::accountPath($line['id'], withBranch: true);
-            $url = AccountStatement::canAccess() ? AccountStatement::getUrl().'?account='.(int) $line['id'] : null;
+            return PartyStatement::canAccess() ? PartyStatement::getUrl().'?party='.(int) $line['id'] : null;
         }
 
-        return $url
-            ? '<a href="'.e($url).'" style="color: var(--primary-500); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px">'.$html.'</a>'
-            : $html;
+        return AccountStatement::canAccess() ? AccountStatement::getUrl().'?account='.(int) $line['id'] : null;
     }
 }

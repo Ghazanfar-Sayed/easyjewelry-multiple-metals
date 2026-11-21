@@ -1,17 +1,16 @@
-{{-- Port of viewjournal.php — PORT-ERA ADDITION: the whole multi-line journal entry (JournalEntryService::load()); keep on re-port --}}
+{{-- Port of viewjournal.php — PORT-ERA ADDITION: the whole multi-line journal entry (JournalEntryService::load()), in the look of the old viewjournal / viewbill; keep on re-port --}}
 @extends('layouts.app')
-
-@push('head')
-@include('partials.general-journal-styles')
-@endpush
 
 @php
     $fmt = fn ($n) => number_format((float) $n, (int) $amount_accuracy);
     $dt = fn ($v) => $v ? date('d/m/Y h:i A', strtotime((string) $v) ?: 0) : '';
+    $rate = fn ($v) => rtrim(rtrim(number_format((float) $v, (int) $exchange_rate_accuracy), '0'), '.');
 @endphp
 
 @section('content')
-  <div class="content-wrapper gj-page">
+  <!-- Content Wrapper. Contains page content -->
+  <div class="content-wrapper">
+    <!-- Content Header (Page header) -->
     <section class="content-header">
       <div class="container-fluid">
         <div class="row mb-2">
@@ -19,105 +18,172 @@
             <h1>Journals</h1>
           </div>
           @if ($role == 1 && $entry)
-          <div class="col-sm-6 text-sm-right">
-            <a class="btn btn-info btn-sm" href="{{ url('/journalaudit') }}?journal={{ (int) $entry['entry_no'] }}"><i class="fas fa-history"></i> Audit Log</a>
+          <div class="col-sm-6 text-right">
+            <a class="btn btn-info" href="{{ url('/journalaudit') }}?journal={{ (int) $entry['entry_no'] }}"><i class="fas fa-history"></i> Audit Log</a>
           </div>
           @endif
         </div>
-      </div>
+      </div><!-- /.container-fluid -->
     </section>
 
+    <!-- Main content -->
     <section class="content">
-      <div class="container-fluid">
+
       @if (! $entry)
-        <div class="gj-card">
-          <div class="gj-card-body">
-            <div class="gj-empty">
-              <p class="font-weight-bold">Journal not found</p>
-              <p class="gj-muted small mt-1">Journal #{{ (int) $id }} does not exist or was deleted.</p>
-              <a class="btn btn-outline-secondary btn-sm mt-3" href="{{ url('/viewjournals') }}">Back to journals</a>
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">View Journal</h3>
+        </div>
+        <div class="card-body">
+          <p><b>Journal not found</b></p>
+          <p>Journal #{{ (int) $id }} does not exist or was deleted.</p>
+        </div>
+        <div class="card-footer">
+          <a class="btn btn-danger btn-flat" style="float:left" href="{{ url('/viewjournals') }}">Back</a>
+        </div>
+      </div>
+      @else
+      @php($foreign = (int) $entry['currency'] !== 1)
+      <!-- Default box -->
+      <div class="card">
+        <div class="card-header">
+          <div class="row">
+            <div class="col-md-6">
+              <h3 class="card-title">View Journal</h3>
+            </div>
+            <div class="col-md-6">
+              <h3 class="card-title" style="float:right"><b>{{ $entry['branch_name'] }}</b></h3>
             </div>
           </div>
         </div>
-      @else
-        @php($foreign = (int) $entry['currency'] !== 1)
-        <div class="gj-card">
-          <div class="gj-card-head">
-            <div class="gj-head-left">
-              <span class="gj-icon"><i class="fas fa-book"></i></span>
-              <div>
-                <h3 class="gj-title">Journal #{{ $entry['entry_no'] }}</h3>
-                <p class="gj-sub">{{ date('d/M/Y', strtotime($entry['date']) ?: 0) }}{{ $entry['memo'] !== '' ? ' · '.$entry['memo'] : '' }}</p>
+
+        <div class="card-body">
+
+        <div class="row">
+
+          <div class="{{ $foreign ? 'col-md-3' : 'col-md-4' }}">
+            <label>Journal #</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <div class="input-group">
+              <input type="text" class="form-control" id="journalnumber" value="{{ $entry['entry_no'] }}" autocomplete="off" readonly>
+              <div class="input-group-append">
+                <span class="input-group-text"><i class="fas fa-list-ol" style="color:black"></i></span>
               </div>
             </div>
-            <div class="d-flex flex-wrap align-items-center" style="gap:.4rem">
-              @if ($entry['locked_year'])
-                <a href="{{ \App\Services\CorporateTaxService::lockUrl($entry['locked_year']) }}" class="badge badge-secondary" style="white-space:normal" title="{{ \App\Services\CorporateTaxService::lockMessage($entry['locked_year']) }}"><i class="fas fa-lock"></i> {{ \App\Services\CorporateTaxService::lockBadge($entry['locked_year']) }}</a>
-              @endif
-              <span class="gj-pill gj-pill-ok">Balanced</span>
-              <span class="gj-branch-badge"><i class="fas fa-store-alt"></i> {{ $entry['branch_name'] }}</span>
+          </div>
+
+          <div class="{{ $foreign ? 'col-md-3' : 'col-md-4' }}">
+            <label>Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <div class="input-group">
+              <input type="text" class="form-control" id="date" value="{{ date('d/m/Y', strtotime($entry['date']) ?: 0) }}" autocomplete="off" readonly>
+              <div class="input-group-append">
+                <span class="input-group-text"><i class="fas fa-calendar" style="color:black"></i></span>
+              </div>
             </div>
           </div>
 
-          <div class="gj-card-body">
-            <div class="gj-facts mb-4">
-              <div><p class="gj-kicker">Journal #</p><div class="gj-fact-value">{{ $entry['entry_no'] }}</div></div>
-              <div><p class="gj-kicker">Date</p><div class="gj-fact-value">{{ date('d/m/Y', strtotime($entry['date']) ?: 0) }}</div></div>
-              <div><p class="gj-kicker">Currency</p><div class="gj-fact-value">{{ $entry['currency_abb'] }}@if ($foreign) <span class="gj-muted small">· rate {{ rtrim(rtrim(number_format($entry['exchangerate'], (int) $exchange_rate_accuracy), '0'), '.') }} to {{ $baseCurrency }}</span>@endif</div></div>
-              <div><p class="gj-kicker">Branch</p><div class="gj-fact-value">{{ $entry['branch_name'] }}</div></div>
-              <div class="gj-span-2" style="grid-column: span 2"><p class="gj-kicker">Memo</p><div class="gj-fact-value">{{ $entry['memo'] !== '' ? $entry['memo'] : '—' }}</div></div>
-              <div><p class="gj-kicker">Created by</p><div class="gj-fact-value">{{ $entry['creator_name'] ?: '-' }} <span class="gj-muted small d-block">{{ $dt($entry['created_at']) }}</span></div></div>
-              <div><p class="gj-kicker">Last edited by</p><div class="gj-fact-value">{{ $entry['editor_name'] ?: '—' }} <span class="gj-muted small d-block">{{ $dt($entry['edited_at']) }}</span></div></div>
+          <div class="{{ $foreign ? 'col-md-3' : 'col-md-4' }}">
+            <label>Currency </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <div class="input-group">
+              <input type="text" class="form-control" id="currencyabb" value="{{ $entry['currency_abb'] }}" autocomplete="off" readonly>
+              <div class="input-group-append">
+                <span class="input-group-text"><i class="fas fa-money-check-alt" style="color:black"></i></span>
+              </div>
             </div>
-
-            <table class="gj-view-lines" id="gj-view-lines">
-              <thead>
-                <tr>
-                  <th>Account / party</th>
-                  <th class="text-right" style="width:20%">Debit ({{ $entry['currency_abb'] }})</th>
-                  <th class="text-right" style="width:20%">Credit ({{ $entry['currency_abb'] }})</th>
-                </tr>
-              </thead>
-              <tbody>
-                @foreach ($entry['lines'] as $line)
-                  <tr>
-                    <td data-label="Account / party">
-                      <a href="{{ url(($line['is_party'] ? '/partystatement' : '/accountstatement').'?id='.$line['id']) }}" title="Open the {{ $line['is_party'] ? 'party' : 'account' }} statement">{{ $line['label'] }}</a>
-                    </td>
-                    <td data-label="Debit" class="gj-num">{{ $line['debit'] > 0 ? $fmt($line['debit']) : '' }}</td>
-                    <td data-label="Credit" class="gj-num">{{ $line['credit'] > 0 ? $fmt($line['credit']) : '' }}</td>
-                  </tr>
-                @endforeach
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td data-label="">Total</td>
-                  <td data-label="Total debit" class="gj-num">{{ $fmt($entry['total_debit']) }}</td>
-                  <td data-label="Total credit" class="gj-num">{{ $fmt($entry['total_credit']) }}</td>
-                </tr>
-              </tfoot>
-            </table>
-
-            @if ($foreign)
-              <p class="gj-help"><b>Home-currency total: {{ $fmt($entry['base_total']) }} {{ $baseCurrency }}</b> ({{ $fmt($entry['total']) }} {{ $entry['currency_abb'] }} × {{ rtrim(rtrim(number_format($entry['exchangerate'], (int) $exchange_rate_accuracy), '0'), '.') }}).</p>
-            @endif
-            <p class="gj-help">Select an account or party to open its statement.</p>
           </div>
 
-          <div class="gj-card-foot" style="justify-content:space-between">
-            <button class="btn btn-outline-secondary" onclick="window.history.go(-1); return false;"><i class="fas fa-arrow-left mr-1"></i> Back</button>
-            <div class="d-flex flex-wrap" style="gap:.5rem">
-              @if (! $entry['locked_year'])
-                <button type="button" id="{{ $entry['entry_no'] }}" class="btn btn-outline-danger btndeleteviewjournal" data-summary="Journal #{{ $entry['entry_no'] }} · {{ date('d/m/Y', strtotime($entry['date']) ?: 0) }} · {{ $fmt($entry['total']) }} {{ $entry['currency_abb'] }} · {{ count($entry['lines']) }} lines"><i class="fas fa-trash-alt mr-1"></i> Delete</button>
-                <a href="{{ url('/editjournal?id='.$entry['entry_no']) }}" class="btn btn-warning btneditviewjournal"><i class="fas fa-edit mr-1"></i> Edit</a>
-              @endif
+          @if ($foreign)
+          <div class="col-md-3">
+            <label>Exchange Rate </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <div class="input-group">
+              <input type="text" class="form-control" id="exchangerate" value="{{ $rate($entry['exchangerate']) }}" autocomplete="off" readonly>
+              <div class="input-group-append">
+                <span class="input-group-text"><i class="fas fa-chart-line" style="color:black"></i></span>
+              </div>
+            </div>
+          </div>
+          @endif
+
+        </div>
+
+        <br>
+
+        <div class="row">
+          <div class="col-md-12">
+            <div class="input-group mb-3">
+              <div class="input-group-prepend">
+                <span class="input-group-text"><b>Memo</b></span>
+              </div>
+              <input type="text" class="form-control memo" id="memo" value="{{ $entry['memo'] }}" aria-label="Memo" autocomplete="off" readonly>
             </div>
           </div>
         </div>
-      @endif
+
+        <br>
+
+        <div class="table-responsive">
+        <table class="table table-bordered" id="gj-view-lines">
+          <thead>
+            <tr>
+              <th width="60%">Account / Party</th>
+              <th width="20%">Debit</th>
+              <th width="20%">Credit</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach ($entry['lines'] as $line)
+              <tr>
+                <td>
+                  <a href="{{ url(($line['is_party'] ? '/partystatement' : '/accountstatement').'?id='.$line['id']) }}" title="Open the {{ $line['is_party'] ? 'party' : 'account' }} statement">{{ $line['label'] }}</a>
+                </td>
+                <td class="text-right">{!! $line['debit'] > 0 ? e($fmt($line['debit'])).' <b>'.e($entry['currency_abb']).'</b>' : '' !!}</td>
+                <td class="text-right">{!! $line['credit'] > 0 ? e($fmt($line['credit'])).' <b>'.e($entry['currency_abb']).'</b>' : '' !!}</td>
+              </tr>
+            @endforeach
+          </tbody>
+          <tfoot>
+            <tr>
+              <th class="text-right">Total <span class="badge badge-success">Balanced</span></th>
+              <th class="text-right" data-total="debit">{{ $fmt($entry['total_debit']) }} <b>{{ $entry['currency_abb'] }}</b></th>
+              <th class="text-right" data-total="credit">{{ $fmt($entry['total_credit']) }} <b>{{ $entry['currency_abb'] }}</b></th>
+            </tr>
+          </tfoot>
+        </table>
+        </div>
+
+        @if ($foreign)
+          <p><b>Home-currency total: {{ $fmt($entry['base_total']) }} {{ $baseCurrency }}</b> ({{ $fmt($entry['total']) }} {{ $entry['currency_abb'] }} × {{ $rate($entry['exchangerate']) }})</p>
+        @endif
+
+        <p class="text-muted small mb-0">
+          Creator: <b>{{ $entry['creator_name'] ?: '-' }}</b> {{ $dt($entry['created_at']) }}
+          @if ($entry['editor_name'] !== '')
+            &nbsp; Editor: <b>{{ $entry['editor_name'] }}</b> {{ $dt($entry['edited_at']) }}
+          @endif
+        </p>
+
+        </div>
+        <!-- /.card-body -->
+
+        <div class="card-footer">
+          <button class="btn btn-danger btn-flat" style="float:left" onclick="window.history.go(-1); return false;">Back</button>
+          @if ($entry['locked_year'])
+            {{-- the Corporate Tax provision: changed only from the Corporate Tax page --}}
+            <a href="{{ \App\Services\CorporateTaxService::lockUrl($entry['locked_year']) }}" class="badge badge-secondary" style="float:right;white-space:normal" title="{{ \App\Services\CorporateTaxService::lockMessage($entry['locked_year']) }}"><i class="fas fa-lock"></i> {{ \App\Services\CorporateTaxService::lockBadge($entry['locked_year']) }}</a>
+          @else
+            <a href="{{ url('/editjournal?id='.$entry['entry_no']) }}" class="btn btn-warning btn-flat btneditviewjournal" style="float:right">Edit</a>
+            <button type="button" id="{{ $entry['entry_no'] }}" class="btn btn-danger btn-flat btndeleteviewjournal" style="float:right;margin-right:2px" data-summary="Journal #{{ $entry['entry_no'] }} · {{ date('d/m/Y', strtotime($entry['date']) ?: 0) }} · {{ $fmt($entry['total']) }} {{ $entry['currency_abb'] }} · {{ count($entry['lines']) }} lines">Delete</button>
+          @endif
+        </div>
+        <!-- /.card-footer-->
+
       </div>
+      <!-- /.card -->
+      @endif
+
     </section>
+    <!-- /.content -->
   </div>
+  <!-- /.content-wrapper -->
 @endsection
 
 @push('scripts')

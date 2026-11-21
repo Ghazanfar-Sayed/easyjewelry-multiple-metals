@@ -19,7 +19,7 @@ class ListJournals extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make()->label('New journal entry')->icon('heroicon-o-plus')->color('warning'),
+            CreateAction::make()->label('Enter Journal')->color('warning'),
         ];
     }
 

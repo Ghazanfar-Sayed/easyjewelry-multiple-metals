@@ -140,7 +140,7 @@ class ClassicGeneralJournalTest extends TestCase
     public function test_the_entry_form_renders_with_two_empty_lines(): void
     {
         $html = $this->get('/enterjournal?branch='.$this->branch)->assertOk()
-            ->assertSee('New general journal entry')->assertSee('Post journal entry')->assertSee('Add line')
+            ->assertSee('Enter Journal')->assertSee('id="saveenterjournal" name="saveenterjournal"', false)->assertSee('id="gj-add-line"', false)
             ->getContent();
 
         $this->assertSame(2, substr_count($html, 'name="lines[0][account]"') + substr_count($html, 'name="lines[1][account]"'));
@@ -226,7 +226,7 @@ class ClassicGeneralJournalTest extends TestCase
         $entryNo = $this->create([['A', 100, null], ['C', null, 100]]);
 
         $html = $this->get('/editjournal?id='.$entryNo)->assertOk()
-            ->assertSee('Edit general journal entry')->assertSee('Save changes')->getContent();
+            ->assertSee('Edit Journal')->assertSee('id="saveeditjournal" name="saveeditjournal"', false)->getContent();
         $this->assertStringContainsString('name="journalnumber" id="journalnumber" value="'.$entryNo.'"', $html);
         $this->assertStringContainsString('data-value="'.$this->acc['A'].'"', $html);
         $this->assertStringContainsString('data-value="'.$this->acc['C'].'"', $html);
@@ -295,9 +295,9 @@ class ClassicGeneralJournalTest extends TestCase
         $secondRow = (int) $this->rows($three)[1]->id;
 
         $june = '/viewjournals?fromdate=01/06/2026&todate=30/06/2026&q='.$this->tag;
-        $html = $this->get($june)->assertOk()->assertSee('Posted journal entries')->assertSee('New journal entry')->getContent();
-        $this->assertSame(1, substr_count($html, 'class="gj-ref" href="'.url('/viewjournal?id='.$three).'"'));
-        $this->assertSame(1, substr_count($html, 'class="gj-ref" href="'.url('/viewjournal?id='.$two).'"'));
+        $html = $this->get($june)->assertOk()->assertSee('View Journals')->assertSee('Enter Journal')->getContent();
+        $this->assertSame(1, substr_count($html, 'href="'.url('/viewjournal?id='.$three).'" class="btn btn-primary btnviewviewjournal"'));
+        $this->assertSame(1, substr_count($html, 'href="'.url('/viewjournal?id='.$two).'" class="btn btn-primary btnviewviewjournal"'));
         $this->assertStringNotContainsString('viewjournal?id='.$secondRow.'"', $html, 'no row of its own for the second row of an entry');
         $this->assertStringNotContainsString('viewjournal?id='.$other.'"', $html, 'May is outside the period');
         $this->assertStringContainsString('3 account postings', $html);
@@ -323,7 +323,8 @@ class ClassicGeneralJournalTest extends TestCase
 
         // default = this month: June 2026 entries are not in it; Reset (empty dates) shows every date
         $default = $this->get('/viewjournals?q='.$this->tag)->getContent();
-        $this->assertStringContainsString('No matching posted journals', $default);
+        $this->assertSame('0', $this->statValue($default, 'entries'));
+        $this->assertStringNotContainsString('btnviewviewjournal"', $default, 'no rows: DataTables shows its empty message');
         $all = $this->get('/viewjournals?fromdate=&todate=&q='.$this->tag)->getContent();
         $this->assertSame('3', $this->statValue($all, 'entries'));
     }
@@ -335,7 +336,7 @@ class ClassicGeneralJournalTest extends TestCase
 
         $html = $this->get('/viewjournals?fromdate=&todate=&q='.$this->tag)->getContent();
         $this->assertSame('350.00', $this->statValue($html, 'total-debits'));
-        $this->assertStringContainsString('100.00</b> <span class="gj-muted small">GJU</span>', $html);
+        $this->assertStringContainsString('100.00 <b>GJU</b><br>350.00 <b>', $html);
     }
 
     // ---- /viewjournal ---------------------------------------------------------------------------
@@ -346,12 +347,12 @@ class ClassicGeneralJournalTest extends TestCase
         $second = (int) $this->rows($entryNo)[1]->id;
 
         $html = $this->get('/viewjournal?id='.$second)->assertOk()
-            ->assertSee('Journal #'.$entryNo)
+            ->assertSee('id="journalnumber" value="'.$entryNo.'"', false)
             ->assertSee($this->tag.' Account A')->assertSee($this->tag.' Account B')->assertSee($this->tag.' Account C')
             ->getContent();
         $this->assertStringContainsString('href="'.url('/accountstatement?id='.$this->acc['A']).'"', $html);
-        $this->assertStringContainsString('<td data-label="Total debit" class="gj-num">150.00</td>', $html);
-        $this->assertStringContainsString('<td data-label="Total credit" class="gj-num">150.00</td>', $html);
+        $this->assertStringContainsString('data-total="debit">150.00 <b>', $html);
+        $this->assertStringContainsString('data-total="credit">150.00 <b>', $html);
         $this->assertStringContainsString('href="'.url('/editjournal?id='.$entryNo).'"', $html);
 
         $this->get('/viewjournal?id=99999999')->assertOk()->assertSee('Journal not found');

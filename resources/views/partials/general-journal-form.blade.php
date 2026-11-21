@@ -1,6 +1,7 @@
 {{--
-  PORT-ERA ADDITION (multi-line General Journal, QuickBooks-style "Make General Journal Entries"):
-  the entry form of /enterjournal and /editjournal. Keep on re-port.
+  PORT-ERA ADDITION (multi-line General Journal): the entry form of /enterjournal and /editjournal, in the
+  look of the other Classic entry pages (enterjournal / enterexpense: card, red chevron labels, input-group
+  icons, a table-bordered line table with the green add / red remove buttons, Save in the card footer). Keep on re-port.
   Expects: $mode ('create' | 'edit'), $journalNo, $currency, $currencyAbb, $branchName, $options (the
   <option> list of every line), $lines (PostsJournalEntries::journalFormLines()), $dateValue, $memo,
   $rateField + $rateValue (the hidden exchange rate input), $saveName (the submit button name).
@@ -10,75 +11,100 @@
     $editing = $mode === 'edit';
     $nextKey = $lines === [] ? 0 : max(array_map(fn ($l) => (int) $l['key'], $lines)) + 1;
 @endphp
-<div class="gj-card">
-  <div class="gj-card-head">
-    <div class="gj-head-left">
-      <span class="gj-icon"><i class="fas fa-book"></i></span>
-      <div>
-        <h3 class="gj-title">{{ $editing ? 'Edit general journal entry' : 'New general journal entry' }}</h3>
-        <p class="gj-sub">Every entry must contain equal debits and credits. It posts immediately to the ledgers and financial reports.</p>
+<div class="card">
+  <div class="card-header">
+    <div class="row">
+      <div class="col-md-6">
+        <h3 class="card-title">{{ $editing ? 'Edit Journal' : 'Enter Journal' }}</h3>
+      </div>
+      <div class="col-md-6">
+        @if ($branchName !== '')
+          <h3 class="card-title" style="float:right"><b><span class="branchname{{ $editing ? 'editjournal' : 'enterjournal' }}">{{ $branchName }}</span></b></h3>
+        @endif
       </div>
     </div>
-    @if ($branchName !== '')
-      <span class="gj-branch-badge"><i class="fas fa-store-alt"></i> <span class="branchname{{ $editing ? 'editjournal' : 'enterjournal' }}">{{ $branchName }}</span></span>
-    @endif
   </div>
 
-  <div class="gj-card-body">
+  <div class="card-body">
+
     <div class="row">
-      <div class="col-md-2 col-6 form-group">
-        <label class="gj-label" for="journalnumber">Journal #</label>
-        <input type="text" class="form-control" name="journalnumber" id="journalnumber" value="{{ $journalNo }}" autocomplete="off" readonly>
+
+      <div class="col-md-4">
+        <label>Journal #</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+        <div class="input-group">
+          <input type="text" class="form-control" name="journalnumber" id="journalnumber" value="{{ $journalNo }}" autocomplete="off" readonly>
+          <div class="input-group-append">
+            <span class="input-group-text"><i class="fas fa-list-ol" style="color:black"></i></span>
+          </div>
+        </div>
       </div>
-      <div class="col-md-3 col-6 form-group">
-        <label class="gj-label" for="date">Date <span class="gj-req">*</span></label>
+
+      <div class="col-md-4">
+        <label>Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
         <div class="input-group">
           <input type="text" class="form-control @error('date') is-invalid @enderror" name="date" id="date" value="{{ $dateValue }}" autocomplete="off" placeholder="dd/mm/yyyy" required>
-          <div class="input-group-append"><span class="input-group-text"><i class="fas fa-calendar"></i></span></div>
+          <div class="input-group-append">
+            <span class="input-group-text"><i class="fas fa-calendar" style="color:black"></i></span>
+          </div>
         </div>
-        @error('date') <div class="gj-field-error">{{ $message }}</div> @enderror
+        @error('date') <small class="text-danger">{{ $message }}</small> @enderror
       </div>
-      <div class="col-md-2 col-12 form-group">
-        <label class="gj-label" for="currency">Currency <span class="gj-req">*</span></label>
-        <input class="form-control" name="currencyabb" id="currencyabb" required disabled style="display:none">
-        @if ($editing)
-          <select class="form-control" name="currency" id="currency" required readonly tabindex="-1" style="pointer-events:none">
-            <option value="{{ $currency }}" selected>{{ fetchcurrencyabb($currency) }}</option>
-          </select>
-        @else
-          <select class="form-control @error('currency') is-invalid @enderror" name="currency" id="currency" required>
-            <option value="{{ $currency }}" selected>{{ fetchcurrencyabb($currency) }}</option>
-            {!! fetchselectoption("tbl_currency","id","currency_abbreviation") !!}
-          </select>
-        @endif
-        @error('currency') <div class="gj-field-error">{{ $message }}</div> @enderror
+
+      <div class="col-md-4">
+        <label>Currency </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+        <div class="input-group">
+          <input class="form-control" name="currencyabb" id="currencyabb" required disabled style="display:none">
+          @if ($editing)
+            <select class="form-control" name="currency" id="currency" required readonly tabindex="-1" style="pointer-events:none">
+              <option value="{{ $currency }}" selected>{{ fetchcurrencyabb($currency) }}</option>
+            </select>
+          @else
+            <select class="form-control @error('currency') is-invalid @enderror" name="currency" id="currency" required>
+              <option value="{{ $currency }}" selected>{{ fetchcurrencyabb($currency) }}</option>
+              {!! fetchselectoption("tbl_currency","id","currency_abbreviation") !!}
+            </select>
+          @endif
+          <div class="input-group-append">
+            <span class="input-group-text"><i class="fas fa-money-check-alt" style="color:black"></i></span>
+          </div>
+        </div>
+        @error('currency') <small class="text-danger">{{ $message }}</small> @enderror
       </div>
-      <div class="col-md-5 col-12 form-group">
-        <label class="gj-label" for="memo">Memo / description</label>
-        <textarea class="form-control memo" id="memo" name="memo" rows="1" maxlength="1000" placeholder="Reason for this journal entry" autocomplete="off">{{ $memo }}</textarea>
+
+    </div>
+    @error('branch') <small class="text-danger">{{ $message }}</small> @enderror
+
+    <br>
+
+    <div class="row">
+      <div class="col-md-12">
+        <div class="input-group mb-3">
+          <div class="input-group-prepend">
+            <span class="input-group-text"><b>Memo</b></span>
+          </div>
+          <input type="text" class="form-control memo" id="memo" name="memo" value="{{ $memo }}" maxlength="1000" aria-label="Memo" autocomplete="off">
+        </div>
       </div>
     </div>
-    @error('branch') <div class="gj-field-error mb-2">{{ $message }}</div> @enderror
 
     {{-- the legacy hidden exchange rate (filled from the currency by ajaxedit type 2 on create) --}}
     <div style="display:none">
       <input class="form-control autonumericexchangerate" name="{{ $rateField }}" id="{{ $rateField }}" type="text" autocomplete="off" value="{{ $rateValue }}" required>
     </div>
 
-    <div class="gj-lines-head">
-      <h4>Lines</h4>
-      <button type="button" class="btn btn-outline-secondary btn-sm" id="gj-add-line"><i class="fas fa-plus mr-1"></i> Add line</button>
-    </div>
-    @error('lines') <div class="alert alert-warning py-2 mb-2" role="alert">{{ $message }}</div> @enderror
+    <br>
 
-    <table class="gj-lines" id="gj-lines">
+    @error('lines') <div class="alert alert-warning" role="alert">{{ $message }}</div> @enderror
+
+    <div class="table-responsive">
+    <table class="table table-bordered" id="gj-lines" style="min-width:640px">
       <thead>
         <tr>
-          <th class="gj-col-no">#</th>
-          <th>Account / party</th>
-          <th class="gj-col-amt text-right">Debit (<span class="currency_abbchange">{{ $currencyAbb }}</span>)</th>
-          <th class="gj-col-amt text-right">Credit (<span class="currency_abbchange">{{ $currencyAbb }}</span>)</th>
-          <th class="gj-col-del"><span class="sr-only">Remove</span></th>
+          <th width="5%">#</th>
+          <th width="50%">Account / Party</th>
+          <th width="20%">Debit (<span class="currency_abbchange">{{ $currencyAbb }}</span>)</th>
+          <th width="20%">Credit (<span class="currency_abbchange">{{ $currencyAbb }}</span>)</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
@@ -87,24 +113,51 @@
         @endforeach
       </tbody>
     </table>
-
-    <div class="gj-totals" id="gj-totals" aria-live="polite">
-      <div class="gj-totals-amounts">
-        <span>Debit <strong id="gj-total-debit">0.00</strong></span>
-        <span>Credit <strong id="gj-total-credit">0.00</strong></span>
-        <span class="gj-pill gj-pill-warn" id="gj-balance">Difference 0.00</span>
-      </div>
-      <span class="gj-muted small"><span class="currency_abbchange">{{ $currencyAbb }}</span></span>
     </div>
-    <p class="gj-help">Each line debits or credits one account or party; a line is either a debit or a credit. The debit total must equal the credit total before the entry can be {{ $editing ? 'saved' : 'posted' }}. Statements, the trial balance and party balances show it as soon as it is saved.</p>
-  </div>
 
-  <div class="gj-card-foot">
-    <a href="{{ url('/viewjournals') }}" class="btn btn-outline-secondary">Cancel</a>
-    <button type="submit" class="btn btn-success" id="{{ $saveName }}" name="{{ $saveName }}" value="{{ $saveName }}">
-      <i class="fas fa-check mr-1"></i> {{ $editing ? 'Save changes' : 'Post journal entry' }}
-    </button>
+    <button type="button" class="btn btn-success" id="gj-add-line" title="Add line" style="float:right;margin:0.1%;"><i class="fas fa-plus"></i></button>
+
+    <br>
+    <br>
+
+    <div class="row">
+
+      <div class="col-md-8">
+        <small class="text-muted">Each line is a debit or a credit of one account or party. The debit total must equal the credit total before the journal can be saved.</small>
+      </div>
+
+      <div class="col-md-4" id="gj-totals" aria-live="polite">
+
+        <label><b>Total Debit</b></label>
+        <div class="input-group">
+          <input type="text" class="form-control" id="gj-total-debit" value="0.00" autocomplete="off" readonly>
+          <div class="input-group-append">
+            <span class="input-group-text currency_abbchange"><b>{{ $currencyAbb }}</b></span>
+          </div>
+        </div>
+
+        <label><b>Total Credit</b></label>
+        <div class="input-group">
+          <input type="text" class="form-control" id="gj-total-credit" value="0.00" autocomplete="off" readonly>
+          <div class="input-group-append">
+            <span class="input-group-text currency_abbchange"><b>{{ $currencyAbb }}</b></span>
+          </div>
+        </div>
+
+        <h5 class="mt-2" style="text-align:right"><span class="badge badge-warning" id="gj-balance">Difference 0.00</span></h5>
+
+      </div>
+
+    </div>
+
   </div>
+  <!-- /.card-body -->
+
+  <div class="card-footer">
+    <a href="{{ url('/viewjournals') }}" class="btn btn-default btn-flat" style="float:left">Cancel</a>
+    <button type="submit" class="btn btn-success btn-flat" id="{{ $saveName }}" name="{{ $saveName }}" value="{{ $saveName }}" style="float:right">Save</button>
+  </div>
+  <!-- /.card-footer-->
 </div>
 
 <script type="text/template" id="gj-line-template">
@@ -136,7 +189,8 @@ $(function () {
     var $select = $tr.find('select.gj-account');
     var value = String($select.data('value') || '');
     var label = String($select.data('label') || '');
-    $select.selectize();
+    // the dropdown opens on <body>: the line table scrolls sideways on a phone (table-responsive)
+    $select.selectize({ dropdownParent: 'body' });
     var sz = $select[0].selectize;
     if (value !== '') {
       if (!sz.options[value]) { sz.addOption({ value: value, text: label || value }); }
@@ -159,9 +213,9 @@ $(function () {
     });
     var diff = Math.abs(d - c);
     var ok = d >= eps && diff < eps;
-    $('#gj-total-debit').text(fmt(d));
-    $('#gj-total-credit').text(fmt(c));
-    $('#gj-balance').toggleClass('gj-pill-ok', ok).toggleClass('gj-pill-warn', !ok)
+    $('#gj-total-debit').val(fmt(d));
+    $('#gj-total-credit').val(fmt(c));
+    $('#gj-balance').toggleClass('badge-success', ok).toggleClass('badge-warning', !ok)
       .text(ok ? 'Balanced' : (d < eps && c < eps ? 'Enter amounts' : 'Difference ' + fmt(diff)));
     saveButton.prop('disabled', !ok);
     return ok;
@@ -200,7 +254,7 @@ $(function () {
       var an = other && AutoNumeric.getAutoNumericElement(other);
       if (an && an.getNumber()) { an.clear(); }
     }
-    $(this).closest('tr').removeClass('gj-line-invalid');
+    $(this).closest('tr').removeClass('gj-line-invalid table-danger');
     totals();
   });
 

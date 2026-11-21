@@ -1,22 +1,19 @@
-{{-- PORT-ERA ADDITION: one line of partials/general-journal-form ($key, $line, $number, $error, $options). --}}
-<tr class="gj-line {{ $error ? 'gj-line-invalid' : '' }}">
-  <td class="gj-col-no"><span class="gj-line-no">{{ $number }}</span></td>
+{{-- PORT-ERA ADDITION: one line of partials/general-journal-form ($key, $line, $number, $error, $options), like the item rows of enterexpense. --}}
+<tr class="gj-line {{ $error ? 'gj-line-invalid table-danger' : '' }}">
+  <td><b class="gj-line-no">{{ $number }}</b></td>
   <td>
-    <span class="gj-cell-label">Account / party</span>
-    <select class="gj-account" name="lines[{{ $key }}][account]" data-value="{{ $line['account'] }}" data-label="{{ $line['label'] }}" autocomplete="off" aria-label="Account or party">
-      <option value="">Select account or party</option>{!! $options !!}
+    <select class="gj-account" name="lines[{{ $key }}][account]" data-value="{{ $line['account'] }}" data-label="{{ $line['label'] }}" autocomplete="off" aria-label="Account or party" style="width:100%">
+      <option value="">Select Account / Party</option>{!! $options !!}
     </select>
-    @if ($error) <div class="gj-field-error">{{ $error }}</div> @endif
+    @if ($error) <small class="text-danger">{{ $error }}</small> @endif
   </td>
-  <td class="gj-col-amt">
-    <span class="gj-cell-label">Debit</span>
-    <input type="text" class="form-control gj-amount gj-debit" name="lines[{{ $key }}][debit]" value="{{ $line['debit'] }}" placeholder="0.00" inputmode="decimal" autocomplete="off" aria-label="Debit">
+  <td>
+    <input type="text" class="form-control gj-amount gj-debit" name="lines[{{ $key }}][debit]" value="{{ $line['debit'] }}" placeholder="Debit" inputmode="decimal" autocomplete="off" aria-label="Debit">
   </td>
-  <td class="gj-col-amt">
-    <span class="gj-cell-label">Credit</span>
-    <input type="text" class="form-control gj-amount gj-credit" name="lines[{{ $key }}][credit]" value="{{ $line['credit'] }}" placeholder="0.00" inputmode="decimal" autocomplete="off" aria-label="Credit">
+  <td>
+    <input type="text" class="form-control gj-amount gj-credit" name="lines[{{ $key }}][credit]" value="{{ $line['credit'] }}" placeholder="Credit" inputmode="decimal" autocomplete="off" aria-label="Credit">
   </td>
-  <td class="gj-col-del">
-    <button type="button" class="gj-remove" title="Remove line" aria-label="Remove line"><i class="fas fa-trash-alt"></i></button>
+  <td>
+    <button type="button" class="btn btn-danger gj-remove" title="Remove line" aria-label="Remove line" style="width:100%"><i class="fas fa-trash"></i></button>
   </td>
 </tr>

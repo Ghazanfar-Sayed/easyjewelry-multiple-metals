@@ -62,7 +62,7 @@ class EditJournal extends EditRecord
 
     public function getTitle(): string|Htmlable
     {
-        return 'Edit general journal entry #'.$this->getRecord()->getKey();
+        return 'Edit Journal #'.$this->getRecord()->getKey();
     }
 
     /** Legacy redirected to viewjournals.php. */
@@ -80,7 +80,7 @@ class EditJournal extends EditRecord
     protected function getSaveFormAction(): Action
     {
         return parent::getSaveFormAction()
-            ->label('Save changes')
+            ->label('Save')
             ->disabled(fn (): bool => $this->editLocked || ! JournalForm::balanced($this->data['lines'] ?? []))
             ->tooltip(fn (): ?string => $this->editLocked || JournalForm::balanced($this->data['lines'] ?? []) ? null : 'Debits and credits must balance first');
     }

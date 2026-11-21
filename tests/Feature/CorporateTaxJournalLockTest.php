@@ -133,7 +133,7 @@ class CorporateTaxJournalLockTest extends TestCase
         $this->get('/viewjournal?id='.$this->locked)->assertOk()
             ->assertSee('Locked: Corporate Tax FY '.self::YEAR)
             ->assertDontSee(url('/editjournal?id='.$this->locked).'"', false)
-            ->assertDontSee('class="btn btn-outline-danger btndeleteviewjournal"', false);
+            ->assertDontSee('class="btn btn-danger btn-flat btndeleteviewjournal"', false);
 
         // the edit page, opened and posted directly
         $this->get('/editjournal?id='.$this->locked)->assertRedirect('/viewjournals')

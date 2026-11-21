@@ -31,7 +31,7 @@ class CreateJournal extends CreateRecord
 
     protected static string $resource = JournalResource::class;
 
-    protected static ?string $title = 'New general journal entry';
+    protected static ?string $title = 'Enter Journal';
 
     protected static bool $canCreateAnother = false;
 
@@ -50,7 +50,7 @@ class CreateJournal extends CreateRecord
     protected function getCreateFormAction(): Action
     {
         return parent::getCreateFormAction()
-            ->label('Post journal entry')
+            ->label('Save')
             ->disabled(fn (): bool => ! JournalForm::balanced($this->data['lines'] ?? []))
             ->tooltip(fn (): ?string => JournalForm::balanced($this->data['lines'] ?? []) ? null : 'Debits and credits must balance first');
     }

@@ -1,15 +1,11 @@
 {{-- Port of enterjournal.php — PORT-ERA ADDITION: multi-line General Journal (partials/general-journal-form); keep on re-port --}}
 @extends('layouts.app')
 
-@push('head')
-@include('partials.general-journal-styles')
-@endpush
-
 @section('content')
 <form type="action" method="post" action="{{ request()->fullUrl() }}">
 @csrf
 
-  <div class="content-wrapper gj-page">
+  <div class="content-wrapper">
     <section class="content-header">
       <div class="container-fluid">
         <div class="row mb-2">
@@ -21,7 +17,6 @@
     </section>
 
     <section class="content">
-      <div class="container-fluid">
         <input style="display:none" class="enterjournalbranch" name="enterjournalbranch" value="{{ $branch }}"/>
 
         @include('partials.general-journal-form', [
@@ -35,7 +30,6 @@
             'rateValue' => old('exchangerateenterjournal', '1'),
             'saveName' => 'saveenterjournal',
         ])
-      </div>
     </section>
   </div>
 
