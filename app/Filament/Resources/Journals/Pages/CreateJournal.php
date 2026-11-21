@@ -4,27 +4,34 @@ namespace App\Filament\Resources\Journals\Pages;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Journals\JournalResource;
+use App\Filament\Resources\Journals\Pages\Concerns\SavesJournalEntry;
+use App\Filament\Resources\Journals\Schemas\JournalForm;
 use App\Filament\Support\ChoosesBranchFirst;
-use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Journal;
 use App\Support\Legacy;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 
 /**
- * "Enter Journal" (legacy enterjournal.php, ported EnterjournalController::store()).
+ * "Enter Journal" (legacy enterjournal.php), now a multi-line general journal entry posted through
+ * App\Services\JournalEntryService::create() (validation, branch, closing date, pairing into
+ * tbl_journal rows and the audit are all the service's).
+ *
+ * Closing date: GuardsClosingDateOnCreate asks for the closing-date password before the save
+ * (beforeCreate); once unlocked, the service's own closing-date guard passes in the same request.
  */
 class CreateJournal extends CreateRecord
 {
     use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
+    use SavesJournalEntry;
 
     protected static string $resource = JournalResource::class;
 
-    protected static ?string $title = 'Enter Journal';
+    protected static ?string $title = 'New general journal entry';
 
     protected static bool $canCreateAnother = false;
 
@@ -34,7 +41,21 @@ class CreateJournal extends CreateRecord
         return $this->getResource()::getUrl('index');
     }
 
-    /** validatepermission() + the legacy "P-" parsing of the combined selects. */
+    protected function getCreatedNotificationTitle(): ?string
+    {
+        return 'Journal posted';
+    }
+
+    /** "Post journal entry", disabled until the debits equal the credits (the service refuses it anyway). */
+    protected function getCreateFormAction(): Action
+    {
+        return parent::getCreateFormAction()
+            ->label('Post journal entry')
+            ->disabled(fn (): bool => ! JournalForm::balanced($this->data['lines'] ?? []))
+            ->tooltip(fn (): ?string => JournalForm::balanced($this->data['lines'] ?? []) ? null : 'Debits and credits must balance first');
+    }
+
+    /** validatepermission(): a branch user only posts to their own branch. */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         if (ExpenseResource::branchForbidden($data['branch'] ?? null)) {
@@ -42,51 +63,17 @@ class CreateJournal extends CreateRecord
             $this->halt();
         }
 
-        return self::normalize($data);
-    }
-
-    /**
-     * Shared with EditJournal. Legacy:
-     *   $from_party = strpos($from, 'P') !== false ? 1 : 0;  $from_account = str_replace('P-', '', $from);
-     */
-    public static function normalize(array $data): array
-    {
-        $from = (string) ($data['from_account'] ?? '');
-        $to = (string) ($data['to_account'] ?? '');
-
-        $data['from_party'] = JournalResource::isParty($from) ? 1 : 0;
-        $data['to_party'] = JournalResource::isParty($to) ? 1 : 0;
-        $data['from_account'] = JournalResource::sideId($from);
-        $data['to_account'] = JournalResource::sideId($to);
-        $data['currency'] = (int) ($data['currency'] ?? 0);
-        $data['exchangerate'] = ExpenseMath::toFloat($data['exchangerate'] ?? 0);
-        $data['memo'] = (string) ($data['memo'] ?? '');
-        $data['amount'] = ExpenseMath::toFloat($data['amount'] ?? 0);
-
         return $data;
     }
 
-    /** Copy of EnterjournalController::store(). */
     protected function handleRecordCreation(array $data): Model
     {
-        $created_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
+        $entryNo = $this->journalWrite(fn () => $this->journalService()->create(
+            $this->journalHeader($data),
+            $this->journalLines($data),
+            Legacy::userId(),
+        ));
 
-        $id = DB::transaction(fn () => DB::table('tbl_journal')->insertGetId([
-            'date' => todbdate($data['date']),
-            'from_account' => $data['from_account'],
-            'to_account' => $data['to_account'],
-            'from_party' => $data['from_party'],
-            'to_party' => $data['to_party'],
-            'currency' => $data['currency'],
-            'exchangerate' => $data['exchangerate'],
-            'memo' => $data['memo'],
-            'amount' => $data['amount'],
-            'creator' => Legacy::userId(),
-            'created_at' => $created_at,
-            'branch' => (int) ($data['branch'] ?? 0),
-        ]));
-        recordJournalAudit($id, 'Added', Legacy::userId());
-
-        return Journal::query()->findOrFail($id);
+        return Journal::query()->findOrFail($entryNo);
     }
 }

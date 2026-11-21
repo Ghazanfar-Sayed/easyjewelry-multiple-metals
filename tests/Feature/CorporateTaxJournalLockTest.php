@@ -158,6 +158,8 @@ class CorporateTaxJournalLockTest extends TestCase
     {
         $this->panel();
         Livewire::test(ListJournals::class)
+            // the list opens on this month: show every date (FY 2041)
+            ->filterTable('date_range', ['from' => null, 'until' => null])
             ->assertCanSeeTableRecords([Journal::findOrFail($this->locked), Journal::findOrFail($this->ordinary)])
             ->assertSee('Locked: Corporate Tax FY '.self::YEAR)
             ->assertTableActionHidden('edit', $this->locked)
@@ -207,6 +209,7 @@ class CorporateTaxJournalLockTest extends TestCase
         }
 
         Livewire::test(ListJournals::class)
+            ->filterTable('date_range', ['from' => null, 'until' => null])
             ->callTableAction('delete', $this->ordinary)
             ->assertNotified('Journal deleted');
         $this->assertNull($this->snapshot($this->ordinary));
