@@ -16,7 +16,9 @@ use Illuminate\Support\Facades\DB;
  * Match / Add / Exclude). One received document <-> one of ours (unique match_type + match_id).
  *
  *  - Invoice kinds match a purchase bill (tbl_bill) or an expense (tbl_expense_main); credit-note kinds a purchase
- *    return (tbl_purchase_return) — MATCH_TYPES. Self-billed kinds follow the same mapping (W3 design).
+ *    return (tbl_purchase_return) — MATCH_TYPES. A SELF-BILLED document was issued by a customer with us as the
+ *    seller: it belongs to our sales side — a self-billed invoice matches our sales invoice (tbl_invoice, not a
+ *    debit note), a self-billed credit note our sales return (tbl_sales_return); isSales() / partyWord().
  *  - candidates(): our documents of that supplier (or with its number as their supplier ref) with a score and the
  *    reasons: same supplier, supplier ref = number, total within 0.01, date within 7 days; never one already
  *    matched to another received document.
@@ -45,9 +47,21 @@ class InboundMatcher
     /** received kind => our document types it can be matched to / created as (first = default) */
     public const MATCH_TYPES = [
         InboundDocument::INVOICE => [PostedDocument::BILL, PostedDocument::EXPENSE],
-        InboundDocument::SELF_BILLED_INVOICE => [PostedDocument::BILL, PostedDocument::EXPENSE],
+        InboundDocument::SELF_BILLED_INVOICE => [PostedDocument::INVOICE],
         InboundDocument::CREDIT_NOTE => [PostedDocument::PURCHASE_RETURN],
-        InboundDocument::SELF_BILLED_CREDIT_NOTE => [PostedDocument::PURCHASE_RETURN],
+        InboundDocument::SELF_BILLED_CREDIT_NOTE => [PostedDocument::SALES_RETURN],
+    ];
+
+    /** Our sales types (a self-billed document received from a customer). */
+    public const SALES_TYPES = [PostedDocument::INVOICE, PostedDocument::SALES_RETURN];
+
+    /** Our document's column holding the other side's document number (supplier ref / customer ref). */
+    public const REF_COLUMNS = [
+        PostedDocument::BILL => 'billrefnumber',
+        PostedDocument::EXPENSE => 'memo',
+        PostedDocument::PURCHASE_RETURN => 'purchasereturnrefnumber',
+        PostedDocument::INVOICE => 'invoicerefnumber',
+        PostedDocument::SALES_RETURN => 'salesreturnrefnumber',
     ];
 
     /** Suggested reasons of Ignore (free text is kept as typed). */
@@ -85,6 +99,18 @@ class InboundMatcher
     public static function auditNote(): ?string
     {
         return self::$auditNote;
+    }
+
+    /** Is a received document of this kind on our sales side (self-billed by a customer)? */
+    public static function isSales(?string $kind): bool
+    {
+        return $kind === InboundDocument::SELF_BILLED_INVOICE || $kind === InboundDocument::SELF_BILLED_CREDIT_NOTE;
+    }
+
+    /** "supplier" or, for a self-billed document, "customer" (the party that sent it). */
+    public static function partyWord(?string $kind): string
+    {
+        return self::isSales($kind) ? 'customer' : 'supplier';
     }
 
     /** May this user (id, user row / model, or the signed-in one) match / ignore / upload received e-invoices? */
@@ -445,6 +471,9 @@ class InboundMatcher
      *    bill:           party, date, billrefnumber, currency, exchangerate
      *    expense:        party, date, memo, currency, exchangerate
      *    purchasereturn: party, date, purchasereturnrefnumber, original_bill_id, reason_details, currency, exchangerate
+     *    invoice:        party, date, invoicerefnumber, due_date, memo, currency, exchangerate   (self-billed invoice)
+     *    salesreturn:    party, date, salesreturnrefnumber, original_invoice_id, reason_details, currency, exchangerate
+     *  plus original_invoice_id (self-billed credit notes) and sales (true for the self-billed kinds: our sales side).
      */
     public static function prefill(int $inboundId): ?array
     {
@@ -461,8 +490,12 @@ class InboundMatcher
 
         $notes = self::notes($in);
         $originalBill = null;
+        $originalInvoice = null;
         if (in_array(PostedDocument::PURCHASE_RETURN, $types, true) && $in->previous_number !== null) {
             $originalBill = self::originalBill($in);
+        }
+        if (in_array(PostedDocument::SALES_RETURN, $types, true) && $in->previous_number !== null) {
+            $originalInvoice = self::originalInvoice($in);
         }
         $common = ['party' => $partyId, 'date' => $in->issue_date, 'currency' => $currencyId !== null ? (int) $currencyId : null, 'exchangerate' => $rate];
         $fields = [];
@@ -472,6 +505,10 @@ class InboundMatcher
                 PostedDocument::EXPENSE => $common + ['memo' => mb_substr('Supplier e-invoice '.$in->number.($in->seller_name ? ' — '.$in->seller_name : ''), 0, 500)],
                 PostedDocument::PURCHASE_RETURN => $common + ['purchasereturnrefnumber' => mb_substr((string) $in->number, 0, 200),
                     'original_bill_id' => $originalBill, 'reason_details' => mb_substr($notes, 0, 500)],
+                PostedDocument::INVOICE => $common + ['invoicerefnumber' => mb_substr((string) $in->number, 0, 200), 'due_date' => $in->due_date,
+                    'memo' => mb_substr('Self-billed invoice '.$in->number.($in->seller_name ? ' from '.$in->seller_name : ''), 0, 500)],
+                PostedDocument::SALES_RETURN => $common + ['salesreturnrefnumber' => mb_substr((string) $in->number, 0, 200),
+                    'original_invoice_id' => $originalInvoice, 'reason_details' => mb_substr($notes, 0, 500)],
             };
         }
 
@@ -499,6 +536,8 @@ class InboundMatcher
             'lines' => $in->lines,
             'notes' => $notes,
             'original_bill_id' => $originalBill,
+            'original_invoice_id' => $originalInvoice,
+            'sales' => self::isSales($in->doc_kind),
             'fields' => $fields,
         ];
     }
@@ -581,7 +620,7 @@ class InboundMatcher
         }
     }
 
-    /** tbl_einvoice_inbound.match_type of a type ('debitnote' never happens: purchases only). */
+    /** tbl_einvoice_inbound.match_type of a type ('debitnote' never happens: a self-billed invoice matches a sales invoice). */
     private static function storedType(string $type): string
     {
         return PostedDocument::normalize($type);
@@ -597,8 +636,11 @@ class InboundMatcher
             $q->selectRaw('h.subtotal as m_net, h.total - h.subtotal as m_vat, h.total as m_total, h.memo as m_ref');
         } else {
             $vat = "(case when h.{$taxColumn} = 1 then (case when h.{$fixColumn} = 2 then h.total - h.subtotal + h.roundoff else h.totalmaking - h.subtotalmaking end) else 0 end)";
-            $ref = $type === PostedDocument::BILL ? 'h.billrefnumber' : 'h.purchasereturnrefnumber';
+            $ref = 'h.'.self::REF_COLUMNS[$type];
             $q->selectRaw("h.total - {$vat} as m_net, {$vat} as m_vat, h.total as m_total, {$ref} as m_ref");
+        }
+        if ($type === PostedDocument::INVOICE) {
+            $q->where(fn ($w) => $w->whereNull('h.debit_note_of')->orWhere('h.debit_note_of', 0)); // not a debit note
         }
 
         return $q;
@@ -638,7 +680,7 @@ class InboundMatcher
         $party = $inbound->party_id !== null ? (int) $inbound->party_id : 0;
         $date = $inbound->issue_date;
         $ref = self::normalRef($inbound->number);
-        $refSql = $type === PostedDocument::EXPENSE ? 'h.memo' : ($type === PostedDocument::BILL ? 'h.billrefnumber' : 'h.purchasereturnrefnumber');
+        $refSql = 'h.'.self::REF_COLUMNS[$type];
 
         $q->where(function ($w) use ($party, $date, $ref, $refSql, $type) {
             if ($party > 0) {
@@ -679,13 +721,13 @@ class InboundMatcher
         $reasons = [];
         if ($inbound->party_id !== null && (int) $inbound->party_id === $ours['party_id']) {
             $score += self::SCORES['party'];
-            $reasons[] = 'Same supplier';
+            $reasons[] = 'Same '.self::partyWord($inbound->doc_kind);
         }
         $ref = self::normalRef($inbound->number);
         $oursRef = self::normalRef($ours['ref']);
         if ($ref !== '' && $oursRef !== '' && ($oursRef === $ref || ($ours['type'] === PostedDocument::EXPENSE && str_contains($oursRef, $ref)))) {
             $score += self::SCORES['ref'];
-            $reasons[] = $ours['type'] === PostedDocument::EXPENSE ? 'Memo mentions '.$inbound->number : 'Supplier ref '.$ours['ref'].' = '.$inbound->number;
+            $reasons[] = $ours['type'] === PostedDocument::EXPENSE ? 'Memo mentions '.$inbound->number : ucfirst(self::partyWord($inbound->doc_kind)).' ref '.$ours['ref'].' = '.$inbound->number;
         }
         $differences = self::differences($inbound, $ours);
         $fields = array_column($differences, 'field');
@@ -716,6 +758,25 @@ class InboundMatcher
         }
         $id = DB::table('tbl_bill')->where('party', (int) $in->party_id)
             ->whereRaw("upper(replace(replace(replace(coalesce(billrefnumber, ''), ' ', ''), '-', ''), '/', '')) = ?", [$ref])
+            ->orderByDesc('date')->value('id');
+
+        return $id !== null ? (int) $id : null;
+    }
+
+    /** The sales invoice a received self-billed credit note credits: ours matched to its preceding self-billed invoice, else the party's invoice with that ref. */
+    private static function originalInvoice(object $in): ?int
+    {
+        $matched = DB::table('tbl_einvoice_inbound')->where('status', self::STATUS_MATCHED)->where('match_type', PostedDocument::INVOICE)
+            ->where('number', $in->previous_number)->when($in->seller_trn !== null, fn ($q) => $q->where('seller_trn', $in->seller_trn))->value('match_id');
+        if ($matched !== null) {
+            return (int) $matched;
+        }
+        $ref = self::normalRef($in->previous_number);
+        if ($ref === '' || $in->party_id === null) {
+            return null;
+        }
+        $id = DB::table('tbl_invoice')->where('party', (int) $in->party_id)->where(fn ($w) => $w->whereNull('debit_note_of')->orWhere('debit_note_of', 0))
+            ->whereRaw("upper(replace(replace(replace(coalesce(invoicerefnumber, ''), ' ', ''), '-', ''), '/', '')) = ?", [$ref])
             ->orderByDesc('date')->value('id');
 
         return $id !== null ? (int) $id : null;
