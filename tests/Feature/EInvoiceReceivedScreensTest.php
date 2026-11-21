@@ -285,7 +285,7 @@ class EInvoiceReceivedScreensTest extends TestCase
         $page = Livewire::test(ReceivedEInvoices::class);
         $page->callAction(TestAction::make('match')->table($id), ['doc' => 'bill:'.$close, 'accept' => false])->assertNotified('Check the differences');
         $this->assertSame('new', $this->rowStatus($id));
-        $page->callAction(TestAction::make('match')->table($id), ['doc' => 'bill:'.$close, 'accept' => true])->assertNotified('Matched');
+        Livewire::test(ReceivedEInvoices::class)->callAction(TestAction::make('match')->table($id), ['doc' => 'bill:'.$close, 'accept' => true])->assertNotified('Matched');
         $this->assertSame('matched', $this->rowStatus($id));
 
         $page = Livewire::test(ReceivedEInvoices::class, ['tab' => 'matched']);
@@ -307,7 +307,7 @@ class EInvoiceReceivedScreensTest extends TestCase
 
         // the details slide-over
         Livewire::test(ReceivedEInvoices::class, ['tab' => 'matched'])->mountAction(TestAction::make('details')->table($id))
-            ->assertSee('Matched to')->assertSee('History');
+            ->assertMountedActionModalSee(['Matched to', 'History', 'Download XML', 'Totals (AED)']);
     }
 
     public function test_classic_ignore_restore_set_supplier_and_xml(): void
