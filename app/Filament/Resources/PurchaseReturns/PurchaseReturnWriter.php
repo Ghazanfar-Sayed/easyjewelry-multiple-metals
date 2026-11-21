@@ -74,6 +74,7 @@ final class PurchaseReturnWriter
     /** enterpurchasereturn.php: header + details + barcodes out / non-barcode stock. */
     public static function create(array $data): PurchaseReturn
     {
+        self::guardReasonCode($data);
         self::guardTaxCodes($data, null);
         $branch = (int) ($data['branch'] ?? 0);
 
@@ -96,6 +97,7 @@ final class PurchaseReturnWriter
     public static function update(PurchaseReturn $record, array $data): PurchaseReturn
     {
         $id = (int) $record->getKey();
+        self::guardReasonCode($data);
         self::guardTaxCodes($data, $id);
         $branch = (int) ($data['branch'] ?? $record->branch);
         $before = capturePurchaseReturnState($id);
@@ -116,6 +118,14 @@ final class PurchaseReturnWriter
         recordPurchaseReturnAudit($id, 'Edited', Legacy::userId(), $before);
 
         return $record->refresh();
+    }
+
+    /** E-invoicing W0b: the credit note reason code of a self-billed credit note (ReturnNote::purchaseReturnError()). */
+    private static function guardReasonCode(array $data): void
+    {
+        if (($error = ReturnNote::purchaseReturnError($data, $data['party'] ?? null)) !== null) {
+            throw ValidationException::withMessages(['data.credit_note_reason_code' => $error]);
+        }
     }
 
     /** FTA plan R1.1: the tax codes chosen for lines (TaxCodeOverride::error()). */

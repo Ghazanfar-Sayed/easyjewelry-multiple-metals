@@ -8,7 +8,10 @@ use App\Filament\Resources\Expenses\Pages\ViewExpense;
 use App\Filament\Resources\Invoices\Pages\ViewInvoice;
 use App\Filament\Resources\Parties\Pages\CreateParty;
 use App\Filament\Resources\Parties\Pages\EditParty;
+use App\Filament\Resources\PurchaseReturns\Pages\CreatePurchaseReturn;
+use App\Filament\Resources\PurchaseReturns\Pages\EditPurchaseReturn;
 use App\Filament\Resources\PurchaseReturns\Pages\ViewPurchaseReturn;
+use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
 use App\Models\PartyType;
 use App\Models\Role;
 use App\Models\User;
@@ -19,9 +22,11 @@ use App\Support\EInvoiceUi;
 use App\Support\LegacyAccess;
 use App\Support\PartyEInvoice;
 use App\Support\PostedDocument;
+use App\Support\ReturnNote;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
@@ -132,9 +137,9 @@ class EInvoiceSelfBillingTest extends TestCase
         return $id;
     }
 
-    private function purchaseReturn(int $party, int $originalBill = 0, ?string $date = null): int
+    private function purchaseReturn(int $party, int $originalBill = 0, ?string $date = null, array $extra = []): int
     {
-        $id = $this->row('tbl_purchase_return', ['purchasereturntype' => 1, 'purchasereturntax' => 1, 'date' => $date ?? $this->today, 'party' => $party, 'currency' => 1, 'exchangerate' => 1,
+        $id = $this->row('tbl_purchase_return', $extra + ['purchasereturntype' => 1, 'purchasereturntax' => 1, 'date' => $date ?? $this->today, 'party' => $party, 'currency' => 1, 'exchangerate' => 1,
             'totalgweight' => 3, 'subtotal' => 150, 'vat' => 7.5, 'total' => 157.5, 'subtotalmaking' => 150, 'totalmaking' => 157.5, 'roundoff' => 0, 'branch' => $this->home,
             'original_bill_id' => $originalBill]);
         $this->row('tbl_purchase_return_details', ['purchasereturn_id' => $id, 'item_id' => $this->item, 'item_details_id' => 0, 'description' => 'Grams to supplier', 'quantity' => 1,
@@ -351,7 +356,7 @@ class EInvoiceSelfBillingTest extends TestCase
         // a ready supplier, SR lines, the original bill self-billed: nothing to fix
         $bill = $this->bill($this->supplier);
         $this->assertSame([], Readiness::check('bill', $bill));
-        $this->assertSame([], Readiness::check('purchasereturn', $this->purchaseReturn($this->supplier, $bill)));
+        $this->assertSame([], Readiness::check('purchasereturn', $this->purchaseReturn($this->supplier, $bill, null, ['credit_note_reason_code' => 'DL8.61.1.D'])));
         $this->assertSame([], Readiness::check('expense', $this->expense($this->supplier, ['SR', 'OS'])), 'OS lines are out of scope');
 
         // the supplier's missing data, worded for a supplier
@@ -391,6 +396,145 @@ class EInvoiceSelfBillingTest extends TestCase
         $this->assertSame([], Readiness::providerChecks('bill', PostedDocument::row('bill', $bill), Readiness::SELF_BILLED_INVOICE));
         $this->assertSame(['Wafeq: the invoice needs a due date.'], Readiness::providerChecks('bill', (object) ['id' => 0, 'date' => null], Readiness::SELF_BILLED_INVOICE));
         $this->assertStringContainsString('registered on Peppol', (string) Readiness::providerNote(Readiness::SELF_BILLED_INVOICE));
+    }
+
+    // ---------------------------------------------------------------- the purchase return's reason code
+
+    /** A Classic enter / edit purchase return post ($mode 'create' or 'edit'). */
+    private function returnForm(int $party, array $extra = [], string $mode = 'create'): array
+    {
+        return $extra + [
+            'save'.$mode.'purchasereturn' => 1, $mode.'purchasereturnbranch' => $this->home, 'party' => $party, 'date' => date('d/m/Y'),
+            'purchasereturntax' => 2, 'purchasereturntype' => 2, 'purchasereturnrefnumber' => 'ESB-PR', 'currency' => 1, 'exchangerate'.$mode.'purchasereturn' => 1,
+            'metalozrate' => 0, 'metalgrate' => 0, 'metalexchangerate' => 3.6725, 'roundingamount' => 0, 'reason' => 'Other',
+            'item_id' => [$this->item], 'productdetailsid' => [0], 'productdesc' => ['ESB returned'], 'productpurity' => [0.999], 'productqty' => [1],
+            'productgweight' => [3], 'productpweight' => [3], 'productunitmaking' => [10], 'producttotalmaking' => [30],
+            'productsubtotal' => [30], 'productvat' => [0], 'producttotal' => [30], 'productbarcodeable' => [2],
+            'subtotalamountshow' => 30, 'vatamountshow' => 0, 'totalamountshow' => 30, 'totalquantityshow' => 1, 'totalgweightshow' => 3, 'totalpweightshow' => 3,
+        ];
+    }
+
+    private function newestReturn(int $party): ?object
+    {
+        return DB::table('tbl_purchase_return')->where('party', $party)->orderByDesc('id')->first();
+    }
+
+    public function test_the_purchase_return_reason_code_is_required_only_for_a_self_billed_credit_note(): void
+    {
+        $date = date('d/m/Y');
+        $this->assertTrue(ReturnNote::reasonCodeRequired($date, $this->supplier, 'bill'));
+        $this->assertFalse(ReturnNote::reasonCodeRequired($date, $this->plain, 'bill'), 'no agreement: the supplier issues the credit note');
+        $this->assertFalse(ReturnNote::reasonCodeRequired(date('d/m/Y', strtotime('-40 days')), $this->supplier, 'bill'), 'before the agreement started');
+        $this->assertFalse(ReturnNote::reasonCodeRequired(date('d/m/Y', strtotime('-90 days')), $this->supplier, 'bill'), 'before the start date');
+        $this->assertFalse(ReturnNote::reasonCodeRequired($date, $this->customer, 'bill'), 'a TRN alone does not make a purchase return sent');
+        $this->assertSame('DL8.61.1.D', ReturnNote::reasonCode(['reason' => 'Wrong item received']));
+        $this->assertSame('DL8.61.1.D', ReturnNote::reasonCode(['reason' => 'Purity or quality not as agreed']));
+        $this->assertSame('DL8.61.1.C', ReturnNote::reasonCode(['reason' => 'Price or weight correction']));
+        $this->assertNull(ReturnNote::reasonCode(['reason' => 'Other']));
+        $this->assertNotNull(ReturnNote::purchaseReturnError(['date' => $date, 'reason' => 'Other'], $this->supplier));
+        $this->assertNull(ReturnNote::purchaseReturnError(['date' => $date, 'reason' => 'Other'], $this->plain));
+        $this->assertNotNull(ReturnNote::purchaseReturnError(['date' => $date, 'credit_note_reason_code' => 'DL8.61.1.Z'], $this->plain));
+
+        // Classic enter page: the picker; a self-billed return with "Other" and no code is refused
+        $this->get('/enterpurchasereturn?branch='.$this->home)->assertOk()->assertSee('name="credit_note_reason_code"', false)
+            ->assertSee('Credit Note Reason Code')->assertSee('a supplier with a self-billing agreement');
+        $before = (int) DB::table('tbl_purchase_return')->max('id');
+        $this->post('/enterpurchasereturn?branch='.$this->home, $this->returnForm($this->supplier))
+            ->assertSessionHas('swal', fn ($swal) => str_contains($swal['text'], 'credit note reason code'));
+        $this->assertSame($before, (int) DB::table('tbl_purchase_return')->max('id'));
+
+        $this->post('/enterpurchasereturn?branch='.$this->home, $this->returnForm($this->supplier, ['credit_note_reason_code' => 'DL8.61.1.E']))->assertRedirect();
+        $saved = $this->newestReturn($this->supplier);
+        $this->assertSame(['Other', 'DL8.61.1.E'], [$saved->reason, $saved->credit_note_reason_code]);
+        $this->post('/enterpurchasereturn?branch='.$this->home, $this->returnForm($this->supplier, ['reason' => 'Price or weight correction']))->assertRedirect();
+        $this->assertSame('DL8.61.1.C', $this->newestReturn($this->supplier)->credit_note_reason_code, 'blank = the code of the reason');
+        // a supplier without an agreement needs none
+        $this->post('/enterpurchasereturn?branch='.$this->home, $this->returnForm($this->plain))->assertRedirect();
+        $this->assertNull($this->newestReturn($this->plain)->credit_note_reason_code);
+
+        // Classic edit page: the stored code is selected; clearing it under the agreement is refused; a new code saves
+        $this->get('/editpurchasereturn?id='.$saved->id)->assertOk()->assertSee('name="credit_note_reason_code"', false)
+            ->assertSee('<option value="DL8.61.1.E" selected', false);
+        $this->post('/editpurchasereturn?id='.$saved->id, $this->returnForm($this->supplier, ['credit_note_reason_code' => ''], 'edit'))
+            ->assertSessionHas('swal', fn ($swal) => str_contains($swal['text'], 'credit note reason code'));
+        $this->assertSame('DL8.61.1.E', DB::table('tbl_purchase_return')->where('id', $saved->id)->value('credit_note_reason_code'));
+        $this->post('/editpurchasereturn?id='.$saved->id, $this->returnForm($this->supplier, ['credit_note_reason_code' => 'VD'], 'edit'))->assertRedirect();
+        $this->assertSame('VD', DB::table('tbl_purchase_return')->where('id', $saved->id)->value('credit_note_reason_code'));
+
+        // e-invoicing off: not required
+        DB::table('tbl_config')->where('id', 1)->update(['einvoice_start_date' => null]);
+        app(SiteConfig::class)->refresh();
+        $this->assertFalse(ReturnNote::reasonCodeRequired($date, $this->supplier, 'bill'));
+        $this->post('/enterpurchasereturn?branch='.$this->home, $this->returnForm($this->supplier, ['purchasereturnrefnumber' => 'ESB-OFF']))->assertRedirect();
+        $this->assertSame('ESB-OFF', $this->newestReturn($this->supplier)->purchasereturnrefnumber);
+        DB::table('tbl_config')->where('id', 1)->update(['einvoice_start_date' => date('Y-m-d', strtotime('-60 days'))]);
+        app(SiteConfig::class)->refresh();
+    }
+
+    public function test_the_panel_purchase_return_form_has_the_reason_code(): void
+    {
+        // the code follows the reason until one is chosen
+        Livewire::withQueryParams(['branch' => $this->home])->test(CreatePurchaseReturn::class)
+            ->assertSee('Credit Note Reason Code')
+            ->assertSet('data.credit_note_reason_code', 'DL8.61.1.D')
+            ->set('data.reason', 'Price or weight correction')
+            ->assertSet('data.credit_note_reason_code', 'DL8.61.1.C');
+
+        // required for a supplier with an agreement, not for one without
+        Livewire::withQueryParams(['branch' => $this->home])->test(CreatePurchaseReturn::class)
+            ->fillForm(['party' => $this->supplier, 'date' => $this->today, 'reason' => 'Other', 'credit_note_reason_code' => null])
+            ->call('create')
+            ->assertHasFormErrors(['credit_note_reason_code' => 'required']);
+        Livewire::withQueryParams(['branch' => $this->home])->test(CreatePurchaseReturn::class)
+            ->fillForm(['party' => $this->plain, 'date' => $this->today, 'reason' => 'Other', 'credit_note_reason_code' => null])
+            ->call('create')
+            ->assertHasNoFormErrors(['credit_note_reason_code']);
+
+        // the writer refuses it server-side too
+        try {
+            PurchaseReturnWriter::create(['party' => $this->supplier, 'date' => $this->today, 'reason' => 'Other', 'branch' => $this->home, 'details' => []]);
+            $this->fail('a self-billed purchase return without the reason code was saved');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('data.credit_note_reason_code', $e->errors());
+        }
+        $headers = PurchaseReturnWriter::headerColumns(['party' => $this->supplier, 'date' => $this->today, 'reason' => 'Other', 'credit_note_reason_code' => 'DL8.61.1.B']);
+        $this->assertSame('DL8.61.1.B', $headers['credit_note_reason_code']);
+
+        // the edit form loads, changes and refuses to clear it
+        $return = $this->purchaseReturn($this->supplier, $this->bill($this->supplier), null, ['reason' => 'Other', 'credit_note_reason_code' => 'DL8.61.1.E']);
+        // the panel picks a non-barcode item by its id (ReturnItemPicker::encodeNonBarcode)
+        DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $return)->update(['item_details_id' => $this->item]);
+        Livewire::test(EditPurchaseReturn::class, ['record' => $return])
+            ->assertSet('data.credit_note_reason_code', 'DL8.61.1.E')
+            ->fillForm(['credit_note_reason_code' => null])
+            ->call('save')
+            ->assertHasFormErrors(['credit_note_reason_code' => 'required']);
+        Livewire::test(EditPurchaseReturn::class, ['record' => $return])
+            ->fillForm(['credit_note_reason_code' => 'DL8.61.1.A'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertSame('DL8.61.1.A', DB::table('tbl_purchase_return')->where('id', $return)->value('credit_note_reason_code'));
+    }
+
+    public function test_the_purchase_return_reason_code_in_readiness_and_on_the_view_pages(): void
+    {
+        $bill = $this->bill($this->supplier);
+        $missing = $this->purchaseReturn($this->supplier, $bill);
+        $this->assertSame(['Choose the credit note reason code (edit the purchase return).'], Readiness::check('purchasereturn', $missing));
+        $this->assertHasMessage(Readiness::check('purchasereturn', $this->purchaseReturn($this->supplier, $bill, null, ['credit_note_reason_code' => 'XX'])), 'XX is not a valid code');
+        $this->assertSame([], Readiness::check('purchasereturn', $this->purchaseReturn($this->supplier, 0, null, ['credit_note_reason_code' => 'VD'])), 'a volume discount credits no single bill');
+        $this->assertSame([], Readiness::check('purchasereturn', $this->purchaseReturn($this->plain)), 'not sent: no reason code asked');
+
+        // the view pages show the code with its label only when set
+        $coded = $this->purchaseReturn($this->supplier, $bill, null, ['credit_note_reason_code' => 'DL8.61.1.D']);
+        $label = 'D — Goods returned and the price refunded (in full or in part)';
+        $this->get('/viewpurchasereturn?id='.$coded)->assertOk()->assertSee('Credit Note Reason Code')->assertSee($label);
+        $this->get('/viewpurchasereturn?id='.$missing)->assertOk()->assertDontSee('Credit Note Reason Code')->assertSee('Choose the credit note reason code', false);
+        Livewire::test(ViewPurchaseReturn::class, ['record' => $coded])->assertSee('Credit Note Reason Code')->assertSee($label);
+        Livewire::test(ViewPurchaseReturn::class, ['record' => $missing])->assertDontSee('Credit Note Reason Code');
+
+        // the prints are unchanged
+        $this->get('/admin/print/debit-note/'.$coded)->assertOk()->assertDontSee('DL8.61.1.D')->assertDontSee('Credit Note Reason Code');
     }
 
     // ---------------------------------------------------------------- the screens

@@ -81,6 +81,11 @@ class EditpurchasereturnController extends PageController
             return back();
         }
 
+        // E-invoicing W0b: the credit note reason code of a self-billed credit note
+        if (($noteError = ReturnNote::purchaseReturnError($request->all(), $request->input('party'))) !== null) {
+            return swal_redirect('Please try again !', $noteError)->withInput();
+        }
+
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
         // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
         if (($inputError = ClassicDocumentInput::error($request, 'purchasereturn', 'exchangerateeditpurchasereturn')) !== null) {

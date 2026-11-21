@@ -20,7 +20,9 @@
     // E-invoicing W0: the credit note reason code (BTAE-03) of a sales return; a new return suggests the code
     // of its reason, an existing one without a code suggests it too until the user picks one
     $selectedCode = old('credit_note_reason_code', (string) ($row->credit_note_reason_code ?? '') ?: (string) \App\Support\EInvoiceCodes::suggestedReason($selectedReason));
-    $codeRequired = $isInvoice && ! $readonly && \App\Support\PostedDocument::enabled();  // for customers with a TRN (ReturnNote::reasonCodeRequired)
+    $codeRequired = ! $readonly && \App\Support\PostedDocument::enabled();  // for customers with a TRN / (W0b) suppliers with a self-billing agreement (ReturnNote::reasonCodeRequired)
+    // E-invoicing W0b: a purchase return has the code too (its self-billed credit note); its view page shows it only when set
+    $showCode = $isInvoice || ! $readonly || (string) ($row->credit_note_reason_code ?? '') !== '';
 
     $originals = $row ? ($isInvoice ? ReturnNote::invoiceOptions($row->party) : ReturnNote::billOptions($row->party)) : [];
     // the linked document may be older than the newest 50 the list holds
@@ -67,7 +69,7 @@
                 </div>
           </div>
 
-          @if ($isInvoice)
+          @if ($showCode)
           <div class="col-md-5">
             <label>Credit Note Reason Code</label> @if ($codeRequired)<i class="fas fa-chevron-circle-right" style="color:red"></i>@endif
                 <div class="input-group">
@@ -82,11 +84,11 @@
                     <span class="input-group-text"><i class="fas fa-balance-scale" style="color:black"></i></span>
                   </div>
                 </div>
-                @if ($codeRequired)<small class="text-muted">Required for a customer with a TRN while e-invoicing is on (from {{ date('d/m/Y', strtotime(\App\Support\PostedDocument::startDate())) }}).</small>@endif
+                @if ($codeRequired)<small class="text-muted">Required for {{ $isInvoice ? 'a customer with a TRN' : 'a supplier with a self-billing agreement' }} while e-invoicing is on (from {{ date('d/m/Y', strtotime(\App\Support\PostedDocument::startDate())) }}).</small>@endif
           </div>
           @endif
 
-          <div class="{{ $isInvoice ? 'col-md-12' : 'col-md-5' }}">
+          <div class="{{ $showCode ? 'col-md-12' : 'col-md-5' }}">
             <label>Reason Details</label>
                 <div class="input-group">
                   <input type="text" class="form-control" name="reason_details" id="reasondetails" maxlength="500" value="{{ $row->reason_details ?? '' }}" autocomplete="off" @disabled($readonly)>

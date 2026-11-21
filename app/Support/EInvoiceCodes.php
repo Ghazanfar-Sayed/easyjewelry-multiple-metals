@@ -91,13 +91,19 @@ final class EInvoiceCodes
     /** The reason code that credits no single invoice (IBR-055-AE: no preceding invoice reference). */
     public const VOLUME_DISCOUNT = 'VD';
 
-    /** The sales return form's free-text reason (App\Support\ReturnNote::SALES_REASONS) => the suggested code. */
+    /**
+     * The return forms' free-text reason (App\Support\ReturnNote::SALES_REASONS and, W0b, PURCHASE_REASONS:
+     * a purchase return sends goods back to the supplier) => the suggested code. "Other" suggests none.
+     */
     public const REASON_SUGGESTIONS = [
         'Goods returned by customer' => 'DL8.61.1.D',
         'Defective or damaged item' => 'DL8.61.1.D',
         'Wrong item supplied' => 'DL8.61.1.D',
         'Price or weight correction' => 'DL8.61.1.C',
         'Sale cancelled' => 'DL8.61.1.A',
+        'Wrong item received' => 'DL8.61.1.D',
+        'Excess quantity received' => 'DL8.61.1.D',
+        'Purity or quality not as agreed' => 'DL8.61.1.D',
     ];
 
     /**
@@ -141,7 +147,7 @@ final class EInvoiceCodes
         return self::CREDIT_NOTE_REASONS[(string) $code] ?? '';
     }
 
-    /** The suggested reason code of a free-text sales return reason, or null ("Other", unknown). */
+    /** The suggested reason code of a free-text sales / purchase return reason, or null ("Other", unknown). */
     public static function suggestedReason(?string $reason): ?string
     {
         return self::REASON_SUGGESTIONS[(string) $reason] ?? null;

@@ -177,6 +177,10 @@ class ViewPurchaseReturn extends ViewRecord
                             ->formatStateUsing(fn ($state) => ReturnNote::billLabel($state) ?? '#'.$state),
                         TextEntry::make('reason')->label('Reason')->columnSpan(2)->placeholder('-')
                             ->state(fn (PurchaseReturn $record) => ReturnNote::reasonText($record) ?: null),
+                        // E-invoicing W0b: the credit note reason code (BTAE-03) of the self-billed credit note, when set
+                        TextEntry::make('credit_note_reason_code')->label('Credit Note Reason Code')->columnSpan(2)
+                            ->visible(fn (PurchaseReturn $record) => filled($record->credit_note_reason_code))
+                            ->formatStateUsing(fn ($state) => \App\Support\EInvoiceCodes::reasonLabel($state) ?: $state),
                     ]),
 
                 Section::make('Items')

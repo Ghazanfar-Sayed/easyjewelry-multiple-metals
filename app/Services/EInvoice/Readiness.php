@@ -313,12 +313,21 @@ class Readiness
         }
 
         if ($type === PostedDocument::PURCHASE_RETURN && $target === self::SELF_BILLED_CREDIT_NOTE) {
+            // the credit note reason (IBR-158-AE, IBR-001-AE), as on a sales return's credit note
+            $reason = (string) ($row->credit_note_reason_code ?? '');
+            if ($reason === '') {
+                $messages[] = 'Choose the credit note reason code (edit the purchase return).';
+            } elseif (! isset(EInvoiceCodes::CREDIT_NOTE_REASONS[$reason])) {
+                $messages[] = 'The credit note reason code '.$reason.' is not a valid code.';
+            }
             // the self-billed credit note references the self-billed invoice it corrects (IBG-03, as IBR-055-AE
-            // asks of a credit note)
+            // asks of a credit note; a volume discount, VD, credits no single bill)
             $billId = (int) ($row->original_bill_id ?? 0);
             $bill = $billId > 0 ? DB::table('tbl_bill')->where('id', $billId)->first() : null;
             if ($bill === null) {
-                $messages[] = 'Choose the original bill the self-billed credit note corrects (edit the purchase return).';
+                if ($reason !== EInvoiceCodes::VOLUME_DISCOUNT) {
+                    $messages[] = 'Choose the original bill the self-billed credit note corrects (edit the purchase return).';
+                }
             } elseif (self::sendTarget(PostedDocument::BILL, $bill) !== self::SELF_BILLED_INVOICE) {
                 $messages[] = 'The original bill '.$billId.' was not self-billed (the agreement did not cover its date): the supplier issues this credit note.';
             }
