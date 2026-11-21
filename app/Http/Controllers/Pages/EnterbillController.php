@@ -7,6 +7,8 @@ use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
+use App\Support\EInvoiceReceivedForm;
+use App\Support\EInvoiceReceivedUi;
 use App\Support\FormOnce;
 use App\Support\Legacy;
 use App\Support\SupplierCredit;
@@ -30,7 +32,10 @@ class EnterbillController extends PageController
         $id = ''; // modalentersubdetails prints $id (undefined on this page in the legacy app)
 
         // 'branch' is clobbered by the global view composer (Legacy::vars()), so the page branch travels as $pagebranch too
-        return view('pages.enterbill', compact('branch', 'entersubdetailstype', 'id', 'sessionbranch') + ['pagebranch' => $branch]);
+        // e-invoicing W3: opened from a received e-invoice (VAT Filing › Received e-invoices › Create)
+        $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'bill');
+
+        return view('pages.enterbill', compact('branch', 'entersubdetailstype', 'id', 'sessionbranch', 'receivedPrefill') + ['pagebranch' => $branch]);
     }
 
     public function store(Request $request)
@@ -277,6 +282,7 @@ class EnterbillController extends PageController
         // a repeat of this form (EnsureSingleSave) is told the number it was saved under
         FormOnce::done('Bill #'.$bill_id, $to);
 
-        return redirect($to);
+        // e-invoicing W3: a bill made from a received e-invoice is linked to it
+        return EInvoiceReceivedForm::classicLinked($request, 'bill', (int) $bill_id, redirect($to));
     }
 }

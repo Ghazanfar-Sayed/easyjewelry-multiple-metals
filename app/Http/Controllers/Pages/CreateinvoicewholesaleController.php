@@ -6,6 +6,8 @@ use App\Exceptions\BranchStockPullException;
 use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
+use App\Support\EInvoiceReceivedForm;
+use App\Support\EInvoiceReceivedUi;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\TaxCodeOverride;
@@ -30,7 +32,10 @@ class CreateinvoicewholesaleController extends PageController
 
         $entersubdetailstype = 0;
 
-        return view('pages.createinvoicewholesale', compact('branch', 'rowinvoiceid', 'sessionbranch', 'entersubdetailstype') + ['pagebranch' => $branch]);
+        // e-invoicing W3: opened from a received self-billed invoice (VAT Filing › Received e-invoices › Create)
+        $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'invoice');
+
+        return view('pages.createinvoicewholesale', compact('branch', 'rowinvoiceid', 'sessionbranch', 'entersubdetailstype', 'receivedPrefill') + ['pagebranch' => $branch]);
     }
 
     /** Legacy isset($_POST['savecreateinvoice']) block. */
@@ -233,6 +238,7 @@ class CreateinvoicewholesaleController extends PageController
             return swal_redirect('Please try again !', 'Duplicate Invoice #'.$invoice_id.': the invoice was not saved.')->withInput();
         }
 
-        return redirect('/invoice?id='.$invoice_id);
+        // e-invoicing W3: an invoice made from a received self-billed invoice is linked to it
+        return EInvoiceReceivedForm::classicLinked($request, 'invoice', (int) $invoice_id, redirect('/invoice?id='.$invoice_id));
     }
 }

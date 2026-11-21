@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Expenses\Pages;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Support\ChoosesBranchFirst;
+use App\Filament\Support\CreatesFromReceivedEInvoice;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\ExpenseMain;
@@ -21,9 +22,15 @@ use Illuminate\Support\Facades\DB;
 class CreateExpense extends CreateRecord
 {
     use ChoosesBranchFirst;
+    use CreatesFromReceivedEInvoice; // e-invoicing W3: ?einvoice_inbound= (banner, header, linked on save)
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = ExpenseResource::class;
+
+    protected static function receivedEInvoiceType(): string
+    {
+        return 'expense';
+    }
 
     protected static ?string $title = 'Enter Cheque';
 

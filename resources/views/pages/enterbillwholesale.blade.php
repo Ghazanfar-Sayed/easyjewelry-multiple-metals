@@ -30,6 +30,9 @@
 @section('content')
 <form type="action" method="post" action="{{ url('/enterbillwholesale?branch='.$pagebranch) }}" id="formenterbillwholesale">
 @csrf
+{{-- e-invoicing W3: opened from a received e-invoice (banner, header pre-filled, linked on save) --}}
+@include('partials.einvoice-received-banner', ['receivedPrefill' => $receivedPrefill ?? null, 'receivedType' => 'bill',
+    'receivedBranch' => $pagebranch ?? $branch ?? null, 'receivedRate' => '#exchangerateenterbill'])
 
   <!-- Content Wrapper. Contains page content -->
   <div class="content-wrapper">

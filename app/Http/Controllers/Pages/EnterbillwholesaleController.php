@@ -7,6 +7,8 @@ use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
+use App\Support\EInvoiceReceivedForm;
+use App\Support\EInvoiceReceivedUi;
 use App\Support\FormOnce;
 use App\Support\Legacy;
 use App\Support\SupplierCredit;
@@ -30,7 +32,10 @@ class EnterbillwholesaleController extends PageController
 
         $entersubdetailstype = 1;
 
-        return view('pages.enterbillwholesale', compact('branch', 'sessionbranch', 'entersubdetailstype') + ['pagebranch' => $branch]);
+        // e-invoicing W3: opened from a received e-invoice (VAT Filing › Received e-invoices › Create)
+        $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'bill');
+
+        return view('pages.enterbillwholesale', compact('branch', 'sessionbranch', 'entersubdetailstype', 'receivedPrefill') + ['pagebranch' => $branch]);
     }
 
     /** Legacy isset($_POST['saveenterbill']) block. */
@@ -291,6 +296,7 @@ class EnterbillwholesaleController extends PageController
         // a repeat of this form (EnsureSingleSave) is told the number it was saved under
         FormOnce::done('Bill #'.$bill_id, $to);
 
-        return redirect($to);
+        // e-invoicing W3: a bill made from a received e-invoice is linked to it
+        return EInvoiceReceivedForm::classicLinked($request, 'bill', (int) $bill_id, redirect($to));
     }
 }

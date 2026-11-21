@@ -25,6 +25,9 @@
 @section('content')
 <form type="action" method="post"  action="{{ url()->full() }}" >
 @csrf
+{{-- e-invoicing W3: opened from a received e-invoice (banner, header pre-filled, linked on save) --}}
+@include('partials.einvoice-received-banner', ['receivedPrefill' => $receivedPrefill ?? null, 'receivedType' => 'invoice',
+    'receivedBranch' => $pagebranch ?? $branch ?? null, 'receivedRate' => '#exchangeratecreateinvoice'])
 
   <!-- Content Wrapper. Contains page content -->
   <div class="content-wrapper">
