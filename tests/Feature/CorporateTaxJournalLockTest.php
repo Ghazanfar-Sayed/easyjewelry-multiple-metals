@@ -121,12 +121,19 @@ class CorporateTaxJournalLockTest extends TestCase
         $before = $this->snapshot($this->locked);
         $message = CorporateTaxService::lockMessage(self::YEAR);
 
-        // the list: no edit / delete buttons for the provision, a badge instead
-        $this->get('/viewjournals')->assertOk()
+        // the list (every date: the register opens on this month): no edit / delete buttons for the provision, a badge instead
+        $this->get('/viewjournals?fromdate=&todate=')->assertOk()
             ->assertSee('Locked: Corporate Tax FY '.self::YEAR)
             ->assertDontSee(url('/editjournal?id='.$this->locked).'"', false)
             ->assertSee(url('/editjournal?id='.$this->ordinary).'"', false)
-            ->assertDontSee('id="'.$this->locked.'"  class="btn btn-danger btndeleteviewjournal"', false);
+            ->assertDontSee('id="'.$this->locked.'" data-summary=', false)
+            ->assertSee('id="'.$this->ordinary.'" data-summary=', false);
+
+        // the view page: the badge, no Edit / Delete
+        $this->get('/viewjournal?id='.$this->locked)->assertOk()
+            ->assertSee('Locked: Corporate Tax FY '.self::YEAR)
+            ->assertDontSee(url('/editjournal?id='.$this->locked).'"', false)
+            ->assertDontSee('class="btn btn-outline-danger btndeleteviewjournal"', false);
 
         // the edit page, opened and posted directly
         $this->get('/editjournal?id='.$this->locked)->assertRedirect('/viewjournals')
