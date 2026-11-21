@@ -4,7 +4,9 @@ namespace App\Services\Deletion;
 
 use App\Exceptions\ClosedPeriodException;
 use App\Exceptions\EditConflictException;
+use App\Exceptions\JournalEntryException;
 use App\Services\CorporateTaxService;
+use App\Services\JournalEntryService;
 use App\Services\MetalRevaluationWriter;
 use App\Support\ClosingDate;
 use App\Support\EditGuard;
@@ -231,12 +233,20 @@ class LegacyDeleter
         DB::table('tbl_order')->where('id', $id)->delete();
     }
 
-    /** ajaxdelete type 37 */
+    /** ajaxdelete type 37: the whole journal entry the row belongs to (JournalEntryService::delete()). */
     public function deleteJournal(int $id, int $userId = 0): void
     {
-        $before = captureJournalState($id);
-        DB::table('tbl_journal')->where('id', $id)->delete();
-        recordJournalAudit($id, 'Deleted', $userId, $before);
+        try {
+            app(JournalEntryService::class)->delete($id, $userId);
+        } catch (JournalEntryException|EditConflictException|ClosedPeriodException $e) {
+            if ($e instanceof JournalEntryException && $e->ctYear !== null) {
+                CorporateTaxService::notifyLocked($e->ctYear, 'Not deleted !');
+            } else {
+                Notification::make()->danger()->title('Not deleted !')->body($e->getMessage())->persistent()->send();
+            }
+
+            throw new Halt;
+        }
     }
 
     /** ajaxdelete type 14 (metal opening: drop created barcodes, reverse non-barcode stock). */

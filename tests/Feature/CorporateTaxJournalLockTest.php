@@ -121,12 +121,19 @@ class CorporateTaxJournalLockTest extends TestCase
         $before = $this->snapshot($this->locked);
         $message = CorporateTaxService::lockMessage(self::YEAR);
 
-        // the list: no edit / delete buttons for the provision, a badge instead
-        $this->get('/viewjournals')->assertOk()
+        // the list (every date: the register opens on this month): no edit / delete buttons for the provision, a badge instead
+        $this->get('/viewjournals?fromdate=&todate=')->assertOk()
             ->assertSee('Locked: Corporate Tax FY '.self::YEAR)
             ->assertDontSee(url('/editjournal?id='.$this->locked).'"', false)
             ->assertSee(url('/editjournal?id='.$this->ordinary).'"', false)
-            ->assertDontSee('id="'.$this->locked.'"  class="btn btn-danger btndeleteviewjournal"', false);
+            ->assertDontSee('id="'.$this->locked.'" data-summary=', false)
+            ->assertSee('id="'.$this->ordinary.'" data-summary=', false);
+
+        // the view page: the badge, no Edit / Delete
+        $this->get('/viewjournal?id='.$this->locked)->assertOk()
+            ->assertSee('Locked: Corporate Tax FY '.self::YEAR)
+            ->assertDontSee(url('/editjournal?id='.$this->locked).'"', false)
+            ->assertDontSee('class="btn btn-danger btn-flat btndeleteviewjournal"', false);
 
         // the edit page, opened and posted directly
         $this->get('/editjournal?id='.$this->locked)->assertRedirect('/viewjournals')
@@ -158,6 +165,8 @@ class CorporateTaxJournalLockTest extends TestCase
     {
         $this->panel();
         Livewire::test(ListJournals::class)
+            // the list opens on this month: show every date (FY 2041)
+            ->filterTable('date_range', ['from' => null, 'until' => null])
             ->assertCanSeeTableRecords([Journal::findOrFail($this->locked), Journal::findOrFail($this->ordinary)])
             ->assertSee('Locked: Corporate Tax FY '.self::YEAR)
             ->assertTableActionHidden('edit', $this->locked)
@@ -207,6 +216,7 @@ class CorporateTaxJournalLockTest extends TestCase
         }
 
         Livewire::test(ListJournals::class)
+            ->filterTable('date_range', ['from' => null, 'until' => null])
             ->callTableAction('delete', $this->ordinary)
             ->assertNotified('Journal deleted');
         $this->assertNull($this->snapshot($this->ordinary));

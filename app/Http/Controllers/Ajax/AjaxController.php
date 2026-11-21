@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Ajax;
 
 use App\Exceptions\ClosedPeriodException;
+use App\Exceptions\EditConflictException;
+use App\Exceptions\JournalEntryException;
 use App\Filament\Support\LegacyOptions;
 use App\Http\Controllers\Controller;
 use App\Models\Account;
@@ -14,6 +16,7 @@ use App\Services\BranchStockPull;
 use App\Services\CorporateTaxService;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\GoldRateFeed;
+use App\Services\JournalEntryService;
 use App\Services\MetalRates;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
@@ -228,6 +231,20 @@ class AjaxController extends Controller
         VoidRegister::setReason($request->input('void_reason'));
         if (VoidRegister::voids($type) && VoidRegister::reason() === null) {
             return response()->json(['message' => 'Enter the reason for voiding it.'], 422);
+        }
+
+        // a journal: every row of its entry (JournalEntryService re-checks the CT lock, branch, closing date and edit lock)
+        if ($type === 37) {
+            try {
+                app(JournalEntryService::class)->delete($id, (int) ($request->user()->userid ?? 0));
+            } catch (JournalEntryException|EditConflictException|ClosedPeriodException $e) {
+                $ct = $e instanceof JournalEntryException ? $e->ctYear : null;
+
+                return response()->json(['conflict' => true, 'title' => 'Not deleted !', 'message' => $e->getMessage(),
+                    'url' => $ct !== null ? CorporateTaxService::lockUrl($ct) : null], 409);
+            }
+
+            return response('');
         }
 
         DB::transaction(function () use ($id, $type, $request) {
@@ -485,12 +502,6 @@ class AjaxController extends Controller
 
                 case 36:
                     DB::table('tbl_sold_metal_fixing')->where('id', $id)->delete();
-                    break;
-
-                case 37:
-                    $before = captureJournalState($id);
-                    DB::table('tbl_journal')->where('id', $id)->delete();
-                    recordJournalAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     break;
 
                 case 38:
