@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\EInvoice\Inbound\InboundMatcher;
 use App\Support\ChequePayment;
 use App\Support\ExpenseVat;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ use Throwable;
  */
 class ChequeAuditService extends InvoiceAuditService
 {
-    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Posted'];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Posted', InboundMatcher::AUDIT_MATCHED, InboundMatcher::AUDIT_UNMATCHED];
 
     public const NOUN = 'Cheque';
 

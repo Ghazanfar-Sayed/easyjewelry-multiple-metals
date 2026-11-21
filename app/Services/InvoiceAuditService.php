@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\EInvoice\Inbound\InboundMatcher;
 use App\Services\EInvoice\PostingService;
 use App\Support\ClosingDate;
 use App\Support\TaxCodeOverride;
@@ -21,7 +22,7 @@ use Throwable;
  */
 class InvoiceAuditService
 {
-    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Voided', 'Posted'];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Voided', 'Posted', InboundMatcher::AUDIT_MATCHED, InboundMatcher::AUDIT_UNMATCHED];
 
     /** Human name of the audited document ("Invoice added", "Invoice #12 history"). */
     public const NOUN = 'Invoice';
@@ -247,7 +248,7 @@ class InvoiceAuditService
      */
     protected static function recordLinkedPayments(string $action, int $userId, array $before, array $after): void
     {
-        if ($action === 'Printed' || $action === 'Posted') {
+        if ($action === 'Printed' || $action === 'Posted' || in_array($action, [InboundMatcher::AUDIT_MATCHED, InboundMatcher::AUDIT_UNMATCHED], true)) {
             return;
         }
 
@@ -527,6 +528,11 @@ class InvoiceAuditService
             // E-invoicing register: posted, final (App\Services\EInvoice\PostingService)
             return static::NOUN.' posted for e-invoicing'.(($note = PostingService::auditNote()) !== null ? ' — '.$note : '');
         }
+        if ($action === InboundMatcher::AUDIT_MATCHED || $action === InboundMatcher::AUDIT_UNMATCHED) {
+            // E-invoicing W3: linked to / unlinked from the supplier's received e-invoice (nothing in the document changed)
+            return static::NOUN.($action === InboundMatcher::AUDIT_MATCHED ? ' matched to' : ' unmatched from').' the supplier e-invoice'
+                .(($note = InboundMatcher::auditNote()) !== null ? ' '.$note : '');
+        }
         if ($action === 'Voided') {
             // FTA plan R1.6: kept under its number at zero; the reason is the void register's
             return static::NOUN.' voided'.(($reason = VoidRegister::reason()) !== null ? ': '.$reason : '');
@@ -561,6 +567,8 @@ class InvoiceAuditService
             'Printed' => static::NOUN.' when it was printed',
             'Voided' => static::NOUN.' after it was voided',
             'Posted' => static::NOUN.' as it was posted for e-invoicing',
+            InboundMatcher::AUDIT_MATCHED => static::NOUN.' when it was matched to the supplier e-invoice',
+            InboundMatcher::AUDIT_UNMATCHED => static::NOUN.' when it was unmatched from the supplier e-invoice',
             default => static::NOUN.' after this action',
         };
     }

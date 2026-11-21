@@ -103,6 +103,7 @@ class InvoiceauditController extends PageController
             'Voided' => 'danger',
             'Printed' => 'info',
             'Posted' => 'primary', // e-invoicing register: posted, final
+            'E-invoice matched' => 'info', // e-invoicing W3: linked to the supplier's received e-invoice
         ];
         $color = $colors[$action] ?? 'secondary';
 

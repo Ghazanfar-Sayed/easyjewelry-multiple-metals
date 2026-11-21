@@ -43,8 +43,12 @@ class AuditTrail
         'item' => [Pages\ItemauditController::class, Resources\ItemAudits\ItemAuditResource::class],
     ];
 
-    /** 'Posted' is the metal revaluation applying its lines to stock. */
-    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Posted'];
+    /**
+     * 'Posted' is the metal revaluation applying its lines to stock (and a tax document posted for e-invoicing);
+     * 'E-invoice matched' / 'E-invoice unmatched' a bill, expense or purchase return linked to / unlinked from the
+     * supplier's received e-invoice (App\Services\EInvoice\Inbound\InboundMatcher).
+     */
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Posted', 'E-invoice matched', 'E-invoice unmatched'];
 
     /** QuickBooks' "Date changed" choices; "custom" uses the From / To dates. */
     public const PERIODS = [
@@ -273,6 +277,7 @@ class AuditTrail
             'Deleted', 'Voided' => 'danger',
             'Printed' => 'info',
             'Posted' => 'primary', // e-invoicing register: posted, final
+            'E-invoice matched' => 'info', // e-invoicing W3: linked to the supplier's received e-invoice
             default => 'secondary',
         };
     }

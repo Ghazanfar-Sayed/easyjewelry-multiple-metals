@@ -2,6 +2,7 @@
 
 use App\Services\Ai\AiFiles;
 use App\Services\Ai\AiReports;
+use App\Services\EInvoice\Inbound\InboundSync;
 use App\Services\IpBlocking\IpBlocker;
 use Illuminate\Support\Facades\Schedule;
 
@@ -32,3 +33,8 @@ Schedule::command('ej:alerts:check')->dailyAt('06:00')->withoutOverlapping();
 
 // FTA plan F22: the scheduled reports that are due (each runs once its week / month / VAT quarter / year has ended).
 Schedule::command('ej:reports:run')->hourly()->withoutOverlapping();
+
+// E-invoicing W3: fetch received supplier e-invoices every 15 minutes, only while e-invoicing is on (start date set)
+// and the provider is set up (API key + taxpayer ID, or EINVOICE_PROVIDER=sample). Sites without cron use "Fetch now".
+Schedule::command('ej:einvoice:inbound')->everyFifteenMinutes()->withoutOverlapping()
+    ->when(fn () => InboundSync::shouldSchedule());

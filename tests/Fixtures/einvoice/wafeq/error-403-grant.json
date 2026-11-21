@@ -1,0 +1,6 @@
+{
+  "detail": {
+    "code": "grant_not_active",
+    "message": "The grant is not active"
+  }
+}
