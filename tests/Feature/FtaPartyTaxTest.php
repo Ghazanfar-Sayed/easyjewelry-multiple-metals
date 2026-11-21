@@ -130,7 +130,7 @@ class FtaPartyTaxTest extends TestCase
         Livewire::actingAs($this->admin)
             ->test(EditParty::class, ['record' => $party->id])
             ->assertFormSet(['country' => 'AE', 'vat_registered' => true, 'rc_declaration_ref' => 'DECL-7'])
-            ->fillForm(['country' => 'SA', 'trn' => '300012345600003', 'self_billing_ref' => 'SB-9', 'self_billing_from' => '2026-03-01'])
+            ->fillForm(['country' => 'SA', 'trn' => '300012345600003', 'self_billing' => true, 'self_billing_ref' => 'SB-9', 'self_billing_from' => '2026-03-01'])
             ->call('save')
             ->assertHasNoFormErrors();
 

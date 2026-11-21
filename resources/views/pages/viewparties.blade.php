@@ -209,6 +209,7 @@ $(document).ready (function (){
                             $('#selfbillingrefeditparty').val(data['self_billing_ref'] || '');
                             $('#selfbillingfromeditparty').val(data['self_billing_from'] || '');
                             $('#selfbillingtoeditparty').val(data['self_billing_to'] || '');
+                            $('#selfbillingeditparty').val($.trim(data['self_billing_ref'] || '') !== '' ? '1' : '0').change();
                             // E-invoicing W0: the buyer data (App\Support\PartyEInvoice)
                             $('#cityeditparty').val(data['city'] || '');
                             $('#legalregtypeeditparty').val(data['legal_reg_type'] || '');

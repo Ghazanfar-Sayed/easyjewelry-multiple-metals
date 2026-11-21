@@ -22,7 +22,7 @@
     $money = fn ($v) => number_format((float) $v, $accuracy);
     $status = $input['status'];
     $tileLink = fn (string $s) => url('/einvoicing').'?'.http_build_query(array_filter([
-        'type' => $input['type'], 'status' => $s, 'fromdate' => $input['from'], 'todate' => $input['to'],
+        'direction' => $input['direction'], 'type' => $input['type'], 'status' => $s, 'fromdate' => $input['from'], 'todate' => $input['to'],
         'party' => $input['party'], 'branch' => $input['branch'], 'search' => $input['search'],
     ]));
     $result = session('einvoice_result');
@@ -82,11 +82,21 @@
       <div class="card">
         <div class="card-body">
           <form method="get" action="{{ url('/einvoicing') }}" class="form-row align-items-end mb-3">
+            {{-- e-invoicing W0: sales (we issue) / purchases (self-billed or received) --}}
+            <div class="col-md-2 mb-2">
+              <label class="mb-1">Direction</label>
+              <select name="direction" class="form-control">
+                <option value="">Sales and purchases</option>
+                @foreach (\App\Support\EInvoiceUi::DIRECTIONS as $key => $label)
+                  <option value="{{ $key }}" @selected($input['direction'] === $key)>{{ $label }}</option>
+                @endforeach
+              </select>
+            </div>
             <div class="col-md-2 mb-2">
               <label class="mb-1">Type</label>
               <select name="type" class="form-control">
                 <option value="">All types</option>
-                @foreach (\App\Support\PostedDocument::LABELS as $key => $label)
+                @foreach (\App\Support\EInvoiceUi::typeOptions($input['direction']) as $key => $label)
                   <option value="{{ $key }}" @selected($input['type'] === $key)>{{ $label }}</option>
                 @endforeach
               </select>
@@ -192,7 +202,8 @@
                     {{-- e-invoicing W0: what the document goes out as, and what keeps a draft from being sent --}}
                     @php($sending = \App\Support\EInvoiceUi::sending($row->doc_type, (int) $row->doc_id))
                     <td class="ejei-wrap">
-                      <span class="{{ $sending['target'] ? '' : 'ejei-muted' }}">{{ $sending['label'] }}</span>
+                      <span class="{{ $sending['target'] ? '' : 'ejei-muted' }}" @if ($sending['note']) title="{{ $sending['note'] }}" data-toggle="tooltip" @endif>{{ $sending['label'] }}</span>
+                      @if ($sending['note'])<div class="ejei-muted ejei-provider-note">{{ $sending['note'] }}</div>@endif
                       @if ($draft && $sending['messages'] !== [])
                         <details class="ejei-notready">
                           <summary><span class="badge badge-warning" title="{{ implode(' • ', $sending['messages']) }}" data-toggle="tooltip"><i class="fas fa-exclamation-triangle"></i> Not ready ({{ count($sending['messages']) }})</span></summary>

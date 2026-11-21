@@ -165,8 +165,21 @@ class PartyEInvoice
             return [];
         }
 
+        return self::gaps($party);
+    }
+
+    /**
+     * The data PINT-AE requires of a party whichever side of the document it is on (labels, empty =
+     * complete): the buyer of a sale (missing()) or the SELLER of a self-billed invoice / credit note
+     * (missingAsSupplier()).
+     *
+     * @return list<string>
+     */
+    protected static function gaps(object $party): array
+    {
         $missing = [];
-        if (self::trnWarning($party->trn ?? '') !== null) {
+        $trn = trim((string) ($party->trn ?? ''));
+        if ($trn === '' || self::trnWarning($trn) !== null) {
             $missing[] = 'a 15-digit TRN';
         }
         $street = trim((string) ($party->address ?? ''));
@@ -196,6 +209,58 @@ class PartyEInvoice
     public static function ready(object|array $party): bool
     {
         return self::isBusiness($party) && self::missing($party) === [];
+    }
+
+    // ---- the supplier of a self-billed invoice / credit note ------------------------------------
+
+    /**
+     * What a SUPPLIER lacks to be the seller of a self-billed invoice (389) / credit note (261) that we issue
+     * for it under a self-billing agreement (labels; empty = ready). Under self-billing the supplier is the
+     * seller (IBG-04) and the document follows the PINT-AE self-billing specification
+     * (urn:peppol:pint:selfbilling-1@ae-1, ALIGNED-IBRP-001-AE / -002-AE), so it needs what any seller needs
+     * (https://docs.peppol.eu/poac/ae/pint-ae/trn-invoice/rule/PINT-jurisdiction-aligned-rules/):
+     *  - the TRN (IBT-031, IBR-132-AE, IBR-134-AE), which also gives its Peppol ID 0235:<TIN> (IBT-034, IBR-150-AE);
+     *  - the postal address: street, city and, in the UAE, the emirate (IBG-05, IBR-143-AE, IBR-128-AE);
+     *  - the legal registration with its type (IBT-030 / BTAE-15, IBR-181-AE) and, for a trade licence, the
+     *    issuing authority (BTAE-12, IBR-172-AE).
+     * These are the buyer checks of missing() without its "has a TRN" gate (a supplier without one lacks it),
+     * plus the "VAT registered" tick the self-billed tax invoice print already requires (App\Support\TaxInvoice).
+     *
+     * @return list<string>
+     */
+    public static function missingAsSupplier(object|array $party): array
+    {
+        $party = (object) $party;
+        $missing = self::gaps($party);
+        if ((int) ($party->vat_registered ?? 0) !== 1) {
+            $missing[] = 'the "VAT registered" tick';
+        }
+
+        return $missing;
+    }
+
+    /** The party has a self-billing agreement (its reference; App\Support\PartyTax::hasSelfBilling() checks the period). */
+    public static function hasAgreement(object|array $party): bool
+    {
+        return trim((string) (((object) $party)->self_billing_ref ?? '')) !== '';
+    }
+
+    /**
+     * The party form's self-billing badge: [label, colour (Filament), Bootstrap class, tooltip], or null for
+     * a party without an agreement.
+     *
+     * @return array{label: string, color: string, class: string, tooltip: string}|null
+     */
+    public static function selfBillingBadge(object|array $party): ?array
+    {
+        if (! self::hasAgreement($party)) {
+            return null;
+        }
+        $missing = self::missingAsSupplier($party);
+
+        return $missing === []
+            ? ['label' => 'Self-billing ready', 'color' => 'success', 'class' => 'badge-success', 'tooltip' => 'Peppol ID '.self::peppolId(((object) $party)->trn ?? '')]
+            : ['label' => 'Self-billing data missing', 'color' => 'warning', 'class' => 'badge-warning', 'tooltip' => 'Missing: '.implode(', ', $missing)];
     }
 
     /**

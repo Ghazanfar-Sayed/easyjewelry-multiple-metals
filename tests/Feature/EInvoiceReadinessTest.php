@@ -450,15 +450,18 @@ class EInvoiceReadinessTest extends TestCase
         $this->assertNull(Readiness::sendTarget('invoice', $row('invoice', $walkIn)));
         $this->assertSame(Readiness::NOT_SENT_WALK_IN, Readiness::targetLabel('invoice', $row('invoice', $walkIn)));
         $this->assertNull(Readiness::sendTarget('salesreturn', $row('salesreturn', $walkInReturn)));
-        $this->assertNull(Readiness::sendTarget('invoice', $row('invoice', $debitNote)));
-        $this->assertSame(Readiness::NOT_SENT_DEBIT_NOTE, Readiness::targetLabel('invoice', $row('invoice', $debitNote)));
-        foreach (['bill' => ['billtype' => 1, 'billtax' => 1], 'expense' => ['taxtype' => 1], 'purchasereturn' => ['purchasereturntype' => 1, 'purchasereturntax' => 1]] as $type => $extra) {
+        $this->assertSame(Readiness::DEBIT_NOTE, Readiness::sendTarget('invoice', $row('invoice', $debitNote)));
+        $this->assertSame('Tax debit note', Readiness::targetLabel('invoice', $row('invoice', $debitNote)));
+        // purchases without a self-billing agreement: the supplier issues them (EInvoiceSelfBillingTest covers the agreement)
+        foreach (['bill' => ['billtype' => 1, 'billtax' => 1], 'expense' => ['taxtype' => 1]] as $type => $extra) {
             $doc = (object) ($extra + ['id' => 1, 'party' => $this->business, 'date' => $this->today]);
             $this->assertNull(Readiness::sendTarget($type, $doc), $type);
             $this->assertSame(Readiness::NOT_SENT_RECEIVED, Readiness::targetLabel($type, $doc), $type);
         }
+        $return = (object) ['purchasereturntype' => 1, 'purchasereturntax' => 1, 'id' => 1, 'party' => $this->business, 'date' => $this->today];
+        $this->assertSame(Readiness::NOT_SENT_SUPPLIER_CREDIT, Readiness::targetLabel('purchasereturn', $return));
         $this->assertSame([], Readiness::check('invoice', $walkIn), 'not sent: nothing to check');
-        $this->assertSame([], Readiness::check('invoice', $debitNote));
+        $this->assertSame([], Readiness::check('invoice', $debitNote), 'a ready buyer and an existing original');
 
         // the B2C switch sends walk-in sales and returns as reporting-only
         DB::table('tbl_config')->where('id', 1)->update(['einvoice_send_b2c' => 1]);
@@ -467,7 +470,7 @@ class EInvoiceReadinessTest extends TestCase
         $this->assertSame(Readiness::REPORTING_ONLY, Readiness::sendTarget('salesreturn', $row('salesreturn', $walkInReturn)));
         $this->assertSame('Reporting only (walk-in)', Readiness::targetLabel('invoice', $row('invoice', $walkIn)));
         $this->assertSame([], Readiness::check('invoice', $walkIn), 'a reporting-only walk-in sale needs no buyer data');
-        $this->assertNull(Readiness::sendTarget('invoice', $row('invoice', $debitNote)), 'debit notes still wait');
+        $this->assertSame(Readiness::DEBIT_NOTE, Readiness::sendTarget('invoice', $row('invoice', $debitNote)), 'a business debit note stays a debit note');
     }
 
     public function test_the_readiness_messages(): void

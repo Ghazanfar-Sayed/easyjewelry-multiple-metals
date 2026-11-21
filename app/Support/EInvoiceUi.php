@@ -45,6 +45,26 @@ class EInvoiceUi
 
     public const DEFAULT_STATUS = 'needs';
 
+    /** The register's Direction filter: sales (we are the seller) / purchases (the supplier is the seller). */
+    public const DIRECTIONS = [
+        'sales' => 'Sales',
+        'purchases' => 'Purchases',
+    ];
+
+    /** direction => the register types in it */
+    public const DIRECTION_TYPES = [
+        'sales' => [PostedDocument::INVOICE, PostedDocument::DEBIT_NOTE, PostedDocument::SALES_RETURN],
+        'purchases' => [PostedDocument::BILL, PostedDocument::EXPENSE, PostedDocument::PURCHASE_RETURN],
+    ];
+
+    /** The Type filter's options in a direction (all types without one). */
+    public static function typeOptions(?string $direction = null): array
+    {
+        $types = self::DIRECTION_TYPES[(string) $direction] ?? array_keys(PostedDocument::LABELS);
+
+        return array_intersect_key(PostedDocument::LABELS, array_flip($types));
+    }
+
     /** Bootstrap badge class of a status (Classic). */
     public const BADGE_CLASSES = [
         PostedDocument::DRAFT => 'badge-secondary',
@@ -66,13 +86,19 @@ class EInvoiceUi
      * PostingService::registerQuery() filters of the page's inputs. $branch: the user's branch rules the
      * way the other reports have them (a branch user sees their branch only).
      *
-     * @param  array{type?: ?string, status?: ?string, from?: ?string, to?: ?string, party?: mixed, branch?: mixed, search?: ?string}  $input
+     * @param  array{type?: ?string, direction?: ?string, status?: ?string, from?: ?string, to?: ?string, party?: mixed, branch?: mixed, search?: ?string}  $input
      */
     public static function filters(array $input): array
     {
         $status = (string) ($input['status'] ?? '') ?: self::DEFAULT_STATUS;
+        // Direction narrows the types; a Type outside the chosen direction is ignored
+        $direction = (string) ($input['direction'] ?? '');
+        $type = isset(PostedDocument::TYPES[(string) ($input['type'] ?? '')]) ? (string) $input['type'] : null;
+        if (isset(self::DIRECTION_TYPES[$direction]) && ($type === null || ! in_array($type, self::DIRECTION_TYPES[$direction], true))) {
+            $type = self::DIRECTION_TYPES[$direction];
+        }
         $filters = [
-            'type' => isset(PostedDocument::TYPES[(string) ($input['type'] ?? '')]) ? (string) $input['type'] : null,
+            'type' => $type,
             'status' => match ($status) {
                 'needs' => [PostedDocument::DRAFT, PostedDocument::DUE_SOON, PostedDocument::OVERDUE],
                 'posted', 'posted_month' => [PostedDocument::POSTED, PostedDocument::POSTED_LATE],
@@ -207,7 +233,7 @@ class EInvoiceUi
      * readiness messages of a DRAFT (posted documents are final: nothing to fix; empty = ready / not sent).
      * Read once per request (PostedDocument::forget() clears it).
      *
-     * @return array{label: string, target: ?string, messages: list<string>}
+     * @return array{label: string, target: ?string, messages: list<string>, note: ?string}
      */
     public static function sending(string $type, int $id): array
     {
@@ -219,12 +245,15 @@ class EInvoiceUi
         $key = $type.':'.$id;
         if (! $memo->offsetExists($key)) {
             $row = PostedDocument::row($type, $id);
+            $target = $row === null ? null : Readiness::sendTarget($type, $row);
             $memo[$key] = $row === null
-                ? ['label' => '', 'target' => null, 'messages' => []]
+                ? ['label' => '', 'target' => null, 'messages' => [], 'note' => null]
                 : [
                     'label' => Readiness::targetLabel($type, $row),
-                    'target' => Readiness::sendTarget($type, $row),
+                    'target' => $target,
                     'messages' => PostedDocument::rowPosted($row) ? [] : Readiness::check($type, $id),
+                    // how the configured provider sends it, where it differs (e.g. a debit note as an invoice)
+                    'note' => Readiness::providerNote($target),
                 ];
         }
 

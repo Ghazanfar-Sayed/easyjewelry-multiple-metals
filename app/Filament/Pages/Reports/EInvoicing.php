@@ -55,6 +55,9 @@ class EInvoicing extends Page implements HasTable
     protected string $view = 'filament.pages.reports.einvoicing';
 
     #[Url]
+    public ?string $direction = null;
+
+    #[Url]
     public ?string $type = null;
 
     #[Url]
@@ -94,11 +97,15 @@ class EInvoicing extends Page implements HasTable
     /** A new filter starts the list again at page 1; a new date range gets its tax codes stamped. */
     public function updated(string $property): void
     {
-        if (in_array($property, ['type', 'status', 'fromdate', 'todate', 'party', 'branch', 'search'], true)) {
+        if (in_array($property, ['direction', 'type', 'status', 'fromdate', 'todate', 'party', 'branch', 'search'], true)) {
             $this->resetPage($this->getTablePaginationPageName());
         }
         if (in_array($property, ['fromdate', 'todate'], true)) {
             EInvoiceUi::stampRange($this->fromdate, $this->todate);
+        }
+        // a Type outside the new Direction is cleared
+        if ($property === 'direction' && $this->type !== null && ! isset(EInvoiceUi::typeOptions($this->direction)[$this->type])) {
+            $this->type = null;
         }
     }
 
@@ -112,7 +119,7 @@ class EInvoicing extends Page implements HasTable
     public function filters(): array
     {
         return EInvoiceUi::filters([
-            'type' => $this->type, 'status' => $this->status, 'from' => $this->fromdate, 'to' => $this->todate,
+            'direction' => $this->direction, 'type' => $this->type, 'status' => $this->status, 'from' => $this->fromdate, 'to' => $this->todate,
             'party' => $this->party, 'branch' => $this->branch, 'search' => $this->search,
         ]);
     }
@@ -136,7 +143,9 @@ class EInvoicing extends Page implements HasTable
     protected function filterComponents(): array
     {
         return [
-            Select::make('type')->label('Type')->placeholder('All types')->options(PostedDocument::LABELS),
+            // e-invoicing W0: sales (we issue) / purchases (self-billed or received)
+            Select::make('direction')->label('Direction')->placeholder('Sales and purchases')->options(EInvoiceUi::DIRECTIONS),
+            Select::make('type')->label('Type')->placeholder('All types')->options(fn () => EInvoiceUi::typeOptions($this->direction)),
             Select::make('status')->label('Status')->options(EInvoiceUi::STATUS_FILTERS)->selectablePlaceholder(false),
             TextInput::make('search')->label('Search')->placeholder('Number, party or TRN')->live(debounce: 500),
             DatePicker::make('fromdate')->label('From')->native(false)->displayFormat('d/m/Y'),
@@ -204,7 +213,10 @@ class EInvoicing extends Page implements HasTable
                 TextColumn::make('sent_as')->label('Sent as')->wrap()
                     ->state(fn (Model $record): string => EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['label'])
                     ->color(fn (Model $record): ?string => EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['target'] === null ? 'gray' : null)
-                    ->description(fn (Model $record): ?string => self::notReady($record) === [] ? null : '⚠ Not ready ('.count(self::notReady($record)).')')
+                    ->description(fn (Model $record): ?string => implode(' · ', array_filter([
+                        self::notReady($record) === [] ? null : '⚠ Not ready ('.count(self::notReady($record)).')',
+                        EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['note'],
+                    ])) ?: null)
                     ->tooltip(fn (Model $record): ?string => self::notReady($record) === [] ? null : implode("\n", self::notReady($record))),
                 TextColumn::make('fta_status')->label('FTA')
                     ->formatStateUsing(fn (?string $state) => $state ? (EInvoiceUi::FTA_LABELS[$state] ?? $state) : '')

@@ -252,25 +252,6 @@ class PartyForm
                                     ->helperText('Upload the signed declaration as an attachment of the party.'),
                             ]),
 
-                        Fieldset::make('Self-billing agreement')
-                            ->columns(3)
-                            ->columnSpanFull()
-                            ->schema([
-                                TextInput::make('self_billing_ref')
-                                    ->label('Agreement / FTA Approval Ref')
-                                    ->maxLength(100)
-                                    ->required(fn (Get $get): bool => filled($get('self_billing_from')) || filled($get('self_billing_to'))),
-                                DatePicker::make('self_billing_from')
-                                    ->label('From')
-                                    ->native(false)->displayFormat('d/m/Y')
-                                    ->required(fn (Get $get): bool => filled($get('self_billing_ref'))),
-                                DatePicker::make('self_billing_to')
-                                    ->label('To')
-                                    ->native(false)->displayFormat('d/m/Y')
-                                    ->afterOrEqual('self_billing_from')
-                                    ->helperText('Only for a supplier whose purchases you invoice yourself.'),
-                            ]),
-
                         // E-invoicing W0 (App\Support\PartyEInvoice, PINT-AE terms): the buyer data an e-invoice
                         // needs; the street is the KYC "Address"
                         Fieldset::make('E-invoicing')
@@ -312,6 +293,40 @@ class PartyForm
                                     ->label('Peppol ID')
                                     ->content(fn (Get $get): string => PartyEInvoice::peppolId($get('trn')) ?? '—')
                                     ->helperText('0235: + the first 10 digits of the TRN (the TIN).'),
+
+                                // Self-billing agreement (FTA plan F9; e-invoicing: App\Services\EInvoice\Readiness).
+                                // Parties are not typed as suppliers, so every party has it. With an agreement
+                                // covering a bill's / expense's / purchase return's date we issue the self-billed
+                                // invoice / credit note for the supplier; "No" clears the fields (hidden = not saved).
+                                Toggle::make('self_billing')
+                                    ->label('Has self-billing agreement')
+                                    ->inline(false)
+                                    ->live()
+                                    ->dehydrated(false)
+                                    ->afterStateHydrated(fn (Toggle $component, ?Party $record) => $component->state(PartyEInvoice::hasAgreement((object) ['self_billing_ref' => $record?->self_billing_ref])))
+                                    ->helperText('For a supplier whose purchases you invoice yourself (it is the seller: it needs the data above).'),
+                                Placeholder::make('self_billing_ready')
+                                    ->hiddenLabel()
+                                    ->columnSpan(2)
+                                    ->visible(fn (Get $get): bool => (bool) $get('self_billing'))
+                                    ->content(fn (Get $get): HtmlString => self::selfBillingBadge($get)),
+                                TextInput::make('self_billing_ref')
+                                    ->label('Agreement / FTA Approval Ref')
+                                    ->maxLength(100)
+                                    ->live(onBlur: true)
+                                    ->visible(fn (Get $get): bool => (bool) $get('self_billing'))
+                                    ->required(fn (Get $get): bool => (bool) $get('self_billing')),
+                                DatePicker::make('self_billing_from')
+                                    ->label('Valid From')
+                                    ->native(false)->displayFormat('d/m/Y')
+                                    ->visible(fn (Get $get): bool => (bool) $get('self_billing'))
+                                    ->required(fn (Get $get): bool => (bool) $get('self_billing')),
+                                DatePicker::make('self_billing_to')
+                                    ->label('Valid To')
+                                    ->native(false)->displayFormat('d/m/Y')
+                                    ->visible(fn (Get $get): bool => (bool) $get('self_billing'))
+                                    ->afterOrEqual('self_billing_from')
+                                    ->helperText('Blank = until ended.'),
                             ]),
                     ]),
 
@@ -385,6 +400,23 @@ class PartyForm
         if ($badge === null) {
             return new HtmlString('<span style="color:#6b7280;font-size:.85rem">A party with a TRN gets e-invoices: it needs the address (KYC "Address"), city, emirate and a legal registration.</span>');
         }
+
+        return new HtmlString(\Illuminate\Support\Facades\Blade::render(
+            '<x-filament::badge :color="$color" title="{{ $tip }}">{{ $label }}</x-filament::badge> <span style="color:#6b7280;font-size:.85rem">{{ $tip }}</span>',
+            ['color' => $badge['color'], 'label' => $badge['label'], 'tip' => $badge['tooltip']],
+        ));
+    }
+
+    /** Self-billing: the live "Self-billing ready" / "data missing" badge (App\Support\PartyEInvoice::missingAsSupplier()). */
+    protected static function selfBillingBadge(Get $get): HtmlString
+    {
+        $badge = PartyEInvoice::selfBillingBadge([
+            'self_billing_ref' => (string) ($get('self_billing_ref') ?: '-'), // the toggle is on: judge the supplier data
+            'trn' => $get('trn'), 'address' => $get('address'), 'city' => $get('city'), 'country' => $get('country') ?: Countries::UAE,
+            'emirate' => $get('emirate'), 'legal_reg_type' => $get('legal_reg_type'), 'legal_reg_id' => $get('legal_reg_id'),
+            'legal_reg_authority' => $get('legal_reg_authority'), 'legal_reg_country' => $get('legal_reg_country'),
+            'vat_registered' => $get('vat_registered') ? 1 : 0,
+        ]);
 
         return new HtmlString(\Illuminate\Support\Facades\Blade::render(
             '<x-filament::badge :color="$color" title="{{ $tip }}">{{ $label }}</x-filament::badge> <span style="color:#6b7280;font-size:.85rem">{{ $tip }}</span>',

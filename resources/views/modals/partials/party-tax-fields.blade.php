@@ -47,22 +47,6 @@
   <input class="form-control" name="rcdeclarationref{{ $s }}" id="rcdeclarationref{{ $s }}" maxlength="100" autocomplete="off">
 </div>
 
-<div class="col-md-12" style="color:#6c757d;margin-top:6px">
-  <b>Self-billing agreement</b> — only for a supplier whose purchases you invoice yourself.
-</div>
-<div class="col-md-4">
-  <label>Agreement / FTA Approval Ref</label>
-  <input class="form-control" name="selfbillingref{{ $s }}" id="selfbillingref{{ $s }}" maxlength="100" autocomplete="off">
-</div>
-<div class="col-md-4">
-  <label>From</label>
-  <input type="date" class="form-control" name="selfbillingfrom{{ $s }}" id="selfbillingfrom{{ $s }}" autocomplete="off">
-</div>
-<div class="col-md-4">
-  <label>To</label>
-  <input type="date" class="form-control" name="selfbillingto{{ $s }}" id="selfbillingto{{ $s }}" autocomplete="off">
-</div>
-
 {{-- E-invoicing W0 (App\Support\PartyEInvoice, PINT-AE terms): the buyer data an e-invoice needs. The street is
      the KYC "Address"; the Peppol ID and the "E-invoice ready" badge are worked out from the fields. --}}
 <div class="col-md-12" style="margin-top:6px"><b>E-invoicing</b>
@@ -104,6 +88,35 @@
   <input class="form-control" id="peppolid{{ $s }}" readonly tabindex="-1" placeholder="0235: + first 10 digits of the TRN">
 </div>
 
+{{-- Self-billing agreement (FTA plan F9; e-invoicing: App\Services\EInvoice\Readiness). Parties are not typed as
+     suppliers, so every party has it. With an agreement covering a bill's / expense's / purchase return's date we
+     issue the self-billed invoice / credit note for the supplier; without one the supplier sends it to us.
+     "No" clears the three fields (App\Support\PartyTax::classicInput()). --}}
+<div class="col-md-4" style="margin-top:6px">
+  <label>Has Self-billing Agreement</label>
+  <select class="form-control" name="selfbilling{{ $s }}" id="selfbilling{{ $s }}">
+    <option value="0">No</option>
+    <option value="1">Yes</option>
+  </select>
+</div>
+<div class="col-md-8 selfbillingwrap{{ $s }}" style="margin-top:6px;padding-top:32px">
+  <span class="badge" id="selfbillingready{{ $s }}"></span>
+  <small style="color:#6c757d">— for a supplier whose purchases you invoice yourself: it needs the same data as above (it is the seller).</small>
+</div>
+<div class="col-md-4 selfbillingwrap{{ $s }}">
+  <label>Agreement / FTA Approval Ref</label>
+  <input class="form-control" name="selfbillingref{{ $s }}" id="selfbillingref{{ $s }}" maxlength="100" autocomplete="off">
+</div>
+<div class="col-md-4 selfbillingwrap{{ $s }}">
+  <label>Valid From</label>
+  <input type="date" class="form-control" name="selfbillingfrom{{ $s }}" id="selfbillingfrom{{ $s }}" autocomplete="off">
+</div>
+<div class="col-md-4 selfbillingwrap{{ $s }}">
+  <label>Valid To</label>
+  <input type="date" class="form-control" name="selfbillingto{{ $s }}" id="selfbillingto{{ $s }}" autocomplete="off">
+  <small style="color:#6c757d">Blank = until ended.</small>
+</div>
+
 <script>
   $(document).ready(function () {
     var s = @json($s);
@@ -139,9 +152,30 @@
         .text(missing.length ? 'E-invoice data missing' : 'E-invoice ready')
         .attr('title', missing.length ? 'Missing: ' + missing.join(', ') : 'Peppol ID 0235:' + trn.substr(0, 10));
     }
+    // Self-billing: the block shows with "Yes"; the supplier badge follows App\Support\PartyEInvoice::missingAsSupplier()
+    function selfbilling() {
+      var on = $('#selfbilling' + s).val() === '1';
+      $('.selfbillingwrap' + s).toggle(on);
+      var badge = $('#selfbillingready' + s).removeClass('badge-success badge-warning');
+      if (!on) { return; }
+      var trn = $.trim($('#trn' + s).val() || ''), type = $('#legalregtype' + s).val() || '', missing = [];
+      if (!/^\d{15}$/.test(trn)) { missing.push('a 15-digit TRN'); }
+      if ($.trim($('#address' + s).val() || '') === '') { missing.push('the address'); }
+      if ($.trim($('#city' + s).val() || '') === '') { missing.push('the city'); }
+      if ($('#country' + s).val() === 'AE' && !$('#emirate' + s).val()) { missing.push('the emirate'); }
+      if (type === '' || $.trim($('#legalregid' + s).val() || '') === '') { missing.push('the legal registration'); }
+      else if (type === 'PAS' && !$('#legalregcountry' + s).val()) { missing.push('the passport country'); }
+      else if (type === 'TL' && $.trim($('#legalregauthority' + s).val() || '') === '') { missing.push('the issuing authority'); }
+      if (!$('#vatregistered' + s).is(':checked')) { missing.push('the VAT registered tick'); }
+      badge.addClass(missing.length ? 'badge-warning' : 'badge-success')
+        .text(missing.length ? 'Self-billing data missing' : 'Self-billing ready')
+        .attr('title', missing.length ? 'Missing: ' + missing.join(', ') : 'Peppol ID 0235:' + trn.substr(0, 10));
+    }
     $(document).on('change keyup', '#trn' + s + ', #address' + s + ', #city' + s + ', #emirate' + s + ', #legalregtype' + s + ', #legalregid' + s + ', #legalregauthority' + s + ', #legalregcountry' + s, einvoice);
+    $(document).on('change keyup', '#selfbilling' + s + ', #trn' + s + ', #address' + s + ', #city' + s + ', #emirate' + s + ', #legalregtype' + s + ', #legalregid' + s + ', #legalregauthority' + s + ', #legalregcountry' + s + ', #vatregistered' + s + ', #country' + s, selfbilling);
     $(document).on('change', '#country' + s + ', #vatregistered' + s + ', .type' + s, sync);
     // the edit modal is filled by ajax: viewparties triggers "change" after setting the values
     sync();
+    selfbilling();
   });
 </script>

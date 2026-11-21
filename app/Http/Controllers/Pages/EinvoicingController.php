@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 /**
  * E-invoicing register (B2, no legacy file): every invoice, debit note, bill, expense, credit note and
  * debit note in the register, draft or posted, with its deadline (date + 13 days) — GET /einvoicing
- * (?type, ?status = needs | draft | due_soon | overdue | posted | posted_month | posted_late | all,
+ * (?direction = sales | purchases, ?type, ?status = needs | draft | due_soon | overdue | posted | posted_month | posted_late | all,
  * ?fromdate, ?todate, ?party, ?branch, ?search). Opened with the VAT report permission; the Post buttons
  * need einvoice_post. The panel's VAT Filing › E-Invoicing shows the same.
  *
@@ -28,6 +28,7 @@ class EinvoicingController extends PageController
     {
         $input = [
             'type' => $request->query('type'),
+            'direction' => $request->query('direction'),
             'status' => $request->query('status') ?: EInvoiceUi::DEFAULT_STATUS,
             'from' => todbdate($request->query('fromdate')),
             'to' => todbdate($request->query('todate')),
