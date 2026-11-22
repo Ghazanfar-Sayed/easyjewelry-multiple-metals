@@ -1,7 +1,8 @@
 /*
  * Easy Jewelry — Filament panel theme ("Navy & Pearl", corporate).
- * Light mode: a navy topbar, a pearl sidebar and canvas, white cards and blue
- * accents. Dark mode keeps Filament's own dark chrome (Slate grays). The primary
+ * Light mode: a navy topbar, a pearl canvas, white cards and blue accents. The
+ * sidebar is dark navy in both modes (Quickbook style, see "Sidebar" below). Dark
+ * mode otherwise keeps Filament's own dark chrome (Slate grays). The primary
  * (blue) and gray (Slate) palettes are set in AdminPanelProvider::colors(); this
  * file only restyles the layout chrome. Loaded via the STYLES_AFTER render hook
  * (no Vite build). Filament panel only — the classic AdminLTE UI is untouched.
@@ -15,10 +16,8 @@
     --ej-bar-text: #f3f6fa;
     --ej-bar-muted: #a9b7cb;
     --ej-bar-accent: #93c5fd;             /* icon hover on the navy bar */
-    --ej-sidebar: #f3f6fa;                /* pearl */
-    --ej-sidebar-line: #dde4ee;
-    --ej-sidebar-hover: #e6ecf4;
-    --ej-ink: #14243a;                    /* sidebar text */
+    --ej-sidebar-line: #dde4ee;           /* hairlines on light backgrounds */
+    --ej-ink: #14243a;                    /* text on light backgrounds */
     --ej-ink-muted: #56657c;
     --ej-accent: #1d4ed8;                 /* active edge + active text on light backgrounds */
     --ej-shadow-tint: rgb(20 36 58 / 0.10);
@@ -96,68 +95,288 @@ html:not(.dark) .fi-topbar .fi-global-search-field .fi-input-wrp .fi-icon {
     color: var(--ej-bar-muted);
 }
 
-/* ---------- Sidebar (pearl) ---------- */
-html:not(.dark) .fi-sidebar,
-html:not(.dark) .fi-sidebar.fi-sidebar-open {
-    background-color: var(--ej-sidebar);
-    border-inline-end: 1px solid var(--ej-sidebar-line);
+/* ---------- Sidebar (dark navy, Quickbook style) ----------
+   The same dark sidebar in light and dark mode; the main canvas keeps its own colours. Every
+   colour is a custom property on the sidebar itself, so a per-user sidebar colour can later be a
+   single attribute that redefines these (as Quickbook's Appearance > Sidebar colour does).
+   Spacing and sizes are in ej-filament-layout.css. */
+.fi-main-sidebar {
+    --ej-sb-top: #0d1726;                          /* gradient, top */
+    --ej-sb-bottom: #0a1320;                       /* gradient, bottom */
+    --ej-sb-sub: #15253c;                          /* the open center's panel */
+    --ej-sb-mini: #08101c;                         /* the icon rail */
+    --ej-sb-edge: #223149;                         /* border on the content side */
+    --ej-sb-line: rgb(255 255 255 / 0.08);         /* hairlines */
+    --ej-sb-panel-line: rgb(255 255 255 / 0.06);   /* panel and card borders */
+    --ej-sb-hover: rgb(255 255 255 / 0.08);        /* item hover */
+    --ej-sb-hover-soft: rgb(255 255 255 / 0.05);   /* center heading hover */
+    --ej-sb-heading: #f1f5f9;                      /* center headings */
+    --ej-sb-strong: #e2e8f0;                       /* top-level items */
+    --ej-sb-text: #cbd5e1;                         /* items */
+    --ej-sb-muted: #94a3b8;                        /* group labels, center icons */
+    --ej-sb-faint: #64748b;                        /* role under the user name */
+    --ej-sb-icon: #8fa0b7;
+    --ej-sb-icon-hover: #93c5fd;
+    --ej-sb-accent: #60a5fa;                       /* active item's edge bar */
+    --ej-sb-active: rgb(96 165 250 / 0.14);        /* active item */
+    --ej-sb-field: rgb(255 255 255 / 0.06);        /* menu search */
+    --ej-sb-field-line: rgb(255 255 255 / 0.1);
+    --ej-sb-card: rgb(255 255 255 / 0.05);         /* user card */
+    --ej-sb-focus: #93c5fd;
+    --ej-sb-scroll: rgb(255 255 255 / 0.14);
+    --ej-sb-scroll-hover: rgb(255 255 255 / 0.28);
+
+    color-scheme: dark;
+    background: linear-gradient(180deg, var(--ej-sb-top) 0%, var(--ej-sb-bottom) 100%);
+    border-inline-end: 1px solid var(--ej-sb-edge);
+    color: var(--ej-sb-text);
 }
 
 @media (min-width: 1024px) {
-    html:not(.dark) .fi-sidebar {
-        background-color: var(--ej-sidebar) !important;
+    .fi-main-sidebar {
+        background: linear-gradient(180deg, var(--ej-sb-top) 0%, var(--ej-sb-bottom) 100%) !important;
+    }
+
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-main-sidebar:not(.fi-sidebar-open) {
+        background: var(--ej-sb-mini) !important;
     }
 }
 
-html:not(.dark) .fi-sidebar-item-label,
-html:not(.dark) .fi-sidebar-database-notifications-btn-label {
-    color: var(--ej-ink);
+/* The rail flyouts (Filament dropdowns) keep the panel's own light / dark menu colours. */
+.fi-main-sidebar .fi-dropdown-panel {
+    color-scheme: light;
 }
 
-html:not(.dark) .fi-sidebar-group-label {
-    color: var(--ej-ink-muted);
-    font-weight: 600;
+.dark .fi-main-sidebar .fi-dropdown-panel {
+    color-scheme: dark;
 }
 
-html:not(.dark) .fi-sidebar-group-btn .fi-icon,
-html:not(.dark) .fi-sidebar-item-btn > .fi-icon {
-    color: var(--ej-ink-muted);
+/* Items */
+.fi-main-sidebar .fi-sidebar-item-label,
+.fi-main-sidebar .fi-sidebar-database-notifications-btn-label {
+    color: var(--ej-sb-text);
 }
 
-html:not(.dark) .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover,
-html:not(.dark) .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:focus-visible,
-html:not(.dark) .fi-sidebar-group-dropdown-trigger-btn:hover,
-html:not(.dark) .fi-sidebar-database-notifications-btn:hover {
-    background-color: var(--ej-sidebar-hover);
+.fi-main-sidebar .fi-sidebar-item-btn > .fi-icon,
+.fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn .fi-icon {
+    color: var(--ej-sb-icon);
 }
 
-/* Active item: white pill with a blue edge */
-html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+.fi-main-sidebar .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover,
+.fi-main-sidebar .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:focus-visible,
+.fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn:hover,
+.fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn:focus-visible,
+.fi-main-sidebar .fi-sidebar-database-notifications-btn:hover {
+    background-color: var(--ej-sb-hover);
+}
+
+.fi-main-sidebar .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover > .fi-sidebar-item-label,
+.fi-main-sidebar .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:focus-visible > .fi-sidebar-item-label {
+    color: #fff;
+}
+
+.fi-main-sidebar .fi-sidebar-item-btn:hover > .fi-icon,
+.fi-main-sidebar .fi-sidebar-item-btn:focus-visible > .fi-icon,
+.fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn:hover .fi-icon,
+.fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn:focus-visible .fi-icon {
+    color: var(--ej-sb-icon-hover);
+}
+
+/* Active item (and, in the rail, the active group's icon): a blue tint, white text and a 3px edge
+   bar (drawn in ej-filament-layout.css). Replaces Filament's own active look in the sidebar. */
+.fi-main-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
+.fi-main-sidebar .fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn {
+    background-color: var(--ej-sb-active);
+    box-shadow: none;
+}
+
+.fi-main-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label {
+    color: #fff;
+}
+
+.fi-main-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon,
+.fi-main-sidebar .fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn .fi-icon {
+    color: var(--ej-sb-icon-hover);
+}
+
+.fi-main-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before,
+.fi-main-sidebar .fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn::before {
+    background-color: var(--ej-sb-accent);
+}
+
+/* Groups inside a center: secondary to the center heading */
+.fi-main-sidebar .fi-sidebar-group-label {
+    color: var(--ej-sb-muted);
+}
+
+.fi-main-sidebar .fi-sidebar-group-btn > .fi-icon {
+    color: var(--ej-sb-icon);
+}
+
+.fi-main-sidebar .fi-sidebar-group-btn:hover .fi-sidebar-group-label {
+    color: var(--ej-sb-heading);
+}
+
+.fi-main-sidebar .fi-sidebar-group-collapse-btn {
+    color: var(--ej-sb-faint);
+}
+
+.fi-main-sidebar .fi-sidebar-group-collapse-btn:hover,
+.fi-main-sidebar .fi-sidebar-group-collapse-btn:focus-visible {
+    color: var(--ej-sb-heading);
+    background-color: var(--ej-sb-hover);
+}
+
+/* Top level (above the centers): the ungrouped items and the Branches group */
+.fi-main-sidebar .fi-sidebar-group:not([data-ej-section]) > .fi-sidebar-group-items > .fi-sidebar-item > .fi-sidebar-item-btn > .fi-sidebar-item-label,
+.fi-main-sidebar .fi-sidebar-group:not([data-ej-section]) > .fi-sidebar-group-btn .fi-sidebar-group-label {
+    color: var(--ej-sb-strong);
+}
+
+/* Center headings (ej-sidebar-sections.js) */
+.fi-main-sidebar .ej-nav-section-btn {
+    color: var(--ej-sb-heading);
+}
+
+.fi-main-sidebar .ej-nav-section-icon {
+    color: var(--ej-sb-muted);
+}
+
+.fi-main-sidebar .ej-nav-section-btn:hover,
+.fi-main-sidebar .ej-nav-section-btn:focus-visible {
+    color: #fff;
+    background-color: var(--ej-sb-hover-soft);
+}
+
+/* The open center's panel (shape in ej-filament-layout.css) */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section] {
+    background-color: var(--ej-sb-sub);
+    border-color: var(--ej-sb-panel-line);
+}
+
+/* Hairlines: under the top-level block, and the rail's dividers */
+.fi-main-sidebar .fi-sidebar-nav-groups > .fi-sidebar-group:not(:has(> .fi-sidebar-group-btn)):not(:last-child),
+.fi-main-sidebar .ej-nav-section {
+    border-color: var(--ej-sb-line);
+}
+
+/* Menu search (filament/sidebar-search.blade.php) */
+.fi-main-sidebar .ej-nav-search {
+    background-color: var(--ej-sb-top);
+}
+
+.fi-body-has-sidebar-collapsible-on-desktop .fi-main-sidebar:not(.fi-sidebar-open) .ej-nav-search {
+    background-color: var(--ej-sb-mini);
+}
+
+.fi-main-sidebar .ej-nav-search-input {
+    border-color: var(--ej-sb-field-line);
+    background-color: var(--ej-sb-field);
+    color: #fff;
+}
+
+.fi-main-sidebar .ej-nav-search-icon,
+.fi-main-sidebar .ej-nav-search-input::placeholder,
+.fi-main-sidebar .ej-nav-search-empty {
+    color: var(--ej-sb-muted);
+}
+
+.fi-main-sidebar .ej-nav-search-kbd {
+    border-color: var(--ej-sb-field-line);
+    color: var(--ej-sb-muted);
+}
+
+.fi-main-sidebar .ej-nav-search-rail-btn {
+    color: var(--ej-sb-icon);
+}
+
+.fi-main-sidebar .ej-nav-search-rail-btn:hover,
+.fi-main-sidebar .ej-nav-search-rail-btn:focus-visible {
+    color: var(--ej-sb-icon-hover);
+    background-color: var(--ej-sb-hover);
+}
+
+/* Keyboard focus on the dark background */
+.fi-main-sidebar .fi-sidebar-item-btn:focus-visible,
+.fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn:focus-visible,
+.fi-main-sidebar .ej-nav-section-btn:focus-visible,
+.fi-main-sidebar .ej-nav-search-input:focus,
+.fi-main-sidebar .ej-nav-search-rail-btn:focus-visible,
+.fi-main-sidebar .ej-sb-brand:focus-visible,
+.fi-main-sidebar .ej-sb-user-avatar-link:focus-visible,
+.fi-main-sidebar .ej-sb-user-logout:focus-visible {
+    outline-color: var(--ej-sb-focus);
+}
+
+/* Brand (filament/sidebar-brand.blade.php) */
+.fi-main-sidebar .ej-sb-brand-ctn {
+    border-bottom-color: var(--ej-sb-line);
+}
+
+.fi-main-sidebar .ej-sb-brand:hover {
+    background-color: rgb(255 255 255 / 0.06);
+}
+
+.fi-main-sidebar .ej-sb-brand-tile {
     background-color: #fff;
-    box-shadow: inset 3px 0 0 var(--ej-accent), 0 1px 2px var(--ej-shadow-tint);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 0 0 1px rgb(255 255 255 / 0.1);
+    color: var(--ej-sb-top);
 }
 
-html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon,
-html:not(.dark) .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label,
-html:not(.dark) .fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn .fi-icon {
-    color: var(--ej-accent);
+.fi-main-sidebar .ej-sb-brand-name {
+    color: #fff;
 }
 
-html:not(.dark) .fi-sidebar-item.fi-active
-    > .fi-sidebar-item-btn
-    > .fi-sidebar-item-grouped-border
-    > .fi-sidebar-item-grouped-border-part {
-    background-color: var(--ej-accent);
+.fi-main-sidebar .ej-sb-brand-sub {
+    color: var(--ej-sb-text);
 }
 
-html:not(.dark) .fi-sidebar-item-grouped-border-part-not-first,
-html:not(.dark) .fi-sidebar-item-grouped-border-part-not-last {
-    background-color: var(--ej-sidebar-line);
+/* User card (filament/sidebar-user.blade.php) */
+.fi-main-sidebar .ej-sb-user-ctn {
+    border-top-color: rgb(255 255 255 / 0.1);
 }
 
-html:not(.dark) .fi-sidebar-header-controls::after,
-html:not(.dark) .fi-sidebar-footer {
-    border-color: var(--ej-sidebar-line);
+.fi-main-sidebar .ej-sb-user {
+    border-color: var(--ej-sb-panel-line);
+    background-color: var(--ej-sb-card);
+}
+
+.fi-main-sidebar .ej-sb-user-avatar {
+    border-color: rgb(255 255 255 / 0.15);
+    background-color: #334155;
+}
+
+.fi-main-sidebar .ej-sb-user-name {
+    color: #fff;
+}
+
+.fi-main-sidebar .ej-sb-user-role {
+    color: var(--ej-sb-faint);
+}
+
+.fi-main-sidebar .ej-sb-user-logout {
+    color: var(--ej-sb-muted);
+}
+
+.fi-main-sidebar .ej-sb-user-logout:hover,
+.fi-main-sidebar .ej-sb-user-logout:focus-visible {
+    color: #fff;
+    background-color: rgb(255 255 255 / 0.1);
+}
+
+/* Unobtrusive scrollbar */
+.fi-main-sidebar .fi-sidebar-nav::-webkit-scrollbar-thumb {
+    background-color: var(--ej-sb-scroll);
+}
+
+.fi-main-sidebar .fi-sidebar-nav::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ej-sb-scroll-hover);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    .fi-main-sidebar .fi-sidebar-nav {
+        scrollbar-color: var(--ej-sb-scroll) transparent;
+    }
 }
 
 /* ---------- Table search hits (BarcodesTable::highlight()) ---------- */
