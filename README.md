@@ -113,9 +113,14 @@ remains fully available at its own URLs and is **not** being removed. Both share
 users and role rules, so you can switch at any time: the rocket icon in the classic navbar opens the
 panel, "Classic UI" in the panel's user menu goes back. Navigation groups and icons mirror the legacy
 sidebar. Both UIs land on the **home page** (Classic `/home`, panel `/admin`; `HomeController`,
-`App\Filament\Pages\Home`), QuickBooks Desktop style: the Vendor, Customer and Bank Centers, their
-workflow icons joined by arrows (`App\Support\QuickActions::centers()`, the same list as the "+ New"
-button in both top bars). Its **Insights** tab (Classic `/insights`, panel `/admin/insights`; data in
+`App\Filament\Pages\Home`), QuickBooks Desktop style: two rows of three centers, the Vendor, Customer
+and Bank Centers (their workflow icons joined by arrows), then the Metal Center (openings, fixings,
+revaluations, exchanges, metal position), the Inventory Center (items, metal transfers, stocktakings,
+barcodes, branch stock, stock ledger and aging) and the Company Center (P&L, balance sheet, VAT return,
+trial balance, general ledger, transaction search, reminders, settings), all from
+`App\Support\QuickActions::centers()` (the create actions are the same list as the "+ New" button in
+both top bars). An icon shows only to a role that may open its page or modal, and a center left
+without icons is hidden. Its **Insights** tab (Classic `/insights`, panel `/admin/insights`; data in
 `App\Services\HomeDashboard`) holds Cash & bank, Gold rate & stock, Today's activity and Alerts &
 reminders, each shown only to a role that may open the page it summarises. The Daily Report stays in
 the menu.

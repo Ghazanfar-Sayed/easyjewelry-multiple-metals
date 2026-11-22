@@ -90,8 +90,9 @@ a.ej-home-chip { color: var(--ej-acc); }
 .ej-home-tabs a.active { background: var(--ej-card); color: var(--ej-acc) !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
 
 /* ---- the home page centers (QuickBooks Desktop's home flowchart), compact ----
-   >= 1200px: Vendor | Customer | Bank side by side, equal heights; 768-1199px: two columns, the last
-   card of an odd count (Bank) on its own full-width row; below 768px: one column. */
+   >= 1200px: three per row (Vendor | Customer | Bank, then Metal | Inventory | Company), equal heights
+   per row; 768-1199px: two columns, the last card of an odd count (a role seeing 3 or 5 centers) on its
+   own full-width row; below 768px: one column. */
 .ej-hcs { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: stretch; }
 @media (min-width: 768px) {
   .ej-hcs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -105,6 +106,9 @@ a.ej-home-chip { color: var(--ej-acc); }
 .ej-hc-vendors { --ej-strip: #0f766e; }
 .ej-hc-customers { --ej-strip: #1d4ed8; }
 .ej-hc-banking { --ej-strip: #15803d; }
+.ej-hc-metal { --ej-strip: #b45309; }
+.ej-hc-inventory { --ej-strip: #7c3aed; }
+.ej-hc-company { --ej-strip: #be123c; }
 .ej-hc-head { display: flex; align-items: center; height: 36px; padding: 0 14px; background: var(--ej-strip); color: #fff; font-size: .9rem; font-weight: 700; letter-spacing: .02em; }
 .ej-hc-head a { color: #fff !important; }
 .ej-hc-body { flex: 1; padding: 14px; }

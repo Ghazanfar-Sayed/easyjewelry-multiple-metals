@@ -2,12 +2,26 @@
 
 namespace App\Support;
 
+use App\Filament\Pages\BranchStock;
 use App\Filament\Pages\DailyReport;
+use App\Filament\Pages\FindTransactions;
+use App\Filament\Pages\GeneralSettings;
+use App\Filament\Pages\Reports\BalanceSheet;
 use App\Filament\Pages\Reports\ChartOfAccounts;
+use App\Filament\Pages\Reports\FixingReport;
+use App\Filament\Pages\Reports\GeneralLedger;
 use App\Filament\Pages\Reports\PartyBalances;
+use App\Filament\Pages\Reports\ProfitAndLossSheet;
 use App\Filament\Pages\Reports\PurchaseReport;
+use App\Filament\Pages\Reports\StockAging;
+use App\Filament\Pages\Reports\StockLedger;
+use App\Filament\Pages\Reports\TradingProfitAndLoss;
+use App\Filament\Pages\Reports\TrialBalance;
+use App\Filament\Pages\Reports\VatReturn;
+use App\Filament\Pages\TransferMetal;
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\BankTransfers\BankTransferResource;
+use App\Filament\Resources\Barcodes\BarcodeResource;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\ExchangeMetals\ExchangeMetalResource;
 use App\Filament\Resources\Expenses\ExpenseResource;
@@ -15,6 +29,7 @@ use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Resources\Journals\JournalResource;
+use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
 use App\Filament\Resources\MetalRevaluations\MetalRevaluationResource;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Parties\PartyResource;
@@ -22,10 +37,12 @@ use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\Reminders\ReminderResource;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
+use App\Http\Middleware\EnsureAllowedUrl;
 
 /**
- * The "+ New" menu of the top bar and the three centers of the home page (QuickBooks Desktop's
- * home flowchart: Vendor, Customer and Bank Center), for BOTH UIs. One list, so the Classic navbar,
+ * The "+ New" menu of the top bar and the six centers of the home page (QuickBooks Desktop's
+ * home flowchart: Vendor, Customer and Bank Center, then Metal, Inventory and Company Center, the
+ * last one QuickBooks' Company area: reports, VAT, settings), for BOTH UIs. One list, so the Classic navbar,
  * the panel topbar and the two home pages never drift apart.
  *
  * Every action names its Classic target — a page (checked like EnsureAllowedUrl does:
@@ -41,10 +58,17 @@ use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
  * a debit note starts from an invoice), Supplier credit (applied inside a bill), Barcodes (made by
  * bills and metal openings).
  *
- * The centers also link to lists and reports (links()): a page checked by LegacyAccess::allows()
- * in Classic and by the page's or resource's canAccess() in the panel. A statement needs a party or
- * an account, so the centers reach statements through Party Balances and the bank accounts of the
- * Chart of Accounts, whose rows link to them.
+ * The centers also link to lists and reports (links()): in Classic a page checked like
+ * EnsureAllowedUrl does (LegacyAccess::allows() of its legacy page, after EnsureAllowedUrl::ALIASES)
+ * or a global modal checked by its permission; in the panel the page's or resource's canAccess(). A
+ * statement needs a party or an account, so the centers reach statements through Party Balances and
+ * the bank accounts of the Chart of Accounts, whose rows link to them.
+ *
+ * Left out of the Metal and Inventory Centers (not a page in both UIs): metal rates and a metal
+ * ledger (no page of their own), barcode label printing (part of the Barcodes page in Classic, a
+ * separate Print Labels page in the panel, reached from Barcodes). Branch Stock opens the user's own
+ * branch, or the first branch for a user of every branch. The Company Center has no header link
+ * (no report center page exists).
  */
 class QuickActions
 {
@@ -55,8 +79,9 @@ class QuickActions
     public const GROUPS = ['Customers', 'Suppliers', 'Money', 'Stock', 'Other'];
 
     /**
-     * The home page: title, header link (the center's main list), the workflow icons (joined by
-     * arrows when 'arrows'), the other icons below them; key => label shown in that center.
+     * The home page: title, header link (a links() key: the center's main list, or null), the
+     * workflow icons (joined by arrows when 'arrows'), the other icons below them; key (of
+     * definitions() or links()) => label shown in that center.
      */
     public const CENTERS = [
         'vendors' => [
@@ -73,6 +98,22 @@ class QuickActions
             'title' => 'Bank Center', 'header' => 'chartofaccounts', 'arrows' => false,
             'flow' => ['expense' => 'Expense / Cheque', 'transfer' => 'Transfer', 'journal' => 'Journal'],
             'extras' => ['bankaccounts' => 'Bank Accounts', 'chartofaccounts' => 'Chart of Accounts', 'dailyreport' => 'Daily Report'],
+        ],
+        // no arrows from here on: separate documents, not one leading to the next
+        'metal' => [
+            'title' => 'Metal Center', 'header' => 'fixings', 'arrows' => false,
+            'flow' => ['opening' => 'Metal Opening', 'fixing' => 'Fixing', 'revaluation' => 'Revaluation'],
+            'extras' => ['exchange' => 'Metal Exchange', 'fixings' => 'Fixings', 'fixingreport' => 'Fixing Report', 'metalposition' => 'Metal Position'],
+        ],
+        'inventory' => [
+            'title' => 'Inventory Center', 'header' => 'items', 'arrows' => false,
+            'flow' => ['item' => 'Add Item', 'transfermetal' => 'Transfer Metal', 'stocktaking' => 'Stocktaking'],
+            'extras' => ['items' => 'Items', 'barcodes' => 'Barcodes', 'branchstock' => 'Branch Stock', 'stockledger' => 'Stock Ledger', 'stockaging' => 'Stock Aging'],
+        ],
+        'company' => [
+            'title' => 'Company Center', 'header' => null, 'arrows' => false,
+            'flow' => ['pnl' => 'Profit & Loss', 'balancesheet' => 'Balance Sheet', 'vatreturn' => 'VAT Return'],
+            'extras' => ['trialbalance' => 'Trial Balance', 'generalledger' => 'General Ledger', 'transactionsearch' => 'Find Transactions', 'reminder' => 'Add Reminder', 'settings' => 'Settings'],
         ],
     ];
 
@@ -135,8 +176,11 @@ class QuickActions
     }
 
     /**
-     * Lists and reports of the home page centers (not in "+ New"):
-     * key => [label, Font Awesome icon, Heroicon, classic: ['page', 'query', 'allow' (EnsureAllowedUrl alias)],
+     * Lists, reports and other pages of the home page centers (not in "+ New"):
+     * key => [label, Font Awesome icon, Heroicon,
+     *         classic: ['page', 'query', 'allow' (legacy page; default: the page after EnsureAllowedUrl::ALIASES),
+     *                   'allBranches' (also only for a user of every branch, like the sidebar)]
+     *                  | ['modal' => element id, 'can' => permission],
      *         filament: [page or resource class, resource page (null for a page), url parameters], allow]
      *
      * @return array<string, array<string, mixed>>
@@ -158,7 +202,50 @@ class QuickActions
             'bankaccounts' => self::link('Bank Accounts', 'fas fa-university', 'heroicon-o-building-library',
                 ['page' => 'chartofaccounts', 'query' => ['accounttype' => 1]], [ChartOfAccounts::class, null, ['filters' => ['accounttype' => '1']]]),
             'dailyreport' => self::link('Daily Report', 'fas fa-tachometer-alt', 'heroicon-o-presentation-chart-bar', ['page' => 'dailyreport'], [DailyReport::class]),
+
+            // Metal Center
+            'fixings' => self::link('Fixings', 'fas fa-list-alt', 'heroicon-o-list-bullet', ['page' => 'viewfixings'], [FixMetalResource::class, 'index']),
+            'fixingreport' => self::link('Fixing Report', 'fas fa-file-alt', 'heroicon-o-chart-bar-square', ['page' => 'fixingreport'], [FixingReport::class]),
+            'metalposition' => self::link('Metal Position', 'fas fa-coins', 'heroicon-o-circle-stack', ['page' => 'profitandlosssheet'], [ProfitAndLossSheet::class]),
+
+            // Inventory Center
+            'transfermetal' => self::link('Transfer Metal', 'fas fa-dolly', 'heroicon-o-arrow-right-circle',
+                ['modal' => 'transfermetlamodal', 'can' => 'transfer_metal.create'], [TransferMetal::class]),
+            'stocktaking' => self::link('New Stocktaking', 'fas fa-clipboard-check', 'heroicon-o-clipboard-document-check',
+                ['page' => 'newstocktaking', 'query' => ['branch' => Legacy::branch()]], [MetalStocktakingResource::class, 'create']),
+            'items' => self::link('Items', 'fas fa-th-list', 'heroicon-o-squares-2x2', ['page' => 'viewitems'], [ItemResource::class, 'index']),
+            'barcodes' => self::link('Barcodes', 'fas fa-barcode', 'heroicon-o-qr-code', ['page' => 'viewbarcodes'], [BarcodeResource::class, 'index']),
+            ...self::branchStock(),
+            'stockledger' => self::link('Stock Ledger', 'fas fa-stream', 'heroicon-o-bars-3-bottom-left', ['page' => 'stockledger'], [StockLedger::class]),
+            'stockaging' => self::link('Stock Aging', 'fas fa-hourglass-half', 'heroicon-o-clock', ['page' => 'stockaging'], [StockAging::class]),
+
+            // Company Center
+            'pnl' => self::link('Profit & Loss', 'fas fa-chart-line', 'heroicon-o-chart-bar', ['page' => 'tradingprofitandloss'], [TradingProfitAndLoss::class]),
+            'balancesheet' => self::link('Balance Sheet', 'fas fa-landmark', 'heroicon-o-building-office-2',
+                ['page' => 'balancesheet1', 'allBranches' => true], [BalanceSheet::class]),
+            'vatreturn' => self::link('VAT Return', 'fas fa-file-signature', 'heroicon-o-document-check', ['page' => 'vatreturn'], [VatReturn::class]),
+            'trialbalance' => self::link('Trial Balance', 'fas fa-columns', 'heroicon-o-table-cells', ['page' => 'trialbalance'], [TrialBalance::class]),
+            'generalledger' => self::link('General Ledger', 'fas fa-book-open', 'heroicon-o-rectangle-stack', ['page' => 'generalledger'], [GeneralLedger::class]),
+            'transactionsearch' => self::link('Find Transactions', 'fas fa-search', 'heroicon-o-magnifying-glass', ['page' => 'transactionsearch'], [FindTransactions::class]),
+            'settings' => self::link('Settings', 'fas fa-cogs', 'heroicon-o-cog-6-tooth', ['page' => 'generalset'], [GeneralSettings::class]),
         ];
+    }
+
+    /**
+     * Branch Stock needs a branch: the user's own, or the first one a user of every branch sees
+     * (like the sidebar's Branches list); none when there is no branch.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function branchStock(): array
+    {
+        $branch = Legacy::branch() ?: (int) (Legacy::visibleBranches()->first()->id ?? 0);
+        if ($branch === 0) {
+            return [];
+        }
+
+        return ['branchstock' => self::link('Branch Stock', 'fas fa-warehouse', 'heroicon-o-building-storefront',
+            ['page' => 'branch', 'query' => ['branch' => $branch]], [BranchStock::class, null, ['branch' => $branch]])];
     }
 
     /**
@@ -193,7 +280,7 @@ class QuickActions
 
             $centers[$key] = [
                 'title' => $center['title'],
-                'url' => $links[$center['header']]['url'] ?? null,
+                'url' => $center['header'] !== null ? ($links[$center['header']]['url'] ?? null) : null,
                 'arrows' => $center['arrows'],
                 'flow' => $flow,
                 'extras' => $extras,
@@ -203,15 +290,20 @@ class QuickActions
         return $centers;
     }
 
-    /** @return array<string, array{key: string, label: string, icon: string, url: string, modal: null}> */
+    /** @return array<string, array{key: string, label: string, icon: string, url: ?string, modal: ?string}> */
     private static function linkItems(string $ui): array
     {
         $items = [];
         foreach (self::links() as $key => $def) {
             [$class, $page, $parameters] = $def['filament'] + [1 => null, 2 => []];
-            $allowed = $ui === self::FILAMENT
-                ? $class::canAccess() && ($def['allow'] === null || LegacyAccess::allows($def['allow']))
-                : LegacyAccess::allows($def['classic']['allow'] ?? $def['classic']['page']);
+            $classic = $def['classic'];
+            $modal = $ui === self::CLASSIC ? ($classic['modal'] ?? null) : null;
+            $allowed = match (true) {
+                $ui === self::FILAMENT => $class::canAccess() && ($def['allow'] === null || LegacyAccess::allows($def['allow'])),
+                $modal !== null => LegacyAccess::can($classic['can']),
+                default => LegacyAccess::allows($classic['allow'] ?? EnsureAllowedUrl::legacyPage($classic['page']))
+                    && (empty($classic['allBranches']) || Legacy::branch() === 0),
+            };
             if (! $allowed) {
                 continue;
             }
@@ -220,10 +312,12 @@ class QuickActions
                 'key' => $key,
                 'label' => $def['label'],
                 'icon' => $ui === self::FILAMENT ? $def['heroicon'] : $def['fa'],
-                'url' => $ui === self::FILAMENT
-                    ? ($page !== null ? $class::getUrl($page, $parameters) : $class::getUrl($parameters))
-                    : url('/'.$def['classic']['page']).(isset($def['classic']['query']) ? '?'.http_build_query($def['classic']['query']) : ''),
-                'modal' => null,
+                'url' => match (true) {
+                    $ui === self::FILAMENT => $page !== null ? $class::getUrl($page, $parameters) : $class::getUrl($parameters),
+                    $modal !== null => null,
+                    default => url('/'.$classic['page']).(isset($classic['query']) ? '?'.http_build_query($classic['query']) : ''),
+                },
+                'modal' => $modal,
             ];
         }
 

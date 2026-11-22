@@ -9,7 +9,8 @@ use Throwable;
 
 /**
  * The home page every user lands on after login (Legacy::homeRedirect), QuickBooks Desktop style:
- * the Vendor, Customer and Bank Centers (App\Support\QuickActions::centers). Next to it, on its own
+ * the Vendor, Customer, Bank, Metal, Inventory and Company Centers (App\Support\QuickActions::centers).
+ * Next to it, on its own
  * "Insights" tab, the four widgets of App\Services\HomeDashboard, each loaded over AJAX from widget()
  * with its own spinner, so a slow figure never holds the page. The panel's Home and Insights pages
  * (App\Filament\Pages) show the same.

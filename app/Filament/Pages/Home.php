@@ -10,7 +10,8 @@ use Filament\Support\Icons\Heroicon;
 
 /**
  * The panel's home page (/admin), the Classic /home (Pages\HomeController) in panel form, QuickBooks
- * Desktop style: the Vendor, Customer and Bank Centers of App\Support\QuickActions::centers(), each
+ * Desktop style: the Vendor, Customer, Bank, Metal, Inventory and Company Centers of
+ * App\Support\QuickActions::centers(), each
  * icon shown only to a role that may open it. The widgets are on the Insights tab (Insights).
  */
 class Home extends Dashboard
