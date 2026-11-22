@@ -1,6 +1,6 @@
 {{--
-  The home page (Pages\HomeController; the panel's Home page shows the same): the Vendor, Customer and Bank
-  Centers of App\Support\QuickActions::centers(), QuickBooks Desktop style. The widgets are on Insights.
+  The home page (Pages\HomeController; the panel's Home page shows the same): the Vendor, Customer, Bank,
+  Metal, Inventory and Company Centers of App\Support\QuickActions::centers(), QuickBooks Desktop style. The widgets are on Insights.
 --}}
 @extends('layouts.app')
 

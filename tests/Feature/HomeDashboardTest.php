@@ -7,8 +7,18 @@ use App\Filament\Pages\DailyReport\Received;
 use App\Filament\Pages\DailyReport\Sales;
 use App\Filament\Pages\Home;
 use App\Filament\Pages\Insights;
+use App\Filament\Pages\GeneralSettings;
 use App\Filament\Pages\Reports\BalanceSheet;
 use App\Filament\Pages\Reports\ChartOfAccounts;
+use App\Filament\Pages\Reports\GeneralLedger;
+use App\Filament\Pages\Reports\TradingProfitAndLoss;
+use App\Filament\Pages\Reports\TrialBalance;
+use App\Filament\Pages\Reports\VatReturn;
+use App\Filament\Pages\TransferMetal;
+use App\Filament\Resources\Barcodes\BarcodeResource;
+use App\Filament\Resources\FixMetals\FixMetalResource;
+use App\Filament\Resources\Items\ItemResource;
+use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
 use App\Filament\Widgets\Home\AlertsReminders;
 use App\Filament\Widgets\Home\CashBank;
 use App\Filament\Widgets\Home\GoldStock;
@@ -28,7 +38,7 @@ use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * The home page of both UIs (the Vendor / Customer / Bank Centers and the "+ New" menu,
+ * The home page of both UIs (the Vendor / Customer / Bank / Metal / Inventory / Company Centers and the "+ New" menu,
  * App\Support\QuickActions) and its Insights tab (App\Services\HomeDashboard): permissions, branch
  * rule, and figures equal to the reports they summarise.
  *
@@ -105,16 +115,50 @@ class HomeDashboardTest extends TestCase
             $this->assertSame(array_keys(QuickActions::definitions()), array_keys(QuickActions::items($ui)), $ui);
             $this->assertSame(QuickActions::GROUPS, array_keys(QuickActions::menu($ui)), $ui);
             $centers = QuickActions::centers($ui);
-            $this->assertSame(['vendors', 'customers', 'banking'], array_keys($centers), $ui);
+            $this->assertSame(['vendors', 'customers', 'banking', 'metal', 'inventory', 'company'], array_keys($centers), $ui);
             $this->assertSame(['bill', 'pay'], array_column($centers['vendors']['flow'], 'key'), $ui);
             $this->assertSame(['purchasereturn', 'fixbills', 'suppliers', 'supplierbalances'], array_column($centers['vendors']['extras'], 'key'), $ui);
             $this->assertSame(['invoice', 'receive'], array_column($centers['customers']['flow'], 'key'), $ui);
             $this->assertSame(['salesreturn', 'customers', 'partybalances'], array_column($centers['customers']['extras'], 'key'), $ui);
             $this->assertSame(['expense', 'transfer', 'journal'], array_column($centers['banking']['flow'], 'key'), $ui);
             $this->assertSame(['bankaccounts', 'chartofaccounts', 'dailyreport'], array_column($centers['banking']['extras'], 'key'), $ui);
+            $this->assertSame(['opening', 'fixing', 'revaluation'], array_column($centers['metal']['flow'], 'key'), $ui);
+            $this->assertSame(['exchange', 'fixings', 'fixingreport', 'metalposition'], array_column($centers['metal']['extras'], 'key'), $ui);
+            $this->assertSame(['item', 'transfermetal', 'stocktaking'], array_column($centers['inventory']['flow'], 'key'), $ui);
+            $this->assertSame(['items', 'barcodes', 'branchstock', 'stockledger', 'stockaging'], array_column($centers['inventory']['extras'], 'key'), $ui);
+            $this->assertSame(['pnl', 'balancesheet', 'vatreturn'], array_column($centers['company']['flow'], 'key'), $ui);
+            $this->assertSame(['trialbalance', 'generalledger', 'transactionsearch', 'reminder', 'settings'], array_column($centers['company']['extras'], 'key'), $ui);
+            $this->assertFalse($centers['metal']['arrows'] || $centers['inventory']['arrows'] || $centers['company']['arrows'], $ui);
             $this->assertNotNull($centers['customers']['url'], $ui);
+            $this->assertNotNull($centers['metal']['url'], $ui);
+            $this->assertNotNull($centers['inventory']['url'], $ui);
+            $this->assertNull($centers['company']['url'], $ui); // no report center page
             // the centers' lists and reports never reach the "+ New" menu
-            $this->assertArrayNotHasKey('dailyreport', QuickActions::items($ui), $ui);
+            foreach (['dailyreport', 'transfermetal', 'stocktaking', 'pnl', 'settings'] as $key) {
+                $this->assertArrayNotHasKey($key, QuickActions::items($ui), $ui.' '.$key);
+            }
+        }
+
+        // the new centers open the same pages as the sidebars
+        $urls = fn (string $ui) => array_column(array_merge(...array_values(array_map(fn ($c) => [...$c['flow'], ...$c['extras']], QuickActions::centers($ui)))), null, 'key');
+        $classic = $urls(QuickActions::CLASSIC);
+        $branch = (int) Legacy::visibleBranches()->first()->id;
+        foreach (['fixings' => '/viewfixings', 'fixingreport' => '/fixingreport', 'metalposition' => '/profitandlosssheet', 'items' => '/viewitems',
+            'barcodes' => '/viewbarcodes', 'branchstock' => '/branch?branch='.$branch, 'stockledger' => '/stockledger', 'stockaging' => '/stockaging',
+            'stocktaking' => '/newstocktaking?branch=0', 'pnl' => '/tradingprofitandloss', 'balancesheet' => '/balancesheet1', 'vatreturn' => '/vatreturn',
+            'trialbalance' => '/trialbalance', 'generalledger' => '/generalledger', 'transactionsearch' => '/transactionsearch', 'settings' => '/generalset'] as $key => $path) {
+            $this->assertSame(url($path), $classic[$key]['url'], $key);
+        }
+        $this->assertSame('transfermetlamodal', $classic['transfermetal']['modal']);
+        $this->assertSame('additemmodal', $classic['item']['modal']);
+        $this->assertSame('addremindermodal', $classic['reminder']['modal']);
+        $filament = $urls(QuickActions::FILAMENT);
+        foreach (['fixings' => FixMetalResource::getUrl('index'), 'items' => ItemResource::getUrl('index'), 'barcodes' => BarcodeResource::getUrl('index'),
+            'branchstock' => BranchStock::getUrl(['branch' => $branch]), 'transfermetal' => TransferMetal::getUrl(), 'stocktaking' => MetalStocktakingResource::getUrl('create'),
+            'pnl' => TradingProfitAndLoss::getUrl(), 'balancesheet' => BalanceSheet::getUrl(), 'vatreturn' => VatReturn::getUrl(),
+            'trialbalance' => TrialBalance::getUrl(), 'generalledger' => GeneralLedger::getUrl(), 'settings' => GeneralSettings::getUrl()] as $key => $url) {
+            $this->assertSame($url, $filament[$key]['url'], $key);
+            $this->assertNull($filament[$key]['modal'], $key);
         }
 
         $classic = QuickActions::centers(QuickActions::CLASSIC);
@@ -174,6 +218,54 @@ class HomeDashboardTest extends TestCase
         $this->assertStringContainsString('/createinvoice?branch=0', $html);
         $this->assertStringNotContainsString('/enterbill?branch=0', $html);
         $this->assertStringNotContainsString('>Suppliers<', $html);
+    }
+
+    public function test_the_metal_inventory_and_company_centers_show_only_what_the_role_may_open(): void
+    {
+        // a branch user: items (+ Add Item), the fixing report, the VAT return and the balance sheet page
+        $this->actingAs($this->lowUser('viewitems.php,fixingreport.php,vatreport.php,balancesheet1.php,branch.php', ['item.create'], $this->branch));
+
+        foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
+            $centers = QuickActions::centers($ui);
+            $this->assertSame(['metal', 'inventory', 'company'], array_keys($centers), $ui);
+            $this->assertSame([], $centers['metal']['flow'], $ui);
+            $this->assertSame(['fixingreport'], array_column($centers['metal']['extras'], 'key'), $ui);
+            $this->assertNull($centers['metal']['url'], $ui); // may not open the fixings list
+            $this->assertSame(['item'], array_column($centers['inventory']['flow'], 'key'), $ui);
+            // Stock Ledger is allowed by viewitems.php; Branch Stock opens the user's own branch
+            $this->assertSame(['items', 'branchstock', 'stockledger'], array_column($centers['inventory']['extras'], 'key'), $ui);
+            $this->assertStringContainsString('branch='.$this->branch, $centers['inventory']['extras'][1]['url'], $ui);
+            $this->assertNotNull($centers['inventory']['url'], $ui);
+            // the Balance Sheet is for a user of every branch only (Classic sidebar) / administrators (panel)
+            $this->assertSame(['vatreturn'], array_column($centers['company']['flow'], 'key'), $ui);
+            $this->assertSame([], $centers['company']['extras'], $ui);
+        }
+
+        $html = (string) $this->get('/home')->assertOk()->getContent();
+        $this->assertStringContainsString('Inventory Center', $html);
+        $this->assertStringContainsString('data-target="#additemmodal"', $html);
+        $this->assertStringContainsString(url('/vatreturn'), $html);
+        $this->assertStringNotContainsString(url('/balancesheet1'), $html);
+        $this->assertStringNotContainsString('#transfermetlamodal"', substr($html, strpos($html, 'ej-hcs')));
+        $this->get('/admin')->assertOk()->assertSee(['Metal Center', 'Inventory Center', 'Company Center', 'Fixing Report', 'VAT Return'])
+            ->assertDontSee(['Vendor Center', 'Trial Balance', 'Transfer Metal']);
+    }
+
+    public function test_a_role_with_none_of_their_pages_does_not_get_the_new_centers(): void
+    {
+        $this->actingAs($this->lowUser('viewbills.php,enterbill.php', []));
+
+        foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
+            $centers = QuickActions::centers($ui);
+            $this->assertArrayNotHasKey('metal', $centers, $ui);
+            $this->assertArrayNotHasKey('inventory', $centers, $ui);
+            $this->assertArrayNotHasKey('company', $centers, $ui);
+        }
+
+        // Find Transactions alone (allowed by viewparties.php in Classic) brings the Company Center back
+        $this->actingAs($this->lowUser('viewparties.php', []));
+        $this->assertSame(['transactionsearch'], array_column(QuickActions::centers(QuickActions::CLASSIC)['company']['extras'], 'key'));
+        $this->assertSame(['transactionsearch'], array_column(QuickActions::centers(QuickActions::FILAMENT)['company']['extras'], 'key'));
     }
 
     public function test_the_button_hides_when_nothing_is_allowed(): void
@@ -324,6 +416,15 @@ class HomeDashboardTest extends TestCase
         $this->assertStringNotContainsString('data-home-widget', $html);
         $this->assertLessThan(strpos($html, 'ej-hc-customers'), strpos($html, 'ej-hc-vendors'));
         $this->assertLessThan(strpos($html, 'ej-hc-banking'), strpos($html, 'ej-hc-customers'));
+        // then the Metal, Inventory and Company Centers
+        foreach (['Metal Center', 'Inventory Center', 'Company Center', 'Metal Opening', 'Transfer Metal', 'Branch Stock', 'Profit &amp; Loss', 'VAT Return',
+            'data-target="#transfermetlamodal"', 'data-target="#addremindermodal"', url('/generalset')] as $needle) {
+            $this->assertStringContainsString($needle, $html);
+        }
+        $this->assertLessThan(strpos($html, 'ej-hc-metal'), strpos($html, 'ej-hc-banking'));
+        $this->assertLessThan(strpos($html, 'ej-hc-inventory'), strpos($html, 'ej-hc-metal'));
+        $this->assertLessThan(strpos($html, 'ej-hc-company'), strpos($html, 'ej-hc-inventory'));
+        $this->assertSame(2, substr_count($html, 'ej-hc-arrow"')); // only the Vendor and Customer workflows
 
         // Insights: the four widgets and the branch picker
         $html = (string) $this->get('/insights')->assertOk()->getContent();
@@ -335,7 +436,8 @@ class HomeDashboardTest extends TestCase
         }
         $this->get('/insights/widget/nope')->assertForbidden();
 
-        $this->get('/admin')->assertOk()->assertSee(['Vendor Center', 'Customer Center', 'Bank Center', 'Create Invoice', Insights::getUrl()]);
+        $this->get('/admin')->assertOk()->assertSee(['Vendor Center', 'Customer Center', 'Bank Center', 'Create Invoice', Insights::getUrl(),
+            'Metal Center', 'Inventory Center', 'Company Center', 'Fixing Report', 'Stock Ledger', 'Trial Balance', TransferMetal::getUrl(), GeneralSettings::getUrl()]);
         $this->get(Insights::getUrl())->assertOk()->assertSee(['Insights', 'Branch']);
         foreach ([CashBank::class => 'Total in', GoldStock::class => 'Stock value', TodayActivity::class => 'Latest documents', AlertsReminders::class => 'Alerts'] as $widget => $text) {
             Livewire::test($widget, ['pageFilters' => ['branch' => 0]])->assertOk()->assertSee($text);
