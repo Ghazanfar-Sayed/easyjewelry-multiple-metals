@@ -92,13 +92,13 @@
     {{-- ------------------------------------------------ lines --}}
     @if ($hasLines)
     <x-filament::section>
-        <x-slot name="heading">Items</x-slot>
+        <x-slot name="heading">{{ $this->getService()::LINES_HEADING }}</x-slot>
 
         <table class="audit-table">
             <thead>
                 <tr>
                     @if ($twoColumn)<th style="width:5rem">Change</th>@endif
-                    <th>Item</th>
+                    <th>{{ $this->getService()::LINE_LABEL }}</th>
                     @foreach ($lineFields as $f)<th class="num">{{ $f['label'] }}</th>@endforeach
                 </tr>
             </thead>
@@ -140,7 +140,7 @@
                     </tr>
                 @endif
             @empty
-                <tr><td colspan="{{ count($lineFields) + ($twoColumn ? 2 : 1) }}" class="opacity-75">No items recorded.</td></tr>
+                <tr><td colspan="{{ count($lineFields) + ($twoColumn ? 2 : 1) }}" class="opacity-75">{{ $this->getService()::NO_LINES_TEXT }}</td></tr>
             @endforelse
             </tbody>
         </table>

@@ -2,13 +2,28 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Exceptions\ClosedPeriodException;
+use App\Exceptions\EditConflictException;
+use App\Exceptions\JournalEntryException;
+use App\Http\Controllers\Pages\Concerns\PostsJournalEntries;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of enterjournal.php — "Enter Journal" (tbl_journal). */
+/**
+ * Port of enterjournal.php — "Enter Journal" (tbl_journal).
+ *
+ * PORT-ERA ADDITION: a QuickBooks-style "New general journal entry" with N debit / credit lines
+ * (JournalEntryService) in place of the legacy single From / To / Amount form. Kept from the legacy
+ * page: ?branch= with the branch chooser and validatepermission(), ?currency= reloading the account
+ * and party options, the hidden exchange rate (ajaxedit type 2), the Journal # preview, the
+ * `saveenterjournal` / `enterjournalbranch` / `date` fields the closing date (ClosingDateRules) reads,
+ * and the redirect to /viewjournals.
+ */
 class EnterjournalController extends PageController
 {
+    use PostsJournalEntries;
+
     public function index(Request $request)
     {
         $sessionbranch = Legacy::sessionBranch();
@@ -25,42 +40,33 @@ class EnterjournalController extends PageController
         $rowjournalid = DB::select("SHOW TABLE STATUS LIKE 'tbl_journal'")[0] ?? null;
         $nextjournalid = $rowjournalid->Auto_increment ?? '';
 
-        return view('pages.enterjournal', compact('branch', 'currency', 'nextjournalid'));
+        $options = $this->journalOptions($branch, $currency);
+        $lines = $this->journalFormLines();
+
+        return view('pages.enterjournal', compact('branch', 'currency', 'nextjournalid', 'options', 'lines'));
     }
 
     public function store(Request $request)
     {
-        if ($request->has('saveenterjournal')) {
-            $created_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
-
-            $from_account_input = (string) $request->input('from_account', '');
-            $to_account_input = (string) $request->input('to_account', '');
-
-            $from_party = strpos($from_account_input, 'P') !== false ? 1 : 0;
-            $to_party = strpos($to_account_input, 'P') !== false ? 1 : 0;
-
-            $from_account = str_replace('P-', '', $from_account_input);
-            $to_account = str_replace('P-', '', $to_account_input);
-
-            $id = DB::table('tbl_journal')->insertGetId([
-                'date' => todbdate($request->input('date')),
-                'from_account' => (int) $from_account,
-                'to_account' => (int) $to_account,
-                'from_party' => $from_party,
-                'to_party' => $to_party,
-                'currency' => (int) $request->input('currency'),
-                'exchangerate' => (float) $request->input('exchangerateenterjournal', 0),
-                'memo' => (string) $request->input('memo', ''),
-                'amount' => (float) $request->input('amount', 0),
-                'creator' => Legacy::userId(),
-                'created_at' => $created_at,
-                'branch' => (int) $request->input('enterjournalbranch', 0),
-            ]);
-            recordJournalAudit($id, 'Added', Legacy::userId());
-
-            return redirect('/viewjournals');
+        if (! $request->has('saveenterjournal')) {
+            return back();
         }
 
-        return back();
+        $header = [
+            'date' => (string) $request->input('date'),
+            'branch' => (int) $request->input('enterjournalbranch', 0),
+            'currency' => (int) $request->input('currency'),
+            'exchangerate' => $request->input('exchangerateenterjournal', 0),
+            'memo' => (string) $request->input('memo', ''),
+        ];
+
+        try {
+            $this->journalService()->create($header, $this->postedLines($request), Legacy::userId(),
+                $request->filled('closing_password') ? (string) $request->input('closing_password') : null);
+        } catch (JournalEntryException|ClosedPeriodException|EditConflictException $e) {
+            return $this->journalRefused($e, $request);
+        }
+
+        return redirect('/viewjournals');
     }
 }

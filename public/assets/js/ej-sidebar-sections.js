@@ -19,6 +19,8 @@
  * whose items the role may not open, so a heading never stands on its own.
  *
  * The icon rail (collapsed desktop sidebar) shows every group icon; the headings shrink to dividers.
+ * In the expanded sidebar the open center's groups sit in one rounded panel, Quickbook style: the
+ * first and last group of each center are tagged ej-panel-first / ej-panel-last (markPanels()).
  *
  * Loaded in the <head> so the store is registered on alpine:init. The headings are not part of
  * Filament's markup, so a Livewire re-render of the sidebar drops them; an observer puts them back.
@@ -286,7 +288,36 @@
             h.classList.toggle('ej-nav-hidden', filtering && !sectionHits[h.getAttribute('data-ej-section-heading')]);
         });
 
+        markPanels(ul);
+
         return matches;
+    }
+
+    /**
+     * The open center's groups are drawn as one rounded panel (ej-filament-layout.css), but they are
+     * sibling <li>s of the nav list: tag the first and the last group of each center that the search
+     * left on screen, so the panel gets its top and bottom edges. Called from applyFilter(), which
+     * also runs after every Livewire re-render of the sidebar (see observe()), so the tags come back.
+     */
+    function markPanels(ul) {
+        var shown = {};
+
+        groupsOf(ul).forEach(function (group) {
+            group.classList.remove('ej-panel-first', 'ej-panel-last');
+
+            if (group.classList.contains('ej-nav-hidden')) {
+                return;
+            }
+
+            var key = group.getAttribute('data-ej-section');
+
+            (shown[key] = shown[key] || []).push(group);
+        });
+
+        Object.keys(shown).forEach(function (key) {
+            shown[key][0].classList.add('ej-panel-first');
+            shown[key][shown[key].length - 1].classList.add('ej-panel-last');
+        });
     }
 
     /** The links the search left on screen, in sidebar order. */

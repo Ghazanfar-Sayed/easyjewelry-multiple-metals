@@ -119,13 +119,13 @@
       {{-- ------------------------------------------------ lines --}}
       @if ($hasLines)
       <div class="card">
-        <div class="card-header"><h3 class="card-title">Items</h3></div>
+        <div class="card-header"><h3 class="card-title">{{ $audit['service']::LINES_HEADING }}</h3></div>
         <div class="card-body table-responsive">
           <table class="table table-sm table-bordered audit-table mb-0">
             <thead>
               <tr>
                 @if ($twoColumn)<th style="width:5rem">Change</th>@endif
-                <th>Item</th>
+                <th>{{ $audit['service']::LINE_LABEL }}</th>
                 @foreach ($lineFields as $f)<th class="num">{{ $f['label'] }}</th>@endforeach
               </tr>
             </thead>
@@ -166,7 +166,7 @@
                   </tr>
                 @endif
               @empty
-                <tr><td colspan="{{ count($lineFields) + ($twoColumn ? 2 : 1) }}" class="text-muted">No items recorded.</td></tr>
+                <tr><td colspan="{{ count($lineFields) + ($twoColumn ? 2 : 1) }}" class="text-muted">{{ $audit['service']::NO_LINES_TEXT }}</td></tr>
               @endforelse
             </tbody>
           </table>

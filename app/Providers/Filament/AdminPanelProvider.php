@@ -310,8 +310,8 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(fn () => asset('assets/logo/'.app(SiteConfig::class)->get('widelogopicid').'.png'))
             ->brandLogoHeight('2.5rem')
             ->favicon(asset('favicon.ico'))
-            // "Navy & Pearl": corporate blue with Slate grays; layout chrome (navy topbar, pearl sidebar
-            // and canvas) is in public/css/ej-filament-theme.css. Tailwind's blue shifted one step so
+            // "Navy & Pearl": corporate blue with Slate grays; layout chrome (navy topbar, dark navy
+            // Quickbook-style sidebar, pearl canvas) is in public/css/ej-filament-theme.css. Tailwind's blue shifted one step so
             // shade 600 — buttons, links and active states — is exactly #1D4ED8 (Color::hex() would
             // keep only the hue and render it lighter).
             ->colors([
@@ -352,6 +352,10 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('ai.partials.launcher')->render())
             // Menu search above the sidebar links (filters them as you type; "/" focuses it).
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn (): string => view('filament.sidebar-search')->render())
+            // Quickbook-style sidebar chrome: the brand (logo tile, company name) above the links and the
+            // user card (picture, name, role, sign out) below them. Styles in ej-filament-layout.css.
+            ->renderHook(PanelsRenderHook::SIDEBAR_START, fn (): string => view('filament.sidebar-brand')->render())
+            ->renderHook(PanelsRenderHook::SIDEBAR_FOOTER, fn (): string => view('filament.sidebar-user')->render())
             ->navigationGroups(array_map(fn (string $g) => self::navigationGroup($g), [self::BRANCHES_GROUP, ...self::GROUPS]))
             // Legacy pages not yet rebuilt in Filament stay reachable from the panel sidebar.
             ->navigationItems(self::legacyNavigationItems())

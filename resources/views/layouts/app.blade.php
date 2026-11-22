@@ -32,6 +32,7 @@
   @include('partials.cdns')
   {{-- the home dashboard and the "+ New" menu (shared with the panel) --}}
   <link rel="stylesheet" href="{{ asset('css/ej-home.css') }}?v={{ @filemtime(public_path('css/ej-home.css')) }}">
+  <link rel="stylesheet" href="{{ asset('assets/css/ej-classic-sidebar.css') }}?v={{ @filemtime(public_path('assets/css/ej-classic-sidebar.css')) }}">
   <style>
   i{
     color:white;
@@ -60,48 +61,9 @@
   }
   /* Sidebar center headers: the menu is grouped into the centers of the business, QuickBooks
      style (Customer Center, Supplier Center, ...), so a page is found by what it is for. Clicking
-     one folds the whole center away; the choice is kept in localStorage per browser. */
-  .main-sidebar .nav-header.ej-sidebar-section{
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    margin-top:14px;
-    padding:10px 1rem 6px;
-    font-size:.7rem;
-    font-weight:700;
-    letter-spacing:.1em;
-    text-transform:uppercase;
-    color:rgba(255,255,255,.45);
-    border-top:1px solid rgba(255,255,255,.09);
-    cursor:pointer;
-    -webkit-user-select:none;
-    user-select:none;
-  }
-  .main-sidebar .nav-header.ej-sidebar-section:hover,
-  .main-sidebar .nav-header.ej-sidebar-section:focus-visible{
-    color:rgba(255,255,255,.85);
-    outline:none;
-  }
-  .main-sidebar .nav-header.ej-sidebar-section i{
-    color:inherit;
-    font-size:.85rem;
-  }
-  .main-sidebar .nav-header.ej-sidebar-section i.right{
-    transition:transform .2s ease;
-  }
-  .main-sidebar .nav-header.ej-sidebar-section.ej-collapsed i.right{
-    transform:rotate(-90deg);
-  }
-  .main-sidebar .nav-header.ej-sidebar-section .ej-center-title{
-    display:flex;
-    align-items:center;
-    min-width:0;
-  }
-  .main-sidebar .nav-header.ej-sidebar-section .ej-center-icon{
-    width:1.25rem;
-    margin-right:.5rem;
-    text-align:center;
-  }
+     one folds the whole center away; the choice is kept in localStorage per browser. The look of
+     the whole sidebar (Quickbook style) is public/assets/css/ej-classic-sidebar.css; this one rule
+     stays here so the accordion still folds if that file does not load. */
   .main-sidebar .nav-sidebar > .ej-section-hidden{
     display:none;
   }
@@ -440,32 +402,27 @@
   <!-- /.navbar -->
 
   <!-- Main Sidebar Container -->
-  <aside class="main-sidebar sidebar-dark-primary elevation-4">
+  {{-- #ej-sidebar: the Quickbook look of public/assets/css/ej-classic-sidebar.css; main-sidebar-custom
+       makes room for the user card (.sidebar-custom) at the foot --}}
+  <aside id="ej-sidebar" class="main-sidebar main-sidebar-custom sidebar-dark-primary elevation-4">
     <!-- Brand Logo -->
-    <a href="{{ url('/home') }}" class="brand-link">
-      <img src="{{ asset('assets/logo/'.$logopicid.'.png') }}" class="brand-image img-circle elevation-3" style="opacity: .8">
-      <span class="brand-text font-weight-light"> {{ $company_name }}</span>
+    <a href="{{ url('/home') }}" class="brand-link" title="{{ $company_name }}">
+      <span class="ej-brand-logo"><img src="{{ asset('assets/logo/'.$logopicid.'.png') }}" alt=""></span>
+      <span class="brand-text ej-brand-text">
+        <span class="ej-brand-name">{{ $company_name }}</span>
+        <span class="ej-brand-sub">{{ \App\Support\SoftwareIdentity::name() }}</span>
+      </span>
     </a>
 
     <!-- Sidebar -->
     <div class="sidebar">
-      <!-- Sidebar user (optional) -->
-      <div class="user-panel mt-3 pb-3 mb-3 d-flex">
-        <div class="image">
-          <img src="{{ fetchdp($rowuser->userid) }}" class="img-circle elevation-2" alt="User Image">
-        </div>
-        <div class="info">
-          <a  class="d-block" style="color:white">{{ $rowuser->username }}</a>
-        </div>
-      </div>
-
       <!-- SidebarSearch Form -->
-      <div class="form-inline">
+      <div class="form-inline ej-sidebar-search">
         <div class="input-group" data-widget="sidebar-search" >
-          <input class="form-control form-control-sidebar" type="search" placeholder="Search" aria-label="Search" style="background-color:white;color:black">
+          <input class="form-control form-control-sidebar" type="search" placeholder="Search the menu" aria-label="Search the menu">
           <div class="input-group-append">
-            <button class="btn btn-sidebar" style="background-color:white;">
-              <i class="fas fa-search fa-fw" style="color:red;"></i>
+            <button class="btn btn-sidebar" type="button" aria-label="Search">
+              <i class="fas fa-search fa-fw"></i>
             </button>
           </div>
         </div>
@@ -2335,8 +2292,18 @@
           $headers.each(function () {
             var isOpen = $(this).is($open);
 
+            var $items = $(this).nextUntil('.ej-sidebar-section');
+
             $(this).toggleClass('ej-collapsed', !isOpen).attr('aria-expanded', isOpen ? 'true' : 'false');
-            $(this).nextUntil('.ej-sidebar-section').toggleClass('ej-section-hidden', !isOpen);
+            // the open center's items are drawn as one rounded panel (ej-classic-sidebar.css)
+            $items.toggleClass('ej-section-hidden', !isOpen)
+              .toggleClass('ej-in-panel', isOpen)
+              .removeClass('ej-panel-first ej-panel-last');
+
+            if (isOpen) {
+              $items.first().addClass('ej-panel-first');
+              $items.last().addClass('ej-panel-last');
+            }
           });
 
           try {
@@ -2388,6 +2355,21 @@
       </script>
     </div>
     <!-- /.sidebar -->
+
+    {{-- the signed-in user, kept at the foot of the sidebar (the sign-out link is the user menu's) --}}
+    <?php $sidebarUserMeta = collect([fetchrolename($rowuser->role), $rowuser->useremail])->filter()->implode(' · '); ?>
+    <div class="sidebar-custom ej-user-foot">
+      <div class="ej-user-card">
+        <img src="{{ fetchdp($rowuser->userid) }}" class="ej-user-avatar" alt="">
+        <span class="ej-user-text">
+          <span class="ej-user-card-name">{{ $rowuser->username }}</span>
+          @if ($sidebarUserMeta !== '')
+            <span class="ej-user-card-meta" title="{{ $sidebarUserMeta }}">{{ $sidebarUserMeta }}</span>
+          @endif
+        </span>
+        <a href="{{ url('/signout') }}" class="ej-user-signout" title="Sign out" aria-label="Sign out"><i class="fas fa-sign-out-alt"></i></a>
+      </div>
+    </div>
   </aside>
 
   <!-- Control Sidebar -->

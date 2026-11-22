@@ -45,6 +45,13 @@ class InvoiceAuditService
     /** Whether snapshots carry item lines (a metal transfer is a single item: header only). */
     public const HAS_LINES = true;
 
+    /** The detail pages' lines card: its heading, the first column's header and the empty text. */
+    public const LINES_HEADING = 'Items';
+
+    public const LINE_LABEL = 'Item';
+
+    public const NO_LINES_TEXT = 'No items recorded.';
+
     /** List column showing the audit row's `total` and how it is formatted (amount|weight|qty|rate). */
     public const TOTAL_LABEL = 'Total';
 

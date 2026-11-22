@@ -9,6 +9,32 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
+## 2026-11-21 — General Journal with lines, Classic pages (port-era feature; keep on re-port)
+
+Source: **no legacy source** — a QuickBooks-style multi-line General Journal replacing the legacy
+one-row From / To / Amount journal. Storage stays legacy-shaped (paired `tbl_journal` rows linked by
+`entry_no`, `App\Services\JournalEntryService`, foundation commit `631e835`), so every reader of
+`tbl_journal` is unchanged.
+
+* `enterjournal.php` → `EnterjournalController` + `pages/enterjournal.blade.php`: the form is now
+  `partials/general-journal-form` (+ `general-journal-line`, `general-journal-styles`, classes `gj-`),
+  posting `lines[<key>][account|debit|credit]`; the controller calls `JournalEntryService::create()`
+  (trait `Pages/Concerns/PostsJournalEntries`). Kept: `?branch=` + chooser + `validatepermission()`,
+  `?currency=` reload, `fetchselectaccount`/`fetchselectparty` options, hidden `exchangerateenterjournal`
+  (ajaxedit type 2), `date` / `enterjournalbranch` / `saveenterjournal` (ClosingDateRules), redirect to
+  `/viewjournals`. A legacy-shaped post (`from_account` / `to_account` / `amount`) still saves as two lines.
+* `editjournal.php` → `EditjournalController`: edits the whole entry (`JournalEntryService::update()`
+  with the `<x-edit-guard doc="journal">` token); `?id=` of any row redirects to `?id=<entry key>`.
+* `viewjournals.php` → `ViewjournalsController`: one row per entry, summary cards in the base currency,
+  GET filters `q`, `fromdate` / `todate` (default this month; empty = all dates), `branch`, `account`,
+  `currency`; delete = ajaxdelete 37 (whole entry).
+* `viewjournal.php` → `ViewjournalController`: `load()` of any row id; lines link to
+  `/accountstatement` / `/partystatement`.
+
+If a newer legacy `enterjournal.php` / `editjournal.php` / `viewjournals.php` / `viewjournal.php` arrives,
+port its intent into these pages — do **not** overwrite them with the one-row form. Grep marker:
+`PORT-ERA ADDITION` + "multi-line General Journal".
+
 ## 2026-11-02 — AI Assistant (port-era feature, no legacy file)
 
 Source: **no legacy source** — a new feature (README "AI Assistant"). What a re-port of these legacy
