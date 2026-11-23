@@ -290,6 +290,18 @@ html:not(.dark) .fi-topbar .fi-global-search-field .fi-input-wrp .fi-icon {
     color: var(--ej-sb-icon);
 }
 
+.fi-main-sidebar .ej-nav-collapse-all {
+    border-color: var(--ej-sb-field-line);
+    background-color: var(--ej-sb-field);
+    color: var(--ej-sb-muted);
+}
+
+.fi-main-sidebar .ej-nav-collapse-all:hover,
+.fi-main-sidebar .ej-nav-collapse-all:focus-visible {
+    background-color: var(--ej-sb-hover);
+    color: #fff;
+}
+
 .fi-main-sidebar .ej-nav-search-rail-btn:hover,
 .fi-main-sidebar .ej-nav-search-rail-btn:focus-visible {
     color: var(--ej-sb-icon-hover);
@@ -302,6 +314,7 @@ html:not(.dark) .fi-topbar .fi-global-search-field .fi-input-wrp .fi-icon {
 .fi-main-sidebar .ej-nav-section-btn:focus-visible,
 .fi-main-sidebar .ej-nav-search-input:focus,
 .fi-main-sidebar .ej-nav-search-rail-btn:focus-visible,
+.fi-main-sidebar .ej-nav-collapse-all:focus-visible,
 .fi-main-sidebar .ej-sb-brand:focus-visible,
 .fi-main-sidebar .ej-sb-user-avatar-link:focus-visible,
 .fi-main-sidebar .ej-sb-user-logout:focus-visible {

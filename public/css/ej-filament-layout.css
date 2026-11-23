@@ -554,10 +554,41 @@
     padding: var(--ej-space-3) var(--ej-space-1) var(--ej-space-1);
 }
 
+.ej-nav-search-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
 .ej-nav-search-field {
     position: relative;
     display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
     align-items: center;
+}
+
+/* Collapse all, beside the search field (expanded sidebar only) */
+.ej-nav-collapse-all {
+    display: flex;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    transition: background-color .15s ease, color .15s ease;
+}
+
+.ej-nav-collapse-all svg {
+    width: 1.125rem;
+    height: 1.125rem;
+}
+
+.ej-nav-collapse-all:focus-visible {
+    outline: 2px solid;
+    outline-offset: -1px;
 }
 
 .ej-nav-search-icon {

@@ -421,12 +421,16 @@
             </button>
           </div>
         </div>
+        {{-- Collapse all: folds every open center and group (script at the foot of the sidebar) --}}
+        <button type="button" id="ej-collapse-all" class="ej-collapse-all" title="Collapse all" aria-label="Collapse all menu groups" aria-controls="ej-sidebar-menu">
+          <i class="fas fa-angle-double-up" aria-hidden="true"></i>
+        </button>
       </div>
 
       <!-- Sidebar Menu -->
       <nav class="mt-2">
         {{-- data-accordion: opening a group closes the one that was open, so only one is ever unfolded --}}
-        <ul class="nav nav-pills nav-sidebar flex-column nav-child-indent" data-widget="treeview" role="menu" data-accordion="true">
+        <ul class="nav nav-pills nav-sidebar flex-column nav-child-indent" id="ej-sidebar-menu" data-widget="treeview" role="menu" data-accordion="true">
 
         @php
             // The sidebar's information architecture: the centers of AdminPanelProvider::CENTERS
@@ -2203,11 +2207,48 @@
         var current = exact || loose;
         var openSection = $();
 
+        // "Collapse all" (the button beside the search) keeps everything folded, page after page,
+        // until a center or a group is opened again: the page being shown is still highlighted but
+        // its center and group stay shut. The same key as the panel sidebar
+        // (public/assets/js/ej-sidebar-sections.js), so both UIs agree.
+        var FOLDED = 'ej-sidebar-all-folded';
+
+        function allFolded() {
+          try {
+            return localStorage.getItem(FOLDED) === '1';
+          } catch (e) {
+            return false;   // storage switched off
+          }
+        }
+
+        function setAllFolded(on) {
+          try {
+            if (on) {
+              localStorage.setItem(FOLDED, '1');
+            } else {
+              localStorage.removeItem(FOLDED);
+            }
+          } catch (e) {
+            // storage switched off: the button still folds this page
+          }
+        }
+
+        var folded = allFolded();
+        var $nav = $('.main-sidebar .nav-sidebar');
+
         if (current) {
-          var group = current.addClass('active').parents('li.nav-item').addClass('menu-open');
+          var group = current.addClass('active').parents('li.nav-item');
 
           group.children('a.nav-link').addClass('active');
-          openSection = group.last().prevAll('.ej-sidebar-section').first();
+
+          if (!folded) {
+            group.addClass('menu-open');
+            openSection = group.last().prevAll('.ej-sidebar-section').first();
+          }
+        }
+
+        if (folded) {
+          $nav.find('li.nav-item.menu-open').removeClass('menu-open');   // e.g. Branches on a branch page
         }
 
         // One group open at a time.
@@ -2230,6 +2271,10 @@
           event.stopImmediatePropagation();
 
           var opening = !$group.hasClass('menu-open');
+
+          if (opening) {
+            setAllFolded(false);
+          }
 
           // every other group at this level folds away, whatever it was in the middle of
           $group.siblings('li.nav-item').children('ul.nav-treeview').each(function () {
@@ -2290,7 +2335,9 @@
 
         var $start;
 
-        if (openSection.length) {
+        if (folded) {
+          $start = $();                                                     // "Collapse all"
+        } else if (openSection.length) {
           $start = openSection;                                             // the page being shown
         } else if (remembered === '') {
           $start = $();                                                     // all folded on purpose
@@ -2314,8 +2361,40 @@
 
           event.preventDefault();
 
+          if ($(this).hasClass('ej-collapsed')) {
+            setAllFolded(false);
+          }
+
           // clicking the open one folds it too, leaving nothing open
           showSection($(this).hasClass('ej-collapsed') ? $(this) : $());
+        });
+
+        // Collapse all: every open group slides shut, then the open center folds away, and nothing
+        // is remembered as open (FOLDED above). A group opened on load is open through AdminLTE's
+        // CSS (.menu-open) alone, so its list is given an inline display first, or removing the
+        // class would hide it at once instead of sliding.
+        $('#ej-collapse-all').on('click', function () {
+          $nav.find('li.nav-item').each(function () {
+            var $group = $(this);
+            var $menu = $group.children('ul.nav-treeview');
+
+            if (!$menu.length || (!$group.hasClass('menu-open') && !$menu.is(':visible'))) {
+              return;
+            }
+
+            $menu.stop(true, true).show();
+            $group.removeClass('menu-open menu-is-opening');
+            $menu.slideUp(200);
+          });
+
+          var $items = $headers.not('.ej-collapsed').nextUntil('.ej-sidebar-section').filter(':visible');
+
+          setAllFolded(true);
+
+          $items.stop(true, true).slideUp(200).promise().done(function () {
+            $items.css('display', '');   // .ej-section-hidden hides them from here on
+            showSection($());
+          });
         });
 
       })();

@@ -13,7 +13,11 @@
  *   - on load the center holding the page being shown opens, otherwise the one left open last time,
  *     and on a first visit the first center;
  *   - the choice is kept in localStorage under the classic sidebar's key, so both UIs agree. The key
- *     of the old sections ('ej-sidebar-section') is removed: its values name sections that are gone.
+ *     of the old sections ('ej-sidebar-section') is removed: its values name sections that are gone;
+ *   - "Collapse all" (the button beside the menu search, collapseAll()) folds every center and every
+ *     group; Filament's own store keeps the groups folded, and the classic sidebar's
+ *     'ej-sidebar-all-folded' flag keeps the center of the page being shown and its group shut on the
+ *     next pages too, until a center or a group is opened again.
  *
  * A heading is only added for a center that has a group on the page: Filament leaves out a group
  * whose items the role may not open, so a heading never stands on its own.
@@ -47,6 +51,29 @@
     function remember(key) {
         try {
             window.localStorage.setItem(STORE, key);
+        } catch (e) {
+            // see read()
+        }
+    }
+
+    /** "Collapse all" was the last word: nothing opens by itself on the next page (see the header). */
+    var FOLDED = 'ej-sidebar-all-folded';
+
+    function allFolded() {
+        try {
+            return window.localStorage.getItem(FOLDED) === '1';
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function setAllFolded(on) {
+        try {
+            if (on) {
+                window.localStorage.setItem(FOLDED, '1');
+            } else {
+                window.localStorage.removeItem(FOLDED);
+            }
         } catch (e) {
             // see read()
         }
@@ -182,7 +209,9 @@
         var remembered = read();
         var key;
 
-        if (active) {
+        if (allFolded()) {
+            key = '';                                       // "Collapse all"
+        } else if (active) {
             key = active.getAttribute('data-ej-section');   // the page being shown
         } else if (remembered === '') {
             key = '';                                       // all folded on purpose
@@ -202,7 +231,7 @@
         var ul = list();
         var sidebar = window.Alpine.store('sidebar');
 
-        if (!ul || !sidebar || typeof sidebar.groupIsCollapsed !== 'function') {
+        if (!ul || !sidebar || typeof sidebar.groupIsCollapsed !== 'function' || allFolded()) {
             return;
         }
 
@@ -453,6 +482,35 @@
 
                 this.open = this.open === key ? '' : key;
                 remember(this.open);
+
+                if (this.open !== '') {
+                    setAllFolded(false);
+                }
+            },
+
+            /**
+             * The "Collapse all" button: every collapsible group is folded through Filament's own
+             * store (collapseGroup(), persisted under its 'collapsedGroups' key), the open center is
+             * folded and remembered as such, and the flag keeps the page's own center and group
+             * shut on the next pages. A menu search counts every group as open, so it is cleared.
+             */
+            collapseAll: function () {
+                var sidebar = window.Alpine.store('sidebar');
+
+                this.query = '';
+                setAllFolded(true);
+
+                if (sidebar && typeof sidebar.collapseGroup === 'function') {
+                    Array.prototype.forEach.call(
+                        document.querySelectorAll('#fi-main-sidebar .fi-sidebar-group.fi-collapsible[data-group-label]'),
+                        function (group) {
+                            sidebar.collapseGroup(group.getAttribute('data-group-label'));
+                        },
+                    );
+                }
+
+                this.open = '';
+                remember('');
             },
 
             /** Enter in the search field: open the first link left. */
@@ -507,6 +565,16 @@
         }
 
         var groupIsCollapsed = sidebar.groupIsCollapsed;
+        var toggleCollapsedGroup = sidebar.toggleCollapsedGroup;
+
+        // Unfolding a group by hand ends "Collapse all" (see the header).
+        sidebar.toggleCollapsedGroup = function (label) {
+            if (groupIsCollapsed.call(this, label)) {
+                setAllFolded(false);
+            }
+
+            return toggleCollapsedGroup.call(this, label);
+        };
 
         sidebar.groupIsCollapsed = function (label) {
             var sections = window.Alpine.store('ejNavSections');
