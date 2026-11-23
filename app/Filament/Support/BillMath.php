@@ -227,11 +227,11 @@ final class BillMath
         // divides by the exchange rate — see App\Filament\Support\KaratPricing.
         // The form's "Karat Rates" toggle (header 'karatrates' = false) disconnects them for this
         // bill, so every line prices from the bill's own (manual) Rate (Ounce).
-        $karatValue = ($header['karatrates'] ?? true) ? KaratPricing::metalValue(
+        $karatValue = KaratPricing::forDocument(
             $line,
-            $header['metalozrate'] ?? 0,
+            $header,
             $divideMetalByExchangeRate ? ($header['exchangerate'] ?? 1) : null,
-        ) : null;
+        );
         $metalvalue = $karatValue ?? self::metalValue($line['pweight'], $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $divideMetalByExchangeRate);
 
         if ($variant === self::WHOLESALE) {

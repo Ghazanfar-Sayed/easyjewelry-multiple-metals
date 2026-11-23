@@ -55,6 +55,41 @@ class KaratPricing
         return $exchangerate > 0 ? $value / $exchangerate : $value;
     }
 
+    /** The header key of the document's "Karat Rates" switch (BillMath / InvoiceMath header arrays). */
+    public const SWITCH = 'karatrates';
+
+    /**
+     * Whether the document's "Karat Rates" switch is on. On (the default, and what a header that
+     * never mentions it means) the lines are priced at the navbar karat rates — typed by hand in the
+     * Karat rates dropdown or synced automatically from the online feed (App\Services\GoldRateFeed).
+     * Off ("Manual"), the document is disconnected from them and every line prices from its own,
+     * manually typed Rate (Ounce). Not stored on the document: a form switch for one save only.
+     *
+     * @param  array<string, mixed>  $header
+     */
+    public static function linked(array $header): bool
+    {
+        $value = $header[self::SWITCH] ?? true;
+
+        if (is_string($value)) {
+            return ! in_array(strtolower(trim($value)), ['0', 'false', 'off', 'no', ''], true);
+        }
+
+        return $value === null ? true : (bool) $value;
+    }
+
+    /**
+     * metalValue() for a document: null (the caller's own Rate (Ounce) formula) when its
+     * "Karat Rates" switch is off, the karat rate value otherwise. Shared by bills and invoices.
+     *
+     * @param  array<string, mixed>  $line
+     * @param  array<string, mixed>  $header  metalozrate and the 'karatrates' switch are read
+     */
+    public static function forDocument(array $line, array $header, mixed $exchangerate = null): ?float
+    {
+        return self::linked($header) ? self::metalValue($line, $header['metalozrate'] ?? 0, $exchangerate) : null;
+    }
+
     /** The same parsing of a displayed number the maths classes do (AutoNumeric writes "1,234.56"). */
     private static function num(mixed $value): float
     {
