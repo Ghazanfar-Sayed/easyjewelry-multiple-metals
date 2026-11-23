@@ -200,7 +200,7 @@ class TradingProfitService
      * Making cost of the lines a Sales / Purchase Return document took out of stock: the making
      * the company carried on that metal, as opposed to the making charged to the party.
      *
-     *   barcoded      tbl_item_barcode.unitmaking × its gweight (as makingpnlbybarcode.php)
+     *   barcoded      tbl_item_barcode.unitmaking × its gweight (as the legacy makingpnlbybarcode.php)
      *   non-barcoded  the item + branch stock rate (fetchnonbarcodemakingrate()) × the line gweight
      *
      * Stock never records the rate a non-barcoded line left at, so that one is today's

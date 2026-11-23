@@ -34,7 +34,7 @@ use Illuminate\Support\Facades\DB;
  *  rows of the same piece is internal and left out; with one branch it is an In or an Out.
  *  Value = the piece's own cost (specific identification, no FIFO): its metal at the cost per
  *  pure gram of the bill line it was bought on (line subtotal − making, excl. VAT, in the base
- *  currency) + its making (unitmaking × gweight, as Making PnL by Barcode). A piece with no priced
+ *  currency) + its making (unitmaking × gweight, as the Trading P&L). A piece with no priced
  *  bill (opening, exchange, sales return, Unfix bill) is DEEMED at the item's average priced
  *  purchase cost per gram up to that date, else the gold rate of the date (ReferencePrice), and
  *  is flagged.

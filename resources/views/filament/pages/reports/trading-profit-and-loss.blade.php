@@ -226,8 +226,7 @@
 
         <p class="ej-pnl-note" style="margin-top:.75rem">
             Every amount is VAT free and converted to {{ $abb }} with the document's own exchange rate.
-            Item-level profit has its own reports: "Making PnL" for barcoded pieces and the FIFO block on the
-            "Profit &amp; Loss" sheet for non-barcoded items.
+            Non-barcoded item profit has its own report: the FIFO block on the "Profit &amp; Loss" sheet.
         </p>
     </x-filament::section>
 

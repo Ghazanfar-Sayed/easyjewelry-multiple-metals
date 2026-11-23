@@ -224,8 +224,8 @@ class MetalrevaluationController extends PageController
      * The pieces a revaluation may touch: in stock, in this branch, matching the filter.
      *
      * available / layaway / soldtoshopify all have to be clear — revaluing a sold piece would
-     * silently rewrite the making profit of a closed invoice, because MakingPnlByBarcode reads
-     * the live barcode row. Deliberately NOT filtering `gweight != 0` the way
+     * silently rewrite the making profit of a closed invoice, because the Trading P&L
+     * (TradingProfitService) reads the live barcode row's making. Deliberately NOT filtering `gweight != 0` the way
      * getavailableitems() does: a piece whose weight was never entered is exactly what a
      * revaluation is for.
      */

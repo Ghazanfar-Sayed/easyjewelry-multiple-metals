@@ -488,8 +488,8 @@
                 'openings'             => $page(['partyopenings', 'accountopenings', 'openmetal', 'viewopeningsm']),
                 // Report Center (Transaction Search, added after the port, is allowed by viewparties.php)
                 'reportsfinancial'     => $page(['profitandlosssheet', 'companybalancesheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
-                'reportssales'         => $page([...$salesReports, ...$purchaseReports, 'xreport']),
-                'reportsstock'         => $page(['viewitems', 'stockaging', 'soldoutreportbyvendor', 'makingpnlbybarcode', 'fixingreport']),
+                'reportssales'         => $page([...$salesReports, ...$purchaseReports]),
+                'reportsstock'         => $page(['viewitems', 'stockaging', 'fixingreport']),
                 'reportsaccountant'    => $page(['partybalances', 'accountbalances', 'profitandlosssheet', 'viewparties']) || $isAdmin,
                 // VAT Center (added after the port): the return, the codes, the VAT Report and the page of each of its lines
                 'vatfiling'            => $page('vatreport'),
@@ -1712,14 +1712,6 @@
                     </a>
                   </li>
                   @endif
-                  @if ($page('xreport'))
-                  <li class="nav-item">
-                    <a href="{{ url('/xreport') }}" class="nav-link">
-                      <i class="far fa-circle nav-icon"></i>
-                      <p>X Report</p>
-                    </a>
-                  </li>
-                  @endif
                 </ul>
               </li>
         @endif
@@ -1745,22 +1737,6 @@
                     <a href="{{ url('/stockaging') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Stock Aging</p>
-                    </a>
-                  </li>
-                  @endif
-                  @if ($page('soldoutreportbyvendor'))
-                  <li class="nav-item">
-                    <a href="{{ url('/soldoutreportbyvendor') }}" class="nav-link">
-                      <i class="far fa-circle nav-icon"></i>
-                      <p>Sold Out</p>
-                    </a>
-                  </li>
-                  @endif
-                  @if ($page('makingpnlbybarcode'))
-                  <li class="nav-item">
-                    <a href="{{ url('/makingpnlbybarcode') }}" class="nav-link">
-                      <i class="far fa-circle nav-icon"></i>
-                      <p>Making PnL</p>
                     </a>
                   </li>
                   @endif
