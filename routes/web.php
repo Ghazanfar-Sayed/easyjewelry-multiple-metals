@@ -364,7 +364,6 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/partyopeningauditdetail', [Pages\PartyopeningauditdetailController::class, 'index'])->name('partyopeningauditdetail');
         Route::get('/accountopeningaudit', [Pages\AccountopeningauditController::class, 'index'])->name('accountopeningaudit');
         Route::get('/accountopeningauditdetail', [Pages\AccountopeningauditdetailController::class, 'index'])->name('accountopeningauditdetail');
-        Route::get('/makingpnlbybarcode', [Pages\MakingpnlbybarcodeController::class, 'index'])->name('makingpnlbybarcode');
         Route::get('/multipletransfermetal', [Pages\MultipletransfermetalController::class, 'index'])->name('multipletransfermetal');
         Route::get('/newstocktaking', [Pages\NewstocktakingController::class, 'index'])->name('newstocktaking');
         Route::post('/newstocktaking', [Pages\NewstocktakingController::class, 'store']);
@@ -446,7 +445,6 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/shopifysold', [Pages\ShopifysoldController::class, 'index'])->name('shopifysold');
         Route::get('/shopifysyncinventory', [Pages\ShopifysyncinventoryController::class, 'index'])->name('shopifysyncinventory');
         Route::get('/shopifytobeadded', [Pages\ShopifytobeaddedController::class, 'index'])->name('shopifytobeadded');
-        Route::get('/soldoutreportbyvendor', [Pages\SoldoutreportbyvendorController::class, 'index'])->name('soldoutreportbyvendor');
         Route::get('/stockaging', [Pages\StockagingController::class, 'index'])->name('stockaging');
         Route::get('/stockledger', [Pages\StockledgerController::class, 'index'])->name('stockledger');
         Route::get('/updateopening', [Pages\UpdateopeningController::class, 'index'])->name('updateopening');
@@ -565,7 +563,6 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/editrole', [Pages\EditroleController::class, 'store']);
         Route::get('/voucherc', [Pages\VouchercController::class, 'index'])->name('voucherc');
         Route::get('/voucherm', [Pages\VouchermController::class, 'index'])->name('voucherm');
-        Route::get('/xreport', [Pages\XreportController::class, 'index'])->name('xreport');
     });
 });
 

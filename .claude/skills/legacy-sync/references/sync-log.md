@@ -9,6 +9,26 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
+## 2026-11-23 — REMOVED ON PURPOSE: X Report, Making PnL, Sold Out (do NOT port again)
+
+Source: the user's request ("I don't want these reports"). These three legacy pages were ported and
+then deleted from the Laravel app, Classic and Filament, on 2026-11-23. **A future legacy sync must
+skip them** — even when `../ej` or a pasted upload still contains them or changes them:
+
+* `xreport.php` (was `XreportController`, `pages/xreport.blade.php`, Filament `Reports/XReport`)
+* `makingpnlbybarcode.php` (was `MakingpnlbybarcodeController`, `pages/makingpnlbybarcode.blade.php`,
+  Filament `Reports/MakingPnlByBarcode` + `filament/pages/reports/making-pnl-by-barcode.blade.php`)
+* `soldoutreportbyvendor.php` (was `SoldoutreportbyvendorController`, `pages/soldoutreportbyvendor.blade.php`,
+  Filament `Reports/SoldOutByVendor`; its only helper `shopifyskuhandles()` was removed too)
+
+Also gone: their routes, the sidebar entries (Report Center > Sales / Stock & Metal), their nav flags
+in `layouts/app.blade.php`, the Trading P&L link to Making PnL and their tests in
+`ReportDateTimeOrderTest`. Old URLs 404. Stale `tbl_role_permission` / `tbl_pages` rows for these page
+names are harmless and were left. Header menu links to them in a legacy `includes/header.php` diff
+must not be re-added. Grep marker: none (absence is the marker).
+
+---
+
 ## 2026-11-21 — General Journal with lines, Classic pages (port-era feature; keep on re-port)
 
 Source: **no legacy source** — a QuickBooks-style multi-line General Journal replacing the legacy

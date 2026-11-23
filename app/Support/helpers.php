@@ -981,30 +981,6 @@ if (! function_exists('shopifyapicall')) {
     }
 }
 
-if (! function_exists('shopifyskuhandles')) {
-    /**
-     * SKU (first variant) => product handle of every Shopify product, for the "View" links of the
-     * Sold Out by Vendor report. Fetching the whole catalogue page by page took several seconds
-     * per report load, so the index is cached for 10 minutes.
-     *
-     * @return array<string, string>
-     */
-    function shopifyskuhandles(): array
-    {
-        return Cache::remember('shopify:sku-handles', 600, function (): array {
-            $skuIndex = [];
-            foreach (shopifyapicall('products.json')->products as $product) {
-                $sku = trim((string) ($product->variants[0]->sku ?? '')); // Ensure no spaces
-                if (! empty($sku)) {
-                    $skuIndex[$sku] = (string) ($product->handle ?? '');
-                }
-            }
-
-            return $skuIndex;
-        });
-    }
-}
-
 if (! function_exists('fetchavailabilitynonbarcodes')) {
     /** @return array{0:float,1:float,2:float,3:string} [quantity, gweight, pweight, "disabled"|""] */
     function fetchavailabilitynonbarcodes(int|string $itemid, int|string|null $sessionbranch): array

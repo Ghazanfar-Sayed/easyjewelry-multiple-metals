@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * The tbl_item_barcode.in_type / out_type maps every legacy barcode list
  * repeated inline (viewbarcodes.php, viewitemsbylocation.php,
- * barcodeitemsshow.php, makingpnlbybarcode.php): the document table the
+ * barcodeitemsshow.php): the document table the
  * barcode came in / went out with, the label the legacy printed and — new in
  * the Filament UI — a link to that document.
  *
