@@ -2,6 +2,8 @@
 
 namespace App\Filament\Support;
 
+use App\Support\TaxCodeOverride;
+
 /**
  * The arithmetic of the legacy invoice entry pages (createinvoice.php,
  * createinvoicewholesale.php, editinvoice.php — their inline JavaScript), as pure static
@@ -28,7 +30,7 @@ namespace App\Filament\Support;
  *   unitmaking   = totalmaking / gweight       (typing total making)
  *   metalvalue   = (pweight / grams_per_ounce_rate) × (metalexchangerate × metalozrate)
  *   subtotal     = (totalmaking + metalvalue) / exchangerate
- *   vat          = totalmaking × vat% ; total = subtotal + vat
+ *   vat          = (totalmaking / exchangerate) × vat% ; total = subtotal + vat
  *   invoice total = Σtotal + rounding
  *
  * vat% is 0 when the invoice is tax-free (invoicetax = 2) or the item is non-taxable
@@ -142,14 +144,16 @@ class InvoiceMath
 
     // ---------------------------------------------------------------- formulas
 
-    /** VAT percentage of a line: 0 for tax-free invoices and non-taxable items. */
-    public static function lineVatRate(mixed $invoiceTax, mixed $itemTaxable): float
+    /**
+     * VAT percentage of a line: 0 for tax-free invoices and non-taxable items. A line whose tax code a
+     * user chose (FTA plan R1.1, App\Support\TaxCodeOverride) follows that code instead: the VAT rate
+     * for SR, 0 for any other code.
+     */
+    public static function lineVatRate(mixed $invoiceTax, mixed $itemTaxable, mixed $taxCode = null): float
     {
-        if ((int) $invoiceTax === 2 || (int) $itemTaxable === 2) {
-            return 0.0;
-        }
+        $rate = ((int) $invoiceTax === 2 || (int) $itemTaxable === 2) ? 0.0 : self::vatRate();
 
-        return self::vatRate();
+        return TaxCodeOverride::vatPercent($taxCode, $rate, (int) $invoiceTax !== 2);
     }
 
     /** #metalozrate change → metalgrate = (oz / grams_per_ounce) × metalexchangerate ($/oz → AED/g) */
@@ -236,7 +240,9 @@ class InvoiceMath
         $totalmaking = self::num($totalmaking);
         $metalvalue ??= self::wholesaleMetalValue($pweight, $metalozrate, $metalexchangerate);
         $subtotal = self::amount(self::div($totalmaking + $metalvalue, self::num($exchangerate)));
-        $vat = self::amount($totalmaking * ($vatPercent / 100));
+        // the making is in the base currency like the metal value, so its VAT is converted to the
+        // document currency of the subtotal and total (FTA plan F4; the same for AED documents)
+        $vat = self::amount(self::div($totalmaking, self::num($exchangerate)) * ($vatPercent / 100));
         $total = self::amount($subtotal + $vat);
 
         return [$subtotal, $vat, $total];
@@ -275,7 +281,7 @@ class InvoiceMath
      */
     public static function recomputeLine(array $row, array $header, string $mode, ?string $trigger = null): array
     {
-        $vatPercent = self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null);
+        $vatPercent = self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null, $row['tax_code'] ?? null);
 
         // A barcode line starts with the barcode's stored pure weight; the legacy page only
         // replaced it by gweight × purity when one of those two inputs was edited.
@@ -348,7 +354,7 @@ class InvoiceMath
                 $computed['totalmaking'] = self::fmtAmount($row['totalmaking'] ?? 0);
                 [$subtotal, $vat, $total] = self::wholesaleAmounts(
                     $computed['totalmaking'], $computed['pweight'], $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1,
-                    self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null),
+                    self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null, $row['tax_code'] ?? null),
                     KaratPricing::metalValue($row, $header['metalozrate'] ?? 0, null, $computed['pweight'])
                 );
                 $computed['subtotal'] = self::fmtAmount($subtotal);
@@ -445,7 +451,10 @@ class InvoiceMath
         $data['vat'] = $totals['vat'];
         $data['total'] = $totals['total'];
         $data['subtotalmaking'] = $totals['subtotalmaking'];
-        $data['totalmaking'] = self::invoiceTotalMaking($totals['subtotalmaking'], $data['invoicetax'] ?? 1);
+        $data['totalmaking'] = TaxCodeOverride::anyIn($items)
+            // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
+            ? TaxCodeOverride::totalMaking($items, $totals['subtotalmaking'], (int) ($data['invoicetax'] ?? 1) === 1)
+            : self::invoiceTotalMaking($totals['subtotalmaking'], $data['invoicetax'] ?? 1);
 
         if ($mode !== self::WHOLESALE) {
             $data['credit'] = self::amount($data['credit'] ?? 0);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\OpeningPieceEditor;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,9 @@ class ViewopeningsmController extends PageController
                 $disabled = 'disabled';
             }
 
+            // a locked opening: an administrator still corrects its in-stock pieces (delete stays off)
+            $editdisabled = $disabled !== '' && ! (! empty($rowopening->locked) && OpeningPieceEditor::allowed($rowopening)) ? 'disabled' : '';
+
             $totalquantiy += $rowopening->totalquantity;
             $totalgweight += $rowopening->totalgweight;
             $totalpweight += $rowopening->totalpweight;
@@ -67,6 +71,7 @@ class ViewopeningsmController extends PageController
             $rows[] = [
                 'opening' => $rowopening,
                 'disabled' => $disabled,
+                'editdisabled' => $editdisabled,
                 'status' => checkbarcodingstatusbyinid($type, $rowopening->id),
                 'creator' => fetchusername($rowopening->creator),
                 'branchname' => fetchbranchname($rowopening->branch),

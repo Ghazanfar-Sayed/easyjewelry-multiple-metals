@@ -20,6 +20,11 @@ class ModaleditvatcodeController extends Controller
             return back();
         }
 
+        // an FTA code keeps its code: saved lines refer to it (FTA plan F4)
+        if (VatCode::isFtaCode(DB::table('tbl_vat_code')->where('id', $id)->value('code'))) {
+            unset($fields['code']);
+        }
+
         try {
             DB::table('tbl_vat_code')->where('id', $id)->update($fields);
         } catch (QueryException) {

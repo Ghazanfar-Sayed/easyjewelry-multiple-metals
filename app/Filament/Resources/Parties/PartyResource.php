@@ -15,7 +15,6 @@ use App\Support\LegacyAccess;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
 use UnitEnum;
@@ -109,7 +108,11 @@ class PartyResource extends Resource
         $data['type'] = (int) $data['type'];
         $data['currency'] = (int) $data['currency'];
 
-        return $data;
+        // the contact number with its dialling code and the nationality from the country list
+        $data = PartyForm::withContact($data);
+
+        // FTA plan F3: the tax profile, with its nullable dates (after the '' of the legacy columns)
+        return PartyForm::withTax($data);
     }
 
     /**

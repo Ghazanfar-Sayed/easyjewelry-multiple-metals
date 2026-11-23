@@ -3,7 +3,10 @@
      only print path was the DataTables / jsPDF export button).
 
      The figures come from App\Filament\Pages\Reports\PartyStatement::build(), so the sheet and
-     the page can never drift apart. A4 landscape, plain CSS, no CDN library. --}}
+     the page can never drift apart. A4 landscape, plain CSS, no CDN library.
+
+     The printed sheet leaves out the gross weight (debit / credit / balance and the closing gross
+     balance): it shows the pure weight and the amount only. The screen still has the gross columns. --}}
 @extends('print.layout')
 @use('App\Support\PrintLocale')
 

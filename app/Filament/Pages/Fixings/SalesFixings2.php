@@ -82,6 +82,7 @@ class SalesFixings2 extends ReportPage
                 ->url(fn (): string => SoldMetalFixingResource::getUrl('index'))
                 ->visible(fn (): bool => SoldMetalFixingResource::canAccess()),
             $this->printAction(),
+            $this->exportAction(),
         ];
     }
 

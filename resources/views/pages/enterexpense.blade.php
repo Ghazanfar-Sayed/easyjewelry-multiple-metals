@@ -4,6 +4,9 @@
 @section('content')
 <form type="action" method="post"  action="{{ request()->fullUrl() }}">
 @csrf
+{{-- e-invoicing W3: opened from a received e-invoice (banner, header pre-filled, linked on save) --}}
+@include('partials.einvoice-received-banner', ['receivedPrefill' => $receivedPrefill ?? null, 'receivedType' => 'expense',
+    'receivedBranch' => $pagebranch ?? $branch ?? null, 'receivedRate' => '#exchangerateenterexpense'])
 
   <!-- Content Wrapper. Contains page content -->
   <div class="content-wrapper">
@@ -48,6 +51,8 @@
             </div>
 
             <div class="col-md-3">
+
+            @include('partials.cheque-payment-mode')
 
             </div>
 
@@ -118,7 +123,7 @@
 
 
 
-          <div class="col-md-4">
+          <div class="col-md-4 cheque-bank">
             <label>Bank</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group" >
                   <select  class="form-control expense_account" name="expense_account" id="expense_account" autocomplete="off"   required><option value="" disabled selected>Select Bank</option>{!! fetchselectaccount($branch,1,0,$currency) !!}</select>
@@ -134,7 +139,7 @@
 
 
             <div class="col-md-4">
-            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i> <small class="text-danger cheque-party-required" style="display:none">credited with the total</small>
                 <div class="input-group" >
                   <select  class="form-control party" name="party" id="party" autocomplete="off"  ><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch,0,$currency,0,0) !!}</select>
                   <div class="input-group-append">
@@ -199,6 +204,7 @@
             <th width="60%">Account</th>
             <th width="20%">Memo</th>
             <th>Amount</th>
+            <th title="Untick when the VAT of the line cannot be recovered (e.g. entertainment): it is then a cost, not input VAT">VAT recoverable</th>
 
 
 
@@ -322,6 +328,8 @@ if(branch == 0){
 
   $(".party").selectize();
 
+@include('partials.cheque-payment-js')
+
 
 
 
@@ -404,6 +412,8 @@ var count = 0;
             html+='<td><input type="text"  class="form-control  memoi memoi'+count+'" name="memoi[]" autocomplete="off" placeholder="Memo"></td>';
 
             html+='<td><input type="text"  class="form-control amount autonumericrowamount'+count+'" name="amount[]" autocomplete="off" placeholder="Amount"></td>';
+            // FTA plan R1.2: "VAT not recoverable" — the VAT of the line is a cost, not input VAT
+            html+='<td><select class="form-control vatrecoverable vatrecoverable'+count+'" name="vat_recoverable[]"><option value="1">Yes</option><option value="0">No (a cost)</option></select></td>';
             html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%"><i class="fas fa-trash"></i></a></td>';
 
             html+='</tr>';

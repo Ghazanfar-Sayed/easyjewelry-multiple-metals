@@ -2,18 +2,32 @@
 
 namespace App\Filament\Resources\Bills\Pages;
 
+use App\Exceptions\SupplierCreditException;
+use App\Filament\Pages\Barcodes\PrintBatch;
+use App\Filament\Resources\BillAudits\BillAuditResource;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Bills\Tables\BillsTable;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\VoidActions;
 use App\Models\Bill;
+use App\Services\Deletion\LegacyDeleter;
+use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
+use App\Support\SupplierCredit;
+use App\Support\TaxInvoice;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
+use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -65,7 +79,8 @@ class ViewBill extends ViewRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        return DocumentViewActions::branchName($this->getRecord());
+        // e-invoicing register (B2): the branch and the Draft / Due in N days / OVERDUE / Posted badge
+        return EInvoiceActions::subheading('bill', $this->getRecord());
     }
 
     protected function getHeaderActions(): array
@@ -75,13 +90,17 @@ class ViewBill extends ViewRecord
         $lockedTip = 'Items of this bill have been sold, put on layaway or listed on Shopify';
 
         return [
+            EInvoiceActions::viewPageAction('bill'), // e-invoicing register (B2): Post a draft (einvoice_post)
             DocumentViewActions::print(url('/admin/print/bill/'.$record->getKey())),
+            // a bill under a self-billing agreement: the Self-Billed Tax Invoice (SBI-n, ?format=fta)
+            DocumentViewActions::ftaPrint(url('/admin/print/bill/'.$record->getKey()), 'bill')
+                ->visible(TaxInvoice::billSelfBilled((object) $record->getAttributes())),
             Action::make('edit')
                 ->label('Edit')
                 ->icon(Heroicon::OutlinedPencilSquare)
                 ->color('warning')
                 ->url(fn () => BillResource::getUrl('edit', ['record' => $this->getRecord()]))
-                ->visible(fn () => LegacyAccess::allows('editbill'))
+                ->visible(fn () => LegacyAccess::allows('editbill') && ! VoidedDocument::rowVoided($this->getRecord()) && ! PostedDocument::rowPosted($this->getRecord()))
                 ->disabled($locked)
                 ->tooltip($locked ? $lockedTip.' - use Edit Wholesale' : null),
             Action::make('edit_wholesale')
@@ -89,7 +108,9 @@ class ViewBill extends ViewRecord
                 ->icon(Heroicon::OutlinedPencilSquare)
                 ->color('warning')
                 ->url(fn () => BillResource::getUrl('edit-wholesale', ['record' => $this->getRecord()]))
-                ->visible(fn () => LegacyAccess::allows('editbillwholesale')),
+                ->visible(fn () => LegacyAccess::allows('editbillwholesale') && ! VoidedDocument::rowVoided($this->getRecord()) && ! PostedDocument::rowPosted($this->getRecord())),
+            VoidActions::void(LegacyDeleter::BILL, 'bill')->after(fn ($livewire) => $livewire->redirect(url()->previous()))
+                ->disabled($locked)->tooltip($locked ? $lockedTip : null),
             Action::make(static::$wholesale ? 'view_retail' : 'view_wholesale')
                 ->label(static::$wholesale ? 'View Retail' : 'View Wholesale')
                 ->icon(Heroicon::OutlinedEye)
@@ -101,15 +122,64 @@ class ViewBill extends ViewRecord
                 ->label('Barcode Items')
                 ->icon(Heroicon::OutlinedQrCode)
                 ->color('gray')
-                ->url(fn () => \App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => BillsTable::IN_TYPE, 'id' => $this->getRecord()->getKey()]), shouldOpenInNewTab: true),
+                ->url(fn () => PrintBatch::getUrl(['type' => BillsTable::IN_TYPE, 'id' => $this->getRecord()->getKey()]), shouldOpenInNewTab: true),
             DocumentViewActions::attachments(3, $record->getKey(), url('/viewbills')),
+            $this->applySupplierCreditAction(),
             Action::make('log')
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)
                 ->color('info')
-                ->url(fn () => \App\Filament\Resources\BillAudits\BillAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->url(fn () => BillAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
                 ->visible(fn () => Legacy::role() === 1),
         ];
+    }
+
+    /**
+     * QuickBooks "Apply credits" on an open bill: settle what it still owes from the supplier's
+     * credit (App\Support\SupplierCredit::applyToBill()). Needs the edit permission, and the
+     * closing-date password when the bill is in a closed period.
+     */
+    protected function applySupplierCreditAction(): Action
+    {
+        $aa = (int) cfg('amount_accuracy');
+        // the credit the supplier has beyond what this bill already uses, and what the bill can still take
+        $spare = fn (): float => max(0.0, SupplierCredit::available((int) $this->getRecord()->party, (int) $this->getRecord()->getKey()) - $this->settlement()['credit']);
+        $room = fn (): float => min($this->settlement()['unpaid'], $spare());
+
+        return Action::make('applySupplierCredit')
+            ->label('Apply supplier credit')
+            ->icon(Heroicon::OutlinedReceiptRefund)
+            ->color('success')
+            ->visible(fn () => LegacyAccess::allows('editbill') && $room() > 0)
+            ->modalHeading(fn () => 'Apply supplier credit to Bill #'.$this->getRecord()->getKey())
+            ->modalDescription(fn () => trim((string) fetchpartyname($this->getRecord()->party)).' has '.number_format($spare(), $aa).' '.fetchcurrencyabb($this->getRecord()->currency)
+                .' of credit you can use; the bill still owes '.number_format($this->settlement()['unpaid'], $aa).'. No cash or bank moves.')
+            ->schema([
+                TextInput::make('amount')
+                    ->label('Credit to apply')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $aa))
+                    ->default(fn () => round($room(), $aa))
+                    ->required(),
+                ClosingDateFields::passwordField(),
+            ])
+            ->action(function (array $data, Action $action) {
+                $record = $this->getRecord();
+                if (! ClosingDateFields::authorize(ClosingDate::instance()->documentChecks('bill', $record->getKey()), $data['closing_password'] ?? null)) {
+                    $action->halt();
+                }
+
+                try {
+                    SupplierCredit::applyToBill((int) $record->getKey(), (float) $data['amount'], Legacy::userId());
+                } catch (SupplierCreditException $e) {
+                    Notification::make()->danger()->title(SupplierCreditException::TITLE)->body($e->getMessage())->send();
+                    $action->halt();
+                }
+
+                $record->refresh();
+                Notification::make()->success()->title('Supplier credit applied to Bill #'.$record->getKey())->send();
+            });
     }
 
     // ---------------------------------------------------------------- data
@@ -209,6 +279,16 @@ class ViewBill extends ViewRecord
         return $payments;
     }
 
+    /**
+     * Amount, payments, supplier credit, still to pay and status (App\Support\SupplierCredit).
+     *
+     * @return array{amount: float, payments: float, credit: float, unpaid: float, status: string}
+     */
+    public function settlement(): array
+    {
+        return SupplierCredit::summary($this->getRecord());
+    }
+
     public function totalPayment(): float
     {
         return (float) DB::table('tbl_transaction_currency')->where('billidpaid', $this->getRecord()->getKey())->sum('amount');
@@ -305,6 +385,7 @@ class ViewBill extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
+                VoidActions::callout('bill', $this->getRecord()), // FTA plan R1.6
                 Section::make('Bill')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([
@@ -402,6 +483,15 @@ class ViewBill extends ViewRecord
 
                         TextEntry::make('total_payment')->label('Total Payment')->weight('bold')
                             ->state(fn () => DocumentViewActions::money($this->totalPayment(), 1)),
+
+                        // App\Support\SupplierCredit: the part settled from the supplier's credit (no cash or bank)
+                        TextEntry::make('supplier_credit')->label('Paid by supplier credit')->weight('bold')
+                            ->state(fn (Bill $record) => DocumentViewActions::money($this->settlement()['credit'], $record->currency)),
+                        TextEntry::make('still_to_pay')->label('Still to pay')
+                            ->state(fn (Bill $record) => DocumentViewActions::money($this->settlement()['unpaid'], $record->currency)),
+                        TextEntry::make('payment_status')->label('Status')->badge()
+                            ->state(fn () => $this->settlement()['status'])
+                            ->color(fn ($state) => str_starts_with((string) $state, 'Paid') ? 'success' : ($state === 'Unpaid' ? 'danger' : 'warning')),
                     ]),
 
                 Section::make('Record')

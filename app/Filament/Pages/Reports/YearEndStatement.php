@@ -2,8 +2,10 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
+use App\Services\Reports\ReportFile;
 use App\Services\YearEndStatementService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -25,15 +27,16 @@ use UnitEnum;
  */
 class YearEndStatement extends Page
 {
+    use ExportsReport;
     use PrintsReport;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
 
     protected static ?string $navigationLabel = 'Year-End Statement';
 
     protected static ?string $title = 'Year-End Statement';
 
-    protected static ?int $navigationSort = 18;
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $slug = 'reports/year-end-statement';
 
@@ -70,7 +73,7 @@ class YearEndStatement extends Page
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     public function filtersForm(Schema $schema): Schema
@@ -104,6 +107,14 @@ class YearEndStatement extends Page
     }
 
     /** The statement of the applied filter state. */
+    /** Export: the year of the statement shown. */
+    protected function exportPeriod(): string
+    {
+        $ye = $this->statement();
+
+        return ReportFile::periodLabel($ye['from'] ?? null, $ye['to'] ?? null);
+    }
+
     public function statement(): array
     {
         return app(YearEndStatementService::class)->build($this->year(), $this->branch());

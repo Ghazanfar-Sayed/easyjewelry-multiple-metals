@@ -89,6 +89,8 @@
               <div>
                 <button type="submit" class="btn btn-primary">Filter</button>
                 <a class="btn btn-default" href="{{ url('/auditlog') }}">Reset</a>
+                {{-- FTA plan F17: every event of the filter, not only the rows on the page --}}
+                <a class="btn btn-default" href="{{ $cellUrl(['type' => $type ?: null, 'action' => $filters['action'] ?: null, 'export' => 'csv']) }}">Export all (CSV)</a>
               </div>
             </div>
           </div>

@@ -6,6 +6,7 @@ use App\Filament\Resources\Users\UserResource;
 use App\Models\User;
 use App\Support\Legacy;
 use Filament\Actions\EditAction;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -38,6 +39,10 @@ class UsersTable
                 TextColumn::make('deleted')->label('Status')->badge()
                     ->formatStateUsing(fn ($state) => (int) $state === 1 ? 'Deleted' : 'Active')
                     ->color(fn ($state) => (int) $state === 1 ? 'danger' : 'success'),
+                // Port-era: authenticator app or e-mailed code switched on (App\Support\TwoFactor).
+                IconColumn::make('two_factor')->label('2FA')->boolean()
+                    ->state(fn (User $record): bool => $record->hasTwoFactorEnabled())
+                    ->tooltip(fn (User $record): string => $record->hasTwoFactorEnabled() ? 'Two-factor on' : 'Two-factor off'),
                 TextColumn::make('last_activity')->label('Last Activity')
                     ->formatStateUsing(fn ($state) => filled($state) && ! str_starts_with((string) $state, '0000') ? (string) $state : '-')
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -55,6 +60,7 @@ class UsersTable
                 EditAction::make()
                     ->disabled(fn (User $record): bool => UserResource::isDeleted($record))
                     ->tooltip(fn (User $record): ?string => UserResource::isDeleted($record) ? 'User is deleted' : null),
+                UserResource::resetTwoFactorAction(),
                 UserResource::softDeleteAction(),
             ]);
     }

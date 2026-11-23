@@ -61,7 +61,7 @@
                     <td>
                     <button type="button" id="{{ $rowbranch->id }}"   class="btn btn-warning btneditviewbranch" style="width:100%"><i  style="color:#ffffff" class="fas fa-edit"></i></button>
                     </td>
-                    <td>
+                    <td @if ($row['inuse']) title="{{ $row['inuse'] }}" @endif>
                     <button type="button" id="{{ $rowbranch->id }}"   class="btn btn-danger btndeleteviewbranch" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
                     </td>
                 </tr>
@@ -119,6 +119,7 @@ $(document).ready (function (){
                             $('#landlinenumbereditbranch').val(data['landline_number']);
                             $('#mobilenumbereditbranch').val(data['mobile_number']);
                             $('#addresseditbranch').val(data['address']);
+                            $('#emirateeditbranch').val(data['emirate'] || '');
                             $('#closingdateeditbranch').val(data['closing_date'] ? data['closing_date'].split('-').reverse().join('/') : ''); // stored MM-DD -> dd/mm
                             $('#closingpasswordeditbranch').val('');
                             $('#metaltypeseditbranch')[0].selectize.setValue((data['metal_types'] || []).map(String)); // metal types (new)

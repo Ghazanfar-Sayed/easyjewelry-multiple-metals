@@ -59,13 +59,14 @@
             @if (! empty($tpl['sections']['paid_stamp']))
                 <button type="button" onclick="tplToggle('tplpaid')"><i class="fas fa-check"></i> {{ pt('Paid') }}</button>
             @endif
-            <a href="{{ url('/invoice?id='.$rowinvoice->id.($doc === 'wholesale' ? '' : '&layout=wholesale')) }}">
+            <a href="{{ \App\Support\TaxInvoice::keepFormat(url('/invoice?id='.$rowinvoice->id.($doc === 'wholesale' ? '' : '&layout=wholesale'))) }}">
                 <i class="fas fa-exchange-alt"></i> {{ pt($doc === 'wholesale' ? 'Retail' : 'Wholesale') }}
             </a>
             {{-- Always a way back to the built-in sheet, whatever the template does. --}}
-            <a href="{{ url('/invoice?id='.$rowinvoice->id.'&template=off'.($doc === 'wholesale' ? '&layout=wholesale' : '')) }}">
+            <a href="{{ \App\Support\TaxInvoice::keepFormat(url('/invoice?id='.$rowinvoice->id.'&template=off'.($doc === 'wholesale' ? '&layout=wholesale' : ''))) }}">
                 <i class="fas fa-file-invoice"></i> {{ pt('Built-in Sheet') }}
             </a>
+            @include('print.partials.format-switch', ['ftaKind' => 'invoice'])
         </div>
     @endif
 

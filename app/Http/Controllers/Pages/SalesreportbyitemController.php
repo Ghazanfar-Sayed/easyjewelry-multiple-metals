@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -35,7 +36,7 @@ class SalesreportbyitemController extends PageController
     FROM tbl_invoice_details t2
     INNER JOIN tbl_invoice t1 ON t1.id = t2.invoice_id
     INNER JOIN tbl_item i ON i.id = t2.item_id
-    WHERE (t1.date between ? and ?) AND {$branch_query_part}
+    WHERE (t1.date between ? and ?) AND ".VoidedDocument::notVoidedSql('t1')." AND {$branch_query_part}
     GROUP BY i.id, sales_month, invoice_id, t1.date
     ORDER BY sales_month ASC, t1.date ASC, max(t1.created_at) ASC, invoice_id ASC, i.item_code ASC
 ", [$fromdate, $todate]);

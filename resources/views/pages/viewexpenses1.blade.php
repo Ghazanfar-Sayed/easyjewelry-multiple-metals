@@ -91,10 +91,10 @@
                             <a type="button" href="{{ url('/viewexpense?id='.$rowexpense->id) }}"   class="btn btn-primary btnviewviewexpense" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="fas fa-eye"></i></a>
                             </td>
                     <td>
-                            <a type="button" href="{{ url('/editexpense?id='.$rowexpense->id) }}"   class="btn btn-warning btneditviewexpense" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>
+                            @if (\App\Support\PostedDocument::rowPosted($rowexpense))<span class="btn btn-secondary disabled" style="width:100%" title="Posted for e-invoicing: final, it cannot be changed">POSTED</span>@else<a type="button" href="{{ url('/editexpense?id='.$rowexpense->id) }}"   class="btn btn-warning btneditviewexpense" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                             </td>
                     <td>
-                            <button type="button" id="{{ $rowexpense->id }}"  class="btn btn-danger btndeleteviewexpense" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
+                            @if (\App\Support\PostedDocument::rowPosted($rowexpense))<span class="btn btn-secondary disabled" style="width:100%" title="Posted for e-invoicing: final, it cannot be changed">POSTED</span>@else<button type="button" id="{{ $rowexpense->id }}"  class="btn btn-danger btndeleteviewexpense" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>@endif
                             </td>
                 </tr>
             @endforeach

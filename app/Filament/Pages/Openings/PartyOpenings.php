@@ -61,7 +61,7 @@ class PartyOpenings extends ReportPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     /** The legacy page had no filter bar; a name search keeps the long list usable. */

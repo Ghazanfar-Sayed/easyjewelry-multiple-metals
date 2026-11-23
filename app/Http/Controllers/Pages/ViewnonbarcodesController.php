@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -42,7 +43,7 @@ class ViewnonbarcodesController extends PageController
         branch_scope($q, 'branch', $cbranch);
         foreach ($q->get() as $rowin) {
             $rowinmain = DB::table('tbl_bill')->where('id', $rowin->bill_id)->first();
-            if ($rowinmain) {
+            if ($rowinmain && ! VoidedDocument::rowVoided($rowinmain)) { // a voided document is not listed
                 $transactions[] = [
                     'timestamp' => strtotime($rowinmain->date),
                     'date' => $rowinmain->date,
@@ -82,7 +83,7 @@ class ViewnonbarcodesController extends PageController
         branch_scope($q, 'branch', $cbranch);
         foreach ($q->get() as $rowin) {
             $rowinmain = DB::table('tbl_sales_return')->where('id', $rowin->salesreturn_id)->first();
-            if ($rowinmain) {
+            if ($rowinmain && ! VoidedDocument::rowVoided($rowinmain)) { // a voided document is not listed
                 $transactions[] = [
                     'timestamp' => strtotime($rowinmain->date),
                     'date' => $rowinmain->date,
@@ -139,7 +140,7 @@ class ViewnonbarcodesController extends PageController
         branch_scope($q, 'branch', $cbranch);
         foreach ($q->get() as $rowout) {
             $rowoutmain = DB::table('tbl_purchase_return')->where('id', $rowout->purchasereturn_id)->first();
-            if ($rowoutmain) {
+            if ($rowoutmain && ! VoidedDocument::rowVoided($rowoutmain)) { // a voided document is not listed
                 $transactions[] = [
                     'timestamp' => strtotime($rowoutmain->date),
                     'date' => $rowoutmain->date,
@@ -179,7 +180,7 @@ class ViewnonbarcodesController extends PageController
         branch_scope($q, 'branch', $cbranch);
         foreach ($q->get() as $rowout) {
             $rowoutmain = DB::table('tbl_invoice')->where('id', $rowout->invoice_id)->first();
-            if ($rowoutmain) {
+            if ($rowoutmain && ! VoidedDocument::rowVoided($rowoutmain)) { // a voided document is not listed
                 $transactions[] = [
                     'timestamp' => strtotime($rowoutmain->date),
                     'date' => $rowoutmain->date,

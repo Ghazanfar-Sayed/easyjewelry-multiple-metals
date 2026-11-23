@@ -3,8 +3,10 @@
 namespace App\Filament\Support;
 
 use App\Models\Account;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\RequestMemo;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -260,7 +262,7 @@ class TransactionMath
             if ((int) $row->type !== (int) $row->parentcategory) {
                 $path .= ($subaccounts[$row->parentcategory] ?? '').' > ';
             }
-            $path .= $row->name;
+            $path .= AccountCodes::label($row->code ?? null, $row->name);
             $label = $path.' ('.number_format((float) fetchaccountbal($row->id)[1], 2).' '.($currencies[$row->currency] ?? '').')';
             if ($withBranchName && $all) {
                 $label .= ' ('.($branches[$row->branch] ?? '').')';
@@ -274,6 +276,27 @@ class TransactionMath
     public static function accountCurrency(int|string|null $accountId): int
     {
         return (int) (DB::table('tbl_account')->where('id', (int) $accountId)->value('currency') ?? 0);
+    }
+
+    /**
+     * Legacy "Wrong Bank Selected": a currency payment / receipt is made in its bank's currency. Checked by the
+     * panel form and, added after the port, by the Classic Enter / Edit Transaction (currency) pages on the
+     * server — the legacy pages only checked it in the browser, and a VAT payment to the Federal Tax Authority
+     * (party 0, which has no currency of its own) is made in the currency of the bank picked (decision 2026-11-18).
+     */
+    public static function bankCurrencyError(int|string|null $accountId, int|string|null $currency): ?string
+    {
+        if ($accountId === null || $accountId === '' || (int) $accountId === 0) {
+            return null;
+        }
+
+        return self::accountCurrency($accountId) !== (int) $currency ? 'Wrong Bank Selected' : null;
+    }
+
+    /** Party 0 of a currency payment / receipt: the Federal Tax Authority (a VAT payment or refund). */
+    public static function isFta(int|string|null $party): bool
+    {
+        return $party !== null && $party !== '' && is_numeric($party) && (int) $party === 0;
     }
 
     /**
@@ -298,8 +321,6 @@ class TransactionMath
      */
     public static function partyBalance(int|string|null $partyId): array
     {
-        static $cache = [];
-
         if ($partyId === null || $partyId === '') {
             return ['', 0.0, 0.0, 0, (string) fetchcurrencyabb(1), 1.0];
         }
@@ -307,12 +328,11 @@ class TransactionMath
             return ['Federal Tax Authority', 0.0, 0.0, 1, (string) fetchcurrencyabb(1), 1.0];
         }
 
-        if (! isset($cache[(int) $partyId])) {
+        return RequestMemo::remember('transaction.partyBalance.'.(int) $partyId, function () use ($partyId) {
             $bal = fetchpartbal((int) $partyId);
-            $cache[(int) $partyId] = [(string) $bal[0], (float) $bal[1], (float) $bal[2], (int) $bal[3], (string) $bal[4], (float) $bal[5]];
-        }
 
-        return $cache[(int) $partyId];
+            return [(string) $bal[0], (float) $bal[1], (float) $bal[2], (int) $bal[3], (string) $bal[4], (float) $bal[5]];
+        });
     }
 
     /** includes/partybalance.php: name / metal / currency balance of the party picked in $partyField. */

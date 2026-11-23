@@ -25,7 +25,7 @@ use App\Http\Controllers\Print\VoucherMetalController;
 use App\Support\Legacy;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth')->prefix('admin/print')->name('admin.print.')->group(function () {
+Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('admin.print.')->group(function () {
     // ---- invoice.php, invoice1.php (?layout=1), invoice2.php (?layout=2), hedgevoucher.php ----
     Route::get('/invoice/{id}/hedge-voucher', [HedgeVoucherController::class, 'show'])
         ->whereNumber('id')->name('invoice.hedge-voucher');
@@ -65,7 +65,7 @@ Route::middleware('auth')->prefix('admin/print')->name('admin.print.')->group(fu
 // partystatement1.php, accountstatement.php had no print file of their own — only the
 // DataTables / jsPDF export button). Closures on purpose: the figures come straight from the
 // report pages' static build() methods, so page and print sheet can never drift apart.
-Route::middleware('auth')->prefix('admin/print')->name('admin.print.')->group(function () {
+Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('admin.print.')->group(function () {
     Route::get('/party-statement/{party}', function (int $party) {
         abort_unless(PartyStatement::canAccess(), 403);
 

@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\ReturnNote;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -66,6 +68,10 @@ class Entersalesreturn1Controller extends PageController
     /** isset($_POST['saveentersalesreturn']) */
     public function store(Request $request)
     {
+        // FTA plan F7: a tax credit note names its original invoice and credits no more than it sold
+        if (($noteError = ReturnNote::salesReturnError($request->all(), $request->input('party'), null)) !== null) {
+            return swal_redirect('Please try again !', $noteError);
+        }
         $this->branchFromRequest();
 
         if (! $request->has('saveentersalesreturn')) {
@@ -76,6 +82,12 @@ class Entersalesreturn1Controller extends PageController
         if (($untraded = Metal::untradedItems($request->input('entersalesreturnbranch'), (array) $request->input('item_id', []))) !== []) {
             return swal_redirect('Please try again !', Metal::untradedMessage($request->input('entersalesreturnbranch'), $untraded));
         }
+        // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
+        // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
+        if (($inputError = ClassicDocumentInput::error($request, 'salesreturn', 'exchangerateentersalesreturn')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicDocumentInput::normalize($request, 'salesreturn', 'exchangerateentersalesreturn');
 
         $vat_rate = (float) cfg('vat_rate');
         $hasPrevious = $this->hasPreviousColumns();
@@ -153,7 +165,7 @@ class Entersalesreturn1Controller extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $entersalesreturnbranch,
-                    ]);
+                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if (($productbarcodeable[$i] ?? null) == 1) {
                         foreach (array_keys($dproductid, $item_id[$i]) as $x) {

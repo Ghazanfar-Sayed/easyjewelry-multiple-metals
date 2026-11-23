@@ -1,5 +1,11 @@
 {{-- Port of bill.php (stand-alone print page: purchase bill / purchase return voucher) --}}
 @extends('layouts.print')
+@php
+    // FTA plan F9: a bill under a self-billing agreement is a Self-Billed Tax Invoice (App\Support\TaxInvoice)
+    $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
+    // Only in the FTA tax-invoice print (?format=fta); the everyday print is the existing bill layout
+    $selfBilled = \App\Support\TaxInvoice::ftaLayout() && ($tax?->selfBilled ?? false);
+@endphp
 @use('App\Support\PrintLocale')
 @section('print-document', '1')
 
@@ -116,7 +122,8 @@
     <div class="controls no-print">
         <button style="float:inline-start;background-color:#DBD8D6" onclick="location.href='{{ url('/viewbills') }}'"><i class="fas fa-arrow-circle-left fa-2x"></i></button>
         <button style="float:inline-end;background-color:#DBD8D6" onclick=window.print()><i class="fas fa-print fa-2x"></i></button>
-        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ url('/bill?id='.$rowbill->id.'&layout=wholesale') }}'"><b>{{ pt('Wholesale') }}</b></button>
+        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ \App\Support\TaxInvoice::keepFormat(url('/bill?id='.$rowbill->id.'&layout=wholesale')) }}'"><b>{{ pt('Wholesale') }}</b></button>
+        @if ($tax?->selfBilled) @include('print.partials.format-switch', ['ftaKind' => 'bill', 'classic' => true]) @endif
         <br><br>
     </div>
 
@@ -135,7 +142,7 @@
 
 
 
-		            <div>{{ pt($title) }}</div>
+		            <div>{{ $selfBilled ? pt($tax->title()) : pt($title) }}</div>
 
                 </div>
 
@@ -153,7 +160,7 @@
 
 
 
-		            <div>{{ pt($title) }}</div>
+		            <div>{{ $selfBilled ? pt($tax->title()) : pt($title) }}</div>
 
                 </div>
 
@@ -198,7 +205,7 @@
                 <i class="fa fa-receipt" aria-hidden="true"></i> | <b>{{ pt('Type') }}</b> : {{ pt($typeuf) }}
                 <br>
                 <br>
-                <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>{{ pt($title1.' #') }}</b> : {{ $rowbill->id }}
+                <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>{{ $selfBilled ? pt('Self-Billed Invoice #') : pt($title1.' #') }}</b> : {{ $selfBilled ? \App\Support\TaxInvoice::selfBilledNumber($rowbill) : $rowbill->id }}
                 <br>
                 <br>
                 <i class="fa fa-calendar" aria-hidden="true"></i> | <b>{{ pt('Date') }}</b> : {{ pdate($rowbill->date, 'd/M/Y') }}
@@ -315,6 +322,8 @@
                     </tr>
                     @endif
 
+            @include('partials.bill-supplier-credit-print')
+
 
 
 
@@ -330,6 +339,10 @@
 
 
 
+
+        @if ($selfBilled)
+            @include('print.partials.tax-particulars')
+        @endif
 
         <div class="row">
             <div class="column" style="width:49%;text-align:center">

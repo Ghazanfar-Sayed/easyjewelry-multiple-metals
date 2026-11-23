@@ -3,9 +3,15 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Exceptions\BranchStockPullException;
+use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
+use App\Support\ClassicInvoiceInput;
+use App\Support\EInvoiceReceivedForm;
+use App\Support\EInvoiceReceivedUi;
+use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +54,10 @@ class CreateinvoiceController extends PageController
         $role = Legacy::role();
         $userid = Legacy::userId();
 
-        return view('pages.createinvoice', compact('branch', 'sessionbranch', 'rowinvoiceid', 'taxfreeselected', 'invoicenumber', 'role', 'userid'));
+        // e-invoicing W3: opened from a received self-billed invoice (VAT Filing › Received e-invoices › Create)
+        $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'invoice');
+
+        return view('pages.createinvoice', compact('branch', 'sessionbranch', 'rowinvoiceid', 'taxfreeselected', 'invoicenumber', 'role', 'userid', 'receivedPrefill') + ['pagebranch' => $branch]);
     }
 
     /** Legacy isset($_POST['savecreateinvoice']) block. */
@@ -67,6 +76,12 @@ class CreateinvoiceController extends PageController
         if (($untraded = Metal::untradedItems($request->input('createinvoicebranch'), (array) $request->input('item_id', []))) !== []) {
             return swal_redirect('Please try again !', Metal::untradedMessage($request->input('createinvoicebranch'), $untraded));
         }
+        // FTA plan F19: the post is checked, then its lines and totals are worked out again on the
+        // server (App\Support\ClassicInvoiceInput) — the VAT never comes from the browser
+        if (($inputError = ClassicInvoiceInput::error($request, 'exchangeratecreateinvoice')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangeratecreateinvoice');
 
         $userId = Legacy::userId();
         $vat_rate = (float) cfg('vat_rate');
@@ -131,11 +146,14 @@ class CreateinvoiceController extends PageController
 
         // a BranchStockPullException rolls everything back and renders as a SweetAlert
         DB::transaction(function () use (
-            &$failed, $request, $branch, $userId, $invoice_id, $invoiceDate, $invoiceCurrency, $subtotalmaking, $totalmaking,
+            &$failed, $request, $branch, $userId, &$invoice_id, $invoiceDate, $invoiceCurrency, $subtotalmaking, $totalmaking,
             $createinvoicebranch, $itemIds, $productdetailsid, $productdesc, $productpurity, $productqty, $productgweight,
             $productpweight, $productunitmaking, $producttotalmaking, $productsubtotal, $productvat, $producttotal,
             $productbarcodeable, $paymentmethod, $paymentbank, $paymentamount, $foreign
         ) {
+            // FTA plan F10: the number is taken with the counter row locked (InvoiceNumber::take), which moves the counter
+            $invoice_id = InvoiceNumber::take($createinvoicebranch) ?? $invoice_id;
+
             try {
                 // Casts: ConvertEmptyStringsToNull turns a blank optional field (Invoice Ref, Rounding,
                 // Credit) into NULL, which these NOT NULL columns reject; legacy stored '' / 0 instead.
@@ -150,6 +168,10 @@ class CreateinvoiceController extends PageController
                     'metalgrate' => (float) $request->input('metalgrate'),
                     'metalexchangerate' => (float) $request->input('metalexchangerate'),
                     'date' => $invoiceDate,
+                    // FTA plan R1.3: the date of supply (null: the invoice date)
+                    'supply_date' => ClassicInvoiceInput::supplyDate($request, $invoiceDate),
+                    // E-invoicing W0: the payment due date (blank = date + payment terms)
+                    'due_date' => \App\Support\EInvoiceSettings::dueDate($request->input('due_date'), $invoiceDate),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $invoiceCurrency,
                     'exchangerate' => (float) $request->input('exchangeratecreateinvoice'),
@@ -172,21 +194,6 @@ class CreateinvoiceController extends PageController
                 $failed = true;
 
                 return;
-            }
-
-            $branch_name = null;
-            if ($createinvoicebranch == 1) {
-                $branch_name = 'branch_1';
-            } elseif ($createinvoicebranch == 2) {
-                $branch_name = 'branch_2';
-            } elseif ($createinvoicebranch == 3) {
-                $branch_name = 'branch_3';
-            } elseif ($createinvoicebranch == 4) {
-                $branch_name = 'branch_4';
-            }
-
-            if ($branch_name !== null) {
-                DB::table('tbl_invoice_number')->where('id', 1)->increment($branch_name);
             }
 
             if ($foreign !== []) {
@@ -214,7 +221,7 @@ class CreateinvoiceController extends PageController
                     'vat' => (float) ($productvat[$i] ?? 0),
                     'total' => (float) ($producttotal[$i] ?? 0),
                     'branch' => $createinvoicebranch,
-                ]);
+                ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     DB::table('tbl_item_barcode')->where('id', $productdetailsid[$i] ?? null)->update([
@@ -299,9 +306,11 @@ class CreateinvoiceController extends PageController
         });
 
         if ($failed) {
-            return back();
+            // FTA plan F19: said, not silent (legacy re-rendered the page)
+            return swal_redirect('Please try again !', 'Duplicate Invoice #'.$invoice_id.': the invoice was not saved.')->withInput();
         }
 
-        return redirect('/invoice?id='.$invoice_id);
+        // e-invoicing W3: an invoice made from a received self-billed invoice is linked to it
+        return EInvoiceReceivedForm::classicLinked($request, 'invoice', (int) $invoice_id, redirect('/invoice?id='.$invoice_id));
     }
 }

@@ -2,7 +2,13 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Exceptions\SupplierCreditException;
+use App\Support\BillImport;
+use App\Support\BillReference;
+use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
+use App\Support\SupplierCredit;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,11 +53,27 @@ class EditbillController extends PageController
 
     public function store(Request $request)
     {
+        // FTA plan F5: the import details (customs declaration, import VAT, country of origin)
+        if (($importError = BillImport::fromClassic($request->all())[1]) !== null) {
+            return swal_redirect('Please try again !', $importError['message']);
+        }
+
+        // FTA plan F10: a supplier's invoice number is entered on one bill only
+        if (($refError = BillReference::duplicateError($request->input('party'), $request->input('billrefnumber'), (int) $request->query('id'))) !== null) {
+            return swal_redirect('Please try again !', $refError);
+        }
         [$sessionbranch, $id, $roweditbill, $branch] = $this->loadBill($request);
 
         if (! $request->has('saveeditbill')) {
             return back();
         }
+
+        // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
+        // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
+        if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateeditbill')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicDocumentInput::normalize($request, 'bill', 'exchangerateeditbill');
 
         $userid = Legacy::userId();
         $vat_rate = (float) cfg('vat_rate');
@@ -96,6 +118,10 @@ class EditbillController extends PageController
             ) {
                 $billAuditBefore = captureBillState($id);
 
+                // supplier credit applied (App\Support\SupplierCredit): this bill's own effect is left out
+                // of the credit available, so it is checked before its rows are rewritten
+                $suppliercredit = SupplierCredit::guardClassic($request, (int) $branch, (float) $totalmaking, (int) $id);
+
                 // revert the stock movements of the existing details
                 foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $rowbilldetail) {
                     $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
@@ -119,7 +145,7 @@ class EditbillController extends PageController
                 DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
                 DB::table('tbl_transaction_currency')->where('billidpaid', $id)->delete();
 
-                DB::table('tbl_bill')->where('id', $id)->update([
+                DB::table('tbl_bill')->where('id', $id)->update(BillImport::fromClassic($request->all())[0] + [
                     'billtype' => $request->input('billtype'),
                     'billhedgetype' => $request->input('billhedgetype'),
                     'billtax' => $request->input('billtax'),
@@ -141,6 +167,7 @@ class EditbillController extends PageController
                     'roundoff' => (float) $request->input('roundingamount', 0),
                     'total' => (float) $request->input('totalamountshow', 0),
                     'purchaser' => $request->input('billpurchaser'),
+                    'supplier_credit' => $suppliercredit,
                 ]);
 
                 for ($i = 0; $i < count($item_id); $i++) {
@@ -158,7 +185,7 @@ class EditbillController extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $editbillbranch,
-                    ]);
+                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if (($productbarcodeable[$i] ?? null) == 1) {
                         foreach (array_keys($dproductid, $item_id[$i]) as $x) {
@@ -267,6 +294,8 @@ class EditbillController extends PageController
 
                 recordBillAudit($id, 'Edited', $userid, $billAuditBefore);
             });
+        } catch (SupplierCreditException $e) {
+            return swal_redirect(SupplierCreditException::TITLE, $e->getMessage())->withInput();
         } catch (QueryException) {
             // legacy: a failed update skipped the rest and re-rendered the page
             return back();

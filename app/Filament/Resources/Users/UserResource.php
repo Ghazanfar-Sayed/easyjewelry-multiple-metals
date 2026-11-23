@@ -12,6 +12,8 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PasswordPolicy;
+use App\Support\TwoFactor;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -102,23 +104,12 @@ class UserResource extends Resource
     }
 
     /**
-     * Same character set and length as the legacy modals' randString()
-     * (data-character-set="a-z,A-Z,0-9,#", data-size="12").
+     * The legacy modals' character set (a-z, A-Z, 0-9, symbols) and length (12), now with one of each
+     * and the policy's minimum length (FTA plan F18, App\Support\PasswordPolicy::generate()).
      */
     public static function randomPassword(int $length = 12): string
     {
-        $possible = 'abcdefghijklmnopqrstuvwxyz'
-            .'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-            .'0123456789'
-            .'![]{}()%&*$#^<>~@|';
-
-        $text = '';
-        $max = strlen($possible) - 1;
-        for ($i = 0; $i < $length; $i++) {
-            $text .= $possible[random_int(0, $max)];
-        }
-
-        return $text;
+        return PasswordPolicy::generate($length);
     }
 
     /** The legacy list disabled the password/delete buttons on the logged-in user's own row. */
@@ -165,15 +156,44 @@ class UserResource extends Resource
             ->tooltip(fn (User $record): ?string => self::isDeleted($record)
                 ? 'User is deleted'
                 : (self::isSameUser($record) ? 'Use your profile page to change your own password' : null))
-            ->action(function (User $record, array $data): void {
-                // password_hash(..., PASSWORD_DEFAULT) -> bcrypt, same as Hash::make()
-                DB::table('tbl_user')
-                    ->where('userid', (int) $record->userid)
-                    ->update(['password' => Hash::make((string) $data['password'])]);
+            ->action(function (User $record, array $data, Action $action): void {
+                // FTA plan F18: the policy's rules; the user changes it at the next sign-in
+                if (($errors = PasswordPolicy::errors((string) $data['password'], $record)) !== []) {
+                    Notification::make()->danger()->title('Password not changed')->body(implode(' ', $errors))->send();
+                    $action->halt();
+                }
+                PasswordPolicy::set((int) $record->userid, (string) $data['password'], true);
 
                 DB::table('tbl_token_auth')->where('username', strtolower((string) $record->useremail))->delete();
+                TwoFactor::forgetDevices($record);
 
                 Notification::make()->success()->title('Password updated')->send();
+            });
+    }
+
+    /**
+     * Port-era: switch the user's two-factor authentication off (lost or new phone) — the
+     * authenticator secret, recovery codes, e-mail codes and remembered browsers
+     * (App\Support\TwoFactor::reset()). A role that must use it sets it up again at the next sign-in.
+     */
+    public static function resetTwoFactorAction(): Action
+    {
+        return Action::make('resetTwoFactor')
+            ->label('Reset 2FA')
+            ->icon(Heroicon::OutlinedShieldExclamation)
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading('Reset two-factor authentication?')
+            ->modalDescription(fn (User $record): string => $record->username.' will sign in with the password only'
+                .($record->mustUseTwoFactor() ? ' and must set up two-factor authentication again.' : ' until they set it up again.'))
+            ->modalSubmitActionLabel('Reset')
+            ->authorize(fn (User $record): bool => self::canEdit($record))
+            ->disabled(fn (User $record): bool => self::isDeleted($record) || ! $record->hasTwoFactorEnabled())
+            ->tooltip(fn (User $record): ?string => $record->hasTwoFactorEnabled() ? null : 'Two-factor authentication is off')
+            ->action(function (User $record): void {
+                TwoFactor::reset($record);
+
+                Notification::make()->success()->title('Two-factor authentication reset')->send();
             });
     }
 

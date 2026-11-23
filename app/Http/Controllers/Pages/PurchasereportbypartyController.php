@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -24,7 +25,7 @@ class PurchasereportbypartyController extends PageController
         $totaltotalpurchase = 0;
 
         // every party's bill sums in one grouped query (was 7 queries per party)
-        $sums = DB::table('tbl_bill')
+        $sums = VoidedDocument::notVoided(DB::table('tbl_bill'))
             ->whereBetween('date', [$fromdate, $todate])
             ->selectRaw('party,
                 sum(case when billtype = 1 then totalpweight end) as spweight,

@@ -36,6 +36,9 @@ class ViewusersController extends PageController
                 $deleteddisabled = 'disabled';
             }
 
+            // Port-era: two-factor on (App\Support\TwoFactor); reset it from the panel's Users list.
+            $twofactor = filled($rowlistuser->app_authentication_secret ?? null) || (int) ($rowlistuser->has_email_authentication ?? 0) === 1;
+
             if (fetchbranchname($rowlistuser->branch) == '') {
                 $branch = 'All';
             } else {
@@ -48,6 +51,7 @@ class ViewusersController extends PageController
                 'deleteddisabled' => $deleteddisabled,
                 'admindisabled' => $admindisabled,
                 'status' => $status,
+                'twofactor' => $twofactor,
                 'branch' => $branch,
             ];
         }

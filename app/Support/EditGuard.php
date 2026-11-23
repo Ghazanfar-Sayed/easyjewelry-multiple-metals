@@ -76,7 +76,9 @@ class EditGuard
         'expense' => ['table' => 'tbl_expense_main', 'noun' => 'Cheque', 'audit' => ChequeAuditService::class,
             'children' => ['tbl_expense' => 'expense_id']],
         'expense_line' => ['table' => 'tbl_expense', 'noun' => 'Cheque line'],
-        'journal' => ['table' => 'tbl_journal', 'noun' => 'Journal', 'audit' => JournalAuditService::class],
+        // id = the entry key (JournalEntryService): the other rows of a multi-line entry carry entry_no = it
+        'journal' => ['table' => 'tbl_journal', 'noun' => 'Journal', 'audit' => JournalAuditService::class,
+            'children' => ['tbl_journal' => 'entry_no']],
         'opening' => ['table' => 'tbl_opening', 'noun' => 'Metal opening', 'audit' => OpeningAuditService::class,
             'children' => ['tbl_opening_details' => 'opening_id']],
         'order' => ['table' => 'tbl_order', 'noun' => 'Order'],

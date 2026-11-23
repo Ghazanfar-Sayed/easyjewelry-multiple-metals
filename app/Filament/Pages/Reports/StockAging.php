@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PaginatesRowArrays;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Support\Legacy;
@@ -35,19 +36,20 @@ use UnitEnum;
  */
 class StockAging extends Page implements HasTable
 {
+    use ExportsReport;
     use InteractsWithTable;
     use PaginatesRowArrays;
     use PrintsReport;
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Stock & Metal';
 
     protected static ?string $navigationLabel = 'Stock Aging';
 
     protected static ?string $title = 'Stock Aging';
 
-    protected static ?int $navigationSort = 9;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $slug = 'reports/stock-aging';
 
@@ -63,7 +65,7 @@ class StockAging extends Page implements HasTable
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     /** @return array<int, array<string, mixed>> */

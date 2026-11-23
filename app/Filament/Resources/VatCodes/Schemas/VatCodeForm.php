@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\VatCodes\Schemas;
 
+use App\Models\VatCode;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 
@@ -17,6 +18,9 @@ class VatCodeForm
                     ->label('Code')
                     ->required()
                     ->maxLength(20)
+                    // an FTA code keeps its code: saved lines refer to it (FTA plan F4)
+                    ->disabled(fn ($record): bool => $record !== null && VatCode::isFtaCode($record->code))
+                    ->dehydrated(fn ($record): bool => ! ($record !== null && VatCode::isFtaCode($record->code)))
                     ->unique(ignoreRecord: true)
                     ->validationMessages(['unique' => 'Duplicate VAT Code'])
                     ->dehydrateStateUsing(fn (?string $state) => strtoupper(trim((string) $state))),

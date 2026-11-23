@@ -71,12 +71,15 @@ return [
             'tbl_token_auth', 'tbl_role', 'tbl_role_permission', 'tbl_config', 'tbl_backup',
             'tbl_party_backup', 'tbl_availabilitychange', 'tbl_bill_number', 'tbl_invoice_number',
             'tbl_field', 'tbl_field_inputs',
+            // FTA plans F17 / F18: the system audit log (logins, addresses) and old password hashes
+            'tbl_change_log', 'tbl_password_history',
         ],
         // table name patterns (fnmatch)
         'patterns' => ['*_audit', 'tbl_ai_*'],
         // a column of this name is blocked in every table
         'columns' => [
             'password', 'remember_token', 'useremail', 'ipv4', 'password_hash', 'selector_hash',
+            'password_changed_at', 'must_change_password',
             'closing_password', 'backup_email', 'access_token',
         ],
         'table_columns' => [

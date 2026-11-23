@@ -15,6 +15,9 @@
     $fillerrows = max(0, 6 - count($rows));
     $balance = (float) $rowinvoice->total - $paidcash - $paidcard - $paidzelle - $paidcheque - $paidbank;
     $showvat = PrintLocale::showVat($rowinvoice->vat);
+    // FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars)
+    $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null);
+    $fta = \App\Support\TaxInvoice::ftaLayout(); // ?format=fta: the FTA tax-invoice print; without it the existing layout
 @endphp
 
 @section('title', 'Portal | '.cfg('company_name'))
@@ -107,6 +110,10 @@
 </style>
 @endpush
 
+@push('toolbar')
+    @include('print.partials.format-switch', ['ftaKind' => 'invoice'])
+@endpush
+
 @section('content')
     <div class="book">
 
@@ -121,8 +128,8 @@
             @if ($arlogoexists)
 
                 <div class="columntype">
-                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>@endif
-                    <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
+                    @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">{{ $tax->printTitleAr() }}</div>@endif
+                    <div>{{ pt($tax->printTitle()) }}</div>
                 </div>
 
                 <div class="column" style="width:32%">
@@ -132,7 +139,7 @@
             @else
 
                 <div class="columntype" style="width:64%">
-                    <div>{{ pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice') }}</div>
+                    <div>{{ pt($tax->printTitle()) }}</div>
                 </div>
 
             @endif
@@ -153,7 +160,7 @@
                     <span>{{ $rowparty->party_name ?? '' }}<br></span>
                     <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')@if ($fta)<b>{{ pt($tax->customer['trn_label']) }}:</b> @endif{{ $rowparty->trn }}<br>@endif</span>
                 </div>
 
             </div>
@@ -235,6 +242,9 @@
         <br>
         <br>
 
+        @if ($fta) @include('print.partials.tax-particulars') @endif
+
+
         <table>
             <tr style="border:0px; text-align:center;line-height:2;background-color:Gainsboro">
                 <td colspan="10" style="border-inline-end:0px"><strong>{{ pt('Payment') }} </strong></td>
@@ -271,7 +281,9 @@
             @if (($rowbranch->landline_number ?? '') != '')&nbsp;&nbsp;: {{ $rowbranch->landline_number }}@endif
             @if (($rowbranch->mobile_number ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->mobile_number }}@endif
             @if (($rowbranch->email ?? '') != '')&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: {{ $rowbranch->email }}@endif
-            @if (PrintLocale::vat() && ($rowbranch->trn ?? '') != '')&nbsp;&nbsp;: {{ $rowbranch->trn }}@endif
+            {{-- FTA layout: the company TRN; the existing layout printed tbl_branch.trn (no such column, so nothing) --}}
+            @php($sheettrn = $fta ? cfg('trn') : ($rowbranch->trn ?? ''))
+            @if (PrintLocale::vat() && $sheettrn != '')&nbsp;&nbsp;: {{ $sheettrn }}@endif
         </div>
 
     </div>

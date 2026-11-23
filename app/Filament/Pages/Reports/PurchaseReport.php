@@ -7,10 +7,12 @@ use App\Services\PurchaseAnalysisService;
 use App\Services\TradeAnalysis;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for the legacy "Choose Purchase Report" modal
@@ -63,7 +65,9 @@ class PurchaseReport extends TabbedReportPage
 
     protected static ?string $title = 'Purchase Report';
 
-    protected static ?int $navigationSort = 6;
+    protected static string|UnitEnum|null $navigationGroup = 'Sales & Purchases';
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $slug = 'reports/purchases';
 
@@ -216,7 +220,7 @@ class PurchaseReport extends TabbedReportPage
         $totaltotalpurchase = 0;
 
         foreach (DB::table('tbl_branch')->get() as $rowbranch) {
-            $base = fn () => DB::table('tbl_bill')
+            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_bill'))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('branch', $rowbranch->id);
 
@@ -301,7 +305,7 @@ class PurchaseReport extends TabbedReportPage
 
         foreach (DB::table('tbl_item')->get() as $rowitem) {
             $rowpurchase = DB::selectOne(
-                "select sum(t2.total * t1.exchangerate) as stotal, sum(t2.quantity) as sqty, sum(t2.pweight) as spweight, sum(t2.gweight) as sgweight from tbl_bill_details t2 INNER JOIN tbl_bill t1 where (t1.date between ? and ?) AND t1.id = t2.bill_id AND item_id=? AND {$branchsql}",
+                'select sum(t2.total * t1.exchangerate) as stotal, sum(t2.quantity) as sqty, sum(t2.pweight) as spweight, sum(t2.gweight) as sgweight from tbl_bill_details t2 INNER JOIN tbl_bill t1 where (t1.date between ? and ?) AND '.VoidedDocument::notVoidedSql('t1')." AND t1.id = t2.bill_id AND item_id=? AND {$branchsql}",
                 [$fromdate, $todate, $rowitem->id]
             );
 
@@ -375,7 +379,7 @@ class PurchaseReport extends TabbedReportPage
         $totaltotalpurchase = 0;
 
         // every party's bill sums in one grouped query (was 7 queries per party)
-        $sums = DB::table('tbl_bill')
+        $sums = VoidedDocument::notVoided(DB::table('tbl_bill'))
             ->whereBetween('date', [$fromdate, $todate])
             ->selectRaw('party,
                 sum(case when billtype = 1 then totalpweight end) as spweight,
@@ -474,7 +478,7 @@ class PurchaseReport extends TabbedReportPage
         $totaltotalpurchase = 0;
 
         foreach ($users as $rowpurchaser) {
-            $base = fn () => DB::table('tbl_bill')
+            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_bill'))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('purchaser', $rowpurchaser->userid);
 

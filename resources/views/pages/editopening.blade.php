@@ -73,8 +73,8 @@
 
           <label>From</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  {{-- an opening from before "From" existed may stay without one --}}
-                  <select class="form-control" name="from_party" id="from_party" @required((int) ($roweditopening->from_party ?? 0) !== 0)>
+                  {{-- every opening goes into Shareholders, an older one too once it is edited --}}
+                  <select class="form-control" name="from_party" id="from_party" required>
                     <option value="" @selected((int) ($roweditopening->from_party ?? 0) === 0)>Select Shareholder</option>
                     @foreach ($shareholders as $shareholderid => $shareholdername)
                       <option value="{{ $shareholderid }}" @selected((int) ($roweditopening->from_party ?? 0) === (int) $shareholderid)>{{ $shareholdername }}</option>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -39,7 +40,7 @@ class PurchasereportbyitemdetailController extends PageController
             // Same "select *" join as the legacy page: columns of tbl_bill (t1) shadow
             // those of tbl_bill_details (t2) with the same name, exactly as PDO did.
             $purchases = DB::select(
-                "select *, t2.total as totalitem from tbl_bill_details t2 INNER JOIN tbl_bill t1 where (t1.date between ? and ?) AND t1.id = t2.bill_id AND item_id=? AND {$branchsql} ORDER BY t1.date, t1.created_at, t1.id, t2.id",
+                'select *, t2.total as totalitem from tbl_bill_details t2 INNER JOIN tbl_bill t1 where (t1.date between ? and ?) AND '.VoidedDocument::notVoidedSql('t1')." AND t1.id = t2.bill_id AND item_id=? AND {$branchsql} ORDER BY t1.date, t1.created_at, t1.id, t2.id",
                 [$fromdate, $todate, $rowitem->id]
             );
 

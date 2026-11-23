@@ -2,12 +2,18 @@
 
 namespace App\Filament\Resources\Bills\Tables;
 
+use App\Filament\Resources\BillAudits\BillAuditResource;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\VoidActions;
 use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
+use App\Support\TaxInvoice;
+use App\Support\VoidedDocument;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -131,6 +137,7 @@ class BillsTable
                 LegacyList::dateColumn(),
                 LegacyList::fixUnfixColumn('billtype'),
                 TextColumn::make('id')->label('Bill ID')->sortable()->searchable()->weight('bold'),
+                VoidActions::statusColumn(),
                 TextColumn::make('billrefnumber')->label('Bill Ref')->searchable(),
                 LegacyList::partyColumn(),
                 LegacyList::quantityColumn()
@@ -150,6 +157,7 @@ class BillsTable
                 LegacyList::timestampColumn('created_at', 'Created'),
                 LegacyList::timestampColumn('edited_at', 'Edited'),
                 LegacyList::attachmentColumn('bills'),
+                EInvoiceActions::statusColumn('bill'), // e-invoicing register (B2): Draft / Due soon / OVERDUE / Posted
             ])
             ->filters([
                 LegacyList::branchFilter(),
@@ -158,20 +166,27 @@ class BillsTable
                 self::numericFilter(),
             ])
             ->recordActions([
-                LegacyList::link('log', 'Log', fn (Bill $record) => \App\Filament\Resources\BillAudits\BillAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
+                LegacyList::link('log', 'Log', fn (Bill $record) => BillAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (Bill $record) => url('/admin/print/bill/'.$record->id)),
+                // a bill under a self-billing agreement: the Self-Billed Tax Invoice (SBI-n, ?format=fta)
+                LegacyList::ftaPrintLink(fn (Bill $record) => url('/admin/print/bill/'.$record->id), 'bill')
+                    ->visible(fn (Bill $record) => TaxInvoice::billSelfBilled((object) $record->getAttributes())),
                 ViewAction::make()->color('info'),
                 LegacyList::editLink(fn (Bill $record) => BillResource::getUrl('edit', ['record' => $record]))
-                    ->visible(fn () => LegacyAccess::allows('editbill'))
+                    ->visible(fn () => LegacyAccess::allows('editbill'))->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record))
                     ->disabled(fn (Bill $record) => self::locked($record))
                     ->tooltip(fn (Bill $record) => self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify - use Edit Wholesale' : null),
                 LegacyList::link('view_wholesale', 'View Wholesale', fn (Bill $record) => BillResource::getUrl('view-wholesale', ['record' => $record]), 'info', Heroicon::OutlinedEye),
                 LegacyList::link('edit_wholesale', 'Edit Wholesale', fn (Bill $record) => BillResource::getUrl('edit-wholesale', ['record' => $record]), 'warning', Heroicon::OutlinedPencilSquare)
-                    ->visible(fn () => LegacyAccess::allows('editbillwholesale')),
-                LegacyList::deleteAction(LegacyDeleter::BILL, 'bill')
+                    ->visible(fn () => LegacyAccess::allows('editbillwholesale'))->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record)),
+                VoidActions::void(LegacyDeleter::BILL, 'bill')
                     ->disabled(fn (Bill $record) => self::locked($record))
                     ->tooltip(fn (Bill $record) => self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify' : null),
+                LegacyList::deleteAction(LegacyDeleter::BILL, 'bill')
+                    ->disabled(fn (Bill $record) => ! VoidedDocument::canDelete(LegacyDeleter::BILL) || self::locked($record))
+                    ->tooltip(fn (Bill $record) => ! VoidedDocument::canDelete(LegacyDeleter::BILL) ? VoidedDocument::ADMIN_ONLY_DELETE
+                        : (self::locked($record) ? 'Items of this bill have been sold, put on layaway or listed on Shopify' : null)),
             ]);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Support\InvoiceAuditDiff;
 use App\Services\InvoiceAuditService;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ class InvoiceauditController extends PageController
     {
         return [
             'service' => InvoiceAuditService::class,
-            'diff' => \App\Filament\Support\InvoiceAuditDiff::class,
+            'diff' => InvoiceAuditDiff::class,
             'noun' => 'Invoice',
             'plural' => 'invoices',
             'title' => 'Invoice Audit Log',
@@ -99,7 +100,10 @@ class InvoiceauditController extends PageController
             'Added' => 'success',
             'Edited' => 'warning',
             'Deleted' => 'danger',
+            'Voided' => 'danger',
             'Printed' => 'info',
+            'Posted' => 'primary', // e-invoicing register: posted, final
+            'E-invoice matched' => 'info', // e-invoicing W3: linked to the supplier's received e-invoice
         ];
         $color = $colors[$action] ?? 'secondary';
 

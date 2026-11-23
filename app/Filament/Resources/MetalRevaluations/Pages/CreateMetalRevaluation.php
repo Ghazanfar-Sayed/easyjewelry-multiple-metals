@@ -381,7 +381,7 @@ class CreateMetalRevaluation extends Page
     /**
      * The pieces a revaluation may touch. available / layaway / soldtoshopify must all be clear:
      * revaluing a sold piece would silently rewrite the making profit of a closed invoice, because
-     * MakingPnlByBarcode reads the live barcode row. Deliberately NOT filtering `gweight != 0` the
+     * the Trading P&L (TradingProfitService) reads the live barcode row's making. Deliberately NOT filtering `gweight != 0` the
      * way getavailableitems() does — a piece whose weight was never entered is what this is for.
      */
     protected function stockQuery()

@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Pages\Support\PaginatesArrayRecords;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use Filament\Forms\Components\Select;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -100,7 +101,7 @@ class NonBarcodeStock extends ReportPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     /** @return array{rows: array<int, array<string, mixed>>, totals: array<string, string>} */
@@ -148,7 +149,7 @@ class NonBarcodeStock extends ReportPage
 
             foreach ($q->get() as $row) {
                 $main = DB::table($document)->where('id', $row->{$foreign})->first();
-                if (! $main) {
+                if (! $main || VoidedDocument::rowVoided($main)) { // a voided document is not listed (2026-11-18)
                     continue;
                 }
 

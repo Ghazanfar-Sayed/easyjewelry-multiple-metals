@@ -3,9 +3,12 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\VatLedger;
+use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use BackedEnum;
@@ -47,8 +50,8 @@ use UnitEnum;
  *    row becomes 0 while the queries still run;
  *  - the loop over the income/expense accounts (types 2, 3, 4) computes a total the legacy
  *    file never used (the "$totalliabilities -= $totalbalance" line is commented out);
- *  - the VAT block of this page is NOT the VAT report's: it has no invoicetax/salesreturntax
- *    condition on sales and sales return, and it never adds the roundoff;
+ *  - FTA plan F11: the VAT block is now the VAT Report's balance (App\Services\VatLedger); the
+ *    legacy block had no invoicetax/salesreturntax condition and never added the roundoff;
  *  - "Expenses" is the balance of the type 2 accounts and the Company Balance total is
  *    Assets + Liabilities + Expenses — the Opening row is printed but left out of it.
  *
@@ -58,18 +61,19 @@ use UnitEnum;
 class AssetsAndLiabilities extends Page
 {
     use CachesBalances;
+    use ExportsReport;
     use HasFiltersForm;
     use PrintsReport;
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
 
     protected static ?string $navigationLabel = 'Assets & Liabilities';
 
     protected static ?string $title = 'Assets & Liabilities';
 
-    protected static ?int $navigationSort = 12;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $slug = 'reports/assets-and-liabilities';
 
@@ -114,7 +118,7 @@ class AssetsAndLiabilities extends Page
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     public function filtersForm(Schema $schema): Schema
@@ -309,30 +313,12 @@ class AssetsAndLiabilities extends Page
         }
 
         // ---------------- VAT balance ----------------
-        $range = [$fromdate, $todate];
-        $bsql = branch_sql('branch', $this->branch);
+        // FTA plan F11: the VAT Report's balance (App\Services\VatLedger); the legacy block here had no
+        // Tax / Tax-Free filter on sales and returns, so it differed from the VAT Report
+        $vatbalance = app(VatLedger::class)->balance($fromdate, $todate, $this->branch);
 
-        $vatbalance = 0;
-
-        $vatbalance += self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_invoice where (date between ? and ?) AND invoicetype=1 AND  '.$bsql, $range)
-            + self::sum('select sum( (total-subtotal) * exchangerate) as stotal from tbl_invoice where (date between ? and ?) AND invoicetype=2 AND  '.$bsql, $range);
-
-        $vatbalance -= self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_sales_return where (date between ? and ?) AND salesreturntype=1 AND  '.$bsql, $range)
-            + self::sum('select sum( (total-subtotal) * exchangerate) as stotal from tbl_sales_return where (date between ? and ?) AND salesreturntype=2 AND  '.$bsql, $range);
-
-        $vatbalance -= self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_bill where (date between ? and ?)   AND billtax=1 AND billtype=1 AND  '.$bsql, $range)
-            + self::sum('select sum( (total-subtotal) * exchangerate) as stotal from tbl_bill where (date between ? and ?) AND billtype=2  AND billtax=1 AND  '.$bsql, $range);
-
-        $vatbalance += self::sum('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_purchase_return where (date between ? and ?) AND purchasereturntype=1 AND  '.$bsql, $range)
-            + self::sum('select sum( (total-subtotal) * exchangerate) as stotal from tbl_purchase_return where (date between ? and ?) AND purchasereturntype=2 AND  '.$bsql, $range);
-
-        $vatbalance -= self::sum('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense_main where (date between ? and ?) AND   '.$bsql, $range);
-
-        $vatbalance -= self::sum('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1 AND  '.$bsql, $range);
-
-        $vatbalance += self::sum('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1 AND  '.$bsql, $range);
-
-        $liabilityrows[] = ['Federal Tax Authority', '-', 'VAT Balance (AED)', $money((float) $vatbalance), VatReport::getUrl()];
+        // the system account's name and number, as on the Chart of Accounts (it said "VAT Balance (AED)")
+        $liabilityrows[] = ['Federal Tax Authority', '-', AccountCodes::vatPayableLabel(true, true), $money((float) $vatbalance), VatReport::getUrl()];
 
         $totalliabilities += $vatbalance;
 

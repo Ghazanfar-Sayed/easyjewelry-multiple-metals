@@ -3,9 +3,9 @@
 namespace App\Filament\Pages\Locations;
 
 use App\Filament\Pages\Reports\ReportPage;
-use App\Filament\Resources\LocationChangeAudits\LocationChangeAuditResource;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Pages\Support\PaginatesArrayRecords;
+use App\Filament\Resources\LocationChangeAudits\LocationChangeAuditResource;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Forms\Components\Select;
@@ -69,7 +69,7 @@ class LocationChangeHistory extends ReportPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     protected function filterComponents(): array

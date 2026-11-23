@@ -64,7 +64,8 @@ class OpeningForm
                             ->options(fn (Get $get) => Party::shareholderOptions($get('branch')))
                             ->default(fn () => Party::defaultShareholder(ExchangeMetalForm::defaultBranch()))
                             ->helperText('The shareholder this metal came from. Their balance is credited.')
-                            ->required(fn (string $operation, ?Opening $record): bool => $operation === 'create' || (int) $record?->from_party !== 0)
+                            // every opening goes into Shareholders, an older one too once it is edited
+                            ->required()
                             ->native(false),
 
                         TextEntry::make('opening_number')

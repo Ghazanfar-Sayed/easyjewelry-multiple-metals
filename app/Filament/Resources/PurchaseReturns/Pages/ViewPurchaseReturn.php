@@ -7,10 +7,15 @@ use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\VoidActions;
 use App\Models\PurchaseReturn;
+use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
 use App\Support\ReturnNote;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -63,7 +68,8 @@ class ViewPurchaseReturn extends ViewRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        return DocumentViewActions::branchName($this->getRecord());
+        // e-invoicing register (B2): the branch and the Draft / Due in N days / OVERDUE / Posted badge
+        return EInvoiceActions::subheading('purchasereturn', $this->getRecord());
     }
 
     protected function getHeaderActions(): array
@@ -71,8 +77,11 @@ class ViewPurchaseReturn extends ViewRecord
         $record = $this->getRecord();
 
         return [
+            EInvoiceActions::viewPageAction('purchasereturn'), // e-invoicing register (B2): Post a draft (einvoice_post)
             DocumentViewActions::print(url('/admin/print/debit-note/'.$record->getKey()), 'Print Debit Note'),
-            EditAction::make()->color('warning'),
+            DocumentViewActions::ftaPrint(url('/admin/print/debit-note/'.$record->getKey()), 'purchasereturn'),
+            EditAction::make()->color('warning')->visible(! VoidedDocument::rowVoided($record) && ! PostedDocument::rowPosted($record)),
+            VoidActions::void(LegacyDeleter::PURCHASE_RETURN, 'purchase return')->after(fn ($livewire) => $livewire->redirect(url()->previous())),
             Action::make('log')
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)
@@ -135,6 +144,7 @@ class ViewPurchaseReturn extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
+                VoidActions::callout('purchasereturn', $this->getRecord()), // FTA plan R1.6
                 Section::make('Purchase Return Debit Note')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([
@@ -167,6 +177,10 @@ class ViewPurchaseReturn extends ViewRecord
                             ->formatStateUsing(fn ($state) => ReturnNote::billLabel($state) ?? '#'.$state),
                         TextEntry::make('reason')->label('Reason')->columnSpan(2)->placeholder('-')
                             ->state(fn (PurchaseReturn $record) => ReturnNote::reasonText($record) ?: null),
+                        // E-invoicing W0b: the credit note reason code (BTAE-03) of the self-billed credit note, when set
+                        TextEntry::make('credit_note_reason_code')->label('Credit Note Reason Code')->columnSpan(2)
+                            ->visible(fn (PurchaseReturn $record) => filled($record->credit_note_reason_code))
+                            ->formatStateUsing(fn ($state) => \App\Support\EInvoiceCodes::reasonLabel($state) ?: $state),
                     ]),
 
                 Section::make('Items')

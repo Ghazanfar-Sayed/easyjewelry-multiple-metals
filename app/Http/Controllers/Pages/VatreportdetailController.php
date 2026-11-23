@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Filament\Pages\Reports\VatReportDetail;
+use App\Services\VatRegisterService;
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -48,7 +50,7 @@ class VatreportdetailController extends PageController
 
         switch ($type) {
             case 1: // Metal Sales
-                $stmt = chronological_order($scope(DB::table('tbl_invoice')->whereBetween('date', $range)->where('invoicetax', 1)))->get();
+                $stmt = chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_invoice'))->whereBetween('date', $range)->where('invoicetax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
@@ -77,7 +79,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 2: // Metal Purchase
-                $stmt = chronological_order($scope(DB::table('tbl_bill')->whereBetween('date', $range)->where('billtax', 1)))->get();
+                $stmt = chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_bill'))->whereBetween('date', $range)->where('billtax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
@@ -136,41 +138,22 @@ class VatreportdetailController extends PageController
                 break;
 
             case 4: // VAT Paid
-                $stmt = chronological_order($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 1)->where('party', 0)->where('currency', 1)))->get();
-
-                foreach ($stmt as $row) {
-                    // Legacy read $row->total; tbl_transaction_currency has no "total" column (null -> 0).
-                    $vat_debit = (float) ($row->total ?? 0);
-                    $vat_credit = 0;
-                    $vatbalance -= $vat_debit;
-
-                    $report_data[] = [
-                        'raw_date' => strtotime($row->date),
-                        'date' => report_datetime($row->date, $row->created_at),
-                        'type' => 'VAT Paid',
-                        'id' => $row->id,
-                        'total' => '-',
-                        'vat_debit' => $vat_debit,
-                        'vat_credit' => $vat_credit,
-                    ];
-                }
-                break;
-
             case 5: // VAT Received
-                $stmt = chronological_order($scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', 2)->where('party', 0)->where('currency', 1)))->get();
-
-                foreach ($stmt as $row) {
-                    $vat_debit = 0;
-                    // Legacy read $row->total; tbl_transaction_currency has no "total" column (null -> 0).
-                    $vat_credit = (float) ($row->total ?? 0);
-                    $vatbalance += $vat_credit;
+                // Legacy listed only the AED payments to the FTA and read $row->total, a column
+                // tbl_transaction_currency does not have (0). Decision 2026-11-18: a VAT payment / refund may be in
+                // any currency — every one is listed, in AED at the payment's own rate, as on the VAT Report
+                // (VatRegisterService::payments()), with the amount paid in its own currency as the total.
+                foreach (app(VatRegisterService::class)->payments($type === 4 ? 1 : 2, $fromdate, $todate, $branch)['rows'] as $payment) {
+                    $vat_debit = $type === 4 ? (float) $payment['amount'] : 0;
+                    $vat_credit = $type === 5 ? (float) $payment['amount'] : 0;
+                    $vatbalance += $vat_credit - $vat_debit;
 
                     $report_data[] = [
-                        'raw_date' => strtotime($row->date),
-                        'date' => report_datetime($row->date, $row->created_at),
-                        'type' => 'VAT Received',
-                        'id' => $row->id,
-                        'total' => '-',
+                        'raw_date' => strtotime($payment['date']),
+                        'date' => report_datetime($payment['date'], $payment['created_at']),
+                        'type' => $type === 4 ? 'VAT Paid' : 'VAT Received',
+                        'id' => $payment['id'],
+                        'total' => e($payment['original']),
                         'vat_debit' => $vat_debit,
                         'vat_credit' => $vat_credit,
                     ];
@@ -178,7 +161,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 6: // Metal Sales Return
-                $stmt = chronological_order($scope(DB::table('tbl_sales_return')->whereBetween('date', $range)->where('salesreturntax', 1)))->get();
+                $stmt = chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_sales_return'))->whereBetween('date', $range)->where('salesreturntax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
@@ -206,7 +189,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 7: // Metal Purchase Return
-                $stmt = chronological_order($scope(DB::table('tbl_purchase_return')->whereBetween('date', $range)->where('purchasereturntax', 1)))->get();
+                $stmt = chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_purchase_return'))->whereBetween('date', $range)->where('purchasereturntax', 1)))->get();
 
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
@@ -234,7 +217,7 @@ class VatreportdetailController extends PageController
                 break;
 
             case 8: // Zero Rated Sales — added after the port, the invoices of the VAT Report's row
-                foreach (VatReportDetail::zeroRatedInvoices($range, $scope) as [$row, $ctotal, $invoicetype]) {
+                foreach (VatReportDetail::zeroRatedInvoices($range, $branch) as [$row, $ctotal, $invoicetype]) {
                     $total += $ctotal;
 
                     $report_data[] = [

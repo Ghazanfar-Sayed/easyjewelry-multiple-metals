@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Pages;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Services\TrialBalanceService;
+use App\Services\VatLedger;
+use App\Support\AccountCodes;
 use App\Support\AccountTree;
 use App\Support\BalanceCache;
 use Illuminate\Database\QueryException;
@@ -270,16 +273,20 @@ class ChartofaccountsController extends PageController
             $html = '<tr>
                     <td><b>'.$type.'</b></td>';
 
+            // FTA plan R1.4: QuickBooks "1010 · Cash" (a Shareholders account: the system number)
+            $code = (int) $rowaccount->type === Account::SHAREHOLDERS ? AccountCodes::system('shareholders') : ($rowaccount->code ?? null);
+            $codeprefix = AccountCodes::normalize($code) !== null ? '<b>'.e($code).'</b> &middot; ' : '';
+
             if ($rowaccount->type == $rowaccount->parentcategory) {
                 $html .= '<td>-</td>';
                 $html .= '<td><b>'.$rowaccount->id.'</b></td>';
                 // the Shareholders accounts share one name, one per branch
-                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.((int) $rowaccount->type === Account::SHAREHOLDERS ? fetchbranchname($rowaccount->branch).' : ' : '').$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
+                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$codeprefix.((int) $rowaccount->type === Account::SHAREHOLDERS ? fetchbranchname($rowaccount->branch).' : ' : '').$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
             } else {
                 $parent_name = $this->getCachedSubAccountName($rowaccount->parentcategory);
                 $html .= '<td><b>'.$parent_name.'</b></td>';
                 $html .= '<td><b>'.$rowaccount->id.'</b></td>';
-                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
+                $html .= '<td><span style="'.$pad.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$codeprefix.$rowaccount->name.' ('.$acc_curr_abb.') </span></td>';
             }
 
             $html .= '<td>'.($rowaccount->lastmovement ?: '-').'</td>';
@@ -306,24 +313,12 @@ class ChartofaccountsController extends PageController
         }
 
         $vatbalance = 0;
-        $range = [$fromdate, $todate];
 
-        // NOTE: the legacy queries below use "exchange_rate" but tbl_invoice / tbl_sales_return / tbl_bill /
-        // tbl_purchase_return only have "exchangerate"; those queries failed silently and contributed 0.
+        // FTA plan F11: the VAT Report's balance (App\Services\VatLedger), negative while VAT is due
+        // (the chart's liability sign). Four of the legacy queries read "exchange_rate", a column these
+        // tables do not have, so only expenses and VAT payments ever counted.
         if ($show_vat) {
-            $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_invoice where (date between ? and ?)', $range);
-
-            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_sales_return where (date between ? and ?)', $range);
-
-            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_bill where (date between ? and ?)', $range);
-
-            $vatbalance -= $this->sumOrZero('select sum((total-subtotal) * exchange_rate) as stotal from tbl_purchase_return where (date between ? and ?)', $range);
-
-            $vatbalance += $this->sumOrZero('select sum((total-subtotal) * exchangerate) as stotal from tbl_expense where (date between ? and ?)', $range);
-
-            $vatbalance += $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1', $range);
-
-            $vatbalance -= $this->sumOrZero('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1', $range);
+            $vatbalance = -1 * app(VatLedger::class)->balance($fromdate, $todate);
         }
 
         // Federal Tax Authority Section Output
@@ -336,7 +331,7 @@ class ChartofaccountsController extends PageController
                     <td><b>Federal Tax Authority</b></td>
                     <td>-</td>
                     <td><b>-</b></td>
-                    <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VAT Balance (AED)</td>
+                    <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>'.e((string) AccountCodes::system('vat')).'</b> &middot; '.e(TrialBalanceService::SYSTEM['vat'][0]).'</td>
                     <td>-</td>
                     <td class="'.$vat_red.'">'.number_format($vatbalance, $amount_accuracy).' <b>'.$base_curr_abb.'</b></td>
                     <td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/vatreport').'"><i class="fas fa-eye"></i></a></td>
@@ -345,7 +340,7 @@ class ChartofaccountsController extends PageController
                     <td><b>Federal Tax Authority</b></td>
                     <td>-</td>
                     <td>-</td>
-                    <td><i class="fas fa-calculator mr-2"></i>Total VAT Balance</td>
+                    <td><i class="fas fa-calculator mr-2"></i>Total '.e(TrialBalanceService::SYSTEM['vat'][0]).'</td>
                     <td>-</td>
                     <td class="subtotal-balance '.$vat_red.'">'.number_format($vatbalance, $amount_accuracy).' '.$base_curr_abb.'</td>
                     <td></td>

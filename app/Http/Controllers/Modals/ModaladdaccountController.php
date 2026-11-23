@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Models\Account;
+use App\Support\AccountCodes;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,9 +40,16 @@ class ModaladdaccountController extends Controller
             return swal_redirect('Please try again !', $error);
         }
 
+        // FTA plan R1.4: the optional QuickBooks account number, unique when set
+        $code = AccountCodes::normalize($request->input('codeaddaccount'));
+        if ($error = AccountCodes::error($code)) {
+            return swal_redirect('Please try again !', $error);
+        }
+
         try {
             DB::table('tbl_account')->insert([
                 'name' => (string) $request->input('nameaddaccount'),
+                'code' => $code,
                 'type' => $type,
                 'description' => (string) $request->input('descriptionaddaccount'),
                 'currency' => (string) $request->input('currencyaddaccount'),

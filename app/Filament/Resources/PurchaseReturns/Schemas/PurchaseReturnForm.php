@@ -4,8 +4,10 @@ namespace App\Filament\Resources\PurchaseReturns\Schemas;
 
 use App\Filament\Resources\Bills\Support\BillWriter;
 use App\Filament\Support\LegacyOptions;
+use App\Filament\Support\LineTaxCode;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
+use App\Support\EInvoiceCodes;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
 use Closure;
@@ -224,7 +226,31 @@ class PurchaseReturnForm
                     ->label('Reason')
                     ->options(ReturnNote::reasonOptions(ReturnNote::PURCHASE_REASONS))
                     ->default(fn (string $operation) => $operation === 'create' ? ReturnNote::PURCHASE_REASONS[0] : null)
-                    ->required(),
+                    ->required()
+                    ->live()
+                    // E-invoicing W0b: the reason code follows the reason until one is chosen
+                    ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                        if (blank($get('credit_note_reason_code')) || $get('credit_note_reason_code') === EInvoiceCodes::suggestedReason($get('reason_previous'))) {
+                            $set('credit_note_reason_code', EInvoiceCodes::suggestedReason($state));
+                        }
+                        $set('reason_previous', $state);
+                    }),
+
+                // E-invoicing W0b: the credit note reason code (BTAE-03, PINT-AE IBR-158-AE) of the self-billed
+                // credit note, required while e-invoicing is on and the supplier's self-billing agreement covers
+                // the date; the free-text reason stays the note
+                Select::make('credit_note_reason_code')
+                    ->label('Credit Note Reason Code')
+                    ->options(EInvoiceCodes::CREDIT_NOTE_REASONS)
+                    ->native(false)
+                    ->default(fn (string $operation) => $operation === 'create' ? EInvoiceCodes::suggestedReason(ReturnNote::PURCHASE_REASONS[0]) : null)
+                    ->required(fn (Get $get): bool => ReturnNote::reasonCodeRequired($get('date'), $get('party'), 'bill'))
+                    ->validationMessages(['required' => 'Choose the credit note reason code (e-invoicing is on and the supplier has a self-billing agreement).'])
+                    ->columnSpan(['lg' => 2]),
+
+                Hidden::make('reason_previous')
+                    ->default(fn (string $operation) => $operation === 'create' ? ReturnNote::PURCHASE_REASONS[0] : null)
+                    ->dehydrated(false),
 
                 TextInput::make('reason_details')
                     ->label('Reason Details')
@@ -247,6 +273,20 @@ class PurchaseReturnForm
             ->minItems(1)
             ->reorderable(false)
             ->itemLabel(fn (array $state) => ReturnItemPicker::optionLabel($state['item_details'] ?? null) ?? 'New item')
+            // FTA plan R1.1: change the tax code of one line (with a reason)
+            ->extraItemActions([
+                LineTaxCode::action('purchasereturn', function (array $items, Get $get, Repeater $component) {
+                    $header = self::header($get, '');
+                    $vatOnMaking = self::vatOnMaking((string) $component->getContainer()->getOperation());
+                    foreach ($items as $key => $line) {
+                        if (is_array($line)) {
+                            $items[$key] = array_merge($line, array_intersect_key(ReturnMath::recomputePurchaseLine($line, $header, $vatOnMaking), array_flip(['pweight', 'unitmaking', 'subtotal', 'vat', 'total'])));
+                        }
+                    }
+
+                    return $items;
+                }),
+            ])
             ->columns(['default' => 2, 'lg' => 6])
             ->components([
                 Select::make('item_details')
@@ -360,6 +400,8 @@ class PurchaseReturnForm
                 Hidden::make('taxable')->dehydrated(),
                 // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
                 Hidden::make('karat')->dehydrated(),
+                // FTA plan R1.1: a tax code chosen for the line (blank: the rules decide)
+                ...LineTaxCode::fields(),
                 Hidden::make('barcodeable')->dehydrated(),
             ]);
     }
@@ -473,6 +515,7 @@ class PurchaseReturnForm
             'totalmaking' => $get('totalmaking'),
             'taxable' => $get('taxable'),
             'karat' => $get('karat'),
+            'tax_code' => $get('tax_code'),
         ], self::header($get, '../../'), self::vatOnMaking($operation));
 
         foreach (['pweight', 'unitmaking', 'subtotal', 'vat', 'total'] as $key) {

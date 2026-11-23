@@ -59,7 +59,7 @@ abstract class TabbedReportPage extends ReportPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     /** The Print action must stay on the tab it was pressed on. */

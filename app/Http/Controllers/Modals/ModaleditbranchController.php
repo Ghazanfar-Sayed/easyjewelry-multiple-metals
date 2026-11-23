@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Support\ClosingDate;
+use App\Support\Emirates;
 use App\Support\Metal;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -35,6 +36,7 @@ class ModaleditbranchController extends Controller
                     'landline_number' => (string) $request->input('landlinenumbereditbranch'),
                     'mobile_number' => (string) $request->input('mobilenumbereditbranch'),
                     'address' => (string) $request->input('addresseditbranch'),
+                    'emirate' => Emirates::normalize($request->input('emirateeditbranch')),
                     'closing_date' => ClosingDate::monthDay($request->input('closingdateeditbranch')),
                 ]);
         } catch (QueryException) {

@@ -4,9 +4,12 @@ namespace App\Filament\Resources\Expenses\Pages;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Support\ChoosesBranchFirst;
+use App\Filament\Support\CreatesFromReceivedEInvoice;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\ExpenseMain;
+use App\Support\ChequePayment;
+use App\Support\ExpenseVat;
 use App\Support\Legacy;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
@@ -19,9 +22,15 @@ use Illuminate\Support\Facades\DB;
 class CreateExpense extends CreateRecord
 {
     use ChoosesBranchFirst;
+    use CreatesFromReceivedEInvoice; // e-invoicing W3: ?einvoice_inbound= (banner, header, linked on save)
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = ExpenseResource::class;
+
+    protected static function receivedEInvoiceType(): string
+    {
+        return 'expense';
+    }
 
     protected static ?string $title = 'Enter Cheque';
 
@@ -41,15 +50,22 @@ class CreateExpense extends CreateRecord
             $this->halt();
         }
 
-        return self::normalize($data);
+        $data = self::normalize($data);
+        if (($error = self::paymentError($data)) !== null) {
+            Notification::make()->danger()->title($error)->send();
+            $this->halt();
+        }
+
+        return $data;
     }
 
     /** Shared with EditExpense: integer codes, float amounts, totals from ExpenseMath. */
     public static function normalize(array $data): array
     {
         $data['taxtype'] = (int) ($data['taxtype'] ?? ExpenseMath::TAX);
-        $data['expense_account'] = (int) ($data['expense_account'] ?? 0);
-        $data['party'] = (int) ($data['party'] ?? 0);
+        // Buy and Pay keeps its bank; Credit Party has none (App\Support\ChequePayment)
+        $data['payment_mode'] = ChequePayment::mode($data['payment_mode'] ?? null);
+        [$data['expense_account'], $data['party']] = ChequePayment::accounts($data['payment_mode'], $data['expense_account'] ?? 0, $data['party'] ?? 0);
         $data['currency'] = (int) ($data['currency'] ?? 0);
         $data['exchangerate'] = ExpenseMath::toFloat($data['exchangerate'] ?? 0);
         $data['memo'] = (string) ($data['memo'] ?? '');
@@ -57,11 +73,19 @@ class CreateExpense extends CreateRecord
             'bank_account' => (int) ($line['bank_account'] ?? 0),
             'memo' => (string) ($line['memo'] ?? ''),
             'subtotal' => ExpenseMath::toFloat($line['subtotal'] ?? 0),
+            // FTA plan R1.2: "VAT not recoverable" (a cost, not input VAT)
+            'vat_recoverable' => ExpenseVat::flag($line['vat_recoverable'] ?? true),
         ], (array) ($data['lines'] ?? [])));
 
         [$data['subtotal'], $data['vat'], $data['total']] = ExpenseMath::totals($data['lines'], $data['taxtype']);
 
         return $data;
+    }
+
+    /** The form asks for it already; the save checks it again: Buy and Pay needs a bank, Credit Party a party. */
+    public static function paymentError(array $data): ?string
+    {
+        return ChequePayment::error($data['payment_mode'], $data['expense_account'], $data['party']);
     }
 
     /** Copy of EnterexpenseController::store(): tbl_expense_main header + one tbl_expense row per line. */
@@ -75,6 +99,7 @@ class CreateExpense extends CreateRecord
             $expense_id = DB::table('tbl_expense_main')->insertGetId([
                 'date' => $date,
                 'taxtype' => $data['taxtype'],
+                'payment_mode' => $data['payment_mode'],
                 'expense_account' => $data['expense_account'],
                 'party' => $data['party'],
                 'currency' => $data['currency'],
@@ -109,6 +134,7 @@ class CreateExpense extends CreateRecord
                 'date' => $date,
                 'memo' => $line['memo'],
                 'taxtype' => $data['taxtype'],
+                'payment_mode' => $data['payment_mode'],
                 'expense_account' => $data['expense_account'],
                 'party' => $data['party'],
                 'currency' => $data['currency'],
@@ -117,6 +143,7 @@ class CreateExpense extends CreateRecord
                 'subtotal' => $subtotal,
                 'vat' => $vat,
                 'total' => $total,
+                'vat_recoverable' => (int) ($line['vat_recoverable'] ?? 1),
             ]);
         }
     }

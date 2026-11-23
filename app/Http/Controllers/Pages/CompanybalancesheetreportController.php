@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\VatLedger;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /** Port of companybalancesheetreport.php — VAT on Sales / Purchase / Paid / Received summary. */
 class CompanybalancesheetreportController extends PageController
@@ -31,32 +31,17 @@ class CompanybalancesheetreportController extends PageController
             }
         }
 
-        $range = [$fromdate, $todate];
-        $bsql = branch_sql('branch', $branch);
+        // FTA plan F11: the VAT Report's figures (App\Services\VatLedger). The four rows now add up to
+        // the balance: VAT on sales less sales returns, input VAT on purchases less purchase returns
+        // plus expenses, paid and received. The legacy block had no Tax / Tax-Free filter and added
+        // the VAT of Fix bills while it took that of Unfix ones off.
+        $ledger = app(VatLedger::class)->summary($fromdate, $todate, $branch);
 
-        $vatbalance = 0;
-
-        $rowsalesvatunfix = DB::selectOne('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_invoice where (date between ? and ?) AND invoicetype=1 AND  '.$bsql, $range);
-        $rowsalesvatfix = DB::selectOne('select sum( (total-subtotal) * exchangerate) as stotal from tbl_invoice where (date between ? and ?) AND invoicetype=2 AND  '.$bsql, $range);
-
-        $vatbalance = $vatbalance + (float) $rowsalesvatfix->stotal + (float) $rowsalesvatunfix->stotal;
-        $vatonsales = (float) $rowsalesvatfix->stotal + (float) $rowsalesvatunfix->stotal;
-
-        $rowpurchasevatunfix = DB::selectOne('select sum( (totalmaking-subtotalmaking) * exchangerate) as stotal from tbl_bill where (date between ? and ?) AND billtype=1 AND  '.$bsql, $range);
-        $rowpurchasevatfix = DB::selectOne('select sum( (total-subtotal) * exchangerate) as stotal from tbl_bill where (date between ? and ?) AND billtype=2 AND  '.$bsql, $range);
-
-        $vatbalance = $vatbalance + (float) $rowpurchasevatfix->stotal - (float) $rowpurchasevatunfix->stotal;
-        $vatonpurchase = (float) $rowpurchasevatfix->stotal + (float) $rowpurchasevatunfix->stotal;
-
-        $rowvatpaid = DB::selectOne('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=1 AND party=0 AND currency=1 AND  '.$bsql, $range);
-
-        $vatbalance = $vatbalance - (float) $rowvatpaid->stotal;
-        $vatpaid = (float) $rowvatpaid->stotal;
-
-        $rowvatrecieved = DB::selectOne('select sum(amount) as stotal from tbl_transaction_currency where (date between ? and ?) AND type=2 AND party=0 AND currency=1 AND  '.$bsql, $range);
-
-        $vatbalance = $vatbalance + (float) $rowvatrecieved->stotal;
-        $vatreceived = (float) $rowvatrecieved->stotal;
+        $vatonsales = $ledger['sales']['vat'] - $ledger['salesreturns']['vat'];
+        $vatonpurchase = $ledger['purchases']['vat'] - $ledger['purchasereturns']['vat'] + $ledger['expenses']['vat'];
+        $vatpaid = $ledger['paid'];
+        $vatreceived = $ledger['received'];
+        $vatbalance = $ledger['balance'];
 
         return view('pages.companybalancesheetreport', compact(
             'amount_accuracy', 'getfromdate', 'gettodate', 'branch',

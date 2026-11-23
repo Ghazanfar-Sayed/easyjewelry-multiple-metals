@@ -3,9 +3,13 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\FindTransactions;
+use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Filament\Pages\Reports\Support\TableExport;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\Party;
+use App\Services\Reports\ReportCell;
+use App\Support\ChequePayment;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
@@ -47,11 +51,12 @@ use UnitEnum;
  */
 class PartyStatement extends Page implements HasTable
 {
+    use ExportsReport;
     use InteractsWithTable;
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Accountant';
 
     protected static ?string $title = 'Party Statement';
 
@@ -109,6 +114,7 @@ class PartyStatement extends Page implements HasTable
                 ->icon(Heroicon::OutlinedPrinter)
                 ->color('success')
                 ->url(fn (): string => $this->printUrl(), shouldOpenInNewTab: true),
+            $this->exportAction(),
             Action::make('party')
                 ->label('Party')
                 ->icon(Heroicon::OutlinedUsers)
@@ -241,6 +247,24 @@ class PartyStatement extends Page implements HasTable
     }
 
     /** The legacy <tfoot>: fetchpartbal($id, $todate) — gross, pure and currency closing balance. */
+    /** Export: whose statement it is. */
+    protected function exportTitle(): string
+    {
+        $data = $this->data();
+
+        return $this->getTitle().' · '.$data['branchname'].' : '.$data['partyname'].' ('.$data['currencyabb'].')';
+    }
+
+    /** Export: the statement's rows, then its closing balance (the table's description). */
+    protected function exportSheets(): array
+    {
+        $sheet = TableExport::sheet($this, $this->exportTitle());
+        $sheet['rows'][] = [];
+        $sheet['rows'][] = [ReportCell::fromHtml('<b>'.$this->closingBalanceDescription()->toHtml().'</b>')];
+
+        return [$sheet];
+    }
+
     public function closingBalanceDescription(): HtmlString
     {
         $data = $this->data();
@@ -647,6 +671,15 @@ class PartyStatement extends Page implements HasTable
                 'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (To)', 'doc_id' => $rowjournal->id, 'reference' => $rowjournal->memo,
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit_url' => $editUrl('editjournal', $rowjournal->id),
+            ]);
+        }
+
+        // Cheque bought on credit (Credit Party): owed to this party, no bank paid it
+        foreach (ChequePayment::partyCredits($id, $range) as $rowcheque) {
+            $add([
+                'date' => $rowcheque->date, 'time' => $rowcheque->created_at, 'type' => 'Cheque (Credit Party)', 'doc_id' => $rowcheque->id, 'reference' => (string) $rowcheque->memo,
+                'currency_credit' => (float) $rowcheque->total,
+                'edit_url' => $editUrl('editexpense', $rowcheque->id),
             ]);
         }
 

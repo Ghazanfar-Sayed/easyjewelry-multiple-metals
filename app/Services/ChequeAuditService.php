@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Services\EInvoice\Inbound\InboundMatcher;
+use App\Support\ChequePayment;
+use App\Support\ExpenseVat;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -19,7 +22,7 @@ use Throwable;
  */
 class ChequeAuditService extends InvoiceAuditService
 {
-    public const ACTIONS = ['Added', 'Edited', 'Deleted'];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Posted', InboundMatcher::AUDIT_MATCHED, InboundMatcher::AUDIT_UNMATCHED];
 
     public const NOUN = 'Cheque';
 
@@ -58,6 +61,8 @@ class ChequeAuditService extends InvoiceAuditService
                     'subtotal' => $line->subtotal,
                     'vat' => $line->vat,
                     'total' => $line->total,
+                    // FTA plan R1.2
+                    'vat_recoverable' => ExpenseVat::label($line->vat_recoverable ?? 1),
                 ];
             }
 
@@ -65,6 +70,7 @@ class ChequeAuditService extends InvoiceAuditService
                 'id' => (int) $row->id,
                 'ref' => (string) $row->memo,
                 'date' => (string) $row->date,
+                'payment' => ChequePayment::label($row->payment_mode ?? null),
                 'party_name' => static::partyName($row->party),
                 'expense_account' => static::accountName($row->expense_account),
                 'tax' => ((int) $row->taxtype === 1) ? 'Tax' : 'Tax-Free',
@@ -104,6 +110,7 @@ class ChequeAuditService extends InvoiceAuditService
     {
         return [
             ['label' => 'Date', 'key' => 'date', 'type' => 'date'],
+            ['label' => 'Payment', 'key' => 'payment', 'type' => 'text'],
             ['label' => 'Party', 'key' => 'party_name', 'type' => 'text'],
             ['label' => 'Expense account', 'key' => 'expense_account', 'type' => 'text'],
             ['label' => 'Tax', 'key' => 'tax', 'type' => 'text'],
@@ -125,6 +132,8 @@ class ChequeAuditService extends InvoiceAuditService
             ['label' => 'Amount', 'key' => 'subtotal', 'type' => 'amount'],
             ['label' => 'VAT', 'key' => 'vat', 'type' => 'amount'],
             ['label' => 'Total', 'key' => 'total', 'type' => 'amount'],
+            // FTA plan R1.2 (older snapshots have no such field: not compared)
+            ['label' => 'VAT recoverable', 'key' => 'vat_recoverable', 'type' => 'text'],
         ];
     }
 
@@ -143,6 +152,7 @@ class ChequeAuditService extends InvoiceAuditService
             .($memo !== '' ? ' | '.$memo : '')
             .' | Amount '.static::formatNumber($line['subtotal'], $acc['amount'])
             .' | VAT '.static::formatNumber($line['vat'], $acc['amount'])
-            .' | Total '.static::formatNumber($line['total'], $acc['amount']);
+            .' | Total '.static::formatNumber($line['total'], $acc['amount'])
+            .(($line['vat_recoverable'] ?? 'Yes') !== 'Yes' ? ' | VAT not recoverable' : '');
     }
 }

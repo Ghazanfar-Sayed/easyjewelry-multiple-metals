@@ -45,6 +45,14 @@ class SiteConfig
             'company_name' => $r->company_name ?? '',
             'website' => $r->website ?? '',
             'trn' => $r->trn ?? '',
+            // Settings > General tax profile (FTA plan F2, App\Support\TaxProfile): FAF company table + VAT return header.
+            'company_name_ar' => (string) ($r->company_name_ar ?? ''),
+            'company_address' => (string) ($r->company_address ?? ''),
+            'emirate' => (string) ($r->emirate ?? ''),
+            'tax_agency_name' => (string) ($r->tax_agency_name ?? ''),
+            'tan' => (string) ($r->tan ?? ''),
+            'tax_agent_name' => (string) ($r->tax_agent_name ?? ''),
+            'taan' => (string) ($r->taan ?? ''),
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
             'backup_email' => $r->backup_email ?? '',
             'backup_frequency' => (int) ($r->backup_frequency ?? 24),
@@ -55,6 +63,12 @@ class SiteConfig
             // the VAT return periods chosen on the VAT Report page (App\Support\VatPeriods): 1-3 = the month
             // the first quarter starts in, 0 = monthly
             'vat_period' => (int) ($r->vat_period ?? 2),
+            // Settings > General "VAT rules" (FTA plan F4, App\Support\TaxCodeResolver)
+            'vat_tax_free_sales_code' => (string) ($r->vat_tax_free_sales_code ?? 'ZR'),
+            'vat_rc_purchases' => (bool) ($r->vat_rc_purchases ?? true),
+            // Settings > General "Corporate Tax" (App\Services\CorporateTaxService)
+            'ct_trn' => (string) ($r->ct_trn ?? ''),
+            'ct_year_start_month' => min(12, max(1, (int) ($r->ct_year_start_month ?? 1))),
             // The legacy config multiplied the stored value by 0.27218291. The column is read-only
             // in both settings screens, so a 0 (fresh install) falls back to the legacy 31.1035 —
             // every metal-rate conversion divides by this value.
@@ -76,6 +90,8 @@ class SiteConfig
             'country' => (string) ($r->country ?? 'AE'),
             // Settings > General "Closing Date": 'MM-DD', no year (App\Support\ClosingDate); the password hash is never shared.
             'closing_date' => $r->closing_date ?? null,
+            // Settings > General > Tax "E-invoicing start date" (App\Support\PostedDocument); null = off.
+            'einvoice_start_date' => $r->einvoice_start_date ?? null,
             // Settings > Invoice Templates: the JSON template definitions of the designer
             // (App\Support\InvoiceTemplate). null = the built-in sheets print. Raw JSON on purpose —
             // vars() is a dumb column map; InvoiceTemplate decodes, validates and caches.

@@ -4,6 +4,7 @@ namespace App\Filament\Support;
 
 use App\Support\Legacy;
 use App\Support\Metal;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -286,30 +287,40 @@ class ExchangeItemPicker
             ->addable(false)
             ->deletable(false)
             ->reorderable(false)
-            ->itemLabel(fn (array $state): string => 'Barcode: '.(($state['barcode'] ?? null) ?: 'NEW'))
+            ->itemLabel(fn (array $state): string => 'Barcode: '.(($state['barcode'] ?? null) ?: 'NEW')
+                .(! empty($state['readonly']) ? ' (sold, on layaway or on Shopify: not changed)' : ''))
             ->columns(['md' => 2, 'xl' => 4])
             ->schema([
+                // an existing piece keeps its barcode row (id) and number; the save decides from the database,
+                // not from these fields, which pieces are kept, re-used or new (ExchangeMath::applyOpeningLine())
+                Hidden::make('id'),
+                Hidden::make('barcode'),
+                Hidden::make('readonly'),
                 TextInput::make('gweight')
                     ->label('G.Weight (g)')
                     ->numeric()
                     ->minValue(0)
                     ->step(1 / (10 ** ExchangeMath::weightAccuracy()))
-                    ->required()
+                    ->required(fn (Get $get): bool => empty($get('readonly')))
+                    ->disabled(fn (Get $get): bool => ! empty($get('readonly')))
                     ->live(onBlur: true)
                     ->afterStateUpdated(fn ($state, Set $set) => $set('gweighttag', $state)),
                 TextInput::make('gweighttag')
                     ->label('G.Weight Tag (g)')
                     ->numeric()
                     ->minValue(0)
+                    ->disabled(fn (Get $get): bool => ! empty($get('readonly')))
                     ->step(1 / (10 ** ExchangeMath::weightAccuracy())),
                 TextInput::make('remarks')
                     ->label('Remarks')
+                    ->disabled(fn (Get $get): bool => ! empty($get('readonly')))
                     ->maxLength(200),
                 Select::make('location')
                     ->label('Location')
                     ->placeholder('Select Location')
                     ->native(false)
                     ->searchable()
+                    ->disabled(fn (Get $get): bool => ! empty($get('readonly')))
                     ->options(fn () => DB::table('tbl_location')->orderBy('code')->pluck('code', 'id')->all()),
             ]);
     }

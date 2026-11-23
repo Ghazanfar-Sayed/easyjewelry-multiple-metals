@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Branches\Tables;
 
 use App\Models\Branch;
 use App\Support\ClosingDate;
+use App\Support\Emirates;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
@@ -36,13 +37,14 @@ class BranchesTable
                 TextColumn::make('landline_number')->label('Landline Number')->searchable(),
                 TextColumn::make('mobile_number')->label('Mobile Number')->searchable(),
                 TextColumn::make('address')->label('Address')->searchable()->wrap()->limit(80),
+                TextColumn::make('emirate')->label('Emirate')->formatStateUsing(fn ($state) => Emirates::name($state))->placeholder('—'),
                 TextColumn::make('closing_date')->label('Closing Date')->formatStateUsing(fn ($state) => ClosingDate::dayMonth($state))->placeholder('—'),
             ])
             ->recordActions([
                 EditAction::make(),
                 DeleteAction::make()
                     ->disabled(fn (Branch $record) => self::inUse($record))
-                    ->tooltip(fn (Branch $record) => self::inUse($record) ? 'Branch is in use and cannot be deleted' : null)
+                    ->tooltip(fn (Branch $record) => self::inUse($record) ? branchusagetext($record->id) : null)
                     ->modalDescription('Once deleted, you will not be able to recover the branch !')
                     ->successNotification(Notification::make()->success()->title('Branch deleted')),
             ]);

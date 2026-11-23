@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Models\Account;
 use App\Models\PartyType;
@@ -44,12 +45,13 @@ use UnitEnum;
 class BalanceSheetLegacy extends Page implements HasTable
 {
     use CachesBalances;
+    use ExportsReport;
     use InteractsWithTable;
     use PrintsReport;
 
     protected static string|BackedEnum|null $navigationIcon = null;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
 
     protected static ?string $title = 'Balance Sheet (legacy)';
 
@@ -78,7 +80,7 @@ class BalanceSheetLegacy extends Page implements HasTable
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     protected function extraPrintQuery(): array

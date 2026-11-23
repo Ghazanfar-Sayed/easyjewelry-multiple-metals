@@ -5,7 +5,9 @@ namespace App\Filament\Resources\Expenses\Schemas;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Support\ExpenseMath;
 use App\Models\ExpenseMain;
+use App\Support\ChequePayment;
 use App\Support\Legacy;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -21,7 +23,7 @@ use Filament\Schemas\Schema;
 
 /**
  * Enter / Edit Cheque form (legacy enterexpense.php / editexpense.php), top to bottom:
- * taxation + cheque # + date + branch, currency / bank / party (+ hidden exchange rate),
+ * taxation + cheque # + date + branch, currency / payment / bank / party (+ hidden exchange rate),
  * memo, the account lines table and the subtotal / VAT / total block.
  *
  * Legacy rules reproduced:
@@ -30,6 +32,8 @@ use Filament\Schemas\Schema;
  *  - changing the currency reloaded the page: bank, party and lines are reset and the hidden
  *    exchange rate takes the currency's exchange_rate (ajaxedit type 2);
  *  - currency is read-only on edit (value still submitted);
+ *  - Payment (App\Support\ChequePayment): Buy and Pay asks the Bank; Credit Party hides it (not
+ *    saved, so no bank) and asks the Party, which is credited with the total;
  *  - totals = ExpenseMath (the inline JavaScript), recomputed on the server before saving.
  */
 class ExpenseForm
@@ -85,7 +89,7 @@ class ExpenseForm
                     ]),
 
                 Section::make()
-                    ->columns(3)
+                    ->columns(4)
                     ->components([
                         Select::make('currency')
                             ->label('Currency')
@@ -107,14 +111,32 @@ class ExpenseForm
                                 $set('total', ExpenseMath::money(0));
                             }),
 
+                        // Buy and Pay: paid now from the Bank. Credit Party: no bank, owed to the Party.
+                        Select::make('payment_mode')
+                            ->label('Payment')
+                            ->options(ChequePayment::OPTIONS)
+                            ->default(ChequePayment::BUY_AND_PAY)
+                            ->selectablePlaceholder(false)
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function ($state, Set $set) {
+                                if (ChequePayment::isCredit($state)) {
+                                    $set('expense_account', null);
+                                }
+                            }),
+
                         Select::make('expense_account')
                             ->label('Bank')
                             ->options(fn (Get $get, string $operation) => ExpenseResource::accountOptions(self::optionBranch($get, $operation), 1, $get('currency')))
                             ->searchable()
+                            ->visible(fn (Get $get) => ! ChequePayment::isCredit($get('payment_mode')))
                             ->required(),
 
                         Select::make('party')
                             ->label('Party')
+                            ->required(fn (Get $get) => ChequePayment::isCredit($get('payment_mode')))
+                            ->helperText(fn (Get $get) => ChequePayment::isCredit($get('payment_mode')) ? 'Credited with the total; settle it later with a currency transaction (Pay).' : null)
+                            ->columnSpan(fn (Get $get) => ChequePayment::isCredit($get('payment_mode')) ? 2 : 1)
                             ->searchable()
                             ->getSearchResultsUsing(fn (string $search, Get $get, string $operation) => ExpenseResource::partySearch($search, self::optionBranch($get, $operation), $get('currency')))
                             ->getOptionLabelUsing(fn ($value) => ExpenseResource::partyLabel($value)),
@@ -138,6 +160,8 @@ class ExpenseForm
                         TableColumn::make('Amount')->markAsRequired(),
                         TableColumn::make('VAT'),
                         TableColumn::make('Total'),
+                        // FTA plan R1.2
+                        TableColumn::make('VAT recoverable'),
                     ])
                     ->schema([
                         Select::make('bank_account')
@@ -165,6 +189,14 @@ class ExpenseForm
                         Placeholder::make('total')
                             ->label('Total')
                             ->content(fn (Get $get) => ExpenseMath::money(ExpenseMath::line($get('subtotal'), $get('../../taxtype'))[2])),
+
+                        // FTA plan R1.2: untick when the VAT cannot be recovered (entertainment, blocked
+                        // under the UAE rules): it is then a cost, not input VAT (App\Support\ExpenseVat)
+                        Checkbox::make('vat_recoverable')
+                            ->label('VAT recoverable')
+                            ->default(true)
+                            ->helperText(fn (Get $get) => $get('vat_recoverable') === false ? 'Not recoverable: a cost' : null)
+                            ->live(),
                     ])
                     ->addActionLabel('Add account')
                     ->defaultItems(0)

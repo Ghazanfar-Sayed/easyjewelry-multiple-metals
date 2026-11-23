@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Services\TradingProfitService;
@@ -34,15 +35,16 @@ use UnitEnum;
  */
 class TradingProfitAndLoss extends Page
 {
+    use ExportsReport;
     use PrintsReport;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
 
     protected static ?string $navigationLabel = 'Profit & Loss Statement';
 
     protected static ?string $title = 'Profit & Loss Statement';
 
-    protected static ?int $navigationSort = 16;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $slug = 'reports/profit-and-loss-calculation';
 
@@ -88,7 +90,7 @@ class TradingProfitAndLoss extends Page
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     public function filtersForm(Schema $schema): Schema

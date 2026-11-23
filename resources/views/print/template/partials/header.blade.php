@@ -15,7 +15,7 @@
     $widelogopic = asset('assets/logo/'.cfg('widelogopicid').'.png');
     $arlogopic = asset('assets/logo/'.cfg('widelogoarpicid').'.png');
 
-    $title = $titleOverride ?? pt(PrintLocale::vat() ? 'Tax Invoice' : 'Invoice');
+    $title = $titleOverride ?? pt($tax->printTitle());
     $titleWidth = ($showLogo ? 32 : 0) + ($showArabicLogo ? 32 : 0);
 @endphp
 
@@ -30,7 +30,7 @@
     @if ($showTitle)
         <div class="tpl-col tpl-title" style="width:{{ max(30, 100 - $titleWidth) }}%">
             @if (PrintLocale::arabic() && ! isset($titleOverride))
-                <div style="font-family:'XB Riyaz'">فاتورة ضريبية</div>
+                <div style="font-family:'XB Riyaz'">{{ $tax->printTitleAr() }}</div>
             @endif
             <div>{{ $title }}</div>
             @if (! empty($tpl['sections']['company_name']))

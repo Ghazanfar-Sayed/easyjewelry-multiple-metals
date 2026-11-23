@@ -1,0 +1,9 @@
+{
+  "detail": {
+    "code": "wallet_insufficient_funds",
+    "message": "No document credit left",
+    "document_id": "inv_01JD8Q4A1B2C3D4E5F6G",
+    "requiredDocuments": 1,
+    "availableDocuments": 0
+  }
+}

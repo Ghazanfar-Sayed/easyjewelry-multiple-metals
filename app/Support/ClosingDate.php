@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Closing date (new, QuickBooks "Set Closing Date and Password").
@@ -271,13 +272,20 @@ class ClosingDate
     }
 
     /**
-     * The first closed check, or null when every one is open.
+     * The first closed check, or null when every one is open. A date inside a filed VAT return period
+     * (FTA plan F16) comes first: `filed` = that return, and no password opens it.
      *
      * @param  iterable<array{0: mixed, 1: ?int}>  $checks
-     * @return array{date: string, branch: ?int, closing: string}|null
+     * @return array{date: string, branch: ?int, closing: string, filed?: object}|null
      */
     public function blocking(iterable $checks): ?array
     {
+        $checks = is_array($checks) ? $checks : iterator_to_array($checks, false);
+        foreach ($checks as [$date, $branch]) {
+            if (($return = $this->filedReturn($date)) !== null) {
+                return ['date' => self::ymd($date), 'branch' => $branch, 'closing' => (string) $return->period_to, 'filed' => $return];
+            }
+        }
         foreach ($checks as [$date, $branch]) {
             if ($this->isClosed($date, $branch)) {
                 return ['date' => self::ymd($date), 'branch' => $branch, 'closing' => $this->effectiveDate($branch)];
@@ -285,6 +293,40 @@ class ClosingDate
         }
 
         return null;
+    }
+
+    // ---- filed VAT returns (FTA plan F16) --------------------------------------------------------
+
+    /** @var list<object>|null the filed VAT returns, cached for the request */
+    protected ?array $filedReturns = null;
+
+    /**
+     * The filed VAT return whose period holds this date, or null. A filed return is final: its period
+     * can no longer be changed, with or without the closing-date password — a correction is a credit /
+     * debit note or a journal in an open period (or a voluntary disclosure to the FTA).
+     */
+    public function filedReturn(mixed $date): ?object
+    {
+        $date = self::ymd($date);
+        if ($date === null) {
+            return null;
+        }
+        $this->filedReturns ??= Schema::hasTable('tbl_vat_return')
+            ? DB::table('tbl_vat_return')->where('status', 'filed')->get(['period_from', 'period_to', 'fta_reference', 'filed_on'])->all()
+            : [];
+        foreach ($this->filedReturns as $return) {
+            if ($date >= (string) $return->period_from && $date <= (string) $return->period_to) {
+                return $return;
+            }
+        }
+
+        return null;
+    }
+
+    /** Forget the cached filed returns (after a return was marked as filed). */
+    public function refreshFiled(): void
+    {
+        $this->filedReturns = null;
     }
 
     // ---- password -------------------------------------------------------------------------------
@@ -352,7 +394,13 @@ class ClosingDate
     public function guard(iterable $checks, ?string $password = null): void
     {
         $blocking = $this->blocking($checks);
-        if ($blocking === null || $this->unlocked) {
+        if ($blocking === null) {
+            return;
+        }
+        if (! empty($blocking['filed'])) {
+            throw new ClosedPeriodException($this->message($blocking), $blocking);
+        }
+        if ($this->unlocked) {
             return;
         }
         if ($password !== null && $password !== '' && $this->unlock($password, ['checks' => $blocking])) {
@@ -365,6 +413,19 @@ class ClosingDate
     /** The text shown when a write is refused. */
     public function message(array $blocking, bool $triedPassword = false): string
     {
+        if (! empty($blocking['filed'])) {
+            $return = $blocking['filed'];
+            $reference = trim((string) ($return->fta_reference ?? ''));
+
+            return sprintf(
+                'The VAT return for %s – %s was filed with the FTA%s: transactions dated in it cannot be created, edited or deleted. '
+                .'Correct it with a credit note, a debit note or a journal dated in an open period.',
+                date('d/m/Y', strtotime((string) $return->period_from)),
+                date('d/m/Y', strtotime((string) $return->period_to)),
+                $reference !== '' ? ' (reference '.$reference.')' : '',
+            );
+        }
+
         $closing = date('d/m/Y', strtotime($blocking['closing']));
         $where = $blocking['branch'] ? 'Branch '.(fetchbranchname($blocking['branch']) ?: $blocking['branch']).' is' : 'The books are';
 

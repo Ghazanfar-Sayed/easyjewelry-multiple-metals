@@ -73,6 +73,22 @@ class OpeningAuditService extends InvoiceAuditService
                 ];
             }
 
+            // the barcoded pieces (in_type 4): a piece corrected on a locked opening shows in the log
+            // even when its line did not move (OpeningPieceEditor)
+            $pieces = [];
+            foreach (DB::table('tbl_item_barcode')->where('in_type', 4)->where('in_ref_id', $id)->orderBy('id')->get() as $piece) {
+                $pieces[] = [
+                    'barcode' => (string) $piece->barcode,
+                    'description' => (string) $piece->description,
+                    'purity' => $piece->purity,
+                    'gweight' => $piece->gweight,
+                    'gweighttag' => $piece->gweighttag,
+                    'pweight' => $piece->pweight,
+                    'unit_making' => $piece->unitmaking,
+                    'remarks' => (string) $piece->remarks,
+                ];
+            }
+
             return [
                 'id' => (int) $row->id,
                 'ref' => '',
@@ -89,6 +105,7 @@ class OpeningAuditService extends InvoiceAuditService
                 'branch_id' => (int) $row->branch,
                 'branch_name' => (string) (DB::table('tbl_branch')->where('id', $row->branch)->value('name') ?? ''),
                 'lines' => $lines,
+                'pieces' => $pieces,
                 'payments' => [],
             ];
         } catch (Throwable $e) {
@@ -121,6 +138,52 @@ class OpeningAuditService extends InvoiceAuditService
             ['label' => 'Unit making', 'key' => 'unit_making', 'type' => 'amount'],
             ['label' => 'Making', 'key' => 'total_making', 'type' => 'amount'],
         ];
+    }
+
+    /** Fields compared on a piece kept by an edit (same barcode number before and after). */
+    public static function pieceFields(): array
+    {
+        return [
+            ['label' => 'Description', 'key' => 'description', 'type' => 'text'],
+            ['label' => 'Purity', 'key' => 'purity', 'type' => 'text'],
+            ['label' => 'Gross weight', 'key' => 'gweight', 'type' => 'weight'],
+            ['label' => 'Tag weight', 'key' => 'gweighttag', 'type' => 'weight'],
+            ['label' => 'Pure weight', 'key' => 'pweight', 'type' => 'weight'],
+            ['label' => 'Unit making', 'key' => 'unit_making', 'type' => 'amount'],
+            ['label' => 'Remarks', 'key' => 'remarks', 'type' => 'text'],
+        ];
+    }
+
+    /**
+     * The line / header diff, plus every field of a piece that kept its barcode number. Pieces that
+     * came or went are left to the line quantity (the panel's ordinary edit re-numbers them all).
+     */
+    public static function diff(?array $before, ?array $after): array
+    {
+        $changes = parent::diff($before, $after);
+        if (! $before || ! $after) {
+            return $changes;
+        }
+
+        $old = [];
+        foreach ((array) ($before['pieces'] ?? []) as $piece) {
+            $old[(string) $piece['barcode']] = $piece;
+        }
+        foreach ((array) ($after['pieces'] ?? []) as $piece) {
+            $was = $old[(string) $piece['barcode']] ?? null;
+            if ($was === null) {
+                continue;
+            }
+            foreach (static::pieceFields() as $field) {
+                $a = $was[$field['key']] ?? '';
+                $b = $piece[$field['key']] ?? '';
+                if (! static::sameValue($a, $b, $field['type'])) {
+                    $changes[] = ['field' => 'Piece '.$piece['barcode'].' - '.$field['label'], 'before' => static::displayValue($a, $field['type']), 'after' => static::displayValue($b, $field['type'])];
+                }
+            }
+        }
+
+        return $changes;
     }
 
     /** Barcodes are regenerated on every edit: match lines by item + description. */

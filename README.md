@@ -65,6 +65,7 @@ Serve with `php artisan serve` or a virtual host pointing at `public/`.
 | *(new)* metal opening audit | `App\Services\OpeningAuditService` (+ `captureOpeningState()` / `recordOpeningAudit()`), table `tbl_opening_audit`, pages `/metalopeningaudit` + `/metalopeningauditdetail`, Filament `OpeningAuditResource` |
 | *(new)* party opening balance audit | `App\Services\PartyOpeningAuditService` (+ `capturePartyOpeningState()` / `recordPartyOpeningAudit()`; also logs every `/updateopening` run), table `tbl_party_opening_audit`, pages `/partyopeningaudit` + `/partyopeningauditdetail`, Filament `PartyOpeningAuditResource` |
 | *(new)* shareholders and Metal Opening "From" | a Shareholders account per branch (`tbl_account.type` 11, `App\Models\Account`): the total of the branch's partner parties (`fetchshareholdersbal()`), with no opening or postings of its own, editable but not deletable. A default partner party per branch (`tbl_party.is_system`, `Party::ensureShareholders()`): editable, not deletable. `tbl_opening.from_party` credits that shareholder with the opening's weight and making (`fetchpartbals()`, party statements, Trial Balance, gold sheet). `tbl_opening.locked` keeps an opening of tagged stock from being edited or deleted, because editing re-creates its pieces under new barcode numbers. The reports print capital positive and a shortfall negative (`Account::capital()`): Balance Sheet, Chart of Accounts and Account Balances, whose totals leave it out, and Assets & Liabilities, where it is its own table instead of part of the Party Balance. Statements and the Trial Balance keep the ledger's sign. Tests: `ShareholderOpeningTest`, `ShareholdersAccountTest` |
+| *(new)* locked Metal Opening: correct its pieces | An administrator (role 1) may correct the barcoded pieces of a locked opening (`tbl_opening.locked` = 1, the fresh-start stock) that are still in stock — description, purity, gross / tag weight, making (unit or total), remarks — on `/editopening?id=` (view `pages/editopening-pieces`, trait `Pages\Concerns\EditsLockedOpeningPieces`) and in the panel's Edit Opening (`$piecesOnly`, schema `Openings\Schemas\OpeningPiecesForm`); both call `App\Services\OpeningPieceEditor`. Pieces are corrected **in place** (same id and barcode number, pure weight by `DB::raw('gweight * purity')` as the barcode pages do), then each touched opening line and the opening's header totals are re-added from the pieces, so stock (pieces), the shareholder in "From" (`fetchpartbals()`) and the Trial Balance (lines) agree. Sold / out, layaway and Shopify pieces, non-barcoded lines, the date and "From" stay read-only, nothing is added or removed, and the opening stays locked (no delete). A blank keeps the stored value and a value counts as changed only at the precision the form shows. Closing date (`editopening` rule, `GuardsClosingDateOnEdit`) and edit lock apply as on the ordinary edit; the save is one "Edited" `OpeningAuditService` event whose snapshot now carries the pieces (`pieces`, compared by barcode number: "Piece <barcode> - <field>"). Non-admins, and a locked opening without pieces, still get the lock message. Test `tests/Feature/OpeningBarcodeEditTest.php` |
 | *(new)* Chart of Accounts type filter and last movement | `?accounttype=` on `/chartofaccounts` and `filters[accounttype]` on Filament `Reports\ChartOfAccounts` (`Account::chartTypeOptions()`: each account type, Party Balance, Federal Tax Authority) show one section with its own total and no Grand Total. `fetchaccountsbylastmovement()` gives the date and time each account last moved, over the balance's documents and dates, and orders the accounts newest first within their type. No time where the document stores none (expenses, loans) or was entered after its own date; an account with only an opening shows its `opening_edit_date`; a Shareholders account shows none; test `tests/Feature/ChartOfAccountsTest.php` |
 | *(new)* customer balance widget on the Filament invoice pages | `App\Filament\Resources\Invoices\Widgets\PartyBalance`, a stats widget above the Create Invoice, Create Invoice Wholesale and Edit Invoice forms (`Support\ShowsPartyBalance`), in place of the label under the Customer select. The page hands it the form's customer on every render (`#[Reactive]`), so it follows the select. The Classic pages keep `includes/partybalance.php`; test `tests/Feature/InvoicePartyBalanceWidgetTest.php` |
 | *(new)* a sub account's type | A sub account belongs to one type, chosen when it is added and locked afterwards (Filament `SubAccountForm`; Classic has no sub account edit). An account under it always takes that type: `Account::subAccountType()` decides on every save (`AccountResource::applyParentCategory()`, `ModaladdaccountController`, `ModaleditaccountController`), whatever type was posted. In the Filament account form choosing a sub account fills in the type and locks it; the Classic Add Sub Account modal takes the type chosen in Add Account; test `tests/Feature/SubAccountTypeTest.php` |
@@ -74,6 +75,7 @@ Serve with `php artisan serve` or a virtual host pointing at `public/`.
 | *(new)* company-wide audit log (QuickBooks style) | `App\Services\AuditTrail` (one UNION over every `tbl_*_audit`, sources listed in `AuditTrail::SOURCES`), page `/auditlog` (`AuditlogController`), Filament `App\Filament\Pages\AuditLog` (`/admin/audit-log`) |
 | *(new)* closing date (QuickBooks "Closing Date and Password") | `tbl_config.closing_date` + `closing_password` (bcrypt) in Settings > General, `tbl_branch.closing_date` in the branch forms (a day and month without a year, `MM-DD`, applying to every year); `App\Support\ClosingDate` (a branch is closed up to the later of the two last passed closing days, `lastPassed()`; document registry `DOCUMENTS`, `guard()` / `unlock()`), classic rules `App\Support\ClosingDateRules` enforced by the `closing.date` middleware (`EnsureOpenPeriod`) + `/ajax/ajaxclosingcheck` + `partials/closing-date` (password prompt), Filament `GuardsClosingDateOnCreate` / `GuardsClosingDateOnEdit` page traits, `ClosingDateFields` (delete / action password field), `LegacyDeleter` backstop. See "Closing date" below |
 | *(gotcha)* tbl_expense account columns are named backwards | `enterexpense.php` fills `expense_account` from `fetchselectaccount($branch, 1)` — the **bank** the cheque is drawn on, which `fetchaccountbals()` *subtracts* the total from — and `bank_account` from `fetchselectaccount($branch, 2)`, the **expense / income account being charged**, which it *adds* to. So the cost of a period sits on `bank_account`, not on `expense_account`. `TradingProfitService::accountMovement()` reads it accordingly and scopes the cheque by `tbl_expense_main.branch` (the document's branch, as the daily report and VAT report do) rather than by the account's own branch, so a branch may post to an account set up elsewhere. Pinned by `test_expenses_are_read_from_the_account_the_cheque_charges()` and `test_expenses_follow_the_branch_of_the_cheque()` |
+| *(new)* Cheque "Buy and Pay" / "Credit Party" | `App\Support\ChequePayment`, column `payment_mode` on `tbl_expense_main` and `tbl_expense` (1 = Buy and Pay, the default and every older cheque; 2 = Credit Party; migration `2026_11_15_000000_add_payment_mode_to_tbl_expense`). The QuickBooks split between Write Checks and Enter Bill: Buy and Pay is paid now from the bank in `expense_account` (unchanged); Credit Party stores no bank (`expense_account` = 0, so no bank balance or bank statement moves) and is owed to `party`: `fetchpartbals()` credits the party with the lines' `total` (like a Fix purchase bill), both party statements show it as "Cheque (Credit Party)" (`ChequePayment::partyCredits()`), and `TrialBalanceService::expenses()` posts it to the party with source type AP (General Ledger, FAF, year-end). The expense lines and their VAT post the same in both modes. Classic enterexpense / editexpense / viewexpense: a Payment select (`partials/cheque-payment-mode` + `partials/cheque-payment-js`, hides and disables the Bank on Credit Party); Filament `ExpenseForm` (live, Bank hidden, Party required on Credit Party); the lists and the daily report show "Credit Party" instead of a bank; the cheque audit logs it as "Payment". The party is paid later with an ordinary currency transaction (Pay). Test `tests/Feature/ChequePaymentModeTest.php` |
 | *(fix)* row recalculation scoped to the item table | 14 loops across 12 pages (`enterpurchasereturn`, `editpurchasereturn`, `viewpurchasereturn`, `createinvoice1/2`, `enterbill1`, `entersalesreturn1/2`, `exchangemetal`, `editexchangemetal`, `viewexchangemetal`, `viewinvoice1`) recalculated over `$("tbody")` — **every** tbody in the document. The layout's Suggest Price modal renders one *before* the item table, and a tbody without a `.pid` makes `AutoNumeric.getAutoNumericElement('.autonumericamountrow' + undefined + '.psubtotal')` return null; `.set()` on it throws and aborts the handler, so Subtotal / VAT / Total were never written — purchase returns saved with `subtotal = 0, total = 0`. Now `$('#table').find('tbody')`, matching the pages that always scoped it. Guard: `test_row_loops_are_scoped_to_the_item_table()` |
 | *(new)* Unfix prices no gold | choosing **Unfix** (`invoicetype` / `billtype` / `salesreturntype` / `purchasereturntype` = 1) zeroes the document's Rate (Ounce) and locks both rate boxes, so the line's metal value is 0 and the making is what was typed — the party ledger already treats an unfix document that way (`fetchpartbals()` posts only `totalmaking` in currency and carries `totalpweight` as metal). Choosing **Fix** puts the rate back. `window.ejApplyFixType()` in `layouts/app.blade.php`, bound to the four type selects; the 11 entry pages also apply it on load, edit and view pages do not so a saved document keeps the rate it was written with. A zero Rate (Ounce) also beats a karat rate in `ejKaratValue()` — otherwise a karat priced in the navbar valued the gold of an unfix line anyway. Tests `tests/Feature/MetalRatesTest.php` |
 | *(new)* per-karat gold rates in the header | `tbl_metal_rate` + `App\Services\MetalRates` — one shared rate per karat the items use, the price of a **gross** gram at that karat (what "22K g/AED" always meant). The legacy navbar's 18K / 21K / 24K boxes only wrote `localStorage` and were read by nothing; these are saved for everyone through `/ajax/ajaxupdatekaratrate`, listed from `tbl_item.karat`, and karat `22` stays mirrored with `tbl_config.metal_rate` in both directions so `fetchgoldrate()` and the suggest-price modals are unchanged. Classic navbar `partials/metal-rates`, Filament topbar `filament/metal-rates` (`PanelsRenderHook::TOPBAR_START`). The 11 entry pages (`createinvoice*`, `enterbill*`, `entersalesreturn*`, `enterpurchasereturn`) carry a hidden `.pkarat` per row and price the line with `window.ejKaratValue(tbody, <the page's own formula>[, <its exchange rate>])`: the karat rate when one is set, otherwise that page's original pure-weight formula, so a karat left at **0** changes nothing. Seeded at purity × the pure rate the 22K box implied, i.e. today's prices. Edit pages keep the rate stored on the document. Tests `tests/Feature/MetalRatesTest.php` |
@@ -111,7 +113,18 @@ A Filament panel at **`/admin`** now covers the whole application; the classic A
 remains fully available at its own URLs and is **not** being removed. Both share the same session,
 users and role rules, so you can switch at any time: the rocket icon in the classic navbar opens the
 panel, "Classic UI" in the panel's user menu goes back. Navigation groups and icons mirror the legacy
-sidebar, and `/admin` lands on the Daily Report like the old app did.
+sidebar. Both UIs land on the **home page** (Classic `/home`, panel `/admin`; `HomeController`,
+`App\Filament\Pages\Home`), QuickBooks Desktop style: two rows of three centers, the Vendor, Customer
+and Bank Centers (their workflow icons joined by arrows), then the Metal Center (openings, fixings,
+revaluations, exchanges, metal position), the Inventory Center (items, metal transfers, stocktakings,
+barcodes, branch stock, stock ledger and aging) and the Company Center (P&L, balance sheet, VAT return,
+trial balance, general ledger, transaction search, reminders, settings), all from
+`App\Support\QuickActions::centers()` (the create actions are the same list as the "+ New" button in
+both top bars). An icon shows only to a role that may open its page or modal, and a center left
+without icons is hidden. Its **Insights** tab (Classic `/insights`, panel `/admin/insights`; data in
+`App\Services\HomeDashboard`) holds Cash & bank, Gold rate & stock, Today's activity and Alerts &
+reminders, each shown only to a role that may open the page it summarises. The Daily Report stays in
+the menu.
 
 In the panel:
 
@@ -127,8 +140,8 @@ In the panel:
   (Zebra Browser Print), print batches.
 * **Reports** — daily report, party and account balances, chart of accounts, party and account
   statements, sales and purchase reports (4 tabs + 8 drill-downs), fixing report, VAT report and
-  detail, stock aging, sold out, making PnL, assets and liabilities, balance sheets, company balance
-  sheet, profit and loss, X report.
+  detail, stock aging, assets and liabilities, balance sheets, company balance sheet, profit and
+  loss. (X Report, Making PnL and Sold Out were removed on purpose on 2026-11-23.)
 * **Print sheets** — `/admin/print/...` for invoices (3 layouts), bills, removed part, hedge
   vouchers, currency and metal vouchers, party and account statements. Plain CSS, A4, print dialog.
 * **Shopify** — to be added, active, invalid, draft, sold, price check, price change (4 variants),
@@ -343,6 +356,39 @@ Port-era, no legacy file.
   `pages/ipblocking.blade.php`, `App\Filament\Pages\IpBlocking`, `App\Console\Commands\IpBlockingCommand`,
   tests in `tests/Feature/IpBlockingTest.php`.
 
+## Two-factor authentication
+
+After the right password, users with two-factor turned on enter a second code. This is port-era and
+has no legacy file. It is modelled on QuickBooks' 2-step verification.
+
+* Methods (Filament 5's own providers, registered in `AdminPanelProvider`):
+  * **Authenticator app** (TOTP), with single-use recovery codes.
+  * **6-digit code by e-mail**: valid 4 minutes, sent to `useremail` via `User::routeNotificationForMail()`.
+* Each user sets them up on the panel profile page (`/admin/profile`). The Classic user menu links to
+  it with the "2FA" button.
+* **Admins (role 1) must set it up.** Until they do, `App\Http\Middleware\EnsureTwoFactorSetUp`
+  (alias `twofactor.setup` on the Classic routes, and the panel's MFA-required middleware) sends them to
+  `/admin/multi-factor-authentication/set-up`. Other roles may turn it on themselves.
+  `TWO_FACTOR_REQUIRED_ROLES` changes which roles must use it.
+* Classic login and lock screen: when the password is right, `LoginController` stores a pending
+  sign-in (5 minutes) and redirects to `/twofactor` (`Auth\TwoFactorController`,
+  `auth/twofactor.blade.php`). There the user picks a method and enters the code; only then does
+  `finishLogin()` sign in. The panel login (`Filament\Pages\Auth\Login`) shows Filament's own code step.
+* **Remember this device for 30 days** (`TWO_FACTOR_TRUSTED_DAYS`): a random token in the `ej_device`
+  cookie, with its sha256 stored in `tbl_user_trusted_device`. Changing a password forgets all of the
+  user's remembered browsers.
+* Five wrong codes per minute lock the code step; the counter is shared by both UIs.
+* App codes cannot be reused, and each recovery code works once.
+* Lost phone: **Users > Reset 2FA** in the panel (the 2FA column shows who has it on), or
+  `php artisan ej:2fa-reset {email}` on the server.
+* `TWO_FACTOR_ENABLED=false` is the emergency off-switch: no code step, no forced setup.
+* The secret and the recovery codes are encrypted with `APP_KEY`. Changing a portal's `APP_KEY` makes
+  everyone set up two-factor again.
+* `ej:smoke` and every test (`tests/TestCase.php`) run with it off. Its own tests are in
+  `tests/Feature/TwoFactorTest.php`.
+* Code: `App\Support\TwoFactor`, `App\Filament\Support\TrustedDeviceChallenge`, migration
+  `2026_11_08_000000_add_two_factor_to_tbl_user`.
+
 ## AI Assistant
 
 **AI Assistant > Ask the Assistant** (classic `/aiassistant`, panel `/admin/ai-assistant`) is a chat
@@ -491,7 +537,7 @@ editable and bound two ways.
   in `tests/Feature/MetalRevaluationTest.php`. A typed 0 or a negative weight is a write-off rather
   than a revaluation and is refused and reported, not stored.
 * **Only in-stock pieces may be revalued** (`available` / `layaway` / `soldtoshopify` all clear).
-  `MakingPnlByBarcode` reads the *live* barcode row even for sold pieces, so revaluing one would
+  the Trading P&L (`TradingProfitService`) reads the *live* barcode row's making even for sold pieces, so revaluing one would
   silently rewrite the making profit of a closed invoice. `soldtoshopify` holds a Shopify id, not a
   flag, so it is tested against 0. The locked set is re-read **at posting time**, not at load time,
   and a line whose current `gweight` no longer matches what the draft recorded is refused as stale
@@ -653,12 +699,18 @@ How it fits together:
   * the sidebar shows a link when the role may open its page (`$page('viewinvoices')`) and a modal
     button when it has the form's permission (`$can('party.create')`); empty groups disappear;
   * **Sidebar**: every group's rule is one flag in the `$nav` map at the top of the menu, and the groups
-    are laid out under the section of the business they belong to — **Sales** (invoices, credit notes,
-    orders, layaway), **Purchasing** (bills, debit notes), **Inventory** (items, barcodes, transfers,
-    exchanges, locations, stocktakings), **Metal Position** (fixings, trading, revaluations),
-    **Parties & Settlements** (parties, metal / currency transactions, schemes, loans), **Accounting**
-    (accounts, journals, cheques, bank transfers, openings), **Reports** and **Administration** (users,
-    settings, Shopify); Daily Report, Reminders, the Audit Log and the branch links stay above the first
+    are laid out under the **center** of the business they belong to, QuickBooks style (its Customer,
+    Vendor and Report Centers) — **Customer Center** (invoices, credit notes, orders, layaway, schemes,
+    loans, parties, reminders), **Supplier Center** (bills, debit notes), **Inventory Center** (transfers,
+    stocktakings, locations, items, barcodes and Barcode Search), **Metal Center** (metal transactions,
+    fixings, exchanges, revaluations, positions), **Account Center** (currency transactions, cheques, bank
+    transfers, journals, accounts and the chart of accounts, openings), **Report Center** (Company &
+    Financial, Sales & Purchases, Stock & Metal, Accountant — with Transaction Search and Report
+    Schedules), **VAT Center** (VAT Filing, VAT Codes, VAT Registers) and **Admin Center** (users,
+    settings, Shopify, AI Assistant). Inside a center the groups follow the task flow: documents first,
+    then the lists, then the reports. Names, icons and order come from `AdminPanelProvider::CENTERS`, so
+    the panel sidebar has the very same centers; Daily Report, the Audit Log, the System Audit Log,
+    System Alerts and the branch links stay above the first
     heading. `$section` is the OR of its groups, so a heading never shows above pages the role may not
     open. The menu is an accordion: opening a group folds the open one away, and the group holding the
     current page opens itself with the link highlighted. Opening and closing a group is the
@@ -671,9 +723,11 @@ How it fits together:
     accordion of their own: opening one folds away the one that was open, so a single part of the
     business is on screen at a time (clicking the open one folds it too, leaving none). On load the
     section holding the page being shown wins; otherwise the one left open last time comes back,
-    kept in `localStorage` per browser. The Filament panel
-    has one level of grouping, so `AdminPanelProvider::GROUPS` carries the same order with the section
-    boundaries as comments. Test: `tests/Feature/SidebarNavigationTest.php`.
+    kept in `localStorage` per browser (key `ej-sidebar-center`, shared with the panel; the old
+    `ej-sidebar-section` key is removed). The Filament panel has one level of grouping, so its groups
+    are tagged with their center and `public/assets/js/ej-sidebar-sections.js` draws the center headings
+    (with the center's icon) above them. Tests: `tests/Feature/SidebarNavigationTest.php`,
+    `tests/Feature/FilamentSidebarSectionsTest.php`, `tests/Feature/PanelCentersTest.php`.
   * on a resource's list / view pages the layout disables the record buttons of the actions the role
     lacks — by the legacy class names `btnedit*`, `btndelete*`, `btnprint*` — plus links to pages it may
     not open and buttons of modal forms it may not submit (`LegacyAccess::classicRules()`);
@@ -684,9 +738,9 @@ How it fits together:
   shared print / edit / delete buttons (`LegacyList`, `LegacyActions`, `DocumentViewActions`) check the
   permission of the resource they are shown in, and `/admin/print/*` checks `<subject>.print`.
 * Role 1 = Admin can do everything and is never stored; the audit logs stay admin only. 2 = Salesman
-  and 3 = Shopify keep their landing pages and salesman-only form rules. Roles 1-3 cannot be deleted,
-  nor can a role that active users still have. Other roles start on the daily report or their first
-  list after login. Only an admin can change an admin account or give the Admin role.
+  and 3 = Shopify keep their salesman-only form rules. Roles 1-3 cannot be deleted, nor can a role
+  that active users still have. Every role starts on the home dashboard after login (a role that may
+  open no classic page at all starts in the panel). Only an admin can change an admin account or give the Admin role.
 * Adding a resource: add it to `Permissions::RESOURCES` (and its modals to `Permissions::MODALS`),
   `use HasPermissions` in the Filament resource, and wrap its classic sidebar entries in `$page(...)` /
   `$can(...)`; name its classic record buttons `btnedit…` / `btndelete…` / `btnprint…`.

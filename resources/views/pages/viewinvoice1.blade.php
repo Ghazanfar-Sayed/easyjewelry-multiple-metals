@@ -15,12 +15,23 @@
           <div class="col-sm-6">
             <h1>Metal Sales</h1>
           </div>
+          <div class="col-sm-6 text-right">
+            {{-- Port-era: the everyday print and the FTA tax-invoice print (partials/print-choice); a debit note has its own print --}}
+            @if (! \App\Support\DebitNote::isDebitNote($roweditinvoice) && \App\Support\LegacyAccess::can('invoice.print'))
+              @include('partials.print-choice', ['printUrl' => url('/invoice?id='.(int) $id), 'kind' => 'invoice',
+                  'disabled' => (int) $roweditinvoice->invoicetax === 2 ? 'Tax-free invoices cannot be printed' : null])
+            @endif
+            {{-- E-invoicing register (B2): Draft / Due in N days / OVERDUE / Posted badge and the Post button --}}
+            @include('partials.einvoice-status', ['type' => 'invoice', 'row' => $roweditinvoice])
+            @include('partials.void-actions', ['onViewPage' => true, 'row' => $roweditinvoice, 'type' => 9, 'noun' => \App\Support\DebitNote::isDebitNote($roweditinvoice) ? 'debit note' : 'invoice'])
+          </div>
         </div>
       </div><!-- /.container-fluid -->
     </section>
 
     <!-- Main content -->
     <section class="content">
+      @include('partials.void-banner', ['kind' => 'invoice', 'id' => $roweditinvoice->id])
 
       <!-- Default box -->
       <div class="card">

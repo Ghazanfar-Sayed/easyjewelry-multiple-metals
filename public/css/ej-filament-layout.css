@@ -88,7 +88,8 @@
 }
 
 /* Expanded sidebar / mobile drawer: a slim 6px scrollbar (default 15px) with little
-   padding beside it, so labels keep their width (sidebarWidth 17rem). The report tab bar
+   padding beside it, so labels keep their width (sidebarWidth 17rem); its colour on the
+   dark sidebar is in ej-filament-theme.css. The report tab bar
    (filament/pages/reports/report-tabs.blade.php, .ej-report-tabs) scrolls sideways with the same one. */
 .fi-sidebar.fi-sidebar-open .fi-sidebar-nav {
     padding-inline-end: var(--ej-space-1);
@@ -120,13 +121,11 @@
     background-color: rgb(86 101 124 / 0.6);
 }
 
-.dark .fi-sidebar-nav::-webkit-scrollbar-thumb,
 .dark .fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb,
 .dark .ej-report-tabs::-webkit-scrollbar-thumb {
     background-color: rgb(255 255 255 / 0.18);
 }
 
-.dark .fi-sidebar-nav::-webkit-scrollbar-thumb:hover,
 .dark .fi-main-sidebar .fi-dropdown-panel::-webkit-scrollbar-thumb:hover,
 .dark .ej-report-tabs::-webkit-scrollbar-thumb:hover {
     background-color: rgb(255 255 255 / 0.32);
@@ -141,21 +140,278 @@
     }
 }
 
+/* ---------------------------------------------------------------------
+   Quickbook-style sidebar (colours: the "Sidebar" part of ej-filament-theme.css).
+   "Expanded" below means .fi-sidebar-open: the full desktop sidebar and the phone
+   drawer alike, so both get the same look; the icon rail is the desktop part further down.
+   --------------------------------------------------------------------- */
 .fi-sidebar-group,
 .fi-sidebar-group-items,
 .fi-sidebar-sub-group-items {
-    row-gap: var(--ej-space-1);
+    row-gap: 2px;
 }
 
-/* The ungrouped block (Daily Report, branches…) is split from the groups by a hairline. */
+/* Filament's own sidebar header (logo) gives way to the brand block (sidebar-brand.blade.php). */
+.fi-main-sidebar .fi-sidebar-header-ctn {
+    display: none;
+}
+
+/* Brand: logo in a 36px white tile, company name and the software's name. */
+.ej-sb-brand-ctn {
+    flex-shrink: 0;
+    padding: var(--ej-space-4) var(--ej-space-3);
+    border-bottom: 1px solid transparent;
+}
+
+.ej-sb-brand {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    column-gap: var(--ej-space-3);
+    margin: calc(-1 * var(--ej-space-1));
+    padding: var(--ej-space-1);
+    overflow: hidden;
+    border-radius: var(--radius-lg, .5rem);
+    transition: background-color 150ms ease;
+}
+
+.ej-sb-brand:focus-visible {
+    outline: 2px solid;
+    outline-offset: -2px;
+}
+
+.ej-sb-brand-tile {
+    display: grid;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    padding: 2px;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 8px;
+}
+
+.ej-sb-brand-tile img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.ej-sb-brand-initials {
+    font-size: .8125rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.ej-sb-brand-text {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+}
+
+.ej-sb-brand-name,
+.ej-sb-brand-sub,
+.ej-sb-user-name,
+.ej-sb-user-role {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ej-sb-brand-name {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25rem;
+    letter-spacing: .025em;
+}
+
+.ej-sb-brand-sub {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1rem;
+}
+
+/* User card at the foot (sidebar-user.blade.php). */
+.ej-sb-user-ctn {
+    flex-shrink: 0;
+    padding: var(--ej-space-3);
+    border-top: 1px solid transparent;
+}
+
+.ej-sb-user {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    column-gap: var(--ej-space-3);
+    padding: var(--ej-space-2);
+    border: 1px solid transparent;
+    border-radius: .75rem;
+}
+
+.ej-sb-user-avatar-link {
+    display: block;
+    flex-shrink: 0;
+    border-radius: 9999px;
+}
+
+.ej-sb-user-avatar-link:focus-visible {
+    outline: 2px solid;
+    outline-offset: 2px;
+}
+
+.ej-sb-user-avatar {
+    display: block;
+    width: 32px;
+    height: 32px;
+    border: 1px solid transparent;
+    border-radius: 9999px;
+    object-fit: cover;
+}
+
+.ej-sb-user-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ej-sb-user-name {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1rem;
+}
+
+.ej-sb-user-role {
+    font-size: 11px;
+    line-height: 1rem;
+}
+
+.ej-sb-user-logout-form {
+    flex-shrink: 0;
+    margin: 0;
+}
+
+.ej-sb-user-logout {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border-radius: var(--radius-lg, .5rem);
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+.ej-sb-user-logout:focus-visible {
+    outline: 2px solid;
+    outline-offset: -2px;
+}
+
+.ej-sb-user-logout svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* Links: 40px rows, 8px corners. */
+.fi-main-sidebar .fi-sidebar-item-btn {
+    position: relative;
+    min-height: 40px;
+    padding-block: 6px;
+    padding-inline: .625rem;
+    column-gap: .625rem;
+    border-radius: var(--radius-lg, .5rem);
+    transition: background-color 150ms ease;
+}
+
+.fi-main-sidebar .fi-sidebar-item-label {
+    font-size: .875rem;
+    font-weight: 520;
+    line-height: 1.25rem;
+    letter-spacing: -.005em;
+    transition: color 150ms ease;
+}
+
+.fi-main-sidebar .fi-sidebar-item-btn > .fi-icon,
+.fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn .fi-icon {
+    transition: color 150ms ease, transform 150ms ease;
+}
+
+.fi-main-sidebar .fi-sidebar-item-btn:hover > .fi-icon,
+.fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn:hover .fi-icon {
+    transform: translateX(1px);
+}
+
+/* The active link's edge bar: 3px, rounded, in the gutter beside the row. */
+.fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn {
+    position: relative;
+}
+
+.fi-main-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before,
+.fi-main-sidebar .fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn::before {
+    position: absolute;
+    inset-block: .45rem;
+    inset-inline-start: -.5rem;
+    width: 3px;
+    border-radius: 9999px;
+    content: "";
+}
+
+/* Inside the open center's panel the bar sits on the panel's inner edge. */
+.fi-main-sidebar .fi-sidebar-group[data-ej-section] .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before {
+    inset-inline-start: -.25rem;
+}
+
+/* Grouped links have no icon: Filament's tree line is dropped for a plain indent, so a link's
+   label lines up with its group's label (group: 10px padding + 16px icon + 8px gap). */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-item-grouped-border {
+    width: 14px;
+    visibility: hidden;
+}
+
+/* Top level (Daily Report, audit logs… above the centers): bold rows. */
+.fi-main-sidebar .fi-sidebar-group:not([data-ej-section]) > .fi-sidebar-group-items > .fi-sidebar-item > .fi-sidebar-item-btn > .fi-sidebar-item-label {
+    font-weight: 600;
+}
+
+/* The ungrouped block is split from the centers by a hairline. */
 .fi-sidebar-nav-groups > .fi-sidebar-group:not(:has(> .fi-sidebar-group-btn)):not(:last-child) {
     padding-bottom: var(--ej-space-2);
     margin-bottom: var(--ej-space-1);
-    border-bottom: 1px solid var(--ej-sidebar-line);
+    border-bottom: 1px solid transparent;
 }
 
-.dark .fi-sidebar-nav-groups > .fi-sidebar-group:not(:has(> .fi-sidebar-group-btn)):not(:last-child) {
-    border-bottom-color: rgb(255 255 255 / 0.08);
+/* Group headers inside a center: smaller than the center heading, so the order reads
+   Center > group > page. */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group-btn {
+    min-height: 32px;
+    padding-block: 4px;
+    padding-inline: .625rem .25rem;
+    column-gap: var(--ej-space-2);
+    border-radius: var(--radius-lg, .5rem);
+}
+
+.fi-main-sidebar .fi-sidebar-group-btn > .fi-icon {
+    width: 16px;
+    height: 16px;
+}
+
+.fi-main-sidebar .fi-sidebar-group[data-ej-section] .fi-sidebar-group-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1rem;
+    letter-spacing: .01em;
+}
+
+.fi-main-sidebar .fi-sidebar-group-collapse-btn {
+    width: 28px;
+    height: 28px;
+}
+
+/* The Branches group above the centers reads like a top-level row. */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group:not([data-ej-section]) > .fi-sidebar-group-btn {
+    min-height: 40px;
+}
+
+.fi-main-sidebar .fi-sidebar-group:not([data-ej-section]) .fi-sidebar-group-label {
+    font-size: .875rem;
+    font-weight: 600;
 }
 
 /* Long navigation labels ("Currency Transaction Audit Log") wrap onto a second line
@@ -168,24 +424,253 @@
     text-overflow: clip;
 }
 
-/* Active item / group in dark mode: the same edge marker the light theme uses. */
-.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
-.dark .fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn {
-    background-color: rgb(255 255 255 / 0.06);
-    box-shadow: inset 3px 0 0 var(--primary-400);
+/* Center headings (Customer Center, Supplier Center…) above the groups — AdminPanelProvider::CENTERS,
+   added by public/assets/js/ej-sidebar-sections.js: Title Case, 15px bold, the center's icon, and a
+   chevron on the right that turns when the center is folded. In the rail a heading is only the
+   divider above its icons (the hairline below). */
+.ej-nav-section {
+    border-top: 1px solid transparent;
+}
+
+.fi-sidebar.fi-sidebar-open .ej-nav-section {
+    margin-top: .375rem;
+    border-top: 0;
+}
+
+.ej-nav-section-btn {
+    display: flex;
+    width: 100%;
+    height: 36px;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: var(--ej-space-2);
+    padding-inline: var(--ej-space-2);
+    border-radius: var(--radius-lg, .5rem);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.25rem;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+.ej-nav-section-btn:focus-visible {
+    outline: 2px solid;
+    outline-offset: -2px;
+}
+
+.ej-nav-section-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
+.ej-nav-section-icon svg {
+    width: 16px;
+    height: 16px;
+}
+
+.ej-nav-section-label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ej-nav-section-chevron {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    transform: rotate(-90deg);
+    transition: transform .2s ease;
+}
+
+.ej-nav-section.ej-open .ej-nav-section-chevron {
+    transform: none;
+}
+
+/* A group whose center is folded (data-ej-folded, AdminPanelProvider::navigationGroup()).
+   Expanded sidebar and mobile drawer only: the icon rail keeps every group icon. */
+.fi-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-folded] {
+    display: none;
+}
+
+/* The open center's groups sit in one rounded panel. The groups are sibling <li>s, so each is
+   a slice of it: side borders on all, the top on the first and the bottom on the last
+   (ej-panel-first / ej-panel-last, set by ej-sidebar-sections.js); no gap between the slices. */
+.fi-sidebar.fi-sidebar-open .fi-sidebar-nav-groups {
+    row-gap: 0;
+}
+
+.fi-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section] {
+    padding-inline: .25rem;
+    border: 1px solid transparent;
+    border-block-width: 0;
+}
+
+.fi-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section]:not(.ej-panel-last) {
+    padding-bottom: 2px;
+}
+
+.fi-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section].ej-panel-first {
+    margin-top: .125rem;
+    padding-top: .25rem;
+    border-top-width: 1px;
+    border-start-start-radius: .75rem;
+    border-start-end-radius: .75rem;
+}
+
+.fi-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section].ej-panel-last {
+    padding-bottom: .25rem;
+    border-bottom-width: 1px;
+    border-end-start-radius: .75rem;
+    border-end-end-radius: .75rem;
+}
+
+/* Rows between the top-level block, the Branches group and the first center. */
+.fi-sidebar.fi-sidebar-open .fi-sidebar-nav-groups > .fi-sidebar-group:not([data-ej-section]) + .fi-sidebar-group:not([data-ej-section]) {
+    margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ej-nav-section-chevron,
+    .fi-main-sidebar .fi-sidebar-item-btn > .fi-icon,
+    .fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn .fi-icon {
+        transition: none;
+    }
+
+    .fi-main-sidebar .fi-sidebar-item-btn:hover > .fi-icon,
+    .fi-main-sidebar .fi-sidebar-group-dropdown-trigger-btn:hover .fi-icon {
+        transform: none;
+    }
+}
+
+/* Menu search (resources/views/filament/sidebar-search.blade.php) — pinned at the top of the
+   scrolling nav. The sticky box is a child of .fi-sidebar-nav, never the nav itself (see the
+   note at the top of this file). Its negative top / margin cover the nav's own padding so
+   links do not show above it while scrolling. */
+.ej-nav-search {
+    position: sticky;
+    top: calc(-1 * var(--ej-space-3));
+    z-index: 1;
+    margin: calc(-1 * var(--ej-space-3)) calc(-1 * var(--ej-space-1)) 0;
+    padding: var(--ej-space-3) var(--ej-space-1) var(--ej-space-1);
+}
+
+.ej-nav-search-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ej-nav-search-field {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+}
+
+/* Collapse all, beside the search field (expanded sidebar only) */
+.ej-nav-collapse-all {
+    display: flex;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    transition: background-color .15s ease, color .15s ease;
+}
+
+.ej-nav-collapse-all svg {
+    width: 1.125rem;
+    height: 1.125rem;
+}
+
+.ej-nav-collapse-all:focus-visible {
+    outline: 2px solid;
+    outline-offset: -1px;
+}
+
+.ej-nav-search-icon {
+    position: absolute;
+    inset-inline-start: 10px;
+    width: 1rem;
+    height: 1rem;
+    pointer-events: none;
+}
+
+.ej-nav-search-input {
+    width: 100%;
+    height: 36px;
+    padding-block: 0;
+    padding-inline: 32px 30px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: .875rem;
+}
+
+.ej-nav-search-input::placeholder {
+    opacity: 1;
+}
+
+.ej-nav-search-input:focus {
+    outline: 2px solid;
+    outline-offset: -1px;
+    border-color: transparent;
+}
+
+.ej-nav-search-kbd {
+    position: absolute;
+    inset-inline-end: 8px;
+    min-width: 18px;
+    padding: 0 5px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    font: 600 .6875rem/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-align: center;
+    pointer-events: none;
+}
+
+.ej-nav-search-rail-btn {
+    display: flex;
+    width: 40px;
+    height: 40px;
+    margin-inline: auto;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-lg, .5rem);
+}
+
+.ej-nav-search-rail-btn svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.ej-nav-search-rail-btn:focus-visible {
+    outline: 2px solid;
+    outline-offset: -2px;
+}
+
+.ej-nav-search-empty {
+    padding: var(--ej-space-3) var(--ej-space-2) 0;
+    font-size: .8125rem;
+}
+
+/* While searching (html[data-ej-nav-filtering], set by ej-sidebar-sections.js) whatever does
+   not match is hidden; the script unfolds the groups themselves. Expanded sidebar only, so
+   the icon rail keeps all of its icons. */
+html[data-ej-nav-filtering] .fi-sidebar.fi-sidebar-open .ej-nav-hidden {
+    display: none !important;
+}
+
+html[data-ej-nav-filtering] .fi-sidebar.fi-sidebar-open .fi-sidebar-group-collapse-btn {
+    visibility: hidden;
 }
 
 /* =====================================================================
    Sidebar — desktop
    ===================================================================== */
 @media (min-width: 1024px) {
-    /* Expanded: denser rows (36px) — the mobile drawer keeps 40px touch targets. */
-    .fi-sidebar.fi-sidebar-open .fi-sidebar-group-btn,
-    .fi-sidebar.fi-sidebar-open .fi-sidebar-item-btn {
-        padding-block: 6px;
-        column-gap: var(--ej-space-2);
-    }
-
     /* Collapsed: a 64px icon rail (width from AdminPanelProvider::collapsedSidebarWidth). */
     .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav {
         padding-inline: var(--ej-space-3);
@@ -193,6 +678,10 @@
            touch and keyboard, and the active group is scrolled into view on load. */
         scrollbar-gutter: auto;
         scrollbar-width: none;
+    }
+
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav::-webkit-scrollbar {
+        display: none;
     }
 
     .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav-groups,
@@ -204,17 +693,36 @@
     .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-item-btn {
         width: 40px;
         height: 40px;
+        min-height: 40px;
         padding: var(--ej-space-2);
+        border-radius: var(--radius-lg, .5rem);
     }
 
-    /* Active group in the rail: white tile with the blue edge, like an active item. */
-    html:not(.dark) .fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn {
-        background-color: #fff;
-        box-shadow: inset 3px 0 0 var(--ej-accent), 0 1px 2px var(--ej-shadow-tint);
+    /* Rail: every group icon shows, a section heading is only the divider above its icons. */
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .ej-nav-section-btn {
+        display: none;
     }
 
-    html:not(.dark) .fi-sidebar-group-dropdown-trigger-btn:focus-visible {
-        background-color: var(--ej-sidebar-hover);
+    /* Rail: only the brand's tile and the user's picture. */
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .ej-sb-brand-ctn {
+        padding-inline: 0;
+    }
+
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .ej-sb-brand {
+        margin: 0 auto;
+        width: max-content;
+        padding: 0;
+    }
+
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .ej-sb-user-ctn {
+        padding-inline: 0;
+    }
+
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .ej-sb-user {
+        justify-content: center;
+        padding: 0;
+        border-color: transparent !important;
+        background-color: transparent !important;
     }
 
     /* Group flyouts: tall groups (Reports…) scroll inside the menu instead of running

@@ -2,9 +2,11 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use BackedEnum;
 use Filament\Forms\Components\DatePicker;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Section;
@@ -30,17 +32,18 @@ use UnitEnum;
  */
 abstract class ReportPage extends Page implements HasTable
 {
+    use ExportsReport;
     use InteractsWithTable;
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
 
     /** @var array<string, mixed>|null */
     #[Url]
     public ?array $filters = null;
 
-    /** @return array<\Filament\Schemas\Components\Component> */
+    /** @return array<Component> */
     abstract protected function filterComponents(): array;
 
     public function mount(): void
@@ -67,6 +70,12 @@ abstract class ReportPage extends Page implements HasTable
                 EmbeddedSchema::make('filtersForm'),
                 EmbeddedTable::make(),
             ]);
+    }
+
+    /** Export (Excel / CSV / PDF) of the list as shown; a page with more header actions adds its own. */
+    protected function getHeaderActions(): array
+    {
+        return [$this->exportAction()];
     }
 
     protected function filter(string $name): mixed

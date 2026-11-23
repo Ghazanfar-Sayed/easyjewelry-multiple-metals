@@ -104,6 +104,25 @@
 
           </div>
 
+            {{-- PORT-ERA ADDITION (FTA plan F2): the branch's place of supply, VAT return Boxes 1a-1g (App\Support\Emirates) --}}
+            <div class="col-md-6">
+
+                <label>Emirate</label>
+                    <div class="input-group">
+                      <select class="form-control" name="emirateaddbranch" id="emirateaddbranch">
+                        <option value="">— company emirate —</option>
+                        @foreach (\App\Support\Emirates::LIST as $code => $label)
+                          <option value="{{ $code }}">{{ $label }}</option>
+                        @endforeach
+                      </select>
+                      <div class="input-group-append">
+                        <span class="input-group-text"><i class="fas fa-map-marker-alt" style="color:black"></i></span>
+                      </div>
+                      </div>
+                <small style="color:#6c757d">Where the branch's supplies take place. Blank = the company emirate (Settings &gt; General).</small>
+
+          </div>
+
             {{-- Closing date (new, App\Support\ClosingDate) --}}
             <div class="col-md-6">
 

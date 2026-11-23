@@ -43,8 +43,12 @@ class AuditTrail
         'item' => [Pages\ItemauditController::class, Resources\ItemAudits\ItemAuditResource::class],
     ];
 
-    /** 'Posted' is the metal revaluation applying its lines to stock. */
-    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Posted'];
+    /**
+     * 'Posted' is the metal revaluation applying its lines to stock (and a tax document posted for e-invoicing);
+     * 'E-invoice matched' / 'E-invoice unmatched' a bill, expense or purchase return linked to / unlinked from the
+     * supplier's received e-invoice (App\Services\EInvoice\Inbound\InboundMatcher).
+     */
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Posted', 'E-invoice matched', 'E-invoice unmatched'];
 
     /** QuickBooks' "Date changed" choices; "custom" uses the From / To dates. */
     public const PERIODS = [
@@ -250,14 +254,30 @@ class AuditTrail
         ];
     }
 
+    /** The events as CSV text (FTA plan F17: the audit log for auditors). */
+    public static function csv(iterable $rows): string
+    {
+        $out = fopen('php://temp', 'r+');
+        fputcsv($out, ['Time', 'User', 'Event', 'Document date', 'Name', 'Reference', 'Amount', 'Branch', 'Changes']);
+        foreach ($rows as $row) {
+            $p = static::present($row);
+            fputcsv($out, [$row->event_at, $p['user'], $p['event'], $p['date'], $p['name'], $p['ref'], $p['amount'], $p['branch'], $p['summary']]);
+        }
+        rewind($out);
+
+        return (string) stream_get_contents($out);
+    }
+
     /** Bootstrap / Filament colour of an action badge. */
     public static function actionColor(string $action): string
     {
         return match ($action) {
             'Added' => 'success',
             'Edited' => 'warning',
-            'Deleted' => 'danger',
+            'Deleted', 'Voided' => 'danger',
             'Printed' => 'info',
+            'Posted' => 'primary', // e-invoicing register: posted, final
+            'E-invoice matched' => 'info', // e-invoicing W3: linked to the supplier's received e-invoice
             default => 'secondary',
         };
     }

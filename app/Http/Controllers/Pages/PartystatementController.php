@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Models\Party;
+use App\Support\ChequePayment;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -340,6 +341,15 @@ class PartystatementController extends PageController
                 'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (To)', 'id' => $rowjournal->id, 'reference' => $rowjournal->memo,
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit' => $editbtnjournal($rowjournal->id),
+            ]);
+        }
+
+        // Cheque bought on credit (Credit Party): owed to this party, no bank paid it
+        foreach (ChequePayment::partyCredits($id, $range) as $rowcheque) {
+            $add([
+                'date' => $rowcheque->date, 'time' => $rowcheque->created_at, 'type' => 'Cheque (Credit Party)', 'id' => $rowcheque->id, 'reference' => $rowcheque->memo,
+                'currency_credit' => (float) $rowcheque->total,
+                'edit' => $editbtn('editexpense', $rowcheque->id),
             ]);
         }
 

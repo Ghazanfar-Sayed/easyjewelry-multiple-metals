@@ -210,7 +210,7 @@
 
                 <tfoot>
                         <tr>
-                        <th></th>
+                        <th>{{ \App\Support\AccountCodes::vatPayableLabel(false, true) }}</th>
                         <th>{{ number_format($vatbalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></th>
                         <th></th>
                         <th></th>

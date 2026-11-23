@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Ajax;
 
 use App\Exceptions\ClosedPeriodException;
+use App\Exceptions\EditConflictException;
+use App\Exceptions\JournalEntryException;
 use App\Filament\Support\LegacyOptions;
 use App\Http\Controllers\Controller;
 use App\Models\MetalType;
@@ -10,9 +12,12 @@ use App\Models\Account;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
+use App\Models\VatCode;
 use App\Services\BranchStockPull;
+use App\Services\CorporateTaxService;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\GoldRateFeed;
+use App\Services\JournalEntryService;
 use App\Services\MetalRates;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
@@ -22,7 +27,12 @@ use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
 use App\Support\MetalTransactionKind;
+use App\Support\PhoneNumber;
+use App\Support\PostedDocument;
 use App\Support\ReturnNote;
+use App\Support\SupplierCredit;
+use App\Support\VoidedDocument;
+use App\Support\VoidRegister;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -130,6 +140,8 @@ class AjaxController extends Controller
         if ($row && $type === 5) {
             // the edit modal keeps the branch while the party has records there
             $row->branchlocked = Party::branchLocked($row);
+            // the dialling-code picker and the number after it ('' + the number as saved: no code)
+            [$row->contact_country, $row->contact_local] = PhoneNumber::split($row->contact_number);
         }
 
         if ($row && ($type === 5 || $type === 13)) {
@@ -207,6 +219,10 @@ class AjaxController extends Controller
         $type = (int) $request->input('type');
 
         abort_unless(LegacyAccess::can(self::DELETE_PERMISSIONS[$type] ?? []), 403);
+        // 2026-11-18: a numbered invoice, return or bill is deleted by an administrator only; others void it
+        if (! VoidedDocument::canDelete($type)) {
+            return response()->json(['title' => 'Not deleted !', 'message' => VoidedDocument::ADMIN_ONLY_DELETE.'.'], 403);
+        }
         // Only an admin may delete an admin account.
         abort_if($type === 1 && Legacy::role() !== 1 && (int) DB::table('tbl_user')->where('userid', $id)->value('role') === 1, 403);
         // An opening holding tagged stock is locked.
@@ -214,6 +230,48 @@ class AjaxController extends Controller
         // A Shareholders account and a default shareholder can be edited but never deleted.
         abort_if($type === 13 && (int) DB::table('tbl_account')->where('id', $id)->value('type') === Account::SHAREHOLDERS, 403);
         abort_if($type === 5 && (int) DB::table('tbl_party')->where('id', $id)->value('is_system') === 1, 403);
+        // The Corporate Tax provision journal (and its two accounts) change only from the Corporate Tax page.
+        $ctYear = match ($type) {
+            37 => CorporateTaxService::lockedJournal($id),
+            13 => CorporateTaxService::lockedAccount($id),
+            default => null,
+        };
+        if ($ctYear !== null) {
+            return response()->json([
+                'conflict' => true,
+                'title' => 'Not deleted !',
+                'message' => $type === 37 ? CorporateTaxService::lockMessage($ctYear)
+                    : 'This account is used by the Corporate Tax provision for FY '.$ctYear.'. Change it from the Corporate Tax page.',
+                'url' => CorporateTaxService::lockUrl($ctYear),
+            ], 409);
+        }
+        // FTA plan R1.6: a voided document stays under its number — it is not deleted afterwards
+        if (VoidedDocument::voidable($type) && VoidedDocument::isVoided(VoidedDocument::TYPES[$type][0], $id)) {
+            return response()->json(['message' => 'This '.VoidedDocument::TYPES[$type][4].' is voided: it is kept under its number with every amount at zero.'], 422);
+        }
+        // E-invoicing register: a posted invoice, debit note, bill, expense or return is final, for everyone
+        if (($postedError = PostedDocument::legacyTypeError($type, $id)) !== null) {
+            return response()->json(['title' => 'Not deleted !', 'message' => $postedError], 422);
+        }
+        // FTA plan F16: an invoice, return or bill is voided with a reason (kept in tbl_voided_document)
+        VoidRegister::setReason($request->input('void_reason'));
+        if (VoidRegister::voids($type) && VoidRegister::reason() === null) {
+            return response()->json(['message' => 'Enter the reason for voiding it.'], 422);
+        }
+
+        // a journal: every row of its entry (JournalEntryService re-checks the CT lock, branch, closing date and edit lock)
+        if ($type === 37) {
+            try {
+                app(JournalEntryService::class)->delete($id, (int) ($request->user()->userid ?? 0));
+            } catch (JournalEntryException|EditConflictException|ClosedPeriodException $e) {
+                $ct = $e instanceof JournalEntryException ? $e->ctYear : null;
+
+                return response()->json(['conflict' => true, 'title' => 'Not deleted !', 'message' => $e->getMessage(),
+                    'url' => $ct !== null ? CorporateTaxService::lockUrl($ct) : null], 409);
+            }
+
+            return response('');
+        }
 
         DB::transaction(function () use ($id, $type, $request) {
             switch ($type) {
@@ -474,12 +532,6 @@ class AjaxController extends Controller
                     DB::table('tbl_sold_metal_fixing')->where('id', $id)->delete();
                     break;
 
-                case 37:
-                    $before = captureJournalState($id);
-                    DB::table('tbl_journal')->where('id', $id)->delete();
-                    recordJournalAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
-                    break;
-
                 case 38:
                     DB::table('tbl_reminder')->where('id', $id)->delete();
                     break;
@@ -492,8 +544,9 @@ class AjaxController extends Controller
                     break;
 
                 case 43:
-                    // A VAT code still given to an item is kept (the list disables its button too).
-                    if (! DB::table('tbl_item')->where('vat_code_id', $id)->exists()) {
+                    // A VAT code still given to an item, and an FTA code (FTA plan F4), is kept (the list disables its button too).
+                    if (! DB::table('tbl_item')->where('vat_code_id', $id)->exists()
+                        && ! VatCode::isFtaCode(DB::table('tbl_vat_code')->where('id', $id)->value('code'))) {
                         DB::table('tbl_vat_code')->where('id', $id)->delete();
                     }
                     break;
@@ -594,19 +647,57 @@ class AjaxController extends Controller
             return response()->json(['locked' => false]);
         }
 
+        $filed = ! empty($blocking['filed']); // a filed VAT period (FTA plan F16) cannot be opened
         $password = (string) $request->input('closing_password');
-        $ok = $password !== '' && $closing->checkPassword($password);
+        $ok = ! $filed && $password !== '' && $closing->checkPassword($password);
 
         return response()->json([
             'locked' => true,
             'ok' => $ok,
-            'passwordSet' => $closing->passwordSet(),
+            'passwordSet' => $closing->passwordSet() && ! $filed,
             'title' => ClosedPeriodException::TITLE,
             'message' => $closing->message($blocking, $password !== '' && ! $ok),
         ]);
     }
 
     /** ajax/ajaxdeleteattachment.php */
+    /**
+     * FTA plan R1.6: Void an invoice / debit note, sales return, bill or purchase return (QuickBooks
+     * "Void"): it stays under its number with every amount at zero, its stock and payments undone
+     * (LegacyDeleter::voidNow, the delete's own reversal). Needs the delete permission and a reason; the
+     * closing date and a filed VAT period are guarded by the closing.date middleware (ClosingDateRules).
+     */
+    public function ajaxvoid(Request $request)
+    {
+        $id = (int) $request->input('id');
+        $type = (int) $request->input('type');
+
+        abort_unless(VoidedDocument::voidable($type), 404);
+        abort_unless(LegacyAccess::can(self::DELETE_PERMISSIONS[$type] ?? []), 403);
+
+        try {
+            foreach (EditGuardRules::deleteDocs($type) as $doc) {
+                EditGuard::guardLock($doc, $id, Legacy::userId() ?: null, 'It was not voided.');
+            }
+        } catch (EditConflictException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
+
+        VoidRegister::setReason($request->input('void_reason'));
+        try {
+            app(LegacyDeleter::class)->voidNow($type, $id, (int) ($request->user()->userid ?? 0));
+        } catch (ClosedPeriodException $e) {
+            return response()->json(['closing' => true, 'title' => ClosedPeriodException::TITLE, 'message' => $e->getMessage(),
+                'passwordSet' => ClosingDate::instance()->passwordSet() && empty($e->blocking['filed'])], 423);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } finally {
+            VoidRegister::setReason(null);
+        }
+
+        return response()->json(['voided' => true]);
+    }
+
     public function ajaxdeleteattachment(Request $request)
     {
         $folder = attachment_type_folder($request->input('type'));
@@ -837,6 +928,32 @@ class AjaxController extends Controller
     }
 
     /**
+     * New (no legacy file): the supplier credit a purchase bill can use (App\Support\SupplierCredit) —
+     * the classic bill pages' "Credit Available". ?party=&bill= (the saved bill on an edit page)&branch=
+     * (the bill's branch: a party of another branch keeps its credit there).
+     */
+    public function ajaxgetsuppliercredit(Request $request)
+    {
+        $party = (int) $request->input('party');
+        $bill = (int) $request->input('bill') ?: null;
+        $branch = (int) $request->input('branch');
+        $row = DB::table('tbl_party')->where('id', $party)->first();
+        $currency = (string) fetchcurrencyabb((int) ($row->currency ?? 0));
+        $available = $row ? SupplierCredit::available($party, $bill) : 0.0;
+
+        if ($row && (int) $row->branch > 0 && $branch > 0 && (int) $row->branch !== $branch) {
+            $available = 0.0;
+            $message = 'the credit of this supplier belongs to branch '.fetchbranchname((int) $row->branch).', not to the branch of this bill.';
+        } elseif ($available > 0) {
+            $message = 'this supplier owes you '.SupplierCredit::fmt($available).' '.$currency.'. Apply some or all of it to the bill: no cash or bank moves.';
+        } else {
+            $message = 'this supplier has no money credit in your favour.';
+        }
+
+        return response()->json(['party' => $party, 'available' => $available, 'currency' => $currency, 'message' => $message]);
+    }
+
+    /**
      * New (no legacy file): the party's sales invoices (?document=invoice) or purchase bills
      * (?document=bill) for the "Original Invoice / Bill" select of the classic return pages.
      */
@@ -1011,6 +1128,10 @@ class AjaxController extends Controller
 
         if ($current === null || (string) $current === $memo) {
             return response('');
+        }
+        // E-invoicing register: the memo of a posted invoice is part of it — final
+        if (($postedError = PostedDocument::editError(PostedDocument::INVOICE, $id)) !== null) {
+            return response()->json(['message' => $postedError], 422);
         }
 
         $before = captureInvoiceState($id);

@@ -6,7 +6,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
  * Pagination for the report pages whose table is fed from a computed row array
- * (Stock Aging, Making PnL, Sold Out, VAT Report Detail).
+ * (Stock Aging, VAT Report Detail, Find Transactions).
  *
  * The legacy pages set DataTables "paging: false" and printed every row, which in Filament's
  * markup means tens of megabytes of HTML for a few thousand rows. These four lists are flat

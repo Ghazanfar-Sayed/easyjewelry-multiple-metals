@@ -2,62 +2,98 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Exceptions\ClosedPeriodException;
+use App\Exceptions\EditConflictException;
+use App\Exceptions\JournalEntryException;
+use App\Http\Controllers\Pages\Concerns\PostsJournalEntries;
+use App\Services\CorporateTaxService;
+use App\Services\JournalEntryService;
+use App\Support\EditGuard;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-/** Port of editjournal.php — "Edit Journal" (tbl_journal). */
+/**
+ * Port of editjournal.php — "Edit Journal" (tbl_journal).
+ *
+ * PORT-ERA ADDITION: the whole entry (every row sharing its entry_no) is edited as one
+ * QuickBooks-style "Edit general journal entry" with N debit / credit lines (JournalEntryService).
+ * ?id= may be any row of the entry (statements and the daily report link rows): the page redirects
+ * to ?id=<entry key> so <x-edit-guard doc="journal">, EnsureFreshEdit and the closing date
+ * (ClosingDateRules 'editjournal', query:id) all work on the entry key. Kept from the legacy page:
+ * the stored currency (read-only) and branch, the `saveeditjournal` / `date` fields, the redirect
+ * to /viewjournals; the Corporate Tax provision goes back to the list with a link to its page.
+ */
 class EditjournalController extends PageController
 {
+    use PostsJournalEntries;
+
+    /**
+     * The Corporate Tax provision journal is changed only from the Corporate Tax page: back to the
+     * list with a popup that links there. Checks every row of the entry $id belongs to.
+     */
+    public static function refuseLocked(int $id)
+    {
+        if (($year = app(JournalEntryService::class)->lockedYear($id)) === null) {
+            return null;
+        }
+
+        return redirect('/viewjournals')->with('swal', [
+            'title' => 'Locked journal', 'text' => CorporateTaxService::lockMessage($year), 'icon' => 'warning',
+            'url' => CorporateTaxService::lockUrl($year), 'link' => 'Open Corporate Tax',
+        ]);
+    }
+
     public function index(Request $request)
     {
         $id = (int) $request->query('id');
+        $entry = $this->journalService()->load($id);
 
-        $roweditjournal = DB::table('tbl_journal')->where('id', $id)->first();
-        $currency = $roweditjournal->currency ?? null;
+        if ($entry === null) {
+            return swal_redirect('Not found !', 'This journal no longer exists.', 'warning', '/viewjournals');
+        }
+        if ($entry['entry_no'] !== $id) {
+            return redirect('/editjournal?id='.$entry['entry_no']);
+        }
+        if ($refused = self::refuseLocked($id)) {
+            return $refused;
+        }
 
+        $currency = $entry['currency'];
         // Legacy never defined $branch on this page (all branches).
         $branch = null;
+        $options = $this->journalOptions($branch, $currency);
+        $lines = $this->journalFormLines($entry['lines']);
 
-        return view('pages.editjournal', compact('id', 'roweditjournal', 'currency', 'branch'));
+        return view('pages.editjournal', compact('id', 'entry', 'currency', 'branch', 'options', 'lines'));
     }
 
     public function store(Request $request)
     {
         $id = (int) $request->query('id');
 
-        if ($request->has('saveeditjournal')) {
-            $edited_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
-
-            $from_account_input = (string) $request->input('from_account', '');
-            $to_account_input = (string) $request->input('to_account', '');
-
-            $from_party = strpos($from_account_input, 'P') !== false ? 1 : 0;
-            $to_party = strpos($to_account_input, 'P') !== false ? 1 : 0;
-
-            $from_account = str_replace('P-', '', $from_account_input);
-            $to_account = str_replace('P-', '', $to_account_input);
-
-            $before = captureJournalState($id);
-
-            DB::table('tbl_journal')->where('id', $id)->update([
-                'date' => todbdate($request->input('date')),
-                'from_account' => (int) $from_account,
-                'to_account' => (int) $to_account,
-                'from_party' => $from_party,
-                'to_party' => $to_party,
-                'currency' => (int) $request->input('currency'),
-                'exchangerate' => (float) $request->input('exchangerateeditjournal', 0),
-                'memo' => (string) $request->input('memo', ''),
-                'amount' => (float) $request->input('amount', 0),
-                'editor' => Legacy::userId(),
-                'edited_at' => $edited_at,
-            ]);
-            recordJournalAudit($id, 'Edited', Legacy::userId(), $before);
-
-            return redirect('/viewjournals');
+        if ($refused = self::refuseLocked($id)) {
+            return $refused;
         }
 
-        return back();
+        if (! $request->has('saveeditjournal')) {
+            return back();
+        }
+
+        $header = [
+            'date' => (string) $request->input('date'),
+            'currency' => (int) $request->input('currency'),
+            'exchangerate' => $request->input('exchangerateeditjournal', 0),
+            'memo' => (string) $request->input('memo', ''),
+        ];
+
+        try {
+            $this->journalService()->update($id, $header, $this->postedLines($request), Legacy::userId(),
+                (string) $request->input(EditGuard::FIELD, ''),
+                $request->filled('closing_password') ? (string) $request->input('closing_password') : null);
+        } catch (JournalEntryException|ClosedPeriodException|EditConflictException $e) {
+            return $this->journalRefused($e, $request);
+        }
+
+        return redirect('/viewjournals');
     }
 }

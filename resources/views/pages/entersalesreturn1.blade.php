@@ -368,6 +368,8 @@
 
         <div class="card-footer">
         <button type="button" class="btn btn-success btn-flat" id="nextopenentersubdetails" name="nextopenentersubdetails" style="float:right">Next</button>
+        {{-- FTA plan R1.1: change the tax code of a line, with a reason --}}
+        @include('partials.line-tax-codes', ['kind' => 'salesreturn', 'taxField' => 'salesreturntax'])
 
         </div>
         <!-- /.card-footer-->
@@ -710,7 +712,7 @@ var party = {{ (int) $party }};
 
 
               var subtotal = (Number(totalmaking) + Number(metalvalue)) / Number($('#exchangerateentersalesreturn').val().replace(/,/g,''));
-              var vat = Number(totalmaking) *  (vat_rate/100);
+              var vat = (Number(totalmaking) / Number($('#exchangerateentersalesreturn').val().replace(/,/g,''))) * (vat_rate/100); // making in the document currency (FTA plan F4)
               var total = subtotal + vat;
 
 

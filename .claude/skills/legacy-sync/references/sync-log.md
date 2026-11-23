@@ -9,6 +9,52 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
+## 2026-11-23 — REMOVED ON PURPOSE: X Report, Making PnL, Sold Out (do NOT port again)
+
+Source: the user's request ("I don't want these reports"). These three legacy pages were ported and
+then deleted from the Laravel app, Classic and Filament, on 2026-11-23. **A future legacy sync must
+skip them** — even when `../ej` or a pasted upload still contains them or changes them:
+
+* `xreport.php` (was `XreportController`, `pages/xreport.blade.php`, Filament `Reports/XReport`)
+* `makingpnlbybarcode.php` (was `MakingpnlbybarcodeController`, `pages/makingpnlbybarcode.blade.php`,
+  Filament `Reports/MakingPnlByBarcode` + `filament/pages/reports/making-pnl-by-barcode.blade.php`)
+* `soldoutreportbyvendor.php` (was `SoldoutreportbyvendorController`, `pages/soldoutreportbyvendor.blade.php`,
+  Filament `Reports/SoldOutByVendor`; its only helper `shopifyskuhandles()` was removed too)
+
+Also gone: their routes, the sidebar entries (Report Center > Sales / Stock & Metal), their nav flags
+in `layouts/app.blade.php`, the Trading P&L link to Making PnL and their tests in
+`ReportDateTimeOrderTest`. Old URLs 404. Stale `tbl_role_permission` / `tbl_pages` rows for these page
+names are harmless and were left. Header menu links to them in a legacy `includes/header.php` diff
+must not be re-added. Grep marker: none (absence is the marker).
+
+---
+
+## 2026-11-21 — General Journal with lines, Classic pages (port-era feature; keep on re-port)
+
+Source: **no legacy source** — a QuickBooks-style multi-line General Journal replacing the legacy
+one-row From / To / Amount journal. Storage stays legacy-shaped (paired `tbl_journal` rows linked by
+`entry_no`, `App\Services\JournalEntryService`, foundation commit `631e835`), so every reader of
+`tbl_journal` is unchanged.
+
+* `enterjournal.php` → `EnterjournalController` + `pages/enterjournal.blade.php`: the form is now
+  `partials/general-journal-form` (+ `general-journal-line`, `general-journal-styles`, classes `gj-`),
+  posting `lines[<key>][account|debit|credit]`; the controller calls `JournalEntryService::create()`
+  (trait `Pages/Concerns/PostsJournalEntries`). Kept: `?branch=` + chooser + `validatepermission()`,
+  `?currency=` reload, `fetchselectaccount`/`fetchselectparty` options, hidden `exchangerateenterjournal`
+  (ajaxedit type 2), `date` / `enterjournalbranch` / `saveenterjournal` (ClosingDateRules), redirect to
+  `/viewjournals`. A legacy-shaped post (`from_account` / `to_account` / `amount`) still saves as two lines.
+* `editjournal.php` → `EditjournalController`: edits the whole entry (`JournalEntryService::update()`
+  with the `<x-edit-guard doc="journal">` token); `?id=` of any row redirects to `?id=<entry key>`.
+* `viewjournals.php` → `ViewjournalsController`: one row per entry, summary cards in the base currency,
+  GET filters `q`, `fromdate` / `todate` (default this month; empty = all dates), `branch`, `account`,
+  `currency`; delete = ajaxdelete 37 (whole entry).
+* `viewjournal.php` → `ViewjournalController`: `load()` of any row id; lines link to
+  `/accountstatement` / `/partystatement`.
+
+If a newer legacy `enterjournal.php` / `editjournal.php` / `viewjournals.php` / `viewjournal.php` arrives,
+port its intent into these pages — do **not** overwrite them with the one-row form. Grep marker:
+`PORT-ERA ADDITION` + "multi-line General Journal".
+
 ## 2026-11-02 — AI Assistant (port-era feature, no legacy file)
 
 Source: **no legacy source** — a new feature (README "AI Assistant"). What a re-port of these legacy

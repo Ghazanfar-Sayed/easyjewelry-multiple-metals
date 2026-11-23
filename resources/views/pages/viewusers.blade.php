@@ -54,7 +54,7 @@
                     <td>{{ $rowlistuser->useremail }}</td>
                     <td><b>{{ fetchrolename($rowlistuser->role) }}<b></td>
                     <td><b>{{ $row['branch'] }}<b></td>
-                    <td>{!! $row['status'] !!}</td>
+                    <td>{!! $row['status'] !!}@if ($row['twofactor'])> <span class="badge badge-success" title="Two-factor authentication on">2FA</span>@endif</td>
                     <td><button class="btn btn-info btngeneratepassowrd"  id="{{ $rowlistuser->userid }}"  type="button" style="width:100%" data-toggle="modal" data-target="#generatepasswordmodal" data-backdrop="static" data-keyboard="false"  {{ $row['sameuserdisabled'] }} {{ $row['deleteddisabled'] }} {{ $row['admindisabled'] }}>Generate Password</button></td>
                     <td>
                     <button type="button" id="{{ $rowlistuser->userid }}"   class="btn btn-warning btneditviewuser" style="width:100%" {{ $row['deleteddisabled'] }} {{ $row['admindisabled'] }}><i  style="color:#ffffff" class="fas fa-edit"></i></button>

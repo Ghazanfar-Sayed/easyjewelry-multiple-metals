@@ -16,6 +16,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for companybalancesheet.php (CompanybalancesheetController) —
@@ -55,7 +56,9 @@ class CompanyBalanceSheet extends ReportPage
 
     protected static ?string $title = 'Company Balance Sheet';
 
-    protected static ?int $navigationSort = 14;
+    protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
+
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $slug = 'reports/company-balance-sheet';
 
@@ -101,6 +104,7 @@ class CompanyBalanceSheet extends ReportPage
                     $this->filters['branch'] ?? null,
                 )),
             $this->printAction(),
+            $this->exportAction(),
         ];
     }
 

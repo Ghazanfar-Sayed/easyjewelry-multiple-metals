@@ -4,14 +4,15 @@ namespace App\Filament\Resources\Users\Schemas;
 
 use App\Filament\Resources\Users\UserResource;
 use App\Support\Legacy;
+use App\Support\PasswordPolicy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 
 /**
  * Add / Edit User form (legacy modaladduser.php / modaledituser.php).
@@ -77,8 +78,13 @@ class UserForm
                             ->icon(Heroicon::OutlinedKey)
                             ->action(fn (Set $set) => $set('password', UserResource::randomPassword()))
                     )
-                    // password_hash(..., PASSWORD_DEFAULT) -> bcrypt, same as Hash::make()
-                    ->dehydrateStateUsing(fn ($state): string => Hash::make((string) $state))
+                    // FTA plan F18: the policy's rules (generated passwords meet them); CreateUser stores it
+                    // with PasswordPolicy::columns() — changed at the first sign-in
+                    ->rule(fn (Get $get) => function (string $attribute, mixed $value, \Closure $fail) use ($get) {
+                        foreach (PasswordPolicy::errors((string) $value, (object) ['username' => $get('username'), 'useremail' => $get('useremail')]) as $error) {
+                            $fail($error);
+                        }
+                    })
                     ->columnSpanFull(),
 
                 Select::make('branch')

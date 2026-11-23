@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\PartyType;
+use App\Support\AccountCodes;
+use App\Support\ChequePayment;
+use App\Support\PaymentRate;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -27,7 +30,8 @@ use Illuminate\Support\Facades\DB;
  *   Payment            Dr party            Cr bank      (no party: Dr VAT Payable — a VAT payment)
  *   Receipt            Dr bank             Cr party     (a scheme instalment whose scheme detail is
  *                                                         not status 1 yet: Cr Scheme Deposits)
- *   Cheque / expense   Dr expense account  Dr VAT       Cr bank
+ *   Cheque / expense   Dr expense account  Dr VAT       Cr bank   (VAT marked "not recoverable": all on
+ *                                                                    the expense account, FTA plan R1.2)
  *   Bank transfer      Dr to-bank          Cr from-bank (a cross-currency difference: Exchange Difference)
  *   Journal            Dr to side          Cr from side (an account or a party each)
  *   Loan               Dr Loans to Customers           Cr bank
@@ -93,8 +97,8 @@ class TrialBalanceService
 
     private const PARTNERS_ORDER = 70;
 
-    /** The lines no table holds: key => [label, sort order, income / expense line?] */
-    private const SYSTEM = [
+    /** The lines no table holds: key => [label, sort order, income / expense line?] (their numbers: App\Support\AccountCodes) */
+    public const SYSTEM = [
         'loans' => ['Loans to Customers', 31, false],
         'stock_making' => ['Metal Stock Making (Metal Openings)', 32, false],
         'vat' => ['VAT Payable', 51, false],
@@ -129,6 +133,14 @@ class TrialBalanceService
         'tbl_sales_return' => ['salesreturntype', -1, 'sales_return_gold', 'sales_return_making'],
     ];
 
+    /** FTA plan F14: the party documents in the ledger: table => [source type (FAF), label, id column]. */
+    private const SOURCES = [
+        'tbl_invoice' => ['AR', 'Invoice', 'id'],
+        'tbl_purchase_return' => ['AP - Cancel', 'Debit Note', 'id'],
+        'tbl_bill' => ['AP', 'Bill', 'id'],
+        'tbl_sales_return' => ['AR - Cancel', 'Credit Note', 'id'],
+    ];
+
     private string $from;
 
     private string $to;
@@ -143,6 +155,15 @@ class TrialBalanceService
 
     /** @var array<int, float>|null currency id => today's exchange rate */
     private ?array $rates = null;
+
+    /** FTA plan F14: ledger mode — every posting of the period is kept as a line (ledger()). */
+    private bool $ledger = false;
+
+    /** @var array{type: string, label: string, id: int, date: ?string}|null the document being posted */
+    private ?array $context = null;
+
+    /** @var list<array<string, mixed>> the posting lines of the period (ledger mode) */
+    private array $postings = [];
 
     /**
      * @param  string|null  $fromdate  any legacy date format, empty = from the beginning
@@ -191,6 +212,142 @@ class TrialBalanceService
         ];
     }
 
+    /**
+     * The General Ledger (FTA plan F14): the same postings as build(), line by line — every account
+     * with its balance at the From date, each posting of the period (date, document, debit / credit,
+     * running balance) and its closing balance. Parties post to one control account per party type
+     * (the partner parties to Shareholders), the way build() shows them, with the party as the line's
+     * name; an income / expense account starts at zero, what it did before the From date being in
+     * Retained Earnings. The debits equal the credits.
+     *
+     * Account IDs (FTA plan R1.4): a chart account's number (tbl_account.code) when it has one, else
+     * ACC-<id>; the control account of the parties of a type, the Shareholders line and every line no
+     * table holds (VAT Payable, Sales — Gold …) their fixed numbers (App\Support\AccountCodes:
+     * 1201…, 3100, 2200, 4000 …, which an administrator may change). Before R1.4 these were
+     * PTY-<type>, SHAREHOLDERS and SYS-<order>.
+     *
+     * @return array{from: ?string, to: string, branch: string, accounts: list<array<string, mixed>>, debit: float, credit: float, balanced: bool}
+     */
+    public function ledger(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    {
+        $this->ledger = true;
+        $this->postings = [];
+        try {
+            $trial = $this->build($fromdate, $todate, $branch, true, true);
+        } finally {
+            $this->ledger = false;
+            $this->context = null;
+        }
+
+        $accountRows = $this->accounts();
+        $parties = $this->parties(array_map(
+            fn (string $key) => (int) substr($key, 6),
+            array_filter(array_keys($this->lines), fn (string $key) => str_starts_with($key, 'party:')),
+        ));
+        $partners = array_flip(PartyType::partnerIds());
+
+        // line key => [account id, account name, sort order, income / expense?]
+        $codes = $this->systemCodes();
+        $accountOf = function (string $key) use ($accountRows, $parties, $partners, &$codes): array {
+            [$kind, $id] = array_pad(explode(':', $key, 2), 2, null);
+            if ($kind === 'account') {
+                $account = $accountRows[(int) $id] ?? null;
+                [$order, $pnl] = self::ACCOUNT_TYPES[(int) ($account->type ?? 0)] ?? [self::OTHER_ACCOUNT_ORDER, false];
+
+                return [AccountCodes::normalize($account->code ?? null) ?? 'ACC-'.(int) $id, $account ? Account::fullName($id) : 'Account #'.(int) $id.' (deleted)', $order, $pnl];
+            }
+            if ($kind === 'party') {
+                $type = (int) ($parties[(int) $id]->type ?? 0);
+
+                return isset($partners[$type])
+                    ? [$codes['shareholders'], Account::shareholdersLabel($this->branch), self::PARTNERS_ORDER, false]
+                    : [$codes['party:'.$type] ??= AccountCodes::party($type), 'Parties — '.PartyType::name($type), self::PARTIES_ORDER, false];
+            }
+            [$label, $order, $pnl] = self::SYSTEM[$key];
+
+            return [$codes[$key] ?? 'SYS-'.$order, $label, $order, $pnl];
+        };
+
+        $ledger = [];
+        $open = function (string $key) use (&$ledger, $accountOf): string {
+            [$id, $name, $order, $pnl] = $accountOf($key);
+            $ledger[$id] ??= ['id' => $id, 'name' => $name, 'order' => $order, 'pnl' => $pnl, 'opening' => 0.0, 'lines' => []];
+
+            return $id;
+        };
+
+        // the balance at the From date (income / expense: in Retained Earnings)
+        $retained = 0.0;
+        foreach ($this->lines as $key => [$before]) {
+            $id = $open($key);
+            if ($ledger[$id]['pnl']) {
+                $retained += $before;
+            } else {
+                $ledger[$id]['opening'] += $before;
+            }
+        }
+        if (abs($retained) >= 0.0000001) {
+            $ledger[$open('retained_earnings')]['opening'] += $retained;
+        }
+
+        // the party of each document names all its lines
+        $partyOfDocument = [];
+        foreach ($this->postings as $posting) {
+            if (str_starts_with($posting['key'], 'party:')) {
+                $partyOfDocument[$posting['type'].$posting['label'].$posting['id']] ??= (int) substr($posting['key'], 6);
+            }
+        }
+
+        foreach ($this->postings as $posting) {
+            $id = $open($posting['key']);
+            $party = $partyOfDocument[$posting['type'].$posting['label'].$posting['id']] ?? null;
+            $ledger[$id]['lines'][] = [
+                'date' => $posting['date'],
+                'transaction_id' => strtoupper((string) preg_replace('/[^A-Za-z]/', '', $posting['label'])).'-'.$posting['id'],
+                'source_document' => $posting['label'].' '.$posting['id'],
+                'source_type' => $posting['type'],
+                'description' => $posting['label'].' #'.$posting['id'],
+                'name' => $party !== null ? trim((string) ($parties[$party]->party_name ?? '')) : '',
+                'debit' => $posting['amount'] > 0 ? $posting['amount'] : 0.0,
+                'credit' => $posting['amount'] < 0 ? -$posting['amount'] : 0.0,
+            ];
+        }
+
+        $debit = 0.0;
+        $credit = 0.0;
+        $accounts = [];
+        foreach ($ledger as $account) {
+            usort($account['lines'], fn (array $a, array $b) => [(string) $a['date'], $a['transaction_id']] <=> [(string) $b['date'], $b['transaction_id']]);
+            $balance = $account['opening'];
+            foreach ($account['lines'] as &$line) {
+                $balance += $line['debit'] - $line['credit'];
+                $line['balance'] = $balance;
+                $debit += $line['debit'];
+                $credit += $line['credit'];
+            }
+            unset($line);
+            if ($account['lines'] === [] && abs($account['opening']) < 0.005) {
+                continue;
+            }
+            $account['debit'] = array_sum(array_column($account['lines'], 'debit'));
+            $account['credit'] = array_sum(array_column($account['lines'], 'credit'));
+            $account['closing'] = $balance;
+            unset($account['pnl']);
+            $accounts[] = $account;
+        }
+        usort($accounts, fn (array $a, array $b) => [$a['order'], mb_strtolower($a['name'])] <=> [$b['order'], mb_strtolower($b['name'])]);
+
+        return [
+            'from' => $trial['from'],
+            'to' => $trial['to'],
+            'branch' => $trial['branch'],
+            'accounts' => $accounts,
+            'debit' => $debit,
+            'credit' => $credit,
+            'balanced' => round($debit - $credit, (int) cfg('amount_accuracy')) == 0,
+        ];
+    }
+
     // ------------------------------------------------------------------ sources
 
     /** Invoices, bills and both returns: the party against sales / purchases, VAT and round off. */
@@ -215,6 +372,7 @@ class TrialBalanceService
                     'roundoff' => "(case when {$fix} then coalesce(roundoff, 0) else 0 end) * {$rate}",
                 ],
                 ['party' => 'party'],
+                self::SOURCES[$table],
             );
 
             // party = gold + making + vat − roundoff, so the contra lines take exactly what the
@@ -240,6 +398,7 @@ class TrialBalanceService
                 'buy' => '(case when type = 0 then coalesce(amount, 0) else 0 end) * coalesce(exchangerate, 1)',
             ],
             ['party' => 'party'],
+            ['Metal Fixing', 'Fixing', 'id'],
         );
 
         foreach ($rows as $row) {
@@ -267,6 +426,7 @@ class TrialBalanceService
                 'sell' => '(case when o.type = 2 then '.sprintf($value, 'o', 'o').' else 0 end)',
             ],
             ['party' => 'o.party', 'currency' => 'p.currency'],
+            ['Position', 'Position', 'o.id'],
         );
 
         $closed = $this->split(
@@ -283,6 +443,7 @@ class TrialBalanceService
                 'sell' => '(case when o.type = 2 then '.sprintf($value, 'c', 'c').' else 0 end)',
             ],
             ['party' => 'o.party', 'currency' => 'p.currency'],
+            ['Position', 'Position Close', 'c.id'],
         );
 
         foreach ([[$open, 1], [$closed, -1]] as [$rows, $sign]) {
@@ -302,6 +463,12 @@ class TrialBalanceService
      * scheme instalment only reaches the party once its tbl_scheme_details row is status 1
      * (fetchpartbals()); until then it is a deposit the company holds. No party: a VAT payment
      * or refund, the way every VAT report reads it.
+     *
+     * FTA plan R1.5 (F11): the bank side is valued at today's rate, as every currency balance here,
+     * but a VAT payment / refund settles VAT at the payment's own rate (tbl_transaction_currency.
+     * exchangerate, taken when it was saved; App\Services\VatRegisterService::payments() reads the
+     * same), so VAT Payable equals the VAT Report. The difference between the two rates is an
+     * exchange difference. A payment saved before the rate was kept (NULL) uses today's rate.
      */
     private function currencyTransactions(): void
     {
@@ -317,7 +484,8 @@ class TrialBalanceService
                 'receive' => '(case when tc.type = 2 then coalesce(tc.amount, 0) else 0 end)',
                 'receive_party' => '(case when tc.type = 2 and (tc.schemedetailsidpaid = 0 or sd.status = 1) then coalesce(tc.amount, 0) else 0 end)',
             ],
-            ['bank' => 'tc.bank_account', 'party' => 'tc.party', 'currency' => 'tc.currency'],
+            ['bank' => 'tc.bank_account', 'party' => 'tc.party', 'currency' => 'tc.currency', 'payrate' => 'tc.exchangerate'],
+            ['Cash Book', 'Payment / Receipt', 'tc.id'],
         );
 
         foreach ($rows as $row) {
@@ -328,8 +496,11 @@ class TrialBalanceService
             $this->post($this->accountKey($row['bank']), $v['pay'], -1, $rate);
 
             if ((int) $row['party'] === 0) {
-                $this->post('vat', $v['pay'], 1, $rate);
-                $this->post('vat', $v['receive'], -1, $rate);
+                $vatRate = PaymentRate::of($row['payrate'], $rate);
+                $this->post('vat', $v['pay'], 1, $vatRate);
+                $this->post('vat', $v['receive'], -1, $vatRate);
+                $this->post('exchange_difference', $v['pay'], 1, $rate - $vatRate);
+                $this->post('exchange_difference', $v['receive'], -1, $rate - $vatRate);
 
                 continue;
             }
@@ -345,21 +516,43 @@ class TrialBalanceService
      * Cheques / expenses. tbl_expense names its two columns the opposite way round to what they
      * hold: `expense_account` is the BANK the cheque is drawn on, `bank_account` the expense
      * account charged (see TradingProfitService::accountMovement()).
+     *
+     * A Buy and Pay cheque is paid from that bank; a Credit Party one (App\Support\ChequePayment)
+     * has no bank and is owed to its party instead, as a bill is (accounts payable).
      */
     private function expenses(): void
     {
-        $rows = $this->split(
-            branch_scope(DB::table('tbl_expense as e')->leftJoin('tbl_expense_main as m', 'm.id', '=', 'e.expense_id'), 'm.branch', $this->branch),
+        $lines = fn () => branch_scope(DB::table('tbl_expense as e')->leftJoin('tbl_expense_main as m', 'm.id', '=', 'e.expense_id'), 'm.branch', $this->branch);
+        $exprs = [
+            'total' => 'coalesce(e.total, 0) * coalesce(e.exchangerate, 1)',
+            // FTA plan R1.2: VAT marked "not recoverable" is a cost — it stays on the expense account
+            'vat' => 'case when coalesce(e.vat_recoverable, 1) = 0 then 0 else coalesce(e.vat, 0) end * coalesce(e.exchangerate, 1)',
+        ];
+
+        $paid = $this->split(
+            $lines()->where('e.payment_mode', '<>', ChequePayment::CREDIT_PARTY),
             'e.date',
-            [
-                'total' => 'coalesce(e.total, 0) * coalesce(e.exchangerate, 1)',
-                'vat' => 'coalesce(e.vat, 0) * coalesce(e.exchangerate, 1)',
-            ],
+            $exprs,
             ['bank' => 'e.expense_account', 'account' => 'e.bank_account'],
+            ['Cash Disbursement', 'Cheque', 'e.expense_id'],
         );
 
-        foreach ($rows as $row) {
+        foreach ($paid as $row) {
             $this->post($this->accountKey($row['bank']), $row['v']['total'], -1);
+            $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
+            $this->post('vat', $row['v']['vat']);
+        }
+
+        $credited = $this->split(
+            $lines()->where('e.payment_mode', ChequePayment::CREDIT_PARTY),
+            'e.date',
+            $exprs,
+            ['party' => 'e.party', 'account' => 'e.bank_account'],
+            ['AP', 'Cheque', 'e.expense_id'],
+        );
+
+        foreach ($credited as $row) {
+            $this->post($this->sideKey($row['party'], 1), $row['v']['total'], -1);
             $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
             $this->post('vat', $row['v']['vat']);
         }
@@ -376,6 +569,7 @@ class TrialBalanceService
                 'in' => 'coalesce(to_amount, 0)',
             ],
             ['from_account' => 'from_bank_account', 'to_account' => 'to_bank_account'],
+            ['Bank Transfer', 'Bank Transfer', 'id'],
         );
 
         foreach ($rows as $row) {
@@ -396,6 +590,7 @@ class TrialBalanceService
             'date',
             ['amount' => 'coalesce(amount, 0) * coalesce(exchangerate, 1)'],
             ['from_id' => 'from_account', 'from_party' => 'from_party', 'to_id' => 'to_account', 'to_party' => 'to_party'],
+            ['General Journal', 'Journal', 'id'],
         );
 
         foreach ($rows as $row) {
@@ -412,6 +607,7 @@ class TrialBalanceService
             'l.date',
             ['amount' => 'coalesce(l.amount, 0)'],
             ['bank' => 'l.bank'],
+            ['Loan', 'Loan', 'l.id'],
         );
 
         foreach ($loans as $row) {
@@ -428,6 +624,7 @@ class TrialBalanceService
                 'interest' => '(case when r.type = 2 then coalesce(r.amount, 0) else 0 end)',
             ],
             ['bank' => 'r.bank'],
+            ['Loan', 'Loan Repayment', 'r.id'],
         );
 
         foreach ($repayments as $row) {
@@ -454,6 +651,7 @@ class TrialBalanceService
             ->get(['id', 'currency', 'currency_opening_balance', 'opening_from_party']);
 
         foreach ($accounts as $account) {
+            $this->context = $this->ledger ? ['type' => 'Opening', 'label' => 'Account Opening', 'id' => (int) $account->id, 'date' => null] : null;
             $amount = $bucket((float) $account->currency_opening_balance * $this->rate($account->currency));
             $this->post('account:'.(int) $account->id, $amount);
             $this->post($otherSide($account), $amount, -1);
@@ -464,12 +662,14 @@ class TrialBalanceService
             ->get(['id', 'currency', 'currency_opening_balance', 'currency_opening_creditdebit', 'opening_from_party']);
 
         foreach ($parties as $party) {
+            $this->context = $this->ledger ? ['type' => 'Opening', 'label' => 'Party Opening', 'id' => (int) $party->id, 'date' => null] : null;
             // fetchpartbals(): creditdebit 0 is a credit opening
             $sign = (int) $party->currency_opening_creditdebit === 0 ? -1 : 1;
             $amount = $bucket($sign * (float) $party->currency_opening_balance * $this->rate($party->currency));
             $this->post('party:'.(int) $party->id, $amount);
             $this->post($otherSide($party), $amount, -1);
         }
+        $this->context = null;
     }
 
     /**
@@ -490,6 +690,7 @@ class TrialBalanceService
             'o.date',
             ['making' => 'coalesce(d.totalmaking, 0)'],
             ['party' => 'o.from_party', 'currency' => 'p.currency'],
+            ['Opening', 'Metal Opening', 'o.id'],
         );
 
         foreach ($rows as $row) {
@@ -534,6 +735,7 @@ class TrialBalanceService
             array_filter(array_keys($this->lines), fn (string $key) => str_starts_with($key, 'party:')),
         ));
         $partners = array_flip(PartyType::partnerIds());
+        $codes = $this->systemCodes();
 
         foreach ($this->lines as $key => [$before, $period]) {
             [$kind, $id] = array_pad(explode(':', $key, 2), 2, null);
@@ -548,6 +750,7 @@ class TrialBalanceService
                 $meta = [
                     // QuickBooks full name: a sub-account reads "Parent:Child"
                     'label' => $account ? Account::fullName($id) : 'Account #'.(int) $id.' (deleted)',
+                    'code' => AccountCodes::normalize($account->code ?? null),
                     'note' => implode(' · ', $note),
                     'order' => $order,
                     'pnl' => $pnl,
@@ -562,6 +765,7 @@ class TrialBalanceService
                     $key = 'shareholders';
                     $meta = [
                         'label' => Account::shareholdersLabel($this->branch),
+                        'code' => $codes['shareholders'],
                         'note' => '',
                         'order' => self::PARTNERS_ORDER,
                         'pnl' => false,
@@ -575,6 +779,7 @@ class TrialBalanceService
                     ]);
                     $meta = [
                         'label' => $party ? (string) $party->party_name : 'Party #'.(int) $id.' (deleted)',
+                        'code' => null,
                         'note' => implode(' · ', $note),
                         'order' => $partner ? self::PARTNERS_ORDER : self::PARTIES_ORDER,
                         'pnl' => false,
@@ -586,6 +791,7 @@ class TrialBalanceService
                     $key = 'parties:'.$type;
                     $meta = [
                         'label' => 'Parties — '.PartyType::name($type),
+                        'code' => $codes['party:'.$type] ??= AccountCodes::party($type),
                         'note' => '',
                         'order' => self::PARTIES_ORDER,
                         'pnl' => false,
@@ -594,7 +800,7 @@ class TrialBalanceService
                 }
             } else {
                 [$label, $order, $pnl] = self::SYSTEM[$key];
-                $meta = ['label' => $label, 'note' => '', 'order' => $order, 'pnl' => $pnl, 'link' => [$key, null, $pnl]];
+                $meta = ['label' => $label, 'code' => $codes[$key] ?? null, 'note' => '', 'order' => $order, 'pnl' => $pnl, 'link' => [$key, null, $pnl]];
             }
 
             if ($meta['pnl']) {
@@ -607,7 +813,7 @@ class TrialBalanceService
 
         if ($retained != 0.0 || $showZero) {
             [$label, $order] = self::SYSTEM['retained_earnings'];
-            $add('retained_earnings', ['label' => $label, 'note' => '', 'order' => $order, 'pnl' => false, 'link' => ['retained_earnings', null, false]], $retained);
+            $add('retained_earnings', ['label' => $label, 'code' => $codes['retained_earnings'] ?? null, 'note' => '', 'order' => $order, 'pnl' => false, 'link' => ['retained_earnings', null, false]], $retained);
         }
 
         $rows = [];
@@ -621,6 +827,7 @@ class TrialBalanceService
             $rows[] = [
                 'key' => $key,
                 'label' => $line['label'],
+                'code' => $line['code'] ?? null,
                 'note' => $line['note'],
                 'order' => $line['order'],
                 'pnl' => $line['pnl'],
@@ -641,14 +848,23 @@ class TrialBalanceService
      * sum() of every expression, split into what is dated before the From date and what falls
      * in the period, grouped by the given columns; nothing after the To date is read.
      *
+     * In ledger mode (FTA plan F14) the rows are also split per document — $document = [source type,
+     * document label, id column] — and while a row is handed out its postings are attributed to that
+     * document (the totals do not change: the same sums, cut finer).
+     *
      * @param  array<string, string>  $exprs  alias => SQL expression
      * @param  array<string, string>  $groups  alias => column
-     * @return array<int, array<string, mixed>> each row: the group aliases + 'v' => [alias => [before, period]]
+     * @param  array{0: string, 1: string, 2: string}|null  $document  [source type, label, id column]
+     * @return iterable<int, array<string, mixed>> each row: the group aliases + 'v' => [alias => [before, period]]
      */
-    private function split(Builder $query, string $date, array $exprs, array $groups): array
+    private function split(Builder $query, string $date, array $exprs, array $groups, ?array $document = null): iterable
     {
         $select = [];
         $bindings = [];
+
+        if ($this->ledger && $document !== null) {
+            $groups += ['_id' => $document[2], '_date' => $date];
+        }
 
         foreach ($groups as $alias => $column) {
             $select[] = $column.' as '.$alias;
@@ -676,7 +892,23 @@ class TrialBalanceService
             $out[] = $item;
         }
 
-        return $out;
+        return $this->ledger && $document !== null ? $this->attributed($out, $document) : $out;
+    }
+
+    /**
+     * Ledger mode: hand the rows out one by one, each document the context of the postings made
+     * while it is out.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @param  array{0: string, 1: string, 2: string}  $document
+     */
+    private function attributed(array $rows, array $document): \Generator
+    {
+        foreach ($rows as $row) {
+            $this->context = ['type' => $document[0], 'label' => $document[1], 'id' => (int) $row['_id'], 'date' => $row['_date'] !== null ? substr((string) $row['_date'], 0, 10) : null];
+            yield $row;
+        }
+        $this->context = null;
     }
 
     /** @param  array{0: float, 1: float}  $amount */
@@ -685,6 +917,12 @@ class TrialBalanceService
         $this->lines[$key] ??= [0.0, 0.0];
         $this->lines[$key][0] += $sign * $rate * $amount[0];
         $this->lines[$key][1] += $sign * $rate * $amount[1];
+
+        // ledger mode: the period's part of the posting, as a line of its document
+        $period = $sign * $rate * $amount[1];
+        if ($this->ledger && $this->context !== null && abs($period) >= 0.0000001) {
+            $this->postings[] = $this->context + ['key' => $key, 'amount' => $period];
+        }
     }
 
     /** @return array{0: float, 1: float} */
@@ -718,7 +956,13 @@ class TrialBalanceService
     /** @return array<int, object> every account by id (a document may post to another branch's) */
     private function accounts(): array
     {
-        return $this->accounts ??= DB::table('tbl_account')->get(['id', 'name', 'type', 'currency', 'branch'])->keyBy('id')->all();
+        return $this->accounts ??= DB::table('tbl_account')->get(['id', 'code', 'name', 'type', 'currency', 'branch'])->keyBy('id')->all();
+    }
+
+    /** @return array<string, string> system key ('vat', 'shareholders', 'party:<type>' …) => its number (AccountCodes) */
+    private function systemCodes(): array
+    {
+        return array_map(fn (array $row) => $row['code'], AccountCodes::systemAccounts());
     }
 
     /**

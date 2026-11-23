@@ -54,7 +54,7 @@ abstract class VatRegisterPage extends ReportPage
         'received' => VatReceived::class,
     ];
 
-    protected static string|UnitEnum|null $navigationGroup = 'VAT Reports';
+    protected static string|UnitEnum|null $navigationGroup = 'VAT Registers';
 
     protected string $view = 'filament.pages.reports.filtered-table-page';
 
@@ -142,7 +142,7 @@ abstract class VatRegisterPage extends ReportPage
                 });
         }
 
-        return [...$actions, $this->printAction()];
+        return [...$actions, $this->printAction(), $this->exportAction()];
     }
 
     protected function extraPrintQuery(): array

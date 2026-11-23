@@ -286,6 +286,8 @@
 
         <div class="card-footer">
         <button type="button" class="btn btn-success btn-flat" id="nextopenentersubdetails" name="nextopenentersubdetails" style="float:right">Next</button>
+        {{-- FTA plan R1.1: change the tax code of a line, with a reason --}}
+        @include('partials.line-tax-codes', ['kind' => 'salesreturn', 'taxField' => 'salesreturntax', 'overrides' => \App\Support\TaxCodeOverride::existing('salesreturn', (int) request()->query('id'))])
 
         </div>
         <!-- /.card-footer-->

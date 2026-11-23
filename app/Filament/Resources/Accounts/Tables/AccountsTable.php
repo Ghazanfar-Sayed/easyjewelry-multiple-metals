@@ -6,6 +6,8 @@ use App\Filament\Pages\Reports\AccountStatement;
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
 use App\Models\Account;
+use App\Services\CorporateTaxService;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -46,13 +48,14 @@ class AccountsTable
     /**
      * viewaccounts.php / ajaxdelete type 13 rule: the delete button is disabled
      * when tbl_expense (expense_account | bank_account) or tbl_bank_transfer
-     * (from_bank_account | to_bank_account) references the account.
+     * (from_bank_account | to_bank_account) references the account, and for the accounts of a
+     * Corporate Tax provision journal (CorporateTaxService::lockedAccount()).
      */
     public static function inUse(Account $account): bool
     {
         static $cache = [];
 
-        if ($account->isShareholders()) {
+        if ($account->isShareholders() || CorporateTaxService::lockedAccount($account->id) !== null) {
             return true;
         }
 
@@ -78,6 +81,9 @@ class AccountsTable
         if ($account->isShareholders()) {
             return 'The total of the partner parties: it can be edited but not deleted';
         }
+        if (($year = CorporateTaxService::lockedAccount($account->id)) !== null) {
+            return 'Used by the Corporate Tax provision for FY '.$year.': it cannot be deleted';
+        }
 
         return self::inUse($account) ? 'Account is in use and cannot be deleted' : null;
     }
@@ -92,6 +98,9 @@ class AccountsTable
             ->striped()
             ->columns([
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
+                // FTA plan R1.4: the QuickBooks account number (a Shareholders account: the system one)
+                TextColumn::make('code')->label('Account No.')->sortable()->searchable()->placeholder('—')
+                    ->state(fn (Account $record) => $record->isShareholders() ? AccountCodes::system('shareholders') : $record->code),
                 TextColumn::make('type')->label('Account Type')->badge()->sortable()
                     ->formatStateUsing(fn (Account $record) => AccountResource::typePath($record)),
                 TextColumn::make('name')->label('Name')->sortable()->searchable()->weight('bold')

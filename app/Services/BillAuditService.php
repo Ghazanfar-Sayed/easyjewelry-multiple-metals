@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\TaxCodeOverride;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -58,6 +59,8 @@ class BillAuditService extends InvoiceAuditService
                     'subtotal' => $line->subtotal,
                     'vat' => $line->vat,
                     'total' => $line->total,
+                    // FTA plan R1.1: the line's tax code, "(override: reason)" when a user chose it
+                    'tax_code' => TaxCodeOverride::auditText($line),
                 ];
             }
 
@@ -90,6 +93,8 @@ class BillAuditService extends InvoiceAuditService
                 'vat' => $row->vat,
                 'roundoff' => $row->roundoff,
                 'total' => $row->total,
+                // App\Support\SupplierCredit: the part of the bill settled from the supplier's credit
+                'supplier_credit' => $row->supplier_credit ?? 0,
                 'purchaser' => static::userName($row->purchaser),
                 'creator' => static::userName($row->creator),
                 'branch_id' => (int) $row->branch,
@@ -127,6 +132,7 @@ class BillAuditService extends InvoiceAuditService
             ['label' => 'VAT', 'key' => 'vat', 'type' => 'amount'],
             ['label' => 'Round off', 'key' => 'roundoff', 'type' => 'amount'],
             ['label' => 'Total', 'key' => 'total', 'type' => 'amount'],
+            ['label' => 'Paid by supplier credit', 'key' => 'supplier_credit', 'type' => 'amount'],
             ['label' => 'Purchaser', 'key' => 'purchaser', 'type' => 'text'],
             ['label' => 'Entered by', 'key' => 'creator', 'type' => 'text'],
         ];

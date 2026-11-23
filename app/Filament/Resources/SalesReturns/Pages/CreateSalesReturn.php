@@ -6,6 +6,7 @@ use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnWriter;
 use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Support\ChoosesBranchFirst;
+use App\Filament\Support\CreatesFromReceivedEInvoice;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -23,9 +24,15 @@ use Illuminate\Support\Facades\DB;
 class CreateSalesReturn extends CreateRecord
 {
     use ChoosesBranchFirst;
+    use CreatesFromReceivedEInvoice; // e-invoicing W3: ?einvoice_inbound= (banner, header, linked on save)
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = SalesReturnResource::class;
+
+    protected static function receivedEInvoiceType(): string
+    {
+        return 'salesreturn';
+    }
 
     protected static ?string $title = 'Enter Sales Return Credit Note';
 

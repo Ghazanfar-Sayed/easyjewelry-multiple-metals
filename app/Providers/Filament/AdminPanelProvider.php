@@ -6,11 +6,18 @@ use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\BranchStock;
 use App\Filament\Pages\DailyReport;
+use App\Filament\Pages\Help;
+use App\Http\Middleware\EnsurePasswordCurrent;
+use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Services\SiteConfig;
+use App\Services\SystemAlerts;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
+use App\Support\SoftwareIdentity;
 use Filament\Actions\Action;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Auth\MultiFactor\Email\EmailAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -29,6 +36,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
@@ -39,36 +47,57 @@ use Throwable;
  * AdminLTE pages during the transition and shares the same session, users
  * and role rules (see App\Support\LegacyAccess).
  *
- * Navigation groups mirror the legacy sidebar so users keep their bearings.
+ * Navigation: the same centers as the classic sidebar (CENTERS), so users keep their bearings.
  */
 class AdminPanelProvider extends PanelProvider
 {
     /**
-     * Sidebar groups, in the order of the classic sidebar's sections (resources/views/layouts/app.blade.php):
-     * a page is found by the part of the business it belongs to, not by the table behind it.
+     * The sidebar's centers, QuickBooks style (its Customer Center, Vendor Center and Report Center): every
+     * page is found under the part of the business it serves, not the table behind it. The classic
+     * sidebar (resources/views/layouts/app.blade.php, data-section) has the same centers, names, icons and
+     * order, so a user switching UIs finds a page in the same place. Inside a center the groups follow the
+     * task flow: the documents first, then the lists, then the center's reports; the groups are the
+     * subheadings. Only Home, Daily Report, the audit logs, System Alerts, Help and the Branches group sit above them.
      *
-     * Filament has one level of grouping, so the sections live in this order rather than as
-     * headings; the comments mark where each one starts and the two sidebars stay in step.
+     * Filament has one level of grouping, so the center level is drawn on top of it: every group of a
+     * center carries data-ej-section (navigationGroup() below) and public/assets/js/ej-sidebar-sections.js
+     * puts the center's heading, with its icon, above the first one. The centers are an accordion: one is
+     * open at a time. 'fa' is the classic sidebar's Font Awesome icon of the center.
+     *
+     * @var array<string, array{label: string, icon: Heroicon, fa: string, groups: list<string>}>
      */
+    public const CENTERS = [
+        'customers' => ['label' => 'Customer Center', 'icon' => Heroicon::OutlinedUserCircle, 'fa' => 'fa-handshake',
+            'groups' => ['Metal Sales', 'Sales Return Credit Notes', 'Orders', 'Metal Layaway', 'Scheme', 'Loan', 'Parties', 'Reminders']],
+        'suppliers' => ['label' => 'Supplier Center', 'icon' => Heroicon::OutlinedTruck, 'fa' => 'fa-truck',
+            'groups' => ['Metal Purchases', 'Purchase Return Debit Notes']],
+        'inventory' => ['label' => 'Inventory Center', 'icon' => Heroicon::OutlinedArchiveBox, 'fa' => 'fa-boxes',
+            'groups' => ['Metal Transfers', 'Metal Stocktakings', 'Inventory Locations', 'Metal Items', 'Metal Barcodes']],
+        'metal' => ['label' => 'Metal Center', 'icon' => Heroicon::OutlinedSquare3Stack3d, 'fa' => 'fa-layer-group',
+            'groups' => ['Metal Transactions', 'Metal Fixings', 'Metal Exchanges', 'Metal Revaluations', 'Trading']],
+        'accounts' => ['label' => 'Account Center', 'icon' => Heroicon::OutlinedWallet, 'fa' => 'fa-wallet',
+            'groups' => ['Currency Transactions', 'Cheques', 'Bank Transfers', 'Journals', 'Accounts', 'Openings']],
+        'reports' => ['label' => 'Report Center', 'icon' => Heroicon::OutlinedChartPie, 'fa' => 'fa-chart-pie',
+            'groups' => ['Company & Financial', 'Sales & Purchases', 'Stock & Metal', 'Accountant']],
+        'vat' => ['label' => 'VAT Center', 'icon' => Heroicon::OutlinedPercentBadge, 'fa' => 'fa-percent',
+            'groups' => ['VAT Filing', 'VAT Codes', 'VAT Registers']],
+        'admin' => ['label' => 'Admin Center', 'icon' => Heroicon::OutlinedAdjustmentsHorizontal, 'fa' => 'fa-user-cog',
+            'groups' => ['Users', 'Settings', 'Shopify', 'AI Assistant']],
+    ];
+
+    /** The group that holds one item per branch; it sits above the centers and belongs to none of them. */
+    public const BRANCHES_GROUP = 'Branches';
+
+    /** Sidebar groups in order: every center's groups. */
     public const GROUPS = [
-        // Everyday (AI Assistant: added after the port)
-        'Reminders', 'Search', 'AI Assistant',
-        // Sales
-        'Metal Sales', 'Sales Return Credit Notes', 'Orders', 'Metal Layaway',
-        // Purchasing
-        'Metal Purchases', 'Purchase Return Debit Notes',
-        // Inventory
-        'Metal Items', 'Metal Barcodes', 'Metal Transfers', 'Metal Exchanges', 'Inventory Locations', 'Metal Stocktakings',
-        // Metal position
-        'Metal Fixings', 'Trading', 'Metal Revaluations',
-        // Parties & settlements
-        'Parties', 'Metal Transactions', 'Currency Transactions', 'Scheme', 'Loan',
-        // Accounting
-        'Accounts', 'Journals', 'Cheques', 'Bank Transfers', 'Openings',
-        // Reports
-        'Reports', 'VAT Reports',
-        // Administration
-        'Users', 'Settings', 'Shopify',
+        ...self::CENTERS['customers']['groups'],
+        ...self::CENTERS['suppliers']['groups'],
+        ...self::CENTERS['inventory']['groups'],
+        ...self::CENTERS['metal']['groups'],
+        ...self::CENTERS['accounts']['groups'],
+        ...self::CENTERS['reports']['groups'],
+        ...self::CENTERS['vat']['groups'],
+        ...self::CENTERS['admin']['groups'],
     ];
 
     /**
@@ -81,41 +110,54 @@ class AdminPanelProvider extends PanelProvider
         // still fully available at its own URLs and from the "Classic UI" user-menu item.
     ];
 
-    /** Legacy sidebar icon of each group (Font Awesome -> Heroicon). Items inside groups carry no icon, like the old panel. */
+    /** Sidebar icon of each group (classic Font Awesome -> Heroicon), by center. Items inside groups carry no icon, like the old panel. */
     public const GROUP_ICONS = [
-        'Trading' => Heroicon::OutlinedPresentationChartLine,      // fa-chart-line
-        'Scheme' => Heroicon::OutlinedBanknotes,                    // fa-money-check
-        'Loan' => Heroicon::OutlinedDocumentCurrencyDollar,        // fa-file-invoice-dollar
+        self::BRANCHES_GROUP => Heroicon::OutlinedBuildingOffice2,  // the branches (above the centers)
+        // Customer Center
         'Metal Sales' => Heroicon::OutlinedShoppingCart,            // fa-cash-register
         'Sales Return Credit Notes' => Heroicon::OutlinedArrowUturnLeft,   // fa-arrow-left
-        'Metal Purchases' => Heroicon::OutlinedShoppingBag,         // fa-shopping-basket
+        'Orders' => Heroicon::OutlinedClipboardDocumentList,        // fa-clipboard-list
         'Metal Layaway' => Heroicon::OutlinedBookmark,              // fa-bookmark
+        'Scheme' => Heroicon::OutlinedBanknotes,                    // fa-money-check
+        'Loan' => Heroicon::OutlinedDocumentCurrencyDollar,        // fa-file-invoice-dollar
+        'Parties' => Heroicon::OutlinedUsers,                       // fa-people-arrows
+        'Reminders' => Heroicon::OutlinedClock,                     // fa-clock
+        // Supplier Center
+        'Metal Purchases' => Heroicon::OutlinedShoppingBag,         // fa-shopping-basket
         'Purchase Return Debit Notes' => Heroicon::OutlinedArrowUturnLeft,
+        // Inventory Center
         'Metal Transfers' => Heroicon::OutlinedArrowsRightLeft,     // fa-exchange-alt
-        'Metal Exchanges' => Heroicon::OutlinedArrowPathRoundedSquare, // fa-random
-        'Metal Revaluations' => Heroicon::OutlinedScale, // fa-balance-scale
+        'Metal Stocktakings' => Heroicon::OutlinedClipboardDocumentCheck,
         'Inventory Locations' => Heroicon::OutlinedMapPin,          // fa-map-pin
         'Metal Items' => Heroicon::OutlinedSparkles,                // fa-gem
-        'Metal Fixings' => Heroicon::OutlinedWrenchScrewdriver,     // fa-toolbox
         'Metal Barcodes' => Heroicon::OutlinedQrCode,               // fa-barcode
-        'Metal Stocktakings' => Heroicon::OutlinedClipboardDocumentCheck,
+        // Metal Center
         'Metal Transactions' => Heroicon::OutlinedCircleStack,      // fa-coins
+        'Metal Fixings' => Heroicon::OutlinedWrenchScrewdriver,     // fa-toolbox
+        'Metal Exchanges' => Heroicon::OutlinedArrowPathRoundedSquare, // fa-random
+        'Metal Revaluations' => Heroicon::OutlinedScale,            // fa-balance-scale
+        'Trading' => Heroicon::OutlinedPresentationChartLine,      // fa-chart-line
+        // Account Center
         'Currency Transactions' => Heroicon::OutlinedBanknotes,     // fa-money-bill-wave
-        'Orders' => Heroicon::OutlinedClipboardDocumentList,        // fa-clipboard-list
-        'Bank Transfers' => Heroicon::OutlinedArrowsRightLeft,
-        'Reminders' => Heroicon::OutlinedClock,                     // fa-clock
-        'Reports' => Heroicon::OutlinedChartBar,                    // fa-clipboard-check
-        'VAT Reports' => Heroicon::OutlinedCalculator,             // added after the port
-        'Parties' => Heroicon::OutlinedUsers,                       // fa-people-arrows
         'Cheques' => Heroicon::OutlinedReceiptPercent,              // fa-receipt
+        'Bank Transfers' => Heroicon::OutlinedArrowsRightLeft,
         'Journals' => Heroicon::OutlinedBookOpen,                   // fa-book
-        'Openings' => Heroicon::OutlinedFolderOpen,                 // fa-folder-open
         'Accounts' => Heroicon::OutlinedBuildingLibrary,            // fa-university
+        'Openings' => Heroicon::OutlinedFolderOpen,                 // fa-folder-open
+        // Report Center (after the QuickBooks Report Center categories)
+        'Company & Financial' => Heroicon::OutlinedPresentationChartBar, // fa-chart-bar
+        'Sales & Purchases' => Heroicon::OutlinedDocumentChartBar,  // fa-file-invoice
+        'Stock & Metal' => Heroicon::OutlinedCubeTransparent,       // fa-cubes
+        'Accountant' => Heroicon::OutlinedCalculator,               // fa-calculator
+        // VAT Center
+        'VAT Filing' => Heroicon::OutlinedDocumentCheck,            // fa-file-signature
+        'VAT Codes' => Heroicon::OutlinedTag,                       // fa-tags
+        'VAT Registers' => Heroicon::OutlinedTableCells,            // fa-table
+        // Admin Center
         'Users' => Heroicon::OutlinedUserGroup,                     // fa-users
-        'Search' => Heroicon::OutlinedMagnifyingGlass,              // fa-search (added after the port)
-        'AI Assistant' => Heroicon::OutlinedChatBubbleLeftRight,    // fa-robot (added after the port)
         'Settings' => Heroicon::OutlinedCog6Tooth,                  // fa-cogs
         'Shopify' => Heroicon::OutlinedBuildingStorefront,          // fa-store
+        'AI Assistant' => Heroicon::OutlinedChatBubbleLeftRight,    // fa-robot (added after the port)
     ];
 
     /** Legacy pages that expect ?branch= */
@@ -136,18 +178,18 @@ class AdminPanelProvider extends PanelProvider
                 ->visible(fn () => LegacyAccess::allows($page));
         }
 
-        // Legacy sidebar: one top-level item per branch after Daily Report (sort 1) and the
-        // Audit Log (sort 2) (role 1 only).
-        // The branch list is read here, at panel registration, so it must survive a database
+        // Legacy sidebar: the branches, in id order, in one collapsible group of their own (BRANCHES_GROUP),
+        // above the centers: closed, it is one line; opened, it lists every branch the user may open
+        // (role 1 only). The branch list is read here, at panel registration, so it must survive a database
         // that has no tables yet (php artisan migrate on a fresh deployment) — hence the guard.
-        // Per-user filtering happens in visible(), which Filament evaluates per request.
-        $sort = 2;
+        // Per-user filtering happens in visible(), which Filament evaluates per request; a group with no
+        // visible branch is not shown at all.
+        $sort = 0;
         foreach (self::branchRows() as $branch) {
             $items[] = NavigationItem::make($branch->name)
                 ->url(fn () => BranchStock::getUrl(['branch' => $branch->id]))
-                ->group(null)
+                ->group(self::BRANCHES_GROUP)
                 ->sort(++$sort)
-                ->icon(Heroicon::OutlinedBuildingOffice2)
                 ->isActiveWhen(fn () => (int) request()->query('branch') === (int) $branch->id
                     && request()->routeIs('filament.admin.pages.branch-stock'))
                 ->visible(fn () => Legacy::role() === 1
@@ -175,6 +217,49 @@ class AdminPanelProvider extends PanelProvider
         } catch (Throwable) {
             return [];
         }
+    }
+
+    /**
+     * One navigation group, tagged with its center. In the expanded sidebar a group shows only while
+     * its center is the open one; the icon rail always shows every group icon, so nothing is out of
+     * reach there. A group outside every center (none today) is left as it is.
+     */
+    public static function navigationGroup(string $label): NavigationGroup
+    {
+        $group = NavigationGroup::make($label)->icon(self::GROUP_ICONS[$label] ?? null)->collapsed();
+
+        $center = self::centerOf($label);
+
+        if ($center === null) {
+            return $group;
+        }
+
+        // data-ej-folded (hidden by ej-filament-layout.css in the expanded sidebar only) rather than
+        // x-show: an x-show here would wait on the x-collapse of the group's own item list, and when
+        // both change at once (clearing the menu search) Alpine never finished hiding the group.
+        return $group->extraSidebarAttributes([
+            'data-ej-section' => $center,
+            'data-ej-section-label' => e(self::CENTERS[$center]['label']),
+            'x-bind:data-ej-folded' => "\$store.ejNavSections.isOpen('{$center}') ? false : true",
+        ]);
+    }
+
+    /** Key of the center a group sits under, or null for a group outside every center. */
+    public static function centerOf(string $group): ?string
+    {
+        foreach (self::CENTERS as $key => $center) {
+            if (in_array($group, $center['groups'], true)) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /** <script> from public/assets/js, cache-busted by its modification time. */
+    protected static function script(string $file): string
+    {
+        return '<script src="'.asset('assets/js/'.$file).'?v='.@filemtime(public_path('assets/js/'.$file)).'"></script>';
     }
 
     /** <link> to a stylesheet in public/css, cache-busted by its modification time. */
@@ -212,12 +297,21 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login(Login::class)
             ->profile(EditProfile::class, isSimple: false)
+            // Two-factor authentication (App\Support\TwoFactor, also used by the Classic login): an
+            // authenticator app with recovery codes, or a code by e-mail, managed on the profile page.
+            // "Required" is fixed when the routes are registered, so it is on for the panel and
+            // EnsureTwoFactorSetUp decides per user (only config legacy.two_factor.required_roles).
+            ->multiFactorAuthentication([
+                AppAuthentication::make()->recoverable()->regenerableRecoveryCodes(),
+                EmailAuthentication::make(),
+            ], isRequired: true)
+            ->multiFactorAuthenticationRequiredMiddlewareName(EnsureTwoFactorSetUp::class)
             ->brandName(fn () => (string) app(SiteConfig::class)->get('company_name', 'Easy Jewelry'))
             ->brandLogo(fn () => asset('assets/logo/'.app(SiteConfig::class)->get('widelogopicid').'.png'))
             ->brandLogoHeight('2.5rem')
             ->favicon(asset('favicon.ico'))
-            // "Navy & Pearl": corporate blue with Slate grays; layout chrome (navy topbar, pearl sidebar
-            // and canvas) is in public/css/ej-filament-theme.css. Tailwind's blue shifted one step so
+            // "Navy & Pearl": corporate blue with Slate grays; layout chrome (navy topbar, dark navy
+            // Quickbook-style sidebar, pearl canvas) is in public/css/ej-filament-theme.css. Tailwind's blue shifted one step so
             // shade 600 — buttons, links and active states — is exactly #1D4ED8 (Color::hex() would
             // keep only the hue and render it lighter).
             ->colors([
@@ -230,18 +324,39 @@ class AdminPanelProvider extends PanelProvider
             ])
             // Colors (ej-filament-theme.css), then spacing / density / icon rail (ej-filament-layout.css).
             ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): string => self::stylesheet('ej-filament-theme.css')
-                .self::stylesheet('ej-filament-layout.css'))
-            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => self::railDefaultScript())
+                .self::stylesheet('ej-filament-layout.css')
+                // the Home page and the "+ New" menu (shared with the classic layout)
+                .self::stylesheet('ej-home.css'))
+            // The sidebar centers (CENTERS): registers its Alpine store on alpine:init, so it loads in the <head>.
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => self::railDefaultScript().self::script('ej-sidebar-sections.js'))
             // The classic navbar's rate bar (Spot $, 22K g/AED, per-karat rates) in the panel
             // topbar too — one shared set of rates for both UIs (App\Services\MetalRates).
             // After the logo, not TOPBAR_START: that hook renders before the brand, which put
             // the rates to the left of it and pushed the logo into the middle of the bar.
             ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn (): string => view('filament.metal-rates')->render())
+            // "+ New": create anything from any page (App\Support\QuickActions, as in the classic navbar).
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.quick-new')->render())
             // The reminder box: the classic navbar's reminders, on the same side of the bar as there.
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => view('filament.reminders')->render())
+            // FTA plan F21: open system alerts (administrators), with their count
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => SystemAlerts::visible() ? Blade::render(
+                '<x-filament::icon-button tag="a" :href="$href" icon="heroicon-o-exclamation-triangle" :color="$count ? \'warning\' : \'gray\'" :badge="$count ?: null" badge-color="danger" label="System alerts" />',
+                ['href' => \App\Filament\Pages\SystemAlerts::getUrl(), 'count' => SystemAlerts::count()],
+            ) : '')
+            // FTA plan F23: "?" opens the manual's chapter about this page (App\Support\Manual::PAGES)
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn (): string => Blade::render(
+                '<x-filament::icon-button tag="a" :href="$href" icon="heroicon-o-question-mark-circle" color="gray" label="Help: the manual\'s chapter about this page" />',
+                ['href' => Help::linkFor(request()->path())],
+            ))
             // The floating AI Assistant button (added after the port), the same one the classic layout shows.
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => view('ai.partials.launcher')->render())
-            ->navigationGroups(array_map(fn (string $g) => NavigationGroup::make($g)->icon(self::GROUP_ICONS[$g] ?? null)->collapsed(), self::GROUPS))
+            // Menu search above the sidebar links (filters them as you type; "/" focuses it).
+            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn (): string => view('filament.sidebar-search')->render())
+            // Quickbook-style sidebar chrome: the brand (logo tile, company name) above the links and the
+            // user card (picture, name, role, sign out) below them. Styles in ej-filament-layout.css.
+            ->renderHook(PanelsRenderHook::SIDEBAR_START, fn (): string => view('filament.sidebar-brand')->render())
+            ->renderHook(PanelsRenderHook::SIDEBAR_FOOTER, fn (): string => view('filament.sidebar-user')->render())
+            ->navigationGroups(array_map(fn (string $g) => self::navigationGroup($g), [self::BRANCHES_GROUP, ...self::GROUPS]))
             // Legacy pages not yet rebuilt in Filament stay reachable from the panel sidebar.
             ->navigationItems(self::legacyNavigationItems())
             ->userMenuItems([
@@ -252,6 +367,11 @@ class AdminPanelProvider extends PanelProvider
                     ->url(fn () => url('/'))
                     ->visible(fn () => in_array(Legacy::role(), [1, 2, 3], true) || Permissions::landingPage() !== null)
                     ->icon(Heroicon::OutlinedArrowUturnLeft),
+                // FTA plan F1: the software name and version (App\Support\SoftwareIdentity), for information only.
+                Action::make('software-version')
+                    ->label(fn (): string => SoftwareIdentity::productVersion())
+                    ->disabled()
+                    ->icon(Heroicon::OutlinedInformationCircle),
             ])
             // Collapsed = a 64px icon rail: group icons open their items in a flyout menu,
             // every icon has a tooltip; the topbar chevron expands the full sidebar.
@@ -264,7 +384,8 @@ class AdminPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
-                // The legacy landing page for admins was the daily report.
+                // The home dashboard (/admin), then the daily report — the legacy landing page for admins.
+                \App\Filament\Pages\Home::class,
                 DailyReport::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
@@ -284,6 +405,8 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                // FTA plan F18: a password an admin gave, or an expired one, is changed first
+                EnsurePasswordCurrent::class,
             ]);
     }
 }

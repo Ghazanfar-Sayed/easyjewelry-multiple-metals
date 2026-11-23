@@ -35,7 +35,7 @@ class LegacyActions
             ->schema(fn (Model $record) => ClosingDateFields::deleteSchema($type, $record->getKey()))
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
             ->action(function (Model $record, array $data, Action $action) use ($type, $what) {
-                if (! ClosingDateFields::authorizeDelete($type, $record->getKey(), $data['closing_password'] ?? null)) {
+                if (! ClosingDateFields::authorizeDeleteWith($type, $record->getKey(), $data)) {
                     $action->halt();
                 }
                 app(LegacyDeleter::class)->deleteByType($type, (int) $record->getKey(), Legacy::userId());

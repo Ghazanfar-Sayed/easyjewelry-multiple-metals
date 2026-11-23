@@ -10,6 +10,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for partybalances.php ("Reports > Party Balances"):
@@ -34,6 +35,8 @@ class PartyBalances extends ReportPage
     protected static ?string $navigationLabel = 'Party Balances';
 
     protected static ?string $title = 'Party Balances';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Accountant';
 
     protected static ?int $navigationSort = 1;
 

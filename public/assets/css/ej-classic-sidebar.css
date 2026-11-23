@@ -1,0 +1,563 @@
+/*
+ * Classic (AdminLTE) sidebar in the look of the Quickbook app's sidebar: always dark, Title Case centers
+ * with a chevron, the open center's pages inside one rounded panel, 40px rows, a subtle tint and a blue
+ * accent bar for the page being shown, a dark search box and the signed-in user in a card at the bottom.
+ *
+ * Every rule hangs off #ej-sidebar (the <aside>) so it outranks AdminLTE's class-only selectors without
+ * !important. The colours are custom properties on the sidebar, so a per-user sidebar colour can later be
+ * one block that redefines them. The accordion script in layouts/app.blade.php tags the open center's
+ * items .ej-in-panel / .ej-panel-first / .ej-panel-last, which draws the panel.
+ */
+#ej-sidebar {
+  --ej-sb-top: #0d1726;
+  --ej-sb-bottom: #0a1320;
+  --ej-sb-sub: #15253c;
+  --ej-sb-mini: #08101c;
+  --ej-sb-heading: #f1f5f9;
+  --ej-sb-strong: #e2e8f0;
+  --ej-sb-text: #cbd5e1;
+  --ej-sb-muted: #94a3b8;
+  --ej-sb-faint: #64748b;
+  --ej-sb-icon: #8fa0b7;
+  --ej-sb-icon-hot: #93c5fd;
+  --ej-sb-accent: #60a5fa;
+  --ej-sb-active: rgba(96, 165, 250, .14);
+  --ej-sb-hover: rgba(255, 255, 255, .08);
+  --ej-sb-hover-soft: rgba(255, 255, 255, .05);
+  --ej-sb-line: rgba(255, 255, 255, .08);
+  --ej-sb-panel-line: rgba(255, 255, 255, .06);
+  --ej-sb-field: rgba(255, 255, 255, .06);
+  --ej-sb-field-line: rgba(255, 255, 255, .1);
+
+  /* the colour picker of the navbar writes an inline background-color on .main-sidebar: the gradient is a
+     background-image, so it is painted over that colour and the sidebar stays dark */
+  background-color: var(--ej-sb-bottom);
+  background-image: linear-gradient(180deg, var(--ej-sb-top) 0%, var(--ej-sb-bottom) 100%);
+  /* a hairline on the right instead of .elevation-4's shadow (an !important utility); a shadow, not a
+     border, so the 250px AdminLTE gives the brand row still fits */
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .06) !important;
+  color: var(--ej-sb-text);
+}
+
+/* ---- brand -------------------------------------------------------------------------------------- */
+#ej-sidebar .brand-link {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  height: calc(3.5rem + 1px);   /* AdminLTE sizes .sidebar from this height */
+  padding: 0 0 0 calc((4.6rem - 36px) / 2);   /* the logo stays put when the sidebar folds to icons */
+  overflow: hidden;
+  border-bottom: 1px solid var(--ej-sb-line);
+  color: #fff;
+  transition: background-color .15s ease, width .3s ease-in-out;
+}
+#ej-sidebar .brand-link:hover,
+#ej-sidebar .brand-link:focus-visible {
+  background-color: rgba(255, 255, 255, .06);
+  outline: none;
+}
+#ej-sidebar .ej-brand-logo {
+  display: grid;
+  flex: 0 0 36px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 2px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 0 0 1px rgba(255, 255, 255, .1);
+}
+#ej-sidebar .ej-brand-logo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+#ej-sidebar .ej-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+#ej-sidebar .ej-brand-name {
+  overflow: hidden;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ej-sidebar .ej-brand-sub {
+  overflow: hidden;
+  color: var(--ej-sb-text);
+  font-size: 11px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- scroll area -------------------------------------------------------------------------------- */
+#ej-sidebar .sidebar {
+  padding: 0 .5rem .75rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .14) transparent;
+}
+#ej-sidebar .sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+#ej-sidebar .sidebar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .14);
+}
+#ej-sidebar .sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---- search ------------------------------------------------------------------------------------- */
+#ej-sidebar .ej-sidebar-search {
+  margin: .75rem 0 .25rem;
+}
+#ej-sidebar [data-widget="sidebar-search"] .form-control-sidebar,
+#ej-sidebar [data-widget="sidebar-search"] .btn-sidebar {
+  height: 36px;
+  border: 1px solid var(--ej-sb-field-line);
+  background: var(--ej-sb-field);
+  color: #fff;
+  box-shadow: none;
+}
+#ej-sidebar [data-widget="sidebar-search"] .form-control-sidebar {
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  font-size: .875rem;
+}
+#ej-sidebar [data-widget="sidebar-search"] .form-control-sidebar::placeholder {
+  color: var(--ej-sb-muted);
+  opacity: 1;
+}
+#ej-sidebar [data-widget="sidebar-search"] .btn-sidebar {
+  padding: 0 .65rem;
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+#ej-sidebar [data-widget="sidebar-search"] .btn-sidebar i,
+#ej-sidebar [data-widget="sidebar-search"] .btn-sidebar svg {
+  color: var(--ej-sb-muted);
+}
+#ej-sidebar [data-widget="sidebar-search"] .btn-sidebar:hover i,
+#ej-sidebar [data-widget="sidebar-search"] .btn-sidebar:hover svg {
+  color: #fff;
+}
+#ej-sidebar [data-widget="sidebar-search"]:focus-within .form-control-sidebar,
+#ej-sidebar [data-widget="sidebar-search"]:focus-within .btn-sidebar {
+  border-color: rgba(147, 197, 253, .45);
+  background: rgba(255, 255, 255, .08);
+}
+#ej-sidebar .sidebar-search-open [data-widget="sidebar-search"] .form-control-sidebar,
+#ej-sidebar.sidebar-search-open [data-widget="sidebar-search"] .form-control-sidebar,
+#ej-sidebar .sidebar-search-open .form-control-sidebar {
+  border-bottom-left-radius: 0;
+}
+#ej-sidebar .sidebar-search-open .btn-sidebar {
+  border-bottom-right-radius: 0;
+}
+
+/* ---- collapse all (the button beside the search, script in layouts/app.blade.php) --------------- */
+#ej-sidebar .ej-sidebar-search {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 6px;
+}
+#ej-sidebar .ej-sidebar-search > [data-widget="sidebar-search"] {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+#ej-sidebar .ej-collapse-all {
+  display: flex;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ej-sb-field-line);
+  border-radius: 8px;
+  background: var(--ej-sb-field);
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+#ej-sidebar .ej-collapse-all i {
+  color: var(--ej-sb-muted);
+  font-size: .9rem;
+  transition: color .15s ease;
+}
+#ej-sidebar .ej-collapse-all:hover {
+  background: var(--ej-sb-hover);
+}
+#ej-sidebar .ej-collapse-all:hover i,
+#ej-sidebar .ej-collapse-all:focus-visible i {
+  color: #fff;
+}
+#ej-sidebar .ej-collapse-all:focus {
+  outline: none;
+}
+#ej-sidebar .ej-collapse-all:focus-visible {
+  border-color: rgba(147, 197, 253, .45);
+  background: rgba(255, 255, 255, .08);
+  box-shadow: 0 0 0 2px var(--ej-sb-accent);
+}
+@media (min-width: 992px) {
+  /* the icon rail lists every center anyway; the button comes back when the rail unfolds */
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .ej-collapse-all {
+    display: none;
+  }
+}
+
+#ej-sidebar .sidebar-search-results .list-group {
+  overflow: hidden;
+  border: 1px solid var(--ej-sb-field-line);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .45);
+}
+#ej-sidebar .sidebar-search-results .list-group-item {
+  border: 0;
+  border-bottom: 1px solid var(--ej-sb-line);
+  border-radius: 0;
+  background: var(--ej-sb-sub);
+  color: var(--ej-sb-text);
+}
+#ej-sidebar .sidebar-search-results .list-group-item:last-child {
+  border-bottom: 0;
+}
+#ej-sidebar .sidebar-search-results .list-group-item:hover,
+#ej-sidebar .sidebar-search-results .list-group-item:focus {
+  background: #1c3150;
+  color: #fff;
+}
+#ej-sidebar .sidebar-search-results .search-title {
+  font-size: .875rem;
+  font-weight: 600;
+}
+#ej-sidebar .sidebar-search-results .search-title strong {
+  color: var(--ej-sb-icon-hot) !important;   /* AdminLTE marks the match .text-light */
+}
+#ej-sidebar .sidebar-search-results .search-path {
+  color: var(--ej-sb-muted);
+}
+
+/* ---- menu rows ---------------------------------------------------------------------------------- */
+#ej-sidebar .nav-sidebar .nav-link {
+  display: flex;   /* a long name wraps under its own first line, not under the icon */
+  align-items: center;
+  position: relative;
+  width: auto;   /* sidebar-mini fixes 250px - 1rem: wider than a row once the scrollbar or the panel takes room */
+  min-height: 40px;
+  margin-bottom: 2px;
+  padding: 8px .625rem;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ej-sb-text);
+  font-size: .875rem;
+  font-weight: 500;   /* Quickbook uses 520 on a variable font; Source Sans Pro only has 400 / 700, so 500 keeps it regular */
+  letter-spacing: -.005em;
+  line-height: 24px;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+#ej-sidebar .nav-sidebar .nav-link:has(> p > .right) {
+  padding-right: 1.75rem;   /* keeps a long name off the group's chevron */
+}
+#ej-sidebar .nav-sidebar .nav-link > p {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.3;
+}
+#ej-sidebar .nav-sidebar .nav-link .nav-icon {
+  flex: 0 0 auto;
+  width: 1.5rem;
+  margin: 0 .5rem 0 0;
+  color: var(--ej-sb-icon);
+  font-size: 1rem;
+  text-align: center;
+  transition: color 150ms ease, transform 150ms ease;
+}
+#ej-sidebar .nav-sidebar .nav-treeview .nav-link .nav-icon.fa-circle {
+  font-size: .5rem;   /* the sub-page dots: a small marker, not a second row of icons */
+  vertical-align: middle;
+}
+#ej-sidebar .nav-sidebar .nav-link > p > .right,
+#ej-sidebar .nav-sidebar .nav-link > .right {
+  top: 14px;
+  right: .75rem;
+  color: var(--ej-sb-muted);
+  font-size: .75rem;
+}
+#ej-sidebar .nav-sidebar .nav-link:hover,
+#ej-sidebar .nav-sidebar .nav-link:focus-visible {
+  background: var(--ej-sb-hover);
+  color: #fff;
+  outline: none;
+}
+#ej-sidebar .nav-sidebar .nav-link:hover .nav-icon,
+#ej-sidebar .nav-sidebar .nav-link:focus-visible .nav-icon {
+  color: var(--ej-sb-icon-hot);
+  transform: translateX(1px);
+}
+#ej-sidebar .nav-sidebar .menu-open > .nav-link {
+  color: #fff;
+}
+
+/* the page being shown, and the group it sits in: a tint instead of AdminLTE's solid blue pill */
+#ej-sidebar .nav-sidebar .nav-link.active,
+#ej-sidebar .nav-sidebar .nav-link.active:hover {
+  background: var(--ej-sb-active);
+  color: #fff;
+}
+#ej-sidebar .nav-sidebar .nav-link.active .nav-icon {
+  color: var(--ej-sb-icon-hot);
+}
+/* the accent bar marks the page itself (a link with an address), not the group that holds it */
+#ej-sidebar .nav-sidebar .nav-link.active[href]::before {
+  position: absolute;
+  top: .45rem;
+  bottom: .45rem;
+  left: -.25rem;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--ej-sb-accent);
+  content: "";
+}
+
+/* the links above the centers (Daily Report, the audit logs, Branches): the Dashboard row of Quickbook */
+#ej-sidebar .nav-sidebar > .nav-item:not(.ej-sidebar-section ~ .nav-item) > .nav-link {
+  color: var(--ej-sb-strong);
+  font-weight: 600;
+}
+#ej-sidebar .nav-sidebar > .nav-item:not(.ej-sidebar-section ~ .nav-item) > .nav-link:hover,
+#ej-sidebar .nav-sidebar > .nav-item:not(.ej-sidebar-section ~ .nav-item) > .nav-link.active {
+  color: #fff;
+}
+
+/* sub-pages of a group, indented under it */
+#ej-sidebar .nav-sidebar.nav-child-indent .nav-treeview {
+  padding-left: .75rem;
+}
+
+/* ---- center headings ---------------------------------------------------------------------------- */
+#ej-sidebar .nav-sidebar > .nav-header.ej-sidebar-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: auto;
+  height: 36px;
+  margin: .6rem 0 0;
+  padding: 0 .75rem 0 .625rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ej-sb-heading);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background-color .15s ease, color .15s ease;
+}
+#ej-sidebar .nav-sidebar > .nav-header.ej-sidebar-section:hover,
+#ej-sidebar .nav-sidebar > .nav-header.ej-sidebar-section:focus-visible {
+  background: var(--ej-sb-hover-soft);
+  color: #fff;
+  outline: none;
+}
+#ej-sidebar .nav-sidebar > .nav-header.ej-sidebar-section:focus-visible {
+  box-shadow: 0 0 0 2px rgba(147, 197, 253, .4);
+}
+#ej-sidebar .nav-header.ej-sidebar-section .ej-center-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ej-sidebar .nav-header.ej-sidebar-section .ej-center-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  margin: 0;
+  color: var(--ej-sb-muted);
+  font-size: 15px;
+  text-align: center;
+}
+#ej-sidebar .nav-header.ej-sidebar-section .right {
+  flex: 0 0 auto;
+  color: inherit;
+  font-size: .8rem;
+  transition: transform .2s ease;
+}
+#ej-sidebar .nav-header.ej-sidebar-section.ej-collapsed .right {
+  transform: rotate(-90deg);
+}
+
+/* ---- the open center: its pages inside one rounded panel --------------------------------------- */
+#ej-sidebar .nav-sidebar > .ej-in-panel {
+  padding: 0 .25rem;
+  border-right: 1px solid var(--ej-sb-panel-line);
+  border-left: 1px solid var(--ej-sb-panel-line);
+  background: var(--ej-sb-sub);
+}
+#ej-sidebar .nav-sidebar > .ej-panel-first {
+  margin-top: .125rem;
+  padding-top: .25rem;
+  border-top: 1px solid var(--ej-sb-panel-line);
+  border-top-left-radius: .75rem;
+  border-top-right-radius: .75rem;
+}
+#ej-sidebar .nav-sidebar > .ej-panel-last {
+  padding-bottom: calc(.25rem - 2px);   /* the last row's own 2px gap makes up the rest */
+  border-bottom: 1px solid var(--ej-sb-panel-line);
+  border-bottom-left-radius: .75rem;
+  border-bottom-right-radius: .75rem;
+}
+#ej-sidebar .nav-sidebar > .ej-in-panel .nav-link:hover {
+  background: rgba(255, 255, 255, .07);
+}
+#ej-sidebar .nav-sidebar > .ej-in-panel .nav-link.active {
+  background: rgba(96, 165, 250, .16);
+}
+
+/* ---- signed-in user, at the foot of the sidebar ------------------------------------------------- */
+#ej-sidebar .sidebar-custom.ej-user-foot {
+  padding: 7px .5rem;
+  border-top: 1px solid var(--ej-sb-field-line);
+  background: var(--ej-sb-bottom);
+}
+#ej-sidebar .ej-user-card {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  height: 50px;
+  padding: .5rem;
+  overflow: hidden;
+  border: 1px solid var(--ej-sb-panel-line);
+  border-radius: .75rem;
+  background: rgba(255, 255, 255, .05);
+}
+#ej-sidebar .ej-user-avatar {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, .15);
+  border-radius: 50%;
+  object-fit: cover;
+}
+#ej-sidebar .ej-user-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.3;
+}
+#ej-sidebar .ej-user-text > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ej-sidebar .ej-user-card-name {
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+#ej-sidebar .ej-user-card-meta {
+  color: var(--ej-sb-faint);
+  font-size: 11px;
+}
+#ej-sidebar .ej-user-signout {
+  display: grid;
+  flex: 0 0 32px;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--ej-sb-muted);
+  transition: background-color .15s ease, color .15s ease;
+}
+#ej-sidebar .ej-user-signout i,
+#ej-sidebar .ej-user-signout svg {
+  color: inherit;
+}
+#ej-sidebar .ej-user-signout:hover,
+#ej-sidebar .ej-user-signout:focus-visible {
+  background: rgba(255, 255, 255, .1);
+  color: #fff;
+  outline: none;
+}
+
+/* ---- folded to the icon rail (desktop, AdminLTE sidebar-mini + sidebar-collapse) ----------------
+   The rail shows the icon of every page, as Quickbook's does; hovering it unfolds the sidebar over the
+   page (AdminLTE) and keeps every row where it was, so the icon under the pointer does not jump away:
+   the center headings keep their height and become thin dividers, the hidden centers stay listed. */
+@media (min-width: 992px) {
+  .sidebar-mini.sidebar-collapse #ej-sidebar .nav-sidebar > .ej-section-hidden {
+    display: list-item;
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar .nav-sidebar > .nav-header.ej-sidebar-section .right {
+    display: none;   /* every center is listed while folded, so open / closed means nothing */
+  }
+
+  /* folded and not hovered */
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) {
+    background-image: linear-gradient(var(--ej-sb-mini), var(--ej-sb-mini));
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .nav-sidebar > .nav-header.ej-sidebar-section {
+    position: relative;
+    background: transparent;
+    cursor: default;
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .nav-sidebar > .nav-header.ej-sidebar-section > * {
+    visibility: hidden;
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .nav-sidebar > .nav-header.ej-sidebar-section::after {
+    position: absolute;
+    top: 50%;
+    right: .9rem;
+    left: .9rem;
+    height: 1px;
+    background: rgba(255, 255, 255, .12);
+    content: "";
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .nav-sidebar > .ej-in-panel {
+    padding-right: 0;
+    padding-left: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .sidebar {
+    scrollbar-width: none;   /* the rail still scrolls, a scrollbar would cover half of every icon */
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .nav-sidebar.nav-child-indent .nav-treeview {
+    padding-left: 0;
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .nav-sidebar .nav-link {
+    width: calc(4.6rem - 1rem);
+    padding-right: 0;
+    padding-left: calc((4.6rem - 1rem - 1.5rem) / 2);   /* the icon centred in the rail */
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .nav-sidebar .nav-link > p > .right {
+    display: none;
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .ej-user-card {
+    justify-content: center;
+    padding: .5rem 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .ej-user-text,
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .ej-user-signout {
+    display: none;
+  }
+}

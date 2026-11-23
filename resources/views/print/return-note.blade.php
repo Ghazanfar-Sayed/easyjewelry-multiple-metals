@@ -148,6 +148,7 @@
 
 @push('toolbar')
     <button type="button" id="stampbtn">STAMP</button>
+    @include('print.partials.format-switch', ['ftaKind' => $credited ? 'salesreturn' : 'purchasereturn'])
 @endpush
 
 @section('content')
@@ -281,6 +282,36 @@
         </table>
 
         <br>
+
+        {{-- FTA plan F7 / F8 (VAT Executive Regulation Art. 60): the value of the original document, what
+             earlier notes changed, this note (the difference and the VAT on it) and the corrected value --}}
+        {{-- Only in the FTA tax-invoice print (?format=fta); the everyday print is the existing note layout --}}
+        @php($correction = PrintLocale::vat() && \App\Support\TaxInvoice::ftaLayout() ? \App\Support\ReturnNote::correction($credited ? 'salesreturn' : 'purchasereturn', $row) : null)
+        @if ($correction)
+            <table class="lines">
+                <tr class="head">
+                    <td style="text-align:start">{{ pt('Correction of :document', ['document' => $originalNumber]) }}</td>
+                    <td>{{ pt('Amount excl. VAT') }}</td>
+                    <td>{{ pt('VAT') }}</td>
+                    <td>{{ pt('Total') }} ({{ $currencyabb }})</td>
+                </tr>
+                @foreach ([
+                    'Original value' => $correction['original'],
+                    'Earlier notes' => $correction['earlier'],
+                    ($credited ? 'This credit note (difference)' : 'This debit note (difference)') => $correction['note'],
+                    'Corrected value' => $correction['corrected'],
+                ] as $correctionLabel => [$correctionNet, $correctionVat, $correctionTotal])
+                    @continue($correctionLabel === 'Earlier notes' && abs($correctionTotal) < 0.005 && abs($correctionVat) < 0.005)
+                    <tr @if ($correctionLabel === 'Corrected value') class="sum" @endif>
+                        <td style="text-align:start">{{ pt($correctionLabel) }}</td>
+                        <td>{{ $money($correctionNet) }}</td>
+                        <td>{{ $money($correctionVat) }}</td>
+                        <td>{{ $money($correctionTotal) }}</td>
+                    </tr>
+                @endforeach
+            </table>
+            <br>
+        @endif
 
         <table class="boxed">
             @foreach ($settlement as [$label, $figure, $inwords])

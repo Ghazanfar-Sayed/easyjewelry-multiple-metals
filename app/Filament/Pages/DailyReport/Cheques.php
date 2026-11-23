@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\DailyReport;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
+use App\Support\ChequePayment;
 use Illuminate\Support\Facades\DB;
 
 /** dailyreport.php "Cheques" section (tbl_expense_main). */
@@ -23,7 +24,10 @@ class Cheques extends ReportSection
             $rows[] = [
                 '_id' => (int) $rowexpense->id,
                 'id' => self::bold((string) $rowexpense->id),
-                'bank' => self::bold(e((string) fetchaccountname($rowexpense->expense_account))),
+                // a Credit Party cheque has no bank: it names the party it is owed to
+                'bank' => self::bold(e((string) (ChequePayment::isCredit($rowexpense->payment_mode ?? null)
+                    ? ChequePayment::creditText($rowexpense->party)
+                    : fetchaccountname($rowexpense->expense_account)))),
                 'memo' => e((string) $rowexpense->memo),
                 'amount' => self::money($rowexpense->total, $rowexpense->currency),
             ];

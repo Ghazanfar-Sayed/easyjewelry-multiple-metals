@@ -107,6 +107,7 @@ class ExchangeMath
         $line['barcodeable'] = (int) ($line['barcodeable'] ?? 0);
         $line['type'] = (int) ($line['type'] ?? 0);
         $line['pieces'] = array_values(array_map(fn ($p) => [
+            'id' => (int) ($p['id'] ?? 0),
             'gweight' => self::num($p['gweight'] ?? 0),
             'gweighttag' => self::num($p['gweighttag'] ?? 0),
             'remarks' => (string) ($p['remarks'] ?? ''),
@@ -194,12 +195,16 @@ class ExchangeMath
 
     // ------------------------------------------------------------------ stock writes
 
-    /** Insert one barcode row for a piece (store(): insertGetId + generatebarcode). Returns the barcode id. */
-    public static function insertPiece(int $inType, int $inRefId, int $inRefDetailsId, array $line, array $piece, int $branch): int
+    /**
+     * Insert one barcode row for a piece (store(): insertGetId + generatebarcode). Returns the barcode id.
+     * With $keep = [id, barcode] the row is re-inserted under its old id and number (an edit), as
+     * EditopeningController does, so the printed tag still matches it.
+     */
+    public static function insertPiece(int $inType, int $inRefId, int $inRefDetailsId, array $line, array $piece, int $branch, ?array $keep = null): int
     {
         $pweight = self::num($piece['gweight'] ?? 0) * self::num($line['purity'] ?? 0);
 
-        $barcodeId = DB::table('tbl_item_barcode')->insertGetId([
+        $row = [
             'in_type' => $inType,
             'in_ref_id' => $inRefId,
             'in_ref_details_id' => $inRefDetailsId,
@@ -213,7 +218,15 @@ class ExchangeMath
             'pweight' => $pweight,
             'unitmaking' => self::num($line['unitmaking'] ?? 0),
             'branch' => $branch,
-        ]);
+        ];
+
+        if ($keep !== null) {
+            DB::table('tbl_item_barcode')->insert(['id' => (int) $keep[0], 'barcode' => (string) $keep[1]] + $row);
+
+            return (int) $keep[0];
+        }
+
+        $barcodeId = DB::table('tbl_item_barcode')->insertGetId($row);
 
         DB::table('tbl_item_barcode')->where('id', $barcodeId)->update(['barcode' => generatebarcode($barcodeId)]);
 
@@ -354,8 +367,15 @@ class ExchangeMath
         DB::table('tbl_exchange_metal_details')->where('exchange_metal_id', $exchangeId)->delete();
     }
 
-    /** OpenmetalController::store() loop body for one line. Returns the number of barcodes created. */
-    public static function applyOpeningLine(int $openingId, int $branch, array $line): int
+    /**
+     * OpenmetalController::store() loop body for one line. Returns the number of NEW barcodes created.
+     *
+     * On an edit ($reusable from reverseOpeningDetails(): the in-stock pieces it removed, id => barcode)
+     * a piece that names one of them comes back under its old id and number; a piece of this opening
+     * that was kept (sold, on layaway or on Shopify) is only moved onto the new line, unchanged; anything
+     * else is a new piece with a new barcode. The database decides, never the posted flags.
+     */
+    public static function applyOpeningLine(int $openingId, int $branch, array $line, array $reusable = []): int
     {
         $line = self::normaliseLine($line);
         $created = 0;
@@ -375,6 +395,22 @@ class ExchangeMath
 
         if ($line['barcodeable'] === 1) {
             foreach ($line['pieces'] as $piece) {
+                $id = (int) ($piece['id'] ?? 0);
+
+                if ($id > 0 && isset($reusable[$id])) {
+                    self::insertPiece(self::OPENING_IN_TYPE, $openingId, $detailId, $line, $piece, $branch, [$id, $reusable[$id]]);
+
+                    continue;
+                }
+
+                if ($id > 0 && DB::table('tbl_item_barcode')->where('id', $id)
+                    ->where('in_type', self::OPENING_IN_TYPE)->where('in_ref_id', $openingId)->exists()) {
+                    // kept by reverseOpeningDetails(): sold, on layaway or on Shopify
+                    DB::table('tbl_item_barcode')->where('id', $id)->update(['in_ref_details_id' => $detailId]);
+
+                    continue;
+                }
+
                 self::insertPiece(self::OPENING_IN_TYPE, $openingId, $detailId, $line, $piece, $branch);
                 $created++;
             }
@@ -385,20 +421,43 @@ class ExchangeMath
         return $created;
     }
 
-    /** EditopeningController::store(): undo every existing detail row, then delete them. */
-    public static function reverseOpeningDetails(int $openingId): void
+    /**
+     * EditopeningController::store(): undo every existing detail row, then delete them. As there, only
+     * the pieces still in stock are removed; sold, layaway and Shopify pieces stay (applyOpeningLine()
+     * moves them onto the new line). Returns the removed pieces, id => barcode, for re-use.
+     *
+     * @return array<int, string>
+     */
+    public static function reverseOpeningDetails(int $openingId): array
     {
+        $removed = [];
+
         foreach (DB::table('tbl_opening_details')->where('opening_id', $openingId)->get() as $d) {
             $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
 
             if ($barcodeable === 1) {
-                DB::table('tbl_item_barcode')->where('in_type', self::OPENING_IN_TYPE)->where('in_ref_details_id', $d->id)->delete();
+                $inStock = DB::table('tbl_item_barcode')
+                    ->where('in_type', self::OPENING_IN_TYPE)->where('in_ref_id', $openingId)->where('in_ref_details_id', $d->id)
+                    ->where('available', 0)->where('layaway', 0)->where('soldtoshopify', 0);
+                $removed += (clone $inStock)->pluck('barcode', 'id')->map(fn ($b) => (string) $b)->all();
+                $inStock->delete();
             } elseif ($barcodeable === 2) {
                 self::shiftNonBarcodeStock((int) $d->item_id, (int) $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
             }
         }
 
         DB::table('tbl_opening_details')->where('opening_id', $openingId)->delete();
+
+        return $removed;
+    }
+
+    /** Barcodes of pieces of the opening left on a line that is gone: a sold / layaway / Shopify piece was dropped from the form. */
+    public static function orphanedOpeningPieces(int $openingId): array
+    {
+        return DB::table('tbl_item_barcode as b')
+            ->where('b.in_type', self::OPENING_IN_TYPE)->where('b.in_ref_id', $openingId)
+            ->whereNotExists(fn ($q) => $q->from('tbl_opening_details as d')->whereColumn('d.id', 'b.in_ref_details_id'))
+            ->pluck('b.barcode')->map(fn ($b) => (string) $b)->all();
     }
 
     /**
@@ -414,7 +473,12 @@ class ExchangeMath
 
         foreach ($rows as $row) {
             $pieces[(string) Str::uuid()] = [
+                'id' => (int) $row->id,
                 'barcode' => $row->barcode,
+                // an opening's sold, layaway or Shopify piece: shown, not changed (reverseOpeningDetails() keeps
+                // the row); the exchange edit still re-creates every piece, so it gets no read-only pieces
+                'readonly' => $inType === self::OPENING_IN_TYPE
+                    && ((int) ($row->available ?? 0) || (int) ($row->layaway ?? 0) || (int) ($row->soldtoshopify ?? 0)) ? 1 : 0,
                 'gweight' => (float) $row->gweight,
                 'gweighttag' => (float) $row->gweighttag,
                 'remarks' => (string) $row->remarks,

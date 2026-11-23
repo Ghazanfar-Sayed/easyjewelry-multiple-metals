@@ -46,11 +46,12 @@ trait ClosingDatePrompt
     protected function guardClosingDate(): void
     {
         $closing = ClosingDate::instance();
-        if ($closing->isUnlocked() || ($blocking = $this->closingBlocking()) === null) {
+        if (($blocking = $this->closingBlocking()) === null || ($closing->isUnlocked() && empty($blocking['filed']))) {
             return;
         }
 
-        if (! $closing->passwordSet()) {
+        // a filed VAT period (FTA plan F16) cannot be opened with the password
+        if (! $closing->passwordSet() || ! empty($blocking['filed'])) {
             Notification::make()->danger()->title(ClosedPeriodException::TITLE)->body($closing->message($blocking))->persistent()->send();
         } elseif (filled($this->mountedActions)) {
             $this->replaceMountedAction('closingPassword'); // saved from an action (e.g. "Save and close")

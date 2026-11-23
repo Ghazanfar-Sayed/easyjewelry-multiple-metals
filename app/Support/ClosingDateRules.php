@@ -32,6 +32,8 @@ class ClosingDateRules
         'createinvoice2' => ['date' => 'date', 'branch' => ['createinvoicebranch', 'query:branch'], 'when' => 'savecreateinvoice'],
         'createinvoicewholesale' => ['date' => ['date', 'today'], 'branch' => 'createinvoicebranch', 'when' => 'savecreateinvoice'],
         'editinvoice' => ['doc' => 'invoice', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditinvoice'],
+        // FTA plan F8: a debit note is dated in the branch of its invoice
+        'debitnote' => ['date' => 'date', 'branch' => 'doc:invoice:query:invoice', 'when' => 'savedebitnote'],
         'editinvoice1' => ['doc' => 'invoice', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditinvoice'],
         'editinvoice2' => ['doc' => 'invoice', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditinvoice'],
         // bills
@@ -40,6 +42,8 @@ class ClosingDateRules
         'enterbillwholesale' => ['date' => ['date', 'today'], 'branch' => ['enterbillbranch', 'query:branch'], 'when' => 'saveenterbill'],
         'editbill' => ['doc' => 'bill', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditbill'],
         'editbillwholesale' => ['doc' => 'bill', 'id' => 'query:id', 'date' => ['date', 'today'], 'branch' => 'record', 'when' => 'saveeditbill'],
+        // supplier credit applied to a saved bill from its view page: the bill's own date and branch
+        'applysuppliercredit' => ['doc' => 'bill', 'id' => 'id', 'when' => 'saveapplysuppliercredit'],
         // returns
         'entersalesreturn' => ['date' => 'date', 'branch' => 'entersalesreturnbranch', 'when' => 'saveentersalesreturn'],
         'entersalesreturn1' => ['date' => 'date', 'branch' => 'entersalesreturnbranch', 'when' => 'saveentersalesreturn'],
@@ -97,6 +101,7 @@ class ClosingDateRules
         'modals/modalsalesfixing' => ['date' => 'datesalesfixing'],
         // ajax writers
         'ajax/ajaxdelete' => ['delete' => true, 'methods' => ['GET', 'POST']],
+        'ajax/ajaxvoid' => ['delete' => true], // FTA plan R1.6: a void is guarded exactly like a delete
         'ajax/ajaxsetpartymetalexchange' => ['doc' => 'exchange_metal', 'id' => 'id', 'methods' => ['GET', 'POST']],
     ];
 

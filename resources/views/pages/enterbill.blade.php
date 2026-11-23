@@ -30,6 +30,9 @@
 @push('modals')
 <form type="action" method="post" action="{{ url('/enterbill?branch='.$branch) }}">
 @csrf
+{{-- e-invoicing W3: opened from a received e-invoice (banner, header pre-filled, linked on save) --}}
+@include('partials.einvoice-received-banner', ['receivedPrefill' => $receivedPrefill ?? null, 'receivedType' => 'bill',
+    'receivedBranch' => $pagebranch ?? $branch ?? null, 'receivedRate' => '#exchangerateenterbill'])
 @include('modals.modalentersubdetails')
 @endpush
 
@@ -139,6 +142,9 @@
                       </div>
               </div>
           </div>
+
+          @include('partials.bill-import-fields', ['bill' => null])
+
 
           <div class="col-md-2">
           </div>
@@ -383,10 +389,15 @@
 
 
         </div>
+        {{-- supplier credit (App\Support\SupplierCredit): part of the bill settled from the supplier's credit --}}
+        @include('partials.supplier-credit', ['creditBill' => null, 'creditValue' => 0])
+
         <!-- /.card-body -->
 
         <div class="card-footer">
         <button type="button" class="btn btn-success btn-flat" id="nextopenentersubdetails" name="nextopenentersubdetails" style="float:right" disabled>Next</button>
+        {{-- FTA plan R1.1: change the tax code of a line, with a reason --}}
+        @include('partials.line-tax-codes', ['kind' => 'bill', 'taxField' => 'billtax'])
 
         </div>
         <!-- /.card-footer-->
@@ -844,7 +855,7 @@ $.ajax({
                   $('#nextopenentersubdetails').prop('disabled',true);
               }else{
                 if(role == 2){
-                  if(Number($('#totalpaymentshow').val().replace(/,/g,'')) == Number($('#totalamountshow').val().replace(/,/g,''))){
+                  if(Number((Number($('#totalpaymentshow').val().replace(/,/g,'')) + supplierCreditAmount()).toFixed({{ (int) cfg('amount_accuracy') }})) == Number($('#totalamountshow').val().replace(/,/g,''))){
                     $('#nextopenentersubdetails').prop('disabled',false);
                   }else{
                     $('#nextopenentersubdetails').prop('disabled',true);

@@ -4,11 +4,17 @@ namespace App\Services\Deletion;
 
 use App\Exceptions\ClosedPeriodException;
 use App\Exceptions\EditConflictException;
+use App\Exceptions\JournalEntryException;
+use App\Services\CorporateTaxService;
+use App\Services\JournalEntryService;
 use App\Services\MetalRevaluationWriter;
 use App\Support\ClosingDate;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
 use App\Support\MetalTransactionKind;
+use App\Support\PostedDocument;
+use App\Support\VoidedDocument;
+use App\Support\VoidRegister;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Support\Facades\DB;
@@ -54,8 +60,13 @@ class LegacyDeleter
     /** Run the legacy delete for a (type, id) pair inside one transaction. */
     public function delete(int $type, int $id, int $userId = 0): void
     {
+        $this->guardAdminDelete($type);
+        $this->guardCorporateTax($type, $id);
         $this->guardClosingDate($type, $id);
         $this->guardEditLock($type, $id, $userId);
+        $this->guardVoidReason($type);
+        $this->guardVoided($type, $id, 'Not deleted !');
+        $this->guardPosted($type, $id, 'Not deleted !');
 
         DB::transaction(function () use ($type, $id, $userId) {
             match ($type) {
@@ -82,13 +93,26 @@ class LegacyDeleter
     /** ajaxdelete type 9 */
     public function deleteInvoice(int $id, int $userId): void
     {
+        $this->guardAdminDelete(self::INVOICE);
         $before = captureInvoiceState($id);
-        foreach (DB::table('tbl_invoice_details')->where('invoice_id', $id)->get() as $detail) {
-            $this->releaseOutDetail($detail, $detail->item_details_id);
-        }
+        $this->reverseInvoiceStock($id);
         DB::table('tbl_invoice')->where('id', $id)->delete();
         recordInvoiceAudit($id, 'Deleted', $userId, $before);
         DB::table('tbl_invoice_details')->where('invoice_id', $id)->delete();
+        $this->dropInvoiceLinks($id);
+    }
+
+    /** The invoice's stock back: its barcodes available again, its non-barcode grams back on hand (delete + void). */
+    protected function reverseInvoiceStock(int $id): void
+    {
+        foreach (DB::table('tbl_invoice_details')->where('invoice_id', $id)->get() as $detail) {
+            $this->releaseOutDetail($detail, $detail->item_details_id);
+        }
+    }
+
+    /** The invoice's payments (amount and VAT) and fixings removed (delete + void). */
+    protected function dropInvoiceLinks(int $id): void
+    {
         DB::table('tbl_transaction_currency')->where('invoiceidpaid', $id)->delete();
         DB::table('tbl_transaction_currency')->where('invoiceidpaidvat', $id)->delete();
         DB::table('tbl_fix_metal')->where('invoice_id', $id)->delete();
@@ -134,7 +158,18 @@ class LegacyDeleter
     /** ajaxdelete type 16 */
     public function deleteBill(int $id, int $userId = 0): void
     {
+        $this->guardAdminDelete(self::BILL);
         $before = captureBillState($id);
+        $this->reverseBillStock($id);
+        DB::table('tbl_bill')->where('id', $id)->delete();
+        recordBillAudit($id, 'Deleted', $userId, $before);
+        DB::table('tbl_bill_details')->where('bill_id', $id)->delete();
+        $this->dropBillLinks($id);
+    }
+
+    /** The stock the bill brought in taken out again: its barcodes removed, its non-barcode grams off hand. */
+    protected function reverseBillStock(int $id): void
+    {
         foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $d) {
             $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
             if ($barcodeable === 1) {
@@ -143,9 +178,11 @@ class LegacyDeleter
                 $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
             }
         }
-        DB::table('tbl_bill')->where('id', $id)->delete();
-        recordBillAudit($id, 'Deleted', $userId, $before);
-        DB::table('tbl_bill_details')->where('bill_id', $id)->delete();
+    }
+
+    /** The bill's payments (amount and VAT) and fixings removed (delete + void). */
+    protected function dropBillLinks(int $id): void
+    {
         DB::table('tbl_transaction_currency')->where('billidpaidvat', $id)->delete();
         DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
         DB::table('tbl_transaction_currency')->where('billidpaid', $id)->delete();
@@ -195,7 +232,17 @@ class LegacyDeleter
     /** ajaxdelete type 21 */
     public function deleteSalesReturn(int $id, int $userId = 0): void
     {
+        $this->guardAdminDelete(self::SALES_RETURN);
         $before = captureSalesReturnState($id);
+        $this->reverseSalesReturnStock($id);
+        DB::table('tbl_sales_return')->where('id', $id)->delete();
+        recordSalesReturnAudit($id, 'Deleted', $userId, $before);
+        DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->delete();
+    }
+
+    /** The stock the sales return took back taken out again (delete + void). */
+    protected function reverseSalesReturnStock(int $id): void
+    {
         foreach (DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->get() as $d) {
             $barcodeable = (int) DB::table('tbl_item')->where('id', $d->item_id)->value('barcodeable');
             if ($barcodeable === 1) {
@@ -204,21 +251,146 @@ class LegacyDeleter
                 $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
             }
         }
-        DB::table('tbl_sales_return')->where('id', $id)->delete();
-        recordSalesReturnAudit($id, 'Deleted', $userId, $before);
-        DB::table('tbl_sales_return_details')->where('salesreturn_id', $id)->delete();
     }
 
     /** ajaxdelete type 22 */
     public function deletePurchaseReturn(int $id, int $userId = 0): void
     {
+        $this->guardAdminDelete(self::PURCHASE_RETURN);
         $before = capturePurchaseReturnState($id);
-        foreach (DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->get() as $d) {
-            $this->releaseOutDetail($d, $d->item_details_id);
-        }
+        $this->reversePurchaseReturnStock($id);
         DB::table('tbl_purchase_return')->where('id', $id)->delete();
         recordPurchaseReturnAudit($id, 'Deleted', $userId, $before);
         DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->delete();
+    }
+
+    /** The stock the purchase return sent back to the supplier back on hand (delete + void). */
+    protected function reversePurchaseReturnStock(int $id): void
+    {
+        foreach (DB::table('tbl_purchase_return_details')->where('purchasereturn_id', $id)->get() as $d) {
+            $this->releaseOutDetail($d, $d->item_details_id);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // FTA plan R1.6: Void (QuickBooks) - the document stays under its number at zero.
+    // ------------------------------------------------------------------
+
+    /**
+     * Void a numbered sales / purchase document from the panel: the same guards as delete() (closing date,
+     * filed VAT period, edit lock, a reason), then voidNow(). The reason is VoidRegister::setReason()'s.
+     */
+    public function void(int $type, int $id, int $userId = 0): void
+    {
+        if (! VoidedDocument::voidable($type)) {
+            throw new \InvalidArgumentException('Unsupported void type '.$type);
+        }
+        $this->guardClosingDate($type, $id);
+        $this->guardEditLock($type, $id, $userId);
+        if (VoidRegister::reason() === null) {
+            Notification::make()->danger()->title('Not voided !')->body('Enter the reason for voiding it.')->persistent()->send();
+
+            throw new Halt;
+        }
+        $this->guardVoided($type, $id, 'Not voided !');
+        $this->guardPosted($type, $id, 'Not voided !');
+
+        try {
+            $this->voidNow($type, $id, $userId);
+        } catch (\RuntimeException $e) {
+            Notification::make()->danger()->title('Not voided !')->body($e->getMessage())->persistent()->send();
+
+            throw new Halt;
+        }
+    }
+
+    /**
+     * The void itself (the classic /ajax/ajaxvoid and void() above), in one transaction: the stock and the
+     * payments are undone exactly as a delete undoes them, then the amounts are zeroed and the document is
+     * marked voided (VoidedDocument::zero), the audit log records "Voided" (with the document as it was)
+     * and the register of voided documents keeps its number and reason.
+     *
+     * @throws \RuntimeException when it cannot be voided (no reason, voided already, gone)
+     * @throws ClosedPeriodException in a closed period not unlocked, or a filed VAT period
+     */
+    public function voidNow(int $type, int $id, int $userId = 0): void
+    {
+        if (! VoidedDocument::voidable($type)) {
+            throw new \InvalidArgumentException('Unsupported void type '.$type);
+        }
+        [$kind, $table] = VoidedDocument::TYPES[$type];
+        $reason = VoidRegister::reason();
+        if ($reason === null) {
+            throw new \RuntimeException('Enter the reason for voiding it.');
+        }
+        if (! DB::table($table)->where('id', $id)->exists()) {
+            throw new \RuntimeException('The '.VoidedDocument::noun($kind).' does not exist.');
+        }
+        if (VoidedDocument::isVoided($kind, $id)) {
+            throw new \RuntimeException('The '.VoidedDocument::noun($kind).' is voided already.');
+        }
+        PostedDocument::guardLegacy($type, $id); // e-invoicing register: posted is final (a RuntimeException)
+        // a bill / sales return whose barcodes have gone on (sold, on layaway, on Shopify) keeps them (the
+        // list pages disable its Delete for the same reason)
+        $inType = [self::BILL => 1, self::SALES_RETURN => 7][$type] ?? null;
+        if ($inType !== null && validateeditanddeletein($inType, $id)) {
+            throw new \RuntimeException('Items of this '.VoidedDocument::noun($kind).' have been sold, put on layaway or listed on Shopify: it cannot be voided.');
+        }
+        $closing = ClosingDate::instance();
+        $closing->guard($closing->deleteChecks($type, $id)); // backstop: open, or this request was unlocked
+
+        DB::transaction(function () use ($type, $id, $userId, $reason) {
+            [$capture, $reverse, $links, $record] = match ($type) {
+                self::INVOICE => ['captureInvoiceState', 'reverseInvoiceStock', 'dropInvoiceLinks', 'recordInvoiceAudit'],
+                self::BILL => ['captureBillState', 'reverseBillStock', 'dropBillLinks', 'recordBillAudit'],
+                self::SALES_RETURN => ['captureSalesReturnState', 'reverseSalesReturnStock', null, 'recordSalesReturnAudit'],
+                self::PURCHASE_RETURN => ['capturePurchaseReturnState', 'reversePurchaseReturnStock', null, 'recordPurchaseReturnAudit'],
+            };
+            $before = $capture($id);
+            $this->{$reverse}($id);
+            if ($links !== null) {
+                $this->{$links}($id);
+            }
+            VoidedDocument::zero($type, $id, $userId, $reason);
+            $record($id, 'Voided', $userId, $before);
+        });
+        VoidRegister::setReason(null); // one reason, one void
+    }
+
+    /**
+     * The decision of 2026-11-18: a numbered invoice (debit note), sales return, bill or purchase return is
+     * deleted by an administrator (role 1) only; everyone else voids it (the delete actions are disabled
+     * for them, this is the backstop).
+     */
+    protected function guardAdminDelete(int $type): void
+    {
+        if (! VoidedDocument::canDelete($type)) {
+            Notification::make()->danger()->title('Not deleted !')->body(VoidedDocument::ADMIN_ONLY_DELETE.'.')->persistent()->send();
+
+            throw new Halt;
+        }
+    }
+
+    /** A voided document is kept under its number: it is not voided again, nor deleted. */
+    protected function guardVoided(int $type, int $id, string $title): void
+    {
+        if (VoidedDocument::voidable($type) && VoidedDocument::isVoided(VoidedDocument::TYPES[$type][0], $id)) {
+            Notification::make()->danger()->title($title)
+                ->body('This '.VoidedDocument::TYPES[$type][4].' is voided: it is kept under its number with every amount at zero.')
+                ->persistent()->send();
+
+            throw new Halt;
+        }
+    }
+
+    /** E-invoicing register: a posted document is final for everyone — not deleted, not voided. */
+    protected function guardPosted(int $type, int $id, string $title): void
+    {
+        if (($error = PostedDocument::legacyTypeError($type, $id)) !== null) {
+            Notification::make()->danger()->title($title)->body($error)->persistent()->send();
+
+            throw new Halt;
+        }
     }
 
     /** ajaxdelete type 23 */
@@ -227,12 +399,20 @@ class LegacyDeleter
         DB::table('tbl_order')->where('id', $id)->delete();
     }
 
-    /** ajaxdelete type 37 */
+    /** ajaxdelete type 37: the whole journal entry the row belongs to (JournalEntryService::delete()). */
     public function deleteJournal(int $id, int $userId = 0): void
     {
-        $before = captureJournalState($id);
-        DB::table('tbl_journal')->where('id', $id)->delete();
-        recordJournalAudit($id, 'Deleted', $userId, $before);
+        try {
+            app(JournalEntryService::class)->delete($id, $userId);
+        } catch (JournalEntryException|EditConflictException|ClosedPeriodException $e) {
+            if ($e instanceof JournalEntryException && $e->ctYear !== null) {
+                CorporateTaxService::notifyLocked($e->ctYear, 'Not deleted !');
+            } else {
+                Notification::make()->danger()->title('Not deleted !')->body($e->getMessage())->persistent()->send();
+            }
+
+            throw new Halt;
+        }
     }
 
     /** ajaxdelete type 14 (metal opening: drop created barcodes, reverse non-barcode stock). */
@@ -385,6 +565,7 @@ class LegacyDeleter
 
         $this->guardClosingDate($type, $id);
         $this->guardEditLock($type, $id, $userId);
+        $this->guardVoidReason($type);
 
         DB::transaction($handler);
     }
@@ -401,6 +582,29 @@ class LegacyDeleter
             }
         } catch (EditConflictException $e) {
             Notification::make()->danger()->title('Not deleted !')->body($e->getMessage())->persistent()->send();
+
+            throw new Halt;
+        }
+    }
+
+    /**
+     * The Corporate Tax provision journal of a year is changed or removed only by
+     * CorporateTaxService::post() (the Corporate Tax page), never from a delete action.
+     */
+    protected function guardCorporateTax(int $type, int $id): void
+    {
+        if ($type === self::JOURNAL && ($year = CorporateTaxService::lockedJournal($id)) !== null) {
+            CorporateTaxService::notifyLocked($year, 'Not deleted !');
+
+            throw new Halt;
+        }
+    }
+
+    /** FTA plan F16: an invoice, return or bill is voided with a reason (the delete actions ask for it). */
+    protected function guardVoidReason(int $type): void
+    {
+        if (VoidRegister::voids($type) && VoidRegister::reason() === null) {
+            Notification::make()->danger()->title('Not deleted !')->body('Enter the reason for voiding it.')->persistent()->send();
 
             throw new Halt;
         }

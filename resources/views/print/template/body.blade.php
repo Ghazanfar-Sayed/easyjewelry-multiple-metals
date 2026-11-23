@@ -7,7 +7,9 @@
      Every part is printed only when the template's section flag AND the print locale allow it: a
      flag can hide something, never force it. So the UAE-only content (the TRNs, the reverse-charge
      declaration, the Arabic captions) keeps its PrintLocale::vat() / arabic() guard, and the VAT
-     lines keep PrintLocale::showVat().
+     lines keep PrintLocale::showVat(). In the FTA tax-invoice print (?format=fta,
+     App\Support\TaxInvoice::ftaLayout()) the tax particulars (FTA plan F6,
+     print/partials/tax-particulars) print whatever the template's flags say.
 
      Expects (both documents): $doc, $tpl, $preview, $rowinvoice, $rowparty, $rowbranch, $shortcut.
      Retail adds $rows and $totalgweight; wholesale adds $invoicedetails, $duedatecalc and $fmt. --}}
@@ -44,6 +46,12 @@
     // rate from being a division by zero.
     $usdaed = (float) cfg('usd_aed_rate');
     $gramrate = $usdaed != 0.0 ? (float) ($rowinvoice->metalgrate ?? 0) / $usdaed : 0.0;
+
+    // FTA plan F6: the tax particulars (partials/tax-particulars), from the sheet's own lines so the
+    // preview's sample invoice needs no database rows
+    $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null,
+        collect($wholesale ? $lines : array_column($lines, 'details'))->filter()->values());
+    $fta = \App\Support\TaxInvoice::ftaLayout(); // ?format=fta: the FTA tax-invoice print; without it the existing layout
 @endphp
 
 <div class="tpl-page">
@@ -66,7 +74,7 @@
                         @if ($field('party_contact'))<span>{{ $rowparty->contact_number ?? '' }}<br></span>@endif
                         @if ($field('party_email') && ($rowparty->email ?? '') != '')<span>{{ $rowparty->email }}<br></span>@endif
                         @if ($field('party_address') && ($rowparty->address ?? '') != '')<span>{{ $rowparty->address }}<br></span>@endif
-                        @if ($field('party_trn') && PrintLocale::vat() && ($rowparty->trn ?? '') != '')<span>{{ $rowparty->trn }}<br></span>@endif
+                        @if ($field('party_trn') && PrintLocale::vat() && ($rowparty->trn ?? '') != '')<span>@if ($fta)<b>{{ pt($tax->customer['trn_label']) }}:</b> @endif{{ $rowparty->trn }}<br></span>@endif
                     </div>
                 </div>
             @endif
@@ -110,10 +118,15 @@
         @endif
     </div>
 
-    @if ($wholesale && $section('declaration') && PrintLocale::vat())
-        {{-- The UAE reverse-charge declaration, word for word as the built-in wholesale sheet
-             prints it (Cabinet Decision No. 25 of 2018), so it reuses the existing lang/fa
-             translations instead of introducing a second wording. --}}
+    {{-- FTA tax-invoice print (?format=fta): the tax particulars and, when a line is reverse charge,
+         the Cabinet Decision 127/2024 statement. No template flag hides them; the old "declaration"
+         section (the repealed Cabinet Decision 25/2018 text) is replaced by this. --}}
+    @if ($fta)
+        @include('print.partials.tax-particulars')
+    @elseif ($wholesale && $section('declaration') && PrintLocale::vat())
+        {{-- The existing layout: the UAE reverse-charge declaration, word for word as the built-in
+             wholesale sheet prints it (Cabinet Decision No. 25 of 2018), so it reuses the existing
+             lang/fa translations instead of introducing a second wording. --}}
         <div class="tpl-freetext" style="font-size:.7em;line-height:1.4;margin-top:6px">
             {{ pt('This invoice contains the following declarations as defined in Clause 1 of Article(2) of Cabinet Decesion No.(25) of 2018 dated 22nd May, 2018 issued under Federal Decree Law. This is a provisional declaration as the template of declaration still to be provided by the FTA.') }}
             <br>{{ pt('2) The Recipient is registered on the date fo supply.') }}

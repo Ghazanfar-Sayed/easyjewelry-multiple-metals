@@ -2,9 +2,13 @@
 
 namespace App\Filament\Resources\Support;
 
+use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Support\ClosingDateFields;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\PostedDocument;
+use App\Support\TaxInvoice;
+use App\Support\VoidedDocument;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -123,7 +127,9 @@ class LegacyList
     public static function payReceiveColumn(string $name = 'type', string $label = 'Type'): TextColumn
     {
         return TextColumn::make($name)->label($label)->badge()
-            ->formatStateUsing(fn ($state) => match ((int) $state) { 1 => 'Pay', 2 => 'Receive', default => '' })
+            ->formatStateUsing(fn ($state) => match ((int) $state) {
+                1 => 'Pay', 2 => 'Receive', default => ''
+            })
             ->color(fn ($state) => (int) $state === 1 ? 'danger' : 'success');
     }
 
@@ -152,7 +158,7 @@ class LegacyList
         return TextColumn::make('barcoding_status')->label('Barcoding Status')->badge()
             ->state(fn (Model $record) => str_contains(checkbarcodingstatusbyinid($inType, $record->id), 'In-complete') ? 'In-complete' : 'Complete')
             ->color(fn ($state) => $state === 'Complete' ? 'success' : 'danger')
-            ->url(fn (Model $record) => \App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => $inType, 'id' => $record->id]))
+            ->url(fn (Model $record) => PrintBatch::getUrl(['type' => $inType, 'id' => $record->id]))
             ->tooltip('Show barcode items');
     }
 
@@ -228,6 +234,17 @@ class LegacyList
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
     }
 
+    /**
+     * The row's second print: the same sheet in the full FTA tax-invoice format (?format=fta). Short
+     * "FTA" label next to Print; the full name (TaxInvoice::ftaPrintLabel()) and what it adds on hover.
+     */
+    public static function ftaPrintLink(Closure $url, string $kind = 'invoice'): Action
+    {
+        return self::link('printFta', 'FTA', fn ($record) => TaxInvoice::ftaUrl((string) $url($record)), 'success', Heroicon::OutlinedDocumentCheck, true)
+            ->tooltip(TaxInvoice::ftaPrintLabel($kind).'. '.TaxInvoice::FTA_PRINT_TOOLTIP)
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
+    }
+
     public static function viewLink(Closure $url): Action
     {
         return self::link('view', 'View', $url, 'info', Heroicon::OutlinedEye)
@@ -255,8 +272,17 @@ class LegacyList
             ->modalSubmitActionLabel('Delete')
             ->schema(fn (Model $record) => ClosingDateFields::deleteSchema($type, $record->getKey()))
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
+            // FTA plan R1.6: a voided document stays under its number; e-invoicing: a posted one is final
+            ->hidden(fn (Model $record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record))
+            // 2026-11-18: an invoice, return or bill is deleted by an administrator only (others void it)
+            ->disabled(fn () => ! VoidedDocument::canDelete($type))
+            ->tooltip(fn () => VoidedDocument::canDelete($type) ? null : VoidedDocument::ADMIN_ONLY_DELETE)
             ->action(function (Model $record, array $data, Action $action) use ($type, $what) {
-                if (! ClosingDateFields::authorizeDelete($type, $record->getKey(), $data['closing_password'] ?? null)) {
+                if (! VoidedDocument::canDelete($type)) {
+                    Notification::make()->danger()->title('Not deleted !')->body(VoidedDocument::ADMIN_ONLY_DELETE.'.')->send();
+                    $action->halt();
+                }
+                if (! ClosingDateFields::authorizeDeleteWith($type, $record->getKey(), $data)) {
                     $action->halt();
                 }
                 app(LegacyDeleter::class)->delete($type, (int) $record->getKey(), Legacy::userId());

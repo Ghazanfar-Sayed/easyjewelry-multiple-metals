@@ -21,10 +21,14 @@
           <div class="col-sm-6 text-right">
             @if (\App\Support\LegacyAccess::can('sales_return.print'))
             <a class="btn btn-success" href="{{ url('/admin/print/credit-note/'.(int) request()->query('id')) }}" target="_blank"><i class="fas fa-print"></i> Print Credit Note</a>
+            @include('partials.print-choice', ['printUrl' => url('/admin/print/credit-note/'.(int) request()->query('id')), 'kind' => 'salesreturn', 'showNormal' => false])
             @endif
             @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/salesreturnaudit') }}?salesreturn={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
             @endif
+            {{-- E-invoicing register (B2): Draft / Due in N days / OVERDUE / Posted badge and the Post button --}}
+            @include('partials.einvoice-status', ['type' => 'salesreturn', 'row' => $roweditsalesreturn])
+            @include('partials.void-actions', ['onViewPage' => true, 'row' => $roweditsalesreturn, 'type' => 21, 'noun' => 'sales return'])
           </div>
         </div>
       </div><!-- /.container-fluid -->
@@ -32,6 +36,7 @@
 
     <!-- Main content -->
     <section class="content">
+      @include('partials.void-banner', ['kind' => 'salesreturn', 'id' => $roweditsalesreturn->id])
 
       <!-- Default box -->
       <div class="card">

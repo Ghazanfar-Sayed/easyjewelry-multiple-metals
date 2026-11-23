@@ -1,0 +1,184 @@
+/*
+ * The home dashboard and the "+ New" menu (App\Support\QuickActions, App\Services\HomeDashboard),
+ * shared by the Classic layout (AdminLTE) and the Filament panel. QuickBooks-like: clean cards,
+ * a muted header, big numbers, small captions. Dark mode follows the panel's .dark class.
+ */
+.ej-home {
+  --ej-ink: #1f2937;
+  --ej-muted: #6b7280;
+  --ej-line: #e5e7eb;
+  --ej-soft: #f8fafc;
+  --ej-acc: #1d4ed8;
+  --ej-acc-soft: #eff6ff;
+  --ej-neg: #b91c1c;
+  --ej-warn: #b45309;
+  --ej-ok: #15803d;
+  --ej-card: #fff;
+  color: var(--ej-ink);
+}
+.dark .ej-home {
+  --ej-ink: #e5e7eb;
+  --ej-muted: #9ca3af;
+  --ej-line: rgba(255, 255, 255, .1);
+  --ej-soft: rgba(255, 255, 255, .04);
+  --ej-acc: #93c5fd;
+  --ej-acc-soft: rgba(59, 130, 246, .14);
+  --ej-neg: #f87171;
+  --ej-warn: #fbbf24;
+  --ej-ok: #4ade80;
+  --ej-card: var(--gray-900, #0f172a);
+}
+.ej-home a { color: var(--ej-acc); }
+.ej-home a:hover { text-decoration: underline; }
+
+/* ---- numbers ---- */
+.ej-home-big { font-size: 1.75rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ej-home-mid { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ej-home-unit { font-size: .8rem; font-weight: 600; color: var(--ej-muted); }
+.ej-home-caption { font-size: .78rem; color: var(--ej-muted); }
+.ej-home-label { font-size: .72rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ej-muted); }
+.ej-home-neg { color: var(--ej-neg); }
+.ej-home-num { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.ej-home-sep { border-top: 1px solid var(--ej-line); margin: .75rem 0; }
+
+/* ---- lists ---- */
+.ej-home-list { list-style: none; margin: .5rem 0 0; padding: 0; }
+.ej-home-list li { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: .45rem 0; border-top: 1px solid var(--ej-line); }
+.ej-home-list li:first-child { border-top: 0; }
+.ej-home-list .ej-home-name { min-width: 0; overflow-wrap: anywhere; }
+.ej-home-list small { display: block; color: var(--ej-muted); font-size: .75rem; }
+
+/* ---- tables ---- */
+.ej-home-scroll { overflow-x: auto; }
+.ej-home-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.ej-home-table th { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--ej-muted); text-align: left; padding: .35rem .4rem; border-bottom: 1px solid var(--ej-line); white-space: nowrap; }
+.ej-home-table td { padding: .4rem; border-bottom: 1px solid var(--ej-line); vertical-align: top; }
+.ej-home-table tr:last-child td { border-bottom: 0; }
+.ej-home-table .ej-home-num, .ej-home-table th.ej-home-num { text-align: right; }
+.ej-home-table tr.ej-home-total td { font-weight: 700; border-top: 2px solid var(--ej-line); }
+
+/* ---- stat boxes ---- */
+.ej-home-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .5rem; }
+.ej-home-stat { background: var(--ej-soft); border: 1px solid var(--ej-line); border-radius: .5rem; padding: .55rem .7rem; }
+.ej-home-stat .ej-home-mid { margin-top: .1rem; }
+
+/* ---- chips / links ---- */
+.ej-home-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
+.ej-home-chip { display: inline-block; font-size: .75rem; padding: .15rem .5rem; border-radius: 999px; background: var(--ej-acc-soft); color: var(--ej-ink); white-space: nowrap; }
+a.ej-home-chip { color: var(--ej-acc); }
+.ej-home-more { margin-top: .75rem; font-size: .82rem; }
+
+/* ---- two columns that stack on phones ---- */
+.ej-home-split { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-end; }
+
+/* ---- alerts ---- */
+.ej-home-alerts { list-style: none; margin: 0; padding: 0; }
+.ej-home-alerts li { display: flex; gap: .6rem; padding: .5rem 0; border-top: 1px solid var(--ej-line); }
+.ej-home-alerts li:first-child { border-top: 0; }
+.ej-home-dot { flex: none; width: .6rem; height: .6rem; border-radius: 50%; margin-top: .4rem; background: var(--ej-muted); }
+.ej-home-dot.danger { background: var(--ej-neg); }
+.ej-home-dot.warning { background: var(--ej-warn); }
+.ej-home-dot.info { background: var(--ej-acc); }
+.ej-home-kind { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ej-muted); margin-right: .35rem; }
+.ej-home-empty { color: var(--ej-muted); font-size: .9rem; padding: .5rem 0; }
+.ej-home-empty.ok::before { content: "\2713  "; color: var(--ej-ok); font-weight: 700; }
+
+/* ---- Home | Insights tabs ---- */
+.ej-home-tabs { display: inline-flex; gap: .25rem; padding: .2rem; margin-bottom: .75rem; border-radius: 999px; background: var(--ej-soft); border: 1px solid var(--ej-line); }
+.ej-home-tabs a { padding: .2rem .9rem; border-radius: 999px; font-size: .82rem; font-weight: 600; color: var(--ej-muted) !important; text-decoration: none !important; }
+.ej-home-tabs a:hover { color: var(--ej-ink) !important; }
+.ej-home-tabs a.active { background: var(--ej-card); color: var(--ej-acc) !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+
+/* ---- the home page centers (QuickBooks Desktop's home flowchart), compact ----
+   >= 1200px: three per row (Vendor | Customer | Bank, then Metal | Inventory | Company), equal heights
+   per row; 768-1199px: two columns, the last card of an odd count (a role seeing 3 or 5 centers) on its
+   own full-width row; below 768px: one column. */
+.ej-hcs { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: stretch; }
+@media (min-width: 768px) {
+  .ej-hcs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ej-hc:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 1200px) {
+  .ej-hcs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ej-hc:last-child:nth-child(odd) { grid-column: auto; }
+}
+.ej-hc { --ej-strip: #1d4ed8; display: flex; flex-direction: column; min-width: 0; background: var(--ej-card); border: 1px solid var(--ej-line); border-radius: .65rem; overflow: hidden; }
+.ej-hc-vendors { --ej-strip: #0f766e; }
+.ej-hc-customers { --ej-strip: #1d4ed8; }
+.ej-hc-banking { --ej-strip: #15803d; }
+.ej-hc-metal { --ej-strip: #b45309; }
+.ej-hc-inventory { --ej-strip: #7c3aed; }
+.ej-hc-company { --ej-strip: #be123c; }
+.ej-hc-head { display: flex; align-items: center; height: 36px; padding: 0 14px; background: var(--ej-strip); color: #fff; font-size: .9rem; font-weight: 700; letter-spacing: .02em; }
+.ej-hc-head a { color: #fff !important; }
+.ej-hc-body { flex: 1; padding: 14px; }
+.ej-hc-flow { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 6px 8px; }
+.ej-hc-extras { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ej-line); }
+.ej-hc-icon {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; width: 84px; padding: 4px 2px;
+  border-radius: .5rem; text-align: center; color: var(--ej-ink) !important; text-decoration: none !important; cursor: pointer;
+}
+.ej-hc-icon:hover, .ej-hc-icon:focus-visible { background: var(--ej-soft); }
+.ej-hc-bubble {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
+  background: color-mix(in srgb, var(--ej-strip) 12%, transparent); color: var(--ej-strip);
+}
+.ej-hc-icon-main .ej-hc-bubble { width: 52px; height: 52px; background: var(--ej-strip); color: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .15); }
+.ej-hc-bubble i { color: inherit !important; font-size: 17px; }
+.ej-hc-icon-main .ej-hc-bubble i { font-size: 22px; }
+.ej-hc-bubble svg { width: 18px; height: 18px; }
+.ej-hc-icon-main .ej-hc-bubble svg { width: 22px; height: 22px; }
+.ej-hc-label {
+  font-size: 12.5px; font-weight: 600; line-height: 1.25; max-width: 84px; min-height: 2.5em; /* two lines, so the rows line up across the cards */
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* the workflow arrow: a line with a head, level with the centre of the 52px circles */
+.ej-hc-arrow { position: relative; flex: 0 0 32px; height: 2px; margin-top: 29px; background: var(--ej-strip); opacity: .6; }
+.ej-hc-arrow::after { content: ""; position: absolute; right: -1px; top: -5px; border: 6px solid transparent; border-left: 8px solid var(--ej-strip); border-right: 0; }
+.dark .ej-hc-head { filter: saturate(.85) brightness(.9); }
+.dark .ej-hc-bubble { background: color-mix(in srgb, var(--ej-strip) 28%, transparent); color: #e5e7eb; }
+.dark .ej-hc-icon-main .ej-hc-bubble { background: var(--ej-strip); color: #fff; }
+@media (max-width: 575.98px) {
+  /* phones: the workflow runs down, its arrows point down */
+  .ej-hc-flow-arrows { flex-direction: column; align-items: center; flex-wrap: nowrap; }
+  .ej-hc-flow-arrows .ej-hc-arrow { flex: 0 0 18px; width: 2px; height: 18px; margin-top: 0; }
+  .ej-hc-flow-arrows .ej-hc-arrow::after { right: auto; top: auto; left: -5px; bottom: -1px; border: 6px solid transparent; border-top: 8px solid var(--ej-strip); border-bottom: 0; }
+}
+
+/* ---- the "+ New" menu ---- */
+.ej-quicknew-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .25rem 1rem; padding: .5rem; }
+.ej-quicknew-head { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ej-muted); padding: .35rem .5rem .2rem; }
+
+/* Classic (Bootstrap 4 dropdown) */
+.ej-quicknew { margin-left: .5rem; }
+.ej-quicknew-btn { display: inline-flex; align-items: center; gap: .35rem; height: 31px; padding: 0 .85rem; border-radius: 999px; font-weight: 700; background: #fff; color: #1d4ed8 !important; border: 0; }
+.ej-quicknew-btn i { color: #1d4ed8 !important; }
+.ej-quicknew-menu { width: 600px; max-width: calc(100vw - 16px); padding: 0; }
+.ej-quicknew-menu .dropdown-item { border-radius: .35rem; padding: .35rem .5rem; white-space: normal; }
+.ej-quicknew-menu .dropdown-item i { color: var(--ej-acc) !important; margin-right: .35rem; }
+@media (max-width: 575.98px) {
+  /* phones: the navbar groups wrap instead of widening the page (no sideways scroll) */
+  .main-header.navbar .ej-nav-group { flex-wrap: wrap; min-width: 0; max-width: 100%; row-gap: 6px; }
+  .main-header.navbar .ej-tools { flex-wrap: wrap; row-gap: 4px; }
+  .ej-quicknew-menu.show {
+    position: fixed !important; top: 64px !important; left: 8px !important; right: 8px !important;
+    width: auto; transform: none !important; max-height: calc(100vh - 80px); overflow-y: auto;
+  }
+}
+
+/* Filament (x-filament::dropdown) */
+.ej-quicknew-fi .fi-dropdown-panel { width: 620px; max-width: calc(100vw - 16px); }
+.ej-quicknew-fi .ej-quicknew-grid .fi-dropdown-list { padding: 0; }
+@media (max-width: 639.98px) {
+  .ej-quicknew-fi .fi-dropdown-panel {
+    position: fixed !important; top: 4rem !important; left: 8px !important; right: 8px !important;
+    width: auto; max-height: calc(100vh - 5rem); overflow-y: auto;
+  }
+}
+
+/* Classic page: the widget cards */
+.ej-home-card { border-radius: .6rem; }
+.ej-home-card > .card-header { background: transparent; border-bottom: 1px solid #eef0f3; }
+.ej-home-card > .card-header .card-title { font-size: .95rem; font-weight: 600; color: #4b5563; }
+.ej-home-card .ej-home-loading { color: #6b7280; padding: 1.5rem 0; text-align: center; }
+.ej-home-card .ej-home-loading i { color: #6b7280 !important; }

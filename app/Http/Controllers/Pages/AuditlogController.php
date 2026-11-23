@@ -34,6 +34,14 @@ class AuditlogController extends PageController
         ];
 
         $query = AuditTrail::query($from, $to, $filters);
+
+        // FTA plan F17: the whole list as CSV, for auditors
+        if ($request->query('export') === 'csv') {
+            return response(AuditTrail::csv($query->cursor()), 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="audit-log_'.$from.'_'.$to.'.csv"',
+            ]);
+        }
         $counts = AuditTrail::counts($query);
         $total = array_sum(array_map('array_sum', $counts));
 

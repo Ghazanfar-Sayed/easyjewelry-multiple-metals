@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Models\Account;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Closure;
@@ -131,8 +132,8 @@ final class BillItemPicker
             $abb = fetchcurrencyabb($row->currency);
             $bal = number_format((float) fetchaccountbal($row->id)[1], 2);
             $path = ($row->type == $row->parentcategory)
-                ? $typeacc.' > '.$row->name
-                : $typeacc.' > '.fetchsubaccountname($row->parentcategory).' > '.$row->name;
+                ? $typeacc.' > '.AccountCodes::label($row->code ?? null, $row->name)
+                : $typeacc.' > '.fetchsubaccountname($row->parentcategory).' > '.AccountCodes::label($row->code ?? null, $row->name);
             $out[(int) $row->id] = $path.' ('.$bal.' '.$abb.')';
         }
 

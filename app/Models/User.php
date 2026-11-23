@@ -3,12 +3,16 @@
 namespace App\Models;
 
 use App\Support\LegacyAccess;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\Email\Contracts\HasEmailAuthentication;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use SensitiveParameter;
 
 /**
  * Authenticatable user backed by the legacy `tbl_user` table.
@@ -16,9 +20,10 @@ use Illuminate\Notifications\Notifiable;
  * Columns: userid, username, useremail, password (bcrypt, compatible with
  * password_hash()), branch (0 = all branches), role (1 admin, 2 salesman,
  * 3 shopify), last_activity, ipv4, info, notes, color, deleted, dppicid,
- * remember_token.
+ * remember_token; two-factor (port-era, App\Support\TwoFactor): app_authentication_secret,
+ * app_authentication_recovery_codes (both encrypted with APP_KEY), has_email_authentication.
  */
-class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
+class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, HasAvatar, HasEmailAuthentication, HasName
 {
     use Notifiable;
 
@@ -30,9 +35,24 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
 
     protected $guarded = [];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes'];
+
+    protected function casts(): array
+    {
+        return [
+            'app_authentication_secret' => 'encrypted',
+            'app_authentication_recovery_codes' => 'encrypted:array',
+            'has_email_authentication' => 'boolean',
+        ];
+    }
 
     public function getEmailForPasswordReset(): string
+    {
+        return (string) $this->useremail;
+    }
+
+    /** tbl_user keeps the address in useremail, not email: where the e-mailed login codes go. */
+    public function routeNotificationForMail(): string
     {
         return (string) $this->useremail;
     }
@@ -89,5 +109,57 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
     public function getFilamentAvatarUrl(): ?string
     {
         return fetchdp($this->userid);
+    }
+
+    // ---- Two-factor authentication (Filament MFA contracts, shared with the Classic login) ----
+
+    public function getAppAuthenticationSecret(): ?string
+    {
+        return $this->app_authentication_secret;
+    }
+
+    public function saveAppAuthenticationSecret(#[SensitiveParameter] ?string $secret): void
+    {
+        $this->app_authentication_secret = $secret;
+        $this->save();
+    }
+
+    public function getAppAuthenticationHolderName(): string
+    {
+        return (string) $this->useremail;
+    }
+
+    public function getAppAuthenticationRecoveryCodes(): ?array
+    {
+        return $this->app_authentication_recovery_codes;
+    }
+
+    public function saveAppAuthenticationRecoveryCodes(#[SensitiveParameter] ?array $codes): void
+    {
+        $this->app_authentication_recovery_codes = $codes;
+        $this->save();
+    }
+
+    public function hasEmailAuthentication(): bool
+    {
+        return (bool) $this->has_email_authentication;
+    }
+
+    public function toggleEmailAuthentication(bool $condition): void
+    {
+        $this->has_email_authentication = $condition;
+        $this->save();
+    }
+
+    /** An authenticator app or the e-mailed code is switched on. */
+    public function hasTwoFactorEnabled(): bool
+    {
+        return filled($this->app_authentication_secret) || $this->hasEmailAuthentication();
+    }
+
+    /** Users of these roles (config legacy.two_factor.required_roles, default admins) must set it up. */
+    public function mustUseTwoFactor(): bool
+    {
+        return in_array((int) $this->role, (array) config('legacy.two_factor.required_roles', []), true);
     }
 }

@@ -39,7 +39,14 @@ return [
 
         'smtp' => [
             'transport' => 'smtp',
-            'scheme' => env('MAIL_SCHEME'),
+            // Symfony Mailer only knows smtp (STARTTLS when the server offers it, port 587) and smtps
+            // (TLS from the start, port 465). The portals' .env still say MAIL_SCHEME / MAIL_ENCRYPTION
+            // = tls or ssl from older Laravel, which threw "The tls scheme is not supported".
+            'scheme' => match (strtolower((string) env('MAIL_SCHEME', env('MAIL_ENCRYPTION', '')))) {
+                'tls', 'starttls', 'smtp' => 'smtp',
+                'ssl', 'smtps' => 'smtps',
+                default => null,
+            },
             'url' => env('MAIL_URL'),
             'host' => env('MAIL_HOST', '127.0.0.1'),
             'port' => env('MAIL_PORT', 2525),

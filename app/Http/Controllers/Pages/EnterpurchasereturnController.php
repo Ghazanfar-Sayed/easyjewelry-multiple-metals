@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\ClassicDocumentInput;
+use App\Support\EInvoiceReceivedForm;
+use App\Support\EInvoiceReceivedUi;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\ReturnNote;
+use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -26,6 +30,8 @@ class EnterpurchasereturnController extends PageController
             'branch' => $branch,
             'pagebranch' => $branch, // the '*' view composer overwrites $branch with Legacy::branch(); the view restores it from this
             'rowpurchasereturnid' => $rowpurchasereturnid,
+            // e-invoicing W3: opened from a received credit note (VAT Filing › Received e-invoices › Create)
+            'receivedPrefill' => EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'purchasereturn'),
         ]);
     }
 
@@ -45,6 +51,18 @@ class EnterpurchasereturnController extends PageController
         if (($untraded = Metal::untradedItems($request->input('createpurchasereturnbranch'), (array) $request->input('item_id', []))) !== []) {
             return swal_redirect('Please try again !', Metal::untradedMessage($request->input('createpurchasereturnbranch'), $untraded));
         }
+
+        // E-invoicing W0b: the credit note reason code of a self-billed credit note
+        if (($noteError = ReturnNote::purchaseReturnError($request->all(), $request->input('party'))) !== null) {
+            return swal_redirect('Please try again !', $noteError)->withInput();
+        }
+
+        // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
+        // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
+        if (($inputError = ClassicDocumentInput::error($request, 'purchasereturn', 'exchangeratecreatepurchasereturn')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicDocumentInput::normalize($request, 'purchasereturn', 'exchangeratecreatepurchasereturn');
 
         $vat_rate = (float) cfg('vat_rate');
 
@@ -116,7 +134,7 @@ class EnterpurchasereturnController extends PageController
                     'vat' => (float) ($productvat[$i] ?? 0),
                     'total' => (float) ($producttotal[$i] ?? 0),
                     'branch' => $createbranch,
-                ]);
+                ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     $out_type = 6;
@@ -161,10 +179,11 @@ class EnterpurchasereturnController extends PageController
             return $purchasereturn_id;
         });
 
+        // e-invoicing W3: a purchase return made from a received credit note is linked to it
         if ((int) $request->input('purchasereturntype') == 1) {
-            return redirect('/bill?type=2&id='.$purchasereturn_id);
+            return EInvoiceReceivedForm::classicLinked($request, 'purchasereturn', (int) $purchasereturn_id, redirect('/bill?type=2&id='.$purchasereturn_id));
         }
 
-        return redirect('/viewpurchasereturns');
+        return EInvoiceReceivedForm::classicLinked($request, 'purchasereturn', (int) $purchasereturn_id, redirect('/viewpurchasereturns'));
     }
 }

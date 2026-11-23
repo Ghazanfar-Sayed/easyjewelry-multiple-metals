@@ -82,15 +82,16 @@
                     {{-- Legacy had this button commented out; it now prints the (Tax) Credit Note. --}}
                     <td>
                     <a type="button" href="{{ url('/admin/print/credit-note/'.$rowsalesreturn->id) }}" target="_blank" class="btn btn-success btnprintviewsalesreturn" style="width:100%" title="Print Credit Note"><i  style="color:#ffffff" class="fas fa-print"></i></a>
+                    <a type="button" href="{{ url('/admin/print/credit-note/'.$rowsalesreturn->id.'?format=fta') }}" target="_blank" class="btn btn-outline-success btn-sm mt-1 btnprintftaviewsalesreturn" style="width:100%" title="{{ \App\Support\TaxInvoice::ftaPrintLabel('salesreturn') }}. {{ \App\Support\TaxInvoice::FTA_PRINT_TOOLTIP }}"><i class="fas fa-file-invoice"></i> FTA</a>
                     </td>
                     <td>
                     <a type="button" href="{{ url('/viewsalesreturn?id='.$rowsalesreturn->id) }}"    class="btn btn-primary btnviewviewsalesreturn" style="width:100%" ><i  style="color:#ffffff" class="fas fa-eye"></i></a>
                     </td>
                     <td>
-                    <a type="button" href="{{ url('/editsalesreturn?id='.$rowsalesreturn->id) }}"    class="btn btn-warning btneditviewsalesreturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>
+                    @if (\App\Support\VoidedDocument::rowVoided($rowsalesreturn))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@elseif (\App\Support\PostedDocument::rowPosted($rowsalesreturn))<span class="btn btn-secondary disabled" style="width:100%" title="Posted for e-invoicing: final, it cannot be changed">POSTED</span>@else<a type="button" href="{{ url('/editsalesreturn?id='.$rowsalesreturn->id) }}"    class="btn btn-warning btneditviewsalesreturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                     </td>
                     <td>
-                    <button type="button" id="{{ $rowsalesreturn->id }}"  class="btn btn-danger btndeleteviewsalesreturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
+                    @include('partials.void-actions', ['row' => $rowsalesreturn, 'type' => 21, 'noun' => 'sales return', 'deleteClass' => 'btndeleteviewsalesreturn', 'disabled' => $disabled])
                     </td>
                 </tr>
             @endforeach
@@ -129,38 +130,10 @@ $(document).ready (function (){
 ]
     });
 
-    $('#table').on('click','.btndeleteviewsalesreturn', function() {
-
-                var ptype = 21;
-                var ptdh = $(this);
-                var pid = $(this).attr("id");
-
-                            swal({
-                            title: "Are you sure?",
-                            text: "Once deleted, you will not be able to recover the sales return !",
-                            icon: "warning",
-                            buttons: true,
-                            dangerMode: true,
-                          })
-                          .then((willDelete) => {
-                            if (willDelete) {
-
-                                    $.ajax({
-
-                                url:'{{ url('/ajax/ajaxdelete') }}',
-                                type:'post',
-                                data:{id:pid,type:ptype},
-                                success:function(data){
-
-                                 location.reload();
-
-                                }
-
-                                });
-                    }
-                    });
-
-});
+    $('#table').on('click', '.btndeleteviewsalesreturn', function() {
+        // FTA plan F16: voided with a reason (partials/closing-date)
+        ejVoidDelete(21, $(this).attr('id'), 'sales return');
+    });
 
 
 });

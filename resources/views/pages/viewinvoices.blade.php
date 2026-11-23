@@ -113,15 +113,19 @@
                       </td>
                     <td>
                         <a type="button" href="{{ url('/invoice?id='.$rowinvoice->id) }}" class="btn btn-success btnprintviewinvoice" style="width:100%" {{ $row['disabledvat'] }}><i style="color:#ffffff" class="fas fa-print"></i></a>
+                        {{-- Port-era: the same invoice in the full FTA tax-invoice format (?format=fta); a debit note has its own print --}}
+                        @unless (\App\Support\DebitNote::isDebitNote($rowinvoice))
+                        <a type="button" href="{{ url('/invoice?id='.$rowinvoice->id.'&format=fta') }}" target="_blank" class="btn btn-outline-success btn-sm mt-1 btnprintftaviewinvoice" style="width:100%" title="{{ \App\Support\TaxInvoice::ftaPrintLabel('invoice') }}. {{ \App\Support\TaxInvoice::FTA_PRINT_TOOLTIP }}" {{ $row['disabledvat'] }}><i class="fas fa-file-invoice"></i> FTA</a>
+                        @endunless
                       </td>
                     <td>
                         <a type="button" href="{{ url('/viewinvoice?id='.$rowinvoice->id) }}" class="btn btn-primary btnviewviewinvoice" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
                       </td>
                     <td>
-                        <a type="button" href="{{ url('/editinvoice?id='.$rowinvoice->id) }}" class="btn btn-warning btneditviewinvoice" style="width:100%" {{ $row['disabled'] }}><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                        @if (\App\Support\VoidedDocument::rowVoided($rowinvoice))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@elseif (\App\Support\PostedDocument::rowPosted($rowinvoice))<span class="btn btn-secondary disabled" style="width:100%" title="Posted for e-invoicing: final, it cannot be changed">POSTED</span>@else<a type="button" href="{{ url('/editinvoice?id='.$rowinvoice->id) }}" class="btn btn-warning btneditviewinvoice" style="width:100%" {{ $row['disabled'] }}><i style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                       </td>
                     <td>
-                        <button type="button" id="{{ $rowinvoice->id }}" class="btn btn-danger btndeleteviewinvoice" style="width:100%" {{ $row['disabled'] }}><i style="color:#ffffff" class="far fa-window-close"></i></button>
+                        @include('partials.void-actions', ['row' => $rowinvoice, 'type' => 9, 'noun' => \App\Support\DebitNote::isDebitNote($rowinvoice) ? 'debit note' : 'invoice', 'deleteClass' => 'btndeleteviewinvoice', 'disabled' => $row['disabled']])
                       </td>
                 </tr>
             @endforeach
@@ -157,30 +161,9 @@ $(document).ready(function(){
         ]
     });
 
-    $('#table').on('click', '.btndeleteviewinvoice', function(){
-        var ptype = 9;
-        var ptdh = $(this);
-        var pid = $(this).attr("id");
-
-        swal({
-            title: "Are you sure?",
-            text: "Once deleted, you will not be able to recover the invoice !",
-            icon: "warning",
-            buttons: true,
-            dangerMode: true,
-        })
-        .then((willDelete) => {
-            if (willDelete) {
-                $.ajax({
-                    url: '{{ url('/ajax/ajaxdelete') }}',
-                    type: 'post',
-                    data: {id: pid, type: ptype},
-                    success: function(data){
-                        location.reload();
-                    }
-                });
-            }
-        });
+    $('#table').on('click', '.btndeleteviewinvoice', function() {
+        // FTA plan F16: voided with a reason (partials/closing-date)
+        ejVoidDelete(9, $(this).attr('id'), 'invoice');
     });
 });
 </script>

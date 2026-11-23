@@ -4,7 +4,10 @@ namespace App\Filament\Resources\Accounts\Schemas;
 
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Models\Account;
+use App\Models\Party;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -29,6 +32,11 @@ use Illuminate\Validation\Rules\Unique;
  * for the chosen type only), and "Is sub-account" with the parent account (tbl_account.parent_account):
  * an account of the same type and branch, at most Account::MAX_DEPTH levels deep. Unlike the type,
  * the parent can still change on edit, to anything but the account itself or its own sub-accounts.
+ *
+ * Adding an account also takes its opening (QuickBooks "Opening balance ... as of"): the signed
+ * amount (currency_opening_balance), its date (opening_edit_date, the opening's date shown on Account
+ * Openings) and the shareholder on the other side (opening_from_party), as the "Opening balance"
+ * action (AccountOpeningAction) saves them; CreateAccount maps the fields onto those columns.
  */
 class AccountForm
 {
@@ -82,6 +90,23 @@ class AccountForm
                     ->validationMessages(['unique' => 'Duplicate Account'])
                     ->columnSpanFull(),
 
+                // FTA plan R1.4: the QuickBooks account number — optional, unique when set, used as the
+                // account's ID in the General Ledger and the FTA Audit File (App\Support\AccountCodes).
+                // A Shareholders account takes the Shareholders number of the Account Numbers page.
+                TextInput::make('code')
+                    ->label('Account No.')
+                    ->placeholder('e.g. 1010')
+                    ->helperText('Optional. Shown before the name ("1010 · Cash") and used as the account ID in the General Ledger and the FTA Audit File.')
+                    ->maxLength(AccountCodes::MAX_LENGTH)
+                    ->nullable()
+                    ->dehydrateStateUsing(fn ($state) => AccountCodes::normalize($state))
+                    ->rule(fn (?Account $record) => function (string $attribute, $value, \Closure $fail) use ($record): void {
+                        if ($error = AccountCodes::error($value, $record?->id)) {
+                            $fail($error);
+                        }
+                    })
+                    ->hidden(fn (?Account $record, Get $get) => ($record?->isShareholders() ?? false) || (int) $get('type') === Account::SHAREHOLDERS),
+
                 Textarea::make('description')
                     ->label('Description')
                     ->rows(3)
@@ -102,9 +127,13 @@ class AccountForm
                     ->default(fn () => Legacy::branch() === 0 ? null : Legacy::branch())
                     ->required()
                     ->live()
-                    ->afterStateUpdated(function (Set $set, Get $get, $state): void {
+                    ->afterStateUpdated(function (Set $set, Get $get, $state, string $operation): void {
                         if ($get('parent_account') && ! array_key_exists((int) $get('parent_account'), Account::parentOptions($get('type'), $state))) {
                             $set('parent_account', null);
+                        }
+                        // the opening's shareholder belongs to the branch: start on its default one
+                        if ($operation === 'create' && ! Party::isShareholderOf($get('opening_from_party'), $state)) {
+                            $set('opening_from_party', Party::defaultShareholder($state));
                         }
                     })
                     ->disabled(fn (string $operation): bool => $operation === 'edit')
@@ -132,6 +161,56 @@ class AccountForm
                         }
                     })
                     ->columnSpanFull(),
+
+                // QuickBooks "Opening balance ... as of": only when adding an account (afterwards the
+                // "Opening balance" action of the list edits it). A Shareholders account has none:
+                // its openings are on its partner parties.
+                TextInput::make('opening_balance')
+                    ->label('Opening balance')
+                    // signed, as fetchaccountbals() reads it: negative is a credit opening
+                    ->numeric()
+                    ->step(1 / (10 ** (int) cfg('amount_accuracy', 2)))
+                    ->placeholder('0')
+                    ->suffix(fn (Get $get): ?string => $get('currency') ? (string) fetchcurrencyabb($get('currency')) : null)
+                    ->helperText('Positive is a debit, negative a credit.')
+                    ->live(onBlur: true)
+                    ->visible(fn (string $operation, Get $get): bool => self::takesOpening($operation, $get)),
+
+                DatePicker::make('opening_date')
+                    ->label('As of')
+                    ->native(false)
+                    ->displayFormat('d/m/Y')
+                    ->default(fn () => date('Y-m-d'))
+                    ->required(fn (Get $get): bool => self::hasOpening($get))
+                    ->visible(fn (string $operation, Get $get): bool => self::takesOpening($operation, $get)),
+
+                Select::make('opening_from_party')
+                    ->label('Shareholder')
+                    ->options(fn (Get $get): array => Party::shareholderOptions($get('branch')))
+                    ->default(fn () => Party::defaultShareholder(Legacy::branch()))
+                    ->helperText('The shareholder on the other side: a debit (positive) opening credits them, a credit (negative) one debits them.')
+                    ->required(fn (Get $get): bool => self::hasOpening($get))
+                    ->rule(fn (Get $get) => function (string $attribute, $value, \Closure $fail) use ($get): void {
+                        $row = (object) ['branch' => (int) $get('branch'), 'opening_from_party' => 0, 'currency_opening_balance' => 0];
+                        if ($error = Party::openingFromError((int) $value, $row, self::hasOpening($get))) {
+                            $fail($error);
+                        }
+                    })
+                    ->native(false)
+                    ->visible(fn (string $operation, Get $get): bool => self::takesOpening($operation, $get)
+                        && Party::shareholderOptions($get('branch')) !== [])
+                    ->columnSpanFull(),
             ]);
+    }
+
+    /** The opening fields show on the add form, for any type but Shareholders. */
+    private static function takesOpening(string $operation, Get $get): bool
+    {
+        return $operation === 'create' && (int) $get('type') !== Account::SHAREHOLDERS;
+    }
+
+    private static function hasOpening(Get $get): bool
+    {
+        return (float) $get('opening_balance') != 0;
     }
 }

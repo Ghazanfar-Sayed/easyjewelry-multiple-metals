@@ -44,6 +44,12 @@
       <div class="card">
         <div class="card-header">
           <h3 class="card-title">View Parties</h3>
+          {{-- E-invoicing W0 (App\Support\PartyEInvoice): business parties (with a TRN) that lack buyer data --}}
+          @if ($einvoiceMissingOnly)
+            <a href="{{ url('/viewparties') }}" class="btn btn-sm btn-outline-secondary ml-3" title="Show every party"><i class="fas fa-times"></i> {{ \App\Support\PartyEInvoice::FILTER_LABEL }} ({{ $einvoiceMissing }})</a>
+          @elseif ($einvoiceMissing > 0)
+            <a href="{{ url('/viewparties?einvoice=missing') }}" class="btn btn-sm btn-outline-warning ml-3"><i class="fas fa-file-invoice"></i> {{ \App\Support\PartyEInvoice::FILTER_LABEL }}: {{ $einvoiceMissing }}</a>
+          @endif
           <button type="button" class="btn btn-warning btn-flat" style="float:right" data-toggle="modal" data-target="#addpartymodal" data-backdrop="static" data-keyboard="false">Add Party</button>
         </div>
         <div class="card-body">
@@ -60,6 +66,7 @@
                     <th>Contact Number</th>
                     <th>Email</th>
                     <th>TRN</th>
+                    <th>E-invoice</th>
                     <th>Currency</th>
                     <th>Branch</th>
                     <th>Attachment(s)</th>
@@ -83,6 +90,7 @@
                     <td>{{ $rowparty->contact_number }}</td>
                     <td>{{ $rowparty->email }}</td>
                     <td>{{ $rowparty->trn }}</td>
+                    <td>@if ($row['einvoice'])<span class="badge {{ $row['einvoice']['class'] }}" title="{{ $row['einvoice']['tooltip'] }}" data-toggle="tooltip">{{ $row['einvoice']['label'] }}</span>@endif</td>
                     <td>{{ fetchcurrencyabb($rowparty->currency) }}</td>
                     <td><b>{{ fetchbranchname($rowparty->branch) }}</b></td>
                     <td>
@@ -131,11 +139,11 @@ $(document).ready (function (){
         dataSrc:[0]
     },
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties'  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]},title: 'Parties'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Parties'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Parties'  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]},title: 'Parties'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Parties' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Parties'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Parties'  }
 ]
     });
 
@@ -159,9 +167,11 @@ $(document).ready (function (){
                             $('#typeeditparty').val(data['type']);
                             $('#typeeditparty').change();
                             $('#descriptioneditparty').val(data['description']);
-                            $('#contact_numbereditparty').val(data['contact_number']);
+                            // the dialling-code picker and the digits after it ('' = a number saved without a code)
+                            $('#contact_countryeditparty')[0].selectize.setValue(data['contact_country'] || '', true);
+                            $('#contact_numbereditparty').val(data['contact_local'] || '');
                             $('#emailneditparty').val(data['email']);
-                            $('#trneditparty').mask('999999999999999').val(data['trn']);
+                            $('#trneditparty').val(data['trn']);
                             $('#currencyeditparty').val(data['currency']);
                             $('#brancheditparty').val(data['branch']);
                             // the branch stays while the party has records there (legacy: always read-only)
@@ -176,7 +186,12 @@ $(document).ready (function (){
                             // a never-filled date column reads back as 0000-00-00, which no date input accepts
                             $('#birthdayeditparty').val((data['birthday'] || '').substr(0, 10).startsWith('0000') ? '' : (data['birthday'] || '').substr(0, 10));
                             $('#pideditparty').val(data['pid']);
-                            $('#nationalityeditparty').val(data['nationality']);
+                            // a nationality typed before the country list stays, as its own option
+                            var nationalityeditparty = $('#nationalityeditparty')[0].selectize, nationality = data['nationality'] || '';
+                            if (nationality !== '' && !nationalityeditparty.options[nationality]) {
+                              nationalityeditparty.addOption({ value: nationality, text: nationality });
+                            }
+                            nationalityeditparty.setValue(nationality, true);
                             $('#resedentialstatuseditparty').val(data['resedentialstatus'] || '');
                             $('#addresseditparty').val(data['address']);
                             $('#sourceoffundeditparty').val(data['sourceoffund'] || '');
@@ -184,9 +199,24 @@ $(document).ready (function (){
                             $('#employmentstatuseditparty').val(data['employmentstatus'] || '');
                             $('#employmentdetailseditparty').val(data['employmentdetails']);
 
-                            var numberformattereditparty = document.querySelector("#numberformattereditparty");
-                            var itieditparty = window.intlTelInputGlobals.getInstance(numberformattereditparty);
-                            itieditparty.setNumber(data['contact_number'])
+                            // FTA plan F3: tax profile (modals/partials/party-tax-fields)
+                            $('#countryeditparty').val(data['country'] || 'AE');
+                            $('#emirateeditparty').val(data['emirate'] || '');
+                            $('#vatregisterededitparty').prop('checked', data['vat_registered'] == 1);
+                            $('#rcdeclarationdateeditparty').val(data['rc_declaration_date'] || '');
+                            $('#rcdeclarationexpiryeditparty').val(data['rc_declaration_expiry'] || '');
+                            $('#rcdeclarationrefeditparty').val(data['rc_declaration_ref'] || '');
+                            $('#selfbillingrefeditparty').val(data['self_billing_ref'] || '');
+                            $('#selfbillingfromeditparty').val(data['self_billing_from'] || '');
+                            $('#selfbillingtoeditparty').val(data['self_billing_to'] || '');
+                            $('#selfbillingeditparty').val($.trim(data['self_billing_ref'] || '') !== '' ? '1' : '0').change();
+                            // E-invoicing W0: the buyer data (App\Support\PartyEInvoice)
+                            $('#cityeditparty').val(data['city'] || '');
+                            $('#legalregtypeeditparty').val(data['legal_reg_type'] || '');
+                            $('#legalregideditparty').val(data['legal_reg_id'] || '');
+                            $('#legalregauthorityeditparty').val(data['legal_reg_authority'] || '');
+                            $('#legalregcountryeditparty').val(data['legal_reg_country'] || '');
+                            $('#countryeditparty').change();
                           }
 
                     })

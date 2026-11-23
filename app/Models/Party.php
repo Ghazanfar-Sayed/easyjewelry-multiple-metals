@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Support\Legacy;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -95,7 +97,8 @@ class Party extends Model
     public static function branchesWithParty(string $contactNumber, int|string $currency, array $branches, ?int $ignoreId = null): array
     {
         return DB::table('tbl_party')
-            ->where('contact_number', $contactNumber)
+            // the same number with or without its dialling code (App\Support\PhoneNumber)
+            ->where(fn ($query) => PhoneNumber::whereSame($query, 'contact_number', $contactNumber))
             ->where('currency', (int) $currency)
             ->whereIn('branch', $branches ?: [-1])
             ->when($ignoreId, fn ($query) => $query->where('id', '<>', $ignoreId))
@@ -226,7 +229,7 @@ class Party extends Model
     /**
      * What metal openings credited to a shareholder in a date range, one row per opening.
      *
-     * @return \Illuminate\Support\Collection<int, object{id: int, date: string, pweight: float, gweight: float, making: float}>
+     * @return Collection<int, object{id: int, date: string, pweight: float, gweight: float, making: float}>
      */
     public static function openingCredits(int $party, array $range)
     {
@@ -246,9 +249,10 @@ class Party extends Model
      *
      * metal and money are signed the way the opening itself is, positive a debit; money is already
      * in the shareholder's currency, at today's rates (the way the Trial Balance values an opening).
+     * creator is the user who recorded the opening (opening_editor, 0 when nobody did).
      *
      * @param  iterable<int|string>  $shareholders
-     * @return \Illuminate\Support\Collection<int, object{shareholder: int, source: string, id: int, name: string, metal: float, money: float}>
+     * @return Collection<int, object{shareholder: int, source: string, id: int, name: string, metal: float, money: float, creator: int}>
      */
     public static function openingsFrom(iterable $shareholders)
     {
@@ -262,7 +266,7 @@ class Party extends Model
                 ->join('tbl_party as s', 's.id', '=', 't.opening_from_party')
                 ->whereIn('t.opening_from_party', $chunk)
                 ->orderBy('t.id')
-                ->get(['t.id', 't.party_name', 't.currency', 't.metal_opening_balance', 't.metal_opening_creditdebit', 't.currency_opening_balance', 't.currency_opening_creditdebit', 't.opening_from_party', 's.currency as shareholder_currency']);
+                ->get(['t.id', 't.party_name', 't.currency', 't.metal_opening_balance', 't.metal_opening_creditdebit', 't.currency_opening_balance', 't.currency_opening_creditdebit', 't.opening_from_party', 't.opening_editor', 's.currency as shareholder_currency']);
 
             foreach ($parties as $party) {
                 // fetchpartbals(): creditdebit 0 is a credit opening
@@ -272,6 +276,7 @@ class Party extends Model
                 $rows->push((object) [
                     'shareholder' => (int) $party->opening_from_party, 'source' => 'party', 'id' => (int) $party->id, 'name' => (string) $party->party_name,
                     'metal' => $metal, 'money' => $money * $rate($party->currency) / $rate($party->shareholder_currency),
+                    'creator' => (int) $party->opening_editor,
                 ]);
             }
 
@@ -279,12 +284,13 @@ class Party extends Model
                 ->join('tbl_party as s', 's.id', '=', 't.opening_from_party')
                 ->whereIn('t.opening_from_party', $chunk)
                 ->orderBy('t.id')
-                ->get(['t.id', 't.name', 't.currency', 't.currency_opening_balance', 't.opening_from_party', 's.currency as shareholder_currency']);
+                ->get(['t.id', 't.name', 't.currency', 't.currency_opening_balance', 't.opening_from_party', 't.opening_editor', 's.currency as shareholder_currency']);
 
             foreach ($accounts as $account) {
                 $rows->push((object) [
                     'shareholder' => (int) $account->opening_from_party, 'source' => 'account', 'id' => (int) $account->id, 'name' => (string) $account->name,
                     'metal' => 0.0, 'money' => (float) $account->currency_opening_balance * $rate($account->currency) / $rate($account->shareholder_currency),
+                    'creator' => (int) $account->opening_editor,
                 ]);
             }
         }
@@ -299,14 +305,14 @@ class Party extends Model
     }
 
     /**
-     * Whether saving this party or account opening needs a "From". As on a metal opening, an opening
-     * from before "From" existed may stay without one, and a branch without a shareholder has none to give.
+     * Whether saving this party or account opening needs a "From": always, so every opening goes into
+     * Shareholders (an older one without a From too, once it is edited); only a branch without a
+     * shareholder has none to give. The openings saved before this rule got the branch's default
+     * shareholder (migration 2026_11_09_000100_every_opening_from_a_shareholder).
      */
     public static function openingNeedsFrom(object $row): bool
     {
-        $hadOpening = (float) ($row->currency_opening_balance ?? 0) != 0 || (float) ($row->metal_opening_balance ?? 0) != 0;
-
-        return ((int) ($row->opening_from_party ?? 0) !== 0 || ! $hadOpening) && self::shareholderOptions($row->branch) !== [];
+        return self::shareholderOptions($row->branch) !== [];
     }
 
     /** What the "From" of an opening form starts on: its own, or the default shareholder when one has to be chosen. */
@@ -347,10 +353,14 @@ class Party extends Model
         return (int) $party->id;
     }
 
-    /** Deleting a branch: its Shareholders account and untouched default shareholder go too (the only way either is ever deleted). */
+    /** Deleting a branch: its Shareholders account, untouched default shareholder and empty non-barcode stock rows go too (the only way the first two are ever deleted). */
     public static function removeUntouchedShareholder(int|string $branch): void
     {
         DB::table('tbl_account')->where('branch', (int) $branch)->where('type', Account::SHAREHOLDERS)->delete();
+
+        // the empty non-barcode stock rows a deleted invoice or bill left behind (validatedeletebranch() skips them)
+        DB::table('tbl_item_nonbarcode')->where('branch', (int) $branch)
+            ->where('rem_qty', 0)->where('rem_gweight', 0)->where('rem_pweight', 0)->delete();
 
         if ($id = self::untouchedShareholder($branch)) {
             DB::table('tbl_party')->where('id', $id)->delete();

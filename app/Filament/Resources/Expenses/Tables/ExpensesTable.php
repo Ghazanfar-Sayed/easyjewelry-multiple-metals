@@ -2,12 +2,17 @@
 
 namespace App\Filament\Resources\Expenses\Tables;
 
+use App\Filament\Resources\ChequeAudits\ChequeAuditResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
 use App\Models\ExpenseMain;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\ChequePayment;
 use App\Support\Legacy;
+use App\Support\PostedDocument;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,7 +51,10 @@ class ExpensesTable
                 LegacyList::dateColumn(),
                 TextColumn::make('id')->label('Cheque ID')->sortable()->searchable()->weight('bold'),
                 TextColumn::make('expense_account')->label('Bank')->html()
-                    ->state(fn (ExpenseMain $record) => new HtmlString(LegacyList::accountPath($record->expense_account, withCurrency: true, withBranch: true))),
+                    // a Credit Party cheque was not paid from a bank: it is owed to the party in the Party column
+                    ->state(fn (ExpenseMain $record) => ChequePayment::isCredit($record->payment_mode)
+                        ? new HtmlString('<b>'.e(ChequePayment::label(ChequePayment::CREDIT_PARTY)).'</b>')
+                        : new HtmlString(LegacyList::accountPath($record->expense_account, withCurrency: true, withBranch: true))),
                 LegacyList::partyColumn('party', 'Party'),
                 TextColumn::make('memo')->label('Memo')->searchable()->wrap(),
                 LegacyList::moneyColumn('total', 'Amount'),
@@ -61,18 +69,20 @@ class ExpensesTable
                         : '-'),
                 LegacyList::branchColumn(),
                 LegacyList::attachmentColumn('expenses'),
+                EInvoiceActions::statusColumn('expense'), // e-invoicing register (B2): Draft / Due soon / OVERDUE / Posted
             ])
             ->filters([
                 LegacyList::branchFilter(),
                 LegacyList::dateRangeFilter(),
             ])
             ->recordActions([
-                LegacyList::link('log', 'Log', fn (ExpenseMain $record) => \App\Filament\Resources\ChequeAudits\ChequeAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
+                LegacyList::link('log', 'Log', fn (ExpenseMain $record) => ChequeAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 ViewAction::make()->color('info')
                     ->disabled(fn (ExpenseMain $record) => self::locked($record))
                     ->tooltip(fn (ExpenseMain $record) => self::lockedTooltip($record)),
                 EditAction::make()->color('warning')
+                    ->hidden(fn (ExpenseMain $record) => PostedDocument::rowPosted($record)) // e-invoicing: posted is final
                     ->disabled(fn (ExpenseMain $record) => self::locked($record))
                     ->tooltip(fn (ExpenseMain $record) => self::lockedTooltip($record)),
                 LegacyList::deleteAction(LegacyDeleter::EXPENSE, 'cheque')

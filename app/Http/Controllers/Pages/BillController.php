@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\PrintLocale;
+use App\Support\TaxInvoice;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +24,7 @@ class BillController extends PageController
     public function index(Request $request)
     {
         if ($request->query('type') == 2 && $request->query('id') !== null) {
-            return redirect()->route('admin.print.debit-note', ['id' => (int) $request->query('id')]);
+            return redirect()->route('admin.print.debit-note', ['id' => (int) $request->query('id')] + TaxInvoice::formatParams());
         }
 
         $vars = $this->billContext($request);
@@ -77,6 +80,8 @@ class BillController extends PageController
         } else {
             recordBillAudit($rowbill->id, 'Printed', Legacy::userId());
         }
+        // FTA plan R1.6: a voided bill prints VOID, in the everyday and the FTA print alike (layouts/print)
+        view()->share('voidStamp', VoidedDocument::info($type == 2 ? 'purchasereturn' : 'bill', $rowbill->id));
 
         // printed due date, in the print calendar (pdate)
         $duedatecalc = pdate(strtotime($rowbill->date), 'd/M/Y');
@@ -95,7 +100,7 @@ class BillController extends PageController
         }
 
         // legacy: numfmt_create($locale, NumberFormatter::SPELLOUT) with $locale undefined (default locale)
-        $fmt = \App\Support\PrintLocale::spellout();
+        $fmt = PrintLocale::spellout();
 
         $rowparty = DB::table('tbl_party')->where('id', $rowbill->party)->first();
         $rowbranch = DB::table('tbl_branch')->where('id', $rowbill->branch)->first();

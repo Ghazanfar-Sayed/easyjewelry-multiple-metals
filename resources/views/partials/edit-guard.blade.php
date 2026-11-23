@@ -116,10 +116,14 @@
   });
   window.addEventListener('pagehide', function () { $('input[data-edit-modal]').each(function () { leave(this); }); });
 
-  // a save / delete refused by the server (EnsureFreshEdit answers 409)
+  // a save / delete refused by the server (EnsureFreshEdit answers 409; a locked record adds the url
+  // of the page it is changed from, e.g. the Corporate Tax provision journal)
   $(document).ajaxError(function (e, xhr) {
     var data = xhr.responseJSON;
-    if (xhr.status === 409 && data && data.conflict && window.swal) { swal({ title: data.title, text: data.message, icon: 'warning' }); }
+    if (xhr.status !== 409 || !data || !data.conflict || !window.swal) { return; }
+    if (!data.url) { swal({ title: data.title, text: data.message, icon: 'warning' }); return; }
+    swal({ title: data.title, text: data.message, icon: 'warning', buttons: { cancel: 'Close', open: { text: 'Open Corporate Tax', value: 'open' } } })
+      .then(function (value) { if (value === 'open') { window.location.href = data.url; } });
   });
 })(jQuery);
 </script>

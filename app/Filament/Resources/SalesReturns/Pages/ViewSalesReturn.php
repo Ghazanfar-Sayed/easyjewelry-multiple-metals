@@ -8,10 +8,15 @@ use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Resources\SalesReturns\Tables\SalesReturnsTable;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\VoidActions;
 use App\Models\SalesReturn;
+use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
 use App\Support\ReturnNote;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -63,7 +68,8 @@ class ViewSalesReturn extends ViewRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        return DocumentViewActions::branchName($this->getRecord());
+        // e-invoicing register (B2): the branch and the Draft / Due in N days / OVERDUE / Posted badge
+        return EInvoiceActions::subheading('salesreturn', $this->getRecord());
     }
 
     protected function getHeaderActions(): array
@@ -73,10 +79,15 @@ class ViewSalesReturn extends ViewRecord
         $tip = $locked ? 'Returned items have been sold, put on layaway or listed on Shopify' : null;
 
         return [
+            EInvoiceActions::viewPageAction('salesreturn'), // e-invoicing register (B2): Post a draft (einvoice_post)
             DocumentViewActions::print(url('/admin/print/credit-note/'.$record->getKey()), 'Print Credit Note'),
+            DocumentViewActions::ftaPrint(url('/admin/print/credit-note/'.$record->getKey()), 'salesreturn'),
             EditAction::make()->color('warning')
+                ->visible(! VoidedDocument::rowVoided($record) && ! PostedDocument::rowPosted($record))
                 ->disabled($locked)
                 ->tooltip($tip),
+            VoidActions::void(LegacyDeleter::SALES_RETURN, 'sales return')->after(fn ($livewire) => $livewire->redirect(url()->previous()))
+                ->disabled($locked)->tooltip($tip),
             DocumentViewActions::attachments(7, $record->getKey(), url('/viewsalesreturns')),
             Action::make('log')
                 ->label('Audit Log')
@@ -156,6 +167,7 @@ class ViewSalesReturn extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
+                VoidActions::callout('salesreturn', $this->getRecord()), // FTA plan R1.6
                 Section::make('Sales Return Credit Note')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([
@@ -185,6 +197,9 @@ class ViewSalesReturn extends ViewRecord
                             ->formatStateUsing(fn ($state) => ReturnNote::invoiceLabel($state) ?? '#'.$state),
                         TextEntry::make('reason')->label('Reason')->columnSpan(2)->placeholder('-')
                             ->state(fn (SalesReturn $record) => ReturnNote::reasonText($record) ?: null),
+                        // E-invoicing W0: the credit note reason code (BTAE-03)
+                        TextEntry::make('credit_note_reason_code')->label('Credit Note Reason Code')->columnSpan(2)->placeholder('-')
+                            ->formatStateUsing(fn ($state) => \App\Support\EInvoiceCodes::reasonLabel($state) ?: $state),
                     ]),
 
                 Section::make('Items')

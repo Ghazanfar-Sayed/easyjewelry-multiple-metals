@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Filament\Support\LegacyOptions;
 use App\Models\VatCode;
+use App\Support\PaymentRate;
+use App\Support\VoidedDocument;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,11 +19,17 @@ use Illuminate\Support\Facades\DB;
  *
  *   invoice / bill / return  Fix: total − subtotal + roundoff, Unfix: totalmaking − subtotalmaking,
  *                            only on a taxable document (invoicetax / billtax / … = 1);
- *   expense cheque           total − subtotal of tbl_expense_main;
+ *   expense cheque           total − subtotal of tbl_expense_main, less the lines marked "VAT not
+ *                            recoverable" (FTA plan R1.2: that VAT is a cost, not input VAT);
  *   VAT payment              tbl_transaction_currency without a party: type 1 paid, type 2 received
- *                            back (TrialBalanceService::currencyTransactions()), at today's currency rate.
+ *                            back (TrialBalanceService::currencyTransactions()), at the payment's own
+ *                            rate (FTA plan R1.5: tbl_transaction_currency.exchangerate,
+ *                            App\Support\PaymentRate); one saved before that rate was kept: today's rate.
  *
- * Other amounts are in the base currency at the document's exchangerate.
+ * Other amounts are in the base currency at the document's exchangerate: a supply / purchase in a
+ * foreign currency is converted at the rate of its date of supply, the FTA rule (Federal Decree-Law
+ * No. 8 of 2017 on VAT, Art. 69: amounts in a foreign currency are converted into AED at the UAE
+ * Central Bank rate on the date of supply), so the VAT return boxes never move with a later rate.
  *
  * Standard rated or zero rated is decided per line: a line that carries VAT is standard rated, one
  * that carries none (a non-taxable item, or any line of a tax-free document) is zero rated, so a
@@ -33,7 +41,8 @@ use Illuminate\Support\Facades\DB;
  * VAT (the roundoff of a Fix document), the line view adds one adjustment row, so both views have
  * the same totals.
  *
- * VAT codes (tbl_vat_code) belong to items: a line shows the code of its item, a document the codes
+ * VAT codes (tbl_vat_code) belong to items: a line shows the code stamped on it when its document was
+ * saved (FTA plan F4, App\Support\TaxCodeStamper; before that, the code of its item), a document the codes
  * of its lines on the register (the standard-rated ones on the VAT registers, the zero-rated ones on
  * Zero Rated Sales), and the summary adds the register up per code ("No VAT code" for an item
  * without one); byVatCode() splits the VAT Report's sales and purchases the same way. Expense
@@ -50,6 +59,12 @@ class VatRegisterService
     private const ITEM_LINE = [
         'item' => 'Item', 'description' => 'Description', 'purity' => 'Karat', 'quantity' => 'Qty', 'vatcode' => 'VAT Code', 'vatrate' => 'VAT %',
     ];
+
+    /**
+     * A line's tax code: the one stamped on it when its document was saved (FTA plan F4,
+     * App\Support\TaxCodeStamper), else — not stamped yet — its item's code today.
+     */
+    private const LINE_CODE = 'coalesce(d.vat_code, vc.code)';
 
     /** The breakdown label of the lines whose item has no VAT code. */
     public const NO_VAT_CODE = 'No VAT code';
@@ -123,7 +138,7 @@ class VatRegisterService
             'text' => ['reference' => 'Reference', 'method' => 'Method', 'bank' => 'Bank', 'cheque' => 'Cheque No', 'original' => 'Amount in Currency', 'branchname' => 'Branch', 'memo' => 'Memo'],
             'figures' => ['amount' => 'Amount'],
             'breakdown' => ['method' => 'Method'],
-            'note' => 'A currency payment without a party is VAT paid to the authority (as on the Trial Balance), in any currency at the current rate. The total equals VAT Paid on the VAT Report, and is taken off the VAT due.',
+            'note' => 'A currency payment without a party is VAT paid to the authority (as on the Trial Balance), in any currency at the rate of the payment (the current rate for a payment saved before that rate was kept). The total equals VAT Paid on the VAT Report, and is taken off the VAT due.',
         ],
         'received' => [
             'title' => 'VAT Received',
@@ -131,7 +146,7 @@ class VatRegisterService
             'text' => ['reference' => 'Reference', 'method' => 'Method', 'bank' => 'Bank', 'cheque' => 'Cheque No', 'original' => 'Amount in Currency', 'branchname' => 'Branch', 'memo' => 'Memo'],
             'figures' => ['amount' => 'Amount'],
             'breakdown' => ['method' => 'Method'],
-            'note' => 'A currency receipt without a party is VAT refunded by the authority (as on the Trial Balance), in any currency at the current rate. The total equals VAT Received on the VAT Report, and is added to the VAT due.',
+            'note' => 'A currency receipt without a party is VAT refunded by the authority (as on the Trial Balance), in any currency at the rate of the receipt (the current rate for one saved before that rate was kept). The total equals VAT Received on the VAT Report, and is added to the VAT due.',
         ],
     ];
 
@@ -321,15 +336,23 @@ class VatRegisterService
             ->get();
 
         $accounts = [];
+        // FTA plan R1.2: the VAT of a line marked "VAT not recoverable" is a cost, not input VAT
+        $blocked = [];
         foreach (array_chunk($cheques->pluck('id')->all(), 1000) as $chunk) {
             $lines = DB::table('tbl_expense as e')
                 ->join('tbl_account as a', 'a.id', '=', 'e.bank_account')
                 ->whereIn('e.expense_id', $chunk)
-                ->get(['e.expense_id', 'a.name']);
+                ->get(['e.expense_id', 'a.name', 'e.subtotal', 'e.total', 'e.vat_recoverable']);
             foreach ($lines as $line) {
                 $accounts[(int) $line->expense_id][(string) $line->name] = true;
+                if ((int) ($line->vat_recoverable ?? 1) === 0) {
+                    $blocked[(int) $line->expense_id]['net'] = ($blocked[(int) $line->expense_id]['net'] ?? 0.0) + (float) $line->subtotal;
+                    $blocked[(int) $line->expense_id]['vat'] = ($blocked[(int) $line->expense_id]['vat'] ?? 0.0) + (float) $line->total - (float) $line->subtotal;
+                }
             }
         }
+        $cheques = $cheques->reject(fn (object $cheque): bool => isset($blocked[(int) $cheque->id])
+            && abs((float) $cheque->total - (float) $cheque->subtotal - $blocked[(int) $cheque->id]['vat']) < 0.005)->values();
 
         $parties = $this->parties($cheques->pluck('party')->all());
 
@@ -344,9 +367,9 @@ class VatRegisterService
             'memo' => (string) $cheque->memo,
             'currency' => $this->currency((int) $cheque->currency, (float) $cheque->exchangerate),
             'branchname' => $this->name('branch', (int) $cheque->branch),
-            'net' => (float) $cheque->subtotal * (float) $cheque->exchangerate,
-            'vat' => ((float) $cheque->total - (float) $cheque->subtotal) * (float) $cheque->exchangerate,
-            'total' => (float) $cheque->total * (float) $cheque->exchangerate,
+            'net' => ((float) $cheque->subtotal - ($blocked[(int) $cheque->id]['net'] ?? 0.0)) * (float) $cheque->exchangerate,
+            'vat' => ((float) $cheque->total - (float) $cheque->subtotal - ($blocked[(int) $cheque->id]['vat'] ?? 0.0)) * (float) $cheque->exchangerate,
+            'total' => ((float) $cheque->total - ($blocked[(int) $cheque->id]['net'] ?? 0.0) - ($blocked[(int) $cheque->id]['vat'] ?? 0.0)) * (float) $cheque->exchangerate,
         ] + $parties((int) $cheque->party))->all();
 
         return $this->collect($rows, fn (): bool => true, ['net', 'vat', 'total']);
@@ -354,7 +377,10 @@ class VatRegisterService
 
     /**
      * The VAT paid to ($type 1) or received back from ($type 2) the authority: currency transactions
-     * without a party, at today's rate of their currency.
+     * without a party, at the payment's own rate (FTA plan R1.5 / F11: what the payment settled, in AED
+     * on the day it was made), or today's rate of its currency when the payment has none (saved
+     * before tbl_transaction_currency.exchangerate existed). TrialBalanceService posts VAT Payable the
+     * same way, so the five VAT balances agree.
      */
     public function payments(int $type, ?string $fromdate, ?string $todate, int|string|null $branch = null): array
     {
@@ -366,10 +392,10 @@ class VatRegisterService
             ->whereBetween('date', $this->range($fromdate, $todate))
             ->where('party', 0)
             ->where('type', $type)
-            ->select(['id', 'date', 'created_at', 'method', 'currency', 'amount', 'bank_account', 'chequenumber', 'memo', 'transactionrefnumber', 'branch']);
+            ->select(['id', 'date', 'created_at', 'method', 'currency', 'amount', 'exchangerate', 'bank_account', 'chequenumber', 'memo', 'transactionrefnumber', 'branch']);
 
         $rows = chronological_order(branch_scope($query, 'branch', $branch))->get()->map(function (object $row) use ($rates, $banks, $accuracy, $type): array {
-            $rate = $rates[(int) $row->currency] ?? 1.0;
+            $rate = PaymentRate::of($row->exchangerate, $rates[(int) $row->currency] ?? 1.0);
 
             return [
                 'kind' => 'payment',
@@ -409,7 +435,8 @@ class VatRegisterService
             $sign = $signed ? $sign : 1;
             $base = "case when h.{$type} = 2 then d.subtotal else d.totalmaking end";
 
-            $query = DB::table($header.' as h')
+            // a voided document (all zero) is left out, as in the VAT return (decision 2026-11-18)
+            $query = VoidedDocument::notVoided(DB::table($header.' as h'), 'h')
                 ->join($details.' as d', 'd.'.$parent, '=', 'h.id')
                 ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
                 ->leftJoin('tbl_vat_code as vc', 'vc.id', '=', 'i.vat_code_id')
@@ -422,11 +449,14 @@ class VatRegisterService
                     ." sum(case when d.vat <> 0 then {$base} else 0 end) as standard,"
                     ." sum(case when d.vat = 0 then {$base} else 0 end) as zero,"
                     // the codes of the standard-rated lines, and of the zero-rated ones (every line of a tax-free document)
-                    ." group_concat(distinct case when h.{$tax} = 1 and d.vat <> 0 then vc.code end order by vc.code separator ', ') as vatcodes,"
-                    ." group_concat(distinct case when h.{$tax} <> 1 or d.vat = 0 then vc.code end order by vc.code separator ', ') as zerocodes");
+                    ." group_concat(distinct case when h.{$tax} = 1 and d.vat <> 0 then ".self::LINE_CODE.' end order by '.self::LINE_CODE." separator ', ') as vatcodes,"
+                    ." group_concat(distinct case when h.{$tax} <> 1 or d.vat = 0 then ".self::LINE_CODE.' end order by '.self::LINE_CODE." separator ', ') as zerocodes");
 
             foreach (branch_scope($query, 'h.branch', $branch)->get() as $document) {
                 $taxable = (int) $document->tax === 1;
+                // the document's own rate, never the payment's: the FTA converts a supply at the rate
+                // of its date of supply (Decree-Law No. 8 of 2017, Art. 69), and the VAT return boxes
+                // (App\Services\VatReturnService) are built on these figures
                 $rate = (float) $document->rate * $sign;
                 $standard = $taxable ? (float) $document->standard * $rate : 0.0;
                 $vat = $taxable ? (float) $document->docvat * $rate : 0.0;
@@ -461,16 +491,17 @@ class VatRegisterService
             [$header, $details, $parent, $type, $tax, $sign, $label, $ref] = self::DOCUMENTS[$kind];
             $sign = $signed ? $sign : 1;
 
-            $query = DB::table($details.' as d')
+            $query = VoidedDocument::notVoided(DB::table($details.' as d'), 'h')
                 ->join($header.' as h', 'h.id', '=', 'd.'.$parent)
                 ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
                 ->leftJoin('tbl_vat_code as vc', 'vc.id', '=', 'i.vat_code_id')
                 ->whereBetween('h.date', $this->range($fromdate, $todate))
                 ->select([
                     'h.id', 'h.date', 'h.created_at', 'h.party', "h.{$type} as doctype", "h.{$tax} as tax", 'h.exchangerate as rate',
-                    "h.{$ref} as ref", 'h.currency', 'h.branch', 'i.item_code', 'vc.code as vatcode', 'd.id as line', 'd.description', 'd.purity',
+                    "h.{$ref} as ref", 'h.currency', 'h.branch', 'i.item_code', 'd.id as line', 'd.description', 'd.purity',
                     'd.quantity', 'd.gweight', 'd.pweight', 'd.totalmaking', 'd.subtotal', 'd.vat',
                 ])
+                ->selectRaw(self::LINE_CODE.' as vatcode')
                 ->selectRaw($this->documentVat($type, 'h', false).' as docvat')
                 ->orderBy('h.id')
                 ->orderBy('d.id');
@@ -532,6 +563,8 @@ class VatRegisterService
         $lines = $this->cheques($fromdate, $todate, $branch)
             ->join('tbl_expense as e', 'e.expense_id', '=', 'm.id')
             ->leftJoin('tbl_account as a', 'a.id', '=', 'e.bank_account')
+            // FTA plan R1.2: a line whose VAT is not recoverable is not input VAT
+            ->where(fn ($q) => $q->where('e.vat_recoverable', 1)->orWhereNull('e.vat_recoverable'))
             ->orderBy('e.id')
             ->get(['m.id', 'm.date', 'm.created_at', 'm.party', 'm.currency', 'm.branch', 'm.exchangerate', 'a.name as account', 'e.id as line', 'e.memo', 'e.subtotal', 'e.total']);
 

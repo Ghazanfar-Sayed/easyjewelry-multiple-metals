@@ -4,9 +4,13 @@ namespace App\Filament\Resources\Invoices\Support;
 
 use App\Filament\Support\InvoiceMath;
 use App\Models\Invoice;
+use App\Support\EInvoiceSettings;
+use App\Support\InvoiceNumber;
 use App\Support\Legacy;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -38,17 +42,10 @@ class InvoiceSaver
         return ($branch >= 1 && $branch <= 4) ? 'branch_'.$branch : null;
     }
 
-    /** The next invoice id of a branch (what the legacy page showed in "Invoice #"). */
+    /** The next invoice id of a branch (what the legacy page showed in "Invoice #"), skipping numbers in use. */
     public static function nextNumber(int|string|null $branch): ?int
     {
-        $column = self::branchColumn($branch);
-        if ($column === null) {
-            return null;
-        }
-
-        $row = DB::table('tbl_invoice_number')->where('id', 1)->first();
-
-        return $row ? (int) $row->{$column} : null;
+        return InvoiceNumber::next($branch);
     }
 
     /**
@@ -68,26 +65,35 @@ class InvoiceSaver
         $userId = Legacy::userId();
         $date = todbdate($data['date'] ?? null, date('Y-m-d'));
         $items = self::lines($data);
+        self::guardTaxCodes($items, $data, null);
         $payments = $wholesale ? [] : self::payments($data);
         $currency = self::currency($data);
 
         [$subtotalmaking, $totalmaking] = self::making($items, $data);
 
         try {
-            DB::transaction(function () use ($data, $mode, $wholesale, $branch, $invoiceId, $userId, $date, $items, $payments, $currency, $subtotalmaking, $totalmaking) {
+            DB::transaction(function () use ($data, $wholesale, $branch, &$invoiceId, $userId, $date, $items, $payments, $currency, $subtotalmaking, $totalmaking) {
+                // FTA plan F10: the number is taken with the counter row locked (the one shown while
+                // still free, else the next free one) and the counter moves past it
+                $invoiceId = InvoiceNumber::take($branch, $invoiceId) ?? $invoiceId;
+
                 DB::table('tbl_invoice')->insert([
                     'id' => $invoiceId,
                     'invoicetype' => (int) ($data['invoicetype'] ?? 0),
                     'invoicehedgetype' => (int) ($data['invoicehedgetype'] ?? 0),
                     'invoicetax' => (int) ($data['invoicetax'] ?? 0),
                     'invoicerefnumber' => (string) ($data['invoicerefnumber'] ?? ''),
-                'memo' => (string) ($data['memo'] ?? ''),
+                    'memo' => (string) ($data['memo'] ?? ''),
                     'memo' => (string) ($data['memo'] ?? ''),
                     'invoiceterm' => (int) ($data['invoiceterm'] ?? 1),
                     'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),
                     'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),
                     'metalexchangerate' => InvoiceMath::num($data['metalexchangerate'] ?? 0),
                     'date' => $date,
+                    // FTA plan F6: the date of supply, kept only when it differs from the invoice date
+                    'supply_date' => self::supplyDate($data, $date),
+                    // E-invoicing W0: the payment due date (blank = date + payment terms)
+                    'due_date' => EInvoiceSettings::dueDate($data['due_date'] ?? null, $date),
                     'party' => (int) ($data['party'] ?? 0),
                     'currency' => $currency,
                     'exchangerate' => InvoiceMath::num($data['exchangerate'] ?? 1),
@@ -105,8 +111,6 @@ class InvoiceSaver
                     'creator' => $userId,
                     'branch' => $branch,
                 ]);
-
-                DB::table('tbl_invoice_number')->where('id', 1)->increment(self::branchColumn($branch));
 
                 self::insertLines($invoiceId, $items, $branch);
                 self::insertFixMetal($invoiceId, $data, $items, $date, $currency, $branch, $userId);
@@ -135,12 +139,13 @@ class InvoiceSaver
         $userId = Legacy::userId();
         $date = todbdate($data['date'] ?? null, date('Y-m-d'));
         $items = self::lines($data);
+        self::guardTaxCodes($items, $data, $id);
         $payments = self::payments($data);
         $currency = (int) ($data['currency'] ?? 0) ?: (int) $record->currency;
 
         [$subtotalmaking, $totalmaking] = self::making($items, $data);
 
-        DB::transaction(function () use ($record, $data, $id, $branch, $userId, $date, $items, $payments, $currency, $subtotalmaking, $totalmaking) {
+        DB::transaction(function () use ($data, $id, $branch, $userId, $date, $items, $payments, $currency, $subtotalmaking, $totalmaking) {
             $before = captureInvoiceState($id);
 
             // Put the previously sold items back in stock.
@@ -177,6 +182,10 @@ class InvoiceSaver
                 'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),
                 'metalexchangerate' => InvoiceMath::num($data['metalexchangerate'] ?? 0),
                 'date' => $date,
+                // FTA plan F6: the date of supply, kept only when it differs from the invoice date
+                'supply_date' => self::supplyDate($data, $date),
+                // E-invoicing W0: the payment due date (blank = date + payment terms)
+                'due_date' => EInvoiceSettings::dueDate($data['due_date'] ?? null, $date),
                 'party' => (int) ($data['party'] ?? 0),
                 'currency' => $currency,
                 'exchangerate' => InvoiceMath::num($data['exchangerate'] ?? 1),
@@ -232,6 +241,9 @@ class InvoiceSaver
                 'subtotal' => InvoiceMath::num($row['subtotal'] ?? 0),
                 'vat' => InvoiceMath::num($row['vat'] ?? 0),
                 'total' => InvoiceMath::num($row['total'] ?? 0),
+                // FTA plan R1.1: the tax code a user chose for the line (null: the rules decide)
+                'tax_code' => TaxCodeOverride::clean($row['tax_code'] ?? null),
+                'tax_code_reason' => trim((string) ($row['tax_code_reason'] ?? '')),
             ];
         }
 
@@ -257,6 +269,14 @@ class InvoiceSaver
     }
 
     /** Legacy: an empty currency falls back to the party's currency. */
+    /** FTA plan F6: the date of supply (Y-m-d), or null when it is blank or the invoice date itself. */
+    protected static function supplyDate(array $data, string $date): ?string
+    {
+        $supply = filled($data['supply_date'] ?? null) ? todbdate($data['supply_date'], null) : null;
+
+        return $supply && $supply !== $date ? $supply : null;
+    }
+
     protected static function currency(array $data): int
     {
         $currency = (int) ($data['currency'] ?? 0);
@@ -268,9 +288,26 @@ class InvoiceSaver
     }
 
     /** [subtotalmaking, totalmaking] — Σ line making, plus VAT when the invoice is taxed. */
+    /**
+     * FTA plan R1.1: the tax codes chosen for lines (TaxCodeOverride::error()) — refused with the reason
+     * on the line repeater.
+     */
+    protected static function guardTaxCodes(array $items, array $data, ?int $id): void
+    {
+        $error = TaxCodeOverride::error('invoice', (int) ($data['invoicetax'] ?? 1) === 1, TaxCodeOverride::fromItems($items), $id);
+        if ($error !== null) {
+            throw ValidationException::withMessages(['data.items' => $error]);
+        }
+    }
+
     protected static function making(array $items, array $data): array
     {
         $subtotalmaking = array_sum(array_column($items, 'totalmaking'));
+
+        // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
+        if (TaxCodeOverride::anyIn($items)) {
+            return [$subtotalmaking, TaxCodeOverride::totalMaking($items, $subtotalmaking, (int) ($data['invoicetax'] ?? 1) === 1)];
+        }
 
         return [$subtotalmaking, InvoiceMath::invoiceTotalMaking($subtotalmaking, $data['invoicetax'] ?? 1)];
     }
@@ -293,7 +330,7 @@ class InvoiceSaver
                 'vat' => $row['vat'],
                 'total' => $row['total'],
                 'branch' => $branch,
-            ]);
+            ] + TaxCodeOverride::columns($row['tax_code'] ?? null, $row['tax_code_reason'] ?? null));
 
             if ($row['barcodeable'] === 1) {
                 DB::table('tbl_item_barcode')->where('id', $row['item_details_id'])->update([

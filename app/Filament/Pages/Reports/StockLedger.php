@@ -23,6 +23,7 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
+use UnitEnum;
 
 /**
  * Added after the port — "Reports > Stock Ledger" (App\Services\StockLedgerService, shared with
@@ -43,7 +44,9 @@ class StockLedger extends ReportPage
 
     protected static ?string $title = 'Stock Ledger';
 
-    protected static ?int $navigationSort = 10;
+    protected static string|UnitEnum|null $navigationGroup = 'Stock & Metal';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $slug = 'reports/stock-ledger';
 
@@ -143,6 +146,7 @@ class StockLedger extends ReportPage
         }
 
         $actions[] = $this->printAction();
+        $actions[] = $this->exportAction();
 
         return $actions;
     }

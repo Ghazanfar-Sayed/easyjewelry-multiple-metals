@@ -2,13 +2,19 @@
 
 namespace App\Filament\Resources\Expenses\Pages;
 
+use App\Filament\Resources\ChequeAudits\ChequeAuditResource;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Expenses\Tables\ExpensesTable;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\TransactionMath;
 use App\Models\ExpenseMain;
+use App\Support\ChequePayment;
+use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -17,6 +23,7 @@ use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
@@ -53,7 +60,8 @@ class ViewExpense extends ViewRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        return DocumentViewActions::branchName($this->getRecord());
+        // e-invoicing register (B2): the branch and the Draft / Due in N days / OVERDUE / Posted badge
+        return EInvoiceActions::subheading('expense', $this->getRecord());
     }
 
     protected function getHeaderActions(): array
@@ -61,16 +69,18 @@ class ViewExpense extends ViewRecord
         $record = $this->getRecord();
 
         return [
+            EInvoiceActions::viewPageAction('expense'), // e-invoicing register (B2): Post a draft (einvoice_post)
             EditAction::make()->color('warning')
+                ->visible(! PostedDocument::rowPosted($record)) // e-invoicing register: posted is final
                 ->disabled(fn () => ExpensesTable::locked($record))
                 ->tooltip(fn () => ExpensesTable::lockedTooltip($record)),
             DocumentViewActions::attachments(2, $record->getKey(), url('/viewexpenses')),
-            \Filament\Actions\Action::make('log')
+            Action::make('log')
                 ->label('Audit Log')
-                ->icon(\Filament\Support\Icons\Heroicon::OutlinedClock)
+                ->icon(Heroicon::OutlinedClock)
                 ->color('info')
-                ->url(fn () => \App\Filament\Resources\ChequeAudits\ChequeAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
-                ->visible(fn () => \App\Support\Legacy::role() === 1),
+                ->url(fn () => ChequeAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => Legacy::role() === 1),
         ];
     }
 
@@ -111,7 +121,13 @@ class ViewExpense extends ViewRecord
                         TextEntry::make('currency')->label('Currency')
                             ->state(fn (ExpenseMain $record) => fetchcurrencyabb($record->currency)),
 
+                        TextEntry::make('payment_mode')->label('Payment')->badge()
+                            ->formatStateUsing(fn ($state) => ChequePayment::label($state))
+                            ->color(fn ($state) => ChequePayment::isCredit($state) ? 'info' : 'success'),
+
+                        // a Credit Party cheque has no bank: it is owed to the party
                         TextEntry::make('expense_account')->label('Bank')->html()->columnSpan(2)
+                            ->visible(fn (ExpenseMain $record) => ! ChequePayment::isCredit($record->payment_mode))
                             ->state(fn (ExpenseMain $record) => new HtmlString(LegacyList::accountPath($record->expense_account, withCurrency: true, withBranch: true))),
 
                         TextEntry::make('party')->label('Party')->placeholder('-')

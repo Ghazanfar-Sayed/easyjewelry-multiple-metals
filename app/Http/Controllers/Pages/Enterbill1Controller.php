@@ -2,10 +2,16 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Exceptions\SupplierCreditException;
 use App\Models\BillNumber;
+use App\Support\BillImport;
+use App\Support\BillReference;
+use App\Support\ClassicDocumentInput;
 use App\Support\FormOnce;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\SupplierCredit;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +36,15 @@ class Enterbill1Controller extends PageController
 
     public function store(Request $request)
     {
+        // FTA plan F5: the import details (customs declaration, import VAT, country of origin)
+        if (($importError = BillImport::fromClassic($request->all())[1]) !== null) {
+            return swal_redirect('Please try again !', $importError['message']);
+        }
+
+        // FTA plan F10: a supplier's invoice number is entered on one bill only
+        if (($refError = BillReference::duplicateError($request->input('party'), $request->input('billrefnumber'), null)) !== null) {
+            return swal_redirect('Please try again !', $refError);
+        }
         if (! $request->has('saveenterbill')) {
             return back();
         }
@@ -38,6 +53,12 @@ class Enterbill1Controller extends PageController
         if (($untraded = Metal::untradedItems($request->input('enterbillbranch'), (array) $request->input('item_id', []))) !== []) {
             return swal_redirect('Please try again !', Metal::untradedMessage($request->input('enterbillbranch'), $untraded));
         }
+        // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
+        // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
+        if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateenterbill')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicDocumentInput::normalize($request, 'bill', 'exchangerateenterbill');
 
         $branch = $request->query('branch');
         validatepermission(Legacy::sessionBranch(), $branch);
@@ -63,7 +84,7 @@ class Enterbill1Controller extends PageController
         $countrowtypes = (array) $request->input('countrowtypes', []);
         $dgweight = (array) $request->input('dgweight', []);
         $dgweighttag = (array) $request->input('dgweighttag', []);
-                $paymentmethod = (array) $request->input('paymentmethod', []);
+        $paymentmethod = (array) $request->input('paymentmethod', []);
         $paymentbank = (array) $request->input('paymentbank', []);
         $paymentamount = (array) $request->input('paymentamount', []);
 
@@ -79,9 +100,12 @@ class Enterbill1Controller extends PageController
                 $productsubtotal, $productvat, $producttotal, $productbarcodeable, $dproductid, $countrowtypes,
                 $dgweight, $dgweighttag, $paymentmethod, $paymentbank, $paymentamount
             ) {
+                // supplier credit applied (App\Support\SupplierCredit), checked with the supplier locked
+                $suppliercredit = SupplierCredit::guardClassic($request, (int) $enterbillbranch, (float) $totalmaking);
+
                 $bill_id = BillNumber::take($enterbillbranch, $request->input('billnumber'));
 
-                DB::table('tbl_bill')->insert([
+                DB::table('tbl_bill')->insert(BillImport::fromClassic($request->all())[0] + [
                     'id' => $bill_id,
                     'billtype' => $request->input('billtype'),
                     'billhedgetype' => $request->input('billhedgetype'),
@@ -104,6 +128,7 @@ class Enterbill1Controller extends PageController
                     'roundoff' => (float) $request->input('roundingamount', 0),
                     'total' => (float) $request->input('totalamountshow', 0),
                     'purchaser' => $request->input('billpurchaser'),
+                    'supplier_credit' => $suppliercredit,
                     'creator' => $userid,
                     'branch' => $enterbillbranch,
                 ]);
@@ -123,7 +148,7 @@ class Enterbill1Controller extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $enterbillbranch,
-                    ]);
+                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if (($productbarcodeable[$i] ?? null) == 1) {
                         foreach (array_keys($dproductid, $item_id[$i]) as $x) {
@@ -232,6 +257,10 @@ class Enterbill1Controller extends PageController
 
                 return $bill_id;
             });
+        } catch (SupplierCreditException $e) {
+            FormOnce::release();
+
+            return swal_redirect(SupplierCreditException::TITLE, $e->getMessage())->withInput();
         } catch (QueryException $e) {
             // legacy re-rendered the page in silence: the bill was gone and nothing said so
             report($e);

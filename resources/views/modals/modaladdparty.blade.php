@@ -1,8 +1,5 @@
 {{-- Port of modals/modaladdparty.php (POST handler: Modals\ModaladdpartyController) --}}
 @php($sessionbranchid = \App\Support\Legacy::branch())
-<style>
-  .iti { width: 88%; }
-</style>
 <form type="action" method="post" id="addpartyform" action="{{ url('/modals/modaladdparty') }}">
 @csrf
 <div class="modal fade" id="addpartymodal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
@@ -81,14 +78,7 @@
 
                   <div class="col-md-6">
 
-                  <label>Contact Number</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                  <div class="input-group">
-                    <input type="text" class="form-control" id="numberformatteraddparty"    autocomplete="off"  required>
-                    <div class="input-group-append">
-                      <span class="input-group-text"><i class="fas fa-phone" style="color:black"></i></span>
-                    </div>
-                    <input class="contact_numberaddparty"  id="contact_numberaddparty" name="contact_numberaddparty" style="display:none;"/>
-                  </div>
+                  @include('modals.partials.party-phone-field', ['s' => 'addparty'])
 
               </div>
 
@@ -126,7 +116,7 @@
 
               <label>TRN</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                     <div class="input-group">
-                      <input  class="form-control trnaddparty" name="trnaddparty" id="trnaddparty"  autocomplete="off" >
+                      <input  class="form-control trnaddparty" name="trnaddparty" id="trnaddparty"  autocomplete="off" inputmode="numeric" placeholder="15 digits" title="A UAE TRN is 15 digits">
                       <div class="input-group-append">
                         <span class="input-group-text"><i class="fas fa-file-signature" style="color:black"></i></span>
                       </div>
@@ -156,7 +146,9 @@
                       </div>
                                       </div>
 
+                    @include('modals.partials.party-tax-fields', ['s' => 'addparty'])
 
+                    <div class="col-md-12"><hr style="margin:6px 0"><b>KYC</b></div>
 
                     <div class="col-md-6">
 
@@ -200,13 +192,7 @@
 
                     <div class="col-md-6">
 
-                <label>Nationality</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                        <div class="input-group">
-                          <input  class="form-control" name="nationalityaddparty" id="nationalityaddparty"  autocomplete="off" >
-                          <div class="input-group-append">
-                            <span class="input-group-text"><i class="fas fa-question" style="color:black"></i></span>
-                          </div>
-                  </div>
+                @include('modals.partials.party-nationality-field', ['s' => 'addparty'])
 
 
               </div>
@@ -338,7 +324,7 @@
   <script>
           $(document).ready (function (){
 
-              $('#trnaddparty').mask('999999999999999');
+              // not masked: a mask dropped a 16th digit silently; the server refuses a wrong TRN with its reason (PartyTax::fromInput())
 
               $('#currencyaddparty').val(1);
 
@@ -374,17 +360,6 @@
                });
 
 
-               var numberformatteraddparty = document.querySelector("#numberformatteraddparty");
-               var itiaddparty = window.intlTelInput(numberformatteraddparty, {
-                  utilsScript:"https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.13/js/utils.js",
-                  autoPlaceholder : "aggressive",
-                  initialCountry :"ae",
-                  separateDialCode: true,
-                });
-
-                $("#addpartyform").on("submit", function () {
-                    $('#contact_numberaddparty').val(itiaddparty.getNumber());
-                });
 
 
 

@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Support\InvoiceMath;
+use App\Support\ClassicInvoiceInput;
+use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +48,12 @@ class Createinvoice2Controller extends PageController
         if (($untraded = Metal::untradedItems($request->input('createinvoicebranch'), (array) $request->input('item_id', []))) !== []) {
             return swal_redirect('Please try again !', Metal::untradedMessage($request->input('createinvoicebranch'), $untraded));
         }
+        // FTA plan F19: the post is checked, then its lines and totals are worked out again on the
+        // server (App\Support\ClassicInvoiceInput) — the VAT never comes from the browser
+        if (($inputError = ClassicInvoiceInput::error($request, 'exchangeratecreateinvoice')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangeratecreateinvoice');
 
         $vat_rate = (float) cfg('vat_rate');
         $userid = Legacy::userId();
@@ -61,7 +71,11 @@ class Createinvoice2Controller extends PageController
         }
 
         try {
-            DB::transaction(function () use ($request, $branch, $userid, $invoice_id, $createinvoicebranch, $date, $subtotalmaking, $totalmaking, $producttotalmaking) {
+            DB::transaction(function () use ($request, $branch, $userid, &$invoice_id, $createinvoicebranch, $date, $subtotalmaking, $totalmaking, $producttotalmaking) {
+
+                // FTA plan F10: the number is taken with the counter row locked (InvoiceNumber::take), which moves the counter
+
+                $invoice_id = InvoiceNumber::take($createinvoicebranch, $invoice_id) ?? $invoice_id;
 
                 DB::table('tbl_invoice')->insert([
                     'id' => $invoice_id,
@@ -74,6 +88,10 @@ class Createinvoice2Controller extends PageController
                     'metalgrate' => (float) $request->input('metalgrate'),
                     'metalexchangerate' => (float) $request->input('metalexchangerate'),
                     'date' => $date,
+                    // FTA plan R1.3: the date of supply (null: the invoice date)
+                    'supply_date' => ClassicInvoiceInput::supplyDate($request, $date),
+                    // E-invoicing W0: the payment due date (blank = date + payment terms)
+                    'due_date' => \App\Support\EInvoiceSettings::dueDate($request->input('due_date'), $date),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $request->input('currency'),
                     'exchangerate' => (float) $request->input('exchangeratecreateinvoice'),
@@ -90,18 +108,6 @@ class Createinvoice2Controller extends PageController
                     'creator' => $userid,
                     'branch' => $createinvoicebranch,
                 ]);
-
-                // update tbl_invoice_number set branch_N = branch_N + 1 where id = 1
-                $branch_name = match ($createinvoicebranch) {
-                    1 => 'branch_1',
-                    2 => 'branch_2',
-                    3 => 'branch_3',
-                    4 => 'branch_4',
-                    default => null,
-                };
-                if ($branch_name !== null) {
-                    DB::table('tbl_invoice_number')->where('id', 1)->increment($branch_name);
-                }
 
                 $item_id = (array) $request->input('item_id', []);
                 $productdetailsid = (array) $request->input('productdetailsid', []);
@@ -133,7 +139,7 @@ class Createinvoice2Controller extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $createinvoicebranch,
-                    ]);
+                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if ((int) ($productbarcodeable[$i] ?? 0) == 1) {
 

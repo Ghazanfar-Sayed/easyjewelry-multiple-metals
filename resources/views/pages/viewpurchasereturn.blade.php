@@ -19,10 +19,14 @@
           <div class="col-sm-6 text-right">
             @if (\App\Support\LegacyAccess::can('purchase_return.print'))
             <a class="btn btn-success" href="{{ url('/admin/print/debit-note/'.(int) request()->query('id')) }}" target="_blank"><i class="fas fa-print"></i> Print Debit Note</a>
+            @include('partials.print-choice', ['printUrl' => url('/admin/print/debit-note/'.(int) request()->query('id')), 'kind' => 'purchasereturn', 'showNormal' => false])
             @endif
             @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/purchasereturnaudit') }}?purchasereturn={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
             @endif
+            {{-- E-invoicing register (B2): Draft / Due in N days / OVERDUE / Posted badge and the Post button --}}
+            @include('partials.einvoice-status', ['type' => 'purchasereturn', 'row' => $roweditpurchasereturn])
+            @include('partials.void-actions', ['onViewPage' => true, 'row' => $roweditpurchasereturn, 'type' => 22, 'noun' => 'purchase return'])
           </div>
         </div>
       </div><!-- /.container-fluid -->
@@ -30,6 +34,7 @@
 
     <!-- Main content -->
     <section class="content">
+      @include('partials.void-banner', ['kind' => 'purchasereturn', 'id' => $roweditpurchasereturn->id ?? 0])
 
       <!-- Default box -->
       <div class="card">
@@ -633,7 +638,7 @@ $.ajax({
 
 
                         var subtotal = (Number(totalmaking) + Number(metalvalue)) / Number($('#exchangerateeditpurchasereturn').val().replace(/,/g,''));
-                        var vat = Number(totalmaking) *  (vat_rate/100);
+                        var vat = (Number(totalmaking) / Number($('#exchangerateeditpurchasereturn').val().replace(/,/g,''))) * (vat_rate/100); // making in the document currency (FTA plan F4)
                         var total = subtotal + vat;
 
 

@@ -2,7 +2,13 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Exceptions\SupplierCreditException;
+use App\Support\BillImport;
+use App\Support\BillReference;
+use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
+use App\Support\SupplierCredit;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -68,6 +74,15 @@ class EditbillwholesaleController extends PageController
     /** Legacy isset($_POST['saveeditbill']) block. */
     public function store(Request $request)
     {
+        // FTA plan F5: the import details (customs declaration, import VAT, country of origin)
+        if (($importError = BillImport::fromClassic($request->all())[1]) !== null) {
+            return swal_redirect('Please try again !', $importError['message']);
+        }
+
+        // FTA plan F10: a supplier's invoice number is entered on one bill only
+        if (($refError = BillReference::duplicateError($request->input('party'), $request->input('billrefnumber'), (int) $request->query('id'))) !== null) {
+            return swal_redirect('Please try again !', $refError);
+        }
         $vars = $this->load($request);
         $id = $vars['id'];
         $branch = $vars['branch'];
@@ -75,6 +90,13 @@ class EditbillwholesaleController extends PageController
         if (! $request->has('saveeditbill')) {
             return back();
         }
+
+        // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
+        // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
+        if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateeditbill')) !== null) {
+            return swal_redirect('Please try again !', $inputError)->withInput();
+        }
+        ClassicDocumentInput::normalize($request, 'bill', 'exchangerateeditbill');
 
         $vat_rate = (float) cfg('vat_rate');
         $userid = Legacy::userId();
@@ -117,185 +139,56 @@ class EditbillwholesaleController extends PageController
             $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
         }
 
-        DB::transaction(function () use (
-            $request, $id, $branch, $userid, $date, $editbillbranch, $subtotalmaking, $totalmaking,
-            $producttotalmaking, $item_ids, $productindetailsid, $productdesc, $productpurity, $productqty,
-            $productgweight, $productpweight, $productunitmaking, $productsubtotal, $productvat, $producttotal,
-            $productbarcodeable, $dproductid, $countrowtypes, $dnotavailable, $dgweight, $dgweighttag, $dremarks,
-            $dlocation, $dbarcode, $did, $paymentmethod, $paymentbank, $paymentamount
-        ) {
-            $billAuditBefore = captureBillState($id);
+        try {
+            DB::transaction(function () use (
+                $request, $id, $branch, $userid, $date, $editbillbranch, $subtotalmaking, $totalmaking,
+                $producttotalmaking, $item_ids, $productindetailsid, $productdesc, $productpurity, $productqty,
+                $productgweight, $productpweight, $productunitmaking, $productsubtotal, $productvat, $producttotal,
+                $productbarcodeable, $dproductid, $countrowtypes, $dnotavailable, $dgweight, $dgweighttag, $dremarks,
+                $dlocation, $dbarcode, $did, $paymentmethod, $paymentbank, $paymentamount
+            ) {
+                $billAuditBefore = captureBillState($id);
 
-            foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $rowbilldetail) {
-                $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
+                // supplier credit applied (App\Support\SupplierCredit): this bill's own effect is left out
+                // of the credit available, so it is checked before its rows are rewritten
+                $suppliercredit = SupplierCredit::guardClassic($request, (int) $branch, (float) $totalmaking, (int) $id);
 
-                if (($rowitemtype->barcodeable ?? null) == 1) {
-                    DB::table('tbl_item_barcode')
-                        ->where('in_type', 1)
-                        ->where('in_ref_details_id', $rowbilldetail->id)
-                        ->where('layaway', 0)
-                        ->where('available', 0)
-                        ->where('soldtoshopify', 0)
-                        ->delete();
-                } elseif (($rowitemtype->barcodeable ?? null) == 2) {
-                    DB::table('tbl_item_nonbarcode')
-                        ->where('item_id', $rowbilldetail->item_id)
-                        ->where('branch', $rowbilldetail->branch)
-                        ->update([
-                            'rem_qty' => DB::raw('rem_qty - '.(float) $rowbilldetail->quantity),
-                            'rem_gweight' => DB::raw('rem_gweight - '.(float) $rowbilldetail->gweight),
-                            'rem_pweight' => DB::raw('rem_pweight - '.(float) $rowbilldetail->pweight),
-                        ]);
-                }
-            }
+                foreach (DB::table('tbl_bill_details')->where('bill_id', $id)->get() as $rowbilldetail) {
+                    $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
 
-            DB::table('tbl_bill_details')->where('bill_id', $id)->delete();
-
-            DB::table('tbl_transaction_currency')->where('billidpaidvat', $id)->delete();
-
-            DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
-
-            DB::table('tbl_transaction_currency')->where('billidpaid', $id)->delete();
-
-            $updated = DB::table('tbl_bill')->where('id', $id)->update([
-                'billtype' => (int) $request->input('billtype'),
-                'billhedgetype' => (int) $request->input('billhedgetype'),
-                'billtax' => (int) $request->input('billtax'),
-                'billrefnumber' => (string) $request->input('billrefnumber'),
-                'metalozrate' => (float) $request->input('metalozrate', 0),
-                'metalgrate' => (float) $request->input('metalgrate', 0),
-                'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
-                'date' => $date,
-                'party' => (int) $request->input('party'),
-                'currency' => (int) $request->input('currency'),
-                'exchangerate' => (float) $request->input('exchangerateeditbill', 0),
-                'totalquantity' => (float) $request->input('totalquantityshow', 0),
-                'totalgweight' => (float) $request->input('totalgweightshow', 0),
-                'totalpweight' => (float) $request->input('totalpweightshow', 0),
-                'subtotalmaking' => $subtotalmaking,
-                'totalmaking' => $totalmaking,
-                'subtotal' => (float) $request->input('subtotalamountshow', 0),
-                'vat' => (float) $request->input('vatamountshow', 0),
-                'roundoff' => (float) $request->input('roundingamount', 0),
-                'total' => (float) $request->input('totalamountshow', 0),
-                'purchaser' => (int) $request->input('billpurchaser'),
-            ]);
-
-            // Legacy: if( $update->execute() ) — a prepared update "executes" successfully even when 0 rows change.
-            $bill_id = $id;
-
-            for ($i = 0; $i < count($item_ids); $i++) {
-                $detailrow = [
-                    'bill_id' => $bill_id,
-                    'item_id' => (int) ($item_ids[$i] ?? 0),
-                    'description' => (string) ($productdesc[$i] ?? ''),
-                    'purity' => (float) ($productpurity[$i] ?? 0),
-                    'quantity' => (float) ($productqty[$i] ?? 0),
-                    'gweight' => (float) ($productgweight[$i] ?? 0),
-                    'pweight' => (float) ($productpweight[$i] ?? 0),
-                    'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
-                    'totalmaking' => (float) ($producttotalmaking[$i] ?? 0),
-                    'subtotal' => (float) ($productsubtotal[$i] ?? 0),
-                    'vat' => (float) ($productvat[$i] ?? 0),
-                    'total' => (float) ($producttotal[$i] ?? 0),
-                    'branch' => $editbillbranch,
-                ];
-
-                try {
-                    if (($productindetailsid[$i] ?? '') != '') {
-                        // Legacy re-inserted the row with its previous id.
-                        $bill_id_details = (int) $productindetailsid[$i];
-                        DB::table('tbl_bill_details')->insert(['id' => $bill_id_details] + $detailrow);
-                    } else {
-                        // Legacy read SHOW TABLE STATUS ... Auto_increment before inserting; insertGetId yields the same id.
-                        $bill_id_details = DB::table('tbl_bill_details')->insertGetId($detailrow);
-                    }
-                } catch (QueryException) {
-                    // Legacy: if($insert->execute()) was false — the row (and its barcodes / non-barcode stock) was skipped.
-                    continue;
-                }
-
-                if (($productbarcodeable[$i] ?? null) == 1) {
-                    foreach (array_keys($dproductid, $item_ids[$i] ?? null) as $x) {
-                        if ($i != ($countrowtypes[$x] ?? null) || ($dnotavailable[$x] ?? '') == 'readonly') {
-                            continue;
-                        }
-
-                        $in_type = 1;
-
-                        $pweight = (float) ($dgweight[$x] ?? 0) * (float) ($productpurity[$i] ?? 0);
-
-                        $barcoderow = [
-                            'in_type' => $in_type,
-                            'in_ref_id' => $bill_id,
-                            'in_ref_details_id' => $bill_id_details,
-                            'item_id' => (int) ($item_ids[$i] ?? 0),
-                            'description' => (string) ($productdesc[$i] ?? ''),
-                            'purity' => (float) ($productpurity[$i] ?? 0),
-                            'gweight' => (float) ($dgweight[$x] ?? 0),
-                            'gweighttag' => (float) ($dgweighttag[$x] ?? 0),
-                            'remarks' => (string) ($dremarks[$x] ?? ''),
-                            'location' => (int) ($dlocation[$x] ?? 0),
-                            'pweight' => $pweight,
-                            'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
-                            'branch' => $editbillbranch,
-                        ];
-
-                        try {
-                            if (($dbarcode[$x] ?? '') != 'NEW' && ($did[$x] ?? '') != '') {
-                                $dbarcodeval = (string) $dbarcode[$x];
-                                $didval = (int) $did[$x];
-
-                                DB::table('tbl_item_barcode')->insert(['id' => $didval, 'barcode' => $dbarcodeval] + $barcoderow);
-                            } else {
-                                // Legacy: $did = SHOW TABLE STATUS Auto_increment; $dbarcode = generatebarcode($did); insert with both.
-                                $didval = DB::table('tbl_item_barcode')->insertGetId($barcoderow);
-                                $dbarcodeval = generatebarcode($didval);
-                                DB::table('tbl_item_barcode')->where('id', $didval)->update(['barcode' => $dbarcodeval]);
-                            }
-                        } catch (QueryException) {
-                            // Legacy: $insert->execute() failed silently (duplicate id / barcode).
-                            continue;
-                        }
-                    }
-                } elseif (($productbarcodeable[$i] ?? null) == 2) {
-                    $count = DB::table('tbl_item_nonbarcode')
-                        ->where('item_id', (int) ($item_ids[$i] ?? 0))
-                        ->where('branch', $editbillbranch)
-                        ->count();
-
-                    if ($count == 1) {
-                        nonbarcode_blend_rate((int) ($item_ids[$i] ?? 0), $editbillbranch, (float) ($productgweight[$i] ?? 0), (float) ($productunitmaking[$i] ?? 0));
-
+                    if (($rowitemtype->barcodeable ?? null) == 1) {
+                        DB::table('tbl_item_barcode')
+                            ->where('in_type', 1)
+                            ->where('in_ref_details_id', $rowbilldetail->id)
+                            ->where('layaway', 0)
+                            ->where('available', 0)
+                            ->where('soldtoshopify', 0)
+                            ->delete();
+                    } elseif (($rowitemtype->barcodeable ?? null) == 2) {
                         DB::table('tbl_item_nonbarcode')
-                            ->where('item_id', (int) ($item_ids[$i] ?? 0))
-                            ->where('branch', $editbillbranch)
+                            ->where('item_id', $rowbilldetail->item_id)
+                            ->where('branch', $rowbilldetail->branch)
                             ->update([
-                                'rem_qty' => DB::raw('rem_qty + '.(float) ($productqty[$i] ?? 0)),
-                                'rem_gweight' => DB::raw('rem_gweight + '.(float) ($productgweight[$i] ?? 0)),
-                                'rem_pweight' => DB::raw('rem_pweight + '.(float) ($productpweight[$i] ?? 0)),
+                                'rem_qty' => DB::raw('rem_qty - '.(float) $rowbilldetail->quantity),
+                                'rem_gweight' => DB::raw('rem_gweight - '.(float) $rowbilldetail->gweight),
+                                'rem_pweight' => DB::raw('rem_pweight - '.(float) $rowbilldetail->pweight),
                             ]);
-                    } else {
-                        DB::table('tbl_item_nonbarcode')->insert([
-                            'item_id' => (int) ($item_ids[$i] ?? 0),
-                            'rem_qty' => (float) ($productqty[$i] ?? 0),
-                            'rem_gweight' => (float) ($productgweight[$i] ?? 0),
-                            'rem_pweight' => (float) ($productpweight[$i] ?? 0),
-                            'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
-                            'branch' => $editbillbranch,
-                        ]);
                     }
                 }
-            }
 
-            if ((int) $request->input('billhedgetype') == 1) {
-                $amount = (float) $request->input('subtotalamountshow', 0) - array_sum($producttotalmaking);
-                $memo = 'Bill #'.$bill_id;
-                $type = 1;
+                DB::table('tbl_bill_details')->where('bill_id', $id)->delete();
 
-                DB::table('tbl_fix_metal')->insert([
-                    'type' => $type,
-                    'fixingrefnumber' => $memo,
+                DB::table('tbl_transaction_currency')->where('billidpaidvat', $id)->delete();
+
+                DB::table('tbl_fix_metal')->where('bill_id', $id)->delete();
+
+                DB::table('tbl_transaction_currency')->where('billidpaid', $id)->delete();
+
+                $updated = DB::table('tbl_bill')->where('id', $id)->update(BillImport::fromClassic($request->all())[0] + [
+                    'billtype' => (int) $request->input('billtype'),
+                    'billhedgetype' => (int) $request->input('billhedgetype'),
+                    'billtax' => (int) $request->input('billtax'),
+                    'billrefnumber' => (string) $request->input('billrefnumber'),
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
@@ -303,39 +196,177 @@ class EditbillwholesaleController extends PageController
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $request->input('currency'),
                     'exchangerate' => (float) $request->input('exchangerateeditbill', 0),
-                    'memo' => $memo,
-                    'pweight' => (float) $request->input('totalpweightshow', 0),
-                    'amount' => $amount,
-                    'branch' => $editbillbranch,
-                    'creator' => $userid,
-                    'bill_id' => $bill_id,
+                    'totalquantity' => (float) $request->input('totalquantityshow', 0),
+                    'totalgweight' => (float) $request->input('totalgweightshow', 0),
+                    'totalpweight' => (float) $request->input('totalpweightshow', 0),
+                    'subtotalmaking' => $subtotalmaking,
+                    'totalmaking' => $totalmaking,
+                    'subtotal' => (float) $request->input('subtotalamountshow', 0),
+                    'vat' => (float) $request->input('vatamountshow', 0),
+                    'roundoff' => (float) $request->input('roundingamount', 0),
+                    'total' => (float) $request->input('totalamountshow', 0),
+                    'purchaser' => (int) $request->input('billpurchaser'),
+                    'supplier_credit' => $suppliercredit,
                 ]);
-            }
 
-            if (count($paymentmethod) > 0) {
-                for ($i = 0; $i < count($paymentmethod); $i++) {
-                    $one = 1;
-                    $memo = 'Paid Bill #'.$bill_id;
+                // Legacy: if( $update->execute() ) — a prepared update "executes" successfully even when 0 rows change.
+                $bill_id = $id;
 
-                    DB::table('tbl_transaction_currency')->insert([
-                        'type' => $one,
-                        'method' => (int) ($paymentmethod[$i] ?? 0),
+                for ($i = 0; $i < count($item_ids); $i++) {
+                    $detailrow = [
+                        'bill_id' => $bill_id,
+                        'item_id' => (int) ($item_ids[$i] ?? 0),
+                        'description' => (string) ($productdesc[$i] ?? ''),
+                        'purity' => (float) ($productpurity[$i] ?? 0),
+                        'quantity' => (float) ($productqty[$i] ?? 0),
+                        'gweight' => (float) ($productgweight[$i] ?? 0),
+                        'pweight' => (float) ($productpweight[$i] ?? 0),
+                        'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
+                        'totalmaking' => (float) ($producttotalmaking[$i] ?? 0),
+                        'subtotal' => (float) ($productsubtotal[$i] ?? 0),
+                        'vat' => (float) ($productvat[$i] ?? 0),
+                        'total' => (float) ($producttotal[$i] ?? 0),
+                        'branch' => $editbillbranch,
+                    ] + TaxCodeOverride::columnsFromRequest($request, $i); // FTA plan R1.1: a tax code chosen for the line
+
+                    try {
+                        if (($productindetailsid[$i] ?? '') != '') {
+                            // Legacy re-inserted the row with its previous id.
+                            $bill_id_details = (int) $productindetailsid[$i];
+                            DB::table('tbl_bill_details')->insert(['id' => $bill_id_details] + $detailrow);
+                        } else {
+                            // Legacy read SHOW TABLE STATUS ... Auto_increment before inserting; insertGetId yields the same id.
+                            $bill_id_details = DB::table('tbl_bill_details')->insertGetId($detailrow);
+                        }
+                    } catch (QueryException) {
+                        // Legacy: if($insert->execute()) was false — the row (and its barcodes / non-barcode stock) was skipped.
+                        continue;
+                    }
+
+                    if (($productbarcodeable[$i] ?? null) == 1) {
+                        foreach (array_keys($dproductid, $item_ids[$i] ?? null) as $x) {
+                            if ($i != ($countrowtypes[$x] ?? null) || ($dnotavailable[$x] ?? '') == 'readonly') {
+                                continue;
+                            }
+
+                            $in_type = 1;
+
+                            $pweight = (float) ($dgweight[$x] ?? 0) * (float) ($productpurity[$i] ?? 0);
+
+                            $barcoderow = [
+                                'in_type' => $in_type,
+                                'in_ref_id' => $bill_id,
+                                'in_ref_details_id' => $bill_id_details,
+                                'item_id' => (int) ($item_ids[$i] ?? 0),
+                                'description' => (string) ($productdesc[$i] ?? ''),
+                                'purity' => (float) ($productpurity[$i] ?? 0),
+                                'gweight' => (float) ($dgweight[$x] ?? 0),
+                                'gweighttag' => (float) ($dgweighttag[$x] ?? 0),
+                                'remarks' => (string) ($dremarks[$x] ?? ''),
+                                'location' => (int) ($dlocation[$x] ?? 0),
+                                'pweight' => $pweight,
+                                'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
+                                'branch' => $editbillbranch,
+                            ];
+
+                            try {
+                                if (($dbarcode[$x] ?? '') != 'NEW' && ($did[$x] ?? '') != '') {
+                                    $dbarcodeval = (string) $dbarcode[$x];
+                                    $didval = (int) $did[$x];
+
+                                    DB::table('tbl_item_barcode')->insert(['id' => $didval, 'barcode' => $dbarcodeval] + $barcoderow);
+                                } else {
+                                    // Legacy: $did = SHOW TABLE STATUS Auto_increment; $dbarcode = generatebarcode($did); insert with both.
+                                    $didval = DB::table('tbl_item_barcode')->insertGetId($barcoderow);
+                                    $dbarcodeval = generatebarcode($didval);
+                                    DB::table('tbl_item_barcode')->where('id', $didval)->update(['barcode' => $dbarcodeval]);
+                                }
+                            } catch (QueryException) {
+                                // Legacy: $insert->execute() failed silently (duplicate id / barcode).
+                                continue;
+                            }
+                        }
+                    } elseif (($productbarcodeable[$i] ?? null) == 2) {
+                        $count = DB::table('tbl_item_nonbarcode')
+                            ->where('item_id', (int) ($item_ids[$i] ?? 0))
+                            ->where('branch', $editbillbranch)
+                            ->count();
+
+                        if ($count == 1) {
+                            nonbarcode_blend_rate((int) ($item_ids[$i] ?? 0), $editbillbranch, (float) ($productgweight[$i] ?? 0), (float) ($productunitmaking[$i] ?? 0));
+
+                            DB::table('tbl_item_nonbarcode')
+                                ->where('item_id', (int) ($item_ids[$i] ?? 0))
+                                ->where('branch', $editbillbranch)
+                                ->update([
+                                    'rem_qty' => DB::raw('rem_qty + '.(float) ($productqty[$i] ?? 0)),
+                                    'rem_gweight' => DB::raw('rem_gweight + '.(float) ($productgweight[$i] ?? 0)),
+                                    'rem_pweight' => DB::raw('rem_pweight + '.(float) ($productpweight[$i] ?? 0)),
+                                ]);
+                        } else {
+                            DB::table('tbl_item_nonbarcode')->insert([
+                                'item_id' => (int) ($item_ids[$i] ?? 0),
+                                'rem_qty' => (float) ($productqty[$i] ?? 0),
+                                'rem_gweight' => (float) ($productgweight[$i] ?? 0),
+                                'rem_pweight' => (float) ($productpweight[$i] ?? 0),
+                                'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
+                                'branch' => $editbillbranch,
+                            ]);
+                        }
+                    }
+                }
+
+                if ((int) $request->input('billhedgetype') == 1) {
+                    $amount = (float) $request->input('subtotalamountshow', 0) - array_sum($producttotalmaking);
+                    $memo = 'Bill #'.$bill_id;
+                    $type = 1;
+
+                    DB::table('tbl_fix_metal')->insert([
+                        'type' => $type,
+                        'fixingrefnumber' => $memo,
+                        'metalozrate' => (float) $request->input('metalozrate', 0),
+                        'metalgrate' => (float) $request->input('metalgrate', 0),
+                        'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
                         'date' => $date,
                         'party' => (int) $request->input('party'),
                         'currency' => (int) $request->input('currency'),
+                        'exchangerate' => (float) $request->input('exchangerateeditbill', 0),
                         'memo' => $memo,
-                        'transactionrefnumber' => $memo,
-                        'bank_account' => (int) ($paymentbank[$i] ?? 0),
-                        'amount' => (float) ($paymentamount[$i] ?? 0),
-                        'billidpaid' => $bill_id,
+                        'pweight' => (float) $request->input('totalpweightshow', 0),
+                        'amount' => $amount,
+                        'branch' => $editbillbranch,
                         'creator' => $userid,
-                        'branch' => (int) $branch,
+                        'bill_id' => $bill_id,
                     ]);
                 }
-            }
 
-            recordBillAudit($id, 'Edited', $userid, $billAuditBefore);
-        });
+                if (count($paymentmethod) > 0) {
+                    for ($i = 0; $i < count($paymentmethod); $i++) {
+                        $one = 1;
+                        $memo = 'Paid Bill #'.$bill_id;
+
+                        DB::table('tbl_transaction_currency')->insert([
+                            'type' => $one,
+                            'method' => (int) ($paymentmethod[$i] ?? 0),
+                            'date' => $date,
+                            'party' => (int) $request->input('party'),
+                            'currency' => (int) $request->input('currency'),
+                            'memo' => $memo,
+                            'transactionrefnumber' => $memo,
+                            'bank_account' => (int) ($paymentbank[$i] ?? 0),
+                            'amount' => (float) ($paymentamount[$i] ?? 0),
+                            'billidpaid' => $bill_id,
+                            'creator' => $userid,
+                            'branch' => (int) $branch,
+                        ]);
+                    }
+                }
+
+                recordBillAudit($id, 'Edited', $userid, $billAuditBefore);
+            });
+        } catch (SupplierCreditException $e) {
+            return swal_redirect(SupplierCreditException::TITLE, $e->getMessage())->withInput();
+        }
 
         if (count($dproductid) > 0) {
             $type = 1;

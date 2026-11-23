@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -39,7 +40,7 @@ class SalesreportbypartyController extends PageController
         $totaltotalsales = 0;
 
         // every party's invoice sums in one grouped query (was 7 queries per party)
-        $sums = DB::table('tbl_invoice')
+        $sums = VoidedDocument::notVoided(DB::table('tbl_invoice'))
             ->whereBetween('date', [$fromdate, $todate])
             ->selectRaw('party,
                 sum(totalpweight) as spweight, sum(totalgweight) as sgweight,

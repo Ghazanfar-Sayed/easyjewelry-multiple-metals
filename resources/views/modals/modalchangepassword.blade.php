@@ -25,7 +25,8 @@
 
                   <div class="form-group">
                     <label for="exampleInputPassword1">New Password<font color="red"> --></font></label>
-                    <input type="password" class="form-control" name="txtnewpass" required>
+                    <input type="password" class="form-control" name="txtnewpass" autocomplete="new-password" required>
+                    <small class="form-text text-muted">{{ \App\Support\PasswordPolicy::describe() }}</small>
                   </div>
 
                   <div class="form-group">

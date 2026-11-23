@@ -595,7 +595,8 @@ class ShareholdersAccountTest extends TestCase
         $this->assertFalse(DB::table('tbl_party')->where('branch', $empty)->exists());
     }
 
-    public function test_a_branch_over_the_licence_limit_takes_it_along(): void
+    /** FTA plan F20: records are never purged automatically — a branch above the licence limit is kept. */
+    public function test_a_branch_over_the_licence_limit_is_kept_with_it(): void
     {
         DB::table('tbl_party')->where('id', $this->secondPartner)->delete();
         DB::table('tbl_party')->where('id', $this->partner)->update(['currency_opening_balance' => 0, 'metal_opening_balance' => 0]);
@@ -604,7 +605,7 @@ class ShareholdersAccountTest extends TestCase
 
         (new Housekeeping)->terminate(Request::create('/')->setUserResolver(fn () => $this->admin), new Response);
 
-        $this->assertFalse(DB::table('tbl_branch')->where('id', $this->branch)->exists());
-        $this->assertFalse(DB::table('tbl_account')->where('id', $this->account)->exists());
+        $this->assertTrue(DB::table('tbl_branch')->where('id', $this->branch)->exists());
+        $this->assertTrue(DB::table('tbl_account')->where('id', $this->account)->exists());
     }
 }

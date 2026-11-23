@@ -22,10 +22,15 @@ class EnsureAllowedUrl
     protected const ALIASES = [
         'tradingprofitandloss' => 'profitandlosssheet',
         'trialbalance' => 'profitandlosssheet',
+        'generalledger' => 'profitandlosssheet',
+        // FTA plan R1.4: account numbers
+        'accountcodes' => 'viewaccounts',
         'yearendstatement' => 'profitandlosssheet',
         'barcodehistory' => 'viewbarcodes',
         'stockledger' => 'viewitems',
         'transactionsearch' => 'viewparties',
+        // Party Balances split by the user who created each movement
+        'partybalancesbysalesman' => 'partybalances',
         'salesreportbysupplier' => 'salesreportbyitem',
         'salesreportbypurity' => 'salesreportbyitem',
         'salesreportbymonth' => 'salesreportbyitem',
@@ -52,11 +57,41 @@ class EnsureAllowedUrl
         'vatreportsalesreturns' => 'vatreport',
         'vatreportpurchasereturns' => 'vatreport',
         'vatreportreceived' => 'vatreport',
+        // FTA plan F12: the VAT 201 return (marking it filed is for administrators only)
+        'vatreturn' => 'vatreport',
+        'vatreturnfile' => 'vatreport',
+        'ftaauditfile' => 'vatreport',
+        // UAE Corporate Tax (posting the provision is for administrators only)
+        'corporatetax' => 'vatreport',
+        'corporatetaxpost' => 'vatreport',
+        'corporatetaxprint' => 'vatreport',
+        'voideddocuments' => 'vatreport',
+        // E-invoicing register (B2): the list is for VAT report users; posting needs einvoice_post
+        'einvoicing' => 'vatreport',
+        // E-invoicing W3: received e-invoices are seen by VAT report users; the actions check einvoice_inbound
+        'einvoicereceived' => 'vatreport',
+        'einvoicereceivedxml' => 'vatreport',
+        'einvoicereceivedfetch' => 'vatreport',
+        'einvoicereceivedupload' => 'vatreport',
+        'einvoicereceivedtest' => 'vatreport',
+        'einvoicereceivedmatch' => 'vatreport',
+        'einvoicereceivedignore' => 'vatreport',
+        'einvoicereceivedrestore' => 'vatreport',
+        'einvoicereceivedunmatch' => 'vatreport',
+        'einvoicereceivedparty' => 'vatreport',
+        'debitnote' => 'createinvoice',
+        // supplier credit applied to a saved bill (App\Support\SupplierCredit) is an edit of the bill
+        'applysuppliercredit' => 'editbill',
+        'debitnoteprint' => 'viewinvoices',
         'salesreportfixinvoices' => 'salesreportbyitem',
         'salesreportunfixinvoices' => 'salesreportbyitem',
         'salesreportover55000' => 'salesreportbyparty',
         'salesreportrepeatcustomers' => 'salesreportbyparty',
         'salesreportbynationality' => 'salesreportbyparty',
+        // FTA plan F20: the upload / restore of a backup are posted from Settings > Backup (administrators only)
+        'generalbacupload' => 'generalbac',
+        'generalbacrestore' => 'generalbac',
+        'generalbacarchive' => 'generalbac',
     ];
 
     /** The legacy page (without ".php") whose permission opens "/$page". */

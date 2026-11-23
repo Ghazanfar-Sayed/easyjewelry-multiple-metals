@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Openings\Pages;
 
+use App\Filament\Pages\Barcodes\PrintBatch;
+use App\Filament\Resources\OpeningAudits\OpeningAuditResource;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Openings\Tables\OpeningsTable;
 use App\Filament\Resources\Support\DocumentViewActions;
@@ -65,8 +67,8 @@ class ViewOpening extends ViewRecord
     protected function getHeaderActions(): array
     {
         $record = $this->getRecord();
-        $locked = OpeningsTable::locked($record);
-        $tip = OpeningsTable::lockedTip($record);
+        $locked = OpeningsTable::editLocked($record);
+        $tip = OpeningsTable::piecesEditable($record) ? 'Correct the pieces that are still in stock' : OpeningsTable::lockedTip($record);
 
         return [
             EditAction::make()->color('warning')->disabled($locked)->tooltip($tip),
@@ -74,12 +76,12 @@ class ViewOpening extends ViewRecord
                 ->label('Barcode items')
                 ->icon(Heroicon::OutlinedQrCode)
                 ->color('gray')
-                ->url(\App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => ExchangeMath::OPENING_IN_TYPE, 'id' => $record->getKey()]), shouldOpenInNewTab: true),
+                ->url(PrintBatch::getUrl(['type' => ExchangeMath::OPENING_IN_TYPE, 'id' => $record->getKey()]), shouldOpenInNewTab: true),
             Action::make('log')
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)
                 ->color('info')
-                ->url(fn () => \App\Filament\Resources\OpeningAudits\OpeningAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->url(fn () => OpeningAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
                 ->visible(fn () => Legacy::role() === 1),
         ];
     }

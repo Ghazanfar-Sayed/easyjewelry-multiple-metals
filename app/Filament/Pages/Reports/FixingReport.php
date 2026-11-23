@@ -11,6 +11,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use UnitEnum;
 
 /**
  * Filament replacement for fixingreport.php (FixingreportController) —
@@ -35,7 +36,9 @@ class FixingReport extends ReportPage
 
     protected static ?string $title = 'Fixing Report';
 
-    protected static ?int $navigationSort = 7;
+    protected static string|UnitEnum|null $navigationGroup = 'Stock & Metal';
+
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $slug = 'reports/fixing-report';
 
@@ -51,7 +54,7 @@ class FixingReport extends ReportPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     protected function filterComponents(): array

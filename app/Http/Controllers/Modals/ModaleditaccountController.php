@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Models\Account;
+use App\Support\AccountCodes;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,11 +62,18 @@ class ModaleditaccountController extends Controller
             return swal_redirect('Please try again !', $error);
         }
 
+        // FTA plan R1.4: the optional QuickBooks account number; a form without the field keeps it
+        $code = $request->has('codeeditaccount') ? AccountCodes::normalize($request->input('codeeditaccount')) : AccountCodes::normalize($current->code ?? null);
+        if ($error = AccountCodes::error($code, $id)) {
+            return swal_redirect('Please try again !', $error);
+        }
+
         try {
             DB::table('tbl_account')
                 ->where('id', (int) $request->input('editaccountid'))
                 ->update([
                     'name' => (string) $request->input('nameeditaccount'),
+                    'code' => $code,
                     'type' => $type,
                     'description' => (string) $request->input('descriptioneditaccount'),
                     'currency' => (string) $request->input('currencyeditaccount'),

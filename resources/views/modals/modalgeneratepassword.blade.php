@@ -30,7 +30,7 @@
 
           <input type="text" class="form-control" id="useridforpassword"  name="useridforpassword" value="" style="display:none;">
 
-          <button type="button" class="btn btn-warning" id="generatepassword" data-size="12" data-character-set="a-z,A-Z,0-9,#" style="float:right" >Generate Passowrd</button>
+          <button type="button" class="btn btn-warning" id="generatepassword" data-size="{{ max(12, \App\Support\PasswordPolicy::setting('password_min_length')) }}" data-character-set="a-z,A-Z,0-9,#" style="float:right" >Generate Password</button>
 
           <br>
 
@@ -66,10 +66,14 @@ function randString(){
   if($.inArray('#', dataSet) >= 0){
     possible += '![]{}()%&*$#^<>~@|';
   }
+  // FTA plan F18: one of each kind, so the password policy accepts it
   var text = '';
-  for(var i=0; i < $('#generatepassword').attr('data-size'); i++) {
-    text += possible.charAt(Math.floor(Math.random() * possible.length));
-  }
+  do {
+    text = '';
+    for(var i=0; i < $('#generatepassword').attr('data-size'); i++) {
+      text += possible.charAt(Math.floor(Math.random() * possible.length));
+    }
+  } while (!(/[a-z]/.test(text) && /[A-Z]/.test(text) && /[0-9]/.test(text) && /[^A-Za-z0-9]/.test(text)));
 
   return text;
 

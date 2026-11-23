@@ -144,6 +144,10 @@
 
                             <td>
                             <a type="button" href="{{ url('/bill?id='.$rowbill->id) }}" class="btn btn-success btnprintviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-print"></i></a>
+                            {{-- Port-era: a bill under a self-billing agreement also prints as the Self-Billed Tax Invoice (?format=fta) --}}
+                            @if (\App\Support\TaxInvoice::billSelfBilled($rowbill))
+                            <a type="button" href="{{ url('/bill?id='.$rowbill->id.'&format=fta') }}" target="_blank" class="btn btn-outline-success btn-sm mt-1 btnprintftaviewbill" style="width:100%" title="{{ \App\Support\TaxInvoice::ftaPrintLabel('bill') }}. {{ \App\Support\TaxInvoice::FTA_PRINT_TOOLTIP }}"><i class="fas fa-file-invoice"></i> FTA</a>
+                            @endif
                             @if ($role == 1)
                             {{-- audit log inside the Print cell: the month subtotal rows hard-code 23 columns --}}
                             <a type="button" href="{{ url('/billaudit?bill='.$rowbill->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
@@ -155,16 +159,16 @@
                             </td>
 
                             <td>
-                            <a type="button" href="{{ url('/editbill?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%" disabled><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            @if (\App\Support\VoidedDocument::rowVoided($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@elseif (\App\Support\PostedDocument::rowPosted($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Posted for e-invoicing: final, it cannot be changed">POSTED</span>@else<a type="button" href="{{ url('/editbill?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%" disabled><i style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                             </td>
                             <td>
                             <a type="button" href="{{ url('/viewbillwholesale?id='.$rowbill->id) }}" class="btn btn-primary btnviewviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
                             </td>
                             <td>
-                            <a type="button" href="{{ url('/editbillwholesale?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                            @if (\App\Support\VoidedDocument::rowVoided($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@elseif (\App\Support\PostedDocument::rowPosted($rowbill))<span class="btn btn-secondary disabled" style="width:100%" title="Posted for e-invoicing: final, it cannot be changed">POSTED</span>@else<a type="button" href="{{ url('/editbillwholesale?id='.$rowbill->id) }}" class="btn btn-warning btneditviewbill" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                             </td>
                             <td>
-                            <button type="button" id="{{ $rowbill->id }}" class="btn btn-danger btndeleteviewbill" style="width:100%" {{ $r['disabled'] }}><i style="color:#ffffff" class="far fa-window-close"></i></button>
+                            @include('partials.void-actions', ['row' => $rowbill, 'type' => 16, 'noun' => 'bill', 'deleteClass' => 'btndeleteviewbill', 'disabled' => $r['disabled']])
                             </td>
 
                 </tr>
@@ -534,32 +538,9 @@ $(document).ready (function (){
         table.draw();
     });
 
-    $('#table').on('click','.btndeleteviewbill', function() {
-
-        var ptype = 16;
-        var ptdh = $(this);
-        var pid = $(this).attr("id");
-
-        swal({
-            title: "Are you sure?",
-            text: "Once deleted, you will not be able to recover the bill !",
-            icon: "warning",
-            buttons: true,
-            dangerMode: true,
-        })
-        .then((willDelete) => {
-            if (willDelete) {
-                $.ajax({
-                    url:'{{ url('/ajax/ajaxdelete') }}',
-                    type:'post',
-                    data:{id:pid,type:ptype},
-                    success:function(data){
-                        location.reload();
-                    }
-                });
-            }
-        });
-
+    $('#table').on('click', '.btndeleteviewbill', function() {
+        // FTA plan F16: voided with a reason (partials/closing-date)
+        ejVoidDelete(16, $(this).attr('id'), 'bill');
     });
 });
 </script>

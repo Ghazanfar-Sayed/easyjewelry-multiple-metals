@@ -38,6 +38,10 @@ class SmokeTest extends Command
 
     public function handle(Kernel $kernel): int
     {
+        // The smoke user signs in without a code; without this an admin who has not set up
+        // two-factor would be redirected to its setup page on every page (EnsureTwoFactorSetUp).
+        config(['legacy.two_factor.enabled' => false]);
+
         $user = User::where('useremail', $this->option('user'))->first();
         if (! $user) {
             $this->error('User not found: '.$this->option('user'));
