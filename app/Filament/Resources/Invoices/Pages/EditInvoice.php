@@ -11,6 +11,7 @@ use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
+use App\Filament\Support\KaratPricing;
 use App\Filament\Support\RefusesVoidedEdit;
 use App\Support\DebitNote;
 use App\Support\Legacy;
@@ -115,6 +116,10 @@ class EditInvoice extends EditRecord
         $data['metalgrate'] = InvoiceMath::fmtRate($data['metalgrate'] ?? 0);
         $data['metalexchangerate'] = InvoiceMath::fmtRate($data['metalexchangerate'] ?? 0);
         $data['exchangerate'] = InvoiceMath::fmtRate($data['exchangerate'] ?? 1);
+        // the "Karat Rates" switch is not stored: a saved invoice opens connected, as every invoice
+        // was priced before the switch existed (set here because the toggle's boolean cast turns a
+        // missing value into false before its afterStateHydrated hook can see it)
+        $data[KaratPricing::SWITCH] = true;
         if (str_starts_with((string) ($data['date'] ?? ''), '0000-00-00')) {
             $data['date'] = null;
         }

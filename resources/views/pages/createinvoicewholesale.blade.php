@@ -192,6 +192,7 @@
 
         <div class="input-group-append">
           <span class="input-group-text"><b>$</b></span>
+          @include('partials.karat-link')
         </div>
       </div>
 

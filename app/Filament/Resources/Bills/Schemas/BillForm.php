@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Bills\Schemas;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
+use App\Filament\Support\KaratRatesToggle;
 use App\Filament\Support\LineTaxCode;
 use App\Models\BillNumber;
 use App\Support\Countries;
@@ -19,7 +20,6 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -132,20 +132,8 @@ class BillForm
                         // Added after the port: connect / disconnect the navbar karat rates for this bill
                         // only. Off, every line prices from the Rate (Ounce) above, typed by hand
                         // (BillMath::recomputeLine, header 'karatrates'); not stored on tbl_bill.
-                        Toggle::make('karatrates')
-                            ->label('Karat Rates')
-                            ->helperText(fn (Get $get) => $get('karatrates') ? 'Lines priced at the Karat Rates' : 'Manual: lines priced from Rate (Ounce)')
-                            ->onIcon(Heroicon::Link)
-                            ->offIcon(Heroicon::LinkSlash)
-                            ->onColor('success')
-                            ->offColor('warning')
-                            ->default(true)
-                            // the edit page fills from tbl_bill, which has no such column
-                            ->afterStateHydrated(fn (Toggle $component, $state) => $state === null ? $component->state(true) : null)
-                            ->dehydrated()
-                            ->inline(false)
-                            ->live()
-                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
+                        // (shared with the invoice form: App\Filament\Support\KaratRatesToggle)
+                        KaratRatesToggle::make(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
 
                         // legacy: visibility:hidden but posted; computed from the ounce rate (and vice versa)
                         TextInput::make('metalgrate')

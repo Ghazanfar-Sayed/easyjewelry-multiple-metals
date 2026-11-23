@@ -82,6 +82,49 @@ class KaratPricing
         return self::num($line['gweight'] ?? 0) * self::num($line['purity'] ?? 0);
     }
 
+    /** The header key of the document's "Karat Rates" switch (BillMath / InvoiceMath header arrays). */
+    public const SWITCH = 'karatrates';
+
+    /**
+     * Whether the document's "Karat Rates" switch is on. On (the default, and what a header that
+     * never mentions it means) the lines are priced at the navbar karat rates — typed by hand in the
+     * Karat rates dropdown or synced automatically from the online feed (App\Services\GoldRateFeed).
+     * Off ("Manual"), the document is disconnected from them and every Gold line prices from its own,
+     * manually typed Rate (Ounce); other metals keep their own rate. Not stored on the document: a form switch for one save only.
+     *
+     * @param  array<string, mixed>  $header
+     */
+    public static function linked(array $header): bool
+    {
+        $value = $header[self::SWITCH] ?? true;
+
+        if (is_string($value)) {
+            return ! in_array(strtolower(trim($value)), ['0', 'false', 'off', 'no', ''], true);
+        }
+
+        return $value === null ? true : (bool) $value;
+    }
+
+    /**
+     * metalValue() for a document: the karat rate value while its "Karat Rates" switch is on.
+     * Off ("Manual"), a Gold line gets null (the caller's own Rate (Ounce) formula), while a line of
+     * another metal keeps its own metal rate: the switch only disconnects the karat (gold) rates,
+     * the metal a document's Rate (Ounce) stands for — exactly as window.ejKaratValue() does on the
+     * classic pages. Shared by bills and invoices.
+     *
+     * @param  array<string, mixed>  $line
+     * @param  array<string, mixed>  $header  metalozrate and the 'karatrates' switch are read
+     * @param  mixed  $pweight  the line's pure weight when the caller has just worked it out
+     */
+    public static function forDocument(array $line, array $header, mixed $exchangerate = null, mixed $pweight = null): ?float
+    {
+        if (! self::linked($header) && Metal::ofItem($line['item_id'] ?? 0) === Metal::GOLD) {
+            return null;
+        }
+
+        return self::metalValue($line, $header['metalozrate'] ?? 0, $exchangerate, $pweight);
+    }
+
     /** The same parsing of a displayed number the maths classes do (AutoNumeric writes "1,234.56"). */
     private static function num(mixed $value): float
     {

@@ -2597,8 +2597,11 @@ $(document).ready(function(){
       .toggleClass('btn-warning', ! linked)
       .attr('title', linked
         ? 'Lines are priced at the Karat Rates. Click to disconnect and price from a manual Rate (Ounce).'
-        : 'Lines are priced from this bill\'s Rate (Ounce). Click to connect the Karat Rates again.')
+        : 'Lines are priced from this document\'s Rate (Ounce). Click to connect the Karat Rates again.')
       .html(linked ? '<i class="fas fa-link"></i> Karat Rates' : '<i class="fas fa-unlink"></i> Manual Rate');
+
+    // the invoice pages post the choice (partials/karat-link): the server prices the lines again with it
+    $('.ej-karat-link-state').val(linked ? 1 : 0);
   };
 
   $(document).on('click', '.ej-karat-link', function (e) {
