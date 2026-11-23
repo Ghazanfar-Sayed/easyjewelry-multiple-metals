@@ -4,8 +4,10 @@ namespace App\Filament\Resources\SalesReturns\Schemas;
 
 use App\Filament\Support\KaratPricing;
 use App\Filament\Support\LegacyOptions;
+use App\Filament\Support\LineTaxCode;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
+use App\Support\EInvoiceCodes;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
 use App\Support\ReturnNote;
@@ -232,7 +234,30 @@ class SalesReturnForm
                     ->label('Reason')
                     ->options(ReturnNote::reasonOptions(ReturnNote::SALES_REASONS))
                     ->default(fn (string $operation) => $operation === 'create' ? ReturnNote::SALES_REASONS[0] : null)
-                    ->required(),
+                    ->required()
+                    ->live()
+                    // E-invoicing W0: the reason code follows the reason until one is chosen
+                    ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                        if (blank($get('credit_note_reason_code')) || $get('credit_note_reason_code') === EInvoiceCodes::suggestedReason($get('reason_previous'))) {
+                            $set('credit_note_reason_code', EInvoiceCodes::suggestedReason($state));
+                        }
+                        $set('reason_previous', $state);
+                    }),
+
+                // E-invoicing W0: the credit note reason code (BTAE-03, PINT-AE IBR-158-AE), required while
+                // e-invoicing is on; the free-text reason stays the note
+                Select::make('credit_note_reason_code')
+                    ->label('Credit Note Reason Code')
+                    ->options(EInvoiceCodes::CREDIT_NOTE_REASONS)
+                    ->native(false)
+                    ->default(fn (string $operation) => $operation === 'create' ? EInvoiceCodes::suggestedReason(ReturnNote::SALES_REASONS[0]) : null)
+                    ->required(fn (Get $get): bool => ReturnNote::reasonCodeRequired($get('date'), $get('party')))
+                    ->validationMessages(['required' => 'Choose the credit note reason code (e-invoicing is on).'])
+                    ->columnSpan(['lg' => 2]),
+
+                Hidden::make('reason_previous')
+                    ->default(fn (string $operation) => $operation === 'create' ? ReturnNote::SALES_REASONS[0] : null)
+                    ->dehydrated(false),
 
                 TextInput::make('reason_details')
                     ->label('Reason Details')
@@ -255,6 +280,19 @@ class SalesReturnForm
             ->minItems(1)
             ->reorderable(false)
             ->itemLabel(fn (array $state) => ($code = fetchitemcode($state['item_id'] ?? null)) ? $code.' - '.($state['description'] ?? '') : 'New item')
+            // FTA plan R1.1: change the tax code of one line (with a reason)
+            ->extraItemActions([
+                LineTaxCode::action('salesreturn', function (array $items, Get $get) {
+                    $header = self::header($get, '');
+                    foreach ($items as $key => $line) {
+                        if (is_array($line)) {
+                            $items[$key] = array_merge($line, array_intersect_key(ReturnMath::recomputeSalesLine($line, $header), array_flip(['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'])));
+                        }
+                    }
+
+                    return $items;
+                }),
+            ])
             ->columns(['default' => 2, 'lg' => 6])
             ->components([
                 Select::make('item_id')
@@ -362,6 +400,8 @@ class SalesReturnForm
                 Hidden::make('taxable')->dehydrated(),
                 // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
                 Hidden::make('karat')->dehydrated(),
+                // FTA plan R1.1: a tax code chosen for the line (blank: the rules decide)
+                ...LineTaxCode::fields(),
                 Hidden::make('barcodeable')->dehydrated(),
                 Hidden::make('indetailsid')->dehydrated(),
 
@@ -467,7 +507,7 @@ class SalesReturnForm
         $header = self::header($get, '../../');
 
         if ($driver === 'total') {
-            $rate = ReturnMath::effectiveVatRate($header['tax'], $get('taxable'));
+            $rate = ReturnMath::effectiveVatRate($header['tax'], $get('taxable'), $get('tax_code'));
             $fromTotal = ReturnMath::salesFromTotal($get('total'), $rate);
             $set('subtotal', $fromTotal['subtotal']);
             $set('vat', $fromTotal['vat']);
@@ -490,6 +530,7 @@ class SalesReturnForm
             'subtotal' => $get('subtotal'),
             'taxable' => $get('taxable'),
             'karat' => $get('karat'),
+            'tax_code' => $get('tax_code'),
         ], $header);
 
         foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {

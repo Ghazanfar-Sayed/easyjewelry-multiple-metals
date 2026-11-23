@@ -6,14 +6,17 @@ use App\Filament\Resources\Parties\PartyResource;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Support\Countries;
+use App\Support\EInvoiceCodes;
 use App\Support\Emirates;
 use App\Support\Legacy;
 use App\Support\PartyContact;
+use App\Support\PartyEInvoice;
 use App\Support\PartyTax;
 use App\Support\PhoneNumber;
 use App\Support\TaxProfile;
 use Closure;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -24,6 +27,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -135,20 +139,31 @@ class PartyForm
 
                         TextInput::make('trn')
                             ->label(fn (Get $get): string => Countries::isUae($get('country')) ? 'TRN' : 'Tax Number')
-                            ->maxLength(15)
+                            // no maxlength: it dropped a 16th digit silently; the rule below refuses it with its reason
+                            ->inputMode('numeric')
+                            ->placeholder(fn (Get $get): string => Countries::isUae($get('country')) ? '15 digits' : 'Digits, at most 15')
                             ->regex('/^[0-9]*$/')
                             ->validationMessages(['regex' => 'The TRN may only contain digits.', 'required' => 'A VAT registered party needs its TRN.'])
-                            // FTA plan F3: a UAE TRN is exactly 15 digits; a VAT registered party needs one
+                            // FTA plan F3: a UAE TRN is exactly 15 digits, a foreign tax number at most 15 (App\Support\PartyTax);
+                            // a VAT registered party needs one
                             ->rules([fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
                                 $value = trim((string) $value);
-                                if ($value !== '' && Countries::isUae($get('country')) && ! preg_match(TaxProfile::TRN_PATTERN, $value)) {
-                                    $fail('The TRN must be exactly 15 digits.');
+                                if ($value === '' || ! ctype_digit($value)) {
+                                    return; // blank, or the regex rule says why
+                                }
+                                if (Countries::isUae($get('country'))) {
+                                    if (! preg_match(TaxProfile::TRN_PATTERN, $value)) {
+                                        $fail('The TRN must be exactly 15 digits.');
+                                    }
+                                } elseif (strlen($value) > 15) {
+                                    $fail('The tax number may only contain digits (at most 15).');
                                 }
                             }])
                             ->required(fn (Get $get): bool => (bool) $get('vat_registered') && ! PartyType::hasNoTrn($get('type')))
                             // "No TRN" types (Retail) have no TRN (legacy: cleared + readonly).
                             ->disabled(fn (Get $get): bool => PartyType::hasNoTrn($get('type')))
-                            ->dehydrated(),
+                            ->dehydrated()
+                            ->live(onBlur: true), // the e-invoicing Peppol ID and badge follow it
 
                         Select::make('branches')
                             ->label('Branch')
@@ -206,6 +221,7 @@ class PartyForm
                             ->label('Emirate')
                             ->options(Emirates::LIST)
                             ->native(false)
+                            ->live()
                             ->visible(fn (Get $get): bool => Countries::isUae($get('country'))),
 
                         Toggle::make('vat_registered')
@@ -236,23 +252,81 @@ class PartyForm
                                     ->helperText('Upload the signed declaration as an attachment of the party.'),
                             ]),
 
-                        Fieldset::make('Self-billing agreement')
+                        // E-invoicing W0 (App\Support\PartyEInvoice, PINT-AE terms): the buyer data an e-invoice
+                        // needs; the street is the KYC "Address"
+                        Fieldset::make('E-invoicing')
                             ->columns(3)
                             ->columnSpanFull()
                             ->schema([
+                                Placeholder::make('einvoice_ready')
+                                    ->hiddenLabel()
+                                    ->columnSpanFull()
+                                    ->content(fn (Get $get): HtmlString => self::einvoiceBadge($get)),
+                                TextInput::make('city')
+                                    ->label('City')
+                                    ->maxLength(PartyEInvoice::CITY_MAX)
+                                    ->live(onBlur: true),
+                                Select::make('legal_reg_type')
+                                    ->label('Legal Registration Type')
+                                    ->options(EInvoiceCodes::LEGAL_REGISTRATION_TYPES)
+                                    ->native(false)
+                                    ->live()
+                                    ->required(fn (Get $get): bool => filled($get('legal_reg_id'))),
+                                TextInput::make('legal_reg_id')
+                                    ->label('Registration Number')
+                                    ->placeholder('Licence / Emirates ID / passport no.')
+                                    ->maxLength(PartyEInvoice::LEGAL_ID_MAX)
+                                    ->live(onBlur: true),
+                                TextInput::make('legal_reg_authority')
+                                    ->label('Issuing Authority')
+                                    ->placeholder('e.g. Dubai Economy and Tourism')
+                                    ->maxLength(128)
+                                    ->live(onBlur: true)
+                                    ->visible(fn (Get $get): bool => $get('legal_reg_type') === EInvoiceCodes::LEGAL_REGISTRATION_WITH_AUTHORITY),
+                                Select::make('legal_reg_country')
+                                    ->label('Passport Issued By')
+                                    ->options(Countries::LIST)
+                                    ->searchable()
+                                    ->live()
+                                    ->visible(fn (Get $get): bool => $get('legal_reg_type') === EInvoiceCodes::LEGAL_REGISTRATION_WITH_COUNTRY),
+                                Placeholder::make('peppol_id')
+                                    ->label('Peppol ID')
+                                    ->content(fn (Get $get): string => PartyEInvoice::peppolId($get('trn')) ?? '—')
+                                    ->helperText('0235: + the first 10 digits of the TRN (the TIN).'),
+
+                                // Self-billing agreement (FTA plan F9; e-invoicing: App\Services\EInvoice\Readiness).
+                                // Parties are not typed as suppliers, so every party has it. With an agreement
+                                // covering a bill's / expense's / purchase return's date we issue the self-billed
+                                // invoice / credit note for the supplier; "No" clears the fields (hidden = not saved).
+                                Toggle::make('self_billing')
+                                    ->label('Has self-billing agreement')
+                                    ->inline(false)
+                                    ->live()
+                                    ->dehydrated(false)
+                                    ->afterStateHydrated(fn (Toggle $component, ?Party $record) => $component->state(PartyEInvoice::hasAgreement((object) ['self_billing_ref' => $record?->self_billing_ref])))
+                                    ->helperText('For a supplier whose purchases you invoice yourself (it is the seller: it needs the data above).'),
+                                Placeholder::make('self_billing_ready')
+                                    ->hiddenLabel()
+                                    ->columnSpan(2)
+                                    ->visible(fn (Get $get): bool => (bool) $get('self_billing'))
+                                    ->content(fn (Get $get): HtmlString => self::selfBillingBadge($get)),
                                 TextInput::make('self_billing_ref')
                                     ->label('Agreement / FTA Approval Ref')
                                     ->maxLength(100)
-                                    ->required(fn (Get $get): bool => filled($get('self_billing_from')) || filled($get('self_billing_to'))),
+                                    ->live(onBlur: true)
+                                    ->visible(fn (Get $get): bool => (bool) $get('self_billing'))
+                                    ->required(fn (Get $get): bool => (bool) $get('self_billing')),
                                 DatePicker::make('self_billing_from')
-                                    ->label('From')
+                                    ->label('Valid From')
                                     ->native(false)->displayFormat('d/m/Y')
-                                    ->required(fn (Get $get): bool => filled($get('self_billing_ref'))),
+                                    ->visible(fn (Get $get): bool => (bool) $get('self_billing'))
+                                    ->required(fn (Get $get): bool => (bool) $get('self_billing')),
                                 DatePicker::make('self_billing_to')
-                                    ->label('To')
+                                    ->label('Valid To')
                                     ->native(false)->displayFormat('d/m/Y')
+                                    ->visible(fn (Get $get): bool => (bool) $get('self_billing'))
                                     ->afterOrEqual('self_billing_from')
-                                    ->helperText('Only for a supplier whose purchases you invoice yourself.'),
+                                    ->helperText('Blank = until ended.'),
                             ]),
                     ]),
 
@@ -273,7 +347,8 @@ class PartyForm
                         Select::make('resedentialstatus')
                             ->label('Resedential Status')
                             ->options(self::valueOptions(['UAE Resident', 'UAE Citizen', 'Tourist'])),
-                        TextInput::make('address')->label('Address')->maxLength(1000),
+                        TextInput::make('address')->label('Address')->maxLength(1000)
+                            ->helperText('Also the street of the e-invoice address.')->live(onBlur: true),
                         Select::make('sourceoffund')
                             ->label('Source of Fund/Wealth')
                             ->options(self::valueOptions(['Savings', 'Gift', 'Business', 'Salary'])),
@@ -304,7 +379,49 @@ class PartyForm
             throw ValidationException::withMessages(['data.'.$error['field'] => $error['message']]);
         }
 
-        return array_merge($data, $tax);
+        // E-invoicing W0: the buyer data (App\Support\PartyEInvoice)
+        [$einvoice, $einvoiceError] = PartyEInvoice::fromInput(array_intersect_key($data, PartyEInvoice::COLUMNS));
+        if ($einvoiceError !== null) {
+            throw ValidationException::withMessages(['data.'.$einvoiceError['field'] => $einvoiceError['message']]);
+        }
+
+        return array_merge($data, $tax, $einvoice);
+    }
+
+    /** E-invoicing W0: the live "E-invoice ready" / "data missing" badge of the form (nothing without a TRN). */
+    protected static function einvoiceBadge(Get $get): HtmlString
+    {
+        $party = [
+            'trn' => $get('trn'), 'address' => $get('address'), 'city' => $get('city'), 'country' => $get('country') ?: Countries::UAE,
+            'emirate' => $get('emirate'), 'legal_reg_type' => $get('legal_reg_type'), 'legal_reg_id' => $get('legal_reg_id'),
+            'legal_reg_authority' => $get('legal_reg_authority'), 'legal_reg_country' => $get('legal_reg_country'),
+        ];
+        $badge = PartyEInvoice::badge($party);
+        if ($badge === null) {
+            return new HtmlString('<span style="color:#6b7280;font-size:.85rem">A party with a TRN gets e-invoices: it needs the address (KYC "Address"), city, emirate and a legal registration.</span>');
+        }
+
+        return new HtmlString(\Illuminate\Support\Facades\Blade::render(
+            '<x-filament::badge :color="$color" title="{{ $tip }}">{{ $label }}</x-filament::badge> <span style="color:#6b7280;font-size:.85rem">{{ $tip }}</span>',
+            ['color' => $badge['color'], 'label' => $badge['label'], 'tip' => $badge['tooltip']],
+        ));
+    }
+
+    /** Self-billing: the live "Self-billing ready" / "data missing" badge (App\Support\PartyEInvoice::missingAsSupplier()). */
+    protected static function selfBillingBadge(Get $get): HtmlString
+    {
+        $badge = PartyEInvoice::selfBillingBadge([
+            'self_billing_ref' => (string) ($get('self_billing_ref') ?: '-'), // the toggle is on: judge the supplier data
+            'trn' => $get('trn'), 'address' => $get('address'), 'city' => $get('city'), 'country' => $get('country') ?: Countries::UAE,
+            'emirate' => $get('emirate'), 'legal_reg_type' => $get('legal_reg_type'), 'legal_reg_id' => $get('legal_reg_id'),
+            'legal_reg_authority' => $get('legal_reg_authority'), 'legal_reg_country' => $get('legal_reg_country'),
+            'vat_registered' => $get('vat_registered') ? 1 : 0,
+        ]);
+
+        return new HtmlString(\Illuminate\Support\Facades\Blade::render(
+            '<x-filament::badge :color="$color" title="{{ $tip }}">{{ $label }}</x-filament::badge> <span style="color:#6b7280;font-size:.85rem">{{ $tip }}</span>',
+            ['color' => $badge['color'], 'label' => $badge['label'], 'tip' => $badge['tooltip']],
+        ));
     }
 
     /**

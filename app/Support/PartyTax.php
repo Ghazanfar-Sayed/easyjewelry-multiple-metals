@@ -101,6 +101,13 @@ class PartyTax
      */
     public static function classicInput(array $post, string $s): array
     {
+        // e-invoicing (self-billing): "Has self-billing agreement" = No clears the agreement; a form
+        // without the question (older markup) keeps the three fields as sent
+        $noAgreement = array_key_exists('selfbilling'.$s, $post) && ! filter_var($post['selfbilling'.$s], FILTER_VALIDATE_BOOLEAN);
+        if ($noAgreement) {
+            $post['selfbillingref'.$s] = $post['selfbillingfrom'.$s] = $post['selfbillingto'.$s] = '';
+        }
+
         return [
             'trn' => $post['trn'.$s] ?? '',
             'country' => $post['country'.$s] ?? '',

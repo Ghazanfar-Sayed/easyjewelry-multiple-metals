@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\ChequePayment;
+use App\Support\ExpenseVat;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -92,6 +93,8 @@ class EditexpenseController extends PageController
                         'subtotal' => $subtotal,
                         'vat' => $vat,
                         'total' => $total,
+                        // FTA plan R1.2: "VAT not recoverable" (a cost, not input VAT)
+                        'vat_recoverable' => ExpenseVat::fromRequest($request, $i),
                     ]);
                 }
 

@@ -89,6 +89,30 @@ class GeneralbacController extends PageController
     }
 
     /**
+     * FTA plan F20: archive a closed year (its FTA Audit File, filed VAT return files and a backup, read-only
+     * on the server) — administrators only, one of the years the panel offers; the same
+     * BackupService::archive() as the panel's "Archive a year", which writes the audit log entry.
+     */
+    public function archive(Request $request, BackupService $service)
+    {
+        validatepermissionsettings(Legacy::branch());
+        abort_unless(Legacy::role() === 1, 403, 'Only an administrator can archive a year.');
+
+        $year = (int) $request->input('archiveyear');
+        if (! in_array($year, BackupService::archivableYears(), true)) {
+            return swal_redirect('Not archived', 'Choose the year to archive.', 'error', '/generalbac');
+        }
+
+        try {
+            $result = $service->archive($year, (int) Legacy::userId());
+        } catch (Throwable $e) {
+            return swal_redirect('Not archived', $e->getMessage(), 'error', '/generalbac');
+        }
+
+        return swal_redirect('Year '.$year.' archived', count($result['files']).' file(s) kept.'.($result['notes'] ? ' '.implode(' ', $result['notes']) : ''), 'success', '/generalbac');
+    }
+
+    /**
      * FTA plan F20: replace the data with a listed backup — administrators only, with their password and
      * RESTORE typed; the same BackupService::restore() as the panel (a backup of the current data first).
      */

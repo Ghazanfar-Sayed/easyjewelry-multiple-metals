@@ -30,6 +30,10 @@
   @endif
 </head>
 <body class="@yield('body-class', 'hold-transition')">
+{{-- FTA plan R1.6: a voided document prints VOID however it is printed ($voidStamp shared by the print controller) --}}
+@if ($printDocument)
+@include('print.partials.void-stamp', ['voidStamp' => $voidStamp ?? null])
+@endif
 @yield('content')
 @include('partials.swal')
 @stack('scripts')

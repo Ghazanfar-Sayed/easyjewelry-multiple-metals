@@ -8,6 +8,7 @@ use App\Filament\Resources\Bills\Support\BillWriter;
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\ChoosesBranchFirst;
+use App\Filament\Support\CreatesFromReceivedEInvoice;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Bill;
 use App\Services\Ai\AiDrafts;
@@ -32,9 +33,15 @@ use Illuminate\Support\Str;
 class CreateBill extends CreateRecord
 {
     use ChoosesBranchFirst;
+    use CreatesFromReceivedEInvoice; // e-invoicing W3: ?einvoice_inbound= (banner, header, linked on save)
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = BillResource::class;
+
+    protected static function receivedEInvoiceType(): string
+    {
+        return 'bill';
+    }
 
     protected static ?string $title = 'Enter Bill';
 

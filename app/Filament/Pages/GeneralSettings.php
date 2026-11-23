@@ -8,16 +8,22 @@ use App\Http\Controllers\Pages\GeneralsetController;
 use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiSettings;
 use App\Services\CorporateTaxService;
+use App\Services\EInvoice\Connection;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
+use App\Support\EInvoiceCodes;
+use App\Support\EInvoiceReceivedUi;
+use App\Support\EInvoiceSettings;
 use App\Support\Emirates;
 use App\Support\LegacyAccess;
 use App\Support\PasswordPolicy;
+use App\Support\PostedDocument;
 use App\Support\PrintLocale;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxProfile;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -126,6 +132,11 @@ class GeneralSettings extends Page
             'vat_rc_purchases' => TaxCodeResolver::rcPurchases(),
             'ct_trn' => $r->ct_trn ?? '',
             'ct_year_start_month' => min(12, max(1, (int) ($r->ct_year_start_month ?? 1))),
+            'einvoice_start_date' => PostedDocument::startDate(),
+            ...EInvoiceSettings::all(), // E-invoicing W0
+            // E-invoicing W3: the shop at the e-invoicing provider (App\Services\EInvoice\Connection)
+            'einvoice_taxpayer_id' => Connection::taxpayerId() ?? '',
+            'einvoice_grant_id' => Connection::grantId() ?? '',
             'cookie_lifetime' => (int) ($r->cookie_lifetime ?? 24),
             // FTA plan F18
             ...array_map(fn (string $name) => PasswordPolicy::setting($name), array_combine(array_keys(PasswordPolicy::SETTINGS), array_keys(PasswordPolicy::SETTINGS))),
@@ -239,7 +250,8 @@ class GeneralSettings extends Page
                 ->columns(3)
                 ->schema([
                     TextInput::make('trn')->label('TRN')
-                        ->mask('999999999999999')
+                        // no mask: a mask dropped a 16th digit silently; the rule below refuses it with its reason
+                        ->inputMode('numeric')
                         ->regex(TaxProfile::TRN_PATTERN)
                         ->validationMessages(['regex' => 'The TRN must be exactly 15 digits.'])
                         ->helperText('15 digits. Leave blank while the company is not VAT registered.'),
@@ -257,6 +269,61 @@ class GeneralSettings extends Page
                         ->helperText('Then a tax-free bill from a VAT registered UAE supplier is reverse charge (RC): the company accounts for its VAT.')
                         ->inline(false)
                         ->columnSpan(2),
+                ]),
+
+            // E-invoicing register (App\Support\PostedDocument): drafts until posted, posting is final
+            Section::make('E-invoicing')
+                ->description('From this date, every invoice, debit note, bill, expense, credit note and debit note that involves VAT is in the e-invoicing register: a draft until it is posted, to be posted within 13 days of its date. A posted document is final for everyone, administrators included: it can no longer be edited, deleted or voided, only corrected with a credit note or debit note.')
+                ->columns(3)
+                ->schema([
+                    DatePicker::make('einvoice_start_date')->label('E-invoicing start date')
+                        ->native(false)->displayFormat('d/m/Y')->format('Y-m-d')
+                        ->helperText('Leave empty to keep e-invoicing off.'),
+
+                    // E-invoicing W3 (App\Services\EInvoice\Connection): the shop at the e-invoicing provider; the provider
+                    // and its API key come from .env (EINVOICE_PROVIDER + the provider's key) and are never entered here
+                    Text::make(fn () => 'E-invoicing provider — Provider: '.EInvoiceReceivedUi::connection()['label'].' — '.EInvoiceReceivedUi::connection()['mode_label']
+                        .'. The provider and its API key are set in the server\'s .env (EINVOICE_PROVIDER and the provider\'s key), never here.')
+                        ->columnSpanFull(),
+                    TextInput::make('einvoice_taxpayer_id')->label('Taxpayer ID at the e-invoicing provider')
+                        ->maxLength(Connection::MAX_ID)
+                        ->helperText('The shop\'s id at the provider (shown in its dashboard).'),
+                    TextInput::make('einvoice_grant_id')->label('Grant ID (optional)')
+                        ->maxLength(Connection::MAX_ID)
+                        ->helperText('Only when the provider gave the shop a grant (access through an accountant\'s account).'),
+                    Actions::make([
+                        Action::make('einvoiceTestConnection')->label('Test connection')
+                            ->icon(Heroicon::OutlinedSignal)->color('gray')
+                            ->tooltip('Uses the saved IDs: save first.')
+                            ->action(function (): void {
+                                $test = EInvoiceReceivedUi::testConnection();
+                                Notification::make()->title($test['title'])->body($test['text'])
+                                    ->{$test['ok'] ? 'success' : 'danger'}()->send();
+                            }),
+                    ])->key('einvoice-connection-actions')->verticalAlignment('end'),
+
+                    // E-invoicing W0 (App\Support\EInvoiceSettings, PINT-AE code lists); the provider's API key is never here (.env)
+                    Text::make('Sending e-invoices — sales invoices and credit notes to customers with a TRN are sent as e-invoices (PINT-AE).')
+                        ->columnSpanFull(),
+                    TextInput::make('einvoice_iban')->label('Shop IBAN')
+                        ->maxLength(34)->placeholder('AE + 21 digits')
+                        ->helperText('For payment by credit transfer (needed with payment means 30).'),
+                    Select::make('einvoice_payment_means')->label('Default payment means')
+                        ->options(EInvoiceCodes::PAYMENT_MEANS)
+                        ->native(false)->selectablePlaceholder(false)->required()
+                        ->helperText('UN/CEFACT 4461 code, as the UAE list allows.'),
+                    TextInput::make('einvoice_payment_terms')->label('Default payment terms (days)')
+                        ->numeric()->integer()->minValue(0)->maxValue(EInvoiceSettings::MAX_TERMS)->required()
+                        ->helperText('An invoice due date is its date + these days unless one is entered on the invoice.'),
+                    ...array_map(
+                        fn (string $column): Select => Select::make($column)->label('Unit code — '.strtolower(EInvoiceSettings::UNITS[$column]))
+                            ->options(EInvoiceCodes::UNIT_CODES)->native(false)->selectablePlaceholder(false)->required(),
+                        array_keys(EInvoiceSettings::UNITS),
+                    ),
+                    Toggle::make('einvoice_send_b2c')->label('Send walk-in (B2C) sales as reporting-only')
+                        ->helperText('Off: sales and returns to customers without a TRN are not sent (B2C is outside phase 1). On: they are reported to the FTA only.')
+                        ->inline(false)
+                        ->columnSpanFull(),
                 ]),
 
             // UAE Corporate Tax (App\Services\CorporateTaxService)
@@ -577,6 +644,24 @@ class GeneralSettings extends Page
             $this->refuse('ai_policy_file', $aiError);
         }
 
+        // E-invoicing register: the start date (empty = off)
+        [$einvoiceStart, $einvoiceError] = PostedDocument::startDateFromInput($data['einvoice_start_date'] ?? null);
+        if ($einvoiceError !== null) {
+            $this->refuse('einvoice_start_date', $einvoiceError);
+        }
+
+        // E-invoicing W0: IBAN, payment means and terms, unit codes, B2C (App\Support\EInvoiceSettings)
+        [$einvoiceSettings, $einvoiceSettingsError] = EInvoiceSettings::fromInput(array_intersect_key($data, EInvoiceSettings::DEFAULTS));
+        if ($einvoiceSettingsError !== null) {
+            $this->refuse($einvoiceSettingsError['field'], $einvoiceSettingsError['message']);
+        }
+
+        // E-invoicing W3: the shop's taxpayer / grant id at the provider (App\Services\EInvoice\Connection)
+        [$einvoiceConnection, $einvoiceConnectionError] = Connection::fromInput(array_intersect_key($data, Connection::SETTINGS));
+        if ($einvoiceConnectionError !== null) {
+            $this->refuse($einvoiceConnectionError['field'], $einvoiceConnectionError['message']);
+        }
+
         $old = app(SiteConfig::class)->row();
 
         // vat_rate and usd_aed_rate are read-only on both pages and are not taken from the request
@@ -593,9 +678,13 @@ class GeneralSettings extends Page
             'vat_rc_purchases' => ! empty($data['vat_rc_purchases']) ? 1 : 0,
             'ct_trn' => mb_substr(trim((string) ($data['ct_trn'] ?? '')), 0, 30) ?: null,
             'ct_year_start_month' => min(12, max(1, (int) ($data['ct_year_start_month'] ?? 1))),
+            'einvoice_start_date' => $einvoiceStart,
+            ...$einvoiceSettings,
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
         ]);
+
+        Connection::save($einvoiceConnection);
 
         $closing->saveSettings($data['closing_date'] ?? null, $data['closing_password_new'] ?? null);
 

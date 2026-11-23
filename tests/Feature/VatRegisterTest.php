@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Reports\FtaAuditFile;
 use App\Filament\Pages\Reports\Vat\VatOnExpense;
 use App\Filament\Pages\Reports\Vat\VatOnPurchaseReturn;
 use App\Filament\Pages\Reports\Vat\VatOnSales;
@@ -12,9 +13,12 @@ use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Filament\Pages\Reports\Vat\ZeroRatedSales;
 use App\Filament\Pages\Reports\VatReport;
 use App\Filament\Pages\Reports\VatReportDetail;
+use App\Filament\Pages\Reports\VatReturn;
+use App\Filament\Pages\Reports\VoidedDocuments;
 use App\Models\User;
 use App\Providers\Filament\AdminPanelProvider;
 use App\Services\VatRegisterService;
+use App\Support\AccountCodes;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -163,7 +167,7 @@ class VatRegisterTest extends TestCase
     /** Every register's title is its VAT Report line, in the VAT Report's order. */
     public function test_there_is_one_register_per_line_of_the_vat_report(): void
     {
-        $lines = array_column(array_filter(VatReport::build(self::DATE, self::DATE, self::BRANCH)['rows'], fn (array $row) => $row['type'] !== ''), 'type');
+        $lines = array_column(array_filter(VatReport::build(self::DATE, self::DATE, self::BRANCH)['rows'], fn (array $row) => $row['type'] !== AccountCodes::vatPayableLabel(false, true)), 'type');
 
         $this->assertSame($lines, array_column(VatRegisterService::REGISTERS, 'title'));
         $this->assertSame(array_keys(VatRegisterService::REGISTERS), array_keys(VatRegisterPage::PAGES));
@@ -282,6 +286,13 @@ class VatRegisterTest extends TestCase
         foreach (array_keys(VatRegisterService::REGISTERS) as $register) {
             $this->assertStringContainsString(url('/vatreport'.$register).'"', substr($html, $group, 6000), $register);
         }
+        // one name for the filing group in both UIs: "VAT Filing" (the Classic sidebar said "Tax Filing")
+        $filing = strpos($html, '<p>VAT Filing<i');
+        $this->assertNotFalse($filing);
+        $this->assertGreaterThan($center, $filing);
+        $this->assertLessThan($group, $filing);
+        $this->assertStringNotContainsString('Tax Filing', $html);
+        $this->assertStringContainsString(url('/vatreturn').'"', substr($html, $filing, 3000));
         foreach (['/vatreturn', '/ftaauditfile', '/voideddocuments', '/viewvatcodes'] as $link) {
             $at = strpos($html, url($link).'"');
             $this->assertGreaterThan($center, $at, $link);
@@ -291,6 +302,9 @@ class VatRegisterTest extends TestCase
         $this->assertSame('VAT Registers', VatReport::getNavigationGroup());
         foreach (VatRegisterPage::PAGES as $page) {
             $this->assertSame('VAT Registers', $page::getNavigationGroup());
+        }
+        foreach ([VatReturn::class, FtaAuditFile::class, VoidedDocuments::class] as $page) {
+            $this->assertSame('VAT Filing', $page::getNavigationGroup(), $page);
         }
         $this->assertSame(['VAT Filing', 'VAT Codes', 'VAT Registers'], AdminPanelProvider::CENTERS['vat']['groups']);
         $at = array_search('VAT Filing', AdminPanelProvider::GROUPS, true);

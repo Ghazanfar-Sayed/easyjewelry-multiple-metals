@@ -2,12 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Reports\AssetsAndLiabilities;
+use App\Filament\Pages\Reports\BalanceSheet;
+use App\Filament\Pages\Reports\CompanyBalanceSheetReport;
 use App\Filament\Pages\Reports\VatReport;
 use App\Models\User;
 use App\Services\TrialBalanceService;
 use App\Services\VatLedger;
 use App\Services\VatRegisterService;
+use App\Support\AccountCodes;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
@@ -110,6 +116,45 @@ class FtaVatLedgerTest extends TestCase
         $vat = collect($trial['rows'])->firstWhere('label', 'VAT Payable');
         $this->assertNotNull($vat);
         $this->assertSame(-4.0, round((float) ($vat['credit'] ?? 0) - (float) ($vat['debit'] ?? 0), 6));
+    }
+
+    public function test_every_report_names_it_vat_payable_in_both_uis(): void
+    {
+        $this->actingAs($this->admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $code = AccountCodes::system('vat');
+        $signed = $code.' · VAT Payable (negative: refundable)';
+        $text = fn (mixed $v): string => html_entity_decode(strip_tags(json_encode($v, JSON_UNESCAPED_UNICODE)));
+
+        $this->assertSame($code.' · VAT Payable', AccountCodes::vatPayableLabel());
+        $this->assertSame('VAT Payable (negative: refundable)', AccountCodes::vatPayableLabel(false, true));
+
+        // Classic: Assets & Liabilities (the net due, negative = refundable), Balance Sheet (signed like
+        // the Chart of Accounts), Company Balance Sheet and the VAT Report footers
+        $this->get('/assetsandliabilities?fromdate=15/06/2031&todate=15/06/2031&branch='.self::BRANCH)->assertOk()
+            ->assertSee($signed)->assertDontSee('VAT Balance');
+        $this->get('/balancesheet1?todate=15/06/2031')->assertOk()
+            ->assertSee('<b>'.$code.' · VAT Payable</b>', false)->assertDontSee('VAT Liability');
+        $this->get('/companybalancesheetreport?fromdate=15/06/2031&todate=15/06/2031&branch='.self::BRANCH)->assertOk()
+            ->assertSee('VAT Payable (negative: refundable)')->assertDontSee('VAT Balance');
+        $this->get('/vatreport?fromdate=15/06/2031&todate=15/06/2031&branch='.self::BRANCH)->assertOk()
+            ->assertSee('VAT Payable (negative: refundable)');
+
+        // Panel: the same pages
+        $al = new AssetsAndLiabilities;
+        $al->branch = self::BRANCH;
+        $liabilities = $al->build('15/06/2031', '15/06/2031')['liabilityrows'];
+        $this->assertContains($signed, array_column($liabilities, 2));
+        $this->assertStringNotContainsString('VAT Balance', $text($liabilities));
+
+        $sheet = $text((new BalanceSheet)->build(null, '15/06/2031'));
+        $this->assertStringContainsString($code.' · VAT Payable', $sheet);
+        $this->assertStringNotContainsString('VAT Liability', $sheet);
+
+        Livewire::test(CompanyBalanceSheetReport::class)->assertSee('VAT Payable (negative: refundable)')->assertDontSee('VAT Balance');
+
+        $footer = collect(VatReport::build(self::DATE, self::DATE, self::BRANCH)['rows'])->last();
+        $this->assertSame('VAT Payable (negative: refundable)', $footer['type']);
     }
 
     // ------------------------------------------------------------------ data

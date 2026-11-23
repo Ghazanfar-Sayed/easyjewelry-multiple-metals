@@ -188,6 +188,7 @@
           <th width="60%">Account</th>
             <th width="20%">Memo</th>
             <th>Amount</th>
+            <th title="Untick when the VAT of the line cannot be recovered (e.g. entertainment): it is then a cost, not input VAT">VAT recoverable</th>
 
             <th>
             </th>
@@ -345,6 +346,8 @@ $(document).ready (function (){
             html+='<td><input type="text"  class="form-control  memoi memoi'+count+'" name="memoi[]" autocomplete="off" placeholder="Memo"></td>';
 
             html+='<td><input type="text"  class="form-control amount amount'+count+' autonumericrowamount'+count+'" name="amount[]" autocomplete="off" placeholder="Amount"></td>';
+            // FTA plan R1.2: "VAT not recoverable" — the VAT of the line is a cost, not input VAT
+            html+='<td><select class="form-control vatrecoverable vatrecoverable'+count+'" name="vat_recoverable[]"><option value="1">Yes</option><option value="0">No (a cost)</option></select></td>';
 
             html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%"><i class="fas fa-trash"></i></a></td>';
 
@@ -445,6 +448,7 @@ $(this).closest('tbody').remove();
     $('.pto'+editcount).data('selectize').setValue("{{ $rowitexpensedetails->bank_account }}" ,1);
 
     $('.memoi'+editcount).val("{!! addslashes((string) $rowitexpensedetails->memo) !!}");
+    $('.vatrecoverable'+editcount).val("{{ (int) ($rowitexpensedetails->vat_recoverable ?? 1) === 0 ? 0 : 1 }}");
 
 
     AutoNumeric.getAutoNumericElement('.autonumericrowamount'+editcount+'.amount').set({{ (float) $rowitexpensedetails->subtotal }});

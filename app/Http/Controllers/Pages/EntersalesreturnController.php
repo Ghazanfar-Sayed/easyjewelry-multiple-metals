@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\ClassicDocumentInput;
+use App\Support\EInvoiceReceivedForm;
+use App\Support\EInvoiceReceivedUi;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +26,10 @@ class EntersalesreturnController extends PageController
 
         $rowsalesreturnid = DB::select("SHOW TABLE STATUS LIKE 'tbl_sales_return'")[0] ?? null;
 
-        return view('pages.entersalesreturn', compact('branch', 'entersubdetailstype', 'id', 'rowsalesreturnid'));
+        // e-invoicing W3: opened from a received self-billed credit note (VAT Filing › Received e-invoices › Create)
+        $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'salesreturn');
+
+        return view('pages.entersalesreturn', compact('branch', 'entersubdetailstype', 'id', 'rowsalesreturnid', 'receivedPrefill') + ['pagebranch' => $branch]);
     }
 
     /** isset($_POST['saveentersalesreturn']) */
@@ -50,9 +56,10 @@ class EntersalesreturnController extends PageController
 
         $vat_rate = (float) cfg('vat_rate');
         $url = '/viewsalesreturns';
+        $savedId = 0;
 
         try {
-            DB::transaction(function () use ($request, $vat_rate, &$url) {
+            DB::transaction(function () use ($request, $vat_rate, &$url, &$savedId) {
                 $item_id = (array) $request->input('item_id', []);
                 $productdesc = (array) $request->input('productdesc', []);
                 $productpurity = (array) $request->input('productpurity', []);
@@ -121,7 +128,7 @@ class EntersalesreturnController extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $entersalesreturnbranch,
-                    ]);
+                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if (($productbarcodeable[$i] ?? null) == 1) {
                         foreach (array_keys($dproductid, $item_id[$i]) as $x) {
@@ -179,6 +186,7 @@ class EntersalesreturnController extends PageController
                 }
 
                 recordSalesReturnAudit($salesreturn_id, 'Added', Legacy::userId());
+                $savedId = (int) $salesreturn_id;
 
                 if (count($dproductid) > 0) {
                     $type = 7;
@@ -192,6 +200,7 @@ class EntersalesreturnController extends PageController
             return back();
         }
 
-        return redirect($url);
+        // e-invoicing W3: a sales return made from a received self-billed credit note is linked to it
+        return EInvoiceReceivedForm::classicLinked($request, 'salesreturn', $savedId, redirect($url));
     }
 }

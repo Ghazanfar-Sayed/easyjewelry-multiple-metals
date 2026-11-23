@@ -67,18 +67,24 @@ class TaxCodeStamper
             return 0;
         }
 
-        return self::stampLines($kind, $document, DB::table($lines)->where($key, $id)->get());
+        return self::stampLines($kind, $document, DB::table($lines)->where($key, $id)->orderBy('id')->get());
     }
 
     /**
      * Stamps the documents of $kind that have unstamped lines (all of them when $all); returns the
-     * number of lines.
+     * number of lines. $from / $to (Y-m-d): only the documents dated in that range (the e-invoicing
+     * register stamps the range it shows).
      */
-    public static function stampMissing(string $kind, bool $all = false, ?callable $progress = null): int
+    public static function stampMissing(string $kind, bool $all = false, ?callable $progress = null, ?string $from = null, ?string $to = null): int
     {
         [$header, $lines, $key] = self::DOCUMENTS[$kind];
 
-        $ids = DB::table($lines)->when(! $all, fn ($q) => $q->whereNull('vat_code'))->distinct()->orderBy($key)->pluck($key);
+        $ids = DB::table($lines.' as l')
+            ->when(! $all, fn ($q) => $q->whereNull('l.vat_code'))
+            ->when($from !== null || $to !== null, fn ($q) => $q->join($header.' as h', 'h.id', '=', 'l.'.$key)
+                ->when($from !== null, fn ($d) => $d->where('h.date', '>=', $from))
+                ->when($to !== null, fn ($d) => $d->where('h.date', '<=', $to)))
+            ->distinct()->orderBy('l.'.$key)->pluck('l.'.$key);
 
         $count = 0;
         foreach ($ids->chunk(500) as $chunk) {
@@ -181,11 +187,21 @@ class TaxCodeStamper
     /** @param  Collection<int, object>  $rows */
     private static function stampLines(string $kind, object $document, $rows): int
     {
+        // E-invoicing register: a posted document is final — its lines keep the codes they were posted
+        // with (the nightly re-stamp, the VAT return's stampMissing and a later audit never change them)
+        if (PostedDocument::rowPosted($document)) {
+            return 0;
+        }
+
         $lines = self::DOCUMENTS[$kind][1];
+
+        // FTA plan R1.1: a line whose code a user chose (with a reason) keeps it; the rules decide the rest
+        $overridden = $rows->filter(fn ($row) => (int) ($row->vat_code_override ?? 0) === 1);
+        $ruled = $rows->reject(fn ($row) => (int) ($row->vat_code_override ?? 0) === 1);
 
         // one update per code and rate
         $groups = [];
-        foreach (self::codesFor($kind, $document, $rows) as $id => $code) {
+        foreach (self::codesFor($kind, $document, $ruled) as $id => $code) {
             $groups[$code][] = $id;
         }
 
@@ -193,6 +209,29 @@ class TaxCodeStamper
             DB::table($lines)->whereIn('id', $ids)->update(['vat_code' => $code, 'vat_rate' => TaxCodeResolver::rateOf($code)]);
         }
 
+        if ($overridden->isNotEmpty() && $kind !== 'expense') {
+            self::settleOverriddenDocument($kind, $document, $rows);
+        }
+
         return $rows->count();
+    }
+
+    /**
+     * FTA plan R1.1: on a taxable document with an overridden line, the making incl. VAT (totalmaking, the
+     * VAT of an unfix document on the VAT registers) is the making plus the VAT on the making of the lines
+     * that carry VAT (TaxCodeOverride::totalMaking), not the whole making × (1 + rate).
+     *
+     * @param  Collection<int, object>  $rows
+     */
+    private static function settleOverriddenDocument(string $kind, object $document, $rows): void
+    {
+        [$header, , , $taxColumn] = self::DOCUMENTS[$kind];
+        $taxable = (int) ($document->{$taxColumn} ?? 1) === 1;
+        $subtotalmaking = (float) ($document->subtotalmaking ?? $rows->sum(fn ($row) => (float) ($row->totalmaking ?? 0)));
+        $totalmaking = TaxCodeOverride::totalMaking($rows, $subtotalmaking, $taxable);
+
+        if (abs($totalmaking - (float) ($document->totalmaking ?? 0)) >= 0.0001) {
+            DB::table($header)->where('id', (int) $document->id)->update(['totalmaking' => $totalmaking]);
+        }
     }
 }

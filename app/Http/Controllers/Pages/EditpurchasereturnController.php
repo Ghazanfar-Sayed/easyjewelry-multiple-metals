@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
+use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -78,6 +79,11 @@ class EditpurchasereturnController extends PageController
 
         if (! $request->has('saveeditpurchasereturn')) {
             return back();
+        }
+
+        // E-invoicing W0b: the credit note reason code of a self-billed credit note
+        if (($noteError = ReturnNote::purchaseReturnError($request->all(), $request->input('party'))) !== null) {
+            return swal_redirect('Please try again !', $noteError)->withInput();
         }
 
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
@@ -191,7 +197,7 @@ class EditpurchasereturnController extends PageController
                     'vat' => (float) ($productvat[$i] ?? 0),
                     'total' => (float) ($producttotal[$i] ?? 0),
                     'branch' => $editbranch,
-                ]);
+                ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     $out_type = 6;

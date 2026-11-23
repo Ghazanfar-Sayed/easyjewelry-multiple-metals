@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Models\Account;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use Illuminate\Support\Facades\DB;
 
@@ -63,8 +64,8 @@ class LegacyOptions
         foreach ($query->orderBy('id')->get() as $row) {
             $typeacc = accounttypename($row->type);
             $path = ($row->type == $row->parentcategory)
-                ? $typeacc.' > '.$row->name
-                : $typeacc.' > '.fetchsubaccountname($row->parentcategory).' > '.$row->name;
+                ? $typeacc.' > '.AccountCodes::label($row->code ?? null, $row->name)
+                : $typeacc.' > '.fetchsubaccountname($row->parentcategory).' > '.AccountCodes::label($row->code ?? null, $row->name);
             $label = $path.' ('.number_format((float) fetchaccountbal($row->id)[1], 2).' '.fetchcurrencyabb($row->currency).')';
             if ($addbranchname == 1 && $allBranches) {
                 $label .= ' ('.fetchbranchname($row->branch).')';

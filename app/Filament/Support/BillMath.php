@@ -2,6 +2,8 @@
 
 namespace App\Filament\Support;
 
+use App\Support\TaxCodeOverride;
+
 /**
  * Every formula of the legacy purchase-bill pages (enterbill.php, editbill.php,
  * enterbillwholesale.php, editbillwholesale.php) in one place, so the Filament
@@ -120,14 +122,15 @@ final class BillMath
         return self::r(self::div(self::n($metalozrate), self::gramsInOunce()) * self::n($metalexchangerate));
     }
 
-    /** vat_rate, or 0 when the bill is tax-free or the item is non-taxable. */
-    public static function effectiveVatRate(mixed $billtax, mixed $taxable): float
+    /**
+     * vat_rate, or 0 when the bill is tax-free or the item is non-taxable. A line whose tax code a user
+     * chose (FTA plan R1.1, App\Support\TaxCodeOverride) follows that code: the rate for SR, else 0.
+     */
+    public static function effectiveVatRate(mixed $billtax, mixed $taxable, mixed $taxCode = null): float
     {
-        if ((int) $billtax === 2 || (int) $taxable === 2) {
-            return 0.0;
-        }
+        $rate = ((int) $billtax === 2 || (int) $taxable === 2) ? 0.0 : self::vatRate();
 
-        return self::vatRate();
+        return TaxCodeOverride::vatPercent($taxCode, $rate, (int) $billtax !== 2);
     }
 
     /**
@@ -216,7 +219,7 @@ final class BillMath
         $line['gweight'] = self::w(self::n($line['gweight'] ?? 0));
         $line['pweight'] = self::pureWeight($line['gweight'], $line['purity']);
 
-        $rate = self::effectiveVatRate($header['billtax'] ?? 2, $line['taxable'] ?? 1);
+        $rate = self::effectiveVatRate($header['billtax'] ?? 2, $line['taxable'] ?? 1, $line['tax_code'] ?? null);
 
         // A karat priced in the navbar values the line itself (gross gram × that karat's rate);
         // only when it carries no rate does the pure-weight formula below price it. The karat

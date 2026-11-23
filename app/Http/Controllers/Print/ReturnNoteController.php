@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Print;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
 use App\Support\ReturnNote;
+use App\Support\VoidedDocument;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,6 +28,7 @@ class ReturnNoteController extends PrintController
         validatepermission(Legacy::sessionBranch(), $row->branch);
         $this->guard('sales_return.print', $row);
         recordSalesReturnAudit($row->id, 'Printed', Legacy::userId());
+        view()->share('voidStamp', VoidedDocument::info('salesreturn', $id)); // FTA plan R1.6
 
         $taxNote = PrintLocale::vat() && (int) $row->salesreturntax === 1;
         $original = ReturnNote::invoice($row->original_invoice_id);
@@ -55,6 +57,7 @@ class ReturnNoteController extends PrintController
         validatepermission(Legacy::sessionBranch(), $row->branch);
         $this->guard('purchase_return.print', $row);
         recordPurchaseReturnAudit($row->id, 'Printed', Legacy::userId());
+        view()->share('voidStamp', VoidedDocument::info('purchasereturn', $id)); // FTA plan R1.6
 
         $original = ReturnNote::bill($row->original_bill_id);
 

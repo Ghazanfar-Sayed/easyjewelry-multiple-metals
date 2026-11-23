@@ -2,10 +2,16 @@
 
 namespace App\Filament\Resources\Invoices\Tables;
 
+use App\Filament\Resources\InvoiceAudits\InvoiceAuditResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\VoidActions;
 use App\Models\Invoice;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\DebitNote;
 use App\Support\Legacy;
+use App\Support\PostedDocument;
+use App\Support\VoidedDocument;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
@@ -61,6 +67,7 @@ class InvoicesTable
                     ->formatStateUsing(fn ($state) => (int) $state === 2 ? 'Tax-Free' : 'Tax')
                     ->color(fn ($state) => (int) $state === 2 ? 'gray' : 'success'),
                 TextColumn::make('id')->label('Invoice ID')->sortable()->searchable()->weight('bold'),
+                VoidActions::statusColumn(),
                 TextColumn::make('invoicerefnumber')->label('Invoice Ref')->searchable(),
                 LegacyList::partyColumn(),
                 TextColumn::make('items')->label('Items')->wrap()
@@ -79,6 +86,7 @@ class InvoicesTable
                 TextColumn::make('created_at')->label('Created At')->sortable()->toggleable(),
                 TextColumn::make('edited_at')->label('Edited At')->sortable()->toggleable(),
                 LegacyList::attachmentColumn('invoices'),
+                EInvoiceActions::statusColumn('invoice'), // e-invoicing register (B2): Draft / Due soon / OVERDUE / Posted
             ])
             ->filters([
                 LegacyList::branchFilter(),
@@ -87,13 +95,18 @@ class InvoicesTable
                 SelectFilter::make('invoicetax')->label('Tax')->options([1 => 'Tax', 2 => 'Tax-Free']),
             ])
             ->recordActions([
-                LegacyList::link('log', 'Log', fn (Invoice $record) => \App\Filament\Resources\InvoiceAudits\InvoiceAuditResource::urlForInvoice((int) $record->id), 'info', Heroicon::OutlinedClock)
+                LegacyList::link('log', 'Log', fn (Invoice $record) => InvoiceAuditResource::urlForInvoice((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible($role === 1),
                 LegacyList::printLink(fn (Invoice $record) => url('/admin/print/invoice/'.$record->id))
                     ->disabled(fn (Invoice $record) => (int) $record->invoicetax === 2)
                     ->tooltip(fn (Invoice $record) => (int) $record->invoicetax === 2 ? 'Tax-free invoices cannot be printed' : null),
+                // the same invoice in the full FTA tax-invoice format (?format=fta); a debit note has its own print
+                LegacyList::ftaPrintLink(fn (Invoice $record) => url('/admin/print/invoice/'.$record->id), 'invoice')
+                    ->hidden(fn (Invoice $record) => DebitNote::isDebitNote($record))
+                    ->disabled(fn (Invoice $record) => (int) $record->invoicetax === 2),
                 ViewAction::make()->color('info'),
-                EditAction::make(),
+                EditAction::make()->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record)),
+                VoidActions::void(LegacyDeleter::INVOICE, fn ($record): string => DebitNote::isDebitNote($record) ? 'debit note' : 'invoice'),
                 LegacyList::deleteAction(LegacyDeleter::INVOICE, 'invoice'),
             ]);
     }

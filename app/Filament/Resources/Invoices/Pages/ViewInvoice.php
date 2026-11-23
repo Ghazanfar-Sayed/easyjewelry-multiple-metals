@@ -8,12 +8,18 @@ use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\VoidActions;
 use App\Models\Invoice;
+use App\Services\Deletion\LegacyDeleter;
 use App\Support\ClosingDate;
 use App\Support\DebitNote;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
 use App\Support\ReturnNote;
+use App\Support\TaxInvoice;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -73,7 +79,8 @@ class ViewInvoice extends ViewRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        return DocumentViewActions::branchName($this->getRecord());
+        // e-invoicing register (B2): the branch and the Draft / Due in N days / OVERDUE / Posted badge
+        return EInvoiceActions::subheading('invoice', $this->getRecord());
     }
 
     protected function getHeaderActions(): array
@@ -81,17 +88,26 @@ class ViewInvoice extends ViewRecord
         $record = $this->getRecord();
         $taxFree = (int) $record->invoicetax === 2;
         $isDebitNote = DebitNote::isDebitNote((object) $record->getAttributes());
+        $voided = VoidedDocument::rowVoided($record); // FTA plan R1.6
+        $posted = PostedDocument::rowPosted($record); // e-invoicing register: posted is final (a debit note on it stays allowed)
 
         return [
+            EInvoiceActions::viewPageAction('invoice'), // e-invoicing register (B2): Post a draft (einvoice_post)
             // FTA plan F8: a debit note prints as a Tax Debit Note and is never edited
             $isDebitNote
                 ? DocumentViewActions::print(url('/debitnoteprint?id='.$record->getKey()))
                 : DocumentViewActions::print(url('/admin/print/invoice/'.$record->getKey()))
                     ->disabled($taxFree)
                     ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : null),
-            EditAction::make()->color('warning')->visible(! $isDebitNote),
-            $this->debitNoteAction()->visible(! $isDebitNote),
-            $this->memoAction(),
+            // the same invoice in the full FTA tax-invoice format (?format=fta); a debit note has its own print
+            DocumentViewActions::ftaPrint(url('/admin/print/invoice/'.$record->getKey()), 'invoice')
+                ->visible(! $isDebitNote)
+                ->disabled($taxFree)
+                ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : TaxInvoice::FTA_PRINT_TOOLTIP),
+            EditAction::make()->color('warning')->visible(! $isDebitNote && ! $voided && ! $posted),
+            VoidActions::void(LegacyDeleter::INVOICE, $isDebitNote ? 'debit note' : 'invoice')->after(fn ($livewire) => $livewire->redirect(url()->previous())),
+            $this->debitNoteAction()->visible(! $isDebitNote && ! $voided),
+            $this->memoAction()->visible(! $posted),
             DocumentViewActions::attachments(7, $record->getKey(), url('/viewinvoices')),
             Action::make('log')
                 ->label('Audit Log')
@@ -170,8 +186,13 @@ class ViewInvoice extends ViewRecord
                     ->rows(3)
                     ->maxLength(1000),
             ])
-            ->action(function (array $data) {
+            ->action(function (array $data, Action $action) {
                 $id = (int) $this->getRecord()->getKey();
+                // e-invoicing register: the memo of a posted invoice is part of it — final
+                if (($error = PostedDocument::editError(PostedDocument::INVOICE, $id)) !== null) {
+                    Notification::make()->danger()->title('Not allowed')->body($error)->send();
+                    $action->halt();
+                }
 
                 $before = captureInvoiceState($id);
                 DB::table('tbl_invoice')->where('id', $id)->update(['memo' => (string) ($data['memo'] ?? '')]);
@@ -268,6 +289,7 @@ class ViewInvoice extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
+                VoidActions::callout('invoice', $this->getRecord()), // FTA plan R1.6
                 Section::make('Invoice')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([

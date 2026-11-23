@@ -112,7 +112,13 @@ A Filament panel at **`/admin`** now covers the whole application; the classic A
 remains fully available at its own URLs and is **not** being removed. Both share the same session,
 users and role rules, so you can switch at any time: the rocket icon in the classic navbar opens the
 panel, "Classic UI" in the panel's user menu goes back. Navigation groups and icons mirror the legacy
-sidebar, and `/admin` lands on the Daily Report like the old app did.
+sidebar. Both UIs land on the **home page** (Classic `/home`, panel `/admin`; `HomeController`,
+`App\Filament\Pages\Home`), QuickBooks Desktop style: the Vendor, Customer and Bank Centers, their
+workflow icons joined by arrows (`App\Support\QuickActions::centers()`, the same list as the "+ New"
+button in both top bars). Its **Insights** tab (Classic `/insights`, panel `/admin/insights`; data in
+`App\Services\HomeDashboard`) holds Cash & bank, Gold rate & stock, Today's activity and Alerts &
+reminders, each shown only to a role that may open the page it summarises. The Daily Report stays in
+the menu.
 
 In the panel:
 
@@ -726,9 +732,9 @@ How it fits together:
   shared print / edit / delete buttons (`LegacyList`, `LegacyActions`, `DocumentViewActions`) check the
   permission of the resource they are shown in, and `/admin/print/*` checks `<subject>.print`.
 * Role 1 = Admin can do everything and is never stored; the audit logs stay admin only. 2 = Salesman
-  and 3 = Shopify keep their landing pages and salesman-only form rules. Roles 1-3 cannot be deleted,
-  nor can a role that active users still have. Other roles start on the daily report or their first
-  list after login. Only an admin can change an admin account or give the Admin role.
+  and 3 = Shopify keep their salesman-only form rules. Roles 1-3 cannot be deleted, nor can a role
+  that active users still have. Every role starts on the home dashboard after login (a role that may
+  open no classic page at all starts in the panel). Only an admin can change an admin account or give the Admin role.
 * Adding a resource: add it to `Permissions::RESOURCES` (and its modals to `Permissions::MODALS`),
   `use HasPermissions` in the Filament resource, and wrap its classic sidebar entries in `$page(...)` /
   `$can(...)`; name its classic record buttons `btnedit…` / `btndelete…` / `btnprint…`.

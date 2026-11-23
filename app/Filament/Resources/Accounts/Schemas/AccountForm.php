@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Accounts\Schemas;
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Models\Account;
 use App\Models\Party;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -88,6 +89,23 @@ class AccountForm
                     )
                     ->validationMessages(['unique' => 'Duplicate Account'])
                     ->columnSpanFull(),
+
+                // FTA plan R1.4: the QuickBooks account number — optional, unique when set, used as the
+                // account's ID in the General Ledger and the FTA Audit File (App\Support\AccountCodes).
+                // A Shareholders account takes the Shareholders number of the Account Numbers page.
+                TextInput::make('code')
+                    ->label('Account No.')
+                    ->placeholder('e.g. 1010')
+                    ->helperText('Optional. Shown before the name ("1010 · Cash") and used as the account ID in the General Ledger and the FTA Audit File.')
+                    ->maxLength(AccountCodes::MAX_LENGTH)
+                    ->nullable()
+                    ->dehydrateStateUsing(fn ($state) => AccountCodes::normalize($state))
+                    ->rule(fn (?Account $record) => function (string $attribute, $value, \Closure $fail) use ($record): void {
+                        if ($error = AccountCodes::error($value, $record?->id)) {
+                            $fail($error);
+                        }
+                    })
+                    ->hidden(fn (?Account $record, Get $get) => ($record?->isShareholders() ?? false) || (int) $get('type') === Account::SHAREHOLDERS),
 
                 Textarea::make('description')
                     ->label('Description')

@@ -64,7 +64,7 @@ class FtaGeneralLedgerTest extends TestCase
         $this->assertSame(round($ledger['debit'], 2), round($ledger['credit'], 2));
 
         // the invoice: the customer's control account debited, sales and VAT credited, each line named
-        $vat = $account('SYS-51');
+        $vat = $account('2200');
         $this->assertSame('VAT Payable', $vat['name']);
         $this->assertSame([[50.0, 0.0], [0.0, 20.0], [0.0, 30.0]], array_map(fn ($l) => [round($l['credit'], 2), round($l['debit'], 2)], $vat['lines']));
         $this->assertSame(0.0, round($vat['closing'], 2), 'VAT 50 due − 20 recoverable − 30 paid');
@@ -73,9 +73,9 @@ class FtaGeneralLedgerTest extends TestCase
         $this->assertSame(['AP', 'GL Supplier'], [$vat['lines'][1]['source_type'], $vat['lines'][1]['name']]);
         $this->assertSame('Cash Book', $vat['lines'][2]['source_type']);
 
-        $customers = $account('PTY-1');
+        $customers = $account('1201');
         $this->assertSame([1050.0, 1050.0], [round($customers['debit'], 2), round($customers['closing'], 2)]);
-        $this->assertSame([900.0, 100.0], [round($account('SYS-80')['credit'], 2), round($account('SYS-81')['credit'], 2)], 'Sales — Gold 1000 − 100 making, Sales — Making 100');
+        $this->assertSame([900.0, 100.0], [round($account('4000')['credit'], 2), round($account('4010')['credit'], 2)], 'Sales — Gold 1000 − 100 making, Sales — Making 100');
 
         // every closing balance is the Trial Balance's figure for the same dates
         $trial = $service->build('2031-06-15', '2031-06-17', self::BRANCH);
@@ -85,20 +85,20 @@ class FtaGeneralLedgerTest extends TestCase
 
         // from a later date the invoice is in the opening balance
         $later = $service->ledger('2031-06-16', '2031-06-17', self::BRANCH);
-        $this->assertSame([1050.0, []], [round(collect($later['accounts'])->firstWhere('id', 'PTY-1')['opening'], 2), collect($later['accounts'])->firstWhere('id', 'PTY-1')['lines']]);
-        $this->assertSame(900.0, round(-collect($later['accounts'])->firstWhere('id', 'SYS-73')['opening'], 2) - 100, 'income before the From date is Retained Earnings');
+        $this->assertSame([1050.0, []], [round(collect($later['accounts'])->firstWhere('id', '1201')['opening'], 2), collect($later['accounts'])->firstWhere('id', '1201')['lines']]);
+        $this->assertSame(900.0, round(-collect($later['accounts'])->firstWhere('id', '3200')['opening'], 2) - 100, 'income before the From date is Retained Earnings');
     }
 
     public function test_both_pages_show_it(): void
     {
         $this->actingAs($this->admin)->get('/generalledger?fromdate=2031-06-15&todate=2031-06-17&branch='.self::BRANCH)->assertOk()
-            ->assertSee('General Ledger')->assertSee('SYS-51 · VAT Payable')->assertSee('INVOICE-'.$this->invoice)->assertSee('GL Customer');
-        $this->actingAs($this->admin)->get('/generalledger?fromdate=2031-06-15&todate=2031-06-17&branch='.self::BRANCH.'&account=SYS-51')->assertOk()
+            ->assertSee('General Ledger')->assertSee('2200 · VAT Payable')->assertSee('INVOICE-'.$this->invoice)->assertSee('GL Customer');
+        $this->actingAs($this->admin)->get('/generalledger?fromdate=2031-06-15&todate=2031-06-17&branch='.self::BRANCH.'&account=2200')->assertOk()
             ->assertDontSee('Sales — Gold</th>', false);
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Livewire::actingAs($this->admin)->test(GeneralLedger::class)
             ->set('fromdate', '2031-06-15')->set('todate', '2031-06-17')->set('branch', self::BRANCH)
-            ->assertSee('SYS-51 · VAT Payable')->assertSee('INVOICE-'.$this->invoice);
+            ->assertSee('2200 · VAT Payable')->assertSee('INVOICE-'.$this->invoice);
     }
 }

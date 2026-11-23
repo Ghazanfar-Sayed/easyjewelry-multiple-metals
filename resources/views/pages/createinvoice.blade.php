@@ -25,6 +25,9 @@
 @section('content')
 <form type="action" method="post"  action="{{ url()->full() }}" >
 @csrf
+{{-- e-invoicing W3: opened from a received e-invoice (banner, header pre-filled, linked on save) --}}
+@include('partials.einvoice-received-banner', ['receivedPrefill' => $receivedPrefill ?? null, 'receivedType' => 'invoice',
+    'receivedBranch' => $pagebranch ?? $branch ?? null, 'receivedRate' => '#exchangeratecreateinvoice'])
 
   <!-- Content Wrapper. Contains page content -->
   <div class="content-wrapper">
@@ -214,6 +217,11 @@
                   </div>
           </div>
           </div>
+
+          {{-- FTA plan R1.3: the date of supply --}}
+          @include('partials.supply-date', ['supplyDate' => null, 'col' => 'col-md-2'])
+          {{-- E-invoicing W0: the payment due date (blank = date + payment terms) --}}
+          @include('partials.due-date', ['dueDate' => null, 'col' => 'col-md-2'])
 
             <div class="col-md-4">
             <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
@@ -407,6 +415,8 @@
 
         <div class="card-footer">
         <button type="submit" class="btn btn-success btn-flat" id="savecreateinvoice" name="savecreateinvoice" style="float:right">Save</button>
+        {{-- FTA plan R1.1: change the tax code of a line, with a reason --}}
+        @include('partials.line-tax-codes', ['kind' => 'invoice', 'taxField' => 'invoicetax'])
 
         </div>
         <!-- /.card-footer-->

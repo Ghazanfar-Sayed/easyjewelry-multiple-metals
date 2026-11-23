@@ -6,6 +6,7 @@ use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Support\ChoosesBranchFirst;
+use App\Filament\Support\CreatesFromReceivedEInvoice;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -22,9 +23,15 @@ use Illuminate\Support\Facades\DB;
 class CreatePurchaseReturn extends CreateRecord
 {
     use ChoosesBranchFirst;
+    use CreatesFromReceivedEInvoice; // e-invoicing W3: ?einvoice_inbound= (banner, header, linked on save)
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = PurchaseReturnResource::class;
+
+    protected static function receivedEInvoiceType(): string
+    {
+        return 'purchasereturn';
+    }
 
     protected static ?string $title = 'Enter Purchase Return Debit Note';
 

@@ -11,11 +11,17 @@ use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\VoidActions;
 use App\Models\Bill;
+use App\Services\Deletion\LegacyDeleter;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostedDocument;
 use App\Support\SupplierCredit;
+use App\Support\TaxInvoice;
+use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -73,7 +79,8 @@ class ViewBill extends ViewRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        return DocumentViewActions::branchName($this->getRecord());
+        // e-invoicing register (B2): the branch and the Draft / Due in N days / OVERDUE / Posted badge
+        return EInvoiceActions::subheading('bill', $this->getRecord());
     }
 
     protected function getHeaderActions(): array
@@ -83,13 +90,17 @@ class ViewBill extends ViewRecord
         $lockedTip = 'Items of this bill have been sold, put on layaway or listed on Shopify';
 
         return [
+            EInvoiceActions::viewPageAction('bill'), // e-invoicing register (B2): Post a draft (einvoice_post)
             DocumentViewActions::print(url('/admin/print/bill/'.$record->getKey())),
+            // a bill under a self-billing agreement: the Self-Billed Tax Invoice (SBI-n, ?format=fta)
+            DocumentViewActions::ftaPrint(url('/admin/print/bill/'.$record->getKey()), 'bill')
+                ->visible(TaxInvoice::billSelfBilled((object) $record->getAttributes())),
             Action::make('edit')
                 ->label('Edit')
                 ->icon(Heroicon::OutlinedPencilSquare)
                 ->color('warning')
                 ->url(fn () => BillResource::getUrl('edit', ['record' => $this->getRecord()]))
-                ->visible(fn () => LegacyAccess::allows('editbill'))
+                ->visible(fn () => LegacyAccess::allows('editbill') && ! VoidedDocument::rowVoided($this->getRecord()) && ! PostedDocument::rowPosted($this->getRecord()))
                 ->disabled($locked)
                 ->tooltip($locked ? $lockedTip.' - use Edit Wholesale' : null),
             Action::make('edit_wholesale')
@@ -97,7 +108,9 @@ class ViewBill extends ViewRecord
                 ->icon(Heroicon::OutlinedPencilSquare)
                 ->color('warning')
                 ->url(fn () => BillResource::getUrl('edit-wholesale', ['record' => $this->getRecord()]))
-                ->visible(fn () => LegacyAccess::allows('editbillwholesale')),
+                ->visible(fn () => LegacyAccess::allows('editbillwholesale') && ! VoidedDocument::rowVoided($this->getRecord()) && ! PostedDocument::rowPosted($this->getRecord())),
+            VoidActions::void(LegacyDeleter::BILL, 'bill')->after(fn ($livewire) => $livewire->redirect(url()->previous()))
+                ->disabled($locked)->tooltip($locked ? $lockedTip : null),
             Action::make(static::$wholesale ? 'view_retail' : 'view_wholesale')
                 ->label(static::$wholesale ? 'View Retail' : 'View Wholesale')
                 ->icon(Heroicon::OutlinedEye)
@@ -372,6 +385,7 @@ class ViewBill extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
+                VoidActions::callout('bill', $this->getRecord()), // FTA plan R1.6
                 Section::make('Bill')
                     ->columns(['md' => 2, 'xl' => 4])
                     ->components([

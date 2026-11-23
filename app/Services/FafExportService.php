@@ -238,6 +238,7 @@ class FafExportService
             ->leftJoin('tbl_party as p', 'p.id', '=', 'h.party')
             ->leftJoin('tbl_currency as c', 'c.id', '=', 'h.currency')
             ->whereBetween('h.date', [$from, $to])
+            ->whereNull('h.voided_at') // FTA plan R1.6: a voided document (all zero) is left out
             ->orderBy('h.date')->orderBy('h.id')->orderBy('d.id')
             ->selectRaw("h.id, h.date, h.{$typeColumn} as doctype, h.{$taxColumn} as tax, h.{$refColumn} as ref, h.exchangerate as rate,"
                 ." c.currency_abbreviation as currency, c.primary_currency as base{$customs}{$debit},"

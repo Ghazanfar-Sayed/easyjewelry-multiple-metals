@@ -74,7 +74,9 @@
                 @php($url = $link($row))
                 <tr>
                     <td class="ej-tb-name">
-                        @if ($url)<a href="{{ $url }}">{{ $row['label'] }}</a>@else{{ $row['label'] }}@endif
+                        {{-- FTA plan R1.4: QuickBooks "1010 · Cash" (App\Support\AccountCodes) --}}
+                        @php($name = \App\Support\AccountCodes::label($row['code'] ?? null, $row['label']))
+                        @if ($url)<a href="{{ $url }}">{{ $name }}</a>@else{{ $name }}@endif
                         @if ($row['note'] !== '')<span class="ej-tb-note">{{ $row['note'] }}</span>@endif
                     </td>
                     <td class="ej-tb-num">{{ $fmt($row['debit']) }}</td>

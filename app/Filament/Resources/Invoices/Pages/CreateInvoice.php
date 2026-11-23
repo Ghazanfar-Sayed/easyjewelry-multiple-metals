@@ -9,6 +9,7 @@ use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Resources\Invoices\Support\TransfersOtherBranchLines;
 use App\Filament\Support\ChoosesBranchFirst;
+use App\Filament\Support\CreatesFromReceivedEInvoice;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
@@ -34,11 +35,17 @@ use Illuminate\Support\Str;
 class CreateInvoice extends CreateRecord
 {
     use ChoosesBranchFirst;
+    use CreatesFromReceivedEInvoice; // e-invoicing W3: ?einvoice_inbound= (banner, header, linked on save)
     use GuardsClosingDateOnCreate;
     use ShowsPartyBalance;
     use TransfersOtherBranchLines;
 
     protected static string $resource = InvoiceResource::class;
+
+    protected static function receivedEInvoiceType(): string
+    {
+        return 'invoice';
+    }
 
     /** Keep Save/Cancel visible while scrolling long item lists. */
     public static bool $formActionsAreSticky = true;

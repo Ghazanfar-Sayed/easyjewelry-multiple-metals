@@ -26,6 +26,10 @@ Also in **Settings > General**, section *VAT rules*:
 
 Ask your tax agent before changing either.
 
+## Tax invoice print
+
+Nothing to set up: both prints are always available. Invoices, credit notes and bills print in your existing layout with **Print**, and in the full FTA format — Tax Invoice title by tax status, seller and buyer TRN and address, date of supply, VAT % per line, AED totals and exchange rate, reverse-charge statement — with **Print Tax Invoice (FTA format)** next to it. You choose when printing. See *Sales invoices → What a tax invoice shows*.
+
 ## Branches
 
 Each branch needs its **emirate** (Classic *Branches*, Panel *Branches*). Sales are reported in the VAT return box of the emirate of the branch that sold (boxes 1a–1g).

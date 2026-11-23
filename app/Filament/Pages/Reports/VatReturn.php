@@ -3,6 +3,8 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
+use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Services\Reports\ReportFile;
 use App\Services\VatReturnService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -11,6 +13,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -33,6 +36,7 @@ use UnitEnum;
  */
 class VatReturn extends Page
 {
+    use ExportsReport;
     use HasPropertyFilters;
 
     protected static string|BackedEnum|null $navigationIcon = null;
@@ -98,6 +102,7 @@ class VatReturn extends Page
 
                 return match (true) {
                     $saved && $saved->status === 'filed' => 'Filed '.date('d/m/Y', strtotime($saved->filed_on)).' · '.$saved->fta_reference,
+                    $saved && $saved->status === 'reopened' => 'Reopened — not filed', // FTA plan R1.7
                     (bool) $saved => 'Draft',
                     default => 'Not saved',
                 };
@@ -105,6 +110,7 @@ class VatReturn extends Page
                 ->badge()
                 ->color(fn (): string => match ($this->saved()->status ?? null) {
                     'filed' => 'success',
+                    'reopened' => 'danger',
                     null => 'gray',
                     default => 'warning',
                 }),
@@ -134,6 +140,13 @@ class VatReturn extends Page
                                 'open' => fn (string $box): string => 'wire:click="open(\''.$box.'\')"',
                                 'money' => $this->money(...),
                             ]),
+                    ]),
+                // FTA plan R1.7: the earlier filings of a reopened return
+                Section::make('Earlier filings of this return')
+                    ->visible(fn (): bool => VatReturnService::history($this->saved()) !== [])
+                    ->schema([
+                        View::make('partials.vat-return-history')
+                            ->viewData(fn (): array => ['history' => VatReturnService::history($this->saved()), 'money' => $this->money(...)]),
                     ]),
                 Section::make(fn (): string => $this->openBox !== null ? 'Box '.$this->openBox.' — '.(VatReturnService::BOXES[$this->openBox][0] ?? '') : '')
                     ->visible(fn (): bool => $this->openBox !== null)
@@ -230,6 +243,14 @@ class VatReturn extends Page
         }
     }
 
+    /** Export: the period of the return shown. */
+    protected function exportPeriod(): string
+    {
+        [, $from, $to] = $this->current();
+
+        return ReportFile::periodLabel($from, $to);
+    }
+
     protected function getHeaderActions(): array
     {
         // FTA plan F13: the VAT return file (a draft's file is marked DRAFT)
@@ -246,6 +267,7 @@ class VatReturn extends Page
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->color('gray')
                 ->url(fn (): string => $file('xml')),
+            $this->exportAction(),
 
             Action::make('saveDraft')
                 ->label('Save draft')
@@ -272,6 +294,32 @@ class VatReturn extends Page
                         Notification::make()->success()->title('VAT return marked as filed')->send();
                     } catch (RuntimeException $e) {
                         Notification::make()->danger()->title($e->getMessage())->send();
+                    }
+                }),
+
+            // FTA plan R1.7: reopen a filed return — administrators, their password and a reason
+            Action::make('reopen')
+                ->label('Reopen')
+                ->icon(Heroicon::OutlinedLockOpen)
+                ->color('danger')
+                ->visible(fn (): bool => $this->isFiled() && Legacy::role() === 1)
+                ->modalHeading('Reopen the filed VAT return?')
+                ->modalDescription(VatReturnService::REOPEN_WARNING)
+                ->modalSubmitActionLabel('Reopen')
+                ->schema([
+                    TextInput::make('password')->label('Your password')->password()->revealable()->autocomplete('current-password')->required(),
+                    Textarea::make('reason')->label('Reason for reopening')->rows(2)->maxLength(255)->required(),
+                ])
+                ->action(function (array $data, Action $action): void {
+                    [, $from, $to] = $this->current();
+                    try {
+                        app(VatReturnService::class)->reopen($from, $to, Legacy::userId(), (string) $data['password'], (string) $data['reason']);
+                        $this->loadManual();
+                        Notification::make()->warning()->title('VAT return reopened')
+                            ->body('The period is unlocked. The FTA still has the figures as filed: correct the books, then mark it as filed again.')->send();
+                    } catch (RuntimeException $e) {
+                        Notification::make()->danger()->title('Not reopened')->body($e->getMessage())->send();
+                        $action->halt();
                     }
                 }),
         ];

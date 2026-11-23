@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\ChequePayment;
+use App\Support\EInvoiceReceivedForm;
+use App\Support\EInvoiceReceivedUi;
+use App\Support\ExpenseVat;
 use App\Support\FormOnce;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
@@ -24,10 +27,18 @@ class EnterexpenseController extends PageController
             $currency = (int) $request->query('currency');
         }
 
+        // e-invoicing W3: opened from a received e-invoice (VAT Filing › Received e-invoices › Create); the party
+        // list is of one currency (?currency=), so it starts in the supplier's currency
+        $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'expense');
+        $receivedParty = $receivedPrefill !== null ? EInvoiceReceivedForm::partyForBranch($receivedPrefill['party_id'], $branch) : null;
+        if ($receivedParty !== null && ($request->query('currency') === null || $request->query('currency') === '')) {
+            $currency = (int) (DB::table('tbl_party')->where('id', $receivedParty)->value('currency') ?: $currency);
+        }
+
         $rowexpenseid = DB::select("SHOW TABLE STATUS LIKE 'tbl_expense_main'")[0] ?? null;
         $nextexpenseid = $rowexpenseid->Auto_increment ?? '';
 
-        return view('pages.enterexpense', compact('branch', 'currency', 'nextexpenseid'));
+        return view('pages.enterexpense', compact('branch', 'currency', 'nextexpenseid', 'receivedPrefill') + ['pagebranch' => $branch]);
     }
 
     public function store(Request $request)
@@ -46,7 +57,7 @@ class EnterexpenseController extends PageController
             }
             [$bank, $party] = ChequePayment::accounts($mode, $request->input('expense_account'), $request->input('party'));
 
-            DB::transaction(function () use ($request, $vat_rate, $created_at, $date, $mode, $bank, $party) {
+            $expense_id = DB::transaction(function () use ($request, $vat_rate, $created_at, $date, $mode, $bank, $party) {
                 $expense_id = DB::table('tbl_expense_main')->insertGetId([
                     'date' => $date,
                     'taxtype' => (int) $request->input('taxtype'),
@@ -92,13 +103,18 @@ class EnterexpenseController extends PageController
                         'subtotal' => $subtotal,
                         'vat' => $vat,
                         'total' => $total,
+                        // FTA plan R1.2: "VAT not recoverable" (a cost, not input VAT)
+                        'vat_recoverable' => ExpenseVat::fromRequest($request, $i),
                     ]);
                 }
 
                 recordChequeAudit($expense_id, 'Added', Legacy::userId());
+
+                return $expense_id;
             });
 
-            return redirect('/viewexpenses');
+            // e-invoicing W3: an expense made from a received e-invoice is linked to it
+            return EInvoiceReceivedForm::classicLinked($request, 'expense', (int) $expense_id, redirect('/viewexpenses'));
         }
 
         return back();

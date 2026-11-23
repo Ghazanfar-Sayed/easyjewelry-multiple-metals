@@ -2,6 +2,8 @@
 
 namespace App\Filament\Support;
 
+use App\Support\TaxCodeOverride;
+
 /**
  * Every formula of the legacy return pages (entersalesreturn.php, editsalesreturn.php,
  * enterpurchasereturn.php, editpurchasereturn.php) in one place, so the Filament
@@ -130,14 +132,16 @@ final class ReturnMath
         return self::r(self::div(self::n($metalozrate), self::gramsInOunce()) * self::n($metalexchangerate));
     }
 
-    /** vat_rate, or 0 when the document is tax-free (2) or the item is non-taxable (2). */
-    public static function effectiveVatRate(mixed $documentTax, mixed $taxable): float
+    /**
+     * vat_rate, or 0 when the document is tax-free (2) or the item is non-taxable (2). A line whose tax
+     * code a user chose (FTA plan R1.1, App\Support\TaxCodeOverride) follows that code: the rate for SR,
+     * else 0.
+     */
+    public static function effectiveVatRate(mixed $documentTax, mixed $taxable, mixed $taxCode = null): float
     {
-        if ((int) $documentTax === 2 || (int) $taxable === 2) {
-            return 0.0;
-        }
+        $rate = ((int) $documentTax === 2 || (int) $taxable === 2) ? 0.0 : self::vatRate();
 
-        return self::vatRate();
+        return TaxCodeOverride::vatPercent($taxCode, $rate, (int) $documentTax !== 2);
     }
 
     /** store(): totalmaking = sum(totalmaking) * (1 + vat/100) for taxed documents. */
@@ -242,7 +246,7 @@ final class ReturnMath
         $line['pweight'] = self::pureWeight($line['gweight'], $line['purity']);
         $line['subtotal'] = self::a(self::n($line['subtotal'] ?? 0));
 
-        $rate = self::effectiveVatRate($header['tax'] ?? 1, $line['taxable'] ?? 0);
+        $rate = self::effectiveVatRate($header['tax'] ?? 1, $line['taxable'] ?? 0, $line['tax_code'] ?? null);
         $line = array_merge($line, self::salesFromSubtotal($line['subtotal'], $rate));
 
         // a karat priced in the navbar values the line itself; see KaratPricing
@@ -270,7 +274,7 @@ final class ReturnMath
         $line['totalmaking'] = self::a(self::n($line['totalmaking'] ?? 0));
         $line['unitmaking'] = self::purchaseUnitMaking($line['totalmaking'], $line['gweight']);
 
-        $rate = self::effectiveVatRate($header['tax'] ?? 1, $line['taxable'] ?? 0);
+        $rate = self::effectiveVatRate($header['tax'] ?? 1, $line['taxable'] ?? 0, $line['tax_code'] ?? null);
         // as above, but this page's own formula does not divide by the exchange rate
         $metalvalue = KaratPricing::metalValue($line, $header['metalozrate'] ?? 0)
             ?? self::purchaseMetalValue($line['pweight'], $header['metalozrate'] ?? 0);
@@ -295,7 +299,10 @@ final class ReturnMath
             'totalgweight' => self::w($sum('gweight')),
             'totalpweight' => self::w($sum('pweight')),
             'subtotalmaking' => $subtotalmaking,
-            'totalmaking' => self::headerTotalMaking($subtotalmaking, $documentTax),
+            // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
+            'totalmaking' => TaxCodeOverride::anyIn(array_filter($lines, 'is_array'))
+                ? TaxCodeOverride::totalMaking(array_filter($lines, 'is_array'), $subtotalmaking, (int) $documentTax === 1)
+                : self::headerTotalMaking($subtotalmaking, $documentTax),
             'subtotal' => self::a($sum('subtotal')),
             'vat' => self::a($sum('vat')),
             'total' => self::a($sum('total') - self::n($roundoff)),

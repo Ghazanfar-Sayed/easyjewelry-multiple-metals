@@ -10,6 +10,7 @@ use App\Services\MetalRates;
 use App\Services\TradingProfitService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\VoidedDocument;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -128,7 +129,8 @@ class BusinessSummary extends Tool
             'purchase returns' => ['tbl_purchase_return', 'purchase_return.view'],
         ] as $part => [$table, $permission]) {
             $add($part, LegacyAccess::can($permission), function () use ($table, $from, $to, $branch, $base) {
-                $q = DB::table($table)->whereBetween('date', [$from, $to]);
+                // a voided document (kept under its number at zero) is not counted (decision 2026-11-18)
+                $q = VoidedDocument::notVoided(DB::table($table))->whereBetween('date', [$from, $to]);
                 Legacy::scope($q, 'branch', $branch);
                 if (! Legacy::seesAllUsers()) {
                     $q->where('creator', Legacy::userId());

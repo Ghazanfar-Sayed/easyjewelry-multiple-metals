@@ -33,6 +33,7 @@ use App\Services\SiteConfig;
 use App\Services\TransactionCurrencyAuditService;
 use App\Services\TransactionMetalAuditService;
 use App\Services\TransferMetalAuditService;
+use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
@@ -318,8 +319,8 @@ if (! function_exists('fetchselectaccount')) {
             $abb = fetchcurrencyabb($row->currency);
             $bal = number_format((float) $balances[(int) $row->id][1], 2);
             $path = ($row->type == $row->parentcategory)
-                ? $typeacc.' > '.$row->name
-                : $typeacc.' > '.fetchsubaccountname($row->parentcategory).' > '.$row->name;
+                ? $typeacc.' > '.AccountCodes::label($row->code ?? null, $row->name)
+                : $typeacc.' > '.fetchsubaccountname($row->parentcategory).' > '.AccountCodes::label($row->code ?? null, $row->name);
 
             if ($addbranchname == 1 && $allBranches) {
                 $output .= '<option value="'.$row->id.'" >'.$path.' ('.$bal.' '.$abb.') ('.fetchbranchname($row->branch).')</option>';

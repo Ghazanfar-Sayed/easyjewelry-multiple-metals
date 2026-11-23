@@ -28,6 +28,7 @@
   </style>
 </head>
 <body>
+@include('print.partials.void-stamp', ['voidStamp' => \App\Support\VoidedDocument::info('invoice', $note->id)])
   <div class="noprint"><button onclick="window.print()">Print</button></div>
 
   <div class="head">

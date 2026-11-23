@@ -7,9 +7,12 @@ use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
+use App\Support\EInvoiceReceivedForm;
+use App\Support\EInvoiceReceivedUi;
 use App\Support\FormOnce;
 use App\Support\Legacy;
 use App\Support\SupplierCredit;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +32,10 @@ class EnterbillwholesaleController extends PageController
 
         $entersubdetailstype = 1;
 
-        return view('pages.enterbillwholesale', compact('branch', 'sessionbranch', 'entersubdetailstype') + ['pagebranch' => $branch]);
+        // e-invoicing W3: opened from a received e-invoice (VAT Filing › Received e-invoices › Create)
+        $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'bill');
+
+        return view('pages.enterbillwholesale', compact('branch', 'sessionbranch', 'entersubdetailstype', 'receivedPrefill') + ['pagebranch' => $branch]);
     }
 
     /** Legacy isset($_POST['saveenterbill']) block. */
@@ -156,7 +162,7 @@ class EnterbillwholesaleController extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $enterbillbranch,
-                    ]);
+                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if (($productbarcodeable[$i] ?? null) == 1) {
                         foreach (array_keys($dproductid, $item_ids[$i] ?? null) as $x) {
@@ -290,6 +296,7 @@ class EnterbillwholesaleController extends PageController
         // a repeat of this form (EnsureSingleSave) is told the number it was saved under
         FormOnce::done('Bill #'.$bill_id, $to);
 
-        return redirect($to);
+        // e-invoicing W3: a bill made from a received e-invoice is linked to it
+        return EInvoiceReceivedForm::classicLinked($request, 'bill', (int) $bill_id, redirect($to));
     }
 }

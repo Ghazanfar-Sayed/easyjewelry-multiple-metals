@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Services\TrialBalanceService;
 use App\Support\Legacy;
@@ -25,6 +26,7 @@ use UnitEnum;
  */
 class GeneralLedger extends Page
 {
+    use ExportsReport;
     use HasPropertyFilters;
 
     protected static string|UnitEnum|null $navigationGroup = 'Accountant';
@@ -63,6 +65,11 @@ class GeneralLedger extends Page
     {
         $this->fromdate ??= date('Y-m-01');
         $this->todate ??= date('Y-m-d');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->exportAction()];
     }
 
     public function ledger(): array

@@ -9,6 +9,7 @@ use App\Services\FafExportService;
 use App\Services\SiteConfig;
 use App\Services\VatReturnService;
 use App\Support\ClosingDate;
+use App\Support\ClosingDateRules;
 use App\Support\DebitNote;
 use App\Support\ReturnNote;
 use Filament\Facades\Filament;
@@ -45,7 +46,9 @@ class FtaDebitNoteTest extends TestCase
         $this->admin = User::where('role', 1)->firstOrFail();
         $this->actingAs($this->admin);
         DB::table('tbl_config')->where('id', 1)->update(['trn' => '100555666700003', 'company_name_ar' => 'شركة', 'vat_rate' => 5, 'emirate' => 'DXB', 'closing_date' => null]);
+        DB::table('tbl_branch')->update(['closing_date' => null]);
         app(SiteConfig::class)->refresh();
+        ClosingDate::instance()->refresh();
 
         $this->branch = (int) DB::table('tbl_branch')->orderBy('id')->value('id');
         DB::table('tbl_branch')->where('id', $this->branch)->update(['emirate' => 'DXB']);
@@ -63,6 +66,7 @@ class FtaDebitNoteTest extends TestCase
     {
         DB::rollBack();
         app(SiteConfig::class)->refresh();
+        ClosingDate::instance()->refresh();
         ClosingDate::instance()->refreshFiled();
 
         parent::tearDown();
@@ -135,6 +139,69 @@ class FtaDebitNoteTest extends TestCase
         // a debit note is never edited
         $this->post('/editinvoice?id='.$id, ['saveeditinvoice' => 1, 'party' => 1, 'date' => '20/04/2034', 'invoicetype' => 2, 'invoicetax' => 1, 'item_id' => [1]])
             ->assertSessionHas('swal', fn ($s) => str_contains($s['text'], 'A debit note cannot be edited'));
+    }
+
+    /**
+     * A debit note dated on or before the closing date: the Classic /debitnote form is a guarded form of
+     * ClosingDateRules ('debitnote'), so the layout's closing-date script (partials/closing-date) asks for
+     * the closing-date password before it is sent and the closing.date middleware lets it through with it;
+     * a filed VAT period is refused, password or not.
+     */
+    public function test_the_classic_form_asks_the_closing_date_password_and_refuses_a_filed_period(): void
+    {
+        $closingDay = ClosingDate::lastPassed('01-01');
+        ClosingDate::instance()->saveSettings('01/01', 'dn-secret');
+        ClosingDate::instance()->refresh();
+        $invoice = $this->invoiceOn(date('Y-m-d', strtotime($closingDay.' -40 days')));
+        $date = date('d/m/Y', strtotime($closingDay.' -10 days'));
+        $form = ['savedebitnote' => 1, 'date' => $date, 'reason' => 'Late price', 'description' => ['Price difference', '', ''], 'amount' => ['200', '', ''], 'taxable' => ['1', '1', '1']];
+        $notes = fn (int $of): int => DB::table('tbl_invoice')->where('debit_note_of', $of)->count();
+
+        // the page carries the check: its path is a guarded form of the layout's closing-date script
+        $this->get('/debitnote?invoice='.$invoice)->assertOk()->assertSee('ajaxclosingcheck', false)
+            ->assertSee('action="'.url('/debitnote?invoice='.$invoice).'"', false)->assertSee('name="savedebitnote"', false);
+        $this->assertContains('debitnote', ClosingDateRules::formPaths());
+
+        // what the script asks before sending: closed, a password may open it; the wrong one does not
+        $check = ['_path' => 'debitnote', '_query' => 'invoice='.$invoice] + $form;
+        $this->post('/ajax/ajaxclosingcheck', $check)->assertOk()->assertJson(['locked' => true, 'ok' => false, 'passwordSet' => true]);
+        $this->post('/ajax/ajaxclosingcheck', $check + ['closing_password' => 'wrong'])->assertJson(['locked' => true, 'ok' => false]);
+        $this->post('/ajax/ajaxclosingcheck', $check + ['closing_password' => 'dn-secret'])->assertJson(['locked' => true, 'ok' => true]);
+
+        // sent without it: refused, nothing issued
+        $this->post('/debitnote?invoice='.$invoice, $form)->assertSessionHas('swal', fn ($swal) => $swal['title'] === 'Closed period !');
+        $this->assertSame(0, $notes($invoice));
+
+        // with it (the hidden closing_password the script adds): issued, and the print opens
+        $response = $this->post('/debitnote?invoice='.$invoice, $form + ['closing_password' => 'dn-secret']);
+        $note = DB::table('tbl_invoice')->where('debit_note_of', $invoice)->first();
+        $this->assertNotNull($note, 'issued with the closing-date password');
+        $response->assertRedirect('/debitnoteprint?id='.$note->id);
+        $this->assertSame([200.0, 10.0, todbdate($date)], [(float) $note->subtotal, (float) $note->vat, substr((string) $note->date, 0, 10)]);
+
+        // a filed VAT period: no password opens it
+        ClosingDate::instance()->refresh(); // a new request: locked again
+        $this->row('tbl_vat_return', ['period_from' => '2034-04-01', 'period_to' => '2034-06-30', 'status' => 'filed', 'fta_reference' => 'FTA-DN', 'manual_json' => '{}', 'boxes_json' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+        ClosingDate::instance()->refreshFiled();
+        $filed = ['date' => '20/04/2034'] + $form;
+        $this->post('/ajax/ajaxclosingcheck', ['_path' => 'debitnote', '_query' => 'invoice='.$this->invoice, 'closing_password' => 'dn-secret'] + $filed)
+            ->assertJson(['locked' => true, 'ok' => false, 'passwordSet' => false]);
+        $this->post('/debitnote?invoice='.$this->invoice, $filed + ['closing_password' => 'dn-secret'])
+            ->assertSessionHas('swal', fn ($swal) => $swal['title'] === 'Closed period !' && str_contains($swal['text'], 'was filed with the FTA'));
+        $this->assertSame(0, $notes($this->invoice));
+    }
+
+    /** One more invoice of the branch, numbered the way the branch numbers them. */
+    private function invoiceOn(string $date): int
+    {
+        $id = (int) DB::table('tbl_invoice_number')->value('branch_'.$this->branch);
+        DB::table('tbl_invoice_number')->update(['branch_'.$this->branch => $id + 1]);
+        $party = (int) DB::table('tbl_invoice')->where('id', $this->invoice)->value('party');
+        $this->row('tbl_invoice', ['id' => $id, 'invoicetype' => 2, 'invoicetax' => 1, 'date' => $date, 'party' => $party, 'currency' => 1, 'exchangerate' => 1,
+            'subtotal' => 1000, 'vat' => 50, 'total' => 1050, 'subtotalmaking' => 0, 'totalmaking' => 0, 'roundoff' => 0, 'branch' => $this->branch]);
+        $this->row('tbl_invoice_details', ['invoice_id' => $id, 'description' => 'Ring', 'quantity' => 1, 'subtotal' => 1000, 'vat' => 50, 'total' => 1050, 'vat_code' => 'SR', 'vat_rate' => 5, 'branch' => $this->branch]);
+
+        return $id;
     }
 
     public function test_the_panel_issues_one_and_does_not_edit_it(): void

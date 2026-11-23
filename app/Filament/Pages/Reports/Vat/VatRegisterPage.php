@@ -142,7 +142,7 @@ abstract class VatRegisterPage extends ReportPage
                 });
         }
 
-        return [...$actions, $this->printAction()];
+        return [...$actions, $this->printAction(), $this->exportAction()];
     }
 
     protected function extraPrintQuery(): array

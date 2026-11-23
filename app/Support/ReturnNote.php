@@ -58,11 +58,83 @@ final class ReturnNote
         $reason = (string) ($input['reason'] ?? '');
         $details = trim((string) ($input['reason_details'] ?? ''));
 
-        return [
+        $columns = [
             $column => $original > 0 && $belongs ? $original : null,
             'reason' => in_array($reason, $isInvoice ? self::SALES_REASONS : self::PURCHASE_REASONS, true) ? $reason : null,
             'reason_details' => $details !== '' ? mb_substr($details, 0, 500) : null,
         ];
+        // E-invoicing W0: the credit note reason code (BTAE-03) of a sales return and (W0b) of a purchase
+        // return (its self-billed credit note), from the code list only; blank = the code of the chosen reason
+        // (EInvoiceCodes::REASON_SUGGESTIONS), none for "Other"
+        $columns['credit_note_reason_code'] = self::reasonCode($input);
+
+        return $columns;
+    }
+
+    /** E-invoicing W0: the posted reason code, or the suggested code of the posted reason; null when neither. */
+    public static function reasonCode(array $input): ?string
+    {
+        $code = trim((string) ($input['credit_note_reason_code'] ?? ''));
+        if ($code === '') {
+            return EInvoiceCodes::suggestedReason((string) ($input['reason'] ?? ''));
+        }
+
+        return isset(EInvoiceCodes::CREDIT_NOTE_REASONS[$code]) ? $code : null;
+    }
+
+    /**
+     * E-invoicing W0: is the credit note reason code (BTAE-03, required on every e-invoice credit note,
+     * PINT-AE IBR-158-AE) required for a return dated $date to $party? Yes while e-invoicing is on, the
+     * return is dated on or after its start date (Settings › Tax) and it goes out as an e-invoice:
+     *  - a sales return ($document 'invoice'): the customer has a TRN, or walk-in (B2C) sales are sent too;
+     *  - a purchase return ($document 'bill', W0b): the supplier's self-billing agreement covers the date,
+     *    so it goes out as a self-billed credit note (App\Services\EInvoice\Readiness::sendTarget()).
+     *
+     * @param  'invoice'|'bill'  $document
+     */
+    public static function reasonCodeRequired(mixed $date, int|string|null $party = null, string $document = 'invoice'): bool
+    {
+        $start = PostedDocument::startDate();
+        $date = ClosingDate::ymd(todbdate((string) $date, null));
+        if ($start === null || ($date !== null && $date < $start)) {
+            return false;
+        }
+
+        if ($document === 'bill') {
+            $row = (int) $party > 0 ? DB::table('tbl_party')->where('id', (int) $party)->first(['self_billing_ref', 'self_billing_from', 'self_billing_to']) : null;
+
+            return $row !== null && PartyTax::hasSelfBilling($row, $date ?? date('Y-m-d'));
+        }
+
+        $row = (int) $party > 0 ? DB::table('tbl_party')->where('id', (int) $party)->first(['trn']) : null;
+
+        return ($row !== null && PartyEInvoice::isBusiness($row)) || EInvoiceSettings::sendB2c();
+    }
+
+    /**
+     * E-invoicing W0: why the credit note reason code cannot be saved, or null.
+     *
+     * @param  'invoice'|'bill'  $document
+     */
+    public static function reasonCodeError(array $input, int|string|null $party, string $document = 'invoice'): ?string
+    {
+        $code = trim((string) ($input['credit_note_reason_code'] ?? ''));
+        if ($code !== '' && ! isset(EInvoiceCodes::CREDIT_NOTE_REASONS[$code])) {
+            return 'Choose the credit note reason code from the list.';
+        }
+        if (self::reasonCode($input) === null && self::reasonCodeRequired($input['date'] ?? null, $party, $document)) {
+            return $document === 'bill'
+                ? 'Choose the credit note reason code (e-invoicing is on and the supplier has a self-billing agreement): why the supplier\'s bill is credited.'
+                : 'Choose the credit note reason code (e-invoicing is on): why the customer is credited.';
+        }
+
+        return null;
+    }
+
+    /** E-invoicing W0b: why a purchase return cannot be saved (its credit note reason code), or null. */
+    public static function purchaseReturnError(array $input, int|string|null $party): ?string
+    {
+        return self::reasonCodeError($input, $party, 'bill');
     }
 
     /**
@@ -76,12 +148,19 @@ final class ReturnNote
      */
     public static function salesReturnError(array $input, int|string|null $party, ?int $returnId = null): ?string
     {
+        if (($codeError = self::reasonCodeError($input, $party)) !== null) {
+            return $codeError; // E-invoicing W0
+        }
+
         $original = (int) ($input['original_invoice_id'] ?? 0);
         $taxable = (int) ($input['salesreturntax'] ?? 0) === 1;
         $registered = preg_match(TaxProfile::TRN_PATTERN, trim((string) cfg('trn'))) === 1;
 
         if ($original > 0 && ! self::invoiceBelongsTo($original, $party)) {
             return 'The original invoice is not one of this customer\'s invoices.';
+        }
+        if ($original > 0 && VoidedDocument::isVoided('invoice', $original)) {
+            return 'The original invoice is voided: nothing on it can be returned.'; // FTA plan R1.6
         }
         if ($original <= 0) {
             return $taxable && $registered && PrintLocale::vat()

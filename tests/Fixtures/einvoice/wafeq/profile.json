@@ -1,0 +1,25 @@
+{
+  "participant_id": "0235:1001234567",
+  "tin": "1001234567",
+  "environment": "sandbox",
+  "profile": {
+    "legal_name": "Easy Jewelry LLC",
+    "trade_name": "Easy Jewelry",
+    "vat_number": "100123456700003",
+    "legal_registration": {
+      "type": "TL",
+      "id": "CN-1234567",
+      "authority": "Abu Dhabi Department of Economic Development",
+      "issuing_country": null
+    },
+    "address": {
+      "street": "Shop 3, Gold Souk",
+      "city": "Abu Dhabi",
+      "emirate": "AUH",
+      "country": "AE"
+    }
+  },
+  "updated_at": "2026-11-15T08:00:00Z",
+  "verified_at": "2026-11-15T08:00:00Z",
+  "verified_by_action": 1
+}

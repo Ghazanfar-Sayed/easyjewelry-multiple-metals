@@ -30,6 +30,9 @@
 @push('modals')
 <form type="action" method="post" action="{{ url('/enterbill?branch='.$branch) }}">
 @csrf
+{{-- e-invoicing W3: opened from a received e-invoice (banner, header pre-filled, linked on save) --}}
+@include('partials.einvoice-received-banner', ['receivedPrefill' => $receivedPrefill ?? null, 'receivedType' => 'bill',
+    'receivedBranch' => $pagebranch ?? $branch ?? null, 'receivedRate' => '#exchangerateenterbill'])
 @include('modals.modalentersubdetails')
 @endpush
 
@@ -393,6 +396,8 @@
 
         <div class="card-footer">
         <button type="button" class="btn btn-success btn-flat" id="nextopenentersubdetails" name="nextopenentersubdetails" style="float:right" disabled>Next</button>
+        {{-- FTA plan R1.1: change the tax code of a line, with a reason --}}
+        @include('partials.line-tax-codes', ['kind' => 'bill', 'taxField' => 'billtax'])
 
         </div>
         <!-- /.card-footer-->

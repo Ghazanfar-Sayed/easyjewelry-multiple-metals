@@ -17,6 +17,12 @@
     $selectedOriginal = (int) ($row->{$originalColumn} ?? 0);
     $reasons = $isInvoice ? ReturnNote::SALES_REASONS : ReturnNote::PURCHASE_REASONS;
     $selectedReason = $row ? (string) ($row->reason ?? '') : $reasons[0];
+    // E-invoicing W0: the credit note reason code (BTAE-03) of a sales return; a new return suggests the code
+    // of its reason, an existing one without a code suggests it too until the user picks one
+    $selectedCode = old('credit_note_reason_code', (string) ($row->credit_note_reason_code ?? '') ?: (string) \App\Support\EInvoiceCodes::suggestedReason($selectedReason));
+    $codeRequired = ! $readonly && \App\Support\PostedDocument::enabled();  // for customers with a TRN / (W0b) suppliers with a self-billing agreement (ReturnNote::reasonCodeRequired)
+    // E-invoicing W0b: a purchase return has the code too (its self-billed credit note); its view page shows it only when set
+    $showCode = $isInvoice || ! $readonly || (string) ($row->credit_note_reason_code ?? '') !== '';
 
     $originals = $row ? ($isInvoice ? ReturnNote::invoiceOptions($row->party) : ReturnNote::billOptions($row->party)) : [];
     // the linked document may be older than the newest 50 the list holds
@@ -63,7 +69,26 @@
                 </div>
           </div>
 
+          @if ($showCode)
           <div class="col-md-5">
+            <label>Credit Note Reason Code</label> @if ($codeRequired)<i class="fas fa-chevron-circle-right" style="color:red"></i>@endif
+                <div class="input-group">
+                  <select class="form-control" name="credit_note_reason_code" id="creditnotereasoncode" autocomplete="off" @disabled($readonly)
+                          data-follow="{{ ($row->credit_note_reason_code ?? '') === '' ? 1 : 0 }}" title="The legal reason of the credit note (e-invoicing)">
+                    <option value="">-</option>
+                    @foreach (\App\Support\EInvoiceCodes::CREDIT_NOTE_REASONS as $reasonCode => $reasonCodeLabel)
+                      <option value="{{ $reasonCode }}" @selected($reasonCode === $selectedCode)>{{ $reasonCodeLabel }}</option>
+                    @endforeach
+                  </select>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><i class="fas fa-balance-scale" style="color:black"></i></span>
+                  </div>
+                </div>
+                @if ($codeRequired)<small class="text-muted">Required for {{ $isInvoice ? 'a customer with a TRN' : 'a supplier with a self-billing agreement' }} while e-invoicing is on (from {{ date('d/m/Y', strtotime(\App\Support\PostedDocument::startDate())) }}).</small>@endif
+          </div>
+          @endif
+
+          <div class="{{ $showCode ? 'col-md-12' : 'col-md-5' }}">
             <label>Reason Details</label>
                 <div class="input-group">
                   <input type="text" class="form-control" name="reason_details" id="reasondetails" maxlength="500" value="{{ $row->reason_details ?? '' }}" autocomplete="off" @disabled($readonly)>
@@ -103,6 +128,17 @@
   $(document).on('change', 'select.party', function () {
     loadoriginaldocuments($(this).val());
   });
+
+  // E-invoicing W0: the reason code follows the reason (App\Support\EInvoiceCodes::REASON_SUGGESTIONS)
+  // until the user picks one
+  var reasoncodesuggestions = @json(\App\Support\EInvoiceCodes::REASON_SUGGESTIONS);
+  $(document).on('change', '#returnreason', function () {
+    var code = $('#creditnotereasoncode');
+    if (code.length && String(code.data('follow')) === '1') {
+      code.val(reasoncodesuggestions[$(this).val()] || '');
+    }
+  });
+  $(document).on('change', '#creditnotereasoncode', function () { $(this).data('follow', 0); });
 
   // a page that picked the party before this script ran (entersalesreturn1 ?party=)
   $(document).ready(function () {

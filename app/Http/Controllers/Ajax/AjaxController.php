@@ -26,8 +26,10 @@ use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTransactionKind;
 use App\Support\PhoneNumber;
+use App\Support\PostedDocument;
 use App\Support\ReturnNote;
 use App\Support\SupplierCredit;
+use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -205,6 +207,10 @@ class AjaxController extends Controller
         $type = (int) $request->input('type');
 
         abort_unless(LegacyAccess::can(self::DELETE_PERMISSIONS[$type] ?? []), 403);
+        // 2026-11-18: a numbered invoice, return or bill is deleted by an administrator only; others void it
+        if (! VoidedDocument::canDelete($type)) {
+            return response()->json(['title' => 'Not deleted !', 'message' => VoidedDocument::ADMIN_ONLY_DELETE.'.'], 403);
+        }
         // Only an admin may delete an admin account.
         abort_if($type === 1 && Legacy::role() !== 1 && (int) DB::table('tbl_user')->where('userid', $id)->value('role') === 1, 403);
         // An opening holding tagged stock is locked.
@@ -226,6 +232,14 @@ class AjaxController extends Controller
                     : 'This account is used by the Corporate Tax provision for FY '.$ctYear.'. Change it from the Corporate Tax page.',
                 'url' => CorporateTaxService::lockUrl($ctYear),
             ], 409);
+        }
+        // FTA plan R1.6: a voided document stays under its number — it is not deleted afterwards
+        if (VoidedDocument::voidable($type) && VoidedDocument::isVoided(VoidedDocument::TYPES[$type][0], $id)) {
+            return response()->json(['message' => 'This '.VoidedDocument::TYPES[$type][4].' is voided: it is kept under its number with every amount at zero.'], 422);
+        }
+        // E-invoicing register: a posted invoice, debit note, bill, expense or return is final, for everyone
+        if (($postedError = PostedDocument::legacyTypeError($type, $id)) !== null) {
+            return response()->json(['title' => 'Not deleted !', 'message' => $postedError], 422);
         }
         // FTA plan F16: an invoice, return or bill is voided with a reason (kept in tbl_voided_document)
         VoidRegister::setReason($request->input('void_reason'));
@@ -625,6 +639,43 @@ class AjaxController extends Controller
     }
 
     /** ajax/ajaxdeleteattachment.php */
+    /**
+     * FTA plan R1.6: Void an invoice / debit note, sales return, bill or purchase return (QuickBooks
+     * "Void"): it stays under its number with every amount at zero, its stock and payments undone
+     * (LegacyDeleter::voidNow, the delete's own reversal). Needs the delete permission and a reason; the
+     * closing date and a filed VAT period are guarded by the closing.date middleware (ClosingDateRules).
+     */
+    public function ajaxvoid(Request $request)
+    {
+        $id = (int) $request->input('id');
+        $type = (int) $request->input('type');
+
+        abort_unless(VoidedDocument::voidable($type), 404);
+        abort_unless(LegacyAccess::can(self::DELETE_PERMISSIONS[$type] ?? []), 403);
+
+        try {
+            foreach (EditGuardRules::deleteDocs($type) as $doc) {
+                EditGuard::guardLock($doc, $id, Legacy::userId() ?: null, 'It was not voided.');
+            }
+        } catch (EditConflictException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
+
+        VoidRegister::setReason($request->input('void_reason'));
+        try {
+            app(LegacyDeleter::class)->voidNow($type, $id, (int) ($request->user()->userid ?? 0));
+        } catch (ClosedPeriodException $e) {
+            return response()->json(['closing' => true, 'title' => ClosedPeriodException::TITLE, 'message' => $e->getMessage(),
+                'passwordSet' => ClosingDate::instance()->passwordSet() && empty($e->blocking['filed'])], 423);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } finally {
+            VoidRegister::setReason(null);
+        }
+
+        return response()->json(['voided' => true]);
+    }
+
     public function ajaxdeleteattachment(Request $request)
     {
         $folder = attachment_type_folder($request->input('type'));
@@ -1055,6 +1106,10 @@ class AjaxController extends Controller
 
         if ($current === null || (string) $current === $memo) {
             return response('');
+        }
+        // E-invoicing register: the memo of a posted invoice is part of it — final
+        if (($postedError = PostedDocument::editError(PostedDocument::INVOICE, $id)) !== null) {
+            return response()->json(['message' => $postedError], 422);
         }
 
         $before = captureInvoiceState($id);

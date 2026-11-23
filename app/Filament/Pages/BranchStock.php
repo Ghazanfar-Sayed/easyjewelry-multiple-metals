@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Pages\Items\NonBarcodeStock;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Barcodes\BarcodeResource;
 use App\Http\Controllers\Pages\BranchController;
@@ -43,6 +44,7 @@ use Livewire\Attributes\Url;
  */
 class BranchStock extends Page
 {
+    use ExportsReport;
     use PrintsReport;
 
     protected static string|BackedEnum|null $navigationIcon = null;
@@ -127,6 +129,7 @@ class BranchStock extends Page
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close'),
             $this->printAction(),
+            $this->exportAction(),
         ];
     }
 
@@ -211,6 +214,8 @@ class BranchStock extends Page
                 'id' => (int) $item->id,
                 'karat' => (string) $karat,
                 'item_code' => (string) $item->item_code,
+                // 1 barcoded / 2 non-barcoded (the home dashboard splits the stock by it)
+                'barcodeable' => (int) $item->barcodeable,
                 'description' => (string) $item->description,
                 'quantity' => $quantity,
                 'gweight' => $gweight,

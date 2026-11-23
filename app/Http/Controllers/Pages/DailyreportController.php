@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Pages;
 
 use App\Models\MetalRevaluation;
 use App\Models\PartyType;
+use App\Support\ChequePayment;
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -46,7 +48,7 @@ class DailyreportController extends PageController
         $salestotalamount = 0;
         $salestotalgweight = 0;
 
-        $invoices = chronological_order(branch_scope(DB::table('tbl_invoice')->whereBetween('date', $range), 'branch', $branch))->get();
+        $invoices = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table('tbl_invoice'))->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($invoices as $rowinvoice) {
             $salestotalamount += ((float) $rowinvoice->total * (float) $rowinvoice->exchangerate);
             $salestotalgweight += (float) $rowinvoice->totalgweight;
@@ -90,7 +92,7 @@ class DailyreportController extends PageController
         $purchasetotalamount = 0;
         $purchasetotalgweight = 0;
 
-        $bills = chronological_order(branch_scope(DB::table('tbl_bill')->whereBetween('date', $range), 'branch', $branch))->get();
+        $bills = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table('tbl_bill'))->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($bills as $rowbill) {
             $purchasetotalamount += ((float) $rowbill->total * (float) $rowbill->exchangerate);
             $purchasetotalgweight += (float) $rowbill->totalgweight;
@@ -121,7 +123,7 @@ class DailyreportController extends PageController
         $salesreturntotalamount = 0;
         $salesreturntotalgweight = 0;
 
-        $srs = chronological_order(branch_scope(DB::table('tbl_sales_return')->whereBetween('date', $range), 'branch', $branch))->get();
+        $srs = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table('tbl_sales_return'))->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($srs as $rowsalesreturn) {
             $salesreturntotalamount += ((float) $rowsalesreturn->total * (float) $rowsalesreturn->exchangerate);
             $salesreturntotalgweight += (float) $rowsalesreturn->totalgweight;
@@ -149,7 +151,7 @@ class DailyreportController extends PageController
         $purchasereturntotalamount = 0;
         $purchasereturntotalgweight = 0;
 
-        $prs = chronological_order(branch_scope(DB::table('tbl_purchase_return')->whereBetween('date', $range), 'branch', $branch))->get();
+        $prs = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table('tbl_purchase_return'))->whereBetween('date', $range), 'branch', $branch))->get();
         foreach ($prs as $rowpurchasereturn) {
             $purchasereturntotalamount += ((float) $rowpurchasereturn->total * (float) $rowpurchasereturn->exchangerate);
             $purchasereturntotalgweight += (float) $rowpurchasereturn->totalgweight;
@@ -183,8 +185,8 @@ class DailyreportController extends PageController
             $cheques[] = [
                 'row' => $rowexpense,
                 // a Credit Party cheque has no bank: it names the party it is owed to
-                'accountname' => \App\Support\ChequePayment::isCredit($rowexpense->payment_mode ?? null)
-                    ? \App\Support\ChequePayment::creditText($rowexpense->party)
+                'accountname' => ChequePayment::isCredit($rowexpense->payment_mode ?? null)
+                    ? ChequePayment::creditText($rowexpense->party)
                     : fetchaccountname($rowexpense->expense_account),
                 'currencyabb' => fetchcurrencyabb($rowexpense->currency),
             ];
@@ -406,16 +408,26 @@ class DailyreportController extends PageController
 
             $typeacc = '';
             switch ((int) ($rowaccount->type ?? 0)) {
-                case 1: $typeacc = 'Bank'; break;
-                case 2: $typeacc = 'Expense'; break;
-                case 3: $typeacc = 'Sales Income'; break;
-                case 4: $typeacc = 'Other Income'; break;
-                case 5: $typeacc = 'Liability'; break;
-                case 6: $typeacc = 'Current Asset'; break;
-                case 7: $typeacc = 'Fix/Deposit Asset'; break;
-                case 8: $typeacc = 'Long Term Liability'; break;
-                case 9: $typeacc = 'Loan'; break;
-                case 10: $typeacc = 'Opening Balance Equities'; break;
+                case 1: $typeacc = 'Bank';
+                    break;
+                case 2: $typeacc = 'Expense';
+                    break;
+                case 3: $typeacc = 'Sales Income';
+                    break;
+                case 4: $typeacc = 'Other Income';
+                    break;
+                case 5: $typeacc = 'Liability';
+                    break;
+                case 6: $typeacc = 'Current Asset';
+                    break;
+                case 7: $typeacc = 'Fix/Deposit Asset';
+                    break;
+                case 8: $typeacc = 'Long Term Liability';
+                    break;
+                case 9: $typeacc = 'Loan';
+                    break;
+                case 10: $typeacc = 'Opening Balance Equities';
+                    break;
             }
 
             if ((int) ($rowaccount->type ?? 0) == (int) ($rowaccount->parentcategory ?? 0)) {

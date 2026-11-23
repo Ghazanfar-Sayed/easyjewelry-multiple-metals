@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\MetalRevaluation;
+use App\Support\VoidedDocument;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -158,7 +159,7 @@ class TradingProfitService
         $fix = $typeValue === 2;
 
         $row = branch_scope(
-            DB::table($table)->whereBetween('date', $range)->where($typeColumn, $typeValue),
+            VoidedDocument::notVoided(DB::table($table))->whereBetween('date', $range)->where($typeColumn, $typeValue),
             'branch',
             $branch
         )->selectRaw(
@@ -223,7 +224,7 @@ class TradingProfitService
                 .' else greatest(0, avg(unitmaking)) end as rate');
 
         $query = DB::table($details.' as d')
-            ->join($table.' as h', 'h.id', '=', 'd.'.$parent)
+            ->join($table.' as h', fn ($join) => VoidedDocument::notVoided($join->on('h.id', '=', 'd.'.$parent), 'h'))
             ->join('tbl_item as i', 'i.id', '=', 'd.item_id')
             ->leftJoin('tbl_item_barcode as b', 'b.id', '=', 'd.item_details_id')
             ->leftJoinSub($rates, 'n', fn ($join) => $join->on('n.item_id', '=', 'd.item_id')->on('n.branch', '=', 'd.branch'))
@@ -385,7 +386,8 @@ class TradingProfitService
             ->whereBetween('e.date', $range)
             ->whereIn('e.bank_account', $ids);
 
-        $cheques = (float) branch_scope($cheques, 'm.branch', $branch)->sum(DB::raw('e.subtotal * e.exchangerate'));
+        // FTA plan R1.2: VAT marked "not recoverable" is part of the cost
+        $cheques = (float) branch_scope($cheques, 'm.branch', $branch)->sum(DB::raw('(e.subtotal + case when coalesce(e.vat_recoverable, 1) = 0 then e.total - e.subtotal else 0 end) * e.exchangerate'));
 
         $journalIn = $this->journals('to_account', 'to_party', $ids, $range, $branch);
         $journalOut = $this->journals('from_account', 'from_party', $ids, $range, $branch);

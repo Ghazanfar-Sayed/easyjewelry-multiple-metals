@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Services\EInvoice\Inbound\InboundMatcher;
+use App\Services\EInvoice\PostingService;
 use App\Support\ClosingDate;
+use App\Support\TaxCodeOverride;
 use App\Support\TaxCodeStamper;
 use App\Support\VoidRegister;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +22,7 @@ use Throwable;
  */
 class InvoiceAuditService
 {
-    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed'];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Voided', 'Posted', InboundMatcher::AUDIT_MATCHED, InboundMatcher::AUDIT_UNMATCHED];
 
     /** Human name of the audited document ("Invoice added", "Invoice #12 history"). */
     public const NOUN = 'Invoice';
@@ -165,6 +168,8 @@ class InvoiceAuditService
                     'subtotal' => $line->subtotal,
                     'vat' => $line->vat,
                     'total' => $line->total,
+                    // FTA plan R1.1: the line's tax code, "(override: reason)" when a user chose it
+                    'tax_code' => TaxCodeOverride::auditText($line),
                 ];
             }
 
@@ -180,6 +185,8 @@ class InvoiceAuditService
                 'id' => (int) $row->id,
                 'ref' => (string) $row->invoicerefnumber,
                 'date' => (string) $row->date,
+                // FTA plan F6 / R1.3: the date of supply (blank: the invoice date)
+                'supply_date' => (string) ($row->supply_date ?? ''),
                 'party_name' => static::partyName($row->party),
                 'type' => ((int) $row->invoicetype === 2) ? 'Fix' : 'Unfix',
                 'hedge' => ((int) $row->invoicehedgetype === 1) ? 'Hedge' : 'W/O Hedge',
@@ -248,7 +255,7 @@ class InvoiceAuditService
      */
     protected static function recordLinkedPayments(string $action, int $userId, array $before, array $after): void
     {
-        if ($action === 'Printed') {
+        if ($action === 'Printed' || $action === 'Posted' || in_array($action, [InboundMatcher::AUDIT_MATCHED, InboundMatcher::AUDIT_UNMATCHED], true)) {
             return;
         }
 
@@ -282,10 +289,14 @@ class InvoiceAuditService
         ];
     }
 
+    /** Header fields added after snapshots were first written: not compared against a snapshot without them. */
+    protected const NEWER_HEADER_FIELDS = ['supply_date'];
+
     public static function headerFields(): array
     {
         return [
             ['label' => 'Date', 'key' => 'date', 'type' => 'date'],
+            ['label' => 'Date of supply', 'key' => 'supply_date', 'type' => 'date'],
             ['label' => 'Reference', 'key' => 'ref', 'type' => 'text'],
             ['label' => 'Customer', 'key' => 'party_name', 'type' => 'text'],
             ['label' => 'Type', 'key' => 'type', 'type' => 'text'],
@@ -436,6 +447,8 @@ class InvoiceAuditService
             ['label' => 'Subtotal', 'key' => 'subtotal', 'type' => 'amount'],
             ['label' => 'VAT', 'key' => 'vat', 'type' => 'amount'],
             ['label' => 'Total', 'key' => 'total', 'type' => 'amount'],
+            // FTA plan R1.1 (lines saved before it have no tax code in their snapshot: not compared)
+            ['label' => 'Tax code', 'key' => 'tax_code', 'type' => 'text'],
         ];
     }
 
@@ -447,6 +460,9 @@ class InvoiceAuditService
         }
 
         foreach (static::headerFields() as $field) {
+            if (! array_key_exists($field['key'], $before) && array_key_exists($field['key'], $after) && in_array($field['key'], static::NEWER_HEADER_FIELDS, true)) {
+                continue; // a field an older snapshot does not have
+            }
             $old = $before[$field['key']] ?? '';
             $new = $after[$field['key']] ?? '';
             if (! static::sameValue($old, $new, $field['type'])) {
@@ -469,6 +485,9 @@ class InvoiceAuditService
             }
             $title = static::lineTitle($pair['after']);
             foreach ($lineFields as $field) {
+                if (! array_key_exists($field['key'], $pair['before']) || ! array_key_exists($field['key'], $pair['after'])) {
+                    continue; // a field an older snapshot does not have
+                }
                 $old = $pair['before'][$field['key']];
                 $new = $pair['after'][$field['key']];
                 if (! static::sameValue($old, $new, $field['type'])) {
@@ -512,6 +531,19 @@ class InvoiceAuditService
         if ($action === 'Printed') {
             return static::NOUN.' printed';
         }
+        if ($action === 'Posted') {
+            // E-invoicing register: posted, final (App\Services\EInvoice\PostingService)
+            return static::NOUN.' posted for e-invoicing'.(($note = PostingService::auditNote()) !== null ? ' — '.$note : '');
+        }
+        if ($action === InboundMatcher::AUDIT_MATCHED || $action === InboundMatcher::AUDIT_UNMATCHED) {
+            // E-invoicing W3: linked to / unlinked from the supplier's received e-invoice (nothing in the document changed)
+            return static::NOUN.($action === InboundMatcher::AUDIT_MATCHED ? ' matched to' : ' unmatched from').' the supplier e-invoice'
+                .(($note = InboundMatcher::auditNote()) !== null ? ' '.$note : '');
+        }
+        if ($action === 'Voided') {
+            // FTA plan R1.6: kept under its number at zero; the reason is the void register's
+            return static::NOUN.' voided'.(($reason = VoidRegister::reason()) !== null ? ': '.$reason : '');
+        }
 
         $parts = [];
         foreach ($changes as $change) {
@@ -540,6 +572,10 @@ class InvoiceAuditService
             'Deleted' => static::NOUN.' at the time it was deleted',
             'Added' => static::NOUN.' when it was added',
             'Printed' => static::NOUN.' when it was printed',
+            'Voided' => static::NOUN.' after it was voided',
+            'Posted' => static::NOUN.' as it was posted for e-invoicing',
+            InboundMatcher::AUDIT_MATCHED => static::NOUN.' when it was matched to the supplier e-invoice',
+            InboundMatcher::AUDIT_UNMATCHED => static::NOUN.' when it was unmatched from the supplier e-invoice',
             default => static::NOUN.' after this action',
         };
     }
@@ -560,6 +596,8 @@ class InvoiceAuditService
         // FTA plan F16: a deleted invoice / return / bill is kept in the void register with its reason;
         // outside the try below, so a failure rolls the delete back
         VoidRegister::record(static::class, (int) $docId, $action, $before, (int) $userId);
+        // FTA plan R1.1: a line override an edit could not keep (TaxCodeOverride::keepExisting())
+        $taxCodeNote = $action === 'Edited' ? TaxCodeOverride::droppedNote() : '';
 
         try {
             $invoiceId = (int) $docId;
@@ -603,7 +641,7 @@ class InvoiceAuditService
                 'party_name' => $state['party_name'] ?? null,
                 'total' => $state['total'] ?? null,
                 'currency_abb' => $state['currency'] ?? null,
-                'summary' => static::summaryText($action, $changes).static::closingDateNote($action),
+                'summary' => static::summaryText($action, $changes).$taxCodeNote.static::closingDateNote($action),
                 'changes_json' => json_encode($changes),
                 'snapshot_json' => json_encode($state),
                 'previous_json' => $previous ? json_encode($previous) : null,

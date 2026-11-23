@@ -15,7 +15,8 @@
     $fillerrows = max(0, 10 - count($billdetails));
     // FTA plan F9: a bill under a self-billing agreement is a Self-Billed Tax Invoice (App\Support\TaxInvoice)
     $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
-    $selfBilled = $tax?->selfBilled ?? false;
+    // Only in the FTA tax-invoice print (?format=fta); the everyday print is the existing bill layout
+    $selfBilled = \App\Support\TaxInvoice::ftaLayout() && ($tax?->selfBilled ?? false);
 @endphp
 
 @section('title', $shortcut.'-'.$rowbill->id)
@@ -100,7 +101,8 @@
 
 @push('toolbar')
     {{-- switches to the wholesale sheet of the same bill (print.bill-wholesale) --}}
-    <a href="{{ url('/admin/print/bill/'.$rowbill->id.'?layout=wholesale') }}">{{ pt('Wholesale') }}</a>
+    <a href="{{ \App\Support\TaxInvoice::keepFormat(url('/admin/print/bill/'.$rowbill->id.'?layout=wholesale')) }}">{{ pt('Wholesale') }}</a>
+    @if ($tax?->selfBilled) @include('print.partials.format-switch', ['ftaKind' => 'bill']) @endif
 @endpush
 
 @section('content')

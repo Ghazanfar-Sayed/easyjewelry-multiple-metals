@@ -15,6 +15,12 @@
           <div class="col-sm-6">
             <h1>Cheques</h1>
           </div>
+          {{-- E-invoicing register (B2): the badge and Post button of the cheque this line belongs to --}}
+          @if ($roweditexpense && ($einvoiceCheque = \App\Support\PostedDocument::row('expense', $roweditexpense->expense_id)))
+          <div class="col-sm-6 text-right">
+            @include('partials.einvoice-status', ['type' => 'expense', 'row' => $einvoiceCheque])
+          </div>
+          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>

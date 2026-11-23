@@ -93,15 +93,16 @@
                     @endif
                     <td>
                     <a type="button" href="{{ url('/admin/print/debit-note/'.$rowpurchasereturn->id) }}" target="_blank" class="btn btn-success btnprintviewpurchasereturn" style="width:100%" title="Print Debit Note" {{ $disabledvat }}><i  style="color:#ffffff" class="fas fa-print"></i></a>
+                    <a type="button" href="{{ url('/admin/print/debit-note/'.$rowpurchasereturn->id.'?format=fta') }}" target="_blank" class="btn btn-outline-success btn-sm mt-1 btnprintftaviewpurchasereturn" style="width:100%" title="{{ \App\Support\TaxInvoice::ftaPrintLabel('purchasereturn') }}. {{ \App\Support\TaxInvoice::FTA_PRINT_TOOLTIP }}" {{ $disabledvat }}><i class="fas fa-file-invoice"></i> FTA</a>
                     </td>
                     <td>
                     <a type="button" href="{{ url('/viewpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-primary btnviewviewpurchasereturn" style="width:100%"><i  style="color:#ffffff" class="fas fa-eye"></i></a>
                     </td>
                     <td>
-                    <a type="button" href="{{ url('/editpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-warning btneditviewpurchasereturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>
+                    @if (\App\Support\VoidedDocument::rowVoided($rowpurchasereturn))<span class="btn btn-secondary disabled" style="width:100%" title="Voided: it cannot be edited">VOID</span>@elseif (\App\Support\PostedDocument::rowPosted($rowpurchasereturn))<span class="btn btn-secondary disabled" style="width:100%" title="Posted for e-invoicing: final, it cannot be changed">POSTED</span>@else<a type="button" href="{{ url('/editpurchasereturn?id='.$rowpurchasereturn->id) }}"  class="btn btn-warning btneditviewpurchasereturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="fas fa-edit"></i></a>@endif
                     </td>
                     <td>
-                    <button type="button" id="{{ $rowpurchasereturn->id }}"  class="btn btn-danger btndeleteviewpurchasereturn" style="width:100%" {{ $disabled }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
+                    @include('partials.void-actions', ['row' => $rowpurchasereturn, 'type' => 22, 'noun' => 'purchase return', 'deleteClass' => 'btndeleteviewpurchasereturn', 'disabled' => $disabled])
                     </td>
                 </tr>
             @endforeach

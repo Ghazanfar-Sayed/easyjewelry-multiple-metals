@@ -1,0 +1,39 @@
+{
+  "document_view": null,
+  "items": [
+    {
+      "metadata": {},
+      "id": "inv_01JD8Q5K9L8M7N6P5Q4R",
+      "direction": "inbound",
+      "status": "received",
+      "delivery_status": null,
+      "tdd_status": "not_reported",
+      "invoice_number": "NS-0091",
+      "source_id": null,
+      "issued_by": null,
+      "invoice_type_code": "380",
+      "transaction_type_code": "00000000",
+      "preceding_invoice_number": null,
+      "preceding_document_id": null,
+      "preceding_invoice_source": null,
+      "credited_by_invoice_number": null,
+      "issue_date": "2026-11-20",
+      "due_date": "2026-12-20",
+      "invoice_period": null,
+      "currency": "AED",
+      "tax_amount_type": null,
+      "seller_id": "0235:1007778889",
+      "seller_name": "New Sparkle Diamonds FZE",
+      "buyer_id": "0235:1001234567",
+      "buyer_name": "Easy Jewelry LLC",
+      "subtotal": 4200.0,
+      "tax_exclusive_amount": 4200.0,
+      "tax_total": 210.0,
+      "total": 4410.0,
+      "created_at": "2026-11-20T09:14:22.511Z"
+    }
+  ],
+  "total": 3,
+  "limit": 2,
+  "offset": 2
+}

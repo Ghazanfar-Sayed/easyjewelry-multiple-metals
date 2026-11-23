@@ -27,7 +27,9 @@ class VatreturnController extends PageController
         $return = $filed ? json_decode($saved->boxes_json, true) + ['lines' => $live['lines'], 'warnings' => []] : $live;
         $box = array_key_exists((string) $request->query('box'), VatReturnService::BOXES) ? (string) $request->query('box') : null;
 
-        return view('pages.vatreturn', compact('year', 'period', 'periods', 'from', 'to', 'saved', 'filed', 'return', 'box'));
+        $history = VatReturnService::history($saved); // FTA plan R1.7: the earlier filings of a reopened return
+
+        return view('pages.vatreturn', compact('year', 'period', 'periods', 'from', 'to', 'saved', 'filed', 'return', 'box', 'history'));
     }
 
     public function store(Request $request)
@@ -37,6 +39,15 @@ class VatreturnController extends PageController
         $manual = (array) $request->input('manual', []);
 
         try {
+            // FTA plan R1.7: reopen a filed return (administrators, their password and a reason)
+            if ($request->has('reopen')) {
+                if (Legacy::role() !== 1) {
+                    return swal_redirect('Not allowed', 'Only an administrator can reopen a filed VAT return.');
+                }
+                $service->reopen($from, $to, Legacy::userId(), (string) $request->input('reopen_password'), (string) $request->input('reopen_reason'));
+
+                return swal_redirect('VAT return reopened', 'The period is unlocked. The FTA still has the figures as filed: correct the books, then mark it as filed again.', 'success', '/vatreturn?year='.$year.'&period='.$period);
+            }
             if ($request->has('markfiled')) {
                 if (Legacy::role() !== 1) {
                     return swal_redirect('Not allowed', 'Only an administrator can mark a VAT return as filed.');

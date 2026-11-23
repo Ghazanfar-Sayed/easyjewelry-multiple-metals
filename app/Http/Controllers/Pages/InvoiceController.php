@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Pages;
 use App\Support\InvoiceTemplate;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\TaxInvoice;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -34,7 +36,7 @@ class InvoiceController extends PageController
         }
 
         if ($type == 2) {
-            return redirect()->route('admin.print.credit-note', ['id' => (int) $id]);
+            return redirect()->route('admin.print.credit-note', ['id' => (int) $id] + TaxInvoice::formatParams());
         }
 
         // ?template=off always prints the built-in sheet, whatever the designer holds.
@@ -77,6 +79,8 @@ class InvoiceController extends PageController
                 recordSalesReturnAudit($rowinvoice->id, 'Printed', $userId);
             }
         }
+        // FTA plan R1.6: a voided invoice prints VOID, in the everyday and the FTA print alike (layouts/print)
+        view()->share('voidStamp', VoidedDocument::info($type == 2 ? 'salesreturn' : 'invoice', $rowinvoice->id));
 
         $method = 'Cash';
 

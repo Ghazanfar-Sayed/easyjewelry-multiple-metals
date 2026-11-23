@@ -181,6 +181,28 @@ class SystemAlerts
         self::resolveOthers('vat:', $open);
     }
 
+    /**
+     * FTA plan R1.7: a VAT return was reopened ($reopened) or filed (again). A reopened return is an open
+     * warning until it is filed again, and the due / overdue alerts are checked at once; filing it
+     * closes both.
+     */
+    public static function vatReturnChanged(string $from, string $to, bool $reopened, ?string $today = null): void
+    {
+        $code = 'vat-reopened:'.$from.':'.$to;
+        if ($reopened) {
+            self::raise($code, 'warning', 'VAT return reopened: '.date('d/m/Y', strtotime($from)).' – '.date('d/m/Y', strtotime($to)),
+                'A filed VAT return was reopened and its period is unlocked. The FTA still has the figures as filed: correct the books, then mark it as filed again (a voluntary disclosure if the FTA figures change).', '/vatreturn');
+            try {
+                self::checkVatReturns($today ?? date('Y-m-d')); // due / overdue again if its time has passed
+            } catch (Throwable $e) {
+                Log::warning('VAT return alerts could not be checked: '.$e->getMessage());
+            }
+        } else {
+            self::resolve($code);
+            self::resolve('vat:'.$from.':'.$to); // filed: no longer due
+        }
+    }
+
     private static function checkClosingDate(): void
     {
         if (trim((string) cfg('trn')) !== '' && ! ClosingDate::instance()->configured()) {

@@ -4,9 +4,13 @@ namespace App\Filament\Resources\SalesReturns\Tables;
 
 use App\Filament\Resources\SalesReturnAudits\SalesReturnAuditResource;
 use App\Filament\Resources\Support\LegacyList;
+use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\VoidActions;
 use App\Models\SalesReturn;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\PostedDocument;
+use App\Support\VoidedDocument;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
@@ -48,6 +52,7 @@ class SalesReturnsTable
                 LegacyList::dateColumn(),
                 LegacyList::fixUnfixColumn('salesreturntype'),
                 TextColumn::make('id')->label('Sales Return ID')->sortable()->searchable()->weight('bold'),
+                VoidActions::statusColumn(),
                 TextColumn::make('salesreturnrefnumber')->label('Sales Return Ref')->searchable(),
                 LegacyList::partyColumn(),
                 LegacyList::quantityColumn(),
@@ -59,6 +64,7 @@ class SalesReturnsTable
                 TextColumn::make('created_at')->label('Created')->sortable()->toggleable(),
                 TextColumn::make('edited_at')->label('Edited')->sortable()->toggleable()->color('danger'),
                 LegacyList::branchColumn(),
+                EInvoiceActions::statusColumn('salesreturn'), // e-invoicing register (B2): Draft / Due soon / OVERDUE / Posted
             ])
             ->filters([
                 LegacyList::branchFilter(),
@@ -69,13 +75,18 @@ class SalesReturnsTable
                 LegacyList::link('log', 'Log', fn (SalesReturn $record) => SalesReturnAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (SalesReturn $record) => url('/admin/print/credit-note/'.$record->id)),
+                LegacyList::ftaPrintLink(fn (SalesReturn $record) => url('/admin/print/credit-note/'.$record->id), 'salesreturn'),
                 ViewAction::make()->color('info'),
-                EditAction::make()->color('warning')
+                EditAction::make()->color('warning')->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record))
+                    ->disabled(fn (SalesReturn $record) => self::locked($record))
+                    ->tooltip(fn (SalesReturn $record) => self::locked($record) ? 'Returned items have been sold, put on layaway or listed on Shopify' : null),
+                VoidActions::void(LegacyDeleter::SALES_RETURN, 'sales return')
                     ->disabled(fn (SalesReturn $record) => self::locked($record))
                     ->tooltip(fn (SalesReturn $record) => self::locked($record) ? 'Returned items have been sold, put on layaway or listed on Shopify' : null),
                 LegacyList::deleteAction(LegacyDeleter::SALES_RETURN, 'sales return')
-                    ->disabled(fn (SalesReturn $record) => self::locked($record))
-                    ->tooltip(fn (SalesReturn $record) => self::locked($record) ? 'Returned items have been sold, put on layaway or listed on Shopify' : null),
+                    ->disabled(fn (SalesReturn $record) => ! VoidedDocument::canDelete(LegacyDeleter::SALES_RETURN) || self::locked($record))
+                    ->tooltip(fn (SalesReturn $record) => ! VoidedDocument::canDelete(LegacyDeleter::SALES_RETURN) ? VoidedDocument::ADMIN_ONLY_DELETE
+                        : (self::locked($record) ? 'Returned items have been sold, put on layaway or listed on Shopify' : null)),
             ]);
     }
 }

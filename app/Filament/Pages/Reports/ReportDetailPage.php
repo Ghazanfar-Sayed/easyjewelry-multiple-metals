@@ -60,6 +60,7 @@ abstract class ReportDetailPage extends TabbedReportPage
 
         return [
             $this->printAction(),
+            $this->exportAction(),
             Action::make('back')
                 ->label($owner::getNavigationLabel())
                 ->icon(Heroicon::OutlinedArrowUturnLeft)

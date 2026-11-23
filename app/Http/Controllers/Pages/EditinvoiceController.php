@@ -7,6 +7,7 @@ use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
 use App\Support\Legacy;
+use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -156,6 +157,10 @@ class EditinvoiceController extends PageController
                 'metalgrate' => (float) $request->input('metalgrate'),
                 'metalexchangerate' => (float) $request->input('metalexchangerate'),
                 'date' => $invoiceDate,
+                // FTA plan R1.3: the date of supply (null: the invoice date)
+                'supply_date' => ClassicInvoiceInput::supplyDate($request, $invoiceDate),
+                // E-invoicing W0: the payment due date (blank = date + payment terms)
+                'due_date' => \App\Support\EInvoiceSettings::dueDate($request->input('due_date'), $invoiceDate),
                 'party' => (int) $request->input('party'),
                 'currency' => (int) $request->input('currency'),
                 'exchangerate' => (float) $request->input('exchangerateeditinvoice'),
@@ -199,7 +204,7 @@ class EditinvoiceController extends PageController
                     'vat' => (float) ($productvat[$i] ?? 0),
                     'total' => (float) ($producttotal[$i] ?? 0),
                     'branch' => $editinvoicebranch,
-                ]);
+                ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     DB::table('tbl_item_barcode')->where('id', $productdetailsid[$i] ?? null)->update([

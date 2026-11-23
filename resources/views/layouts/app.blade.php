@@ -30,6 +30,8 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title> Portal | {{ $company_name }} </title>
   @include('partials.cdns')
+  {{-- the home dashboard and the "+ New" menu (shared with the panel) --}}
+  <link rel="stylesheet" href="{{ asset('css/ej-home.css') }}?v={{ @filemtime(public_path('css/ej-home.css')) }}">
   <style>
   i{
     color:white;
@@ -285,6 +287,9 @@
       </li>
     </ul>
 
+    <!-- "+ New": create anything from any page (App\Support\QuickActions) -->
+    @include('partials.quick-new')
+
     <!-- RATES: the live rates (saved for everyone) | your own karat rates (remembered in this browser) -->
     <ul class="ej-nav-group ml-2">
       <li class="input-group input-group-sm ej-rate" title="Gold spot rate (USD per ounce)">
@@ -437,7 +442,7 @@
   <!-- Main Sidebar Container -->
   <aside class="main-sidebar sidebar-dark-primary elevation-4">
     <!-- Brand Logo -->
-    <a href="{{ url('/dashboard') }}" class="brand-link">
+    <a href="{{ url('/home') }}" class="brand-link">
       <img src="{{ asset('assets/logo/'.$logopicid.'.png') }}" class="brand-image img-circle elevation-3" style="opacity: .8">
       <span class="brand-text font-weight-light"> {{ $company_name }}</span>
     </a>
@@ -553,6 +558,13 @@
           button when the role has the permission its form needs ($can, Permissions::MODALS); a group
           shows when one of its items does. Role 1 (admin) sees everything, the audit logs stay admin only.
         --}}
+              <li class="nav-item">
+                <a  class="nav-link" href="{{ url('/home') }}">
+                  <i class="nav-icon fas fa-home"></i>
+                  <p>Home</p>
+                </a>
+              </li>
+
         @if ($nav['dailyreport'])
               <li class="nav-item">
                 <a  class="nav-link" href="{{ url('/dailyreport') }}">
@@ -1562,6 +1574,13 @@
                       <p>View Accounts</p>
                     </a>
                   </li>
+                  {{-- Port-era (FTA plan R1.4): QuickBooks account numbers --}}
+                  <li class="nav-item">
+                    <a href="{{ url('/accountcodes') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Account Numbers</p>
+                    </a>
+                  </li>
                   @endif
                 </ul>
               </li>
@@ -1875,7 +1894,7 @@
               <li class="nav-item">
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-file-signature"></i>
-                  <p>Tax Filing<i class="right fas fa-angle-left"></i></p>
+                  <p>VAT Filing<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
                   {{-- Port-era (FTA plan F12): the VAT 201 return --}}
@@ -1904,6 +1923,20 @@
                     <a href="{{ url('/voideddocuments') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Voided Documents</p>
+                    </a>
+                  </li>
+                  {{-- E-invoicing register (B2): drafts to post within 13 days, posted documents (Pages\EinvoicingController) --}}
+                  <li class="nav-item">
+                    <a href="{{ url('/einvoicing') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>E-Invoicing</p>
+                    </a>
+                  </li>
+                  {{-- E-invoicing W3: received supplier e-invoices, For review / Matched / Ignored (Pages\EinvoicereceivedController) --}}
+                  <li class="nav-item">
+                    <a href="{{ url('/einvoicereceived') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Received E-Invoices</p>
                     </a>
                   </li>
                 </ul>

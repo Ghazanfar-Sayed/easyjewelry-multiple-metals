@@ -6,6 +6,9 @@
 @section('content')
 <form type="action" method="post"  action="{{ url('/enterpurchasereturn?branch='.$branch) }}" >
 @csrf
+{{-- e-invoicing W3: opened from a received e-invoice (banner, header pre-filled, linked on save) --}}
+@include('partials.einvoice-received-banner', ['receivedPrefill' => $receivedPrefill ?? null, 'receivedType' => 'purchasereturn',
+    'receivedBranch' => $pagebranch ?? $branch ?? null, 'receivedRate' => '#exchangeratecreatepurchasereturn'])
 
   <!-- Content Wrapper. Contains page content -->
   <div class="content-wrapper">
@@ -311,6 +314,8 @@
 
         <div class="card-footer">
         <button type="submit" class="btn btn-success btn-flat" id="savecreatepurchasereturn" name="savecreatepurchasereturn" style="float:right">Save</button>
+        {{-- FTA plan R1.1: change the tax code of a line, with a reason --}}
+        @include('partials.line-tax-codes', ['kind' => 'purchasereturn', 'taxField' => 'purchasereturntax'])
 
         </div>
         <!-- /.card-footer-->

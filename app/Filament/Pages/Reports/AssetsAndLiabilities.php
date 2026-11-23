@@ -3,10 +3,12 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Models\Account;
 use App\Models\PartyType;
 use App\Services\VatLedger;
+use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use BackedEnum;
@@ -59,6 +61,7 @@ use UnitEnum;
 class AssetsAndLiabilities extends Page
 {
     use CachesBalances;
+    use ExportsReport;
     use HasFiltersForm;
     use PrintsReport;
 
@@ -115,7 +118,7 @@ class AssetsAndLiabilities extends Page
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     public function filtersForm(Schema $schema): Schema
@@ -314,7 +317,8 @@ class AssetsAndLiabilities extends Page
         // Tax / Tax-Free filter on sales and returns, so it differed from the VAT Report
         $vatbalance = app(VatLedger::class)->balance($fromdate, $todate, $this->branch);
 
-        $liabilityrows[] = ['Federal Tax Authority', '-', 'VAT Balance (AED)', $money((float) $vatbalance), VatReport::getUrl()];
+        // the system account's name and number, as on the Chart of Accounts (it said "VAT Balance (AED)")
+        $liabilityrows[] = ['Federal Tax Authority', '-', AccountCodes::vatPayableLabel(true, true), $money((float) $vatbalance), VatReport::getUrl()];
 
         $totalliabilities += $vatbalance;
 

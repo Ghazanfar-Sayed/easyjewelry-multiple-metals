@@ -6,6 +6,7 @@ use App\Filament\Pages\Reports\ReportPage;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Pages\Support\PaginatesArrayRecords;
 use App\Filament\Resources\Parties\PartyResource;
+use App\Filament\Resources\PartyOpeningAudits\PartyOpeningAuditResource;
 use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -59,7 +60,7 @@ class PartyOpenings extends ReportPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction()];
+        return [$this->printAction(), $this->exportAction()];
     }
 
     /** The legacy page had no filter bar; a name search keeps the long list usable. */
@@ -154,7 +155,7 @@ class PartyOpenings extends ReportPage
                     ->label('Log')
                     ->icon(Heroicon::OutlinedClock)
                     ->color('info')
-                    ->url(fn (array $record): string => \App\Filament\Resources\PartyOpeningAudits\PartyOpeningAuditResource::urlForDocument((int) $record['_id']))
+                    ->url(fn (array $record): string => PartyOpeningAuditResource::urlForDocument((int) $record['_id']))
                     ->visible(Legacy::role() === 1),
                 Action::make('edit')
                     ->label('Edit')

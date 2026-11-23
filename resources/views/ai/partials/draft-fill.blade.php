@@ -36,6 +36,8 @@
       var party = $('.party')[0] && $('.party')[0].selectize;
       if (party && d.party !== null && d.party !== undefined) {
         party.setValue(String(d.party));
+        // the Federal Tax Authority has no currency of its own: the draft's currency is picked (fta-currency-js)
+        if (String(d.party) === '0' && d.currency) { $('#ftacurrency').val(String(d.currency)).trigger('change'); }
         // the page loads the party's currency first, then the bank list may be set
         if (d.bank_account) {
           whenReady(function () { return String($('#currency').val()) === String(d.currency); }, function () {

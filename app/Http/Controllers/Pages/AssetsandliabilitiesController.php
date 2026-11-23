@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Models\Account;
 use App\Models\PartyType;
 use App\Services\VatLedger;
+use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Database\QueryException;
@@ -237,7 +238,8 @@ class AssetsandliabilitiesController extends PageController
         $liabilityrows[] = [
             'type' => 'Federal Tax Authority',
             'id' => '-',
-            'name' => 'VAT Balance (AED)',
+            // the system account's name and number, as on the Chart of Accounts (it said "VAT Balance (AED)")
+            'name' => AccountCodes::vatPayableLabel(true, true),
             'balance' => number_format((float) $vatbalance, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
             'view' => '<a type="button" class="btn btn-primary" href="'.url('/vatreport').'"><i class="fas fa-eye"></i></a>',
         ];

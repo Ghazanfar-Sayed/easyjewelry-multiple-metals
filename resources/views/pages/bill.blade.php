@@ -3,7 +3,8 @@
 @php
     // FTA plan F9: a bill under a self-billing agreement is a Self-Billed Tax Invoice (App\Support\TaxInvoice)
     $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
-    $selfBilled = $tax?->selfBilled ?? false;
+    // Only in the FTA tax-invoice print (?format=fta); the everyday print is the existing bill layout
+    $selfBilled = \App\Support\TaxInvoice::ftaLayout() && ($tax?->selfBilled ?? false);
 @endphp
 @use('App\Support\PrintLocale')
 @section('print-document', '1')
@@ -121,7 +122,8 @@
     <div class="controls no-print">
         <button style="float:inline-start;background-color:#DBD8D6" onclick="location.href='{{ url('/viewbills') }}'"><i class="fas fa-arrow-circle-left fa-2x"></i></button>
         <button style="float:inline-end;background-color:#DBD8D6" onclick=window.print()><i class="fas fa-print fa-2x"></i></button>
-        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ url('/bill?id='.$rowbill->id.'&layout=wholesale') }}'"><b>{{ pt('Wholesale') }}</b></button>
+        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ \App\Support\TaxInvoice::keepFormat(url('/bill?id='.$rowbill->id.'&layout=wholesale')) }}'"><b>{{ pt('Wholesale') }}</b></button>
+        @if ($tax?->selfBilled) @include('print.partials.format-switch', ['ftaKind' => 'bill', 'classic' => true]) @endif
         <br><br>
     </div>
 

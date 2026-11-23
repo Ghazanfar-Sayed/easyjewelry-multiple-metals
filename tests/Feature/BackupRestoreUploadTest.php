@@ -11,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use RuntimeException;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
@@ -94,6 +95,55 @@ class BackupRestoreUploadTest extends TestCase
         $this->app->instance(BackupService::class, $fake);
 
         return $fake;
+    }
+
+    /**
+     * A service whose archive() records each call (and can fail with a message) and whose create() makes a
+     * stand-in backup (a row and a 4-byte file) instead of a dump of the shared database; the rest of
+     * archive() — the year's FTA Audit File, manifest, read-only files, audit log — is the real code.
+     */
+    private function fakeArchive(): BackupService
+    {
+        $fake = new class extends BackupService
+        {
+            /** @var list<array{0: int, 1: int}> [year, user] of each call */
+            public array $archived = [];
+
+            public ?string $fail = null;
+
+            public function create(string $kind = 'daily', ?int $userId = null, ?int $year = null): object
+            {
+                $name = 'ej-test-'.$kind.'-'.bin2hex(random_bytes(3)).'.ejbk';
+                file_put_contents($path = $this->path((object) ['kind' => $kind, 'file' => $name]), 'test');
+                $id = DB::table('tbl_backup_file')->insertGetId(['kind' => $kind, 'year' => $year, 'file' => $name, 'size' => 4,
+                    'sha256' => hash_file('sha256', $path), 'tables' => 1, 'rows' => 1, 'created_at' => date('Y-m-d H:i:s'), 'created_by' => (int) $userId]);
+
+                return DB::table('tbl_backup_file')->where('id', $id)->first();
+            }
+
+            public function archive(int $year, int $userId): array
+            {
+                $this->archived[] = [$year, $userId];
+                if ($this->fail !== null) {
+                    throw new RuntimeException($this->fail);
+                }
+
+                return parent::archive($year, $userId);
+            }
+        };
+        $this->app->instance(BackupService::class, $fake);
+
+        return $fake;
+    }
+
+    private function removeArchive(int $year): void
+    {
+        $dir = storage_path('app/private/archive/'.$year);
+        foreach (glob($dir.'/*') ?: [] as $file) {
+            @chmod($file, 0640);
+            @unlink($file);
+        }
+        @rmdir($dir);
     }
 
     /**
@@ -324,7 +374,7 @@ class BackupRestoreUploadTest extends TestCase
         try {
             $fake2->restore($b, 1);
             $this->fail('A backup of a newer version was restored');
-        } catch (\RuntimeException $e) {
+        } catch (RuntimeException $e) {
             $this->assertStringContainsString('newer version', $e->getMessage());
         }
         $this->assertFalse($fake2->replaced);
@@ -347,8 +397,14 @@ class BackupRestoreUploadTest extends TestCase
         $this->assertNull($this->uploaded());
         $this->assertSame([], $fake->replaced);
 
+        // Archive a year: administrators only, in both UIs
+        $archive = $this->fakeArchive();
+        $this->get('/generalbac')->assertOk()->assertDontSee('id="archiveyearform"', false);
+        $this->post('/generalbacarchive', ['archiveyear' => min(BackupService::archivableYears())])->assertForbidden();
+        $this->assertSame([], $archive->archived, 'the service was never called');
+
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        Livewire::test(BackupSettings::class)->assertActionHidden('upload');
+        Livewire::test(BackupSettings::class)->assertActionHidden('upload')->assertActionHidden('archive');
     }
 
     public function test_the_classic_restore_button_needs_the_password_and_restore(): void
@@ -385,6 +441,55 @@ class BackupRestoreUploadTest extends TestCase
         foreach ($this->logRows() as $row) {
             $this->assertStringNotContainsString(self::OTHER_KEY, json_encode($row));
             $this->assertStringNotContainsString(self::PASSWORD, json_encode($row));
+        }
+    }
+
+    /** Settings > Backup of Classic archives a year like the panel: the same years, service, messages and log. */
+    public function test_the_classic_page_archives_a_year_like_the_panel(): void
+    {
+        $years = BackupService::archivableYears();
+        $year = min($years);
+        $this->assertDirectoryDoesNotExist(storage_path('app/private/archive/'.$year), 'clear storage/app/private/archive/'.$year.' before running this test');
+        $archive = $this->fakeArchive();
+
+        // the form: the panel's years, newest first, with the confirmation
+        $page = $this->get('/generalbac')->assertOk()->assertSee('id="archiveyearform"', false)->assertSee('/generalbacarchive', false)
+            ->assertSee("title: 'Archive ' + year + '?'", false)->assertDontSee('Backup page of the panel');
+        foreach ($years as $y) {
+            $page->assertSee('<option value="'.$y.'">'.$y.'</option>', false);
+        }
+        $page->assertDontSee('<option value="'.date('Y').'">', false);
+
+        // no year, or one the picker does not offer: refused before the service
+        foreach ([null, (int) date('Y'), 2017] as $bad) {
+            $swal = $this->swal($this->post('/generalbacarchive', ['archiveyear' => $bad]));
+            $this->assertSame(['Not archived', 'Choose the year to archive.'], [$swal['title'], $swal['text']]);
+        }
+        $this->assertSame([], $archive->archived);
+
+        // the service's refusal comes back as it is
+        $archive->fail = 'The year '.$year.' is archived already.';
+        $swal = $this->swal($this->post('/generalbacarchive', ['archiveyear' => $year]));
+        $this->assertSame(['Not archived', 'The year '.$year.' is archived already.'], [$swal['title'], $swal['text']]);
+        $archive->fail = null;
+
+        try {
+            $swal = $this->swal($this->post('/generalbacarchive', ['archiveyear' => $year]));
+            $this->assertSame('Year '.$year.' archived', $swal['title'], $swal['text']);
+            $this->assertMatchesRegularExpression('/^\d+ file\(s\) kept\./', $swal['text']);
+            $this->assertSame([[$year, (int) $this->admin->userid], [$year, (int) $this->admin->userid]], $archive->archived);
+            $this->assertFileExists(storage_path('app/private/archive/'.$year.'/manifest.json'));
+
+            // the archive backup in the list of both UIs, and the audit log entry the panel's archive writes
+            $this->get('/generalbac')->assertOk()->assertSee('archive '.$year);
+            $this->assertNotNull(collect($this->logRows())->first(fn ($row) => str_contains(json_encode($row, JSON_UNESCAPED_UNICODE), 'Year archive: '.$year)));
+            Filament::setCurrentPanel(Filament::getPanel('admin'));
+            Livewire::test(BackupSettings::class)->assertSee('archive '.$year)
+                // the panel's action: the same service, so the same refusal now
+                ->callAction('archive', data: ['year' => $year])->assertNotified('Not archived');
+            $this->assertCount(3, $archive->archived);
+        } finally {
+            $this->removeArchive($year);
         }
     }
 

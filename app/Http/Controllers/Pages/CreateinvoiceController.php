@@ -6,8 +6,11 @@ use App\Exceptions\BranchStockPullException;
 use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
+use App\Support\EInvoiceReceivedForm;
+use App\Support\EInvoiceReceivedUi;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +53,10 @@ class CreateinvoiceController extends PageController
         $role = Legacy::role();
         $userid = Legacy::userId();
 
-        return view('pages.createinvoice', compact('branch', 'sessionbranch', 'rowinvoiceid', 'taxfreeselected', 'invoicenumber', 'role', 'userid'));
+        // e-invoicing W3: opened from a received self-billed invoice (VAT Filing › Received e-invoices › Create)
+        $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'invoice');
+
+        return view('pages.createinvoice', compact('branch', 'sessionbranch', 'rowinvoiceid', 'taxfreeselected', 'invoicenumber', 'role', 'userid', 'receivedPrefill') + ['pagebranch' => $branch]);
     }
 
     /** Legacy isset($_POST['savecreateinvoice']) block. */
@@ -157,6 +163,10 @@ class CreateinvoiceController extends PageController
                     'metalgrate' => (float) $request->input('metalgrate'),
                     'metalexchangerate' => (float) $request->input('metalexchangerate'),
                     'date' => $invoiceDate,
+                    // FTA plan R1.3: the date of supply (null: the invoice date)
+                    'supply_date' => ClassicInvoiceInput::supplyDate($request, $invoiceDate),
+                    // E-invoicing W0: the payment due date (blank = date + payment terms)
+                    'due_date' => \App\Support\EInvoiceSettings::dueDate($request->input('due_date'), $invoiceDate),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $invoiceCurrency,
                     'exchangerate' => (float) $request->input('exchangeratecreateinvoice'),
@@ -206,7 +216,7 @@ class CreateinvoiceController extends PageController
                     'vat' => (float) ($productvat[$i] ?? 0),
                     'total' => (float) ($producttotal[$i] ?? 0),
                     'branch' => $createinvoicebranch,
-                ]);
+                ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     DB::table('tbl_item_barcode')->where('id', $productdetailsid[$i] ?? null)->update([
@@ -295,6 +305,7 @@ class CreateinvoiceController extends PageController
             return swal_redirect('Please try again !', 'Duplicate Invoice #'.$invoice_id.': the invoice was not saved.')->withInput();
         }
 
-        return redirect('/invoice?id='.$invoice_id);
+        // e-invoicing W3: an invoice made from a received self-billed invoice is linked to it
+        return EInvoiceReceivedForm::classicLinked($request, 'invoice', (int) $invoice_id, redirect('/invoice?id='.$invoice_id));
     }
 }

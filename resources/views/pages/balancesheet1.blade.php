@@ -136,7 +136,7 @@
 
 
                             <tr>
-                                        <td><b>VAT Liability</b></td>
+                                        <td><b>{{ \App\Support\AccountCodes::vatPayableLabel() }}</b></td>
                                          <td>{{ number_format(0, $weight_accuracy) }}  <b>g</b></td>
                                           <td>{{ number_format((float) $vatbalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                                              <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/chartofaccounts') }}"><i class="fas fa-eye"></i></a></td>

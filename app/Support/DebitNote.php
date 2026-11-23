@@ -26,10 +26,13 @@ class DebitNote
 {
     public const MAX_LINES = 20;
 
+    /** The series of the debit notes: MSDN-<id>. */
+    public const PREFIX = 'MSDN';
+
     /** The printed number of a debit note. */
     public static function number(object $note): string
     {
-        return 'MSDN-'.$note->id;
+        return self::PREFIX.'-'.$note->id;
     }
 
     public static function isDebitNote(?object $invoice): bool
@@ -42,6 +45,9 @@ class DebitNote
     {
         if ($invoice === null) {
             return 'The invoice does not exist.';
+        }
+        if (VoidedDocument::rowVoided($invoice)) {
+            return 'The invoice is voided: no debit note can be issued on it.'; // FTA plan R1.6
         }
         if (self::isDebitNote($invoice)) {
             return 'This is a debit note: issue the debit note on its original invoice '.ReturnNote::invoiceNumber((object) ['id' => $invoice->debit_note_of, 'invoicetype' => $invoice->invoicetype]).'.';

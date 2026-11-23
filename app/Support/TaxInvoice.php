@@ -66,6 +66,32 @@ class TaxInvoice
     public ?string $supplyDate = null;
 
     /**
+     * Whether a document has a reverse-charge (RC) line: the rule of the reverse-charge statement
+     * (print/partials/reverse-charge-statement), on the tax invoice and on the hedge vouchers of an
+     * invoice / bill / return. Codes as stamped at save; a line saved before the codes existed gets
+     * today's rule.
+     *
+     * @param  string  $kind  invoice / salesreturn / bill / purchasereturn (TaxCodeStamper::DOCUMENTS)
+     * @param  iterable<object>|null  $lines  the document's lines (read when not given)
+     */
+    public static function hasReverseCharge(string $kind, object $document, ?iterable $lines = null): bool
+    {
+        if (! isset(TaxCodeStamper::DOCUMENTS[$kind])) {
+            return false;
+        }
+        [, $linesTable, $key] = TaxCodeStamper::DOCUMENTS[$kind];
+        $lines = $lines === null
+            ? DB::table($linesTable)->where($key, $document->id ?? 0)->orderBy('id')->get()
+            : collect($lines)->map(fn ($line) => (object) $line);
+
+        $computed = $lines->contains(fn ($line) => data_get($line, 'vat_code') === null)
+            ? TaxCodeStamper::codesFor($kind, $document, $lines)
+            : [];
+
+        return $lines->contains(fn ($line) => (string) (data_get($line, 'vat_code') ?? ($computed[(int) data_get($line, 'id', 0)] ?? '')) === 'RC');
+    }
+
+    /**
      * @param  string  $kind  invoice / salesreturn / bill (App\Support\TaxCodeStamper::DOCUMENTS)
      * @param  object  $document  the tbl_invoice / tbl_sales_return / tbl_bill row
      */
@@ -177,6 +203,82 @@ class TaxInvoice
         $tax->supplyDate = $supply && substr((string) $supply, 0, 10) !== substr((string) ($document->date ?? ''), 0, 10) ? substr((string) $supply, 0, 10) : null;
 
         return $tax;
+    }
+
+    /** The print request parameter that asks for the FTA tax-invoice layout: ?format=fta. */
+    public const FORMAT_PARAM = 'format';
+
+    public const FORMAT_FTA = 'fta';
+
+    /** Tooltip of every "(FTA format)" print button, both UIs. */
+    public const FTA_PRINT_TOOLTIP = 'Includes TRNs, addresses, date of supply, VAT % per line, AED totals and the FTA statements.';
+
+    /**
+     * Whoever prints chooses the layout each time. The everyday print (no parameter) is the company's
+     * existing layout (no tax particulars, plain TRN, no self-billed heading); the print asked for with
+     * ?format=fta shows what this class works out (partials/tax-particulars, labelled TRN, the title by
+     * tax status, the correction block of a credit / debit note, ...). Only the print changes: the stored
+     * codes, dates and VAT are the same either way.
+     */
+    public static function ftaLayout(): bool
+    {
+        return request()->query(self::FORMAT_PARAM) === self::FORMAT_FTA;
+    }
+
+    /** $url with ?format=fta (or &format=fta) added: the FTA print of the same document and layout. */
+    public static function ftaUrl(string $url): string
+    {
+        return $url.(str_contains($url, '?') ? '&' : '?').self::FORMAT_PARAM.'='.self::FORMAT_FTA;
+    }
+
+    /** $url carrying the current print's choice, for the links that switch a sheet to another layout. */
+    public static function keepFormat(string $url): string
+    {
+        return self::ftaLayout() ? self::ftaUrl($url) : $url;
+    }
+
+    /** Query parameters carrying the current print's choice (for route() / redirects). */
+    public static function formatParams(): array
+    {
+        return self::ftaLayout() ? [self::FORMAT_PARAM => self::FORMAT_FTA] : [];
+    }
+
+    /**
+     * The label of the FTA print button: invoice, salesreturn (credit note), purchasereturn (debit note)
+     * or bill (self-billed bills only; any other bill prints the same either way, so it has none).
+     */
+    public static function ftaPrintLabel(string $kind): string
+    {
+        return match ($kind) {
+            'salesreturn' => 'Print Tax Credit Note (FTA format)',
+            'purchasereturn' => 'Print Tax Debit Note (FTA format)',
+            'bill' => 'Print Self-Billed Tax Invoice',
+            default => 'Print Tax Invoice (FTA format)',
+        };
+    }
+
+    /** A bill whose FTA print differs from the everyday one: issued under a valid self-billing agreement. */
+    public static function billSelfBilled(object $bill): bool
+    {
+        // the same test as for('bill', ...)->selfBilled, without reading the lines
+        $party = (int) ($bill->party ?? 0) > 0 ? DB::table('tbl_party')->where('id', (int) $bill->party)->first() : null;
+        $trn = trim((string) app(SiteConfig::class)->get('trn'));
+
+        return PrintLocale::vat() && preg_match(TaxProfile::TRN_PATTERN, $trn) === 1 && $party !== null
+            && PartyTax::isUaeRegistered($party)
+            && PartyTax::hasSelfBilling($party, substr((string) ($bill->date ?? ''), 0, 10));
+    }
+
+    /** The heading a sheet prints: title() in the FTA layout, else the existing "Tax Invoice" / "Invoice" by print country. */
+    public function printTitle(): string
+    {
+        return self::ftaLayout() ? $this->title() : (PrintLocale::vat() ? 'Tax Invoice' : 'Invoice');
+    }
+
+    /** The Arabic heading a sheet prints: titleAr() in the FTA layout, else the existing fixed one. */
+    public function printTitleAr(): string
+    {
+        return self::ftaLayout() ? $this->titleAr() : 'فاتورة ضريبية';
     }
 
     public function title(): string

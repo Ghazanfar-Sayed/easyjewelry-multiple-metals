@@ -30,6 +30,19 @@ class ClassicInvoiceInput
         'productvat' => 'vat', 'producttotal' => 'total', 'productbarcodeable' => 'barcodeable',
     ];
 
+    /** InvoiceMath line key => what the page calls the field (the messages name it, never the internal key) */
+    public const LINE_LABELS = [
+        'quantity' => 'quantity', 'gweight' => 'gross weight', 'purity' => 'purity', 'pweight' => 'pure weight',
+        'unitmaking' => 'unit making', 'totalmaking' => 'making', 'subtotal' => 'subtotal', 'vat' => 'VAT', 'total' => 'total',
+        'barcodeable' => 'item kind',
+    ];
+
+    /** Header fields checked as numbers => what the page calls them */
+    public const HEADER_LABELS = [
+        'metalozrate' => 'rate per ounce', 'metalgrate' => 'rate per gram', 'metalexchangerate' => 'metal exchange rate',
+        'roundingamount' => 'rounding', 'credit' => 'credit',
+    ];
+
     /** posted totals field => InvoiceMath key */
     public const TOTALS = [
         'totalquantityshow' => 'totalquantity', 'totalgweightshow' => 'totalgweight', 'totalpweightshow' => 'totalpweight',
@@ -70,25 +83,53 @@ class ClassicInvoiceInput
 
         foreach (self::LINES as $field => $key) {
             foreach (array_values((array) $request->input($field, [])) as $i => $value) {
+                $label = self::LINE_LABELS[$key] ?? $key;
                 if (! self::isNumber($value)) {
-                    return 'Line '.($i + 1).': "'.$value.'" is not a number ('.$key.').';
+                    return 'Line '.($i + 1).': "'.$value.'" is not a number ('.$label.').';
                 }
                 if (in_array($key, ['quantity', 'gweight', 'purity', 'pweight'], true) && InvoiceMath::num($value) < 0) {
-                    return 'Line '.($i + 1).': the '.$key.' cannot be negative.';
+                    return 'Line '.($i + 1).': the '.$label.' cannot be negative.';
                 }
             }
         }
 
         foreach (['metalozrate', 'metalgrate', 'metalexchangerate', 'roundingamount', 'credit', $rateField] as $field) {
             if ($request->has($field) && ! self::isNumber($request->input($field))) {
-                return '"'.$request->input($field).'" is not a number ('.$field.').';
+                return '"'.$request->input($field).'" is not a number ('.(self::HEADER_LABELS[$field] ?? 'exchange rate').').';
             }
         }
         if ($request->has($rateField) && ! (InvoiceMath::num($request->input($rateField)) > 0)) {
             return 'The exchange rate must be above 0.';
         }
 
-        return null;
+        // FTA plan R1.3: the date of supply, when one is given, is a real date
+        $supply = trim((string) $request->input('supply_date', ''));
+        if ($supply !== '' && ! ClassicDocumentInput::isDate($supply)) {
+            return 'Enter the date of supply as dd/mm/yyyy, or leave it blank when it is the invoice date.';
+        }
+
+        // E-invoicing W0: the due date, when one is given, is a real date not before the invoice date
+        if (($dueError = EInvoiceSettings::dueDateError($request->input('due_date', ''), todbdate((string) $request->input('date', ''), null))) !== null) {
+            return $dueError;
+        }
+
+        // FTA plan R1.1: a tax code chosen for a line (permission, an active code, a reason)
+        return TaxCodeOverride::requestError($request, 'invoice', (int) $request->input('invoicetax') === 1);
+    }
+
+    /**
+     * FTA plan R1.3: the date of supply to store (Y-m-d), or null when it is blank or the invoice date
+     * itself (the print then shows the invoice date), as the panel stores it (InvoiceSaver::supplyDate()).
+     */
+    public static function supplyDate(Request $request, ?string $invoiceDate): ?string
+    {
+        $supply = trim((string) $request->input('supply_date', ''));
+        if ($supply === '' || ! ClassicDocumentInput::isDate($supply)) {
+            return null;
+        }
+        $supply = todbdate($supply);
+
+        return $supply !== substr((string) $invoiceDate, 0, 10) ? $supply : null;
     }
 
     /**
@@ -105,11 +146,13 @@ class ClassicInvoiceInput
         foreach (self::LINES as $field => $key) {
             $posted[$field] = array_values((array) $request->input($field, []));
         }
+        // FTA plan R1.1: a tax code chosen for a line decides its VAT (checked by error())
+        $codes = array_values((array) $request->input(TaxCodeOverride::CODE_FIELD, []));
 
         $items = [];
         foreach ($ids as $i => $id) {
             $item = $catalogue[(int) $id] ?? null;
-            $row = ['taxable' => $item->taxable ?? 1, 'karat' => $item->karat ?? ''];
+            $row = ['taxable' => $item->taxable ?? 1, 'karat' => $item->karat ?? '', 'tax_code' => TaxCodeOverride::clean($codes[$i] ?? null)];
             foreach (self::LINES as $field => $key) {
                 $row[$key] = $posted[$field][$i] ?? 0;
             }

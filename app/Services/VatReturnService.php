@@ -7,6 +7,7 @@ use App\Support\Emirates;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxCodeStamper;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 
 /**
@@ -64,6 +65,11 @@ class VatReturnService
 
     public const INPUTS = ['9', '10'];
 
+    /** FTA plan R1.7: shown before a filed return is reopened (both UIs). */
+    public const REOPEN_WARNING = 'The FTA already has this return as it was filed: reopening it here does not change what was submitted on EmaraTax. '
+        .'A correction normally goes through a voluntary disclosure (Form 211), or, when the net tax difference is AED 10,000 or less, an adjustment in the return of the next period. '
+        .'Reopen only to correct the books behind a voluntary disclosure or a return the FTA asked you to submit again. The filing is kept in the history, the period is unlocked until it is marked as filed again, and the reopening is logged.';
+
     /** The boxes entered by hand on the return. */
     public const MANUAL = ['2', '7'];
 
@@ -114,6 +120,7 @@ class VatReturnService
             $rows = DB::table($detail.' as d')
                 ->join($header.' as h', 'h.id', '=', 'd.'.$key)
                 ->whereBetween('h.date', [$from, $to])
+                ->whereNull('h.voided_at') // FTA plan R1.6: a voided document (all zero) is left out
                 ->orderBy('h.date')->orderBy('h.id')->orderBy('d.id')
                 ->selectRaw("h.id, h.date, h.party, h.branch, h.exchangerate as rate, h.{$typeColumn} as doctype, h.{$taxColumn} as tax,"
                     .' h.total, h.subtotal, h.roundoff, h.totalmaking, h.subtotalmaking'.$customs.','
@@ -123,6 +130,9 @@ class VatReturnService
 
             foreach ($rows as $documentLines) {
                 $first = $documentLines->first();
+                // the document's own rate (FTA plan R1.5 leaves the boxes here): a foreign-currency
+                // supply is converted into AED at the rate of its date of supply (Federal Decree-Law
+                // No. 8 of 2017 on VAT, Art. 69), never at the rate of the payment that settled it
                 $rate = (float) $first->rate ?: 1.0;
                 $fix = (int) $first->doctype === 2;
                 $taxable = (int) $first->tax === 1;
@@ -258,7 +268,8 @@ class VatReturnService
 
         DB::table('tbl_vat_return')->updateOrInsert(
             ['period_from' => $from, 'period_to' => $to],
-            ['status' => 'draft', 'manual_json' => json_encode(self::cleanManual($manual)), 'updated_at' => now(),
+            // a reopened return (FTA plan R1.7) stays marked reopened until it is filed again
+            ['status' => ($row->status ?? null) === 'reopened' ? 'reopened' : 'draft', 'manual_json' => json_encode(self::cleanManual($manual)), 'updated_at' => now(),
                 'created_by' => $row->created_by ?? $userId, 'created_at' => $row->created_at ?? now()],
         );
     }
@@ -286,8 +297,65 @@ class VatReturnService
         );
 
         ClosingDate::instance()->refreshFiled(); // FTA plan F16: the period is locked from now on
+        SystemAlerts::vatReturnChanged($from, $to, false); // FTA plan R1.7: a reopened return is filed again
 
         return $snapshot;
+    }
+
+    /**
+     * FTA plan R1.7: reopen a filed return (administrators, with their own password and a reason). The
+     * filing — its frozen boxes, filed on / by / at and the FTA reference — goes to the return's history
+     * (history_json, never removed), the return is "reopened" (a draft keeping its hand-entered figures)
+     * and its period is unlocked. Marking it as filed again freezes a new snapshot. The FTA keeps the
+     * figures as filed: a correction normally goes through a voluntary disclosure or the next period.
+     *
+     * @throws RuntimeException when it is not filed, the user is not an administrator, the password is
+     *                          wrong or there is no reason
+     */
+    public function reopen(string $from, string $to, int $userId, ?string $password, ?string $reason): void
+    {
+        $row = $this->find($from, $to);
+        if (! $row || $row->status !== 'filed') {
+            throw new RuntimeException('Only a filed VAT return can be reopened.');
+        }
+        $user = DB::table('tbl_user')->where('userid', $userId)->first(['userid', 'role', 'password']);
+        if (! $user || (int) $user->role !== 1) {
+            throw new RuntimeException('Only an administrator can reopen a filed VAT return.');
+        }
+        $reason = trim((string) $reason);
+        if ($reason === '') {
+            throw new RuntimeException('Enter the reason for reopening the VAT return.');
+        }
+        if ((string) $password === '' || ! Hash::check((string) $password, (string) $user->password)) {
+            throw new RuntimeException('The password is not correct.');
+        }
+
+        $history = self::history($row);
+        $history[] = [
+            'filed_on' => $row->filed_on, 'fta_reference' => $row->fta_reference, 'filed_by' => $row->filed_by, 'filed_at' => $row->filed_at,
+            'boxes' => json_decode((string) $row->boxes_json, true), 'manual' => json_decode((string) $row->manual_json, true),
+            'reopened_by' => $userId, 'reopened_at' => date('Y-m-d H:i:s'), 'reason' => mb_substr($reason, 0, 255),
+        ];
+
+        DB::table('tbl_vat_return')->where('id', $row->id)->update([
+            'status' => 'reopened', 'boxes_json' => null, 'fta_reference' => '', 'filed_on' => null, 'filed_by' => 0, 'filed_at' => null,
+            'history_json' => json_encode($history), 'updated_at' => now(),
+        ]);
+
+        ClosingDate::instance()->refreshFiled(); // the period is open again
+        SystemAlerts::vatReturnChanged($from, $to, true);
+    }
+
+    /**
+     * The earlier filings of a return, oldest first (FTA plan R1.7).
+     *
+     * @return list<array{filed_on: ?string, fta_reference: ?string, filed_by: ?int, filed_at: ?string, boxes: ?array, manual: ?array, reopened_by: int, reopened_at: string, reason: string}>
+     */
+    public static function history(?object $row): array
+    {
+        $history = $row && ! empty($row->history_json) ? json_decode((string) $row->history_json, true) : [];
+
+        return is_array($history) ? array_values($history) : [];
     }
 
     /** A filed return covers $date (Y-m-d): the period is filed (F16 locks it). */

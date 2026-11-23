@@ -635,6 +635,15 @@ class BackupService
     // ------------------------------------------------------------------ year archive
 
     /**
+     * The years the "Archive a year" pickers of both UIs offer: last year back to ten years ago (not
+     * before 2018, when UAE VAT began), newest first. @return list<int>
+     */
+    public static function archivableYears(): array
+    {
+        return range((int) date('Y') - 1, max(2018, (int) date('Y') - 10));
+    }
+
+    /**
      * Archive a closed year: its FTA Audit File, the files of its filed VAT returns and a backup, read-only
      * in storage/app/private/archive/<year> with manifest.json (the SHA-256 of every file).
      *

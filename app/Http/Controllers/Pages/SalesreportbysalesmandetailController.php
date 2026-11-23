@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -30,7 +31,7 @@ class SalesreportbysalesmandetailController extends PageController
         $totalcurrencysales = 0;
         $totaltotalsales = 0;
 
-        $invoices = chronological_order(DB::table('tbl_invoice')
+        $invoices = chronological_order(VoidedDocument::notVoided(DB::table('tbl_invoice'))
             ->whereBetween('date', [$fromdate, $todate])
             ->where('salesman', $id))
             ->get();

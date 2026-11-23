@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -28,6 +29,7 @@ use UnitEnum;
  */
 class VoidedDocuments extends Page implements HasTable
 {
+    use ExportsReport;
     use HasPropertyFilters;
     use InteractsWithTable;
 
@@ -61,6 +63,11 @@ class VoidedDocuments extends Page implements HasTable
     {
         $this->fromdate ??= date('Y-01-01');
         $this->todate ??= date('Y-m-d');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->exportAction()];
     }
 
     /** A new filter starts the list again at page 1. */
@@ -116,6 +123,7 @@ class VoidedDocuments extends Page implements HasTable
             'voided' => date('d/m/Y H:i', strtotime((string) $row->voided_at)),
             'document' => VoidRegister::label($row->kind),
             'number' => (string) $row->number,
+            'status' => VoidRegister::status($row),
             'date' => $row->document_date ? date('d/m/Y', strtotime((string) $row->document_date)) : '',
             'party' => (string) $row->party_name,
             'branch' => $row->branch ? (fetchbranchname($row->branch) ?: (string) $row->branch) : '',
@@ -152,6 +160,7 @@ class VoidedDocuments extends Page implements HasTable
                 TextColumn::make('voided')->label('Voided'),
                 TextColumn::make('document')->label('Document'),
                 TextColumn::make('number')->label('Number')->weight(FontWeight::Bold),
+                TextColumn::make('status')->label('Kept as'),
                 TextColumn::make('date')->label('Date'),
                 TextColumn::make('party')->label('Party')->wrap(),
                 TextColumn::make('branch')->label('Branch'),

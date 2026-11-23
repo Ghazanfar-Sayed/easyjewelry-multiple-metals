@@ -14,11 +14,15 @@
           <div class="col-sm-6">
             <h1>Cheques</h1>
           </div>
-          @if ($role == 1)
           <div class="col-sm-6 text-right">
+            {{-- E-invoicing register (B2): Draft / Due in N days / OVERDUE / Posted badge and the Post button --}}
+            @if ($roweditexpense)
+              @include('partials.einvoice-status', ['type' => 'expense', 'row' => $roweditexpense])
+            @endif
+            @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/chequeaudit') }}?cheque={{ (int) $id }}"><i class="fas fa-history"></i> Audit Log</a>
+            @endif
           </div>
-          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>

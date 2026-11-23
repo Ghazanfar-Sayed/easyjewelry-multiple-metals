@@ -2,12 +2,15 @@
 
 namespace App\Filament\Resources\SalesReturns\Pages;
 
+use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnWriter;
 use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
+use App\Filament\Support\RefusesVoidedEdit;
 use App\Support\Legacy;
+use App\Support\TaxInvoice;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -21,8 +24,9 @@ use Illuminate\Support\Facades\DB;
  */
 class EditSalesReturn extends EditRecord
 {
-    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
+    use GuardsEditConflict;
+    use RefusesVoidedEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'sales_return';
@@ -38,6 +42,7 @@ class EditSalesReturn extends EditRecord
         parent::authorizeAccess();
 
         $record = $this->getRecord();
+        $this->refuseVoided('salesreturn'); // FTA plan R1.6
 
         // legacy validatepermission($sessionbranch, $roweditsalesreturn->branch)
         validatepermission(Legacy::sessionBranch(), (int) $record->branch);
@@ -70,6 +75,8 @@ class EditSalesReturn extends EditRecord
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
+        $this->refuseVoided('salesreturn', open: false);
+
         return DB::transaction(function () use ($record, $data) {
             [$record, $this->createdBarcodes] = SalesReturnWriter::update($record, $data);
 
@@ -86,7 +93,7 @@ class EditSalesReturn extends EditRecord
     protected function getRedirectUrl(): ?string
     {
         if ($this->createdBarcodes > 0) {
-            return \App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => SalesReturnForm::IN_TYPE, 'id' => $this->getRecord()->getKey()]);
+            return PrintBatch::getUrl(['type' => SalesReturnForm::IN_TYPE, 'id' => $this->getRecord()->getKey()]);
         }
 
         return $this->getResource()::getUrl('index');
@@ -96,10 +103,14 @@ class EditSalesReturn extends EditRecord
     {
         return [
             Action::make('view')->label('View')->icon(Heroicon::OutlinedEye)->color('info')
-                ->url(fn () => \App\Filament\Resources\SalesReturns\SalesReturnResource::getUrl('view', ['record' => $this->getRecord()])),
+                ->url(fn () => SalesReturnResource::getUrl('view', ['record' => $this->getRecord()])),
             Action::make('print')->label('Print Credit Note')->icon(Heroicon::OutlinedPrinter)->color('success')
-                ->authorize(fn () => \App\Filament\Resources\SalesReturns\SalesReturnResource::canPrint())
+                ->authorize(fn () => SalesReturnResource::canPrint())
                 ->url(fn () => url('/admin/print/credit-note/'.$this->getRecord()->getKey()))->openUrlInNewTab(),
+            Action::make('printFta')->label(TaxInvoice::ftaPrintLabel('salesreturn'))->icon(Heroicon::OutlinedDocumentCheck)->color('success')->outlined()
+                ->tooltip(TaxInvoice::FTA_PRINT_TOOLTIP)
+                ->authorize(fn () => SalesReturnResource::canPrint())
+                ->url(fn () => TaxInvoice::ftaUrl(url('/admin/print/credit-note/'.$this->getRecord()->getKey())))->openUrlInNewTab(),
         ];
     }
 }

@@ -26,6 +26,7 @@
     $gramrate = (float) $usd_aed_rate != 0.0 ? (float) $rowinvoice->metalgrate / (float) $usd_aed_rate : 0.0;
     // FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars)
     $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null);
+    $fta = \App\Support\TaxInvoice::ftaLayout(); // ?format=fta: the FTA tax-invoice print; without it the existing layout
 @endphp
 
 @push('head')
@@ -182,7 +183,8 @@
         <button type="button" id="stampbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>STAMP</b></button>
         <button type="button" id="paidbtn" style="height:35px;float:inline-end;margin-inline-end:20px"><b>{{ pt('Paid') }}</b></button>
         {{-- back to the normal (retail) sheet of the same invoice --}}
-        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ url('/invoice?id='.$rowinvoice->id) }}'"><b>{{ pt('Retail') }}</b></button>
+        <button type="button" style="height:35px;float:inline-end;margin-inline-end:20px" onclick="location.href='{{ \App\Support\TaxInvoice::keepFormat(url('/invoice?id='.$rowinvoice->id)) }}'"><b>{{ pt('Retail') }}</b></button>
+        @include('print.partials.format-switch', ['ftaKind' => 'invoice', 'classic' => true])
         <br><br>
     </div>
 
@@ -202,9 +204,9 @@
 
                     <div class="columntype">
                         @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">
-                            {{ $tax->titleAr() }}
+                            {{ $tax->printTitleAr() }}
                         </div>@endif
-                        <div>{{ pt($tax->title()) }}</div>
+                        <div>{{ pt($tax->printTitle()) }}</div>
                     </div>
 
                     <div class="column" style="width:32%">
@@ -216,9 +218,9 @@
                     <div class="columntype" style="width:30%; text-align:start">
                         <br>
                         @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">
-                            {{ $tax->titleAr() }}
+                            {{ $tax->printTitleAr() }}
                         </div>@endif
-                        <div>{{ pt($tax->title()) }}</div>
+                        <div>{{ pt($tax->printTitle()) }}</div>
                     </div>
 
                 @endif
@@ -243,7 +245,7 @@
                 <span>{{ $rowparty->party_name ?? '' }}<br></span>
                 <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                 <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-                <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')<b>{{ pt($tax->customer['trn_label']) }}:</b> {{ $rowparty->trn }}<br>@endif</span>
+                <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != '')@if ($fta)<b>{{ pt($tax->customer['trn_label']) }}:</b> @endif{{ $rowparty->trn }}<br>@endif</span>
             </div>
 
             </div>
@@ -332,7 +334,14 @@
 
                     <tr style="border:0px">
                         <td colspan="7" rowspan="7" style="width:60%;padding:1%;font-size:8px;line-height: 15px;">
-                    {{-- FTA plan F6: the reverse-charge statement (Cabinet Decision 127/2024) is in partials/tax-particulars, printed only when a line is RC --}}
+                    {{-- FTA layout: the reverse-charge statement (Cabinet Decision 127/2024) is in partials/tax-particulars, printed only when a line is RC.
+                         The existing layout keeps its UAE reverse-charge declaration (Cabinet Decision No. 25 of 2018), UAE only. --}}
+                            @if (! $fta && PrintLocale::vat())
+                            {{ pt('This invoice contains the following declarations as defined in Clause 1 of Article(2) of Cabinet Decesion No.(25) of 2018 dated 22nd May, 2018 issued under Federal Decree Law. This is a provisional declaration as the template of declaration still to be provided by the FTA.') }}
+                            <br>{{ pt('2) The Recipient is registered on the date fo supply.') }}
+                            {{ pt('3) The Recipient shall calculate Tax on the value of the Goods supplied to him.') }}
+                            {{ pt('4) The Recipient of the Goods shall calculate the Tax on the value of the Goods supplied to him and shall be responsible for all applicable Tax obligations related to the supply and for calculating the Due Tax in respect of such supplies. And this invoice does not contain any VAT liability as the above conditions are satisfied and hereby accepted and acknowledged by the Recepient Registrant in the State') }}
+                            @endif
                         </td>
                     </tr>
 
@@ -407,7 +416,7 @@
 
             </table>
 
-        @include('print.partials.tax-particulars')
+        @if ($fta) @include('print.partials.tax-particulars') @endif
 
 
         {{-- Company stamp and "Paid" stamp, toggled from the STAMP / Paid buttons above. --}}

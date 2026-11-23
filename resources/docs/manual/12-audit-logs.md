@@ -4,7 +4,7 @@ The software keeps two logs. Nothing in them can be changed or deleted, and both
 
 ## Audit Log (documents)
 
-**Audit Log** (Classic *Audit Log*, Panel *Audit Log*) lists who added, edited, deleted or printed every invoice, return, bill, payment, journal, fixing and other document, and when — with the document as it was before and after each change. **Export all (CSV)** downloads every event of the filter.
+**Audit Log** (Classic *Audit Log*, Panel *Audit Log*) lists who added, edited, deleted or printed every invoice, return, bill, payment, journal, fixing and other document, and when — with the document as it was before and after each change (for a currency payment or receipt, its exchange rate too). **Export all (CSV)** downloads every event of the filter.
 
 ## System Audit Log
 

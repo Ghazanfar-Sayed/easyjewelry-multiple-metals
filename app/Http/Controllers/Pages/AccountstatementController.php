@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Models\Account;
+use App\Support\AccountCodes;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +49,8 @@ class AccountstatementController extends PageController
         $range = [$fromdate, $todate];
         $currencyabb = fetchcurrencyabb($rowaccount->currency);
         $branchname = fetchbranchname($rowaccount->branch);
-        $title = $branchname.' : '.$rowaccount->name.' ('.$currencyabb.')';
+        // FTA plan R1.4: QuickBooks "1010 · Cash"
+        $title = $branchname.' : '.AccountCodes::label($rowaccount->code ?? null, (string) $rowaccount->name).' ('.$currencyabb.')';
 
         // ---- opening balance ----
         if ($getfromdate === null || $getfromdate === '') {

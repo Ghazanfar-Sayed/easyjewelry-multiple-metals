@@ -19,17 +19,26 @@
           <div class="col-sm-6">
             <h1>Metal Purchases</h1>
           </div>
-          @if ($role == 1)
           <div class="col-sm-6 text-right">
+            {{-- Port-era: the everyday print and, for a bill under a self-billing agreement, the Self-Billed Tax Invoice (partials/print-choice) --}}
+            @if (\App\Support\LegacyAccess::can('bill.print'))
+              @include('partials.print-choice', ['printUrl' => url('/bill?id='.(int) request()->query('id').'&layout=wholesale'), 'kind' => 'bill',
+                  'showFta' => \App\Support\TaxInvoice::billSelfBilled($roweditbill)])
+            @endif
+            @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/billaudit') }}?bill={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
+            @endif
+            {{-- E-invoicing register (B2): Draft / Due in N days / OVERDUE / Posted badge and the Post button --}}
+            @include('partials.einvoice-status', ['type' => 'bill', 'row' => $roweditbill])
+            @include('partials.void-actions', ['onViewPage' => true, 'row' => $roweditbill, 'type' => 16, 'noun' => 'bill'])
           </div>
-          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>
 
     <!-- Main content -->
     <section class="content">
+      @include('partials.void-banner', ['kind' => 'bill', 'id' => $roweditbill->id])
 
       <!-- Default box -->
       <div class="card">

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Filament\Support\InvoiceMath;
 use App\Support\ClassicInvoiceInput;
 use App\Support\Legacy;
+use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -119,6 +120,10 @@ class Editinvoice1Controller extends PageController
         if (($inputError = ClassicInvoiceInput::error($request, 'exchangerateeditinvoice')) !== null) {
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
+        // FTA plan R1.1: this page has no "Line tax codes" control, but its save re-creates the lines:
+        // each line keeps the tax code a user chose for it (an override that no line takes is dropped
+        // and the audit log says so)
+        TaxCodeOverride::keepExisting($request, 'invoice', $id, (int) $request->input('invoicetax') === 1);
         ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangerateeditinvoice');
 
         $vat_rate = (float) cfg('vat_rate');
@@ -190,6 +195,10 @@ class Editinvoice1Controller extends PageController
                     'metalgrate' => (float) $request->input('metalgrate'),
                     'metalexchangerate' => (float) $request->input('metalexchangerate'),
                     'date' => $date,
+                    // FTA plan R1.3: the date of supply (null: the invoice date)
+                    'supply_date' => ClassicInvoiceInput::supplyDate($request, $date),
+                    // E-invoicing W0: the payment due date (blank = date + payment terms)
+                    'due_date' => \App\Support\EInvoiceSettings::dueDate($request->input('due_date'), $date),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $request->input('currency'),
                     'exchangerate' => (float) $request->input('exchangerateeditinvoice'),
@@ -237,7 +246,7 @@ class Editinvoice1Controller extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $editinvoicebranch,
-                    ], $current_timestamp));
+                    ] + TaxCodeOverride::columnsFromRequest($request, $i), $current_timestamp)); // FTA plan R1.1: the line's override, kept
 
                     if ((int) ($productbarcodeable[$i] ?? 0) == 1) {
 

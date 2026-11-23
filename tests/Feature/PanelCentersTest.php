@@ -23,7 +23,7 @@ use Tests\TestCase;
 class PanelCentersTest extends TestCase
 {
     /** The only items outside the centers and the Branches group (tests/Feature/PanelTopLevelOrderTest.php). */
-    private const TOP_LEVEL = ['Daily Report', 'Audit Log', 'System Audit Log', 'System Alerts', 'Help'];
+    private const TOP_LEVEL = ['Home', 'Daily Report', 'Audit Log', 'System Audit Log', 'System Alerts', 'Help'];
 
     protected function setUp(): void
     {

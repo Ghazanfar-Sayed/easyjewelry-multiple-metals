@@ -155,7 +155,7 @@
                 <div class="col-md-4 form-group">
                   <label>TRN</label>
                   <div class="input-group">
-                    <input type="text" class="form-control trngeneralset" name="trn" value="{{ old('trn', $trn) }}" autocomplete="off" pattern="\d{15}" title="15 digits">
+                    <input type="text" class="form-control trngeneralset" name="trn" value="{{ old('trn', $trn) }}" autocomplete="off" inputmode="numeric" placeholder="15 digits" title="15 digits">
                     <div class="input-group-append">
                       <span class="input-group-text"><i class="fas fa-file-signature" style="color:black"></i></span>
                     </div>
@@ -207,6 +207,87 @@
                     <label class="custom-control-label" for="vat_rc_purchases">We give reverse-charge declarations to our VAT registered gold suppliers</label>
                   </div>
                   <small class="gs-help">Then a tax-free bill from a VAT registered UAE supplier is reverse charge (RC): the company accounts for its VAT.</small>
+                </div>
+              </div>
+            </div>
+
+            {{-- E-invoicing register (App\Support\PostedDocument): documents dated on/after the start date are drafts until posted; posting is final. --}}
+            <div class="gs-group">
+              <h5>E-invoicing</h5>
+              <p class="gs-help">From this date, every invoice, debit note, bill, expense, credit note and debit note that involves VAT is in the e-invoicing register: a draft until it is posted, to be posted within 13 days of its date. A posted document is final for everyone, administrators included: it can no longer be edited, deleted or voided, only corrected with a credit note or debit note.</p>
+              <div class="row">
+                <div class="col-md-4 form-group">
+                  <label>E-invoicing start date</label>
+                  <input type="date" class="form-control" name="einvoice_start_date" value="{{ old('einvoice_start_date', \App\Support\PostedDocument::startDate()) }}" autocomplete="off">
+                  <small class="gs-help">Leave empty to keep e-invoicing off.</small>
+                </div>
+              </div>
+
+              {{-- E-invoicing W3 (App\Services\EInvoice\Connection): the shop at the e-invoicing provider. The provider and
+                   its API key come from .env (EINVOICE_PROVIDER + the provider's key) and are never entered here. --}}
+              @php($gsConn = \App\Support\EInvoiceReceivedUi::connection())
+              <p class="gs-help mb-2" id="gs-einvoice-provider"><b>E-invoicing provider</b> — Provider: {{ $gsConn['label'] }}
+                <span class="badge {{ $gsConn['mode_class'] }}">{{ $gsConn['mode_label'] }}</span>
+                <br>The provider and its API key are set in the server's .env (EINVOICE_PROVIDER and the provider's key), never here.</p>
+              <div class="row">
+                <div class="col-md-4 form-group">
+                  <label>Taxpayer ID at the e-invoicing provider</label>
+                  <input type="text" class="form-control" name="einvoice_taxpayer_id" value="{{ old('einvoice_taxpayer_id', $gsConn['taxpayer_id']) }}" maxlength="{{ \App\Services\EInvoice\Connection::MAX_ID }}" autocomplete="off">
+                  <small class="gs-help">The shop's id at the provider (shown in its dashboard).</small>
+                </div>
+                <div class="col-md-4 form-group">
+                  <label>Grant ID (optional)</label>
+                  <input type="text" class="form-control" name="einvoice_grant_id" value="{{ old('einvoice_grant_id', $gsConn['grant_id']) }}" maxlength="{{ \App\Services\EInvoice\Connection::MAX_ID }}" autocomplete="off">
+                  <small class="gs-help">Only when the provider gave the shop a grant (access through an accountant's account).</small>
+                </div>
+                <div class="col-md-4 form-group d-flex align-items-end">
+                  <button type="submit" class="btn btn-outline-primary" id="gs-einvoice-test" formaction="{{ url('/generalset/einvoicetest') }}" formnovalidate>
+                    <i class="fas fa-plug"></i> Test connection</button>
+                </div>
+              </div>
+              <small class="gs-help d-block mb-3">Save the IDs first: Test connection uses the saved ones.</small>
+
+              {{-- E-invoicing W0 (App\Support\EInvoiceSettings, PINT-AE code lists): what the e-invoices need from the shop.
+                   The provider's API key is never here: it lives in .env. --}}
+              @php($gsEinv = \App\Support\EInvoiceSettings::all())
+              <p class="gs-help mb-2"><b>Sending e-invoices</b> — sales invoices and credit notes to customers with a TRN are sent as e-invoices (PINT-AE).</p>
+              <div class="row">
+                <div class="col-md-4 form-group">
+                  <label>Shop IBAN</label>
+                  <input type="text" class="form-control" name="einvoice_iban" value="{{ old('einvoice_iban', $gsEinv['einvoice_iban']) }}" maxlength="34" autocomplete="off" placeholder="AE + 21 digits">
+                  <small class="gs-help">For payment by credit transfer (needed with payment means 30).</small>
+                </div>
+                <div class="col-md-4 form-group">
+                  <label>Default payment means</label>
+                  <select class="form-control" name="einvoice_payment_means">
+                    @foreach (\App\Support\EInvoiceCodes::PAYMENT_MEANS as $gsMeansCode => $gsMeansName)
+                      <option value="{{ $gsMeansCode }}" @selected((string) old('einvoice_payment_means', $gsEinv['einvoice_payment_means']) === (string) $gsMeansCode)>{{ $gsMeansName }}</option>
+                    @endforeach
+                  </select>
+                  <small class="gs-help">UN/CEFACT 4461 code, as the UAE list allows.</small>
+                </div>
+                <div class="col-md-4 form-group">
+                  <label>Default payment terms (days)</label>
+                  <input type="number" class="form-control" name="einvoice_payment_terms" min="0" max="{{ \App\Support\EInvoiceSettings::MAX_TERMS }}" step="1" value="{{ old('einvoice_payment_terms', $gsEinv['einvoice_payment_terms']) }}">
+                  <small class="gs-help">An invoice's due date is its date + these days unless one is entered on the invoice.</small>
+                </div>
+                @foreach (\App\Support\EInvoiceSettings::UNITS as $gsUnitColumn => $gsUnitLabel)
+                  <div class="col-md-4 form-group">
+                    <label>Unit code — {{ strtolower($gsUnitLabel) }}</label>
+                    <select class="form-control" name="{{ $gsUnitColumn }}">
+                      @foreach (\App\Support\EInvoiceCodes::UNIT_CODES as $gsUnitCode => $gsUnitName)
+                        <option value="{{ $gsUnitCode }}" @selected(old($gsUnitColumn, $gsEinv[$gsUnitColumn]) === $gsUnitCode)>{{ $gsUnitName }}</option>
+                      @endforeach
+                    </select>
+                  </div>
+                @endforeach
+                <div class="col-md-12 form-group">
+                  <div class="custom-control custom-switch">
+                    <input type="hidden" name="einvoice_send_b2c" value="0">
+                    <input type="checkbox" class="custom-control-input" id="einvoice_send_b2c" name="einvoice_send_b2c" value="1" @checked($gsOn('einvoice_send_b2c', $gsEinv['einvoice_send_b2c'] === 1))>
+                    <label class="custom-control-label" for="einvoice_send_b2c">Send walk-in (B2C) sales as reporting-only</label>
+                  </div>
+                  <small class="gs-help">Off: sales and returns to customers without a TRN are not sent (B2C is outside phase 1). On: they are reported to the FTA only.</small>
                 </div>
               </div>
             </div>
@@ -513,7 +594,7 @@
 <script>
 $(document).ready(function() {
 
-  $('.trngeneralset').mask('999999999999999');
+  // the TRN is not masked: a mask dropped a 16th digit silently; the server refuses anything but 15 digits (TaxProfile::trnError())
 
   // Closing date (new): day and month only (dd/mm), blank = none
   $('#closing_date').mask('99/99');
