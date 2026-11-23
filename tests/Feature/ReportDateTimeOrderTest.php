@@ -7,7 +7,6 @@ use App\Filament\Pages\DailyReport\Purchases;
 use App\Filament\Pages\DailyReport\Sales;
 use App\Filament\Pages\Reports\AccountStatement;
 use App\Filament\Pages\Reports\FixingReport;
-use App\Filament\Pages\Reports\MakingPnlByBarcode;
 use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Pages\Reports\PurchaseReportBranchDetail;
 use App\Filament\Pages\Reports\PurchaseReportItemDetail;
@@ -19,9 +18,7 @@ use App\Filament\Pages\Reports\SalesReportBranchDetail;
 use App\Filament\Pages\Reports\SalesReportItemDetail;
 use App\Filament\Pages\Reports\SalesReportPartyDetail;
 use App\Filament\Pages\Reports\SalesReportSalesmanDetail;
-use App\Filament\Pages\Reports\SoldOutByVendor;
 use App\Filament\Pages\Reports\VatReportDetail;
-use App\Filament\Pages\Reports\XReport;
 use App\Models\User;
 use App\Services\MetalLedgerService;
 use App\Services\SalesAnalysisService;
@@ -243,23 +240,12 @@ class ReportDateTimeOrderTest extends TestCase
         $this->showsTheTimes('/fixingreport'.self::RANGE);
     }
 
-    public function test_the_x_report(): void
-    {
-        $expected = $this->invoices();
-
-        $this->assertSame($expected, array_map('intval', array_column(array_filter(XReport::build(self::DAY1, self::DAY2), fn (array $row): bool => $row['is_invoice']), 'doc_id')));
-        $this->assertSame($expected, array_map(fn (array $row): int => (int) $row['invoice']->id, $this->classic('/xreport'.self::RANGE, 'rows')));
-
-        $this->assertSame(self::SHOWN, self::times(array_values(array_filter(XReport::build(self::DAY1, self::DAY2), fn (array $row): bool => $row['is_invoice']))));
-        $this->showsTheTimes('/xreport'.self::RANGE);
-    }
-
     public function test_the_filament_pages_print_the_date_and_time(): void
     {
         $this->invoices();
         $this->entered('tbl_fix_metal', ['party' => $this->party, 'branch' => $this->branch, 'type' => 1, 'pweight' => 1, 'amount' => 10, 'currency' => 1, 'exchangerate' => 1]);
 
-        foreach (['/admin/reports/x-report'.self::RANGE, '/admin/reports/fixing-report'.self::RANGE, '/admin/reports/vat/detail'.self::RANGE.'&type=1&branch='.$this->branch] as $url) {
+        foreach (['/admin/reports/fixing-report'.self::RANGE, '/admin/reports/vat/detail'.self::RANGE.'&type=1&branch='.$this->branch] as $url) {
             $this->get($url)->assertOk()->assertSee('Date &amp; Time', false)->assertSeeInOrder(self::SHOWN);
         }
     }
@@ -416,30 +402,5 @@ class ReportDateTimeOrderTest extends TestCase
             [['document', $invoices[0]], ['document', $invoices[1]], ['fixing', $fixing], ['document', $invoices[2]], ['document', $invoices[3]]],
             array_map(fn (array $row): array => [$row['kind'], $row['id']], $rows),
         );
-    }
-
-    public function test_the_barcode_reports_follow_the_sale(): void
-    {
-        // sold in this order of barcodes, which is neither the order of the sales nor its reverse
-        $vendor = $this->row('tbl_bill', ['party' => $this->party, 'branch' => $this->branch, 'date' => self::DAY1]);
-        $barcodes = [];
-        $this->entered('tbl_invoice', ['party' => $this->party, 'branch' => $this->branch, 'invoicetype' => 2, 'currency' => 1, 'exchangerate' => 1], function (int $invoice, string $key) use ($vendor, &$barcodes): void {
-            $barcodes[$key] = 'RO-'.$key;
-            $piece = $this->row('tbl_item_barcode', ['item_id' => $this->item, 'barcode' => $barcodes[$key], 'in_type' => 1, 'in_ref_id' => $vendor, 'out_ref_id' => $invoice, 'gweight' => 1, 'pweight' => 1, 'branch' => $this->branch]);
-            $this->row('tbl_invoice_details', ['invoice_id' => $invoice, 'item_id' => $this->item, 'item_details_id' => $piece, 'description' => 'RO', 'quantity' => 1, 'totalmaking' => 5]);
-        });
-        $expected = [$barcodes['backdated'], $barcodes['early'], $barcodes['middle'], $barcodes['late']];
-
-        $this->assertSame($expected, array_column(MakingPnlByBarcode::build(self::DAY1, self::DAY2)['rows'], 'barcode'));
-        $this->assertSame($expected, array_map(fn (array $row): string => (string) $row['barcode']->barcode, $this->classic('/makingpnlbybarcode'.self::RANGE, 'rows')));
-
-        $this->assertSame(self::SHOWN, array_column(MakingPnlByBarcode::build(self::DAY1, self::DAY2)['rows'], 'date'));
-        $this->showsTheTimes('/makingpnlbybarcode'.self::RANGE);
-
-        // the Shopify catalogue is not this test's business
-        Cache::setDefaultDriver('array');
-        Cache::put('shopify:sku-handles', [], 600);
-
-        $this->assertSame($expected, array_column(SoldOutByVendor::build(self::DAY1, self::DAY2), 'barcode'));
     }
 }

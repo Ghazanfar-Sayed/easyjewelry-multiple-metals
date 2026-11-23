@@ -350,8 +350,8 @@
           Every amount is VAT free and converted to {{ $currency }} with the document's own exchange rate.
           On the sales side Fix documents contribute their gold value and their making; Unfix documents contribute only their
           making, because their metal is settled in weight with the party and gets its price later, on a Metal Fixing.
-          Item-level profit has its own reports: <a href="{{ url('/makingpnlbybarcode') }}">Making PnL</a> for barcoded pieces and the
-          FIFO block on <a href="{{ url('/profitandlosssheet') }}">Position &amp; Non-Barcoded Profit</a> for non-barcoded items.
+          Non-barcoded item profit has its own report: the FIFO block on
+          <a href="{{ url('/profitandlosssheet') }}">Position &amp; Non-Barcoded Profit</a>.
         </p>
 
 

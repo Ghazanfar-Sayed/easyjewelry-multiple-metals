@@ -134,8 +134,8 @@ In the panel:
   (Zebra Browser Print), print batches.
 * **Reports** — daily report, party and account balances, chart of accounts, party and account
   statements, sales and purchase reports (4 tabs + 8 drill-downs), fixing report, VAT report and
-  detail, stock aging, sold out, making PnL, assets and liabilities, balance sheets, company balance
-  sheet, profit and loss, X report.
+  detail, stock aging, assets and liabilities, balance sheets, company balance sheet, profit and
+  loss. (X Report, Making PnL and Sold Out were removed on purpose on 2026-11-23.)
 * **Print sheets** — `/admin/print/...` for invoices (3 layouts), bills, removed part, hedge
   vouchers, currency and metal vouchers, party and account statements. Plain CSS, A4, print dialog.
 * **Shopify** — to be added, active, invalid, draft, sold, price check, price change (4 variants),
@@ -531,7 +531,7 @@ editable and bound two ways.
   in `tests/Feature/MetalRevaluationTest.php`. A typed 0 or a negative weight is a write-off rather
   than a revaluation and is refused and reported, not stored.
 * **Only in-stock pieces may be revalued** (`available` / `layaway` / `soldtoshopify` all clear).
-  `MakingPnlByBarcode` reads the *live* barcode row even for sold pieces, so revaluing one would
+  the Trading P&L (`TradingProfitService`) reads the *live* barcode row's making even for sold pieces, so revaluing one would
   silently rewrite the making profit of a closed invoice. `soldtoshopify` holds a Shopify id, not a
   flag, so it is tested against 0. The locked set is re-read **at posting time**, not at load time,
   and a line whose current `gweight` no longer matches what the draft recorded is refused as stale

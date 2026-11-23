@@ -21,7 +21,7 @@ Void in the screens:
 A voided document:
 
 - shows **VOID** with the reason on its view page and a VOID stamp on its print;
-- is **left out of the sales and purchase reports**: the Sales Report and Purchase Report (every tab and detail page, and their analyses: by month, purity, supplier, nationality, Fix / Unfix, over 55,000, profit by customer...), the trading P&L (gross profit), Making P&L by barcode, the X Report, the Daily Report's sales, sales returns, purchases and purchase returns, the Stock Ledger, Sold Out by Vendor, the VAT report detail and the VAT registers, the Gold sheet of the trial balance and the non-barcode stock movements;
+- is **left out of the sales and purchase reports**: the Sales Report and Purchase Report (every tab and detail page, and their analyses: by month, purity, supplier, nationality, Fix / Unfix, over 55,000, profit by customer...), the trading P&L (gross profit), the Daily Report's sales, sales returns, purchases and purchase returns, the Stock Ledger, the VAT report detail and the VAT registers, the Gold sheet of the trial balance and the non-barcode stock movements;
 - still shows, with its **VOID** badge, in its list (*View Invoices*, *Invoices*...), in the Voided Documents register, the audit log and its view and print pages;
 - counts **zero** everywhere else: the VAT return and the FTA Audit File leave it out, and the general ledger, trial balance and party balances see only zeros;
 - cannot be edited, voided again or deleted, and takes no debit note or sales return. Enter a new document instead.
