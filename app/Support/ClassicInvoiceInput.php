@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Filament\Support\InvoiceMath;
+use App\Filament\Support\KaratPricing;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -165,6 +166,8 @@ class ClassicInvoiceInput
             'metalexchangerate' => $request->input('metalexchangerate', 0),
             'exchangerate' => $request->input($rateField, 1),
             'invoicetax' => $request->input('invoicetax', 1),
+            // the page's "Karat Rates" / "Manual Rate" button (partials/karat-link); absent = connected
+            KaratPricing::SWITCH => $request->input(KaratPricing::SWITCH, 1),
             'roundingamount' => $request->input('roundingamount', 0),
             'credit' => $request->input('credit', 0),
             'payments' => [],

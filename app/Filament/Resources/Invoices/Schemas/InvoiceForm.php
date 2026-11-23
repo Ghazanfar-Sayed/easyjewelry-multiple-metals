@@ -8,6 +8,8 @@ use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
+use App\Filament\Support\KaratPricing;
+use App\Filament\Support\KaratRatesToggle;
 use App\Filament\Support\LineTaxCode;
 use App\Models\Account;
 use App\Support\EInvoiceSettings;
@@ -93,7 +95,7 @@ class InvoiceForm
                     $f['branch'], $f['date'], $f['salesman'], $f['invoicerefnumber'],
                 ]),
                 Grid::make(['default' => 1, 'md' => 2, 'xl' => 4])->components(array_values(array_filter([
-                    $f['invoicetype'], $f['invoicehedgetype'], $f['invoicetax'], $f['metalozrate'], $wholesale ? $f['exchangerate'] : null,
+                    $f['invoicetype'], $f['invoicehedgetype'], $f['invoicetax'], $f['metalozrate'], $f['karatrates'], $wholesale ? $f['exchangerate'] : null,
                 ]))),
             ])->columnSpan(['default' => 1, 'lg' => 2]),
 
@@ -241,8 +243,9 @@ class InvoiceForm
                 ->numeric()
                 ->prefix('$')
                 ->required()
-                // Retail: read-only, preset from the 22K metal rate (fetchgoldrate()).
-                ->readOnly($mode === self::RETAIL)
+                // Retail: read-only, preset from the 22K metal rate (fetchgoldrate()) — unless the
+                // "Karat Rates" switch is off, when the lines price from a rate typed here by hand.
+                ->readOnly(fn (Get $get) => $mode === self::RETAIL && KaratPricing::linked([KaratPricing::SWITCH => $get(KaratPricing::SWITCH)]))
                 ->helperText(fn (Get $get) => 'Rate (g) '.number_format((float) $get('metalgrate'), InvoiceMath::rateAccuracy()).' · $/AED '.number_format((float) $get('metalexchangerate'), InvoiceMath::rateAccuracy()))
                 ->default(fn () => InvoiceMath::fmtRate(fetchgoldrate()))
                 ->live(onBlur: true)
@@ -250,6 +253,11 @@ class InvoiceForm
                     $set('metalgrate', InvoiceMath::fmtRate(InvoiceMath::ounceRateToGramRate($state, $get('metalexchangerate'))));
                     self::recomputeAll($get, $set, $math);
                 }),
+
+            // Added after the port, as on the bill form: connect / disconnect the navbar karat rates
+            // (typed by hand or synced from the online feed) for this invoice only. Off ("Manual"),
+            // every line prices from Rate (Ounce) above. Not stored on tbl_invoice.
+            'karatrates' => KaratRatesToggle::make(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
 
             'exchangerate' => $wholesale
                 ? TextInput::make('exchangerate')
@@ -430,6 +438,7 @@ class InvoiceForm
                     'metalexchangerate' => $get('metalexchangerate'),
                     'exchangerate' => $get('exchangerate'),
                     'invoicetax' => $get('invoicetax'),
+                    KaratPricing::SWITCH => $get(KaratPricing::SWITCH),
                 ]), $math)),
             ])
             ->columnSpanFull();
@@ -724,6 +733,7 @@ class InvoiceForm
             'metalexchangerate' => $get('metalexchangerate'),
             'exchangerate' => $get('exchangerate'),
             'invoicetax' => $get('invoicetax'),
+            KaratPricing::SWITCH => $get(KaratPricing::SWITCH),
         ]);
 
         $set('items', InvoiceMath::recomputeLines($get('items') ?? [], $header, $math));
@@ -736,6 +746,7 @@ class InvoiceForm
             'metalexchangerate' => $get('../../metalexchangerate'),
             'exchangerate' => $get('../../exchangerate'),
             'invoicetax' => $get('../../invoicetax'),
+            KaratPricing::SWITCH => $get('../../'.KaratPricing::SWITCH),
         ]);
     }
 
