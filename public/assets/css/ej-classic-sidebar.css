@@ -160,6 +160,59 @@
 #ej-sidebar .sidebar-search-open .btn-sidebar {
   border-bottom-right-radius: 0;
 }
+
+/* ---- collapse all (the button beside the search, script in layouts/app.blade.php) --------------- */
+#ej-sidebar .ej-sidebar-search {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 6px;
+}
+#ej-sidebar .ej-sidebar-search > [data-widget="sidebar-search"] {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+#ej-sidebar .ej-collapse-all {
+  display: flex;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ej-sb-field-line);
+  border-radius: 8px;
+  background: var(--ej-sb-field);
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+#ej-sidebar .ej-collapse-all i {
+  color: var(--ej-sb-muted);
+  font-size: .9rem;
+  transition: color .15s ease;
+}
+#ej-sidebar .ej-collapse-all:hover {
+  background: var(--ej-sb-hover);
+}
+#ej-sidebar .ej-collapse-all:hover i,
+#ej-sidebar .ej-collapse-all:focus-visible i {
+  color: #fff;
+}
+#ej-sidebar .ej-collapse-all:focus {
+  outline: none;
+}
+#ej-sidebar .ej-collapse-all:focus-visible {
+  border-color: rgba(147, 197, 253, .45);
+  background: rgba(255, 255, 255, .08);
+  box-shadow: 0 0 0 2px var(--ej-sb-accent);
+}
+@media (min-width: 992px) {
+  /* the icon rail lists every center anyway; the button comes back when the rail unfolds */
+  .sidebar-mini.sidebar-collapse #ej-sidebar:not(:hover):not(.sidebar-focused) .ej-collapse-all {
+    display: none;
+  }
+}
+
 #ej-sidebar .sidebar-search-results .list-group {
   overflow: hidden;
   border: 1px solid var(--ej-sb-field-line);
