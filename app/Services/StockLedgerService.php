@@ -7,6 +7,7 @@ use App\Support\Fifo\MarketRate;
 use App\Support\Fifo\Movement;
 use App\Support\Fifo\ReferencePrice;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\VoidedDocument;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +37,8 @@ use Illuminate\Support\Facades\DB;
  *  pure gram of the bill line it was bought on (line subtotal − making, excl. VAT, in the base
  *  currency) + its making (unitmaking × gweight, as the Trading P&L). A piece with no priced
  *  bill (opening, exchange, sales return, Unfix bill) is DEEMED at the item's average priced
- *  purchase cost per gram up to that date, else the gold rate of the date (ReferencePrice), and
+ *  purchase cost per gram up to that date, else the rate of the item's metal (ReferencePrice:
+ *  Gold the gold rate of the date, any other metal today's Metal Types rate per pure gram), and
  *  is flagged.
  *
  * Non-barcoded items (barcodeable = 2) use the twelve sources of fetchavailabilitynonbarcodes()
@@ -48,6 +50,11 @@ use Illuminate\Support\Facades\DB;
  *
  * The opening line of a period is every movement dated before it; a movement with no date (its
  * document no longer exists) counts before every period.
+ *
+ * Metal types: the report has a tab per metal (App\Support\MetalTabs, "All metals" first): the
+ * 'metal' option of summary() / stockCheck() keeps the lines of the items of one metal (null =
+ * every metal: the "All metals" tab, whose pages show quantities and values only, since grams of
+ * different metals are never added). Each item is valued at the rate of its own metal (above).
  */
 class StockLedgerService
 {
@@ -125,6 +132,9 @@ class StockLedgerService
 
     protected ?MarketRate $market = null;
 
+    /** @var array<int, string>|null Metal::options(), every metal type */
+    protected ?array $metalOptions = null;
+
     protected ?ReferencePrice $barcodePrices = null;
 
     protected int $seq = 0;
@@ -160,8 +170,8 @@ class StockLedgerService
      *
      * @param  string|null  $from  Y-m-d, null = from the beginning
      * @param  string|null  $to  Y-m-d, null = no end (everything recorded)
-     * @param  array{kind?: string|null, item?: int|string|null, karat?: string|null, search?: string|null, hide_inactive?: bool|null}  $options
-     * @return array{from: ?string, to: ?string, branch_id: ?int, branch: string, rows: list<array<string, mixed>>, totals: array<string, array<string, array<string, float>>>, deemed: bool, provisional: float}
+     * @param  array{kind?: string|null, item?: int|string|null, karat?: string|null, search?: string|null, hide_inactive?: bool|null, metal?: int|null}  $options
+     * @return array{from: ?string, to: ?string, branch_id: ?int, branch: string, metal: ?int, rows: list<array<string, mixed>>, totals: array<string, array<string, array<string, float>>>, deemed: bool, provisional: float}
      */
     public function summary(?string $from, ?string $to, ?int $branchId, array $options = []): array
     {
@@ -170,6 +180,7 @@ class StockLedgerService
         $karat = trim((string) ($options['karat'] ?? ''));
         $search = mb_strtolower(trim((string) ($options['search'] ?? '')));
         $hideInactive = (bool) ($options['hide_inactive'] ?? true);
+        $metal = isset($options['metal']) ? (int) $options['metal'] : null;
 
         $items = $this->items();
         $rows = [];
@@ -180,7 +191,7 @@ class StockLedgerService
             }
 
             $item = $items[$m['item_id']] ?? null;
-            if (! $this->matches($m, $item, $kind, $itemId, $karat, $search)) {
+            if (($metal !== null && $this->metalOf($item) !== $metal) || ! $this->matches($m, $item, $kind, $itemId, $karat, $search)) {
                 continue;
             }
 
@@ -240,6 +251,7 @@ class StockLedgerService
             'to' => $to,
             'branch_id' => $branchId,
             'branch' => $branchId === null ? 'All branches' : (string) fetchbranchname($branchId),
+            'metal' => $metal,
             'rows' => $rows,
             'totals' => $totals,
             'deemed' => $deemed,
@@ -342,6 +354,7 @@ class StockLedgerService
         $kind = (string) ($options['kind'] ?? '');
         $itemFilter = (int) ($options['item'] ?? 0);
         $karat = trim((string) ($options['karat'] ?? ''));
+        $metal = isset($options['metal']) ? (int) $options['metal'] : null;
 
         $ledger = [];
         foreach ($this->movements() as $m) {
@@ -368,7 +381,8 @@ class StockLedgerService
                 || ($kind === 'barcoded' && $barcodeable !== 1)
                 || ($kind === 'nonbarcoded' && $barcodeable !== 2)
                 || ($itemFilter && $itemFilter !== $id)
-                || ($karat !== '' && trim((string) $item->karat) !== $karat)) {
+                || ($karat !== '' && trim((string) $item->karat) !== $karat)
+                || ($metal !== null && $this->metalOf($item) !== $metal)) {
                 continue;
             }
 
@@ -986,7 +1000,17 @@ class StockLedgerService
     /** @return array<int, object> */
     protected function items(): array
     {
-        return $this->items ??= DB::table('tbl_item')->get(['id', 'item_code', 'description', 'karat', 'barcodeable'])->keyBy('id')->all();
+        return $this->items ??= DB::table('tbl_item')->get(['id', 'item_code', 'description', 'karat', 'barcodeable', 'metal_type_id'])->keyBy('id')->all();
+    }
+
+    /** The metal of an item row (Metal::normalise(): Gold for an unknown item or metal). */
+    protected function metalOf(?object $item): int
+    {
+        if ($item === null) {
+            return Metal::GOLD;
+        }
+
+        return $item->metal ??= Metal::normalise($item->metal_type_id ?? null, $this->metalOptions ??= Metal::options());
     }
 
     protected function market(): MarketRate

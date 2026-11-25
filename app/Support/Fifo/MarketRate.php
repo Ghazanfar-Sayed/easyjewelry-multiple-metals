@@ -3,14 +3,21 @@
 namespace App\Support\Fifo;
 
 use App\Filament\Support\BillMath;
+use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The gold rate "on a date", the last resort of ReferencePrice: the average metalozrate
- * recorded that day on the bills, invoices, returns, metal vouchers and fixings, else the
- * latest earlier day, else the earliest later day, else fetchgoldrate(). perGram() turns it
- * into the base-currency value of one pure gram, with the same formula as the document lines
- * (BillMath::metalValue). It is a *gold* rate — the documents of silver items carry it too.
+ * The market rate of a metal "on a date", the last resort of ReferencePrice.
+ *
+ * Gold: the average metalozrate recorded that day on the bills, invoices, returns, metal vouchers
+ * and fixings, else the latest earlier day, else the earliest later day, else fetchgoldrate().
+ * perGram() turns it into the base-currency value of one pure gram, with the same formula as the
+ * document lines (BillMath::metalValue). The documents' metalozrate is a *gold* rate — the
+ * documents of silver items carry it too — so it only ever prices Gold.
+ *
+ * Any other metal (added with the metal types): its own rate on Metal Types (Metal::rate(), the
+ * base-currency price of one pure gram). That rate has no history, so every date gets today's
+ * rate; 0 while it is not set. See perGramOf().
  */
 final class MarketRate
 {
@@ -80,9 +87,18 @@ final class MarketRate
         return $values[max($found, 0)];
     }
 
-    /** Base-currency value of one pure gram on a Y-m-d date. */
+    /** Base-currency value of one pure gram of GOLD on a Y-m-d date. */
     public function perGram(string $date): float
     {
         return BillMath::metalValue(1, $this->ounce($date), 1, false);
+    }
+
+    /**
+     * Base-currency value of one pure gram of $metal on a Y-m-d date: Gold as perGram(), any other
+     * metal at today's Metal Types rate (Metal::rate(); no history is kept of it).
+     */
+    public function perGramOf(int $metal, string $date): float
+    {
+        return $metal === Metal::GOLD ? $this->perGram($date) : Metal::rate($metal);
     }
 }

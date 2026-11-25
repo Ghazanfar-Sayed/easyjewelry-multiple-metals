@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Barcodes\BarcodeHistory;
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Pages\Support\PaginatesArrayRecords;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
@@ -10,12 +11,17 @@ use App\Filament\Support\LegacyOptions;
 use App\Services\StockLedgerService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use App\Support\ReportPeriod;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ColumnGroup;
 use Filament\Tables\Columns\TextColumn;
@@ -34,9 +40,16 @@ use UnitEnum;
  *
  * The date filter is the preset list of App\Support\ReportPeriod (opens on the current month);
  * the branch picker only shows for a user who sees every branch.
+ *
+ * Added with the metal types: a tab per metal the branch shown trades (?metal=, Support\HasMetalTabs),
+ * "All metals" first (the default). A metal tab is the report of that metal's items (its item and karat
+ * lists too), titled "Stock Ledger — Silver"; "All metals" shows quantities and values only, no gram
+ * column. Each item is valued at the rate of its own metal (StockLedgerService). The detail of a line
+ * has no tab bar but keeps ?metal= for the way back.
  */
 class StockLedger extends ReportPage
 {
+    use HasMetalTabs;
     use PaginatesArrayRecords;
     use PrintsReport;
 
@@ -107,10 +120,41 @@ class StockLedger extends ReportPage
         return filled($this->barcode) || (int) $this->detailItem > 0;
     }
 
+    /** Money matters here: "All metals" (quantities and values only) comes first. */
+    protected function metalTabsWithAll(): bool
+    {
+        return true;
+    }
+
+    /** The tabs are the metals of the branch shown (every metal for all branches). */
+    protected function metalTabsBranch(): int|string|null
+    {
+        return $this->branchId() ?? 0;
+    }
+
+    /** Whether the weight columns show: not on "All metals" (grams of different metals are never added). */
+    public function showGrams(): bool
+    {
+        return ! $this->metalTabs()->isAll();
+    }
+
+    /** The metal tabs (summary only) above the filter bar and the list. */
+    public function content(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                View::make('filament.pages.reports.report-tabs')
+                    ->viewData(fn (): array => ['tabs' => $this->metalTabLinks()])
+                    ->visible(fn (): bool => ! $this->isDetail() && $this->metalTabs()->show()),
+                EmbeddedSchema::make('filtersForm'),
+                EmbeddedTable::make(),
+            ]);
+    }
+
     public function getTitle(): string|Htmlable
     {
         if (! $this->isDetail()) {
-            return 'Stock Ledger';
+            return $this->metalTabs()->title('Stock Ledger');
         }
 
         $detail = $this->detail();
@@ -186,13 +230,13 @@ class StockLedger extends ReportPage
                 ->visible($summaryOnly),
             Select::make('item')
                 ->label('Item')
-                ->options(fn () => DB::table('tbl_item')->whereIn('barcodeable', [1, 2])->orderBy('item_code')->pluck('item_code', 'id')->all())
+                ->options(fn () => Metal::whereMetal(DB::table('tbl_item'), $this->metalId())->whereIn('barcodeable', [1, 2])->orderBy('item_code')->pluck('item_code', 'id')->all())
                 ->searchable()
                 ->placeholder('Every item')
                 ->visible($summaryOnly),
             Select::make('karat')
                 ->label('Karat')
-                ->options(fn () => DB::table('tbl_item')->whereIn('barcodeable', [1, 2])->where('karat', '<>', '')->distinct()->orderBy('karat')->pluck('karat', 'karat')->all())
+                ->options(fn () => Metal::whereMetal(DB::table('tbl_item'), $this->metalId())->whereIn('barcodeable', [1, 2])->where('karat', '<>', '')->distinct()->orderBy('karat')->pluck('karat', 'karat')->all())
                 ->placeholder('Every karat')
                 ->visible($summaryOnly),
             TextInput::make('search')
@@ -238,6 +282,7 @@ class StockLedger extends ReportPage
             'karat' => $this->filter('karat'),
             'search' => $this->filter('search'),
             'hide_inactive' => (bool) ($this->filter('hide_inactive') ?? true),
+            'metal' => $this->metalId(),
         ];
     }
 
@@ -270,12 +315,13 @@ class StockLedger extends ReportPage
         return $this->check ??= $this->service()->stockCheck($this->branchId(), $this->options());
     }
 
-    /** The page URL with the current filters (+ a detail target). */
+    /** The page URL with the current filters and metal tab (+ a detail target). */
     public function pageUrl(array $target = []): string
     {
         $filters = array_filter($this->filters ?? [], fn ($value) => $value !== null && $value !== '' && $value !== []);
+        $tabs = $this->metalTabs();
 
-        return static::getUrl().'?'.http_build_query(array_filter(['filters' => $filters] + $target));
+        return static::getUrl().'?'.http_build_query(array_filter(['filters' => $filters, 'metal' => $tabs->show() ? $tabs->current : null] + $target));
     }
 
     public function summaryUrl(): string
@@ -368,11 +414,16 @@ class StockLedger extends ReportPage
 
     protected function summaryTable(Table $table): Table
     {
+        // "All metals" has no weight column: grams of different metals are never added (worked out
+        // when drawn, so a branch picked in the filters that trades one metal shows them again)
+        $grams = fn (): bool => $this->showGrams();
         $group = fn (string $bucket, string $label, bool $gweightVisible) => ColumnGroup::make($label, [
             TextColumn::make($bucket.'_qty')->label('Qty')->alignEnd()->formatStateUsing(fn ($state) => self::qty($state)),
             TextColumn::make($bucket.'_gweight')->label('G.Wt')->alignEnd()->formatStateUsing(fn ($state) => self::grams($state))
-                ->toggleable(isToggledHiddenByDefault: ! $gweightVisible),
-            TextColumn::make($bucket.'_pweight')->label('P.Wt')->alignEnd()->formatStateUsing(fn ($state) => self::grams($state)),
+                ->toggleable(isToggledHiddenByDefault: ! $gweightVisible)
+                ->visible($grams),
+            TextColumn::make($bucket.'_pweight')->label('P.Wt')->alignEnd()->formatStateUsing(fn ($state) => self::grams($state))
+                ->visible($grams),
             TextColumn::make($bucket.'_value')->label('Value')->alignEnd()->formatStateUsing(fn ($state) => self::value($state))
                 ->weight($bucket === 'closing' ? 'bold' : null)
                 ->suffix(fn (array $record) => $record['deemed'] ? ' ≈' : '')

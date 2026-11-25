@@ -2,6 +2,8 @@
 
 namespace App\Support\Fifo;
 
+use App\Support\Metal;
+
 /**
  * What one pure gram of an item is worth on a date, for the FIFO valuations that have no price
  * of their own (FifoEngine): an unpriced inflow arriving when nothing is on hand, and a
@@ -9,12 +11,17 @@ namespace App\Support\Fifo;
  *
  *  - perGram(): the item's weighted-average purchase cost (sum of the priced purchase values /
  *    their pure grams) up to the date — before its first purchase, over all its purchases; an
- *    item never bought at a price falls back to the gold market rate (MarketRate). A weighted
- *    average, not the latest purchase, because piece items (tops, nose pins) are often entered
- *    with nominal weights such as 0.001 g for 1,200 AED;
+ *    item never bought at a price falls back to the market rate of ITS metal (MarketRate::perGramOf):
+ *    Gold at the gold rate of the date, any other metal at today's Metal Types rate per pure gram
+ *    (Metal::rate(), no history of it is kept). A weighted average, not the latest purchase,
+ *    because piece items (tops, nose pins) are often entered with nominal weights such as
+ *    0.001 g for 1,200 AED;
  *  - ceiling(): no derived valuation may exceed CEILING x the gold market value of a pure gram
  *    on the date, for the same reason (a 0.001 g layer must not price 49 g of stock). Priced
- *    lines are never capped — they are real money. Silver never comes near a gold ceiling.
+ *    lines are never capped — they are real money. The cap stays the gold one for every metal: it
+ *    only guards against nominal weights, and CEILING x a silver rate would cut a silver item's
+ *    making (often more than its metal); while no gold rate is known (0) another metal is not
+ *    capped. Gold is capped exactly as before the metal types.
  */
 final class ReferencePrice
 {
@@ -57,7 +64,9 @@ final class ReferencePrice
     public function perGram(Movement $m): float
     {
         if (! isset($this->purchases[$m->itemId])) {
-            return $this->marketPerGram($m->date);
+            $metal = Metal::ofItem($m->itemId);
+
+            return $metal === Metal::GOLD ? $this->marketPerGram($m->date) : $this->market->perGramOf($metal, $m->date);
         }
 
         [$dates, $averages, $overall] = $this->purchases[$m->itemId];
@@ -67,9 +76,16 @@ final class ReferencePrice
 
     public function ceiling(Movement $m): float
     {
-        return self::CEILING * $this->marketPerGram($m->date);
+        $ceiling = self::CEILING * $this->marketPerGram($m->date);
+
+        if ($ceiling <= 0 && Metal::ofItem($m->itemId) !== Metal::GOLD) {
+            return INF;
+        }
+
+        return $ceiling;
     }
 
+    /** The gold value of one pure gram on a date (cached per date). */
     private function marketPerGram(string $date): float
     {
         return $this->marketCache[$date] ??= $this->market->perGram($date);

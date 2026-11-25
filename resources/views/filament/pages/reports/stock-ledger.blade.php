@@ -2,6 +2,7 @@
   "Reports > Stock Ledger" (App\Filament\Pages\Reports\StockLedger, App\Services\StockLedgerService):
   the summary (one line per barcode / non-barcoded item) with its totals and the stock check, or
   the detail of one line (?barcode= / ?detail_item=) with its opening, in, out and closing boxes.
+  A tab per metal (the page's content() draws the bar); "All metals" shows no gram column.
 --}}
 <x-filament-panels::page>
     @include('filament.pages.reports.print')
@@ -65,6 +66,7 @@
 
     @unless ($this->isDetail())
         @php($report = $this->report())
+        @php($grams = $this->showGrams())
         <x-filament::section>
             <x-slot name="heading">Totals</x-slot>
             <x-slot name="description">{{ $report['branch'] }}, {{ $range }}</x-slot>
@@ -75,13 +77,13 @@
                         <tr>
                             <th></th>
                             @foreach (['Opening', 'In', 'Out', 'Closing'] as $label)
-                                <th class="num" colspan="3" style="text-align:center">{{ $label }}</th>
+                                <th class="num" colspan="{{ $grams ? 3 : 2 }}" style="text-align:center">{{ $label }}</th>
                             @endforeach
                         </tr>
                         <tr>
                             <th>Kind</th>
                             @for ($i = 0; $i < 4; $i++)
-                                <th class="num">Qty</th><th class="num">P.Wt</th><th class="num">Value</th>
+                                <th class="num">Qty</th>@if ($grams)<th class="num">P.Wt</th>@endif<th class="num">Value</th>
                             @endfor
                         </tr>
                     </thead>
@@ -92,7 +94,7 @@
                                 <td>{{ $label }}</td>
                                 @foreach (['opening', 'in', 'out', 'closing'] as $bucket)
                                     <td class="num">{{ $q($t[$bucket]['qty']) }}</td>
-                                    <td class="num">{{ $g($t[$bucket]['pweight']) }}</td>
+                                    @if ($grams)<td class="num">{{ $g($t[$bucket]['pweight']) }}</td>@endif
                                     <td class="num">{{ $v($t[$bucket]['value']) }}</td>
                                 @endforeach
                             </tr>
