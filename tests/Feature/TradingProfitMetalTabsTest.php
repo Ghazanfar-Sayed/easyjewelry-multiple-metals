@@ -131,7 +131,7 @@ class TradingProfitMetalTabsTest extends TestCase
     /** The figures of a summary that are per metal (no overheads, no metal keys). */
     private function trading(array $pnl): array
     {
-        unset($pnl['metal'], $pnl['metal_label'], $pnl['overheads_on_all'], $pnl['expenses'], $pnl['other_income'], $pnl['net_profit']);
+        unset($pnl['metal'], $pnl['metal_label'], $pnl['overheads_on_all'], $pnl['expenses'], $pnl['other_income'], $pnl['net_profit'], $pnl['net_profit_label']);
 
         return $pnl;
     }
@@ -167,6 +167,10 @@ class TradingProfitMetalTabsTest extends TestCase
         $this->assertSame(0.0, $gold['expenses']);
         $this->assertSame(0.0, $gold['other_income']);
         $this->assertEqualsWithDelta($all['net_profit'] + $all['expenses'] - $all['other_income'], $gold['net_profit'], 1e-9);
+        // a metal's bottom line has no overheads: it is not a net profit
+        $this->assertSame('Net Profit', $all['net_profit_label']);
+        $this->assertSame('Profit before expenses', $gold['net_profit_label']);
+        $this->assertSame('Profit before expenses', $silver['net_profit_label']);
 
         // nothing of it is silver
         $this->assertSame(0.0, $silver['sell']['totals']['total']);

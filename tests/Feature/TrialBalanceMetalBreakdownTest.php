@@ -34,6 +34,9 @@ use Tests\TestCase;
  *  - bill: gold line 840 incl. 40, silver line 330 incl. 30 → Purchases — Metal 1,100 = Gold 800 + Silver 300;
  *  - purchase return: silver line 110 incl. 10 → Purchase Returns — Metal 100 = Silver 100.
  * Branch "TBM Gold" trades Gold only: one Fix invoice of 300 → no breakdown at all.
+ * The breakdown (and the General Ledger Metal column, the Corporate Tax "of which" lines) shows only
+ * when more than one metal actually has an amount in the data shown — a period of the mixed branch
+ * with Gold amounts alone is exactly as before (test_only_gold_amounts_show_no_breakdown…).
  *
  *   APP_ENV=testing vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Feature/TrialBalanceMetalBreakdownTest.php
  */
@@ -62,6 +65,10 @@ class TrialBalanceMetalBreakdownTest extends TestCase
     private array $doc = [];
 
     private User $admin;
+
+    private int $customer;
+
+    private int $supplier;
 
     protected function setUp(): void
     {
@@ -99,6 +106,8 @@ class TrialBalanceMetalBreakdownTest extends TestCase
         $this->doc['G'] = $this->document('tbl_invoice', 'invoicetype', 2, $goldCustomer, $this->goldBranch, 300, 0, [['gold', 300, 0]]);
 
         $this->admin = User::where('role', 1)->firstOrFail();
+        $this->customer = $customer;
+        $this->supplier = $supplier;
     }
 
     protected function tearDown(): void
@@ -111,7 +120,7 @@ class TrialBalanceMetalBreakdownTest extends TestCase
     }
 
     /** A document with 5% VAT on its subtotal; lines [item, subtotal, making]. */
-    private function document(string $table, string $typeColumn, int $type, int $party, int $branch, float $subtotal, float $making, array $lines): int
+    private function document(string $table, string $typeColumn, int $type, int $party, int $branch, float $subtotal, float $making, array $lines, string $date = self::DATE): int
     {
         [$details, $key] = [
             'tbl_invoice' => ['tbl_invoice_details', 'invoice_id'],
@@ -122,7 +131,7 @@ class TrialBalanceMetalBreakdownTest extends TestCase
         $vat = round($subtotal * 0.05, 2);
 
         $id = $this->row($table, [
-            $typeColumn => $type, 'date' => self::DATE, 'party' => $party, 'currency' => 1, 'exchangerate' => 1, 'branch' => $branch,
+            $typeColumn => $type, 'date' => $date, 'party' => $party, 'currency' => 1, 'exchangerate' => 1, 'branch' => $branch,
             'subtotal' => $subtotal, 'subtotalmaking' => $making, 'totalmaking' => $type === 1 ? $making + round($making * 0.05, 2) : $making,
             'total' => $subtotal + $vat, 'roundoff' => 0,
         ]);
@@ -374,5 +383,53 @@ class TrialBalanceMetalBreakdownTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Livewire::actingAs($this->admin)->test(CorporateTax::class)->set('year', $year)->assertOk()
             ->assertSee('of which metal sales (net of returns) — '.$this->silverName);
+    }
+
+    public function test_only_gold_amounts_show_no_breakdown_even_where_more_metals_are_traded(): void
+    {
+        // September: the mixed branch sells Gold only
+        $this->document('tbl_invoice', 'invoicetype', 2, $this->customer, $this->mixed, 400, 0, [['gold', 400, 0]], '2031-09-10');
+        [$from, $to] = ['2031-09-01', '2031-09-30'];
+
+        $plain = app(TrialBalanceService::class)->build($from, $to, $this->mixed);
+        $split = app(TrialBalanceService::class)->build($from, $to, $this->mixed, false, false, true);
+        $this->assertTrue(TrialBalanceService::multiMetal($this->mixed), 'the branch trades two metals');
+        $this->assertFalse($split['metals']);
+        $this->assertSame($plain, $split, 'exactly as without the breakdown');
+        $this->assertEqualsWithDelta(400.0, $this->byKey($split)['sales_gold']['credit'], 1e-6);
+
+        $ledger = app(TrialBalanceService::class)->ledger($from, $to, $this->mixed, true);
+        $this->assertFalse($ledger['metals']);
+        $this->assertSame(app(TrialBalanceService::class)->ledger($from, $to, $this->mixed), $ledger);
+
+        $this->actingAs($this->admin)
+            ->get('/trialbalance?dates=custom&fromdate=01/09/2031&todate=30/09/2031&branch='.$this->mixed)
+            ->assertOk()->assertSee('Sales — Metal')->assertDontSee('of which')->assertDontSee('ej-tb-metal"', false);
+        $this->actingAs($this->admin)
+            ->get('/generalledger?fromdate=01/09/2031&todate=30/09/2031&branch='.$this->mixed)
+            ->assertOk()->assertSee('4000 · Sales — Metal')->assertDontSee('gl-metal', false);
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::actingAs($this->admin)
+            ->test(TrialBalance::class, ['filters' => ['dates' => 'custom', 'fromdate' => $from, 'todate' => $to, 'branch' => $this->mixed]])
+            ->assertOk()->assertSee('Sales — Metal')->assertDontSee('of which');
+        Livewire::actingAs($this->admin)
+            ->test(GeneralLedger::class, ['fromdate' => $from, 'todate' => $to, 'branch' => $this->mixed])
+            ->assertOk()->assertSee('Sales — Metal')->assertDontSee('gl-metal', false);
+    }
+
+    public function test_corporate_tax_lists_metals_only_when_more_than_one_has_metal_revenue(): void
+    {
+        // October: Gold sold, Silver only bought — the Trial Balance splits, the revenue has one metal
+        $this->document('tbl_invoice', 'invoicetype', 2, $this->customer, $this->mixed, 400, 0, [['gold', 400, 0]], '2031-10-10');
+        $this->document('tbl_bill', 'billtype', 2, $this->supplier, $this->mixed, 330, 30, [['silver', 330, 30]], '2031-10-11');
+        [$from, $to] = ['2031-10-01', '2031-10-31'];
+
+        $tb = app(TrialBalanceService::class)->build($from, $to, $this->mixed, false, false, true);
+        $this->assertTrue($tb['metals'], 'Gold and Silver both have an amount');
+        $this->assertEqualsWithDelta([$this->silverName => 300.0], $this->parts($this->byKey($tb)['purchase_gold']), 1e-6);
+
+        $figures = app(CorporateTaxService::class)->ledgerFigures($from, $to);
+        $this->assertSame([], $figures['revenue_metals'], 'only Gold has metal revenue: no "of which" lines');
     }
 }

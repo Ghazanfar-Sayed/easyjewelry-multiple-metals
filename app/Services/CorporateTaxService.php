@@ -241,7 +241,8 @@ class CorporateTaxService
      * Revenue, net profit and the Corporate Tax Expense debit of a period, all branches.
      *
      * 'revenue_metals' (metal types): the metal sales less metal sales returns of the revenue, by metal
-     * name — empty unless more than one metal is traded. A breakdown only: revenue counts every metal.
+     * name — empty unless more than one metal actually has metal revenue in the period. A breakdown
+     * only: revenue counts every metal.
      *
      * @return array{revenue: float, profit: float, ct_expense: float, revenue_metals: array<string, float>}
      */
@@ -274,6 +275,13 @@ class CorporateTaxService
             if ($expenseKey !== null && $row['key'] === $expenseKey) {
                 $ctExpense += $net;
             }
+        }
+
+        // the "of which" lines only when more than one metal actually has metal revenue
+        $accuracy = (int) cfg('amount_accuracy');
+        $metals = array_filter($metals, fn (float $amount) => round($amount, $accuracy) != 0);
+        if (count($metals) < 2) {
+            $metals = [];
         }
 
         $profit = (float) app(TradingProfitService::class)->summary($from, $to, null)['net_profit'];

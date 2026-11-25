@@ -3,7 +3,7 @@
     (filament/pages/reports/general-ledger) and the classic page (pages/generalledger).
     $ledger, $money (fn float => string), optional $only (an account id: that account alone).
 
-    Metal types: with the breakdown on ($ledger['metals'], a branch trading more than one metal) the four
+    Metal types: with the breakdown on ($ledger['metals'], more than one metal has an amount on the lines) the four
     metal accounts (Sales — Metal 4000 …) get a Metal column: the line's metal, or each metal's part of
     it ("Gold 700.00 · Silver 300.00") when the document has lines of more than one metal.
 --}}

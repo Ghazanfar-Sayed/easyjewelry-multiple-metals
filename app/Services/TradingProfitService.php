@@ -172,6 +172,8 @@ class TradingProfitService
             'metal_exchange' => $exchange,
             'revaluation' => $revaluation,
             'net_profit' => $netProfit,
+            // a metal tab carries no expenses / other income, so its bottom line is not a net profit
+            'net_profit_label' => $overheadsOnAll ? 'Profit before expenses' : 'Net Profit',
             // "Gold Summary" under the two sides: each side's Total Pure Fix and gold value, and on
             // the last line purchase − sales on the grams and sales − purchase on the amount (the
             // metal still held and what it was paid for); the making has its own summary below

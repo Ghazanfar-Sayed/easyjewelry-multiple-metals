@@ -386,7 +386,7 @@
             </tr>
             @endif
             <tr class="pnl-net">
-              <td>Net Profit</td>
+              <td>{{ $pnl['net_profit_label'] ?? 'Net Profit' }}</td>
               <td class="num">{{ number_format($pnl['net_profit'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
             </tr>
           </tbody>

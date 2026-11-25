@@ -202,8 +202,9 @@ class TrialBalanceService
      * @param  bool  $partyDetail  every party on its own line instead of one line per party type
      * @param  bool  $showZero  keep the lines whose balance is zero
      * @param  bool  $metals  the four metal accounts (METAL_LINES) also carry 'metals': their
-     *                        "of which Gold / Silver …" breakdown (metalBreakdown()) — only when the
-     *                        branch trades more than one metal; it never changes a total
+     *                        "of which Gold / Silver …" breakdown (metalBreakdown()) — only when more
+     *                        than one metal actually has an amount in the rows (the result's 'metals');
+     *                        it never changes a total
      */
     public function build(?string $fromdate, ?string $todate, int|string|null $branch = null, bool $partyDetail = false, bool $showZero = false, bool $metals = false): array
     {
@@ -233,6 +234,19 @@ class TrialBalanceService
         $accuracy = (int) cfg('amount_accuracy');
         $rows = $this->rows($partyDetail, $showZero, $accuracy);
 
+        // the breakdown only says something when more than one metal actually has an amount in the
+        // rows shown: with Gold amounts alone the report is exactly as without metal types
+        $shown = $this->metals && self::metalCount(array_merge(...array_map(
+            fn (array $row) => array_column($row['metals'] ?? [], 'metal'),
+            $rows,
+        ) ?: [[]])) > 1;
+        if ($this->metals && ! $shown) {
+            foreach ($rows as &$row) {
+                unset($row['metals']);
+            }
+            unset($row);
+        }
+
         $debit = 0.0;
         $credit = 0.0;
         foreach ($rows as $row) {
@@ -249,8 +263,14 @@ class TrialBalanceService
             'credit' => $credit,
             'difference' => $debit - $credit,
             'balanced' => round($debit - $credit, $accuracy) == 0,
-            'metals' => $this->metals,
+            'metals' => $shown,
         ];
+    }
+
+    /** How many different metals a list of metal ids / names holds. */
+    private static function metalCount(array $metals): int
+    {
+        return count(array_unique(array_map('strval', $metals)));
     }
 
     /**
@@ -276,10 +296,10 @@ class TrialBalanceService
      * 1201…, 3100, 2200, 4000 …, which an administrator may change). Before R1.4 these were
      * PTY-<type>, SHAREHOLDERS and SYS-<order>.
      *
-     * $metals (added with the metal types): when the branch trades more than one metal, a line of the
-     * four metal accounts (METAL_LINES) also carries 'metals' — metal name => its part of the line, in
-     * the line's direction (Gold takes what the document's other-metal lines do not); the result's
-     * 'metals' says whether the breakdown is on. Amounts and totals are the same either way.
+     * $metals (added with the metal types): when more than one metal actually has an amount on the
+     * lines shown, a line of the four metal accounts (METAL_LINES) also carries 'metals' — metal name =>
+     * its part of the line, in the line's direction (Gold takes what the document's other-metal lines do
+     * not); the result's 'metals' says whether the breakdown is on. Amounts and totals are the same either way.
      *
      * @return array{from: ?string, to: string, branch: string, accounts: list<array<string, mixed>>, debit: float, credit: float, balanced: bool, metals: bool}
      */
@@ -368,6 +388,28 @@ class TrialBalanceService
             ] + (isset($posting['metals']) ? ['metals' => $this->metalNames($posting['metals'], $posting['amount'] < 0 ? -1 : 1)] : []);
         }
 
+        // the Metal column only when more than one metal actually has an amount on the lines shown
+        $metalNames = [];
+        foreach ($ledger as $account) {
+            foreach ($account['lines'] as $line) {
+                foreach ($line['metals'] ?? [] as $name => $part) {
+                    if (round($part, (int) cfg('amount_accuracy')) != 0) {
+                        $metalNames[] = $name;
+                    }
+                }
+            }
+        }
+        $metalColumn = self::metalCount($metalNames) > 1;
+        if (! $metalColumn) {
+            foreach ($ledger as &$account) {
+                foreach ($account['lines'] as &$line) {
+                    unset($line['metals']);
+                }
+                unset($line);
+            }
+            unset($account);
+        }
+
         $debit = 0.0;
         $credit = 0.0;
         $accounts = [];
@@ -400,7 +442,7 @@ class TrialBalanceService
             'debit' => $debit,
             'credit' => $credit,
             'balanced' => round($debit - $credit, (int) cfg('amount_accuracy')) == 0,
-            'metals' => $trial['metals'],
+            'metals' => $metalColumn,
         ];
     }
 

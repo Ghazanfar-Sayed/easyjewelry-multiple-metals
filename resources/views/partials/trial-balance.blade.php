@@ -7,7 +7,7 @@
   Expects: $tb (TrialBalanceService::build()), $accuracy (amount accuracy), $all (no dates at
   all — "All Transactions") and $link (fn (array $row): ?string, the drill-down of a line).
 
-  Metal types: a branch trading more than one metal ($tb['metals']) shows, under each of the four
+  Metal types: when more than one metal has an amount in the rows ($tb['metals']), it shows, under each of the four
   metal accounts, its "of which Gold / Silver …" rows (a row's 'metals') — italic and muted, not
   accounts and not in the totals; the Filament export leaves them out (TrialBalance::exportSheets()).
 --}}

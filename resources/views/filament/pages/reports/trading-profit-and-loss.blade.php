@@ -325,7 +325,7 @@
                     </tr>
                 @endif
                 <tr class="ej-pnl-net">
-                    <td>Net Profit</td>
+                    <td>{{ $pnl['net_profit_label'] ?? 'Net Profit' }}</td>
                     <td class="num">{{ $money($pnl['net_profit']) }} <b>{{ $abb }}</b></td>
                 </tr>
             </tbody>
