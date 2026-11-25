@@ -99,20 +99,6 @@
 
             <tbody>
                 @foreach ($rows as $r)
-                    @if ($r['kind'] === 'total')
-                        <tr style="background-color:#cfe2ff">
-                            <td colspan="1"><b>{{ $r['type'] }}</b></td>
-                            <td colspan="1"><b>TOTAL</b></td>
-                            @if ($showmetal)
-                            <td>{{ number_format($r['metal'], $weight_accuracy) }} <b>g</b></td>
-                            @endif
-                            @foreach ($metalcolumns as $id => $metallabel)
-                            <td>{{ number_format($r['metals'][$id], $weight_accuracy) }} <b>g</b></td>
-                            @endforeach
-                            <td>{{ number_format($r['currency'], $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></td>
-                            <td></td>
-                        </tr>
-                    @else
                     @php($rowparty = $r['row'])
                     <tr>
                         <td><b>{{ $r['type'] }}</b></td>
@@ -126,13 +112,14 @@
                         <td>{{ number_format($r['currency'], $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
                         <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/partystatement?id='.$rowparty->id) }}"><i class="fas fa-eye"></i></a><a type="button" class="btn btn-primary" href="{{ url('/partystatement1?id='.$rowparty->id) }}"><i class="fas fa-eye"></i></a></td>
                     </tr>
-                    @endif
                 @endforeach
             </tbody>
 
+            {{-- the one overall total (no TOTAL per party type): screen, every export and Print (footer: true) --}}
             <tfoot>
                 <tr>
-                    <th colspan="2"></th>
+                    <th></th>
+                    <th>GRAND TOTAL</th>
                     @if ($showmetal)
                     <th>{{ number_format($totalmetalbalance, $weight_accuracy) }} <b>g</b></th>
                     @endif

@@ -16,9 +16,13 @@ use Illuminate\Support\Facades\DB;
  * Added with the metal types: a tab per metal the branch trades (?metal=, App\Support\MetalTabs), "All
  * metals" first. "All metals" shows the currency balance and beside it one gram column per metal the branch
  * trades ("Gold Balance (g)", "Silver Balance (g)" …, PartyBalanceService::metalBalances()), each with its
- * own type and grand totals — grams of different metals are never added together; "Show Zero" off hides a
+ * own overall total — grams of different metals are never added together; "Show Zero" off hides a
  * party with no money and no grams of any metal. A metal tab shows that metal's pure-gram balance and its
- * totals. A branch trading one metal has no tab bar and the report as before.
+ * total. A branch trading one metal has no tab bar and the report as before.
+ *
+ * Deviation (user's request): no TOTAL row per party type — the parties stay ordered by type, and the one
+ * overall total (the <tfoot>: currency + each metal column on its own) closes the table, on screen, in
+ * every export (DataTables buttons, footer: true) and in Print.
  * Twin: App\Filament\Pages\Reports\PartyBalances.
  */
 class PartybalancesController extends PageController
@@ -57,27 +61,15 @@ class PartybalancesController extends PageController
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
         $branchnames = DB::table('tbl_branch')->pluck('name', 'id');
 
-        // Output rows in legacy order: ['kind' => 'party'|'total', ...]
+        // The party rows in legacy order (by party type), ['kind' => 'party', ...]; no TOTAL row per party
+        // type any more (the user's request) — only the overall total of the <tfoot> at the end.
         $rows = [];
 
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
-        $totalmetals = $nometals; // "All metals": the grand total of each metal
-
-        $nextpartytype = '';
-        $rowpartytotalg = 0;
-        $rowpartytotalc = 0;
-        $rowpartytotalm = $nometals; // "All metals": the type total of each metal
-        $rowpartylisted = false; // deviation: a type with no party listed prints no TOTAL of zeros
+        $totalmetals = $nometals; // "All metals": the overall total of each metal
 
         foreach ($parties as $rowparty) {
-            $totaltr = false;
-
-            // Check if the type changes and handle totals
-            if ($nextpartytype != $rowparty->type && $nextpartytype !== '') {
-                $totaltr = true;
-            }
-
             $type = $typename($rowparty->type);
 
             // Fetch balances once
@@ -95,36 +87,9 @@ class PartybalancesController extends PageController
                 $totalmetals[$id] += $partymetals[$id];
             }
 
-            // Add to grand totals
+            // Add to the overall totals (a hidden zero party still counts)
             $totalmetalbalance += $metalbalance;
             $totalcurrencybalance += ($currencybalance * (float) number_format((float) ($currencies[(int) $rowparty->currency]->exchange_rate ?? 0), $amount_accuracy));
-
-            // If type changes, display the totals for the previous type
-            if ($totaltr) {
-                if ($rowpartylisted) {
-                    $rows[] = [
-                        'kind' => 'total',
-                        'type' => $typename($nextpartytype),
-                        'metal' => $rowpartytotalg,
-                        'metals' => $rowpartytotalm,
-                        'currency' => $rowpartytotalc,
-                    ];
-                }
-
-                $rowpartytotalg = 0;
-                $rowpartytotalc = 0;
-                $rowpartytotalm = $nometals;
-                $rowpartylisted = false;
-            }
-
-            $nextpartytype = $rowparty->type;
-
-            // Add to type-specific totals
-            $rowpartytotalg = $rowpartytotalg + $metalbalance;
-            $rowpartytotalc = $rowpartytotalc + $currencybalance;
-            foreach ($partymetals as $id => $grams) {
-                $rowpartytotalm[$id] += $grams;
-            }
 
             // Check for zero balances and skip if needed
             $nometal = ! $showmetal
@@ -137,8 +102,6 @@ class PartybalancesController extends PageController
                 continue;
             }
 
-            $rowpartylisted = true;
-
             $rows[] = [
                 'kind' => 'party',
                 'row' => $rowparty,
@@ -149,17 +112,6 @@ class PartybalancesController extends PageController
                 'metal' => $metalbalance,
                 'metals' => $partymetals,
                 'currency' => $currencybalance,
-            ];
-        }
-
-        // Display totals for the last type after the loop (legacy: when a sum is > 0; "All metals": any metal's)
-        if ($rowpartylisted && ($rowpartytotalg > 0 || $rowpartytotalc > 0 || max([0, ...array_values($rowpartytotalm)]) > 0)) {
-            $rows[] = [
-                'kind' => 'total',
-                'type' => $typename($nextpartytype),
-                'metal' => $rowpartytotalg,
-                'metals' => $rowpartytotalm,
-                'currency' => $rowpartytotalc,
             ];
         }
 

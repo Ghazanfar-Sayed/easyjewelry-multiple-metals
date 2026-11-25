@@ -20,7 +20,7 @@ use Tests\TestCase;
 /**
  * The metal tabs of Party Balances and Party Balances by Salesman, both UIs: "All metals" (the default)
  * shows the currency balance and one gram column per metal ("Gold Balance (g)", "PBT Silver Balance (g)"),
- * each with its own totals and never one figure adding the metals; a metal tab that metal's grams
+ * each with its own overall total (no TOTAL row per party type) and never one figure adding the metals; a metal tab that metal's grams
  * (PartyBalanceService::metalBalances()); a branch trading one metal no tab bar and the lumped figure as before.
  *
  * A branch trading Gold and "PBT Silver"; its party bought, Unfix, 30 g of gold and 70 g of silver
@@ -114,13 +114,17 @@ class PartyBalancesMetalTabsTest extends TestCase
         $silverOnly = $row($all, 'PBT Silver Only');
         $this->assertStringStartsWith($this->w(0).' ', $silverOnly[$gold]);
         $this->assertStringStartsWith($this->w(9).' ', $silverOnly[$silver]);
-        // the type TOTAL and the grand total: each metal on its own (−30 g gold, −61 g silver)
-        foreach (['TOTAL', 'GRAND TOTAL'] as $name) {
-            $total = collect($all)->first(fn (array $r) => strip_tags((string) $r['name']) === $name);
-            $this->assertArrayNotHasKey('metal', $total, $name);
-            $this->assertStringContainsString($this->w(-30).' ', $total[$gold], $name);
-            $this->assertStringContainsString($this->w(-61).' ', $total[$silver], $name);
-        }
+        // no TOTAL row per party type: the one overall total ends the list, each metal on its own
+        // (−30 g gold, −61 g silver) and the money (500)
+        $totals = fn (array $rows) => array_values(array_filter($rows, fn (array $r) => ! isset($r['_id'])));
+        $this->assertCount(1, $totals($all), 'one total row');
+        $total = collect($all)->last();
+        $this->assertSame('GRAND TOTAL', strip_tags((string) $total['name']));
+        $this->assertSame('', $total['type']);
+        $this->assertArrayNotHasKey('metal', $total);
+        $this->assertStringStartsWith($this->w(-30).' ', strip_tags($total[$gold]));
+        $this->assertStringStartsWith($this->w(-61).' ', strip_tags($total[$silver]));
+        $this->assertStringStartsWith(number_format(500, (int) cfg('amount_accuracy')).' ', strip_tags($total['currency']));
         $this->assertStringNotContainsString($this->w(-91), implode(' ', array_map(fn (array $r) => implode(' ', $r), $all)), 'no mixed gram total');
 
         // Silver: that metal's grams, the opening-only party is listed
@@ -128,11 +132,18 @@ class PartyBalancesMetalTabsTest extends TestCase
         $this->assertStringStartsWith($this->w(-70).' ', $row($silver, 'PBT Mixed Party')['metal']);
         $this->assertStringStartsWith($this->w(9).' ', $row($silver, 'PBT Silver Only')['metal']);
         $this->assertStringContainsString($this->w(-61).' ', collect($silver)->last()['metal']);
+        $this->assertCount(1, $totals($silver), 'one total row');
+        $this->assertSame('GRAND TOTAL', strip_tags((string) collect($silver)->last()['name']));
 
         // Gold: the gold part only; the silver-only party is zero and hidden
         $gold = PartyBalances::rows(null, false, MetalTabs::make($this->branch, 'gold', true));
         $this->assertStringStartsWith($this->w(-30).' ', $row($gold, 'PBT Mixed Party')['metal']);
         $this->assertNull($row($gold, 'PBT Silver Only'));
+        $this->assertCount(1, $totals($gold), 'one total row');
+        $this->assertStringStartsWith($this->w(-30).' ', strip_tags(collect($gold)->last()['metal']));
+
+        // no tab bar: one total row too
+        $this->assertCount(1, $totals(PartyBalances::rows(null, false)), 'one total row');
 
         // no tabs (the AI tool, a one-metal branch): the lumped figure as before
         $this->assertStringStartsWith($this->w(-100).' ', $row(PartyBalances::rows(null, false), 'PBT Mixed Party')['metal']);
@@ -154,6 +165,11 @@ class PartyBalancesMetalTabsTest extends TestCase
         $this->assertStringNotContainsString($this->w(-91).' <b>g</b>', $table);
         $this->assertStringNotContainsString($this->w(-100).' <b>g</b>', $table);
         $this->assertStringContainsString('PBT Silver Only', $table);
+        // no TOTAL row per party type: only the labelled overall total of the <tfoot> (which Export / Print carry)
+        $this->assertStringNotContainsString('<b>TOTAL</b>', $table);
+        $this->assertSame(1, substr_count($table, 'TOTAL'));
+        $this->assertMatchesRegularExpression('~<tfoot>\s*<tr>\s*<th></th>\s*<th>GRAND TOTAL</th>\s*<th>'.preg_quote($this->w(-30), '~').' <b>g</b></th>\s*<th>'.preg_quote($this->w(-61), '~').' <b>g</b></th>\s*<th>'.preg_quote(number_format(500, (int) cfg('amount_accuracy')), '~').' <b>~', $table);
+        $this->assertStringContainsString('footer : true', $all->getContent());
         // Export / Print: every column but View (Type, Name, Gold, Silver, Currency)
         $this->assertStringContainsString('var columns = [0,1,2,3,4];', $all->getContent());
 
@@ -173,6 +189,8 @@ class PartyBalancesMetalTabsTest extends TestCase
         $this->assertStringContainsString($this->w(-30).' <b>g</b>', $gold);
         $this->assertStringNotContainsString($this->w(-70).' <b>g</b>', $gold);
         $this->assertStringNotContainsString('Balance (g)', $gold);
+        $this->assertSame(1, substr_count($gold, 'TOTAL'));
+        $this->assertMatchesRegularExpression('~<th>GRAND TOTAL</th>\s*<th>'.preg_quote($this->w(-30), '~').' <b>g</b></th>~', $gold);
     }
 
     public function test_the_filament_page_has_a_tab_per_metal(): void
@@ -192,6 +210,10 @@ class PartyBalancesMetalTabsTest extends TestCase
         $csv = $this->download(Livewire::test(PartyBalances::class)->callAction('exportCsv'));
         $this->assertStringContainsString('Type,Name,"Gold Balance (g)","PBT Silver Balance (g)","Currency Balance"', $csv);
         $this->assertMatchesRegularExpression('~PBT Mixed Party[^\n]*,'.preg_quote($this->w(-30), '~').' g,'.preg_quote($this->w(-70), '~').' g,~', str_replace('"', '', $csv));
+        // no TOTAL line per party type: the export ends with the one overall total
+        $lines = array_values(array_filter(explode("\n", str_replace('"', '', $csv)), fn (string $l) => trim($l) !== ''));
+        $this->assertCount(1, array_filter($lines, fn (string $l) => str_contains($l, 'TOTAL')));
+        $this->assertMatchesRegularExpression('~^,GRAND TOTAL,'.preg_quote($this->w(-30), '~').' g,'.preg_quote($this->w(-61), '~').' g,~', end($lines));
 
         Livewire::withQueryParams(['metal' => 'metal-'.$this->silver])
             ->test(PartyBalances::class)

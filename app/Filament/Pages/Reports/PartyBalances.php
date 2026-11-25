@@ -24,8 +24,7 @@ use UnitEnum;
  * Filament replacement for partybalances.php ("Reports > Party Balances"):
  * the metal and currency balance of every customer / supplier party (every party type that
  * is not a Partners & Equities type — legacy: retail 1, business 2, online 5) of the visible
- * branch(es), computed with fetchpartbal(), with a
- * TOTAL row whenever the party type changes and a grand total at the end.
+ * branch(es), computed with fetchpartbal(), ordered by party type, with one GRAND TOTAL row at the end.
  *
  * Legacy rules reproduced:
  *  - only the *To* date reaches fetchpartbal(); the From input of the legacy
@@ -33,17 +32,17 @@ use UnitEnum;
  *  - "Show Zero" off (the default) hides a party whose two balances both
  *    round to zero — but such a party still counts towards the totals;
  *  - the grand currency total converts every balance with
- *    number_format(fetchcurrencyexchangerate(), amount_accuracy), while the
- *    per-type TOTAL row adds the raw currency balances up.
+ *    number_format(fetchcurrencyexchangerate(), amount_accuracy).
  *
- * Deviation: a party type with no party listed prints no TOTAL row; legacy printed one of zeros.
+ * Deviation (user's request): no TOTAL row per party type (legacy printed one whenever the type changed) —
+ * only the GRAND TOTAL closes the list, on screen, in the Export (CSV / Excel) and in Print.
  *
  * Added with the metal types: a tab per metal the branch trades (?metal=, Support\HasMetalTabs), "All
  * metals" first. "All metals" shows the currency balance and one gram column per metal the branch trades
  * ("Gold Balance (g)", "Silver Balance (g)" …, keys metal_<metal type id>, PartyBalanceService::metalBalances()),
- * each with its own type and grand totals — never one figure adding grams of different metals; "Show zero"
+ * each with its own grand total — never one figure adding grams of different metals; "Show zero"
  * off hides a party with no money and no grams of any metal. A metal tab shows that metal's pure-gram
- * balance beside the currency balance, its totals of that metal only, and hides a party whose two figures
+ * balance beside the currency balance, its total of that metal only, and hides a party whose two figures
  * are both zero. A branch trading one metal has no tab bar and the
  * report as before. Twin: PartybalancesController.
  */
@@ -138,15 +137,7 @@ class PartyBalances extends ReportPage
         $totalcurrencybalance = 0;
         $totalmetals = $nometals;
 
-        $nextpartytype = '';
-        $rowpartytotalg = 0;
-        $rowpartytotalc = 0;
-        $rowpartytotalm = $nometals;
-        $rowpartylisted = false;
-
         foreach ($parties as $rowparty) {
-            $totaltr = ($nextpartytype != $rowparty->type && $nextpartytype !== '');
-
             $balances = $allbalances[(int) $rowparty->id];
             $metalbalance = match (true) {
                 $all => 0.0,
@@ -163,24 +154,6 @@ class PartyBalances extends ReportPage
             $totalmetalbalance += $metalbalance;
             $totalcurrencybalance += ($currencybalance * (float) number_format((float) ($currencies[(int) $rowparty->currency]->exchange_rate ?? 0), $amountAccuracy));
 
-            if ($totaltr) {
-                if ($rowpartylisted) {
-                    $rows[] = self::totalRow(self::typeName($nextpartytype), $rowpartytotalg, $rowpartytotalc, $rowpartytotalm);
-                }
-                $rowpartytotalg = 0;
-                $rowpartytotalc = 0;
-                $rowpartytotalm = $nometals;
-                $rowpartylisted = false;
-            }
-
-            $nextpartytype = $rowparty->type;
-
-            $rowpartytotalg += $metalbalance;
-            $rowpartytotalc += $currencybalance;
-            foreach ($partymetals as $id => $grams) {
-                $rowpartytotalm[$id] += $grams;
-            }
-
             $nometal = $all
                 ? collect($metalbalances[(int) $rowparty->id] ?? [])->every(fn (float $grams) => (float) number_format($grams, $weightAccuracy) == 0)
                 : (float) number_format($metalbalance, $weightAccuracy) == 0;
@@ -190,8 +163,6 @@ class PartyBalances extends ReportPage
                 && $nometal) {
                 continue;
             }
-
-            $rowpartylisted = true;
 
             $currencyabb = $currencies[(int) $rowparty->currency]->currency_abbreviation ?? null;
 
@@ -206,12 +177,7 @@ class PartyBalances extends ReportPage
             ];
         }
 
-        // legacy printed the last type's TOTAL only when one of its sums was > 0 ("All metals": any metal's)
-        if ($rowpartylisted && ($rowpartytotalg > 0 || $rowpartytotalc > 0 || max([0, ...array_values($rowpartytotalm)]) > 0)) {
-            $rows[] = self::totalRow(self::typeName($nextpartytype), $rowpartytotalg, $rowpartytotalc, $rowpartytotalm);
-        }
-
-        // legacy <tfoot>
+        // legacy <tfoot>: the one overall total (no TOTAL row per party type)
         $rows[] = [
             'type' => '',
             'name' => self::bold('GRAND TOTAL'),
@@ -222,21 +188,6 @@ class PartyBalances extends ReportPage
 
         // "All metals": the metal_<id> columns instead of the one Metal Balance
         return $all ? array_map(fn (array $row): array => array_diff_key($row, ['metal' => true]), $rows) : $rows;
-    }
-
-    /**
-     * @param  array<int, float>  $metals  metal type id => pure grams ("All metals"; empty elsewhere)
-     * @return array<string, mixed>
-     */
-    protected static function totalRow(string $type, float $metal, float $currency, array $metals = []): array
-    {
-        return [
-            'type' => self::bold(e($type)),
-            'name' => self::bold('TOTAL'),
-            'metal' => self::bold(self::weight($metal)),
-            ...self::metalCells($metals, true),
-            'currency' => self::bold(self::baseMoney($currency)),
-        ];
     }
 
     /**

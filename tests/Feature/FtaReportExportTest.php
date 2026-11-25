@@ -150,6 +150,7 @@ class FtaReportExportTest extends TestCase
         $this->assertStringContainsString('Type,Name,"Gold Balance","Currency Balance"', $gold);
         $this->assertStringContainsString('Export Test Party', $csv);
         $this->assertStringContainsString('GRAND TOTAL', $csv);
+        $this->assertSame(1, substr_count($csv, 'TOTAL'), 'no TOTAL line per party type, only the overall total');
 
         $rows = count((new PartyBalances)->rows(date('Y-m-d'), true));
         $this->assertSame($rows, substr_count(explode('"Currency Balance"', $csv, 2)[1], "\n") - 1, 'one line per row of the page');
