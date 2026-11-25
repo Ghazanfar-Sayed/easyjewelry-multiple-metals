@@ -3,12 +3,21 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalListing;
 use App\Support\MetalTransactionKind;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
-/** Port of viewtransactionsm.php — list of metal transactions. */
+/**
+ * Port of viewtransactionsm.php — list of metal transactions.
+ *
+ * Added with the metal types (App\Support\MetalListing), when the branch trades more than one metal:
+ * a Metal column (the metals of the voucher's lines' items), a Metal filter (?metal=<metal type id>:
+ * the vouchers with a line of that metal, their quantity and weights that metal's part only), and a
+ * voucher of several metals shows each metal with its own quantity / weights. One metal: as before.
+ */
 class ViewtransactionsmController extends PageController
 {
     public function index(Request $request)
@@ -18,9 +27,22 @@ class ViewtransactionsmController extends PageController
 
         $rows = [];
 
-        $transactions = branch_scope(DB::table('tbl_transaction_metal_main'), 'branch', $sessionbranch)
-            ->orderBy('id', 'desc')
-            ->get();
+        // ?metal=<id>: the vouchers with a line of that metal (no filter with one metal)
+        $metals = MetalListing::options($sessionbranch);
+        $metal = MetalListing::chosen($request->query('metal'), $metals);
+
+        $query = branch_scope(DB::table('tbl_transaction_metal_main'), 'branch', $sessionbranch)
+            ->orderBy('id', 'desc');
+        if ($metal !== null) {
+            $query->whereIn('id', Metal::whereItemMetal(DB::table('tbl_transaction_metal')->select('transaction_metal_id'), $metal));
+        }
+        $transactions = $query->get();
+
+        $permetal = $metals !== []
+            ? MetalListing::lineSums('tbl_transaction_metal', 'transaction_metal_id', $transactions->pluck('id'), ['quantity', 'gweight', 'pweight'])
+            : [];
+        $pieces = fn (float $qty) => e(rtrim(rtrim(number_format($qty, 3, '.', ''), '0'), '.')).' <b>Pc(s)</b>';
+        $grams = fn (float $grams) => number_format($grams, $weight_accuracy).' <b>g</b>';
 
         foreach ($transactions as $rowtransaction) {
             // Fetching quantities, weights, created_at, and edited_at from tbl_transaction_metal
@@ -75,7 +97,22 @@ class ViewtransactionsmController extends PageController
             // Format edited_at fetched from tbl_transaction_metal in red
             $edited_at_formatted = ! empty($rowtransactiondetail->edited_at) ? '<font color="red">'.date('d/m/Y H:i', strtotime($rowtransactiondetail->edited_at)).'</font>' : '-';
 
+            // the metal split (null with one metal: the cells stay as before)
+            $split = null;
+            if ($metals !== []) {
+                $lines = $permetal[(int) $rowtransaction->id] ?? [];
+                $split = [
+                    'metal' => $metal !== null ? Metal::label($metal) : MetalListing::names($lines),
+                    'qty' => MetalListing::cell($lines, 'quantity', 0, $metal, $pieces),
+                    'gweight' => MetalListing::cell($lines, 'gweight', $weight_accuracy, $metal, $grams),
+                    'pweight' => MetalListing::cell($lines, 'pweight', $weight_accuracy, $metal, $grams),
+                    'gweight_sort' => MetalListing::sum($lines, 'gweight', $metal),
+                    'pweight_sort' => MetalListing::sum($lines, 'pweight', $metal),
+                ];
+            }
+
             $rows[] = [
+                'split' => $split,
                 'transaction' => $rowtransaction,
                 'detail' => $rowtransactiondetail,
                 'type' => $type,
@@ -90,7 +127,7 @@ class ViewtransactionsmController extends PageController
             ];
         }
 
-        return view('pages.viewtransactionsm', compact('rows', 'weight_accuracy'));
+        return view('pages.viewtransactionsm', compact('rows', 'weight_accuracy', 'metals', 'metal'));
     }
 
     /** Legacy count(glob("attachments/<folder>/<id>/*")) — attachments now live in storage/app/attachments. */

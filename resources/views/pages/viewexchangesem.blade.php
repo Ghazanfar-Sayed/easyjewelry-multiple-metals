@@ -49,6 +49,8 @@
         </div>
         <div class="card-body">
 
+        @include('pages.partials.metal-list-filter', ['metals' => $metals, 'metal' => $metal])
+
         <table class="table table-bordered" id="table" width="100%" >
 
             <thead>
@@ -56,6 +58,9 @@
                     <th>Date</th>
                     <th>Exchange ID</th>
                     <th>Memo</th>
+                    @if ($metals)
+                    <th>Metal</th>
+                    @endif
                     <th>Out G.Weight (g)</th>
                     <th>In G.Weight (g)</th>
                     <th>Out P.Weight (g)</th>
@@ -82,11 +87,21 @@
                     <td data-sort="{{ strtotime((string) $rowexchange->date) }}"><font color="red"><b>{{ date("d/M/Y", strtotime((string) $rowexchange->date)) }}</b></font></td>
                     <td><b>{{ $rowexchange->id }}</b></td>
                     <td>{{ $rowexchange->memo }}</td>
+                    @if ($r['split'])
+                    {{-- several metals: each with its own weights and difference; ?metal=: that metal's part --}}
+                    <td>{{ $r['split']['metal'] }}</td>
+                    <td>{!! $r['split']['out_g'] !!}</td>
+                    <td>{!! $r['split']['in_g'] !!}</td>
+                    <td>{!! $r['split']['out_p'] !!}</td>
+                    <td><a onclick="modalselectpartymetalexchangeshow({{ $rowexchange->id }});">{!! $r['split']['in_p'] !!}</a></td>
+                    <td data-sort="{{ $r['pure_diff'] }}" {!! $r['td_style'] !!}>@if ($r['split']['diff'] !== null){!! $r['split']['diff'] !!}@else{{ $r['diff_content'] }}@endif</td>
+                    @else
                     <td>{{ number_format((float) ($rowmetalexchangedetailsout->tgweightout ?? 0), $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) ($rowmetalexchangedetailsin->tgweightin ?? 0), $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) ($rowmetalexchangedetailsout->tpweightout ?? 0), $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) ($rowmetalexchangedetailsin->tpweightin ?? 0), $weight_accuracy) }} <a onclick="modalselectpartymetalexchangeshow({{ $rowexchange->id }});"><b>g</b></a></td>
                     <td data-sort="{{ $r['pure_diff'] }}" {!! $r['td_style'] !!}>{{ $r['diff_content'] }}</td>
+                    @endif
                     <td>{!! $r['status'] !!} <a type="button" href="{{ url('/barcodeitemsshow?type='.$type.'&id='.$rowexchange->id) }}" class="btn btn-primary btn-sm" style="float:right"><i style="color:#ffffff" class="fas fa-eye"></i></a></td>
                     <td>{{ fetchusername($rowexchange->creator) }}</td>
                     <td><b>{{ fetchbranchname($rowexchange->branch) }}</b></td>
@@ -126,19 +141,21 @@
 @push('scripts')
 <script>
 $(document).ready (function (){
+    var metalcolumn = {{ $metals ? 1 : 0 }};
+    var exportcolumns = @json(range(0, $metals ? 13 : 12));
     var table = $('#table').DataTable( {
         "scrollX": true,
         "pageLength": 100,
         "lengthMenu": [[10, 25, 50, 100, 250, -1], [10, 25, 50, 100, 250, "All"]],
-        // Sorts by Edited DESC first, then Created DESC, then Date DESC
-        "order": [[ 12, "desc" ], [ 11, "desc" ], [ 0, "desc" ]],
+        // Sorts by Edited DESC first, then Created DESC, then Date DESC (one more column with the Metal column)
+        "order": [[ 12 + metalcolumn, "desc" ], [ 11 + metalcolumn, "desc" ], [ 0, "desc" ]],
         dom: 'Bfrtip',
         buttons: [
-            { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Exchanges' },
-            { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Exchanges' },
-            { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Exchanges' },
-            { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Exchanges' },
-            { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title: 'Metal Exchanges' }
+            { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: exportcolumns}, title: 'Metal Exchanges' },
+            { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: exportcolumns}, title: 'Metal Exchanges' },
+            { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: exportcolumns}, title: 'Metal Exchanges' },
+            { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: exportcolumns}, title: 'Metal Exchanges' },
+            { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: exportcolumns}, title: 'Metal Exchanges' }
         ]
     });
 

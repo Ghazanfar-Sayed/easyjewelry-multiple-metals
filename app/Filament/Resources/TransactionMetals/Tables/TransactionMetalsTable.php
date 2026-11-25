@@ -8,6 +8,8 @@ use App\Filament\Resources\TransactionMetals\Schemas\TransactionMetalForm;
 use App\Models\TransactionMetalMain;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalListing;
 use App\Support\MetalTransactionKind;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -32,6 +34,11 @@ use Illuminate\Support\HtmlString;
  *
  * The legacy page computed a $disabled flag for party-to-party transfers but never
  * applied it to the buttons, so Edit / Delete stay enabled here too.
+ *
+ * Added with the metal types (App\Support\MetalListing), when the branch trades more than one metal:
+ * a Metal column (the metals of the voucher's lines' items), a Metal filter (the vouchers with a line
+ * of that metal, their quantity and weights that metal's part only), and a voucher of several metals
+ * shows each metal with its own quantity / weights. One metal: as before.
  */
 class TransactionMetalsTable
 {
@@ -46,10 +53,30 @@ class TransactionMetalsTable
             ->first();
     }
 
+    /** The voucher's quantity / weights per metal of its lines' items (MetalListing::lineSums()). */
+    public static function metalLines(TransactionMetalMain $record): array
+    {
+        static $cache = [];
+
+        return $cache[$record->id] ??= MetalListing::lineSums('tbl_transaction_metal', 'transaction_metal_id', [$record->id], ['quantity', 'gweight', 'pweight'])[(int) $record->id] ?? [];
+    }
+
+    /** Whether the list shows the metals (the branch trades more than one). */
+    public static function showsMetals(): bool
+    {
+        return MetalListing::options(Legacy::sessionBranch()) !== [];
+    }
+
     public static function configure(Table $table): Table
     {
         $weightAccuracy = (int) cfg('weight_accuracy');
         $grams = fn ($v) => new HtmlString(number_format((float) $v, $weightAccuracy).' <b>g</b>');
+        $gramsHtml = fn (float $v) => number_format($v, $weightAccuracy).' <b>g</b>';
+        $pieces = fn (float $v) => e(rtrim(rtrim(number_format($v, 3, '.', ''), '0'), '.')).' <b>Pc(s)</b>';
+        // several metals: each with its own figure; the Metal filter: that metal's part
+        $split = fn (TransactionMetalMain $record, $livewire, string $column, int $accuracy, callable $format) => new HtmlString(
+            MetalListing::cell(self::metalLines($record), $column, $accuracy, MetalListing::filtered($livewire), $format)
+        );
 
         return $table
             ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
@@ -67,12 +94,23 @@ class TransactionMetalsTable
                     ->state(fn (TransactionMetalMain $record) => fetchpartyname(MetalTransactionKind::partiesOf($record)[0])),
                 TextColumn::make('to_party')->label('To Party')
                     ->state(fn (TransactionMetalMain $record) => ($to = MetalTransactionKind::partiesOf($record)[1]) !== 0 ? fetchpartyname($to) : '-'),
+                TextColumn::make('metal')->label('Metal')
+                    ->visible(fn () => self::showsMetals())
+                    ->state(fn (TransactionMetalMain $record, $livewire) => ($only = MetalListing::filtered($livewire)) !== null
+                        ? Metal::label($only)
+                        : MetalListing::names(self::metalLines($record))),
                 TextColumn::make('tqty')->label('Quantity')->html()
-                    ->state(fn (TransactionMetalMain $record) => new HtmlString(e((string) (self::detail($record)->tqty ?? '')).' <b>Pc(s)</b>')),
+                    ->state(fn (TransactionMetalMain $record, $livewire) => self::showsMetals()
+                        ? $split($record, $livewire, 'quantity', 0, $pieces)
+                        : new HtmlString(e((string) (self::detail($record)->tqty ?? '')).' <b>Pc(s)</b>')),
                 TextColumn::make('tgweight')->label('G.Weight')->html()
-                    ->state(fn (TransactionMetalMain $record) => $grams(self::detail($record)->tgweight ?? 0)),
+                    ->state(fn (TransactionMetalMain $record, $livewire) => self::showsMetals()
+                        ? $split($record, $livewire, 'gweight', $weightAccuracy, $gramsHtml)
+                        : $grams(self::detail($record)->tgweight ?? 0)),
                 TextColumn::make('tpweight')->label('P.Weight')->html()
-                    ->state(fn (TransactionMetalMain $record) => $grams(self::detail($record)->tpweight ?? 0)),
+                    ->state(fn (TransactionMetalMain $record, $livewire) => self::showsMetals()
+                        ? $split($record, $livewire, 'pweight', $weightAccuracy, $gramsHtml)
+                        : $grams(self::detail($record)->tpweight ?? 0)),
                 LegacyList::userColumn('creator', 'Creator'),
                 LegacyList::branchColumn(),
                 TextColumn::make('created')->label('Created')
@@ -90,6 +128,13 @@ class TransactionMetalsTable
                         MetalTransactionKind::P2P => $query->where('to_party', '<>', 0),
                         default => $query,
                     }),
+                // the vouchers with a line of that metal (only the metals the user's branch trades)
+                SelectFilter::make('metal')->label('Metal')
+                    ->options(fn () => MetalListing::options(Legacy::sessionBranch()))
+                    ->visible(fn () => self::showsMetals())
+                    ->query(fn (Builder $query, array $data) => is_numeric($data['value'] ?? null)
+                        ? $query->whereIn('id', Metal::whereItemMetal(DB::table('tbl_transaction_metal')->select('transaction_metal_id'), (int) $data['value']))
+                        : $query),
                 // Pay / Receive only means something for a normal transaction.
                 SelectFilter::make('type')->label('Type')->options(TransactionMetalForm::TYPES)
                     ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)

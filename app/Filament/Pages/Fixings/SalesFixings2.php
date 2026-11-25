@@ -3,12 +3,15 @@
 namespace App\Filament\Pages\Fixings;
 
 use App\Filament\Pages\Reports\ReportPage;
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\SoldMetalFixings\SoldMetalFixingResource;
 use App\Filament\Support\ClosingDateFields;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
+use App\Support\SalesFixingMetal;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
@@ -35,9 +38,14 @@ use Illuminate\Support\Facades\DB;
  *  - the footer quantity uses cfg('exchange_rate_accuracy').
  *
  * Hidden from the sidebar (the legacy sidebar never linked it).
+ *
+ * Added with the metal types: a tab per metal (?metal=, Support\HasMetalTabs without "All metals", Gold
+ * first) — every figure and the list are of that metal (App\Support\SalesFixingMetal); with one metal
+ * there are no tabs and the page is as before.
  */
 class SalesFixings2 extends ReportPage
 {
+    use HasMetalTabs;
     use PrintsReport;
 
     protected static bool $shouldRegisterNavigation = false;
@@ -92,6 +100,7 @@ class SalesFixings2 extends ReportPage
         return $this->report ??= self::build(
             is_string($this->filter('fromdate')) ? $this->filter('fromdate') : null,
             is_string($this->filter('todate')) ? $this->filter('todate') : null,
+            $this->metalId() ?? Metal::GOLD,
         );
     }
 
@@ -100,7 +109,7 @@ class SalesFixings2 extends ReportPage
      *
      * @return array{rows: array<int, array<string, mixed>>, figures: array<string, string>}
      */
-    public static function build(?string $getfromdate, ?string $gettodate): array
+    public static function build(?string $getfromdate, ?string $gettodate, int $metal = Metal::GOLD): array
     {
         $weightAccuracy = self::weightAccuracy();
         $amountAccuracy = self::amountAccuracy();
@@ -110,31 +119,27 @@ class SalesFixings2 extends ReportPage
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
 
-        $netsales = DB::table('tbl_invoice')
-            ->selectRaw('sum(subtotal * exchangerate) as netsales, sum(totalpweight) as netsalesm')
+        $netsales = SalesFixingMetal::net('tbl_invoice', $metal, fn ($q) => $q
             ->where('invoicetype', 2)
             ->where(fn ($q) => $q->where('branch', 2)->orWhere('branch', 4))
-            ->whereBetween('date', [$fromdate, $todate])
-            ->first();
+            ->whereBetween('date', [$fromdate, $todate]));
 
-        $netpurchase = DB::table('tbl_bill')
-            ->selectRaw('sum(subtotal * exchangerate) as netsales, sum(totalpweight) as netsalesm')
+        $netpurchase = SalesFixingMetal::net('tbl_bill', $metal, fn ($q) => $q
             ->where('billtype', 2)
             ->where(fn ($q) => $q->where('branch', 2)->orWhere('branch', 4))
-            ->whereBetween('date', [$fromdate, $todate])
-            ->first();
+            ->whereBetween('date', [$fromdate, $todate]));
 
-        // legacy: "... where branch = branch and ..." (always true)
-        $fixed = DB::table('tbl_sold_metal_fixing')
+        // legacy: "... where branch = branch and ..." (always true); a sales fixing stores no metal: Gold's
+        $fixed = SalesFixingMetal::soldFixings(DB::table('tbl_sold_metal_fixing'), $metal)
             ->selectRaw('sum(amount) as amountfixed, sum(quantity) as quantityrebought')
             ->whereBetween('date', [$fromdate, $todate])
             ->first();
 
-        $fixings = DB::table('tbl_sold_metal_fixing')
+        $fixings = SalesFixingMetal::soldFixings(DB::table('tbl_sold_metal_fixing'), $metal)
             ->whereBetween('date', [$fromdate, $todate])
             ->get();
 
-        [$totalin, $totalout] = SalesFixings3::makingTotals($fromdate, $todate, null);
+        [$totalin, $totalout] = SalesFixings3::makingTotals($fromdate, $todate, null, $metal);
 
         $rows = [];
         $totalquanity = 0.0;

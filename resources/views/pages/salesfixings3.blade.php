@@ -11,7 +11,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-6">
-            <h1>Sales Fixing</h1>
+            <h1>{{ $metalTabs->title('Sales Fixing') }}</h1>
           </div>
         </div>
       </div><!-- /.container-fluid -->
@@ -27,6 +27,9 @@
           <!--<button type="button" class="btn btn-warning btn-flat" style="float:right" data-toggle="modal" data-target="#salesfixingmodal">Enter Fixing</button>-->
         </div>
         <div class="card-body">
+
+        {{-- one metal at a time: Gold | Silver | … (keeps the dates) --}}
+        @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
 
         <div class="daterangefilter">
 
@@ -305,7 +308,7 @@ $('#fromdate,#todate').datepicker({
 
    $("#filterbydate").on("click", function () {
 
-    window.location = window.location.pathname+"?fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val()+"&branch="+branch;
+    window.location = window.location.pathname+"?fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val()+@json($metalTabs->show() ? "&metal=".$metalTabs->current : "")+"&branch="+branch;
 
    });
 

@@ -3,10 +3,13 @@
 namespace App\Filament\Pages\Fixings;
 
 use App\Filament\Pages\Reports\ReportPage;
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
+use App\Support\SalesFixingMetal;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Support\Icons\Heroicon;
@@ -42,9 +45,14 @@ use UnitEnum;
  * Deviation: the legacy page read ?branch= and defaulted to 0, which matches no
  * branch at all (an empty report). The branch is a filter here so the page is
  * usable from the sidebar; leaving it empty reproduces the legacy default.
+ *
+ * Added with the metal types: a tab per metal (?metal=, Support\HasMetalTabs without "All metals", Gold
+ * first) — every figure and the list are of that metal (App\Support\SalesFixingMetal); with one metal
+ * there are no tabs and the page is as before.
  */
 class SalesFixings3 extends ReportPage
 {
+    use HasMetalTabs;
     use PrintsReport;
 
     protected static string|UnitEnum|null $navigationGroup = 'Metal Fixings';
@@ -118,7 +126,14 @@ class SalesFixings3 extends ReportPage
             is_string($this->filter('fromdate')) ? $this->filter('fromdate') : null,
             is_string($this->filter('todate')) ? $this->filter('todate') : null,
             (int) ($this->filter('branch') ?? 0),
+            $this->metalId() ?? Metal::GOLD,
         );
+    }
+
+    /** The tabs are the metals of the page's branch (every metal without one). */
+    protected function metalTabsBranch(): int|string|null
+    {
+        return (int) ($this->filter('branch') ?? 0);
     }
 
     /**
@@ -126,7 +141,7 @@ class SalesFixings3 extends ReportPage
      *
      * @return array{rows: array<int, array<string, mixed>>, figures: array<string, string>}
      */
-    public static function build(?string $getfromdate, ?string $gettodate, int $branch): array
+    public static function build(?string $getfromdate, ?string $gettodate, int $branch, int $metal = Metal::GOLD): array
     {
         $weightAccuracy = self::weightAccuracy();
         $amountAccuracy = self::amountAccuracy();
@@ -135,40 +150,29 @@ class SalesFixings3 extends ReportPage
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
 
-        $netsales = DB::table('tbl_invoice')
-            ->selectRaw('sum(subtotal * exchangerate) as netsales, sum(totalpweight) as netsalesm')
+        $netsales = SalesFixingMetal::net('tbl_invoice', $metal, fn ($q) => $q
             ->where('invoicetype', 2)
             ->where('branch', $branch)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->first();
+            ->whereBetween('date', [$fromdate, $todate]));
 
-        $netpurchase = DB::table('tbl_bill')
-            ->selectRaw('sum(subtotal * exchangerate) as netsales, sum(totalpweight) as netsalesm')
+        $netpurchase = SalesFixingMetal::net('tbl_bill', $metal, fn ($q) => $q
             ->where('billtype', 2)
             ->where('branch', $branch)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->first();
+            ->whereBetween('date', [$fromdate, $todate]));
 
-        $buy = DB::table('tbl_fix_metal')
-            ->selectRaw('sum(amount * exchangerate) as amountfixed, sum(pweight) as quantityrebought')
+        // the fixings of the metal (an old fixing of a mixed document: that metal's part)
+        $fixings = SalesFixingMetal::fixings(DB::table('tbl_fix_metal')
             ->where('branch', $branch)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->where('type', 0)
-            ->first();
+            ->whereBetween('date', [$fromdate, $todate]), $metal);
 
-        $sell = DB::table('tbl_fix_metal')
-            ->selectRaw('sum(amount * exchangerate) as amountfixed, sum(pweight) as quantityrebought')
-            ->where('branch', $branch)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->where('type', 1)
-            ->first();
+        $fixed = fn (int $type) => (object) [
+            'amountfixed' => $fixings->where('type', $type)->sum(fn ($f) => (float) $f->amount * (float) $f->exchangerate),
+            'quantityrebought' => $fixings->where('type', $type)->sum(fn ($f) => (float) $f->pweight),
+        ];
+        $buy = $fixed(0);
+        $sell = $fixed(1);
 
-        $fixings = DB::table('tbl_fix_metal')
-            ->where('branch', $branch)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->get();
-
-        [$totalin, $totalout] = self::makingTotals($fromdate, $todate, $branch);
+        [$totalin, $totalout] = self::makingTotals($fromdate, $todate, $branch, $metal);
 
         $rows = [];
         $totalquanity = 0.0;
@@ -238,11 +242,12 @@ class SalesFixings3 extends ReportPage
 
     /**
      * The "Net Making Cost / Sold" loop of salesfixings3.php (and, with $branch
-     * null, of salesfixing2.php, which ran the same loop over every branch).
+     * null, of salesfixing2.php, which ran the same loop over every branch), of the
+     * invoice lines whose item is of $metal.
      *
      * @return array{0: float, 1: float} [cost, sold]
      */
-    public static function makingTotals(string $fromdate, string $todate, ?int $branch): array
+    public static function makingTotals(string $fromdate, string $todate, ?int $branch, int $metal = Metal::GOLD): array
     {
         $query = DB::table('tbl_invoice_details as t1')
             ->join('tbl_invoice as t2', 't1.invoice_id', '=', 't2.id')
@@ -253,6 +258,7 @@ class SalesFixings3 extends ReportPage
         if ($branch !== null) {
             $query->where('t2.branch', $branch);
         }
+        SalesFixingMetal::makingLines($query, $metal);
 
         $totalout = 0.0;
         $totalin = 0.0;

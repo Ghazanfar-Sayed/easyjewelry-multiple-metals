@@ -7,6 +7,8 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Models\FixMetal;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalListing;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
@@ -14,6 +16,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
 /**
@@ -25,6 +28,11 @@ use Illuminate\Support\HtmlString;
  *  - P.Weight formatted with amount_accuracy (legacy quirk, kept);
  *  - Delete disabled when validateeditanddeletein(19, id) is true (Edit stays enabled, as in legacy);
  *  - delete = ajaxdelete type 19.
+ *
+ * Added with the metal types (App\Support\MetalListing), when the branch trades more than one metal:
+ * a Metal column (the fixing's metal_type_id; the only fixing of a mixed invoice / bill raised before
+ * per-metal fixings shows each metal with its part of the weight) and a Metal filter (the fixings of
+ * that metal, P.Weight and Amount that metal's part). One metal: as before.
  */
 class FixMetalsTable
 {
@@ -35,6 +43,27 @@ class FixMetalsTable
         static $cache = [];
 
         return $cache[$record->id] ??= validateeditanddeletein(self::IN_TYPE, $record->id);
+    }
+
+    /** The fixing's pure weight and amount per metal (MetalListing::fixingParts()). */
+    public static function metalParts(FixMetal $record): array
+    {
+        static $cache = [];
+
+        return $cache[$record->id] ??= MetalListing::fixingParts(collect([(object) [
+            'id' => (int) $record->id,
+            'pweight' => (float) $record->pweight,
+            'amount' => (float) $record->amount,
+            'metal_type_id' => $record->metal_type_id,
+            'invoice_id' => (int) $record->invoice_id,
+            'bill_id' => (int) $record->bill_id,
+        ]]))[(int) $record->id] ?? [];
+    }
+
+    /** Whether the list shows the metals (the branch trades more than one). */
+    public static function showsMetals(): bool
+    {
+        return MetalListing::options(Legacy::sessionBranch()) !== [];
     }
 
     public static function configure(Table $table): Table
@@ -54,9 +83,22 @@ class FixMetalsTable
                 TextColumn::make('fixingrefnumber')->label('Fixing Ref')->searchable(),
                 LegacyList::partyColumn(),
                 TextColumn::make('memo')->label('Memo')->searchable()->wrap(),
+                TextColumn::make('metal')->label('Metal')
+                    ->visible(fn () => self::showsMetals())
+                    ->state(fn (FixMetal $record, $livewire) => ($only = MetalListing::filtered($livewire)) !== null
+                        ? Metal::label($only)
+                        : MetalListing::names(self::metalParts($record))),
+                // several metals (an old fixing of a mixed document): each with its part; the filter: that metal's part
                 TextColumn::make('pweight')->label('P.Weight')->sortable()->html()
-                    ->formatStateUsing(fn ($state) => new HtmlString(number_format((float) $state, $amountAccuracy).' <b>g</b>')),
-                LegacyList::moneyColumn('amount', 'Amount'),
+                    ->formatStateUsing(fn ($state, FixMetal $record, $livewire) => new HtmlString(self::showsMetals()
+                        ? MetalListing::cell(self::metalParts($record), 'pweight', $amountAccuracy, MetalListing::filtered($livewire))
+                        : number_format((float) $state, $amountAccuracy).' <b>g</b>')),
+                LegacyList::moneyColumn('amount', 'Amount')
+                    ->formatStateUsing(fn ($state, FixMetal $record, $livewire) => LegacyList::amount(
+                        self::showsMetals() && ($only = MetalListing::filtered($livewire)) !== null ? (self::metalParts($record)[$only]['amount'] ?? 0) : $state,
+                        $amountAccuracy,
+                        fetchcurrencyabb($record->currency)
+                    )),
                 LegacyList::userColumn('creator', 'Creator'),
                 LegacyList::branchColumn(),
                 LegacyList::timestampColumn('created_at', 'Created'),
@@ -65,6 +107,14 @@ class FixMetalsTable
             ->filters([
                 LegacyList::branchFilter(),
                 LegacyList::dateRangeFilter(),
+                // the fixings with a part of that metal (only the metals the user's branch trades)
+                SelectFilter::make('metal')->label('Metal')
+                    ->options(fn () => MetalListing::options(Legacy::sessionBranch()))
+                    ->visible(fn () => self::showsMetals())
+                    ->query(fn (Builder $query, array $data) => is_numeric($data['value'] ?? null)
+                        ? $query->whereIn('id', MetalListing::fixingIdsOf((int) $data['value'], branch_scope(DB::table('tbl_fix_metal'), 'branch', Legacy::sessionBranch())
+                            ->get(['id', 'pweight', 'amount', 'metal_type_id', 'invoice_id', 'bill_id'])) ?: [0])
+                        : $query),
                 SelectFilter::make('type')->label('Fixing Type')->options([1 => 'Sell (Metal to Currency)', 2 => 'Buy (Currency to Metal)']),
             ])
             ->recordActions([
