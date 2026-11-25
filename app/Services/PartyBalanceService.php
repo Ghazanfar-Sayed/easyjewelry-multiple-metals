@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Party;
 use App\Support\ChequePayment;
+use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -58,8 +59,49 @@ class PartyBalanceService
         return self::compute($partyids, $todate, true);
     }
 
-    /** @return array<int, array<int, array>> */
-    private static function compute(iterable $partyids, ?string $todate, bool $bycreator): array
+    /**
+     * The unfix (pure weight) balance of balances() split by metal (metal types, App\Support\Metal):
+     * party id => [metal type id => pure grams], Gold always present, another metal only once the
+     * party moved some of it. Grams of different metals are never added together on a report, but
+     * summed here they give balances()[$partyid][1] exactly: Gold is what the other metals leave of it.
+     *
+     * Which metal, the way the Trial Balance's metal sheets split the party column
+     * (App\Services\MetalLedgerService): an invoice, bill or return, a metal voucher and a Metal
+     * Opening by the metal of their line items (whatever the header weighs beyond its lines stays
+     * Gold); a fixing by MetalLedgerService::fixingShares(); a position by its metal_type_id; the
+     * party's own metal opening, and a party opening taken from it as shareholder, by
+     * metal_opening_metal_type_id.
+     *
+     * @param  iterable<int|string>  $partyids
+     * @return array<int, array<int, float>>
+     */
+    public static function metalBalances(iterable $partyids, ?string $todate = null): array
+    {
+        $result = [];
+        foreach (self::compute($partyids, $todate, false, true) as $partyid => $bycreator) {
+            $result[$partyid] = $bycreator[self::UNKNOWN];
+        }
+
+        return $result;
+    }
+
+    /**
+     * metalBalances() split by the creator of each movement (balancesByCreator()): party id =>
+     * [creator user id => [metal type id => pure grams]].
+     *
+     * @param  iterable<int|string>  $partyids
+     * @return array<int, array<int, array<int, float>>>
+     */
+    public static function metalBalancesByCreator(iterable $partyids, ?string $todate = null): array
+    {
+        return self::compute($partyids, $todate, true, true);
+    }
+
+    /**
+     * @return array<int, array<int, array>> the fetchpartbal() arrays, or with $permetal the
+     *                                       [metal => pure grams] of their unfix balance
+     */
+    private static function compute(iterable $partyids, ?string $todate, bool $bycreator, bool $permetal = false): array
     {
         $ids = [];
         foreach ($partyids as $id) {
@@ -177,6 +219,10 @@ class PartyBalanceService
             $cid = $bycreator ? max(0, (int) $opening->creator) : self::UNKNOWN;
             $openingsfrom[$opening->shareholder][$cid]['metal'] = ($openingsfrom[$opening->shareholder][$cid]['metal'] ?? 0.0) + $opening->metal;
             $openingsfrom[$opening->shareholder][$cid]['money'] = ($openingsfrom[$opening->shareholder][$cid]['money'] ?? 0.0) + $opening->money;
+            // a party opening's metal is its own metal_opening_metal_type_id
+            if ($opening->metal_type !== Metal::GOLD) {
+                $openingsfrom[$opening->shareholder][$cid]['metals'][$opening->metal_type] = ($openingsfrom[$opening->shareholder][$cid]['metals'][$opening->metal_type] ?? 0.0) + $opening->metal;
+            }
         }
 
         $parties = [];
@@ -186,6 +232,10 @@ class PartyBalanceService
             }
         }
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
+
+        // the metals but Gold: [party => [creator => [metal => signed pure grams]]]; Gold is the rest
+        $others = $permetal ? self::otherMetals($ids, $range, $bycreator) : [];
+        $otherIds = array_values(array_diff(array_keys(Metal::all()), [Metal::GOLD]));
 
         $result = [];
         foreach ($ids as $partyid) {
@@ -201,9 +251,11 @@ class PartyBalanceService
             }
             // the party's own opening counts under whoever recorded it
             $openingcreator = $bycreator ? max(0, (int) ($party->opening_editor ?? 0)) : self::UNKNOWN;
+            // and its metal is the one picked on it (Gold when none)
+            $openingmetal = Metal::normalise($party->metal_opening_metal_type_id ?? null);
 
             if ($bycreator) {
-                $creators = array_keys(($sums[$partyid] ?? []) + ($openingsfrom[$partyid] ?? []));
+                $creators = array_keys(($sums[$partyid] ?? []) + ($openingsfrom[$partyid] ?? []) + ($others[$partyid] ?? []));
                 if ($unfixopening != 0 || $fixopening != 0) {
                     $creators[] = $openingcreator;
                 }
@@ -240,6 +292,23 @@ class PartyBalanceService
                     + ($v('salesunfixg') + $v('payunfixg') + $v('payunfix1g') + $v('purchasereturnunfixg'))
                     - ($v('purchaseunfixg') + $v('receiveunfixg') + $v('receiveunfix1g') + $v('salesreturnunfixg') + $v('openingunfixg'));
 
+                if ($permetal) {
+                    // the other metals' grams, then Gold: what they leave of the unfix balance
+                    $metals = [];
+                    foreach ($otherIds as $metal) {
+                        $grams = ($others[$partyid][$cid][$metal] ?? 0.0) - ($openingsfrom[$partyid][$cid]['metals'][$metal] ?? 0.0);
+                        if ($cid === $openingcreator && $metal === $openingmetal) {
+                            $grams += $unfixopening;
+                        }
+                        if ($grams != 0.0 || isset($others[$partyid][$cid][$metal])) {
+                            $metals[$metal] = $grams;
+                        }
+                    }
+                    $result[$partyid][$cid] = [Metal::GOLD => $unfix_balance - array_sum($metals)] + $metals;
+
+                    continue;
+                }
+
                 $result[$partyid][$cid] = [
                     $party->party_name ?? '',
                     $unfix_balance,
@@ -253,5 +322,126 @@ class PartyBalanceService
         }
 
         return $result;
+    }
+
+    /**
+     * The movements of the metals other than Gold in the unfix balance, signed as compute() adds them
+     * up: party id => [creator => [metal => pure grams]] (the parties' own openings are compute()'s).
+     * Nothing to read while Gold is the only metal.
+     *
+     * @param  list<int>  $ids
+     * @param  array{0: string, 1: string}  $range
+     * @return array<int, array<int, array<int, float>>>
+     */
+    private static function otherMetals(array $ids, array $range, bool $bycreator): array
+    {
+        $others = array_values(array_diff(array_keys(Metal::all()), [Metal::GOLD]));
+        if ($others === [] || $ids === []) {
+            return [];
+        }
+
+        $out = [];
+        $add = function (int $party, int $creator, int $metal, float $grams) use (&$out, $bycreator) {
+            $cid = $bycreator ? max(0, $creator) : self::UNKNOWN;
+            $out[$party][$cid][$metal] = ($out[$party][$cid][$metal] ?? 0.0) + $grams;
+        };
+        $OZ = 31.1035;
+
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            // invoices, bills and returns (Unfix only) by the metal of their lines: sales and purchase
+            // returns put the metal on the party (+), purchases and sales returns take it off (−)
+            foreach ([
+                ['tbl_invoice', 'tbl_invoice_details', 'invoice_id', 'invoicetype', 1],
+                ['tbl_purchase_return', 'tbl_purchase_return_details', 'purchasereturn_id', 'purchasereturntype', 1],
+                ['tbl_bill', 'tbl_bill_details', 'bill_id', 'billtype', -1],
+                ['tbl_sales_return', 'tbl_sales_return_details', 'salesreturn_id', 'salesreturntype', -1],
+            ] as [$header, $details, $key, $type, $sign]) {
+                $rows = DB::table($details.' as d')
+                    ->join($header.' as h', 'h.id', '=', 'd.'.$key)
+                    ->join('tbl_item as i', 'i.id', '=', 'd.item_id')
+                    ->whereIn('h.party', $chunk)
+                    ->where('h.'.$type, 1)
+                    ->whereBetween('h.date', $range)
+                    ->whereIn('i.metal_type_id', $others)
+                    ->groupBy('h.party', 'h.creator', 'i.metal_type_id')
+                    ->get(['h.party', 'h.creator', 'i.metal_type_id as metal', DB::raw('coalesce(sum(d.pweight), 0) as grams')]);
+                foreach ($rows as $row) {
+                    $add((int) $row->party, (int) $row->creator, (int) $row->metal, $sign * (float) $row->grams);
+                }
+            }
+
+            // metal vouchers, one line per item: paid to the party (type 1) +, received from it (type 2) −;
+            // the to_party side of a P2P the other way round
+            foreach (['party' => 1, 'to_party' => 2] as $column => $payType) {
+                $rows = DB::table('tbl_transaction_metal as t')
+                    ->join('tbl_item as i', 'i.id', '=', 't.item_id')
+                    ->whereIn('t.'.$column, $chunk)
+                    ->whereIn('t.type', [1, 2])
+                    ->whereBetween('t.date', $range)
+                    ->whereIn('i.metal_type_id', $others)
+                    ->groupBy('t.'.$column, 't.creator', 'i.metal_type_id', 't.type')
+                    ->get(['t.'.$column.' as party', 't.creator', 't.type', 'i.metal_type_id as metal', DB::raw('coalesce(sum(t.pweight), 0) as grams')]);
+                foreach ($rows as $row) {
+                    $add((int) $row->party, (int) $row->creator, (int) $row->metal, ((int) $row->type === $payType ? 1 : -1) * (float) $row->grams);
+                }
+            }
+
+            // Metal Openings with this shareholder in their "From" (−), by the metal of their lines
+            $rows = DB::table('tbl_opening_details as od')
+                ->join('tbl_opening as o', 'o.id', '=', 'od.opening_id')
+                ->join('tbl_item as i', 'i.id', '=', 'od.item_id')
+                ->whereIn('o.from_party', $chunk)
+                ->whereBetween('o.date', $range)
+                ->whereIn('i.metal_type_id', $others)
+                ->groupBy('o.from_party', 'o.creator', 'i.metal_type_id')
+                ->get(['o.from_party as party', 'o.creator', 'i.metal_type_id as metal', DB::raw('coalesce(sum(od.pweight), 0) as grams')]);
+            foreach ($rows as $row) {
+                $add((int) $row->party, (int) $row->creator, (int) $row->metal, -(float) $row->grams);
+            }
+
+            // positions by their own metal (no creator column): open buy +, open sell −; closing reverses
+            $rows = DB::table('tbl_position')
+                ->whereIn('party', $chunk)
+                ->whereIn('type', [1, 2])
+                ->whereBetween('date', $range)
+                ->whereIn('metal_type_id', $others)
+                ->groupBy('party', 'metal_type_id', 'type')
+                ->get(['party', 'type', 'metal_type_id as metal', DB::raw('coalesce(sum(quantity), 0) as quantity')]);
+            foreach ($rows as $row) {
+                $add((int) $row->party, self::UNKNOWN, (int) $row->metal, ((int) $row->type === 1 ? 1 : -1) * (float) $row->quantity * $OZ);
+            }
+            $rows = DB::table('tbl_closed_position as c')
+                ->join('tbl_position as o', 'o.id', '=', 'c.positionid')
+                ->whereIn('o.party', $chunk)
+                ->whereIn('o.type', [1, 2])
+                ->whereBetween('c.date', $range)
+                ->whereIn('o.metal_type_id', $others)
+                ->groupBy('o.party', 'o.metal_type_id', 'o.type')
+                ->get(['o.party', 'o.type', 'o.metal_type_id as metal', DB::raw('coalesce(sum(c.quantity), 0) as quantity')]);
+            foreach ($rows as $row) {
+                $add((int) $row->party, self::UNKNOWN, (int) $row->metal, ((int) $row->type === 1 ? -1 : 1) * (float) $row->quantity * $OZ);
+            }
+
+            // fixings: a buy (type 0) +, a sell (type 1) −, each metal's part as the Trial Balance splits it
+            $fixings = DB::table('tbl_fix_metal')
+                ->whereIn('party', $chunk)
+                ->whereIn('type', [0, 1])
+                ->whereBetween('date', $range)
+                ->get(['id', 'party', 'creator', 'type', 'pweight']);
+            if ($fixings->isNotEmpty()) {
+                $ledger = new MetalLedgerService;
+                foreach ($others as $metal) {
+                    $shares = $ledger->fixingShares($metal, $fixings->pluck('id'));
+                    foreach ($fixings as $fixing) {
+                        $share = $shares[(int) $fixing->id] ?? 0.0;
+                        if ($share != 0.0) {
+                            $add((int) $fixing->party, (int) $fixing->creator, $metal, ((int) $fixing->type === 0 ? 1 : -1) * (float) $fixing->pweight * $share);
+                        }
+                    }
+                }
+            }
+        }
+
+        return $out;
     }
 }
