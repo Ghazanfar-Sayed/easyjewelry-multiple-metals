@@ -14,6 +14,7 @@ use App\Services\Reports\ReportCell;
 use App\Support\ChequePayment;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\MetalTabs;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -52,9 +53,10 @@ use UnitEnum;
  *
  * Added with the metal types: a tab per metal the PARTY's branch trades (?metal=, Support\HasMetalTabs,
  * App\Services\PartyStatementMetals), "All metals" first and the default: the currency ledger only
- * (the rows that move money, no gram column); a metal tab: that metal's ledger — its opening, the rows
- * with its part of the pure weight and of the amount, running balances and its closing (the gross
- * weight is not split by metal, so it is not shown there). With one metal there is no tab bar and the
+ * (the rows that move money, no gram column); a metal tab: that metal's ledger in grams only — its
+ * opening, the rows that move that metal with its pure weight, the running gram balance and its closing
+ * (no currency: money lives on "All metals" only; the gross weight is not split by metal, so it is not
+ * shown there either). With one metal there is no tab bar and the
  * page is the gross + pure + currency ledger it always was.
  */
 class PartyStatement extends Page implements HasTable
@@ -147,11 +149,45 @@ class PartyStatement extends Page implements HasTable
         $query = array_filter([
             'fromdate' => $this->filterDate('fromdate'),
             'todate' => $this->filterDate('todate'),
-            // the open metal tab: the sheet prints that metal only ("All metals": every metal)
+            // the open metal tab: the sheet prints that metal's grams only ("All metals": the currency
+            // ledger, then every metal's grams)
             'metal' => $this->metalTabs()->show() ? $this->metalTabs()->current : null,
         ], fn ($v) => $v !== null && $v !== '');
 
         return url('/admin/print/party-statement/'.$this->party).($query ? '?'.http_build_query($query) : '');
+    }
+
+    /**
+     * What the print sheet (/admin/print/party-statement/{party}, filament.print.party-statement)
+     * prints for the tab ?metal= asked for, added to build()'s data as `print`:
+     *   - 'combined': one metal (no tab bar) — the sheet it always was: the metal's pure weight and the
+     *     amount side by side, and the summary;
+     *   - 'all' ("All metals", the default with more metals): the currency ledger (`currency_rows`),
+     *     then every metal's grams (gramSection(): no money, no money-only rows), and the summary;
+     *   - 'metal' (a metal tab): that metal's grams only (gramSectionOf()) and its closing.
+     *
+     * @param  array<string, mixed>  $data  build()
+     * @return array<string, mixed>
+     */
+    public static function printSheet(array $data, mixed $metalKey): array
+    {
+        $tabs = MetalTabs::make($data['branch'], $metalKey, true);
+        $weight = (int) $data['weight_accuracy'];
+        $amount = (int) $data['amount_accuracy'];
+
+        if (! $tabs->show()) {
+            return $data + ['print' => 'combined'];
+        }
+
+        if ($tabs->isAll()) {
+            $data['sections'] = array_map(PartyStatementMetals::gramSection(...), $data['sections']);
+
+            return ['print' => 'all'] + $data;
+        }
+
+        $data['sections'] = [PartyStatementMetals::gramSectionOf($data['sections'], (int) $tabs->metal(), $weight, $amount)];
+
+        return ['print' => 'metal'] + $data;
     }
 
     // ---------------------------------------------------------------- metal tabs
@@ -180,7 +216,7 @@ class PartyStatement extends Page implements HasTable
 
     /**
      * The rows of the open tab: the whole ledger (no tab bar), the currency ledger ("All metals") or
-     * one metal's (PartyStatementMetals::sectionOf()).
+     * one metal's in grams only (PartyStatementMetals::gramSectionOf(): money lives on "All metals").
      *
      * @return array<int, array<string, mixed>>
      */
@@ -193,7 +229,7 @@ class PartyStatement extends Page implements HasTable
 
         $rows = $tabs->isAll()
             ? $statement['currency_rows']
-            : PartyStatementMetals::sectionOf($statement['sections'], (int) $tabs->metal(), $statement['weight_accuracy'], $statement['amount_accuracy'])['rows'];
+            : PartyStatementMetals::gramSectionOf($statement['sections'], (int) $tabs->metal(), $statement['weight_accuracy'], $statement['amount_accuracy'])['rows'];
 
         return array_map(fn (array $r) => $r + ['edit_url' => null, 'currencyabb' => $statement['currencyabb']], $rows);
     }
@@ -324,8 +360,8 @@ class PartyStatement extends Page implements HasTable
     }
 
     /**
-     * The columns of a metal tab: "All metals" the currency ones only, a metal its pure weight (no
-     * gross: it is not split by metal) and its part of the amount.
+     * The columns of a metal tab: "All metals" the currency ones only, a metal its pure weight only (no
+     * gross: it is not split by metal; no currency: money lives on "All metals").
      *
      * @return list<TextColumn>
      */
@@ -351,6 +387,8 @@ class PartyStatement extends Page implements HasTable
                 ->formatStateUsing(fn ($state) => self::weightHtml($state, $weight));
             $columns[] = TextColumn::make('metal_balance')->label($metal.' Balance (pure)')->html()->alignEnd()
                 ->formatStateUsing(fn ($state) => self::weightHtml($state, $weight, drcr: true));
+
+            return $columns;
         }
 
         return [
@@ -377,11 +415,10 @@ class PartyStatement extends Page implements HasTable
         }
 
         if ($tabs->show()) {
-            $section = PartyStatementMetals::sectionOf($data['sections'], (int) $tabs->metal(), $weight, $amount);
+            $section = PartyStatementMetals::gramSectionOf($data['sections'], (int) $tabs->metal(), $weight, $amount);
 
             return new HtmlString(
                 'Closing balance &mdash; '.e((string) $tabs->label()).' (pure): '.self::weightHtml($section['closing_metal'], $weight, drcr: true)->toHtml()
-                .' &nbsp;&middot;&nbsp; Its currency part: '.self::amountHtml($section['closing_currency'], $amount, $data['currencyabb'], drcr: true)->toHtml()
             );
         }
 

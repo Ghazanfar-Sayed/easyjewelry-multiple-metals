@@ -16,9 +16,10 @@ use Illuminate\Support\Facades\DB;
  *
  * Added with the metal types: a tab per metal the PARTY's branch trades (?metal=, App\Support\MetalTabs),
  * "All metals" first and the default — the currency ledger only (the rows that move money, no gram
- * column) — and on a metal tab that metal's ledger: its opening, the rows with its part of the pure
- * weight and of the amount, running balances, its closing (App\Services\PartyStatementMetals, the
- * Filament page's code; no gross weight there, it is not split by metal). With one metal there is no
+ * column) — and on a metal tab that metal's ledger in grams only: its opening, the rows that move that
+ * metal with its pure weight, the running gram balance, its closing (App\Services\PartyStatementMetals,
+ * the Filament page's code; no gross weight there, it is not split by metal; no money, it lives on
+ * "All metals" only, so a currency voucher or a journal is not on a metal tab). With one metal there is no
  * tab bar and both pages are the legacy ledger, unchanged. The tabbed table is partials.partystatement-tab.
  */
 class PartystatementController extends PageController
@@ -133,7 +134,8 @@ class PartystatementController extends PageController
                 $prior = $this->ledgerRows($id, ['1970-01-01', date('Y-m-d', strtotime($fromdate.' -1 day'))], $grams_per_ounce_rate_raw, $amount_accuracy, Party::openingsFrom([$id]), true);
             }
             $sections = PartyStatementMetals::sections($rowparty, [(float) $metal_balance, (float) $currency_balance], $rows, $prior, $weight_accuracy, $amount_accuracy);
-            $tab = PartyStatementMetals::sectionOf($sections, $tabmetal, $weight_accuracy, $amount_accuracy);
+            // grams only: money lives on the "All metals" tab
+            $tab = PartyStatementMetals::gramSectionOf($sections, $tabmetal, $weight_accuracy, $amount_accuracy);
         }
         $tabtitle = $metalTabs->title($title);
 

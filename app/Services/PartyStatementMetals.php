@@ -19,6 +19,10 @@ use Illuminate\Support\Facades\DB;
  * amounts of all sections add up to the party's balance and each metal's closing is
  * PartyBalanceService::metalBalances() of that metal.
  *
+ * What the screens show of it: a metal tab is grams only (gramSectionOf(): no currency, no money-only
+ * rows); money lives only on the "All metals" tab (currencyRows()). The split amounts stay in
+ * sections() for the combined print of a party with one metal.
+ *
  * Which metal, as PartyBalanceService and the Trial Balance's metal sheets split them: a document, a
  * metal voucher and a Metal Opening by the metal of their line items; a fixing by
  * MetalLedgerService::fixingShares(); a position and a party opening by their own metal.
@@ -198,6 +202,47 @@ final class PartyStatementMetals
         }
 
         return self::section($metal, Metal::label($metal), 0.0, 0.0, [], $weight, $amount);
+    }
+
+    /**
+     * A metal tab (both UIs, and the print sheet of a metal tab): grams only — money lives only on
+     * the "All metals" tab. That metal's opening, the rows that move that metal (its pure weight
+     * debit / credit and running balance) and its closing; a row that moves none of it (a currency
+     * voucher, a journal, a fixing's or document's money of another metal) is left out, and no
+     * currency field is kept. The closing is PartyBalanceService::metalBalances() of that metal.
+     *
+     * @param  list<array<string, mixed>>  $sections  sections()
+     * @return array{metal: int, name: string, rows: list<array<string, mixed>>, closing_metal: float}
+     */
+    public static function gramSectionOf(array $sections, int $metal, int $weight, int $amount): array
+    {
+        return self::gramSection(self::sectionOf($sections, $metal, $weight, $amount));
+    }
+
+    /**
+     * One section of sections() as grams only (see gramSectionOf()).
+     *
+     * @param  array{metal: int, name: string, rows: list<array<string, mixed>>, closing_metal: float}  $section
+     * @return array{metal: int, name: string, rows: list<array<string, mixed>>, closing_metal: float}
+     */
+    public static function gramSection(array $section): array
+    {
+        $money = ['currency_debit', 'currency_credit', 'currency_balance'];
+        $rows = [];
+        foreach ($section['rows'] as $i => $r) {
+            // the opening row stays; a row that moves none of this metal goes
+            if ($i > 0 && abs((float) $r['metal_debit']) + abs((float) $r['metal_credit']) <= 0.0000001) {
+                continue;
+            }
+            $rows[] = array_diff_key($r, array_flip($money));
+        }
+
+        return [
+            'metal' => $section['metal'],
+            'name' => $section['name'],
+            'rows' => $rows,
+            'closing_metal' => $section['closing_metal'],
+        ];
     }
 
     /**

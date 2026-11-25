@@ -19,8 +19,10 @@ use Tests\TestCase;
 /**
  * The metal tabs of the Party Statement (Filament page + print, Classic /partystatement and
  * /partystatement1): "All metals" is the currency ledger with no gram column, a metal tab is that
- * metal's ledger whose closing is PartyBalanceService::metalBalances() of the metal, and the party of
- * a branch trading one metal keeps the legacy gross + pure + currency ledger without a tab bar.
+ * metal's ledger in grams only (no currency column, no row that moves no metal of it) whose closing is
+ * PartyBalanceService::metalBalances() of the metal, and the party of a branch trading one metal keeps
+ * the legacy gross + pure + currency ledger without a tab bar. The print follows the tab: a metal its
+ * grams, "All metals" the currency ledger and every metal's grams, one metal the combined sheet.
  *
  * A branch trading Gold and "PSM Silver"; its party has a 15 g silver credit opening, an Unfix
  * purchase of 30 g gold + 70 g silver (making 30 + 70), an Unfix gold sale of 20 g (making 50), a
@@ -132,6 +134,43 @@ class PartyStatementMetalTabsTest extends TestCase
         $this->assertEqualsWithDelta(-85, PartyStatementMetals::sectionOf($later['sections'], $this->silver, $w, $a)['rows'][0]['metal_balance'], 1e-6);
     }
 
+    public function test_a_metal_tab_is_grams_only_and_closes_at_the_party_metal_balance(): void
+    {
+        $balances = PartyBalanceService::metalBalances([$this->party])[$this->party];
+        $w = (int) cfg('weight_accuracy');
+        $a = (int) cfg('amount_accuracy');
+
+        foreach ([null, '2026-03-03'] as $from) {
+            $data = PartyStatement::build($this->party, $from, null);
+
+            foreach ([Metal::GOLD, $this->silver] as $metal) {
+                $tab = PartyStatementMetals::gramSectionOf($data['sections'], $metal, $w, $a);
+                $this->assertEqualsWithDelta($balances[$metal], $tab['closing_metal'], 1e-6, 'metal '.$metal);
+                $this->assertArrayNotHasKey('closing_currency', $tab);
+
+                // the last running balance is the closing; no row without grams of this metal
+                $this->assertEqualsWithDelta($tab['closing_metal'], end($tab['rows'])['metal_balance'], 1e-6);
+                foreach ($tab['rows'] as $i => $r) {
+                    foreach (['currency_debit', 'currency_credit', 'currency_balance'] as $money) {
+                        $this->assertArrayNotHasKey($money, $r);
+                    }
+                    if ($i > 0) {
+                        $this->assertGreaterThan(0, abs((float) $r['metal_debit']) + abs((float) $r['metal_credit']), $r['type']);
+                    }
+                }
+            }
+        }
+
+        // the money-only receipt is on no metal tab (it used to sit under Gold), only on "All metals"
+        $data = PartyStatement::build($this->party, null, null);
+        $this->assertSame(['Opening Balance', 'Metal Purchase', 'Metal Sales'], array_column(PartyStatementMetals::gramSectionOf($data['sections'], Metal::GOLD, $w, $a)['rows'], 'type'));
+        $silverTypes = array_column(PartyStatementMetals::gramSectionOf($data['sections'], $this->silver, $w, $a)['rows'], 'type');
+        $this->assertCount(4, $silverTypes);
+        $this->assertNotContains('Currency Transaction (Receive)', $silverTypes);
+        $this->assertContains('Metal Fixing', $silverTypes);
+        $this->assertContains('Currency Transaction (Receive)', array_column($data['currency_rows'], 'type'));
+    }
+
     // ------------------------------------------------------------------ Filament
 
     public function test_the_filament_statement_has_all_metals_and_a_tab_per_metal(): void
@@ -151,7 +190,7 @@ class PartyStatementMetalTabsTest extends TestCase
             ->assertSee('PSM-BILL')
             ->assertSee('PSM-CASH')
             ->assertDontSee('PSM-SILVERIN');
-        // its print is every metal's section
+        // its print is the currency ledger and every metal's grams
         $this->assertStringContainsString('metal=all', $all->instance()->printUrl());
 
         // Silver: its rows only, never the gold sale
@@ -164,6 +203,11 @@ class PartyStatementMetalTabsTest extends TestCase
             ->assertSee('PSM-SILVERIN')
             ->assertDontSee('PSM-GOLDSALE')
             ->assertDontSee('Gross Metal')
+            // grams only: no currency column, no money-only row, no currency closing
+            ->assertDontSee('Currency Debit')
+            ->assertDontSee('Currency Balance')
+            ->assertDontSee('PSM-CASH')
+            ->assertDontSee('currency part')
             ->assertSee(number_format(-100, (int) cfg('weight_accuracy')).' <b>g</b> <b>CR</b>', false);
         $this->assertStringContainsString('metal=metal-'.$this->silver, $silver->instance()->printUrl());
 
@@ -174,6 +218,9 @@ class PartyStatementMetalTabsTest extends TestCase
             ->assertSee('Party Statement — Gold')
             ->assertSee('PSM-GOLDSALE')
             ->assertDontSee('PSM-SILVERIN')
+            // the currency receipt used to sit under Gold: now on "All metals" only
+            ->assertDontSee('PSM-CASH')
+            ->assertDontSee('Currency Balance')
             ->assertSee(number_format(-10, (int) cfg('weight_accuracy')).' <b>g</b> <b>CR</b>', false);
     }
 
@@ -192,13 +239,43 @@ class PartyStatementMetalTabsTest extends TestCase
 
     public function test_the_print_of_a_metal_tab_prints_that_metal(): void
     {
+        $w = (int) cfg('weight_accuracy');
+
+        // a metal tab: that metal's grams only, no amount anywhere
         $sheet = $this->actingAs($this->admin)->get('/admin/print/party-statement/'.$this->party.'?metal=metal-'.$this->silver)->assertOk();
         $sheet->assertSee('<div class="metal-title">PSM SILVER</div>', false)
-            ->assertDontSee('<div class="metal-title">GOLD</div>', false);
+            ->assertDontSee('<div class="metal-title">GOLD</div>', false)
+            ->assertDontSee('Amount (')
+            ->assertDontSee('AMOUNT (')
+            ->assertDontSee('Total Amount')
+            ->assertDontSee('PSM-CASH')
+            ->assertSee(number_format(-100, $w).' g CR');
+        $this->assertStringNotContainsString('class="statement currency"', $sheet->getContent());
 
-        $this->actingAs($this->admin)->get('/admin/print/party-statement/'.$this->party)->assertOk()
-            ->assertSee('<div class="metal-title">PSM SILVER</div>', false)
-            ->assertSee('<div class="metal-title">GOLD</div>', false);
+        // "All metals" (also with no ?metal=): the currency ledger, then every metal's grams
+        foreach (['?metal=all', ''] as $query) {
+            $all = $this->actingAs($this->admin)->get('/admin/print/party-statement/'.$this->party.$query)->assertOk()
+                ->assertSee('<div class="metal-title">PSM SILVER</div>', false)
+                ->assertSee('<div class="metal-title">GOLD</div>', false)
+                ->assertSee('Total Amount')
+                ->getContent();
+            $start = strpos($all, 'class="statement currency"');
+            $this->assertNotFalse($start, 'the currency ledger'.$query);
+            $currency = substr($all, $start, strpos($all, '</table>', $start) - $start);
+            $this->assertStringContainsString('PSM-CASH', $currency);
+            $this->assertStringNotContainsString('PSM-SILVERIN', $currency);
+            // the metal sections after it carry no amount column
+            $this->assertSame(1, substr_count($all, 'AMOUNT ('), 'one amount table'.$query);
+            $this->assertSame(0, substr_count($all, 'Amount ('), 'no amount column'.$query);
+            $this->assertSame(1, substr_count($all, 'PSM-CASH'), 'the receipt only in the currency ledger'.$query);
+        }
+
+        // one metal (no tab bar): the combined sheet, pure weight and amount side by side
+        $this->admin->branch = $this->goldBranch;
+        $this->actingAs($this->admin)->get('/admin/print/party-statement/'.$this->goldParty)->assertOk()
+            ->assertSee('<div class="metal-title">GOLD</div>', false)
+            ->assertSee('Amount (')
+            ->assertDontSee('class="statement currency"', false);
     }
 
     // ------------------------------------------------------------------ Classic
@@ -225,13 +302,18 @@ class PartyStatementMetalTabsTest extends TestCase
             $this->assertStringNotContainsString('PSM-GOLDSALE', $table, $page);
             $this->assertStringContainsString('PSM Silver Closing Balance', $table, $page);
             $this->assertStringContainsString(number_format(-100, (int) cfg('weight_accuracy')).' <b>g</b> <b>CR</b>', $table, $page);
-            // 70 of the bill's 100 g are silver: 70 g and 70 of its making
+            // 70 of the bill's 100 g are silver
             $this->assertStringContainsString(number_format(70, (int) cfg('weight_accuracy')).' <b>g</b>', $table, $page);
+            // grams only: no currency column, no money-only row
+            $this->assertStringNotContainsString('Currency', $table, $page);
+            $this->assertStringNotContainsString('PSM-CASH', $table, $page);
 
             $gold = $this->actingAs($this->admin)->get($page.'?id='.$this->party.'&metal=gold')->assertOk();
             $table = $this->tabTable($gold->getContent());
             $this->assertStringContainsString('PSM-GOLDSALE', $table, $page);
             $this->assertStringNotContainsString('PSM-SILVERIN', $table, $page);
+            $this->assertStringNotContainsString('PSM-CASH', $table, $page);
+            $this->assertStringNotContainsString('Currency', $table, $page);
             $this->assertStringContainsString(number_format(-10, (int) cfg('weight_accuracy')).' <b>g</b> <b>CR</b>', $table, $page);
         }
     }
