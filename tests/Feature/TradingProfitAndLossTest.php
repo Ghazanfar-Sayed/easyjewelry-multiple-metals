@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\TradingProfitService;
 use App\Services\TrialBalanceService;
+use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\Concerns\InsertsLegacyRows;
@@ -42,6 +43,12 @@ class TradingProfitAndLossTest extends TestCase
 
         DB::beginTransaction();
 
+        // the branch trades Gold only, so the pages have no metal tabs and read exactly as before the
+        // metal types (the tabs are TradingProfitMetalTabsTest's)
+        DB::table('tbl_branch_metal_type')->where('branch_id', self::BRANCH)->delete();
+        DB::table('tbl_branch_metal_type')->insert(['branch_id' => self::BRANCH, 'metal_type_id' => Metal::GOLD]);
+        Metal::flush();
+
         $this->artisan('ej:seed-pnl-guidance', [
             '--branch' => self::BRANCH,
             '--date' => self::DATE,
@@ -52,6 +59,7 @@ class TradingProfitAndLossTest extends TestCase
     protected function tearDown(): void
     {
         DB::rollBack();
+        Metal::flush();
 
         parent::tearDown();
     }

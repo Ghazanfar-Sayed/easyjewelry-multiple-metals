@@ -1,4 +1,6 @@
-{{-- Added after the port — Profit & Loss Statement (App\Services\TradingProfitService) --}}
+{{-- Added after the port — Profit & Loss Statement (App\Services\TradingProfitService).
+     Metal tabs (?metal=, App\Support\MetalTabs): "All metals" is money only ($showgrams false), a
+     metal tab that metal's lines and grams; $metalname names the price / summary ("Silver Price"). --}}
 @extends('layouts.app')
 
 @push('head')
@@ -40,7 +42,7 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Profit &amp; Loss Statement
+          <h3 class="card-title">{{ $pagetitle }}
             <small class="d-block text-muted" style="font-weight:400">What the business earned in the period: metal and making sold against the priced metal bought</small>
           </h3>
           <h3 class="card-title" style="float:right">{{ $pnl['branch'] }} &nbsp; {{ $periods[$period] }}@if ($period !== 'all') &nbsp; {{ date('d/M/Y', strtotime($pnl['from'])) }} &ndash; {{ date('d/M/Y', strtotime($pnl['to'])) }}@endif</h3>
@@ -104,11 +106,17 @@
         </div>
 
         <br>
+        @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
+        @if ($metal !== null)
+          <p class="pnl-note">{{ \App\Services\TradeReportMetal::NOTE }} Expenses and other income belong to no metal: they are on All metals only.</p>
+        @elseif (! $showgrams)
+          <p class="pnl-note">All metals: money only. Open a metal tab for its grams.</p>
+        @endif
 
         @php
           $sides = [
             ['key' => 'sell', 'title' => 'Sales Summary', 'subtitle' => 'metal and making that left the company', 'making' => true],
-            // priced gold only: no making, so no Total either (it would be Gold Price again)
+            // priced metal only: no making, so no Total either (it would be the Metal Price again)
             ['key' => 'buy',  'title' => 'Purchase Summary', 'subtitle' => 'priced metal that came in', 'making' => false],
           ];
         @endphp
@@ -122,8 +130,10 @@
               <tr>
                 <th>Transaction</th>
                 <th>Type</th>
-                <th class="num">Pure Amount</th>
-                <th class="num">Gold Price</th>
+                @if ($showgrams)
+                  <th class="num">Pure Amount</th>
+                @endif
+                <th class="num">{{ $metalname }} Price</th>
                 @if ($side['making'])
                   <th class="num">Making</th>
                   <th class="num" title="The stock making of what went out; for reading only, not part of Total">Making Cost</th>
@@ -136,10 +146,12 @@
                 <tr>
                   <td>{{ $row['label'] }}</td>
                   <td>{{ $row['type'] }}</td>
+                  @if ($showgrams)
                   <td class="num {{ $row['pure_counted'] ? '' : 'pnl-unfixed' }}"
                       title="{{ $row['pure_counted'] ? '' : 'Unfixed: the price of this metal has not been agreed yet, so it is not part of Total Pure Fix' }}">
                     {{ number_format($row['pure'], $weight_accuracy) }} <b>g</b>
                   </td>
+                  @endif
                   <td class="num">{{ number_format($row['gold'], $amount_accuracy) }}</td>
                   @if ($side['making'])
                     <td class="num">{{ number_format($row['making'], $amount_accuracy) }}</td>
@@ -153,8 +165,10 @@
               {{-- on the purchase side it would repeat the Purchase Summary line below it --}}
               @if ($side['making'])
               <tr class="pnl-total">
-                <td colspan="2">Total Pure Fix</td>
-                <td class="num">{{ number_format($totals['pure'], $weight_accuracy) }} <b>g</b></td>
+                <td colspan="2">{{ $showgrams ? 'Total Pure Fix' : 'Total' }}</td>
+                @if ($showgrams)
+                  <td class="num">{{ number_format($totals['pure'], $weight_accuracy) }} <b>g</b></td>
+                @endif
                 <td class="num">{{ number_format($totals['gold'], $amount_accuracy) }}</td>
                 <td class="num">{{ number_format($totals['making'], $amount_accuracy) }}</td>
                 <td class="num">{{ number_format($totals['making_cost'], $amount_accuracy) }}</td>
@@ -163,20 +177,26 @@
               @endif
               <tr class="pnl-summary">
                 <td colspan="2">{{ $side['title'] }}</td>
-                <td class="num">{{ number_format($totals['pure'], $weight_accuracy) }} <b>g</b></td>
+                @if ($showgrams)
+                  <td class="num">{{ number_format($totals['pure'], $weight_accuracy) }} <b>g</b></td>
+                @endif
                 <td class="num" colspan="{{ $side['making'] ? 4 : 1 }}">{{ number_format($totals['total'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
               </tr>
             </tbody>
           </table>
           <p class="pnl-note">
             @if ($side['making'])
+              @if ($showgrams)
               {{ $side['subtitle'] }} &mdash; unfixed pure weight ({{ number_format($totals['pure_unfixed'], $weight_accuracy) }} g, in red)
               is shown but not counted: only its making is earned, the metal is still an open position with the party.
+              @else
+              {{ $side['subtitle'] }} &mdash; Unfix documents count only their making: their metal is still an open position with the party.
+              @endif
               Making Cost is the making the company carried on what went out (a barcode's own making; for non-barcoded
               items the item's current average stock making rate on the weight sold, or its last rate once it is sold out). It is for comparison with Making
               and is not taken off Total.
             @else
-              {{ $side['subtitle'] }} &mdash; priced gold only: Unfix purchases and sales returns are left out, and the
+              {{ $side['subtitle'] }} &mdash; priced metal only: Unfix purchases and sales returns are left out, and the
               making on the Fix lines is not counted.
             @endif
           </p>
@@ -187,37 +207,52 @@
         @php($gs = $pnl['gold_summary'])
         <table class="table table-bordered pnl-table pnl-sum-table" width="100%">
           <thead>
-            <tr class="pnl-sum-title"><th colspan="3">Gold Summary</th></tr>
+            <tr class="pnl-sum-title"><th colspan="{{ $showgrams ? 3 : 2 }}">{{ $metalname }} Summary</th></tr>
             <tr class="pnl-sum-head">
               <th>&nbsp;</th>
-              <th class="num">Gram</th>
+              @if ($showgrams)
+                <th class="num">Gram</th>
+              @endif
               <th class="num">Amount</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td class="lbl">Sales</td>
-              <td class="num">{{ number_format($gs['sales']['pure'], $weight_accuracy) }} <b>g</b></td>
+              @if ($showgrams)
+                <td class="num">{{ number_format($gs['sales']['pure'], $weight_accuracy) }} <b>g</b></td>
+              @endif
               <td class="num">{{ number_format($gs['sales']['amount'], $amount_accuracy) }}</td>
             </tr>
             <tr>
               <td class="lbl">Purchase</td>
-              <td class="num">{{ number_format($gs['purchase']['pure'], $weight_accuracy) }} <b>g</b></td>
+              @if ($showgrams)
+                <td class="num">{{ number_format($gs['purchase']['pure'], $weight_accuracy) }} <b>g</b></td>
+              @endif
               <td class="num">{{ number_format($gs['purchase']['amount'], $amount_accuracy) }}</td>
             </tr>
             <tr class="pnl-sum-net">
               <td>&nbsp;</td>
-              <td class="num">{{ number_format($gs['difference']['pure'], $weight_accuracy) }} <b>g</b></td>
+              @if ($showgrams)
+                <td class="num">{{ number_format($gs['difference']['pure'], $weight_accuracy) }} <b>g</b></td>
+              @endif
               <td class="num">{{ number_format($gs['difference']['amount'], $amount_accuracy) }}</td>
             </tr>
           </tbody>
         </table>
         <p class="pnl-note">
-          Gram and Amount are each side's fixed pure weight and gold value; the last line is purchase &minus; sales on the grams
-          and sales &minus; purchase on the amount.
+          @if ($showgrams)
+            Gram and Amount are each side's fixed pure weight and metal value; the last line is purchase &minus; sales on the grams
+            and sales &minus; purchase on the amount.
+          @else
+            Amount is each side's metal value; the last line is sales &minus; purchase. Each metal's grams, and whether its
+            position is balanced, are on that metal's tab.
+          @endif
         </p>
 
-        @if ($pnl['position']['balanced'])
+        @if (! $showgrams)
+          {{-- grams of different metals are never added: the position is read per metal, on its tab --}}
+        @elseif ($pnl['position']['balanced'])
           <div class="alert alert-success">
             <i class="fas fa-check-circle"></i>
             <b>Position balanced.</b> {{ number_format($pnl['position']['sell_pure'], $weight_accuracy) }} g of fixed metal went out and
@@ -262,28 +297,40 @@
         {{-- outside the two sides: the two stock results of the period and what it spent --}}
         <table class="table table-bordered pnl-table pnl-sum-table" width="100%">
           <thead>
-            <tr class="pnl-sum-title"><th colspan="3">Revaluation, Metal Exchange &amp; Expenses</th></tr>
+            <tr class="pnl-sum-title"><th colspan="{{ $showgrams ? 3 : 2 }}">Revaluation, Metal Exchange &amp; Expenses</th></tr>
             <tr class="pnl-sum-head">
               <th>&nbsp;</th>
-              <th class="num">Gram</th>
+              @if ($showgrams)
+                <th class="num">Gram</th>
+              @endif
               <th class="num">Amount</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td class="lbl">Revaluation Gain &amp; Loss</td>
-              <td class="num">{{ number_format($pnl['revaluation']['pure'], $weight_accuracy) }} <b>g</b></td>
+              @if ($showgrams)
+                <td class="num">{{ number_format($pnl['revaluation']['pure'], $weight_accuracy) }} <b>g</b></td>
+              @endif
               <td class="num">{{ number_format($pnl['revaluation']['making'], $amount_accuracy) }}</td>
             </tr>
             <tr>
               <td class="lbl">Metal Exchange Gain &amp; Loss</td>
-              <td class="num">{{ number_format($pnl['metal_exchange']['pure'], $weight_accuracy) }} <b>g</b></td>
+              @if ($showgrams)
+                <td class="num">{{ number_format($pnl['metal_exchange']['pure'], $weight_accuracy) }} <b>g</b></td>
+              @endif
               <td class="num">{{ number_format($pnl['metal_exchange']['making'], $amount_accuracy) }}</td>
             </tr>
             <tr>
               <td class="lbl">Total Expenses</td>
-              <td class="num">&nbsp;</td>
-              <td class="num">{{ number_format($pnl['expenses'], $amount_accuracy) }}</td>
+              @if ($showgrams)
+                <td class="num">&nbsp;</td>
+              @endif
+              @if ($pnl['overheads_on_all'])
+                <td class="num pnl-note">on All metals</td>
+              @else
+                <td class="num">{{ number_format($pnl['expenses'], $amount_accuracy) }}</td>
+              @endif
             </tr>
           </tbody>
         </table>
@@ -397,7 +444,10 @@ $(document).ready(function () {
              + "&todate=" + encodeURIComponent($('#todate').val());
     }
 
-    window.location = window.location.pathname + query + "&branch=" + encodeURIComponent($('#branch').val());
+    // the open metal tab stays open (MetalTabs falls back to the first tab when the branch does not trade it)
+    var metal = @json($metalTabs->show() ? $metalTabs->current : '');
+    window.location = window.location.pathname + query + "&branch=" + encodeURIComponent($('#branch').val())
+      + (metal ? "&metal=" + encodeURIComponent(metal) : "");
   }
 
   // picking a preset filters straight away; "Custom Date" waits for the From / To boxes
