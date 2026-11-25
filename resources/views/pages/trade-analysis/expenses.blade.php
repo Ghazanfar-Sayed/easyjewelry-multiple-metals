@@ -12,7 +12,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-12">
-            <h1 class="text-bold text-primary"><i class="fas fa-file-invoice-dollar mr-2"></i>{{ $analysis::NOUN }} Report Expenses By {{ $analysis::ROLE }}</h1>
+            <h1 class="text-bold text-primary"><i class="fas fa-file-invoice-dollar mr-2"></i>{{ $metalTabs->title($analysis::NOUN.' Report Expenses By '.$analysis::ROLE) }}</h1>
           </div>
         </div>
       </div>
@@ -28,7 +28,7 @@
         </div>
         <div class="card-body bg-white">
 
-        @include('pages.trade-analysis.filter-bar')
+        @include('pages.trade-analysis.filter-bar', ['headerOnly' => true])
 
         <p class="text-muted small mt-3 mb-0">
           The cheque lines charged to an Expense account whose payee (the cheque's Party) is the {{ strtolower($analysis::ROLE) }}:
@@ -82,5 +82,5 @@
 @endsection
 
 @push('scripts')
-  @include('pages.trade-analysis.script', ['title' => $analysis::NOUN.' Report Expenses By '.$analysis::ROLE, 'columns' => range(0, 6)])
+  @include('pages.trade-analysis.script', ['title' => $metalTabs->title($analysis::NOUN.' Report Expenses By '.$analysis::ROLE), 'columns' => range(0, 6)])
 @endpush

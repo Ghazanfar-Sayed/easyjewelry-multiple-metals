@@ -5,6 +5,7 @@
 @php
     $prefix = strtolower($analysis::NOUN).'report';
     $figures = ['qty', 'gweight', 'pweight', 'gold', 'making', 'making_cost', 'making_profit', 'margin'];
+    $figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures;
 @endphp
 
 @section('content')
@@ -15,7 +16,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-12">
-            <h1 class="text-bold text-primary"><i class="fas fa-hand-holding-usd mr-2"></i>{{ $analysis::NOUN }} Report Profit By {{ $analysis::ROLE }}</h1>
+            <h1 class="text-bold text-primary"><i class="fas fa-hand-holding-usd mr-2"></i>{{ $metalTabs->title($analysis::NOUN.' Report Profit By '.$analysis::ROLE) }}</h1>
           </div>
         </div>
       </div>
@@ -36,7 +37,7 @@
         <p class="text-muted small mt-3 mb-0">
           Making profit = the making charged (VAT free, in {{ fetchcurrencyabb(1) }}) − the making cost of the pieces sold: the piece's making from its bill,
           the stock rate for a non-barcoded item — the Making Summary of the Profit &amp; Loss Statement, per customer. Margin = making profit ÷ making.
-          Gold is not costed here: the gold value is shown for reference only.
+          The metal is not costed here: its value (Metal Value) is shown for reference only.
         </p>
 
         <hr class="my-3">
@@ -59,7 +60,7 @@
                         @include('pages.trade-analysis.cells', ['row' => $row, 'names' => ['documents', ...$figures]])
                         <td align="center">
                           @if ($row['id'] > 0)
-                          <a type="button" class="btn btn-info btn-sm shadow-sm" href="{{ url('/'.$prefix.'bypartydetail').'?'.http_build_query(['id' => $row['id'], 'fromdate' => request('fromdate'), 'todate' => request('todate')]) }}" title="View Details"><i class="fas fa-eye"></i> View</a>
+                          <a type="button" class="btn btn-info btn-sm shadow-sm" href="{{ url('/'.$prefix.'bypartydetail').'?'.http_build_query(['id' => $row['id'], 'fromdate' => request('fromdate'), 'todate' => request('todate'), 'metal' => request('metal')]) }}" title="View Details"><i class="fas fa-eye"></i> View</a>
                           @endif
                         </td>
                     </tr>
@@ -88,5 +89,5 @@
 @endsection
 
 @push('scripts')
-  @include('pages.trade-analysis.script', ['title' => $analysis::NOUN.' Report Profit By '.$analysis::ROLE, 'columns' => range(0, 10)])
+  @include('pages.trade-analysis.script', ['title' => $metalTabs->title($analysis::NOUN.' Report Profit By '.$analysis::ROLE), 'columns' => range(0, count($figures) + 2)])
 @endpush

@@ -13,11 +13,14 @@
     $text = $mode === 'over'
         ? ['nationality' => 'Nationality', 'pid' => 'ID / Passport No.', 'residence' => 'Residence', 'fix' => 'Fix / Unfix']
         : [];
+    // a metal tab: only that metal's lines, so no VAT / Amount (header money, "All metals" only) but their Net
+    $metal = $metalTabs->show() && ! $allMetals;
     $figures = match ($mode) {
-        'fix' => ['qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value'],
-        'unfix' => ['qty', 'gweight', 'pweight', 'making', 'vat', 'value'],
+        'fix' => $metal ? ['qty', 'gweight', 'pweight', 'gold', 'making', 'net'] : ['qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value'],
+        'unfix' => $metal ? ['qty', 'gweight', 'pweight', 'making'] : ['qty', 'gweight', 'pweight', 'making', 'vat', 'value'],
         default => ['value', 'cash', 'received'],
     };
+    $figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures;
     $columns = 3 + count($text) + count($figures);
 @endphp
 
@@ -29,7 +32,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-12">
-            <h1 class="text-bold text-primary"><i class="fas fa-file-invoice-dollar mr-2"></i>{{ $analysis::NOUN }} Report — {{ $title }}</h1>
+            <h1 class="text-bold text-primary"><i class="fas fa-file-invoice-dollar mr-2"></i>{{ $metalTabs->title($analysis::NOUN.' Report — '.$title) }}</h1>
           </div>
         </div>
       </div>
@@ -45,11 +48,11 @@
         </div>
         <div class="card-body bg-white">
 
-        @include('pages.trade-analysis.filter-bar', $mode === 'over' ? ['numbers' => ['threshold' => ['At least', '55000']]] : [])
+        @include('pages.trade-analysis.filter-bar', $mode === 'over' ? ['numbers' => ['threshold' => ['At least', '55000']], 'headerOnly' => true] : [])
 
         <p class="text-muted small mt-3 mb-0">
           @if ($mode === 'fix')
-            One row per Fix {{ $analysis::DOCUMENT }}: its gold is priced at the agreed rate. Amount = its total with VAT, in {{ fetchcurrencyabb(1) }}.
+            One row per Fix {{ $analysis::DOCUMENT }}: its metal is priced at the agreed rate. Amount = its total with VAT, in {{ fetchcurrencyabb(1) }}.
           @elseif ($mode === 'unfix')
             One row per Unfix {{ $analysis::DOCUMENT }}: only the making is charged and the weight stays open with the {{ strtolower($analysis::ROLE) }}. Amount = its making with VAT, in {{ fetchcurrencyabb(1) }}.
           @else
@@ -113,5 +116,5 @@
 @endsection
 
 @push('scripts')
-  @include('pages.trade-analysis.script', ['title' => $analysis::NOUN.' Report — '.$title, 'columns' => range(0, $columns - 1)])
+  @include('pages.trade-analysis.script', ['title' => $metalTabs->title($analysis::NOUN.' Report — '.$title), 'columns' => range(0, $columns - 1)])
 @endpush

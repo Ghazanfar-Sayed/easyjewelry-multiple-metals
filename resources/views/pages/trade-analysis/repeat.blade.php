@@ -5,6 +5,7 @@
 @php
     $prefix = strtolower($analysis::NOUN).'report';
     $figures = ['qty', 'gweight', 'net', 'average'];
+    $figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures;
 @endphp
 
 @section('content')
@@ -15,7 +16,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-12">
-            <h1 class="text-bold text-primary"><i class="fas fa-redo mr-2"></i>{{ $analysis::NOUN }} Report — Repeat {{ $analysis::ROLE }}s</h1>
+            <h1 class="text-bold text-primary"><i class="fas fa-redo mr-2"></i>{{ $metalTabs->title($analysis::NOUN.' Report — Repeat '.$analysis::ROLE.'s') }}</h1>
           </div>
         </div>
       </div>
@@ -65,7 +66,7 @@
                         <td data-sort="{{ $row['last'] }}">{{ date('d/m/Y', strtotime($row['last'])) }}</td>
                         @include('pages.trade-analysis.cells', ['row' => $row, 'names' => $figures])
                         <td align="center">
-                          <a type="button" class="btn btn-info btn-sm shadow-sm" href="{{ url('/'.$prefix.'bypartydetail').'?'.http_build_query(['id' => $row['id'], 'fromdate' => request('fromdate'), 'todate' => request('todate')]) }}" title="View Details"><i class="fas fa-eye"></i> View</a>
+                          <a type="button" class="btn btn-info btn-sm shadow-sm" href="{{ url('/'.$prefix.'bypartydetail').'?'.http_build_query(['id' => $row['id'], 'fromdate' => request('fromdate'), 'todate' => request('todate'), 'metal' => request('metal')]) }}" title="View Details"><i class="fas fa-eye"></i> View</a>
                         </td>
                     </tr>
                 @endforeach
@@ -95,5 +96,5 @@
 @endsection
 
 @push('scripts')
-  @include('pages.trade-analysis.script', ['title' => $analysis::NOUN.' Report — Repeat '.$analysis::ROLE.'s', 'columns' => range(0, 9)])
+  @include('pages.trade-analysis.script', ['title' => $metalTabs->title($analysis::NOUN.' Report — Repeat '.$analysis::ROLE.'s'), 'columns' => range(0, count($figures) + 5)])
 @endpush

@@ -5,6 +5,7 @@
 @php
     $prefix = strtolower($analysis::NOUN).'report';
     $figures = ['qty', 'gweight', 'pweight', 'gold', 'making', 'net'];
+    $figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures;
     $measure = $report['measure'];
     // the Last Year cell in the unit of the figure compared on
     $measured = fn (float $value) => match ($measure) {
@@ -13,7 +14,7 @@
         default => number_format($value, $amount_accuracy).' <b>'.e(fetchcurrencyabb(1)).'</b>',
     };
     $trend = fn (?float $change) => match ($change <=> 0) { 1 => 'text-success', -1 => 'text-danger', default => '' };
-    $narrow = array_filter(['supplier' => request('supplier'), 'karat' => request('karat')], 'filled');
+    $narrow = array_filter(['supplier' => request('supplier'), 'karat' => request('karat'), 'metal' => request('metal')], 'filled');
 @endphp
 
 @section('content')
@@ -24,7 +25,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-12">
-            <h1 class="text-bold text-primary"><i class="fas fa-calendar-alt mr-2"></i>{{ $analysis::NOUN }} Report By Month</h1>
+            <h1 class="text-bold text-primary"><i class="fas fa-calendar-alt mr-2"></i>{{ $metalTabs->title($analysis::NOUN.' Report By Month') }}</h1>
           </div>
         </div>
       </div>
@@ -46,7 +47,7 @@
           {{ date('d/m/Y', strtotime($report['from'])) }} – {{ date('d/m/Y', strtotime($report['to'])) }}@if (! request('fromdate')) (empty From = the last 12 months)@endif.
           Each month is compared on {{ $analysis::measures()[$measure] }} with the month before and with the same days last year;
           a part month (its days in brackets) is compared with the same days. {{ $analysis::NET_LABEL }} are VAT free in {{ fetchcurrencyabb(1) }};
-          the gold value counts on Fix {{ $analysis::DOCUMENT }}s only, an Unfix {{ $analysis::DOCUMENT }} counts its making only.
+          the metal value counts on Fix {{ $analysis::DOCUMENT }}s only, an Unfix {{ $analysis::DOCUMENT }} counts its making only.
         </p>
 
         <hr class="my-3">
@@ -108,5 +109,5 @@
 @endsection
 
 @push('scripts')
-  @include('pages.trade-analysis.script', ['title' => $analysis::NOUN.' Report By Month', 'columns' => range(0, 9)])
+  @include('pages.trade-analysis.script', ['title' => $metalTabs->title($analysis::NOUN.' Report By Month'), 'columns' => range(0, count($figures) + 3)])
 @endpush

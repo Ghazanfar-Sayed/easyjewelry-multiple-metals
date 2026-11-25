@@ -4,6 +4,7 @@
 
 @php
     $figures = ['parties', 'documents', 'qty', 'gweight', 'pweight', 'gold', 'making', 'net', 'share'];
+    $figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures;
 @endphp
 
 @section('content')
@@ -14,7 +15,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-12">
-            <h1 class="text-bold text-primary"><i class="fas fa-globe mr-2"></i>{{ $analysis::NOUN }} Report By Nationality</h1>
+            <h1 class="text-bold text-primary"><i class="fas fa-globe mr-2"></i>{{ $metalTabs->title($analysis::NOUN.' Report By Nationality') }}</h1>
           </div>
         </div>
       </div>
@@ -34,7 +35,7 @@
 
         <p class="text-muted small mt-3 mb-0">
           Grouped by the nationality recorded on each {{ $analysis::DOCUMENT }}'s {{ strtolower($analysis::ROLE) }} (as typed on the party).
-          {{ $analysis::NET_LABEL }} are VAT free in {{ fetchcurrencyabb(1) }}; the gold value counts on Fix {{ $analysis::DOCUMENT }}s only.
+          {{ $analysis::NET_LABEL }} are VAT free in {{ fetchcurrencyabb(1) }}; the metal value counts on Fix {{ $analysis::DOCUMENT }}s only.
         </p>
 
         <hr class="my-3">
@@ -55,7 +56,7 @@
                         @include('pages.trade-analysis.cells', ['row' => $row, 'names' => $figures])
                         <td align="center">
                           @if ($repeatPage && $row['id'] !== '')
-                          <a type="button" class="btn btn-info btn-sm shadow-sm" href="{{ url('/'.$repeatPage).'?'.http_build_query(['fromdate' => request('fromdate'), 'todate' => request('todate'), 'nationality' => $row['id'], 'mininvoices' => 1]) }}" title="{{ $analysis::ROLE }}s"><i class="fas fa-users"></i> {{ $analysis::ROLE }}s</a>
+                          <a type="button" class="btn btn-info btn-sm shadow-sm" href="{{ url('/'.$repeatPage).'?'.http_build_query(['fromdate' => request('fromdate'), 'todate' => request('todate'), 'nationality' => $row['id'], 'mininvoices' => 1, 'metal' => request('metal')]) }}" title="{{ $analysis::ROLE }}s"><i class="fas fa-users"></i> {{ $analysis::ROLE }}s</a>
                           @endif
                         </td>
                     </tr>
@@ -84,5 +85,5 @@
 @endsection
 
 @push('scripts')
-  @include('pages.trade-analysis.script', ['title' => $analysis::NOUN.' Report By Nationality', 'columns' => range(0, 9)])
+  @include('pages.trade-analysis.script', ['title' => $metalTabs->title($analysis::NOUN.' Report By Nationality'), 'columns' => range(0, count($figures))])
 @endpush

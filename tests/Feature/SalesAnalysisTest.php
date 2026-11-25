@@ -337,7 +337,7 @@ class SalesAnalysisTest extends TestCase
             ->assertSee('salesreportbyitemsummary?fromdate=15%2F03%2F2031&amp;todate=15%2F03%2F2031&amp;supplier='.$this->party['a'], false);
 
         $this->actingAs($admin)
-            ->get('/salesreportbypurity?'.$dates)
+            ->get('/salesreportbypurity?'.$dates.'&metal=gold')
             ->assertOk()
             ->assertSee('0.880')
             ->assertSee('salesreportbyitemsummary?fromdate=15%2F03%2F2031&amp;todate=15%2F03%2F2031&amp;karat=22', false);
@@ -421,13 +421,13 @@ class SalesAnalysisTest extends TestCase
             ->assertSee('5,360.00');
 
         Livewire::actingAs($admin)
-            ->test(SalesReport::class, ['tab' => 'purity', 'filters' => $filters])
+            ->test(SalesReport::class, ['tab' => 'purity', 'metal' => 'gold', 'filters' => $filters])
             ->assertOk()
             ->assertSee('0.920');
 
         // February's 2 g against January's 1 g
         Livewire::actingAs($admin)
-            ->test(SalesReport::class, ['tab' => 'month', 'filters' => ['fromdate' => '2031-02-01', 'todate' => self::DATE, 'measure' => 'gweight']])
+            ->test(SalesReport::class, ['tab' => 'month', 'metal' => 'gold', 'filters' => ['fromdate' => '2031-02-01', 'todate' => self::DATE, 'measure' => 'gweight']])
             ->assertOk()
             ->assertSee('compared on G.Weight')
             ->assertSee('March 2031 (1–15)')

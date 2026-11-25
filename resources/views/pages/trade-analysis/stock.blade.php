@@ -3,6 +3,7 @@
 @extends('layouts.app')
 
 @php($figures = ['qty', 'gweight', 'pweight', 'making_cost', 'cost_per_g', 'share'])
+@php($figures = $allMetals ? ['qty', 'making_cost'] : $figures)
 
 @section('content')
   <!-- Content Wrapper. Contains page content -->
@@ -12,7 +13,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-12">
-            <h1 class="text-bold text-primary"><i class="fas fa-warehouse mr-2"></i>{{ $analysis::NOUN }} Report Stock By Supplier</h1>
+            <h1 class="text-bold text-primary"><i class="fas fa-warehouse mr-2"></i>{{ $metalTabs->title($analysis::NOUN.' Report Stock By Supplier') }}</h1>
           </div>
         </div>
       </div>
@@ -78,5 +79,5 @@
 @endsection
 
 @push('scripts')
-  @include('pages.trade-analysis.script', ['title' => 'Stock By Supplier', 'columns' => range(0, 7)])
+  @include('pages.trade-analysis.script', ['title' => $metalTabs->title('Stock By Supplier'), 'columns' => range(0, count($figures) + 1)])
 @endpush

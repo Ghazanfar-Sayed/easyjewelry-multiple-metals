@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\PartyType;
+use App\Support\Metal;
 use App\Support\VoidedDocument;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
@@ -18,11 +19,19 @@ use Illuminate\Support\Facades\DB;
  *
  * Every figure comes from the document lines and follows the money rules of TradingProfitService:
  *
- *  - VAT free: gold value = subtotal − totalmaking, making = totalmaking (the line subtotal is
+ *  - VAT free: metal value = subtotal − totalmaking, making = totalmaking (the line subtotal is
  *    metal value + making on the retail and the wholesale pages alike, see InvoiceMath / BillMath);
- *  - the gold value counts on Fix documents only (type 2): an Unfix document prices no metal, it
+ *    the figure keeps its historical key 'gold' but is the value of whatever metal the line holds
+ *    (column "Metal Value");
+ *  - the metal value counts on Fix documents only (type 2): an Unfix document prices no metal, it
  *    settles its making and leaves the weight as an open position with the party;
  *  - in the base currency at the document's own exchangerate.
+ *
+ * Metal types: every report takes a ?int $metal (a metal tab, App\Support\MetalTabs) and then sums
+ * only the document LINES whose item is of that metal (Metal::whereItemMetal(); a line of an unknown
+ * item reads as Gold), so its grams never mix metals; null = every line, exactly the figures of
+ * before the metal types. Header-only money (a document's VAT and total, the expense cheques) belongs
+ * to no metal: the pages show it on "All metals" only.
  *
  * A subclass names its tables (tables()) and works out the supplier of a line (supplierColumns()
  * adds what the query needs, supplierOf() turns it into a party id or a NO_SUPPLIER key); the
@@ -77,6 +86,9 @@ abstract class TradeAnalysis
         'share' => 'percent', 'margin' => 'percent',
     ];
 
+    /** The figures in grams (and per gram): never shown on "All metals", where they would add metals together. */
+    public const GRAM_FIGURES = ['gweight', 'pweight', 'purity', 'making_per_g', 'cost_per_g', 'unitmaking'];
+
     private const FIGURES = ['qty', 'gweight', 'pweight', 'gold', 'making'];
 
     /** byParty() / byPartyType(): FIGURES and the making cost. */
@@ -125,7 +137,7 @@ abstract class TradeAnalysis
     {
         return [
             'qty' => 'Quantity', 'parties' => static::ROLE.'s', 'documents' => ucfirst(static::DOCUMENT).'s', 'cheques' => 'Cheques',
-            'gweight' => 'G.Weight', 'pweight' => 'P.Weight', 'gold' => 'Gold Value', 'making' => 'Making', 'net' => static::NET_LABEL,
+            'gweight' => 'G.Weight', 'pweight' => 'P.Weight', 'gold' => 'Metal Value', 'making' => 'Making', 'net' => static::NET_LABEL,
             'making_per_g' => 'Making / g', 'unitmaking' => 'Unit Making', 'share' => 'Share',
             'making_cost' => 'Making Cost', 'cost_per_g' => 'Making / g', 'making_profit' => 'Making Profit', 'margin' => 'Margin',
             'amount' => 'Expenses', 'vat' => 'VAT', 'total' => 'Total',
@@ -157,10 +169,10 @@ abstract class TradeAnalysis
      * @param  int|string|null  $branch  branch id, or 'branch' / 0 / null for every branch
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
      */
-    public function bySupplier(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    public function bySupplier(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $metal = null): array
     {
         $rows = [];
-        foreach ($this->groups($fromdate, $todate, $branch) as $group) {
+        foreach ($this->groups($fromdate, $todate, $branch, metal: $metal) as $group) {
             $this->add($rows, $group['supplier'], $group);
         }
 
@@ -178,25 +190,36 @@ abstract class TradeAnalysis
     }
 
     /**
-     * One row per karat (tbl_item.karat: 18, 21, 22, 24-995 …) in karat order, with the purity
-     * actually moved (pure weight ÷ gross weight).
+     * One row per metal and karat (tbl_item.karat: 18, 21, 22, 24-995 … for gold, 925 … for silver):
+     * the metals in their order (Gold first, Metal::all()), each in karat order, with the purity
+     * actually moved (pure weight ÷ gross weight). A row carries its metal ('metal' id, 'metal_label'
+     * name) so "All metals" can name it; 'id' and 'label' are the karat.
      *
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
      */
-    public function byPurity(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    public function byPurity(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $metal = null): array
     {
         $rows = [];
-        foreach ($this->groups($fromdate, $todate, $branch) as $group) {
-            $this->add($rows, $group['karat'], $group);
+        $keys = [];
+        foreach ($this->groups($fromdate, $todate, $branch, metal: $metal) as $group) {
+            $key = $group['metal'].'|'.$group['karat'];
+            $this->add($rows, $key, $group);
+            $keys[$key] = [$group['metal'], $group['karat']];
         }
 
-        foreach ($rows as $karat => &$row) {
+        $options = Metal::options();
+        $order = array_flip(array_keys(Metal::all()));
+        foreach ($rows as $key => &$row) {
+            [$id, $karat] = $keys[$key];
             $row['id'] = (string) $karat;
             $row['label'] = (string) $karat;
+            $row['metal'] = $id;
+            $row['metal_label'] = Metal::label($id, $options);
+            $row['metal_order'] = $order[$id] ?? PHP_INT_MAX;
         }
         unset($row);
 
-        return $this->finish($rows, fn (array $a, array $b) => strnatcmp($a['label'], $b['label']));
+        return $this->finish($rows, fn (array $a, array $b) => $a['metal_order'] <=> $b['metal_order'] ?: strnatcmp($a['label'], $b['label']));
     }
 
     /**
@@ -205,10 +228,10 @@ abstract class TradeAnalysis
      *
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
      */
-    public function byItem(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $supplier = null, ?string $karat = null): array
+    public function byItem(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $supplier = null, ?string $karat = null, ?int $metal = null): array
     {
         $rows = [];
-        foreach ($this->groups($fromdate, $todate, $branch, $karat) as $group) {
+        foreach ($this->groups($fromdate, $todate, $branch, $karat, metal: $metal) as $group) {
             if ($supplier !== null && $group['supplier'] !== $supplier) {
                 continue;
             }
@@ -240,7 +263,7 @@ abstract class TradeAnalysis
      * @param  string|null  $todate  any legacy date format, empty = today
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, mixed>, measure: string, from: string, to: string}
      */
-    public function byMonth(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $supplier = null, ?string $karat = null, string $measure = 'net'): array
+    public function byMonth(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $supplier = null, ?string $karat = null, string $measure = 'net', ?int $metal = null): array
     {
         $measure = isset(static::measures()[$measure]) ? $measure : 'net';
         $to = todbdate($todate, date('Y-m-d'));
@@ -252,9 +275,9 @@ abstract class TradeAnalysis
         }
 
         $first = Carbon::parse($from)->startOfMonth();
-        $current = $this->monthlySums($from, $to, $branch, $supplier, $karat);
-        $lastYear = $this->monthlySums(self::yearBefore($from), self::yearBefore($to), $branch, $supplier, $karat);
-        $before = $this->monthlySums($first->copy()->subMonthNoOverflow()->toDateString(), $first->copy()->subDay()->toDateString(), $branch, $supplier, $karat);
+        $current = $this->monthlySums($from, $to, $branch, $supplier, $karat, $metal);
+        $lastYear = $this->monthlySums(self::yearBefore($from), self::yearBefore($to), $branch, $supplier, $karat, $metal);
+        $before = $this->monthlySums($first->copy()->subMonthNoOverflow()->toDateString(), $first->copy()->subDay()->toDateString(), $branch, $supplier, $karat, $metal);
 
         $previous = $this->derive(reset($before) ?: $this->zero());
         $totals = $this->zero();
@@ -325,10 +348,10 @@ abstract class TradeAnalysis
         return $base != 0 ? ($current - $base) / abs($base) : null;
     }
 
-    /** @return array<string, string> karat => karat */
-    public function karatOptions(): array
+    /** @return array<string, string> karat => karat (only of the items of $metal when given) */
+    public function karatOptions(?int $metal = null): array
     {
-        $karats = DB::table('tbl_item')->distinct()->pluck('karat')->map(fn ($k) => (string) $k)->all();
+        $karats = Metal::whereMetal(DB::table('tbl_item'), $metal)->distinct()->pluck('karat')->map(fn ($k) => (string) $k)->all();
         natsort($karats);
 
         return array_combine($karats, $karats);
@@ -353,9 +376,9 @@ abstract class TradeAnalysis
      *
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
      */
-    public function byParty(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $type = null, string $order = 'net', int $minDocuments = 0, ?string $nationality = null): array
+    public function byParty(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $type = null, string $order = 'net', int $minDocuments = 0, ?string $nationality = null, ?int $metal = null): array
     {
-        $parties = $this->partySums($fromdate, $todate, $branch);
+        $parties = $this->partySums($fromdate, $todate, $branch, $metal);
         $details = self::partyDetails(array_keys($parties));
 
         $rows = [];
@@ -387,9 +410,9 @@ abstract class TradeAnalysis
      *
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
      */
-    public function byPartyType(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    public function byPartyType(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $metal = null): array
     {
-        $parties = $this->partySums($fromdate, $todate, $branch);
+        $parties = $this->partySums($fromdate, $todate, $branch, $metal);
         $types = self::partyTypes(array_keys($parties));
 
         $rows = [];
@@ -417,9 +440,9 @@ abstract class TradeAnalysis
      *
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
      */
-    public function byNationality(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    public function byNationality(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $metal = null): array
     {
-        $parties = $this->partySums($fromdate, $todate, $branch);
+        $parties = $this->partySums($fromdate, $todate, $branch, $metal);
         $details = self::partyDetails(array_keys($parties));
 
         $rows = [];
@@ -458,9 +481,13 @@ abstract class TradeAnalysis
      * received / paid against it (PAYMENT, any currency at today's rate) and how much of that in
      * cash (method 1), and the party's nationality, ID and residence.
      *
+     * With $metal: only the documents holding a line of that metal, their qty / grams / metal value /
+     * making from those lines only; 'vat', 'value' (and so $minValue), 'received' and 'cash' stay the
+     * whole document's — header money, which the pages show on "All metals" only.
+     *
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
      */
-    public function byDocument(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $type = null, ?float $minValue = null): array
+    public function byDocument(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $type = null, ?float $minValue = null, ?int $metal = null): array
     {
         [$details, $header, $parent, $typeColumn, $taxColumn] = $this->tables();
 
@@ -475,6 +502,8 @@ abstract class TradeAnalysis
                 .' sum(d.totalmaking) as making,'
                 ." max(case when h.{$taxColumn} <> 1 then 0 when h.{$typeColumn} = 2 then h.total - h.subtotal + h.roundoff else h.totalmaking - h.subtotalmaking end) as vat,"
                 ." max(case when h.{$typeColumn} = 2 then h.total else h.totalmaking end) as value");
+
+        Metal::whereItemMetal($query, $metal, 'd.item_id');
 
         $documents = branch_scope($query, 'h.branch', $branch)->orderBy('date')->orderBy('created_at')->orderBy('h.id')->get()
             ->map(function (object $document): array {
@@ -621,7 +650,7 @@ abstract class TradeAnalysis
      * @param  bool  $monthly  also split per calendar month ('month' => 'Y-m')
      * @return array<int, array<string, mixed>>
      */
-    private function groups(?string $fromdate, ?string $todate, int|string|null $branch, ?string $karat = null, bool $monthly = false): array
+    private function groups(?string $fromdate, ?string $todate, int|string|null $branch, ?string $karat = null, bool $monthly = false, ?int $metal = null): array
     {
         [$details, $header, $parent, $type] = $this->tables();
 
@@ -633,19 +662,23 @@ abstract class TradeAnalysis
             ->groupBy('d.item_id', 'src_month')
             ->selectRaw('d.item_id,'
                 .($monthly ? " date_format(h.date, '%Y-%m')" : " ''").' as src_month,'
-                .' max(i.item_code) as item_code, max(i.description) as description, max(i.karat) as karat,'
+                .' max(i.item_code) as item_code, max(i.description) as description, max(i.karat) as karat, max(i.metal_type_id) as metal_type_id,'
                 .' sum(d.quantity) as qty, sum(d.gweight) as gweight, sum(d.pweight) as pweight,'
                 ." sum(case when h.{$type} = 2 then (d.subtotal - d.totalmaking) * h.exchangerate else 0 end) as gold,"
                 .' sum(d.totalmaking * h.exchangerate) as making');
 
+        Metal::whereItemMetal($query, $metal, 'd.item_id');
+
         $groups = branch_scope($this->supplierColumns($query), 'h.branch', $branch)->get();
         $context = $this->supplierContext($groups);
+        $metals = Metal::options();
 
         return $groups->map(fn (object $group): array => [
             'item_id' => (int) $group->item_id,
             'item_code' => (string) ($group->item_code ?? ''),
             'description' => (string) ($group->description ?? ''),
             'karat' => (string) ($group->karat ?? ''),
+            'metal' => Metal::normalise($group->metal_type_id ?? null, $metals),
             'month' => (string) $group->src_month,
             'supplier' => $this->supplierOf($group, $context),
         ] + array_map('floatval', array_intersect_key((array) $group, array_flip(self::FIGURES))))->all();
@@ -656,7 +689,7 @@ abstract class TradeAnalysis
      *
      * @return array<int, array<string, float>>
      */
-    private function partySums(?string $fromdate, ?string $todate, int|string|null $branch): array
+    private function partySums(?string $fromdate, ?string $todate, int|string|null $branch, ?int $metal = null): array
     {
         [$details, $header, $parent, $type] = $this->tables();
 
@@ -669,6 +702,8 @@ abstract class TradeAnalysis
                 .' sum(d.quantity) as qty, sum(d.gweight) as gweight, sum(d.pweight) as pweight,'
                 .' sum((d.subtotal - d.totalmaking) * h.exchangerate) as metal,'
                 .' sum(d.totalmaking * h.exchangerate) as making');
+
+        Metal::whereItemMetal($query, $metal, 'd.item_id');
 
         $sums = [];
         foreach (branch_scope($this->makingCostColumn($query), 'h.branch', $branch)->get() as $group) {
@@ -756,10 +791,10 @@ abstract class TradeAnalysis
      *
      * @return array<string, array<string, float>>
      */
-    private function monthlySums(string $from, string $to, int|string|null $branch, ?int $supplier, ?string $karat): array
+    private function monthlySums(string $from, string $to, int|string|null $branch, ?int $supplier, ?string $karat, ?int $metal = null): array
     {
         $sums = [];
-        foreach ($this->groups($from, $to, $branch, $karat, monthly: true) as $group) {
+        foreach ($this->groups($from, $to, $branch, $karat, monthly: true, metal: $metal) as $group) {
             if ($supplier === null || $group['supplier'] === $supplier) {
                 $this->add($sums, $group['month'], $group);
             }
