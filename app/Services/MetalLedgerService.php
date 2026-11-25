@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Models\MetalRevaluation;
 use App\Support\Metal;
+use App\Support\MetalTabs;
 use App\Support\MetalTransactionKind;
 use App\Support\VoidedDocument;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -70,7 +72,7 @@ class MetalLedgerService
         $sheets = ['currency' => ['Currency', null]];
 
         foreach (Metal::options($branch) as $metal => $label) {
-            $sheets[$metal === Metal::GOLD ? 'gold' : 'metal-'.$metal] = [$label, $metal];
+            $sheets[MetalTabs::key($metal)] = [$label, $metal];
         }
 
         return $sheets;
@@ -395,41 +397,113 @@ class MetalLedgerService
     /**
      * Metal fixings: a Buy (type 0) takes the metal off the party's account, a Sell (type 1) puts
      * it on; no metal moves. Raised from an invoice / a bill: split like that document;
-     * stand-alone: its `metal_type_id`.
+     * stand-alone: its `metal_type_id` (see fixingShare()).
      */
     private function fixings(): void
     {
-        $rows = branch_scope(
-            DB::table('tbl_fix_metal as f')
-                ->leftJoinSub($this->documentMetal('tbl_invoice', 'tbl_invoice_details', 'invoice_id'), 'inv', 'inv.id', '=', 'f.invoice_id')
-                ->leftJoinSub($this->documentMetal('tbl_bill', 'tbl_bill_details', 'bill_id'), 'bil', 'bil.id', '=', 'f.bill_id'),
-            'f.branch',
-            $this->branch
-        )
+        $rows = branch_scope($this->fixingQuery(), 'f.branch', $this->branch)
             ->whereIn('f.type', [0, 1])
             ->whereBetween('f.date', [self::EPOCH, $this->to])
-            ->get([
-                'f.id', 'f.date', 'f.created_at', 'f.type', 'f.party', 'f.fixingrefnumber as ref', 'f.metal_type_id',
-                DB::raw('coalesce(f.pweight, 0) as pweight'),
-                DB::raw('case when f.invoice_id > 0 then inv.total when f.bill_id > 0 then bil.total end as doc_total'),
-                DB::raw('case when f.invoice_id > 0 then inv.mine when f.bill_id > 0 then bil.mine end as doc_mine'),
-                DB::raw('case when f.invoice_id > 0 then inv.others when f.bill_id > 0 then bil.others end as doc_others'),
-            ]);
+            ->get(['f.id', 'f.date', 'f.created_at', 'f.type', 'f.party', 'f.fixingrefnumber as ref', ...$this->fixingColumns()]);
 
         foreach ($rows as $row) {
-            $pweight = (float) $row->pweight;
-
-            if ($row->doc_total !== null && (float) $row->doc_total != 0.0) {
-                // this metal's share of the document it was raised from
-                $weight = $pweight * $this->share((float) $row->doc_total, (float) $row->doc_mine, (float) $row->doc_others) / (float) $row->doc_total;
-            } else {
-                $weight = Metal::normalise($row->metal_type_id, $this->metals) === $this->metal ? $pweight : 0.0;
-            }
+            $weight = (float) $row->pweight * $this->fixingShare($row);
 
             $buy = (int) $row->type === 0;
             $this->add('fixing', $row->date, (int) $row->id, $buy ? 'Metal Fixing — Buy' : 'Metal Fixing — Sell',
                 (string) $row->ref, (int) $row->party, 0.0, $buy ? -$weight : $weight, ['editfixing', (int) $row->id], time: $row->created_at);
         }
+    }
+
+    /**
+     * The part of each fixing that is $metal's, exactly as its metal sheet splits it: fixing id =>
+     * share (1 = all of it, 0 = none; a fixing raised from a mixed invoice / bill gets that document's
+     * part). For a report that lists fixings by metal (the Fixing Report's metal tabs), which scales
+     * the fixing's weight and amount by it.
+     *
+     * @param  iterable<int|string>  $ids  tbl_fix_metal ids
+     * @return array<int, float>
+     */
+    public function fixingShares(int $metal, iterable $ids): array
+    {
+        $this->metals = Metal::options();
+        $this->metal = Metal::normalise($metal, $this->metals);
+
+        $ids = array_values(array_unique(array_map('intval', is_array($ids) ? $ids : iterator_to_array($ids))));
+        $shares = [];
+
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach ($this->fixingQuery()->whereIn('f.id', $chunk)->get(['f.id', ...$this->fixingColumns()]) as $row) {
+                $shares[(int) $row->id] = $this->fixingShare($row);
+            }
+        }
+
+        return $shares;
+    }
+
+    /**
+     * The tbl_fix_metal rows of one metal (a report's metal tab; null = every metal, unchanged): a
+     * fixing of another metal is left out, one raised from a mixed invoice / bill is kept with this
+     * metal's part of its pure weight and amount (fixingShares()).
+     *
+     * @param  Collection<int, object>  $fixings  rows with id, pweight and amount
+     * @return Collection<int, object>
+     */
+    public function fixingsOf(?int $metal, Collection $fixings): Collection
+    {
+        // nothing to split while Gold is the only metal
+        if ($metal === null || count(Metal::all()) < 2 || $fixings->isEmpty()) {
+            return $fixings;
+        }
+
+        $shares = $this->fixingShares($metal, $fixings->pluck('id'));
+
+        return $fixings
+            ->filter(fn (object $fixing) => abs($shares[(int) $fixing->id] ?? 0.0) > 1e-12)
+            ->map(function (object $fixing) use ($shares) {
+                $share = $shares[(int) $fixing->id];
+                if ($share === 1.0) {
+                    return $fixing;
+                }
+
+                $fixing = clone $fixing;
+                $fixing->pweight = (float) $fixing->pweight * $share;
+                $fixing->amount = (float) $fixing->amount * $share;
+
+                return $fixing;
+            })
+            ->values();
+    }
+
+    /** The fixings, each joined to the metal split of the invoice / bill it was raised from. */
+    private function fixingQuery(): Builder
+    {
+        return DB::table('tbl_fix_metal as f')
+            ->leftJoinSub($this->documentMetal('tbl_invoice', 'tbl_invoice_details', 'invoice_id'), 'inv', 'inv.id', '=', 'f.invoice_id')
+            ->leftJoinSub($this->documentMetal('tbl_bill', 'tbl_bill_details', 'bill_id'), 'bil', 'bil.id', '=', 'f.bill_id');
+    }
+
+    /** @return list<string|Expression> what fixingShare() reads of a fixingQuery() row */
+    private function fixingColumns(): array
+    {
+        return [
+            'f.metal_type_id',
+            DB::raw('coalesce(f.pweight, 0) as pweight'),
+            DB::raw('case when f.invoice_id > 0 then inv.total when f.bill_id > 0 then bil.total end as doc_total'),
+            DB::raw('case when f.invoice_id > 0 then inv.mine when f.bill_id > 0 then bil.mine end as doc_mine'),
+            DB::raw('case when f.invoice_id > 0 then inv.others when f.bill_id > 0 then bil.others end as doc_others'),
+        ];
+    }
+
+    /** This metal's part of a fixing: of the document it was raised from, else all or nothing by its own metal. */
+    private function fixingShare(object $row): float
+    {
+        if ($row->doc_total !== null && (float) $row->doc_total != 0.0) {
+            // this metal's share of the document it was raised from
+            return $this->share((float) $row->doc_total, (float) $row->doc_mine, (float) $row->doc_others) / (float) $row->doc_total;
+        }
+
+        return Metal::normalise($row->metal_type_id, $this->metals) === $this->metal ? 1.0 : 0.0;
     }
 
     /** Positions in ounces: a buy puts the metal on the party's account (Out), closing it takes it off. */

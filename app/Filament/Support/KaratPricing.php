@@ -40,7 +40,7 @@ class KaratPricing
      * and the caller must fall back to its own formula.
      *
      * @param  array<string, mixed>  $line  the line's form state; 'item_id', 'karat' and 'gweight' are
-     *                                     read ('pweight' / 'purity' for a non-gold line)
+     *                                      read ('pweight' / 'purity' for a non-gold line)
      * @param  mixed  $pweight  the line's pure weight when the caller has just worked it out
      */
     public static function metalValue(array $line, mixed $metalozrate, mixed $exchangerate = null, mixed $pweight = null): ?float
@@ -52,17 +52,18 @@ class KaratPricing
 
         $metal = Metal::ofItem($line['item_id'] ?? 0);
 
+        // the one valuation of a metal (Metal::value()): gold by its karat rate, another metal never by
+        // a gold rate but by its own rate per pure gram (0 = not priced)
         if ($metal !== Metal::GOLD) {
-            // another metal never takes a gold rate: its own rate per pure gram (0 = not priced)
-            $value = self::pureWeight($line, $pweight) * Metal::rate($metal);
+            $value = Metal::value($metal, 0.0, self::pureWeight($line, $pweight));
         } else {
-            $rate = MetalRates::for(trim((string) ($line['karat'] ?? '')));
+            $karat = trim((string) ($line['karat'] ?? ''));
 
-            if (! ($rate > 0)) {
+            if (! (MetalRates::for($karat) > 0)) {
                 return null;
             }
 
-            $value = self::num($line['gweight'] ?? 0) * $rate;
+            $value = Metal::value(Metal::GOLD, self::num($line['gweight'] ?? 0), 0.0, $karat);
         }
         $exchangerate = $exchangerate === null ? 0.0 : self::num($exchangerate);
 

@@ -3,10 +3,12 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PaginatesRowArrays;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use BackedEnum;
 use DateTime;
 use Filament\Pages\Page;
@@ -33,10 +35,15 @@ use UnitEnum;
  *  - the age is DateInterval::format('%a'), an absolute number of days, so a future
  *    document date still yields a positive age;
  *  - the list is ordered by age descending (DataTables "order": [4,'desc']).
+ *
+ * Added with the metal types: a tab per metal the branch trades (?metal=, Support\HasMetalTabs, no
+ * "All metals": grams of different metals are never listed together), the barcodes of the items of
+ * that metal only (Metal::whereItemMetal()).
  */
 class StockAging extends Page implements HasTable
 {
     use ExportsReport;
+    use HasMetalTabs;
     use InteractsWithTable;
     use PaginatesRowArrays;
     use PrintsReport;
@@ -71,17 +78,17 @@ class StockAging extends Page implements HasTable
     /** @return array<int, array<string, mixed>> */
     public function rows(): array
     {
-        return $this->rows ??= self::build();
+        return $this->rows ??= self::build($this->metalId());
     }
 
     /**
-     * StockagingController::index().
+     * StockagingController::index(), of one metal's items when $metal is given (the open metal tab).
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function build(): array
+    public static function build(?int $metal = null): array
     {
-        $items = branch_scope(DB::table('tbl_item_barcode'), 'branch', Legacy::sessionBranch())
+        $items = Metal::whereItemMetal(branch_scope(DB::table('tbl_item_barcode'), 'branch', Legacy::sessionBranch()), $metal)
             ->where('layaway', 0)
             ->where('available', 0)
             ->get();

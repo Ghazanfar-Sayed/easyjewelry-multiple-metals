@@ -21,12 +21,13 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Stock Aging</h3>
+          <h3 class="card-title">{{ $metalTabs->title('Stock Aging') }}</h3>
 
         </div>
         <div class="card-body">
 
-
+        {{-- one tab per metal the branch trades (App\Support\MetalTabs) --}}
+        @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
 
         <table class="table table-bordered" id="table" width="100%" >
 
@@ -79,6 +80,9 @@
 <script>
 $(document).ready (function (){
 
+    // the title names the open metal tab (App\Support\MetalTabs)
+    var title = @json($metalTabs->title('Stock Aging'));
+
 
     var table = $('#table').DataTable( {
         "scrollX": true,
@@ -87,11 +91,11 @@ $(document).ready (function (){
         "order": [4,'desc'],
 
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4]}, title : 'Stock Aging', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4]}, title : 'Stock Aging', footer : true   },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4]}, title : 'Stock Aging', footer : true  },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4]}, title : 'Stock Aging', footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4]}, title : 'Stock Aging', footer : true   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4]}, title : title, footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4]}, title : title, footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4]}, title : title, footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4]}, title : title, footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4]}, title : title, footer : true   }
 ]
     });
 

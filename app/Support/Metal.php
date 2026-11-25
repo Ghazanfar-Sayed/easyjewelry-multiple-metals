@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Services\MetalRates;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -129,6 +130,80 @@ final class Metal
         $traded = self::forBranch($branch);
 
         return $traded === null ? null : DB::table('tbl_item')->select('id')->whereIn('metal_type_id', $traded);
+    }
+
+    /**
+     * Limit rows that store their own metal column (tbl_fix_metal, tbl_position, …) to one metal —
+     * a report's metal tab (App\Support\MetalTabs); null = every metal, no filter. Gold also takes
+     * 0, NULL and any value that is no metal (any more), the way normalise() reads them.
+     */
+    public static function whereMetal(Builder $query, ?int $metal, string $column = 'metal_type_id'): Builder
+    {
+        if ($metal === null) {
+            return $query;
+        }
+
+        if ($metal !== self::GOLD) {
+            return $query->where($column, $metal);
+        }
+
+        $others = array_values(array_diff(array_keys(self::all()), [self::GOLD]));
+
+        return $others === []
+            ? $query
+            : $query->where(fn (Builder $q) => $q->whereNull($column)->orWhereNotIn($column, $others));
+    }
+
+    /**
+     * Limit rows that carry an item (barcodes, document lines, stock: $itemColumn) to the items of
+     * one metal; null = every metal, no filter. A row whose item is unknown reads as Gold (ofItem()).
+     */
+    public static function whereItemMetal(Builder $query, ?int $metal, string $itemColumn = 'item_id'): Builder
+    {
+        if ($metal === null) {
+            return $query;
+        }
+
+        if ($metal !== self::GOLD) {
+            return $query->whereIn($itemColumn, self::itemsOf($metal));
+        }
+
+        $others = array_values(array_diff(array_keys(self::all()), [self::GOLD]));
+
+        // Gold: every row but the ones whose item is of another metal
+        return $others === []
+            ? $query
+            : $query->where(fn (Builder $q) => $q->whereNull($itemColumn)
+                ->orWhereNotIn($itemColumn, DB::table('tbl_item')->select('id')->whereIn('metal_type_id', $others)));
+    }
+
+    /** A subquery of the ids of the items of one metal (for Gold also the items without a known metal). */
+    public static function itemsOf(int $metal): Builder
+    {
+        return self::whereMetal(DB::table('tbl_item')->select('id'), $metal);
+    }
+
+    /**
+     * The base-currency value of some stock or weight of a metal — the one valuation of every report:
+     * Gold by its karat rate (App\Services\MetalRates: the price of one GROSS gram at that karat, as the
+     * home card and the stock pages value it), any other metal by its own rate per PURE gram (rate()).
+     * 0 while the rate is not set. KaratPricing::metalValue() prices a document line the same way.
+     */
+    public static function value(mixed $metal, float $gweight, float $pweight, ?string $karat = null): float
+    {
+        if (self::normalise($metal) === self::GOLD) {
+            return $gweight * MetalRates::for($karat);
+        }
+
+        return $pweight * self::rate($metal);
+    }
+
+    /** value() of an item's stock: its metal from the item, its karat from the item unless given. */
+    public static function valueOfItem(mixed $itemId, float $gweight, float $pweight, ?string $karat = null): float
+    {
+        $karat ??= (string) DB::table('tbl_item')->where('id', (int) $itemId)->value('karat');
+
+        return self::value(self::ofItem($itemId), $gweight, $pweight, $karat);
     }
 
     /** The metal of an item (Gold for an unknown item). */

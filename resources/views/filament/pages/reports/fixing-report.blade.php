@@ -1,6 +1,8 @@
-{{-- fixingreport.php: the list, then the legacy second table with the six totals. --}}
+{{-- fixingreport.php: the metal tabs (one per metal, Support\HasMetalTabs), the list, then the legacy second table with the six totals of the open metal. --}}
 <x-filament-panels::page>
     @include('filament.pages.reports.print')
+
+    @include('filament.pages.reports.metal-tabs')
 
     {{ $this->content }}
 
