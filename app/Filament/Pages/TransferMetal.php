@@ -225,9 +225,8 @@ class TransferMetal extends Page
                     ->id('transferForm')
                     ->livewireSubmitHandler('saveTransfer')
                     ->footer([
-                        Actions::make([
-                            Action::make('saveTransfer')->label('Transfer')->submit('transferForm'),
-                        ])->key('transfer-actions'),
+                        // PORT-ERA ADDITION: Save & Close (Enter / Ctrl+S) / Save & New (Ctrl+Shift+S), see saveButtons()
+                        Actions::make($this->saveButtons('saveTransfer', 'transferForm'))->key('transfer-actions'),
                     ]),
             ])
             ->statePath('single');
@@ -286,12 +285,35 @@ class TransferMetal extends Page
                     ->id('multipleForm')
                     ->livewireSubmitHandler('saveMultiple')
                     ->footer([
-                        Actions::make([
-                            Action::make('saveMultiple')->label('Transfer')->submit('multipleForm'),
-                        ])->key('multiple-actions'),
+                        Actions::make($this->saveButtons('saveMultiple', 'multipleForm'))->key('multiple-actions'),
                     ]),
             ])
             ->statePath('multiple');
+    }
+
+    /**
+     * PORT-ERA ADDITION: the two buttons of a form (Quickbook style, App\Support\SaveAndNew on the Classic side):
+     *  - Save & Close: the form's submit (also Enter), saves and goes on to the transfer list;
+     *  - Save & New: saves, notifies with a link to the list, and leaves this form empty for the next one.
+     * Ctrl+S / Ctrl+Shift+S click the button of the form being typed in (data-save-and, filament/pages/transfer-metal).
+     *
+     * @return list<Action>
+     */
+    protected function saveButtons(string $method, string $form): array
+    {
+        return [
+            Action::make($method)->label('Save & Close')->color('gray')->submit($form)
+                ->extraAttributes(['data-save-and' => 'close', 'title' => 'Save and go on to the transfer list (Ctrl+S)']),
+            Action::make($method.'New')->label('Save & New')
+                ->action(fn () => $this->{$method}(true))
+                ->extraAttributes(['data-save-and' => 'new', 'title' => 'Save and start the next transfer (Ctrl+Shift+S)']),
+        ];
+    }
+
+    /** PORT-ERA ADDITION: "View list" (the transfers) on a saved notification (no transfer has a printable page of its own). */
+    protected static function listLink(): Action
+    {
+        return Action::make('viewSaved')->label('View list')->url(TransferMetalResource::getUrl('index'), shouldOpenInNewTab: true)->button()->size('sm');
     }
 
     /** ModaltransfermetalController::store (savetransfermetal) */
@@ -509,7 +531,8 @@ class TransferMetal extends Page
         $this->multiple['itemdetailsidtransfermetalmultiple'] = array_map('strval', [...$selected, $next[0]]);
     }
 
-    public function saveTransfer(): void
+    /** $andNew: Save & New (stay, empty form), otherwise Save & Close (on to the list). */
+    public function saveTransfer(bool $andNew = false): void
     {
         $data = $this->transferForm->getState();
 
@@ -528,13 +551,22 @@ class TransferMetal extends Page
             return;
         }
 
-        self::transfer($data);
+        $transferId = self::transfer($data);
+
+        $this->resetForms();
+
+        if ($andNew) {
+            Notification::make()->success()->title('Metal transfer #'.$transferId.' saved')->actions([self::listLink()])->send();
+
+            return;
+        }
 
         Notification::make()->success()->title('Metal transferred')->send();
-        $this->resetForms();
+        $this->redirect(TransferMetalResource::getUrl('index'));
     }
 
-    public function saveMultiple(): void
+    /** $andNew: Save & New (stay, empty form), otherwise Save & Close (on to the list once something went). */
+    public function saveMultiple(bool $andNew = false): void
     {
         $data = $this->multipleForm->getState();
 
@@ -556,11 +588,17 @@ class TransferMetal extends Page
 
         [$title, $text, $icon] = self::multipleOutcome($result, $tobranch);
 
-        Notification::make()->status($icon === 'error' ? 'danger' : $icon)->title($title)->body($text)->send();
+        Notification::make()->status($icon === 'error' ? 'danger' : $icon)->title($title)->body($text)
+            ->actions($andNew && $result['created'] !== [] ? [self::listLink()] : [])
+            ->send();
 
         // keep the form while nothing went: the user has to change the destination or the list
         if ($result['created'] !== []) {
             $this->resetForms();
+
+            if (! $andNew) {
+                $this->redirect(TransferMetalResource::getUrl('index'));
+            }
         }
     }
 }

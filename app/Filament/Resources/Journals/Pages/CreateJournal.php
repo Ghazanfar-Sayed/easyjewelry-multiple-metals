@@ -8,6 +8,7 @@ use App\Filament\Resources\Journals\Pages\Concerns\SavesJournalEntry;
 use App\Filament\Resources\Journals\Schemas\JournalForm;
 use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\GuardsClosingDateOnCreate;
+use App\Filament\Support\SavesAndNew;
 use App\Models\Journal;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -28,12 +29,15 @@ class CreateJournal extends CreateRecord
     use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
     use SavesJournalEntry;
+    // PORT-ERA ADDITION: Save & Close / Save & New, both disabled until the entry balances
+    use SavesAndNew {
+        getCreateFormAction as saveAndCloseFormAction;
+        getCreateAnotherFormAction as saveAndNewFormAction;
+    }
 
     protected static string $resource = JournalResource::class;
 
     protected static ?string $title = 'Enter Journal';
-
-    protected static bool $canCreateAnother = false;
 
     /** Legacy redirected to viewjournals.php. */
     protected function getRedirectUrl(): string
@@ -43,16 +47,32 @@ class CreateJournal extends CreateRecord
 
     protected function getCreatedNotificationTitle(): ?string
     {
-        return 'Journal posted';
+        return 'Journal #'.$this->getRecord()?->getKey().' saved';
     }
 
-    /** "Post journal entry", disabled until the debits equal the credits (the service refuses it anyway). */
+    /** "Save & Close", disabled until the debits equal the credits (the service refuses it anyway). */
     protected function getCreateFormAction(): Action
     {
-        return parent::getCreateFormAction()
-            ->label('Save')
+        return $this->balancedOnly($this->saveAndCloseFormAction());
+    }
+
+    /** PORT-ERA ADDITION: "Save & New", the same save (JournalEntryService::create()) then an empty entry. */
+    protected function getCreateAnotherFormAction(): Action
+    {
+        return $this->balancedOnly($this->saveAndNewFormAction());
+    }
+
+    protected function balancedOnly(Action $action): Action
+    {
+        return $action
             ->disabled(fn (): bool => ! JournalForm::balanced($this->data['lines'] ?? []))
             ->tooltip(fn (): ?string => JournalForm::balanced($this->data['lines'] ?? []) ? null : 'Debits and credits must balance first');
+    }
+
+    /** PORT-ERA ADDITION: Save & New keeps the branch (the page's ?branch= is gone in a Livewire call), currency and rate. */
+    protected function preserveFormDataWhenCreatingAnother(array $data): array
+    {
+        return array_intersect_key($data, array_flip(['branch', 'currency', 'exchangerate']));
     }
 
     /** validatepermission(): a branch user only posts to their own branch. */

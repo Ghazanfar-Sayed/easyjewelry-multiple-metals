@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Modals;
 
 use App\Filament\Pages\TransferMetal;
 use App\Http\Controllers\Controller;
+use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 
 /**
@@ -27,6 +28,18 @@ class ModaltransfermetalmultipleController extends Controller
         );
 
         [$title, $text, $icon] = TransferMetal::multipleOutcome($result, $tobranch);
+
+        // PORT-ERA ADDITION: Save & New — once something was transferred, back with the notice and the pop-up
+        // opened again, empty; barcodes left out still get the (blocking) message. Nothing transferred:
+        // the error as before, for both buttons.
+        if ($result['created'] !== []) {
+            $saveAndNew = SaveAndNew::redirect($request, url()->previous(), $title.' (to '.fetchbranchname($tobranch).')', '/viewtransfersmt', 'View list');
+            if ($saveAndNew) {
+                $saveAndNew->with(ModaltransfermetalController::REOPEN, 'transfermetalmultiplemodal');
+
+                return $icon === 'success' ? $saveAndNew : $saveAndNew->with('swal', ['title' => $title, 'text' => $text, 'icon' => $icon]);
+            }
+        }
 
         return swal_redirect($title, $text, $icon);
     }

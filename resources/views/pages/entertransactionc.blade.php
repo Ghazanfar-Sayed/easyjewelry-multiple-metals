@@ -90,6 +90,8 @@
                         <option value="1" @selected($presetType === '1')>Pay</option>
                         <option value="2" @selected($presetType === '2')>Receive</option>
                         </select>
+                        {{-- PORT-ERA ADDITION: the preset type comes back after Save & New (App\Support\SaveAndNew) --}}
+                        <input type="hidden" name="preset_type" value="{{ $presetType }}">
                         <div class="input-group-append">
                             <span class="input-group-text"><i class="fas fa-print" style="color:black"></i></span>
                         </div>
@@ -254,7 +256,8 @@
         <!-- /.card-body -->
 
         <div class="card-footer">
-        <button type="submit" class="btn btn-success btn-flat" id="saveentertransaction" name="saveentertransaction" value="1" style="float:right">Save</button>
+        {{-- PORT-ERA ADDITION: Save & Close / Save & New (App\Support\SaveAndNew) in place of the legacy Save --}}
+        @include('partials.save-buttons', ['name' => 'saveentertransaction', 'value' => '1', 'id' => 'saveentertransaction'])
 
         </div>
         <!-- /.card-footer-->

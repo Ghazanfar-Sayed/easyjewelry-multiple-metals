@@ -191,7 +191,14 @@
         <!-- /.card-body -->
 
         <div class="card-footer">
-        <button type="button" class="btn btn-success btn-flat" id="nextopenentersubdetails" name="nextopenentersubdetails" style="float:right" disabled>Next</button>
+        {{-- PORT-ERA ADDITION: Save & Close / Save & New in place of the legacy Next. Both still go "next":
+             with a barcodeable item the piece-details modal opens (its Save & Close / Save & New save,
+             the one chosen here has the focus), otherwise the chosen one of the modal is clicked at once.
+             data-after-save + .save-buttons: partials/save-buttons fills after_save and maps Ctrl+S / Ctrl+Shift+S. --}}
+        <span class="save-buttons" style="float:right">
+        <button type="button" class="btn btn-primary btn-flat nextopenentersubdetails" id="nextopenentersubdetails" name="nextopenentersubdetails" data-after-save="{{ \App\Support\SaveAndNew::CLOSE }}" title="Save and go on to the tags / list (Ctrl+S)" disabled>Save &amp; Close</button>
+        <button type="button" class="btn btn-success btn-flat nextopenentersubdetails" id="nextopenentersubdetails_new" data-after-save="{{ \App\Support\SaveAndNew::NEW }}" title="Save and open a new empty exchange (Ctrl+Shift+S)" disabled>Save &amp; New</button>
+        </span>
 
         </div>
         <!-- /.card-footer-->
@@ -229,7 +236,21 @@ $(document).ready (function (){
 }
 
 
-      $('#nextopenentersubdetails').on('click', function() {
+      // PORT-ERA ADDITION: the footer's Save & New runs the legacy Next (#nextopenentersubdetails, whose
+      // handlers in modals/modalentersubdetails build the piece rows) with the "new" choice.
+      var exchangeaftersave = '{{ \App\Support\SaveAndNew::CLOSE }}';
+
+      $('#nextopenentersubdetails_new').on('click', function() {
+        exchangeaftersave = '{{ \App\Support\SaveAndNew::NEW }}';
+        $('#nextopenentersubdetails').triggerHandler('click');
+      });
+
+      $('#nextopenentersubdetails').on('click', function(e) {
+
+        if (e.originalEvent) { // a real click (or Ctrl+S) on Save & Close, not the Save & New above
+          exchangeaftersave = '{{ \App\Support\SaveAndNew::CLOSE }}';
+        }
+        var savebutton = exchangeaftersave === '{{ \App\Support\SaveAndNew::NEW }}' ? '#saveexchangemetal_new' : '#saveexchangemetal';
 
         var barcodeablecount = 0;
 
@@ -241,12 +262,13 @@ $(document).ready (function (){
 
 
         if(barcodeablecount > 0){
+            $('#entersubdetailsmodal').one('shown.bs.modal', function () { $(savebutton).trigger('focus'); });
             $('#entersubdetailsmodal').modal({
             backdrop: 'static',
             keyboard: false
             });
         }else{
-            $("#saveexchangemetal").click();
+            $(savebutton).click();
         }
 
 
@@ -556,10 +578,10 @@ $(document).ready (function (){
 
                 if(from > 0 && to > 0){
 
-                  $('#nextopenentersubdetails').attr("disabled",false);
+                  $('.nextopenentersubdetails').attr("disabled",false); // PORT-ERA: both Save & Close and Save & New
 
                 }else{
-                  $('#nextopenentersubdetails').attr("disabled","disabled");
+                  $('.nextopenentersubdetails').attr("disabled","disabled");
 
                 }
 

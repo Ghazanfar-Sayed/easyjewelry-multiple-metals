@@ -84,7 +84,8 @@
 </div>
       <div class="modal-footer">
 
-      <button type="submit" class="btn btn-success btn-flat" id="savetransfermetalmultiple" name="savetransfermetalmultiple" value="savetransfermetalmultiple" >Save</button>
+      {{-- PORT-ERA ADDITION: Save & Close / Save & New (App\Support\SaveAndNew) in place of the legacy Save --}}
+      @include('partials.save-buttons', ['name' => 'savetransfermetalmultiple', 'value' => 'savetransfermetalmultiple', 'id' => 'savetransfermetalmultiple', 'style' => ''])
 
       </div>
 
@@ -117,6 +118,11 @@
          AutoNumeric.multiple(".totalgweighttransfermetalmultiple",null, autonumericweight);
 
          $(".itemdetailsidtransfermetalmultiple").selectize();
+
+         @if (session(\App\Http\Controllers\Modals\ModaltransfermetalController::REOPEN) === 'transfermetalmultiplemodal')
+         // PORT-ERA ADDITION: Save & New (ModaltransfermetalmultipleController) — the pop-up again, empty, for the next barcodes
+         $('#transfermetalmultiplemodal').modal({backdrop: 'static', keyboard: false});
+         @endif
 
          $('.itemdetailsidtransfermetalmultiple').on('change', function() {
 

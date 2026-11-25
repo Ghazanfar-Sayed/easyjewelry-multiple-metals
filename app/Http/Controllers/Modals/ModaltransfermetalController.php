@@ -4,19 +4,23 @@ namespace App\Http\Controllers\Modals;
 
 use App\Http\Controllers\Controller;
 use App\Support\Legacy;
+use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /** Port of the POST handler (savetransfermetal) in modals/modaltransfermetal.php */
 class ModaltransfermetalController extends Controller
 {
+    /** PORT-ERA ADDITION: flash key naming the pop-up (its element id) that Save & New opens again on the page it returns to. */
+    public const REOPEN = 'save_and_new_modal';
+
     public function store(Request $request)
     {
         if (! $request->has('savetransfermetal')) {
             return back();
         }
 
-        DB::transaction(function () use ($request) {
+        $transfer_id = DB::transaction(function () use ($request) {
             $type = (int) $request->input('typetransfermetal');
             $itemid = (int) $request->input('itemidtransfermetal');
             $itemdetailsid = (int) $request->input('itemdetailsidtransfermetal');
@@ -117,7 +121,17 @@ class ModaltransfermetalController extends Controller
             }
 
             recordTransferMetalAudit($transfer_id, 'Added', Legacy::userId());
+
+            return $transfer_id;
         });
+
+        // PORT-ERA ADDITION: Save & New — back to the page the pop-up was opened from, with the notice and
+        // the pop-up opened again, empty (modals/modaltransfermetal reads REOPEN). There is no printable
+        // transfer, so the notice links to the transfer list.
+        $saveAndNew = SaveAndNew::redirect($request, url()->previous(), 'Metal transfer #'.$transfer_id.' saved', '/viewtransfersmt', 'View list');
+        if ($saveAndNew) {
+            return $saveAndNew->with(self::REOPEN, 'transfermetlamodal');
+        }
 
         return back();
     }

@@ -7,6 +7,7 @@ use App\Exceptions\EditConflictException;
 use App\Exceptions\JournalEntryException;
 use App\Http\Controllers\Pages\Concerns\PostsJournalEntries;
 use App\Support\Legacy;
+use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -61,12 +62,14 @@ class EnterjournalController extends PageController
         ];
 
         try {
-            $this->journalService()->create($header, $this->postedLines($request), Legacy::userId(),
+            $entryNo = $this->journalService()->create($header, $this->postedLines($request), Legacy::userId(),
                 $request->filled('closing_password') ? (string) $request->input('closing_password') : null);
         } catch (JournalEntryException|ClosedPeriodException|EditConflictException $e) {
             return $this->journalRefused($e, $request);
         }
 
-        return redirect('/viewjournals');
+        // PORT-ERA ADDITION: Save & New back to an empty entry of the same ?branch= / ?currency=
+        return SaveAndNew::redirect($request, $request->fullUrl(),
+            'Journal #'.$entryNo.' saved', url('/viewjournal?id='.$entryNo)) ?? redirect('/viewjournals');
     }
 }

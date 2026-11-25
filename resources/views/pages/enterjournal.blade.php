@@ -29,6 +29,7 @@
             'rateField' => 'exchangerateenterjournal',
             'rateValue' => old('exchangerateenterjournal', '1'),
             'saveName' => 'saveenterjournal',
+            'saveAndNew' => true, // PORT-ERA ADDITION: Save & Close / Save & New
         ])
     </section>
   </div>

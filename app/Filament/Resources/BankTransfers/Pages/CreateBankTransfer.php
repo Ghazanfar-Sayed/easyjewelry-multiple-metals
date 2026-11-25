@@ -5,6 +5,7 @@ namespace App\Filament\Resources\BankTransfers\Pages;
 use App\Filament\Resources\BankTransfers\BankTransferResource;
 use App\Filament\Resources\BankTransfers\Schemas\BankTransferForm;
 use App\Filament\Support\GuardsClosingDateOnCreate;
+use App\Filament\Support\SavesAndNew;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
 use Filament\Resources\Pages\CreateRecord;
@@ -13,10 +14,14 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Enter Bank Transfer (legacy entertransferbt.php, EntertransferbtController::store()).
+ *
+ * PORT-ERA ADDITION: Save & Close (to the list, as the legacy Save) / Save & New (a fresh form: next
+ * number, today's date, rate 1; the notification links to the transfer's view page) — SavesAndNew.
  */
 class CreateBankTransfer extends CreateRecord
 {
     use GuardsClosingDateOnCreate;
+    use SavesAndNew;
 
     protected static string $resource = BankTransferResource::class;
 
@@ -28,9 +33,10 @@ class CreateBankTransfer extends CreateRecord
         return ClosingDate::at($state['date'] ?? null, ClosingDate::instance()->accountBranch($state['from_bank_account'] ?? null));
     }
 
-    public function canCreateAnother(): bool
+    /** PORT-ERA ADDITION: "Bank Transfer #N saved" (Save & Close and Save & New). */
+    protected function getCreatedNotificationTitle(): ?string
     {
-        return false;
+        return 'Bank Transfer #'.$this->getRecord()?->getKey().' saved';
     }
 
     /** Legacy redirected to viewtransfersbt.php. */

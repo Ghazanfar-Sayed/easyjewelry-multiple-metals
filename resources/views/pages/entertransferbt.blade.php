@@ -2,7 +2,8 @@
 @extends('layouts.app')
 
 @section('content')
-<form type="action" method="post"  action="{{ url('/entertransferbt') }}" >
+{{-- PORT-ERA ADDITION: the ?branch= the form was opened with is posted back, so Save & New reopens it the same way --}}
+<form type="action" method="post"  action="{{ url('/entertransferbt'.(filled(request()->query('branch')) ? '?branch='.(int) request()->query('branch') : '')) }}" >
 @csrf
 
   <!-- Content Wrapper. Contains page content -->
@@ -200,7 +201,8 @@
         <!-- /.card-body -->
 
         <div class="card-footer">
-        <button type="submit" class="btn btn-success btn-flat" id="saveenterbanktransfer" name="saveenterbanktransfer" value="1" style="float:right">Save</button>
+        {{-- PORT-ERA ADDITION: Save & Close / Save & New (App\Support\SaveAndNew) in place of the legacy Save --}}
+        @include('partials.save-buttons', ['name' => 'saveenterbanktransfer', 'value' => '1', 'id' => 'saveenterbanktransfer'])
 
         </div>
         <!-- /.card-footer-->

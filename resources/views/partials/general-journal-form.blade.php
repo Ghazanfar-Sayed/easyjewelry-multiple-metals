@@ -4,7 +4,8 @@
   icons, a table-bordered line table with the green add / red remove buttons, Save in the card footer). Keep on re-port.
   Expects: $mode ('create' | 'edit'), $journalNo, $currency, $currencyAbb, $branchName, $options (the
   <option> list of every line), $lines (PostsJournalEntries::journalFormLines()), $dateValue, $memo,
-  $rateField + $rateValue (the hidden exchange rate input), $saveName (the submit button name).
+  $rateField + $rateValue (the hidden exchange rate input), $saveName (the submit button name),
+  optional $saveAndNew (PORT-ERA ADDITION: Save & Close + Save & New, partials/save-buttons, in place of Save).
   Posts lines[<key>][account|debit|credit] to JournalEntryService.
 --}}
 @php
@@ -155,7 +156,12 @@
 
   <div class="card-footer">
     <a href="{{ url('/viewjournals') }}" class="btn btn-default btn-flat" style="float:left">Cancel</a>
+    @if (! empty($saveAndNew))
+      {{-- PORT-ERA ADDITION: Save & Close / Save & New (App\Support\SaveAndNew) --}}
+      @include('partials.save-buttons', ['name' => $saveName, 'value' => $saveName, 'id' => $saveName])
+    @else
     <button type="submit" class="btn btn-success btn-flat" id="{{ $saveName }}" name="{{ $saveName }}" value="{{ $saveName }}" style="float:right">Save</button>
+    @endif
   </div>
   <!-- /.card-footer-->
 </div>
@@ -170,7 +176,7 @@ $(function () {
   var amount_accuracy = {{ (int) $amount_accuracy }};
   var exchange_rate_accuracy = {{ (int) $exchange_rate_accuracy }};
   var nextKey = {{ (int) $nextKey }};
-  var saveButton = $('#{{ $saveName }}');
+  var saveButton = $('#{{ $saveName }}, #{{ $saveName }}_new'); // PORT-ERA ADDITION: Save & New follows Save (disabled until balanced)
   var eps = 0.5 / Math.pow(10, amount_accuracy);
   var amountOptions = { modifyValueOnWheel: false, unformatOnSubmit: true, decimalPlaces: amount_accuracy, minimumValue: 0 };
 
