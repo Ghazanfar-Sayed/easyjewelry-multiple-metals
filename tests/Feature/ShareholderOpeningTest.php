@@ -399,7 +399,10 @@ class ShareholderOpeningTest extends TestCase
     {
         $this->opening();
 
-        $rows = (new BalanceSheet)->build(null, null);
+        // the Gold tab: the grams of the metal column (the default "All metals" tab shows their value)
+        $page = new BalanceSheet;
+        $page->metal = 'gold';
+        $rows = $page->build(null, null);
         $row = collect($rows)->first(fn ($r) => str_contains((string) $r['type'], Party::DEFAULT_SHAREHOLDER_NAME) && str_contains((string) $r['type'], 'Shareholder Test Branch'));
 
         $this->assertNotNull($row);

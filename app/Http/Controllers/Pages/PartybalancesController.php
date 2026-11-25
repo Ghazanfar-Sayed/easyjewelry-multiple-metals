@@ -3,13 +3,21 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Models\PartyType;
+use App\Services\PartyBalanceService;
 use App\Support\Legacy;
+use App\Support\MetalTabs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Port of partybalances.php — metal/currency balances of every customer / supplier party: every
  * party type that is not a Partners & Equities type (legacy: retail 1, business 2, online 5).
+ *
+ * Added with the metal types: a tab per metal the branch trades (?metal=, App\Support\MetalTabs), "All
+ * metals" first. "All metals" shows the currency balances only (no Metal Balance column; "Show Zero" off
+ * hides a party with no money and no grams of any metal); a metal tab shows that metal's pure-gram balance
+ * (PartyBalanceService::metalBalances()) and its totals. A branch trading one metal has no tab bar and the
+ * report as before. Twin: App\Filament\Pages\Reports\PartyBalances.
  */
 class PartybalancesController extends PageController
 {
@@ -34,6 +42,13 @@ class PartybalancesController extends PageController
 
         // one grouped query per table for every party, instead of fetchpartbal() per party
         $allbalances = fetchpartbals($parties->pluck('id'), $gettodate);
+
+        // a metal tab: that metal's grams; "All metals": no grams (money only); one metal: as before
+        $metalTabs = MetalTabs::make($sessionbranch, $request->query('metal'), true);
+        $showmetal = ! ($metalTabs->show() && $metalTabs->isAll());
+        $metal = $metalTabs->show() ? $metalTabs->metal() : null;
+        // (on "All metals" too: a party still holding grams of any metal is no zero party)
+        $metalbalances = $metalTabs->show() ? PartyBalanceService::metalBalances($parties->pluck('id'), $gettodate) : [];
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
         $branchnames = DB::table('tbl_branch')->pluck('name', 'id');
 
@@ -61,7 +76,11 @@ class PartybalancesController extends PageController
             // Fetch balances once
             $balances = $allbalances[(int) $rowparty->id];
 
-            $metalbalance = $balances[1];
+            $metalbalance = match (true) {
+                ! $showmetal => 0.0,
+                $metal !== null => (float) ($metalbalances[(int) $rowparty->id][$metal] ?? 0.0),
+                default => $balances[1],
+            };
             $currencybalance = $balances[2];
 
             // Add to grand totals
@@ -91,9 +110,13 @@ class PartybalancesController extends PageController
             $rowpartytotalc = $rowpartytotalc + $currencybalance;
 
             // Check for zero balances and skip if needed
+            $nometal = ! $showmetal
+                ? collect($metalbalances[(int) $rowparty->id] ?? [])->every(fn (float $grams) => (float) number_format($grams, $weight_accuracy) == 0)
+                : (float) number_format($metalbalance, $weight_accuracy) == 0;
+
             if ($showzero == 0
                 && (float) number_format($currencybalance, $amount_accuracy) == 0
-                && (float) number_format($metalbalance, $weight_accuracy) == 0) {
+                && $nometal) {
                 continue;
             }
 
@@ -123,7 +146,7 @@ class PartybalancesController extends PageController
 
         return view('pages.partybalances', compact(
             'rows', 'totalmetalbalance', 'totalcurrencybalance', 'showzero', 'getfromdate', 'gettodate',
-            'weight_accuracy', 'amount_accuracy', 'basecurrencyabb'
+            'weight_accuracy', 'amount_accuracy', 'basecurrencyabb', 'metalTabs', 'showmetal'
         ));
     }
 }

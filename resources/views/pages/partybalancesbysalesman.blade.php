@@ -5,6 +5,10 @@
   $todisplay = date('d/m/Y', strtotime($todate));
   $fmtmetal = fn ($v) => number_format((float) $v, $weight_accuracy);
   $fmtmoney = fn ($v) => number_format((float) $v, $amount_accuracy);
+  // "All metals" is money only (App\Support\MetalTabs): no Metal Balance column, no grams in Party total
+  $showmetal = $report['show_metal'];
+  $metallabel = $metalTabs->label() !== null ? $metalTabs->label().' Balance' : 'Metal Balance';
+  $fmtparty = fn ($metal, $money, $abb) => ($showmetal ? $fmtmetal($metal).' <b>g</b> / ' : '').$fmtmoney($money).' <b>'.e($abb).'</b>';
 @endphp
 
 @section('content')
@@ -22,7 +26,7 @@
     <section class="content">
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Party Balances by Salesman</h3>
+          <h3 class="card-title">{{ $metalTabs->title('Party Balances by Salesman') }}</h3>
         </div>
         <div class="card-body">
 
@@ -32,7 +36,13 @@
             are under <b>Unknown / system</b>. Openings count under the user who recorded them.
           </p>
 
+          {{-- one tab per metal the branch shown trades, "All metals" (money only) first --}}
+          @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
+
           <form method="get" action="{{ url('/partybalancesbysalesman') }}" id="filterform">
+            @if ($metalTabs->show())
+              <input type="hidden" name="metal" value="{{ $metalTabs->current }}">
+            @endif
             <div class="row">
               <div class="col-md-3">
                 <div class="input-group mb-2">
@@ -88,7 +98,9 @@
                 <th>Salesman</th>
                 <th>Type</th>
                 <th>Party</th>
-                <th>Metal Balance</th>
+                @if ($showmetal)
+                <th>{{ $metallabel }}</th>
+                @endif
                 <th>Currency Balance</th>
                 <th>Party total</th>
               </tr>
@@ -104,16 +116,20 @@
                       <a href="{{ url('/partystatement?id='.$r['party'].'&todate='.urlencode($todisplay)) }}">{{ $r['partyname'] }}</a>
                       ({{ $r['currencyabb'] }})
                     </td>
+                    @if ($showmetal)
                     <td>{{ $fmtmetal($r['metal']) }} <b>g</b></td>
+                    @endif
                     <td>{{ $fmtmoney($r['currency']) }} <b>{{ $r['currencyabb'] }}</b></td>
-                    <td class="text-muted">{{ $fmtmetal($r['party_metal']) }} <b>g</b> / {{ $fmtmoney($r['party_currency']) }} <b>{{ $r['currencyabb'] }}</b></td>
+                    <td class="text-muted">{!! $fmtparty($r['party_metal'], $r['party_currency'], $r['currencyabb']) !!}</td>
                   </tr>
                 @endforeach
                 <tr style="background-color:#cfe2ff">
                   <td><b>{{ $group['name'] }}</b></td>
                   <td></td>
                   <td><b>TOTAL {{ $group['name'] }}</b></td>
+                  @if ($showmetal)
                   <td><b>{{ $fmtmetal($group['metal']) }} g</b></td>
+                  @endif
                   <td><b>{{ $fmtmoney($group['currency']) }} {{ $basecurrencyabb }}</b></td>
                   <td></td>
                 </tr>
@@ -124,9 +140,11 @@
                 <th></th>
                 <th></th>
                 <th>GRAND TOTAL</th>
+                @if ($showmetal)
                 <th>{{ $fmtmetal($report['metal']) }} <b>g</b></th>
+                @endif
                 <th>{{ $fmtmoney($report['currency']) }} <b>{{ $basecurrencyabb }}</b></th>
-                <th>{{ $fmtmetal($report['party_metal']) }} <b>g</b> / {{ $fmtmoney($report['party_currency']) }} <b>{{ $basecurrencyabb }}</b></th>
+                <th>{!! $fmtparty($report['party_metal'], $report['party_currency'], $basecurrencyabb) !!}</th>
               </tr>
             </tfoot>
           </table>
@@ -140,7 +158,8 @@
 @push('scripts')
 <script>
 $(document).ready(function () {
-  var title = 'Party Balances by Salesman — as of {{ $todisplay }}';
+  var title = @json($metalTabs->title('Party Balances by Salesman').' — as of '.$todisplay);
+  var columns = {!! json_encode($showmetal ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]) !!};
   var table = $('#table').DataTable({
     "scrollX": true,
     dom: 'Bfrtip',
@@ -148,11 +167,11 @@ $(document).ready(function () {
     ordering: false,
     rowGroup: { dataSrc: [0] },
     buttons: [
-      { extend: 'copy', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5]}, title: title, footer: true },
-      { extend: 'csv', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5]}, title: title, footer: true },
-      { extend: 'excel', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5]}, title: title, footer: true },
-      { extend: 'pdf', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5]}, title: title, footer: true },
-      { extend: 'print', className: 'btn btn-primary', exportOptions: {columns: [0,1,2,3,4,5]}, title: title, footer: true }
+      { extend: 'copy', className: 'btn btn-primary', exportOptions: {columns: columns}, title: title, footer: true },
+      { extend: 'csv', className: 'btn btn-primary', exportOptions: {columns: columns}, title: title, footer: true },
+      { extend: 'excel', className: 'btn btn-primary', exportOptions: {columns: columns}, title: title, footer: true },
+      { extend: 'pdf', className: 'btn btn-primary', exportOptions: {columns: columns}, title: title, footer: true },
+      { extend: 'print', className: 'btn btn-primary', exportOptions: {columns: columns}, title: title, footer: true }
     ]
   });
   table.column(0).visible(false);

@@ -2,11 +2,18 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Models\PartyType;
+use App\Services\PartyBalanceService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\MetalTabs;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
@@ -29,9 +36,18 @@ use UnitEnum;
  *    per-type TOTAL row adds the raw currency balances up.
  *
  * Deviation: a party type with no party listed prints no TOTAL row; legacy printed one of zeros.
+ *
+ * Added with the metal types: a tab per metal the branch trades (?metal=, Support\HasMetalTabs), "All
+ * metals" first. "All metals" shows the currency balances only (no gram column; "Show zero" off hides a
+ * party with no money and no grams of any metal); a metal tab shows that metal's pure-gram balance
+ * (PartyBalanceService::metalBalances()) beside the currency balance, its totals of that metal only, and
+ * hides a party whose two figures are both zero. A branch trading one metal has no tab bar and the
+ * report as before. Twin: PartybalancesController.
  */
 class PartyBalances extends ReportPage
 {
+    use HasMetalTabs;
+
     protected static ?string $navigationLabel = 'Party Balances';
 
     protected static ?string $title = 'Party Balances';
@@ -59,14 +75,38 @@ class PartyBalances extends ReportPage
         ];
     }
 
+    /** Money is the point: "All metals" (currency balances only) comes first. */
+    protected function metalTabsWithAll(): bool
+    {
+        return true;
+    }
+
+    /** The metal tabs above the filter bar and the list. */
+    public function content(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                View::make('filament.pages.reports.report-tabs')
+                    ->viewData(fn (): array => ['tabs' => $this->metalTabLinks()])
+                    ->visible(fn (): bool => $this->metalTabs()->show()),
+                EmbeddedSchema::make('filtersForm'),
+                EmbeddedTable::make(),
+            ]);
+    }
+
     /** Party type name (tbl_party_type). */
     public static function typeName(int|string|null $type): string
     {
         return PartyType::name($type);
     }
 
-    /** @return array<array<string, mixed>> */
-    public static function rows(?string $todate, bool $showzero): array
+    /**
+     * The rows of the report; $tabs is the open metal tab (null, or a single metal without a tab bar:
+     * the lumped metal balance, as before the metal types).
+     *
+     * @return array<array<string, mixed>>
+     */
+    public static function rows(?string $todate, bool $showzero, ?MetalTabs $tabs = null): array
     {
         $weightAccuracy = self::weightAccuracy();
         $amountAccuracy = self::amountAccuracy();
@@ -79,6 +119,11 @@ class PartyBalances extends ReportPage
 
         // one grouped query per table for every party, instead of fetchpartbal() per party
         $allbalances = fetchpartbals($parties->pluck('id'), $todate);
+        // a metal tab: that metal's grams; "All metals": no grams (money only)
+        $all = $tabs !== null && $tabs->show() && $tabs->isAll();
+        $metal = $tabs !== null && $tabs->show() ? $tabs->metal() : null;
+        // (on "All metals" too: a party still holding grams of any metal is no zero party)
+        $metalbalances = $metal !== null || $all ? PartyBalanceService::metalBalances($parties->pluck('id'), $todate) : [];
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
         $branchnames = DB::table('tbl_branch')->pluck('name', 'id');
 
@@ -96,7 +141,11 @@ class PartyBalances extends ReportPage
             $totaltr = ($nextpartytype != $rowparty->type && $nextpartytype !== '');
 
             $balances = $allbalances[(int) $rowparty->id];
-            $metalbalance = $balances[1];
+            $metalbalance = match (true) {
+                $all => 0.0,
+                $metal !== null => (float) ($metalbalances[(int) $rowparty->id][$metal] ?? 0.0),
+                default => $balances[1],
+            };
             $currencybalance = $balances[2];
 
             $totalmetalbalance += $metalbalance;
@@ -116,9 +165,13 @@ class PartyBalances extends ReportPage
             $rowpartytotalg += $metalbalance;
             $rowpartytotalc += $currencybalance;
 
+            $nometal = $all
+                ? collect($metalbalances[(int) $rowparty->id] ?? [])->every(fn (float $grams) => (float) number_format($grams, $weightAccuracy) == 0)
+                : (float) number_format($metalbalance, $weightAccuracy) == 0;
+
             if (! $showzero
                 && (float) number_format($currencybalance, $amountAccuracy) == 0
-                && (float) number_format($metalbalance, $weightAccuracy) == 0) {
+                && $nometal) {
                 continue;
             }
 
@@ -149,7 +202,8 @@ class PartyBalances extends ReportPage
             'currency' => self::bold(self::baseMoney($totalcurrencybalance)),
         ];
 
-        return $rows;
+        // "All metals" is money only: no gram figure on any row
+        return $all ? array_map(fn (array $row): array => array_diff_key($row, ['metal' => true]), $rows) : $rows;
     }
 
     /** @return array<string, mixed> */
@@ -165,19 +219,23 @@ class PartyBalances extends ReportPage
 
     public function table(Table $table): Table
     {
+        $tabs = $this->metalTabs();
+
         return $table
             ->records(fn (): array => self::rows(
                 is_string($this->filter('todate')) ? $this->filter('todate') : null,
                 (bool) $this->filter('showzero'),
+                $tabs,
             ))
             ->paginated(false)
             ->striped()
-            ->columns([
+            ->columns(array_values(array_filter([
                 self::cell('type', 'Type'),
                 self::cell('name', 'Name')->wrap(),
-                self::cell('metal', 'Metal Balance'),
+                // "All metals" is money only; a metal tab names its metal
+                $tabs->show() && $tabs->isAll() ? null : self::cell('metal', $tabs->show() ? $tabs->label().' Balance' : 'Metal Balance'),
                 self::cell('currency', 'Currency Balance'),
-            ])
+            ])))
             ->recordActions([
                 Action::make('statement')
                     ->label('Statement')

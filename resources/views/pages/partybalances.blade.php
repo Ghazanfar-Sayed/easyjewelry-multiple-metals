@@ -21,7 +21,7 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Party Balances</h3>
+          <h3 class="card-title">{{ $metalTabs->title('Party Balances') }}</h3>
 
           <button id="showhidezero" class="btn btn-primary" style="float:right">
             @if ($showzero == 0)
@@ -77,7 +77,8 @@
         <br>
         <br>
 
-
+        {{-- one tab per metal the branch trades, "All metals" (money only) first (App\Support\MetalTabs) --}}
+        @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
 
         <table class="table table-bordered" id="table" width="100%" >
 
@@ -85,7 +86,9 @@
                 <tr>
                     <th>Type</th>
                     <th>Name</th>
-                    <th>Metal Balance</th>
+                    @if ($showmetal)
+                    <th>{{ $metalTabs->label() !== null ? $metalTabs->label().' Balance' : 'Metal Balance' }}</th>
+                    @endif
                     <th>Currency Balance</th>
                     <th>View</th>
                 </tr>
@@ -97,7 +100,9 @@
                         <tr style="background-color:#cfe2ff">
                             <td colspan="1"><b>{{ $r['type'] }}</b></td>
                             <td colspan="1"><b>TOTAL</b></td>
+                            @if ($showmetal)
                             <td>{{ number_format($r['metal'], $weight_accuracy) }} <b>g</b></td>
+                            @endif
                             <td>{{ number_format($r['currency'], $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></td>
                             <td></td>
                         </tr>
@@ -106,7 +111,9 @@
                     <tr>
                         <td><b>{{ $r['type'] }}</b></td>
                         <td><b>{{ $r['branchname'] }}</b> : {{ $r['partyname'] }} ({{ $r['currencyabb'] }})</td>
+                        @if ($showmetal)
                         <td>{{ number_format($r['metal'], $weight_accuracy) }} <b>g</b></td>
+                        @endif
                         <td>{{ number_format($r['currency'], $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
                         <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/partystatement?id='.$rowparty->id) }}"><i class="fas fa-eye"></i></a><a type="button" class="btn btn-primary" href="{{ url('/partystatement1?id='.$rowparty->id) }}"><i class="fas fa-eye"></i></a></td>
                     </tr>
@@ -117,7 +124,9 @@
             <tfoot>
                 <tr>
                     <th colspan="2"></th>
+                    @if ($showmetal)
                     <th>{{ number_format($totalmetalbalance, $weight_accuracy) }} <b>g</b></th>
+                    @endif
                     <th>{{ number_format($totalcurrencybalance, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
                     <th></th>
                 </tr>
@@ -142,6 +151,11 @@
 <script>
 $(document).ready (function (){
 
+    // the title names the open metal tab, "All metals" has no Metal Balance column (App\Support\MetalTabs)
+    var title = @json($metalTabs->title('Party Balances'));
+    var columns = {!! json_encode($showmetal ? [0, 1, 2, 3] : [0, 1, 2]) !!};
+    // the dates and Show Zero keep the open tab
+    var metal = @json($metalTabs->show() ? '&metal='.urlencode($metalTabs->current) : '');
 
     var table = $('#table').DataTable( {
         "scrollX": true,
@@ -153,11 +167,11 @@ $(document).ready (function (){
         dataSrc:[0]
     },
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3]}, title : 'Party Balances', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3]}, title : 'Party Balances', footer : true   },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3]}, title : 'Party Balances', footer : true  },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3]}, title : 'Party Balances', footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3]}, title : 'Party Balances', footer : true   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: columns}, title : title, footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: columns}, title : title, footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: columns}, title : title, footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: columns}, title : title, footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: columns}, title : title, footer : true   }
 ]
     });
 
@@ -174,7 +188,7 @@ $(document).ready (function (){
 
    $("#filterbydate").on("click", function () {
 
-    window.location = window.location.pathname+"?fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val();
+    window.location = window.location.pathname+"?fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val()+metal;
 
    });
 
@@ -190,7 +204,7 @@ if(showhidezero == 0 || showhidezero == ""){
 
 }
 
-  window.location = window.location.pathname+"?showzero="+showhidezero+"&fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val();
+  window.location = window.location.pathname+"?showzero="+showhidezero+"&fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val()+metal;
 
 });
 
