@@ -143,8 +143,9 @@ class FtaReportExportTest extends TestCase
             ->callAction('exportCsv');
         $csv = $this->download($component);
         $this->assertStringContainsString('Party Balances', $csv);
-        // the default tab "All metals" (more than one metal) is money only; a metal tab adds its grams
-        $this->assertStringContainsString('Type,Name,"Currency Balance"', $csv);
+        // the default tab "All metals" (more than one metal): a gram column per metal, then the money;
+        // a metal tab its own grams only
+        $this->assertMatchesRegularExpression('~Type,Name,"Gold Balance \(g\)",("[^"]+ Balance \(g\)",)*"Currency Balance"~', $csv);
         $gold = $this->download(Livewire::withQueryParams(['metal' => 'gold'])->test(PartyBalances::class, ['filters' => ['todate' => date('Y-m-d'), 'showzero' => true]])->callAction('exportCsv'));
         $this->assertStringContainsString('Type,Name,"Gold Balance","Currency Balance"', $gold);
         $this->assertStringContainsString('Export Test Party', $csv);

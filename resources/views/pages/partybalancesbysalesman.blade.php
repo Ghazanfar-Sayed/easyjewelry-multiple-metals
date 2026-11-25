@@ -5,10 +5,14 @@
   $todisplay = date('d/m/Y', strtotime($todate));
   $fmtmetal = fn ($v) => number_format((float) $v, $weight_accuracy);
   $fmtmoney = fn ($v) => number_format((float) $v, $amount_accuracy);
-  // "All metals" is money only (App\Support\MetalTabs): no Metal Balance column, no grams in Party total
+  // "All metals" (App\Support\MetalTabs): no single Metal Balance column but one gram column per metal,
+  // and Party total names each metal's grams (never grams of different metals added together)
   $showmetal = $report['show_metal'];
+  $metalcolumns = $report['metal_columns'] ?? [];
   $metallabel = $metalTabs->label() !== null ? $metalTabs->label().' Balance' : 'Metal Balance';
-  $fmtparty = fn ($metal, $money, $abb) => ($showmetal ? $fmtmetal($metal).' <b>g</b> / ' : '').$fmtmoney($money).' <b>'.e($abb).'</b>';
+  $fmtparty = fn ($metal, $money, $abb, $metals = []) => ($showmetal ? $fmtmetal($metal).' <b>g</b> / ' : '')
+      .implode('', array_map(fn ($id) => e($metalcolumns[$id]).' '.$fmtmetal($metals[$id] ?? 0).' <b>g</b> / ', array_keys($metalcolumns)))
+      .$fmtmoney($money).' <b>'.e($abb).'</b>';
 @endphp
 
 @section('content')
@@ -36,7 +40,7 @@
             are under <b>Unknown / system</b>. Openings count under the user who recorded them.
           </p>
 
-          {{-- one tab per metal the branch shown trades, "All metals" (money only) first --}}
+          {{-- one tab per metal the branch shown trades, "All metals" (money + a gram column per metal) first --}}
           @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
 
           <form method="get" action="{{ url('/partybalancesbysalesman') }}" id="filterform">
@@ -101,6 +105,9 @@
                 @if ($showmetal)
                 <th>{{ $metallabel }}</th>
                 @endif
+                @foreach ($metalcolumns as $label)
+                <th>{{ $label }} Balance (g)</th>
+                @endforeach
                 <th>Currency Balance</th>
                 <th>Party total</th>
               </tr>
@@ -119,8 +126,11 @@
                     @if ($showmetal)
                     <td>{{ $fmtmetal($r['metal']) }} <b>g</b></td>
                     @endif
+                    @foreach ($metalcolumns as $id => $label)
+                    <td>{{ $fmtmetal($r['metals'][$id] ?? 0) }} <b>g</b></td>
+                    @endforeach
                     <td>{{ $fmtmoney($r['currency']) }} <b>{{ $r['currencyabb'] }}</b></td>
-                    <td class="text-muted">{!! $fmtparty($r['party_metal'], $r['party_currency'], $r['currencyabb']) !!}</td>
+                    <td class="text-muted">{!! $fmtparty($r['party_metal'], $r['party_currency'], $r['currencyabb'], $r['party_metals'] ?? []) !!}</td>
                   </tr>
                 @endforeach
                 <tr style="background-color:#cfe2ff">
@@ -130,6 +140,9 @@
                   @if ($showmetal)
                   <td><b>{{ $fmtmetal($group['metal']) }} g</b></td>
                   @endif
+                  @foreach ($metalcolumns as $id => $label)
+                  <td><b>{{ $fmtmetal($group['metals'][$id] ?? 0) }} g</b></td>
+                  @endforeach
                   <td><b>{{ $fmtmoney($group['currency']) }} {{ $basecurrencyabb }}</b></td>
                   <td></td>
                 </tr>
@@ -143,8 +156,11 @@
                 @if ($showmetal)
                 <th>{{ $fmtmetal($report['metal']) }} <b>g</b></th>
                 @endif
+                @foreach ($metalcolumns as $id => $label)
+                <th>{{ $fmtmetal($report['metals'][$id] ?? 0) }} <b>g</b></th>
+                @endforeach
                 <th>{{ $fmtmoney($report['currency']) }} <b>{{ $basecurrencyabb }}</b></th>
-                <th>{!! $fmtparty($report['party_metal'], $report['party_currency'], $basecurrencyabb) !!}</th>
+                <th>{!! $fmtparty($report['party_metal'], $report['party_currency'], $basecurrencyabb, $report['party_metals'] ?? []) !!}</th>
               </tr>
             </tfoot>
           </table>
@@ -159,7 +175,8 @@
 <script>
 $(document).ready(function () {
   var title = @json($metalTabs->title('Party Balances by Salesman').' — as of '.$todisplay);
-  var columns = {!! json_encode($showmetal ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]) !!};
+  // every column ("All metals": a gram column per metal)
+  var columns = {!! json_encode(range(0, 4 + ($showmetal ? 1 : 0) + count($metalcolumns))) !!};
   var table = $('#table').DataTable({
     "scrollX": true,
     dom: 'Bfrtip',

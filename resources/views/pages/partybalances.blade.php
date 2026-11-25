@@ -77,7 +77,7 @@
         <br>
         <br>
 
-        {{-- one tab per metal the branch trades, "All metals" (money only) first (App\Support\MetalTabs) --}}
+        {{-- one tab per metal the branch trades, "All metals" (money + a gram column per metal) first (App\Support\MetalTabs) --}}
         @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
 
         <table class="table table-bordered" id="table" width="100%" >
@@ -89,6 +89,9 @@
                     @if ($showmetal)
                     <th>{{ $metalTabs->label() !== null ? $metalTabs->label().' Balance' : 'Metal Balance' }}</th>
                     @endif
+                    @foreach ($metalcolumns as $metallabel)
+                    <th>{{ $metallabel }} Balance (g)</th>
+                    @endforeach
                     <th>Currency Balance</th>
                     <th>View</th>
                 </tr>
@@ -103,6 +106,9 @@
                             @if ($showmetal)
                             <td>{{ number_format($r['metal'], $weight_accuracy) }} <b>g</b></td>
                             @endif
+                            @foreach ($metalcolumns as $id => $metallabel)
+                            <td>{{ number_format($r['metals'][$id], $weight_accuracy) }} <b>g</b></td>
+                            @endforeach
                             <td>{{ number_format($r['currency'], $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></td>
                             <td></td>
                         </tr>
@@ -114,6 +120,9 @@
                         @if ($showmetal)
                         <td>{{ number_format($r['metal'], $weight_accuracy) }} <b>g</b></td>
                         @endif
+                        @foreach ($metalcolumns as $id => $metallabel)
+                        <td>{{ number_format($r['metals'][$id], $weight_accuracy) }} <b>g</b></td>
+                        @endforeach
                         <td>{{ number_format($r['currency'], $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
                         <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/partystatement?id='.$rowparty->id) }}"><i class="fas fa-eye"></i></a><a type="button" class="btn btn-primary" href="{{ url('/partystatement1?id='.$rowparty->id) }}"><i class="fas fa-eye"></i></a></td>
                     </tr>
@@ -127,6 +136,9 @@
                     @if ($showmetal)
                     <th>{{ number_format($totalmetalbalance, $weight_accuracy) }} <b>g</b></th>
                     @endif
+                    @foreach ($metalcolumns as $id => $metallabel)
+                    <th>{{ number_format($totalmetals[$id], $weight_accuracy) }} <b>g</b></th>
+                    @endforeach
                     <th>{{ number_format($totalcurrencybalance, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
                     <th></th>
                 </tr>
@@ -151,9 +163,10 @@
 <script>
 $(document).ready (function (){
 
-    // the title names the open metal tab, "All metals" has no Metal Balance column (App\Support\MetalTabs)
+    // the title names the open metal tab; "All metals" has a gram column per metal (App\Support\MetalTabs).
+    // every column but View
     var title = @json($metalTabs->title('Party Balances'));
-    var columns = {!! json_encode($showmetal ? [0, 1, 2, 3] : [0, 1, 2]) !!};
+    var columns = {!! json_encode(range(0, 2 + ($showmetal ? 1 : 0) + count($metalcolumns))) !!};
     // the dates and Show Zero keep the open tab
     var metal = @json($metalTabs->show() ? '&metal='.urlencode($metalTabs->current) : '');
 

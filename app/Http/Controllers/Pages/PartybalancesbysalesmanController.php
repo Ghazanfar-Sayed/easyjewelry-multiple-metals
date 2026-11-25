@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * empty for all), ?branch (ignored for a branch user, who always gets their own), ?hidezero (default 1).
  *
  * Added with the metal types: ?metal= — a tab per metal the branch shown trades (App\Support\MetalTabs),
- * "All metals" (money only) first, as on Party Balances. Twin: App\Filament\Pages\Reports\PartyBalancesBySalesman.
+ * "All metals" (the money and a gram column per metal) first, as on Party Balances. Twin: App\Filament\Pages\Reports\PartyBalancesBySalesman.
  */
 class PartybalancesbysalesmanController extends PageController
 {

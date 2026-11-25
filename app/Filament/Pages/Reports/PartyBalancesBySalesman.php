@@ -27,7 +27,8 @@ use UnitEnum;
  * Opened with the Party Balances permission. A branch user always sees their own branch.
  *
  * Added with the metal types: a tab per metal the branch shown trades (?metal=, Support\HasMetalTabs), as
- * on Party Balances: "All metals" (first) shows money only, a metal tab that metal's grams per user.
+ * on Party Balances: "All metals" (first) shows the money and one gram column per metal ("Gold Balance (g)"
+ * …, never one total of different metals; Party total names each metal), a metal tab that metal's grams per user.
  */
 class PartyBalancesBySalesman extends ReportPage
 {
@@ -133,9 +134,20 @@ class PartyBalancesBySalesman extends ReportPage
      */
     public static function tableRows(array $report): array
     {
-        // "All metals" is money only: no gram figure on any row (the metal key is dropped at the end)
+        // "All metals": no single gram figure (the metal key is dropped at the end) but metal_<id> per metal
         $grams = $report['show_metal'] ?? true;
-        $partyTotal = fn (float $metal, string $money): string => ($grams ? self::weight($metal).' / ' : '').$money;
+        $metalcolumns = $grams ? [] : ($report['metal_columns'] ?? []);
+        $partyTotal = fn (float $metal, string $money, array $metals = []): string => ($grams ? self::weight($metal).' / ' : '')
+            .implode('', array_map(fn (int $id) => e($metalcolumns[$id]).' '.self::weight($metals[$id] ?? 0.0).' / ', array_keys($metalcolumns)))
+            .$money;
+        $cells = function (array $metals, bool $bold = false) use ($metalcolumns): array {
+            $ordered = [];
+            foreach ($metalcolumns as $id => $label) {
+                $ordered[$id] = (float) ($metals[$id] ?? 0.0);
+            }
+
+            return PartyBalances::metalCells($ordered, $bold);
+        };
 
         $rows = [];
         foreach ($report['groups'] as $group) {
@@ -147,9 +159,10 @@ class PartyBalancesBySalesman extends ReportPage
                     'type' => e($r['type']),
                     'name' => self::bold(e($r['branchname'])).' : '.e($r['partyname']).' ('.e($r['currencyabb']).')',
                     'metal' => self::weight($r['metal']),
+                    ...$cells($r['metals'] ?? []),
                     'currency' => self::amount($r['currency'], self::amountAccuracy(), $r['currencyabb']),
                     'party_total' => '<span style="opacity:.7">'
-                        .$partyTotal($r['party_metal'], self::amount($r['party_currency'], self::amountAccuracy(), $r['currencyabb'])).'</span>',
+                        .$partyTotal($r['party_metal'], self::amount($r['party_currency'], self::amountAccuracy(), $r['currencyabb']), $r['party_metals'] ?? []).'</span>',
                 ];
             }
             $rows[] = [
@@ -157,6 +170,7 @@ class PartyBalancesBySalesman extends ReportPage
                 'type' => '',
                 'name' => self::bold('TOTAL '.e($group['name'])),
                 'metal' => self::bold(self::weight($group['metal'])),
+                ...$cells($group['metals'] ?? [], true),
                 'currency' => self::bold(self::baseMoney($group['currency'])),
                 'party_total' => '',
             ];
@@ -167,8 +181,9 @@ class PartyBalancesBySalesman extends ReportPage
             'type' => '',
             'name' => self::bold('GRAND TOTAL'),
             'metal' => self::bold(self::weight($report['metal'])),
+            ...$cells($report['metals'] ?? [], true),
             'currency' => self::bold(self::baseMoney($report['currency'])),
-            'party_total' => self::bold($partyTotal($report['party_metal'], self::baseMoney($report['party_currency']))),
+            'party_total' => self::bold($partyTotal($report['party_metal'], self::baseMoney($report['party_currency']), $report['party_metals'] ?? [])),
         ];
 
         if (! $grams) {
@@ -186,17 +201,17 @@ class PartyBalancesBySalesman extends ReportPage
             ->records(fn (): array => $this->rows())
             ->paginated(false)
             ->striped()
-            ->columns(array_values(array_filter([
+            ->columns([
                 self::cell('salesman', 'Salesman'),
                 self::cell('type', 'Type'),
                 self::cell('name', 'Party')->wrap()
                     ->url(fn (array $record): ?string => isset($record['_id']) && PartyStatement::canAccess()
                         ? PartyStatement::getUrl(['party' => $record['_id'], 'todate' => $record['_todate']])
                         : null),
-                // "All metals" is money only; a metal tab names its metal
-                $tabs->show() && $tabs->isAll() ? null : self::cell('metal', $tabs->show() ? $tabs->label().' Balance' : 'Metal Balance'),
+                // "All metals": a gram column per metal; a metal tab names its metal
+                ...PartyBalances::metalColumns($tabs),
                 self::cell('currency', 'Currency Balance'),
                 self::cell('party_total', 'Party total'),
-            ])));
+            ]);
     }
 }

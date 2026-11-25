@@ -19,8 +19,9 @@ use Tests\TestCase;
 
 /**
  * The metal tabs of Party Balances and Party Balances by Salesman, both UIs: "All metals" (the default)
- * shows the currency balances only, a metal tab that metal's grams (PartyBalanceService::metalBalances()),
- * a branch trading one metal no tab bar and the lumped figure as before.
+ * shows the currency balance and one gram column per metal ("Gold Balance (g)", "PBT Silver Balance (g)"),
+ * each with its own totals and never one figure adding the metals; a metal tab that metal's grams
+ * (PartyBalanceService::metalBalances()); a branch trading one metal no tab bar and the lumped figure as before.
  *
  * A branch trading Gold and "PBT Silver"; its party bought, Unfix, 30 g of gold and 70 g of silver
  * (the party is owed 100 g, −30 / −70 per metal) and owes 500 in money; a second party of the branch has
@@ -100,11 +101,27 @@ class PartyBalancesMetalTabsTest extends TestCase
     {
         $row = fn (array $rows, string $name) => collect($rows)->first(fn (array $r) => str_contains((string) ($r['name'] ?? ''), $name));
 
-        // All metals: money only; a party with grams but no money is still no zero party
+        // All metals: money + a gram figure per metal, never the lumped one; a party with grams but no
+        // money is still no zero party
+        $gold = 'metal_'.Metal::GOLD;
+        $silver = 'metal_'.$this->silver;
         $all = PartyBalances::rows(null, false, MetalTabs::make($this->branch, 'all', true));
-        $this->assertArrayNotHasKey('metal', $row($all, 'PBT Mixed Party'));
-        $this->assertArrayNotHasKey('metal', $row($all, 'PBT Silver Only'));
-        $this->assertArrayNotHasKey('metal', collect($all)->last());
+        $mixed = $row($all, 'PBT Mixed Party');
+        $this->assertArrayNotHasKey('metal', $mixed);
+        $this->assertStringStartsWith($this->w(-30).' ', $mixed[$gold]);
+        $this->assertStringStartsWith($this->w(-70).' ', $mixed[$silver]);
+        $this->assertArrayHasKey('currency', $mixed);
+        $silverOnly = $row($all, 'PBT Silver Only');
+        $this->assertStringStartsWith($this->w(0).' ', $silverOnly[$gold]);
+        $this->assertStringStartsWith($this->w(9).' ', $silverOnly[$silver]);
+        // the type TOTAL and the grand total: each metal on its own (−30 g gold, −61 g silver)
+        foreach (['TOTAL', 'GRAND TOTAL'] as $name) {
+            $total = collect($all)->first(fn (array $r) => strip_tags((string) $r['name']) === $name);
+            $this->assertArrayNotHasKey('metal', $total, $name);
+            $this->assertStringContainsString($this->w(-30).' ', $total[$gold], $name);
+            $this->assertStringContainsString($this->w(-61).' ', $total[$silver], $name);
+        }
+        $this->assertStringNotContainsString($this->w(-91), implode(' ', array_map(fn (array $r) => implode(' ', $r), $all)), 'no mixed gram total');
 
         // Silver: that metal's grams, the opening-only party is listed
         $silver = PartyBalances::rows(null, false, MetalTabs::make($this->branch, 'metal-'.$this->silver, true));
@@ -126,9 +143,19 @@ class PartyBalancesMetalTabsTest extends TestCase
         $all = $this->get('/partybalances')->assertOk()->assertSee('metal-tabs', false)->assertSee('metal=metal-'.$this->silver, false);
         $table = $this->reportTable($all->getContent());
         $this->assertStringContainsString('PBT Mixed Party', $table);
+        // All metals: the currency balance and a gram column per metal, never the lumped Metal Balance
+        $this->assertMatchesRegularExpression('~<th>Type</th>\s*<th>Name</th>\s*<th>Gold Balance \(g\)</th>\s*<th>PBT Silver Balance \(g\)</th>\s*<th>Currency Balance</th>~', $table);
         $this->assertStringNotContainsString('Metal Balance', $table);
-        $this->assertStringNotContainsString('<b>g</b>', $table);
+        $this->assertStringContainsString($this->w(-30).' <b>g</b>', $table);
+        $this->assertStringContainsString($this->w(-70).' <b>g</b>', $table);
+        $this->assertStringContainsString($this->w(9).' <b>g</b>', $table);
+        // the per-metal totals (tfoot), no mixed total and no lumped figure
+        $this->assertMatchesRegularExpression('~<tfoot>.*'.preg_quote($this->w(-30), '~').' <b>g</b>.*'.preg_quote($this->w(-61), '~').' <b>g</b>.*</tfoot>~s', $all->getContent());
+        $this->assertStringNotContainsString($this->w(-91).' <b>g</b>', $table);
+        $this->assertStringNotContainsString($this->w(-100).' <b>g</b>', $table);
         $this->assertStringContainsString('PBT Silver Only', $table);
+        // Export / Print: every column but View (Type, Name, Gold, Silver, Currency)
+        $this->assertStringContainsString('var columns = [0,1,2,3,4];', $all->getContent());
 
         $silver = $this->get('/partybalances?metal=metal-'.$this->silver)->assertOk()->assertSee('Party Balances — PBT Silver');
         $table = $this->reportTable($silver->getContent());
@@ -145,6 +172,7 @@ class PartyBalancesMetalTabsTest extends TestCase
         $gold = $this->reportTable($this->get('/partybalances?metal=gold')->assertOk()->getContent());
         $this->assertStringContainsString($this->w(-30).' <b>g</b>', $gold);
         $this->assertStringNotContainsString($this->w(-70).' <b>g</b>', $gold);
+        $this->assertStringNotContainsString('Balance (g)', $gold);
     }
 
     public function test_the_filament_page_has_a_tab_per_metal(): void
@@ -152,8 +180,18 @@ class PartyBalancesMetalTabsTest extends TestCase
         Livewire::test(PartyBalances::class)
             ->assertSee('PBT Mixed Party')
             ->assertDontSee('Metal Balance')
+            ->assertSeeInOrder(['Gold Balance (g)', 'PBT Silver Balance (g)', 'Currency Balance'])
+            ->assertSee($this->w(-30).' <b>g</b>', false)
+            ->assertSee($this->w(-70).' <b>g</b>', false)
+            ->assertSee($this->w(-61).' <b>g</b>', false)
+            ->assertDontSee($this->w(-91).' <b>g</b>', false)
             ->assertSee('PBT Silver Only')
             ->assertSee('metal=metal-'.$this->silver, false);
+
+        // the export holds the same columns
+        $csv = $this->download(Livewire::test(PartyBalances::class)->callAction('exportCsv'));
+        $this->assertStringContainsString('Type,Name,"Gold Balance (g)","PBT Silver Balance (g)","Currency Balance"', $csv);
+        $this->assertMatchesRegularExpression('~PBT Mixed Party[^\n]*,'.preg_quote($this->w(-30), '~').' g,'.preg_quote($this->w(-70), '~').' g,~', str_replace('"', '', $csv));
 
         Livewire::withQueryParams(['metal' => 'metal-'.$this->silver])
             ->test(PartyBalances::class)
@@ -174,8 +212,14 @@ class PartyBalancesMetalTabsTest extends TestCase
 
         Livewire::test(PartyBalances::class)
             ->assertSee('Metal Balance')
+            ->assertDontSee('Balance (g)')
             ->assertSee('PBT Gold Party')
             ->assertDontSee('metal=gold', false);
+
+        // by Salesman: one Metal Balance column, as before
+        $table = $this->reportTable($this->get('/partybalancesbysalesman?branch='.$this->goldBranch)->assertOk()->assertDontSee('metal-tabs', false)->getContent());
+        $this->assertStringContainsString('<th>Metal Balance</th>', $table);
+        $this->assertStringNotContainsString('Balance (g)', $table);
     }
 
     // ------------------------------------------------------------------ Party Balances by Salesman
@@ -188,6 +232,17 @@ class PartyBalancesMetalTabsTest extends TestCase
         $all = $build('all');
         $this->assertFalse($all['show_metal']);
         $this->assertSame(0.0, $creator($all)['metal']);
+        // All metals: each metal on its own, per row, user, grand total and party total
+        $this->assertSame([Metal::GOLD => 'Gold', $this->silver => 'PBT Silver'], $all['metal_columns']);
+        $this->assertEqualsWithDelta(-30, $creator($all)['metals'][Metal::GOLD], 1e-9);
+        $this->assertEqualsWithDelta(-70, $creator($all)['metals'][$this->silver], 1e-9);
+        $mixed = collect($creator($all)['rows'])->firstWhere('partyname', 'PBT Mixed Party PBT-1');
+        $this->assertEqualsWithDelta(-30, $mixed['metals'][Metal::GOLD], 1e-9);
+        $this->assertEqualsWithDelta(-70, $mixed['party_metals'][$this->silver], 1e-9);
+        $this->assertEqualsWithDelta(-30, $all['metals'][Metal::GOLD], 1e-9);
+        $this->assertEqualsWithDelta(-61, $all['metals'][$this->silver], 1e-9);
+        $this->assertEqualsWithDelta(-30, $all['party_metals'][Metal::GOLD], 1e-9);
+        $this->assertEqualsWithDelta(-61, $all['party_metals'][$this->silver], 1e-9);
 
         $silver = $build('metal-'.$this->silver);
         $this->assertTrue($silver['show_metal']);
@@ -206,8 +261,14 @@ class PartyBalancesMetalTabsTest extends TestCase
         $all = $this->get('/partybalancesbysalesman')->assertOk()->assertSee('metal-tabs', false);
         $table = $this->reportTable($all->getContent());
         $this->assertStringContainsString('PBT Mixed Party', $table);
+        $this->assertMatchesRegularExpression('~<th>Party</th>\s*<th>Gold Balance \(g\)</th>\s*<th>PBT Silver Balance \(g\)</th>\s*<th>Currency Balance</th>\s*<th>Party total</th>~', $table);
         $this->assertStringNotContainsString('Metal Balance', $table);
-        $this->assertStringNotContainsString('<b>g</b>', $table);
+        $this->assertStringContainsString($this->w(-70).' <b>g</b>', $table);
+        // Party total names each metal, never one gram figure of both
+        $this->assertStringContainsString('Gold '.$this->w(-30).' <b>g</b> / PBT Silver '.$this->w(-70).' <b>g</b> / ', $table);
+        $this->assertStringNotContainsString($this->w(-100).' <b>g</b>', $table);
+        $this->assertStringNotContainsString($this->w(-91).' <b>g</b>', $table);
+        $this->assertStringContainsString('var columns = [0,1,2,3,4,5,6];', $all->getContent());
 
         $silver = $this->get('/partybalancesbysalesman?metal=metal-'.$this->silver)->assertOk()
             ->assertSee('Party Balances by Salesman — PBT Silver')
@@ -221,13 +282,29 @@ class PartyBalancesMetalTabsTest extends TestCase
         Livewire::test(PartyBalancesBySalesmanPage::class)
             ->assertSee('PBT Mixed Party')
             ->assertDontSee('Metal Balance')
+            ->assertSeeInOrder(['Gold Balance (g)', 'PBT Silver Balance (g)', 'Currency Balance', 'Party total'])
+            ->assertSee('Gold '.$this->w(-30).' <b>g</b> / PBT Silver '.$this->w(-70).' <b>g</b> / ', false)
+            ->assertSee($this->w(-61).' <b>g</b>', false)
+            ->assertDontSee($this->w(-100).' <b>g</b>', false)
             ->assertSee('metal=metal-'.$this->silver, false);
+
+        $csv = $this->download(Livewire::test(PartyBalancesBySalesmanPage::class)->callAction('exportCsv'));
+        $this->assertStringContainsString('Salesman,Type,Party,"Gold Balance (g)","PBT Silver Balance (g)","Currency Balance","Party total"', $csv);
 
         Livewire::withQueryParams(['metal' => 'metal-'.$this->silver])
             ->test(PartyBalancesBySalesmanPage::class)
             ->assertSee('PBT Silver Balance')
             ->assertSee($this->w(-70).' <b>g</b>', false)
             ->assertDontSee($this->w(-30).' <b>g</b>', false);
+    }
+
+    /** The file a Filament Export action handed out. */
+    private function download($component): string
+    {
+        $download = $component->effects['download'] ?? null;
+        $this->assertNotNull($download, 'a file is handed out');
+
+        return base64_decode($download['content']);
     }
 
     /** The report's own table (id="table") of a Classic page, without the layout's modals. */

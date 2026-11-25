@@ -94,6 +94,24 @@ final class MetalTabs
         return $this->current === self::ALL;
     }
 
+    /**
+     * The metals of the tabs, "All metals" left out: metal type id => label, Gold first. A report whose
+     * "All metals" tab shows one gram column per metal (Party Balances) draws them from this.
+     *
+     * @return array<int, string>
+     */
+    public function metals(): array
+    {
+        $metals = [];
+        foreach ($this->tabs as [$label, $metal]) {
+            if ($metal !== null) {
+                $metals[$metal] = $label;
+            }
+        }
+
+        return $metals;
+    }
+
     /** Whether the tab bar is shown: only when there is more than one tab. */
     public function show(): bool
     {
