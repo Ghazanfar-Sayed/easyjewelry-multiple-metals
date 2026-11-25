@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Invoices\Support;
 
 use App\Filament\Support\InvoiceMath;
 use App\Models\Invoice;
+use App\Support\DocumentFixing;
 use App\Support\EInvoiceSettings;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
@@ -374,7 +375,7 @@ class InvoiceSaver
         $amount = InvoiceMath::num($data['subtotal'] ?? 0) - array_sum(array_column($items, 'totalmaking'));
         $memo = 'Invoice #'.$invoiceId;
 
-        DB::table('tbl_fix_metal')->insert([
+        DocumentFixing::raise([
             // the hedge of a sale is a buy-back: type 0 = Buy (Currency to Metal). The column is
             // NOT NULL without a default, so leaving it out only works while the connection is
             // not in strict mode (config/database.php 'strict' => false).
@@ -393,7 +394,7 @@ class InvoiceSaver
             'branch' => $branch,
             'creator' => $userId,
             'invoice_id' => $invoiceId,
-        ]);
+        ], $items);
     }
 
     protected static function insertPayments(int $invoiceId, array $payments, array $data, string $date, int $currency, int $branch, int $userId): void

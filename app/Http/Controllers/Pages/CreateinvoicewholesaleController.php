@@ -6,8 +6,10 @@ use App\Exceptions\BranchStockPullException;
 use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
+use App\Support\DocumentFixing;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
+use App\Support\EInvoiceSettings;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\Metal;
@@ -124,7 +126,7 @@ class CreateinvoicewholesaleController extends PageController
                     // FTA plan R1.3: the date of supply (null: the invoice date)
                     'supply_date' => ClassicInvoiceInput::supplyDate($request, $date),
                     // E-invoicing W0: the payment due date (blank = date + payment terms)
-                    'due_date' => \App\Support\EInvoiceSettings::dueDate($request->input('due_date'), $date),
+                    'due_date' => EInvoiceSettings::dueDate($request->input('due_date'), $date),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $request->input('currency'),
                     'exchangerate' => (float) $request->input('exchangeratecreateinvoice', 0),
@@ -213,7 +215,7 @@ class CreateinvoicewholesaleController extends PageController
                     $amount = (float) $request->input('subtotalamountshow', 0) - array_sum($producttotalmaking);
                     $memo = 'Invoice #'.$invoice_id;
 
-                    DB::table('tbl_fix_metal')->insert([
+                    DocumentFixing::raise([
                         // the hedge of a sale is a buy-back: type 0 = Buy (Currency to Metal). The column is
                         // NOT NULL without a default, so leaving it out only works while the connection is
                         // not in strict mode (config/database.php 'strict' => false).
@@ -232,7 +234,7 @@ class CreateinvoicewholesaleController extends PageController
                         'branch' => $createinvoicebranch,
                         'creator' => $userid,
                         'invoice_id' => $invoice_id,
-                    ]);
+                    ], DocumentFixing::requestLines($request));
                 }
 
                 recordInvoiceAudit($invoice_id, 'Added', $userid);

@@ -22,7 +22,7 @@
 
         <div class="row">
 
-        <div class="col-md-3">
+        <div class="col-md-4">
           <label>Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
                   <input type="text" class="form-control" name="dateopenposition" id="dateopenposition"  autocomplete="off" placeholder="dd/mm/yyyy" required  >
@@ -33,7 +33,7 @@
           </div>
 
 
-        <div class="col-md-3">
+        <div class="col-md-4">
 
             <label>Type</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
 
@@ -54,18 +54,7 @@
 
       </div>
 
-      {{-- Gold or Silver: which sheet of the Trial Balance the position is on (App\Support\Metal) --}}
-      <div class="col-md-2">
-
-            <label>Metal</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                      <select class="form-control" name="metalopenposition" id="metalopenposition" required>
-                        @foreach (\App\Support\Metal::options() as $value => $label)
-                          <option value="{{ $value }}" @selected($value === \App\Support\Metal::GOLD)>{{ $label }}</option>
-                        @endforeach
-                      </select>
-
-      </div>
-
+      {{-- trading positions are Gold only (ModalopenpositionController stores Metal::GOLD): no metal to pick --}}
       <div class="col-md-4">
 
             <label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>

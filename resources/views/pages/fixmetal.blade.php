@@ -423,6 +423,20 @@ $(document).ready (function (){
         });
 
 
+  // a fixing is for one metal at its own rate (App\Support\Metal; FixMetalForm::defaultOzRate()): picking
+  // another metal re-defaults the rate, Gold to the navbar gold rate, any other metal to its own rate
+  // per pure gram (window.ejMetalTypeRates) as Rate (g), which sets Rate (Ounce) and the amount
+  $(document).on('change', '#metalfixmetal', function () {
+      var metal = Number($(this).val());
+      if (metal === window.ejGoldMetal) {
+          AutoNumeric.getAutoNumericElement('#metalozrate').set({{ (float) fetchgoldrate() }});
+          $('#metalozrate').change();
+      } else {
+          AutoNumeric.getAutoNumericElement('#metalgrate').set(Number((window.ejMetalTypeRates || {})[metal] || 0));
+          $('#metalgrate').change();
+      }
+  });
+
          var goldrate = {{ (float) fetchgoldrate() }};
       if (goldrate != 0){
         AutoNumeric.getAutoNumericElement('#metalozrate').set(goldrate);

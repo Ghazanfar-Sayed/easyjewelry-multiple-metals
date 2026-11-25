@@ -381,12 +381,12 @@ class MetalLedgerTest extends TestCase
         ])->assertRedirect();
         $this->assertSame($this->silver, (int) DB::table('tbl_fix_metal')->where('id', $fixing->id)->value('metal_type_id'));
 
-        // the dealer already has a silver position: a buy at 31 is only this one
-        $this->actingAs($admin)->post('/modals/modalopenposition', [
-            'dateopenposition' => '10/04/2026', 'typeopenposition' => 1, 'metalopenposition' => $this->silver,
-            'partyopenposition' => $party, 'metalozrateopenposition' => 31, 'quantityopenposition' => 3,
-        ])->assertRedirect();
-        $this->assertSame($this->silver, (int) DB::table('tbl_position')->where('party', $party)->where('metalozrate', 31)->value('metal_type_id'));
+        // trading positions are Gold only: a silver one is refused, the form (no metal) stores Gold
+        $position = ['dateopenposition' => '10/04/2026', 'typeopenposition' => 1, 'partyopenposition' => $party, 'metalozrateopenposition' => 31, 'quantityopenposition' => 3];
+        $this->actingAs($admin)->post('/modals/modalopenposition', $position + ['metalopenposition' => $this->silver])->assertRedirect();
+        $this->assertFalse(DB::table('tbl_position')->where('party', $party)->where('metalozrate', 31)->exists());
+        $this->actingAs($admin)->post('/modals/modalopenposition', $position)->assertRedirect();
+        $this->assertSame(Metal::GOLD, (int) DB::table('tbl_position')->where('party', $party)->where('metalozrate', 31)->value('metal_type_id'));
 
         $this->actingAs($admin)->post('/modals/modaleditpartyopening', [
             'editpartyopeningid' => $party, 'metalopeningbalance' => 12, 'metalopeningcreditdebitpartyopening' => 0,
@@ -413,7 +413,7 @@ class MetalLedgerTest extends TestCase
             ->assertHasNoFormErrors();
         $this->assertSame($this->silver, (int) DB::table('tbl_fix_metal')->where('party', $party)->orderByDesc('id')->value('metal_type_id'));
 
-        // the dealer already has a silver position: a buy at 32 is only this one
+        // trading positions are Gold only: the form has no metal, a position is always Gold
         Livewire::actingAs($admin)
             ->test(ListPositions::class)
             ->callAction('open', [
@@ -421,7 +421,7 @@ class MetalLedgerTest extends TestCase
                 'partyopenposition' => $party, 'metalozrateopenposition' => 32, 'quantityopenposition' => 1,
             ])
             ->assertHasNoFormErrors();
-        $this->assertSame($this->silver, (int) DB::table('tbl_position')->where('party', $party)->where('metalozrate', 32)->value('metal_type_id'));
+        $this->assertSame(Metal::GOLD, (int) DB::table('tbl_position')->where('party', $party)->where('metalozrate', 32)->value('metal_type_id'));
 
         Livewire::actingAs($admin)
             ->test(EditParty::class, ['record' => $party])

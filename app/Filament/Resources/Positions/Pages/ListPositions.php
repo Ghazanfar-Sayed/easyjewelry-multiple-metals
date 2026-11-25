@@ -7,6 +7,7 @@ use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyActions;
 use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\PositionMath;
+use App\Http\Controllers\Modals\ModalopenpositionController;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
 use App\Support\Metal;
@@ -24,7 +25,7 @@ class ListPositions extends ListRecords
 {
     protected static string $resource = PositionResource::class;
 
-    /** "Open Position" = modals/modalopenposition.php (total = quantity x rate x 3.674). */
+    /** "Open Position" = modals/modalopenposition.php (total = quantity x rate x 3.674); Gold only, like the Classic form. */
     protected function getHeaderActions(): array
     {
         $amountAccuracy = (int) cfg('amount_accuracy');
@@ -45,12 +46,7 @@ class ListPositions extends ListRecords
                         ->options([1 => 'Buy (Long)', 2 => 'Sell (Short)'])
                         ->default(1)
                         ->required(),
-                    // Gold or Silver: which sheet of the Trial Balance the position is on
-                    Select::make('metalopenposition')->label('Metal')
-                        ->options(fn () => Metal::options())
-                        ->default(Metal::GOLD)
-                        ->selectablePlaceholder(false)
-                        ->required(),
+                    // trading positions are Gold only: no metal to pick (stored as Metal::GOLD)
                     TextInput::make('metalozrateopenposition')->label('Rate (Ounce)')
                         ->numeric()->minValue(0)->step(1 / (10 ** $rateAccuracy))->suffix('USD')->required()
                         ->live(onBlur: true),
@@ -68,6 +64,10 @@ class ListPositions extends ListRecords
                     ClosingDateFields::passwordField(),
                 ])
                 ->action(function (array $data, Action $action) use ($amountAccuracy) {
+                    if (! ModalopenpositionController::goldOnly($data['metalopenposition'] ?? null)) {
+                        Notification::make()->danger()->title(ModalopenpositionController::GOLD_ONLY)->send();
+                        $action->halt();
+                    }
                     if (! ClosingDateFields::authorize(ClosingDate::at($data['dateopenposition'] ?? null), $data['closing_password'] ?? null)) {
                         $action->halt();
                     }
@@ -81,7 +81,7 @@ class ListPositions extends ListRecords
                         'quantity' => (float) ($data['quantityopenposition'] ?? 0),
                         // the legacy total input was AutoNumeric-rounded to amount_accuracy
                         'total' => round(PositionMath::openTotal($data['quantityopenposition'] ?? 0, $data['metalozrateopenposition'] ?? 0), $amountAccuracy),
-                        'metal_type_id' => Metal::normalise($data['metalopenposition'] ?? null),
+                        'metal_type_id' => Metal::GOLD,
                     ]);
                     Notification::make()->success()->title('Position opened')->send();
                 }),

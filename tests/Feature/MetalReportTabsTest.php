@@ -24,8 +24,9 @@ use Tests\TestCase;
  *
  * Two branches of their own: one trading Gold only, one trading Gold and "MRT Silver" (rate 3.5 per
  * pure gram); "MRT Platinum" is a metal neither trades. On the mixed branch: a gold and a silver
- * stand-alone fixing, a fixing raised from a bill holding 30 g of gold and 70 g of silver (stored as
- * Gold, split like the bill anyway), and one available barcode of each metal. The admin acts with the
+ * stand-alone fixing, the one fixing raised (before fixings were per metal) from a bill holding 30 g
+ * of gold worth 4,500 and 70 g of silver worth 500 (stored as Gold, split like the bill anyway: weight
+ * by weight, amount by metal value), and one available barcode of each metal. The admin acts with the
  * mixed branch as his own, so the reports show that branch only.
  *
  * Runs against the development MySQL database inside a transaction that is always rolled back:
@@ -75,10 +76,11 @@ class MetalReportTabsTest extends TestCase
 
         $party = $this->row('tbl_party', ['party_name' => 'MRT Party', 'contact_number' => 'MRT-'.uniqid(), 'type' => 2, 'currency' => 1, 'branch' => $this->mixedBranch]);
 
-        // a bill of 30 g gold + 70 g silver, and the fixing raised from it
+        // a bill of 30 g gold worth 4,500 + 70 g silver worth 500 (subtotal - making), and the one
+        // fixing raised from it before fixings were per metal (App\Support\DocumentFixing)
         $bill = $this->row('tbl_bill', ['billtype' => 1, 'date' => '2026-03-01', 'party' => $party, 'currency' => 1, 'exchangerate' => 1, 'totalpweight' => 100, 'branch' => $this->mixedBranch]);
-        foreach (['gold' => 30, 'silver' => 70] as $item => $pweight) {
-            $this->row('tbl_bill_details', ['bill_id' => $bill, 'item_id' => $this->item[$item], 'pweight' => $pweight, 'gweight' => $pweight, 'branch' => $this->mixedBranch]);
+        foreach (['gold' => [30, 4600], 'silver' => [70, 600]] as $item => [$pweight, $subtotal]) {
+            $this->row('tbl_bill_details', ['bill_id' => $bill, 'item_id' => $this->item[$item], 'pweight' => $pweight, 'gweight' => $pweight, 'subtotal' => $subtotal, 'totalmaking' => 100, 'branch' => $this->mixedBranch]);
         }
 
         $fixing = fn (string $ref, int $type, float $pweight, float $amount, int $metal, int $billId = 0) => $this->row('tbl_fix_metal', [
@@ -231,14 +233,14 @@ class MetalReportTabsTest extends TestCase
             // the dates stay on the tab links
             ->assertSee('fromdate=01%2F03%2F2026', false)
             ->assertSee('MRT-FIX-G')
-            // 30 of the bill's 100 g are gold, so 30 g and 30 % of the amount
+            // 30 of the bill's 100 g are gold, and 4,500 of its 5,000 metal value
             ->assertSee('MRT-FIX-MIX')
             ->assertSee($w(30).' <b>g</b>', false)
-            ->assertSee($a(1500), false)
+            ->assertSee($a(4500), false)
             ->assertDontSee('MRT-FIX-S')
-            // buy 10 + 30 g for 1,000 + 1,500
+            // buy 10 + 30 g for 1,000 + 4,500
             ->assertSee($w(40).'  <b>g</b>', false)
-            ->assertSee($a(2500), false);
+            ->assertSee($a(5500), false);
 
         $this->actingAs($this->admin)
             ->get('/fixingreport?fromdate=01/03/2026&todate=31/03/2026&metal=metal-'.$this->silver)
@@ -248,7 +250,9 @@ class MetalReportTabsTest extends TestCase
             ->assertSee('MRT-FIX-MIX')
             ->assertDontSee('MRT-FIX-G')
             ->assertSee($w(70).' <b>g</b>', false)
-            ->assertSee($a(3500), false)
+            // the silver's own 500, never 70 % of a gold-priced amount
+            ->assertSee($a(500), false)
+            ->assertDontSee($a(3500), false)
             // remaining = buy 70 − sell 500
             ->assertSee($w(-430).'  <b>g</b>', false);
     }
@@ -282,7 +286,7 @@ class MetalReportTabsTest extends TestCase
         $report = $gold->instance()->report();
         $this->assertSame(['MRT-FIX-G', 'MRT-FIX-MIX'], array_column($report['rows'], 'ref'));
         $this->assertStringStartsWith(number_format(40, (int) cfg('weight_accuracy')).' ', $report['totals']['buypweight']);
-        $this->assertStringStartsWith(number_format(2500, (int) cfg('amount_accuracy')).' ', $report['totals']['buyamount']);
+        $this->assertStringStartsWith(number_format(5500, (int) cfg('amount_accuracy')).' ', $report['totals']['buyamount']);
 
         $silver = Livewire::withQueryParams(['metal' => 'metal-'.$this->silver])
             ->actingAs($this->admin)
@@ -295,6 +299,7 @@ class MetalReportTabsTest extends TestCase
         $report = $silver->instance()->report();
         $this->assertSame(['MRT-FIX-S', 'MRT-FIX-MIX'], array_column($report['rows'], 'ref'));
         $this->assertStringStartsWith(number_format(70, (int) cfg('weight_accuracy')).' ', $report['totals']['buypweight']);
+        $this->assertStringStartsWith(number_format(500, (int) cfg('amount_accuracy')).' ', $report['totals']['buyamount']);
         $this->assertStringStartsWith(number_format(-430, (int) cfg('weight_accuracy')).' ', $report['totals']['remainingpweight']);
         // Print stays on the open tab, the export file is named after it
         $this->assertStringContainsString('metal=metal-'.$this->silver, $silver->instance()->printUrl());

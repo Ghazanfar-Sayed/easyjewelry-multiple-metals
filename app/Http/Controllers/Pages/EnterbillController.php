@@ -7,6 +7,7 @@ use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
+use App\Support\DocumentFixing;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\FormOnce;
@@ -221,7 +222,7 @@ class EnterbillController extends PageController
                     $memo = 'Bill #'.$bill_id;
                     $type = 1;
 
-                    DB::table('tbl_fix_metal')->insert([
+                    DocumentFixing::raise([
                         'type' => $type,
                         'fixingrefnumber' => $memo,
                         'metalozrate' => (float) $request->input('metalozrate', 0),
@@ -237,7 +238,7 @@ class EnterbillController extends PageController
                         'branch' => $enterbillbranch,
                         'creator' => $userid,
                         'bill_id' => $bill_id,
-                    ]);
+                    ], DocumentFixing::requestLines($request));
                 }
 
                 if (count($paymentmethod) > 0) {

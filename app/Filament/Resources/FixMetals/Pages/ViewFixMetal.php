@@ -4,11 +4,11 @@ namespace App\Filament\Resources\FixMetals\Pages;
 
 use App\Filament\Resources\FixMetalAudits\FixMetalAuditResource;
 use App\Filament\Resources\FixMetals\FixMetalResource;
-use App\Filament\Resources\FixMetals\Schemas\FixMetalForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\TransactionMath;
 use App\Models\FixMetal;
+use App\Support\DocumentFixing;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
@@ -94,9 +94,7 @@ class ViewFixMetal extends ViewRecord
                             ->color(fn ($state) => (int) $state === 1 ? 'danger' : 'success'),
 
                         TextEntry::make('metal_type_id')->label('Metal')
-                            ->state(fn (FixMetal $record) => FixMetalForm::linkedTo($record) !== null
-                                ? 'Follows '.FixMetalForm::linkedTo($record)
-                                : Metal::label($record->metal_type_id)),
+                            ->state(fn (FixMetal $record) => DocumentFixing::linkLabel($record) ?? Metal::label($record->metal_type_id)),
 
                         TextEntry::make('metalgrate')->label('Rate (g)')
                             ->state(fn (FixMetal $record) => number_format((float) $record->metalgrate, $exchangeAccuracy).' '.fetchcurrencyabb(1)),
