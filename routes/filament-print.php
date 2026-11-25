@@ -22,7 +22,9 @@ use App\Http\Controllers\Print\InvoiceTemplatePreviewController;
 use App\Http\Controllers\Print\ReturnNoteController;
 use App\Http\Controllers\Print\VoucherCurrencyController;
 use App\Http\Controllers\Print\VoucherMetalController;
+use App\Services\PartyStatementMetals;
 use App\Support\Legacy;
+use App\Support\MetalTabs;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('admin.print.')->group(function () {
@@ -71,6 +73,13 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
 
         $data = PartyStatement::build($party, request()->query('fromdate'), request()->query('todate'));
         validatepermission(Legacy::sessionBranch(), $data['branch']);
+
+        // printed from a metal tab (?metal=gold / metal-<id>): that metal's section only; "All metals"
+        // and no tab print every metal
+        $metal = MetalTabs::metalOfKey(request()->query('metal'));
+        if ($metal !== null) {
+            $data['sections'] = [PartyStatementMetals::sectionOf($data['sections'], $metal, (int) $data['weight_accuracy'], (int) $data['amount_accuracy'])];
+        }
 
         return view('filament.print.party-statement', $data);
     })->whereNumber('party')->name('party-statement');

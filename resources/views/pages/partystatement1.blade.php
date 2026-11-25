@@ -30,7 +30,7 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Party Statement</h3>
+          <h3 class="card-title">{{ $metalTabs->title('Party Statement') }}</h3>
           <h3 class="card-title" style="float:right"><b>{{ $branchname }}</b> : {{ $partyname }} ({{ $currencyabb }})</h3>
 
         </div>
@@ -78,6 +78,12 @@
         <input type="hidden" class="partycurrency" value=" {{ $currencyabb }}">
 
         <br>
+        {{-- one tab per metal the party's branch trades, "All metals" first (App\Support\MetalTabs) --}}
+        @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
+
+        @if ($tab !== null)
+          @include('partials.partystatement-tab')
+        @else
         <br>
         <!--<button type="button" class="btn btn-secondary togglegrossbutton" style="float:right">Hide Gross Details</button>-->
 
@@ -184,6 +190,7 @@
 
 
         </table>
+        @endif
 
 
 
@@ -223,13 +230,16 @@ $(document).ready (function (){
 
    $("#filterbydate").on("click", function () {
 
-    window.location = window.location.pathname+"?id={{ $id }}"+"&fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val();
+    window.location = window.location.pathname+"?id={{ $id }}"+"&fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val(){!! $metalTabs->show() ? '+'.json_encode('&metal='.$metalTabs->current) : '' !!};
 
    });
 
     var weight_accuracy = {{ $weight_accuracy }};
   var amount_accuracy = {{ $amount_accuracy }};
 
+
+  // a metal tab has its own table (partials.partystatement-tab); the legacy ledger is set up below
+  var legacyledger = {{ $tab === null ? 'true' : 'false' }};
 
   var $table = $('#statementtable');
   var $tbody = $table.find('tbody');
@@ -270,7 +280,7 @@ $(document).ready (function (){
 
 
 
-     $('tr').each(function() {
+     if (legacyledger) $('tr').each(function() {
 
           var tr = $(this);
                 if(tr.index() == 0){
