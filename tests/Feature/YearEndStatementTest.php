@@ -77,7 +77,10 @@ class YearEndStatementTest extends TestCase
         $ye = $this->build(2025);
 
         $this->assertSame(['2025-01-01', '2025-12-31'], [$ye['from'], $ye['to']]);
-        $this->assertEqualsWithDelta(['Sales — Gold' => 4000, 'Sales — Making' => 1000], $this->amounts($ye['pnl']['sections']['income']), 1e-6);
+        // the metal sales line by its key: its label is "Sales — Gold" before the metal types, "Sales — Metal" after
+        $income = array_column($ye['pnl']['sections']['income']['rows'], 'amount', 'key');
+        ksort($income);
+        $this->assertEqualsWithDelta(['sales_gold' => 4000, 'sales_making' => 1000], $income, 1e-6);
         $this->assertEqualsWithDelta(['YE Rent' => 1200], $this->amounts($ye['pnl']['sections']['expenses']), 1e-6);
         $this->assertEqualsWithDelta(5000, $ye['pnl']['gross_profit'], 1e-6);
         $this->assertEqualsWithDelta(3800, $ye['pnl']['net_profit'], 1e-6);
