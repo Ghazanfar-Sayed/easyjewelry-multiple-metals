@@ -26,6 +26,19 @@
         </div>
         <div class="card-body">
 
+        @if (count($metals) > 1)
+          {{-- like the panel's Metal Type filter; the footer then totals that metal only --}}
+          <form method="get" action="{{ url('/viewitems') }}" class="form-inline mb-3" id="itemmetalfilter">
+            <label for="itemmetal" class="mr-2"><b>Metal</b></label>
+            <select name="metal" id="itemmetal" class="form-control" onchange="this.form.submit()">
+              <option value="">All metals</option>
+              @foreach ($metals as $id => $label)
+                <option value="{{ $id }}" @selected($metal === $id)>{{ $label }}</option>
+              @endforeach
+            </select>
+          </form>
+        @endif
+
         <table class="table table-bordered" id="table" width="100%" >
 
             <thead>
@@ -85,7 +98,11 @@
             @endforeach
             </tbody>
             <tfoot>
-              <tr>
+              {{-- one line per metal shown: grams of different metals are never added --}}
+              @foreach ($metaltotals as $metalid => $mt)
+              <tr class="ej-metal-total" data-metal="{{ $metalid }}">
+                  <th></th>
+                  <th>{{ count($metaltotals) > 1 || count($metals) > 1 ? $mt['label'] : '' }}</th>
                   <th></th>
                   <th></th>
                   <th></th>
@@ -95,15 +112,15 @@
                   <th></th>
                   <th></th>
                   <th></th>
-                  <th></th>
-                  <th>{{ $tquantity }}  <b>Pc(s)</b></th>
-                  <th>{{ number_format($tgweight, $weight_accuracy) }}  <b>g</b></th>
-                  <th>{{ number_format($tpweight, $weight_accuracy) }}  <b>g</b></th>
+                  <th>{{ $mt['quantity'] }}  <b>Pc(s)</b></th>
+                  <th>{{ number_format($mt['gweight'], $weight_accuracy) }}  <b>g</b></th>
+                  <th>{{ number_format($mt['pweight'], $weight_accuracy) }}  <b>g</b></th>
                   <th></th>
                   <th></th>
                   <th></th>
                   <th></th>
               </tr>
+              @endforeach
             </tfoot>
 
         </table>

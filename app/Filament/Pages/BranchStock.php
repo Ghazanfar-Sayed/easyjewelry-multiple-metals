@@ -4,11 +4,13 @@ namespace App\Filament\Pages;
 
 use App\Filament\Pages\Items\NonBarcodeStock;
 use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Barcodes\BarcodeResource;
 use App\Http\Controllers\Pages\BranchController;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -41,10 +43,16 @@ use Livewire\Attributes\Url;
  *    document gives that stock a rate); every karat group and the grand total show their purity
  *    (pweight / gweight) and "Check purity accuracy" compares each group with
  *    BranchController::EXPECTED_PURITY (newer legacy branch.php).
+ *
+ * Added with the metal types: a tab per metal the branch trades (?metal=, Reports\Support\HasMetalTabs,
+ * no "All metals": grams of different metals are never added), each listing that metal's items only
+ * with its own grand total; the purity check is BranchController::purityStatus() (Gold against the
+ * karat map, any other metal against its items' standard purity, skipped without one).
  */
 class BranchStock extends Page
 {
     use ExportsReport;
+    use HasMetalTabs;
     use PrintsReport;
 
     protected static string|BackedEnum|null $navigationIcon = null;
@@ -98,6 +106,18 @@ class BranchStock extends Page
         return (string) ($this->branchRow()->name ?? '');
     }
 
+    /** The tabs are the metals of the branch shown (?branch=), not the session branch's. */
+    protected function metalTabsBranch(): int|string|null
+    {
+        return (int) $this->branch;
+    }
+
+    /** A tab link keeps the branch and the zero switch. */
+    protected function metalTabQuery(): array
+    {
+        return $this->extraPrintQuery();
+    }
+
     protected function extraPrintQuery(): array
     {
         return array_filter([
@@ -116,13 +136,15 @@ class BranchStock extends Page
                 ->url(fn (): string => static::getUrl(array_filter([
                     'branch' => (int) $this->branch,
                     'show_zero' => $this->isShowZero() ? null : 1,
+                    // stays on the open metal tab
+                    'metal' => $this->metalTabs()->show() ? $this->metalTabs()->current : null,
                 ], fn ($value) => $value !== null))),
             // legacy #purityAccuracyModal
             Action::make('purityAccuracy')
                 ->label('Check purity accuracy')
                 ->icon(Heroicon::OutlinedCalculator)
                 ->color('info')
-                ->modalHeading(fn (): string => 'Purity Summary & Accuracy Report - '.($this->branchRow()->name ?? ''))
+                ->modalHeading(fn (): string => 'Purity Summary & Accuracy Report - '.$this->metalTabs()->title((string) ($this->branchRow()->name ?? '')))
                 ->modalIcon(Heroicon::OutlinedCalculator)
                 ->modalWidth('6xl')
                 ->modalContent(fn () => view('filament.pages.branch-stock-purity', ['report' => $this->report()]))
@@ -136,17 +158,19 @@ class BranchStock extends Page
     /** @return array{groups: array<int|string, array<string, mixed>>, totals: array<string, float>} */
     public function report(): array
     {
-        return $this->report ??= self::build((int) $this->branch, $this->isShowZero());
+        return $this->report ??= self::build((int) $this->branch, $this->isShowZero(), $this->metalId() ?? Metal::GOLD);
     }
 
     /**
-     * BranchController::index().
+     * BranchController::index(): of one metal's items when $metal is given (the open metal tab), of
+     * every item otherwise (the home dashboard, which splits the rows by their 'metal').
      *
      * @return array{groups: array<int|string, array<string, mixed>>, totals: array<string, float>}
      */
-    public static function build(int $branch, bool $showZero): array
+    public static function build(int $branch, bool $showZero, ?int $metal = null): array
     {
-        $items = DB::table('tbl_item')->orderBy('karat')->orderBy('id')->get();
+        $items = Metal::whereMetal(DB::table('tbl_item'), $metal)->orderBy('karat')->orderBy('id')->get();
+        $metals = Metal::options();
 
         $groups = [];
         $tquantity = 0.0;
@@ -204,8 +228,15 @@ class BranchStock extends Page
             }
 
             $karat = $item->karat;
+            $itemMetal = Metal::normalise($item->metal_type_id ?? null, $metals);
 
             $groups[$karat]['karat'] ??= $karat;
+            $groups[$karat]['metal'] ??= $metal ?? $itemMetal;
+            // another metal's group is checked against its items' standard purity, by gross weight
+            if ((float) $item->standard_purity > 0) {
+                $groups[$karat]['standard'] = ($groups[$karat]['standard'] ?? 0) + $gweight * (float) $item->standard_purity;
+                $groups[$karat]['standard_weight'] = ($groups[$karat]['standard_weight'] ?? 0) + $gweight;
+            }
             $groups[$karat]['quantity'] = ($groups[$karat]['quantity'] ?? 0) + $quantity;
             $groups[$karat]['gweight'] = ($groups[$karat]['gweight'] ?? 0) + $gweight;
             $groups[$karat]['pweight'] = ($groups[$karat]['pweight'] ?? 0) + $pweight;
@@ -213,6 +244,7 @@ class BranchStock extends Page
             $groups[$karat]['rows'][] = [
                 'id' => (int) $item->id,
                 'karat' => (string) $karat,
+                'metal' => $itemMetal,
                 'item_code' => (string) $item->item_code,
                 // 1 barcoded / 2 non-barcoded (the home dashboard splits the stock by it)
                 'barcodeable' => (int) $item->barcodeable,
@@ -234,8 +266,12 @@ class BranchStock extends Page
 
         foreach ($groups as $karat => $group) {
             $purity = $group['gweight'] > 0 ? $group['pweight'] / $group['gweight'] : 0.0;
+            $expected = ($group['standard_weight'] ?? 0) > 0 ? $group['standard'] / $group['standard_weight'] : null;
             $groups[$karat]['purity'] = $purity;
-            $groups[$karat]['purity_ok'] = BranchController::purityMatches($karat, $purity);
+            $groups[$karat]['expected'] = $expected;
+            // null: no check (another metal whose items have no standard purity)
+            $groups[$karat]['purity_ok'] = BranchController::purityStatus($group['metal'], $karat, $purity, $expected);
+            $groups[$karat]['label'] = BranchController::groupLabel($group['metal'], $karat);
         }
 
         return [

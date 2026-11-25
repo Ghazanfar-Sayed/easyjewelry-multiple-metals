@@ -9,6 +9,7 @@ use App\Filament\Resources\Barcodes\Support\BarcodeDocuments;
 use App\Filament\Support\LegacyOptions;
 use App\Models\ItemBarcode;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\TextInput;
@@ -55,6 +56,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *  - "History" (row action) opens Barcodes\BarcodeHistory: every transaction of the piece;
  *  - the searched words are marked inside the searchable cells (In ID, Barcode,
  *    Description, Remarks), like the classic page's DataTables searchHighlight.
+ *
+ * Added with the metal types: a Metal column (the item's metal) and a Metal filter (the metals the
+ * user's branch trades, Metal::whereItemMetal()), on both UIs.
  */
 class BarcodesTable
 {
@@ -91,6 +95,9 @@ class BarcodesTable
                 TextColumn::make('item_code')
                     ->label('Item Code')
                     ->state(fn (ItemBarcode $record) => fetchitemcode($record->item_id)),
+                TextColumn::make('metal')
+                    ->label('Metal')
+                    ->state(fn (ItemBarcode $record) => Metal::label(Metal::ofItem($record->item_id))),
                 TextColumn::make('description')->label('Description')->searchable()->wrap()
                     ->formatStateUsing(fn ($state, $livewire) => self::highlight($state, $livewire->getTableSearch(), 60)),
                 TextColumn::make('purity_display')
@@ -150,6 +157,16 @@ class BarcodesTable
                     ->label('Item')
                     ->searchable()
                     ->options(fn () => DB::table('tbl_item')->orderBy('item_code')->pluck('item_code', 'id')->all()),
+                // the metal of the barcode's item (only the metals the user's branch trades)
+                SelectFilter::make('metal')
+                    ->label('Metal')
+                    ->options(fn () => Metal::options(Legacy::sessionBranch()))
+                    ->visible(fn () => count(Metal::options(Legacy::sessionBranch())) > 1)
+                    ->query(function (Builder $query, array $data) {
+                        if (is_numeric($data['value'] ?? null)) {
+                            Metal::whereItemMetal($query->getQuery(), (int) $data['value']);
+                        }
+                    }),
                 // legacy Min / Max inputs: barcode number within the range (either end optional)
                 Filter::make('barcode_range')
                     ->schema([
@@ -218,7 +235,7 @@ class BarcodesTable
 
         return response()->streamDownload(function () use ($records, $weightAccuracy, $amountAccuracy, $locations) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['In Date', 'In Type', 'In ID', 'Barcode', 'Item Code', 'Purity', 'G.Weight', 'G.Weight Tag', 'Unit Making', 'P.Weight', 'Remarks', 'Location', 'Branch', 'Available', 'Out Date', 'Out Type', 'Out ID']);
+            fputcsv($out, ['In Date', 'In Type', 'In ID', 'Barcode', 'Item Code', 'Metal', 'Purity', 'G.Weight', 'G.Weight Tag', 'Unit Making', 'P.Weight', 'Remarks', 'Location', 'Branch', 'Available', 'Out Date', 'Out Type', 'Out ID']);
             foreach ($records as $record) {
                 $gone = (int) $record->out_type !== 0;
                 fputcsv($out, [
@@ -227,6 +244,7 @@ class BarcodesTable
                     $record->in_ref_id,
                     $record->barcode,
                     fetchitemcode($record->item_id),
+                    Metal::label(Metal::ofItem($record->item_id)),
                     number_format(self::purity($record), 3),
                     number_format((float) $record->gweight, $weightAccuracy),
                     number_format((float) $record->gweighttag, $weightAccuracy),

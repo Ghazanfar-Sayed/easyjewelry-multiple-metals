@@ -334,7 +334,8 @@ class HomeDashboardTest extends TestCase
         $all = (new HomeDashboard)->goldAndStock(0);
         $sum = 0.0;
         foreach (array_keys(HomeDashboard::branchOptions()) as $id) {
-            $sum += BranchStock::build((int) $id, false)['totals']['gweight'];
+            // the card's grams are Gold's (another metal has a row of its own, never added to Gold)
+            $sum += BranchStock::build((int) $id, false, \App\Support\Metal::GOLD)['totals']['gweight'];
         }
         $this->assertEqualsWithDelta($sum, $all['total']['gweight'], 0.0001);
         $this->assertEqualsWithDelta($all['barcode']['gweight'] + $all['nonbarcode']['gweight'], $all['total']['gweight'], 0.0001);
