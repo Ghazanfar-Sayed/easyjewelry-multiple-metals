@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * the summed tbl_transaction_metal details). No total row in legacy.
  * The legacy type cell was <font color=red>Pay</font> /
  * <font color=green>Receive</font> — rendered here as a Filament badge.
- * The grams per metal where more than one applies (DailyReportMetals), by the
+ * The grams per metal when more than one metal has grams (DailyReportMetals), by the
  * metal of each line's item.
  */
 class MetalTransactions extends ReportSection
@@ -22,7 +22,6 @@ class MetalTransactions extends ReportSection
     public static function rows(array $range, int|string $branch, ?int $metal = null): array
     {
         $rows = [];
-        $split = self::splitMetals($branch, $metal);
 
         // the voucher has no created_at of its own: its time is that of its first line
         $payments = branch_scope(DB::table('tbl_transaction_metal_main')->whereBetween('date', $range), 'branch', $branch)
@@ -30,7 +29,8 @@ class MetalTransactions extends ReportSection
             ->orderBy(DB::table('tbl_transaction_metal')->selectRaw('min(created_at)')->whereColumn('transaction_metal_id', 'tbl_transaction_metal_main.id'))
             ->orderBy('id')
             ->get();
-        $lines = $split ? DailyReportMetals::lines('tbl_transaction_metal', 'transaction_metal_id', $payments->pluck('id'), ['gweight', 'pweight']) : [];
+        $lines = self::perMetal($branch, $metal) ? DailyReportMetals::lines('tbl_transaction_metal', 'transaction_metal_id', $payments->pluck('id'), ['gweight', 'pweight']) : [];
+        $split = self::splitMetals($metal, $lines);
 
         foreach ($payments as $rowpayment) {
             $parts = DailyReportMetals::only($lines[(int) $rowpayment->id] ?? [], $metal);

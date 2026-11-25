@@ -19,11 +19,11 @@ class Sales extends ReportSection
         $rows = [];
         $salestotalamount = 0;
         $salestotalgweight = 0;
-        $split = self::splitMetals($branch, $metal);
         $metaltotal = [];
 
         $invoices = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table('tbl_invoice'))->whereBetween('date', $range), 'branch', $branch))->get();
-        $grams = $split ? DailyReportMetals::documents('tbl_invoice_details', 'invoice_id', $invoices, ['totalgweight' => 'gweight']) : [];
+        $grams = self::perMetal($branch, $metal) ? DailyReportMetals::documents('tbl_invoice_details', 'invoice_id', $invoices, ['totalgweight' => 'gweight']) : [];
+        $split = self::splitMetals($metal, $grams);
 
         foreach ($invoices as $rowinvoice) {
             $parts = DailyReportMetals::only(DailyReportMetals::column($grams[(int) $rowinvoice->id] ?? [], 'totalgweight'), $metal);

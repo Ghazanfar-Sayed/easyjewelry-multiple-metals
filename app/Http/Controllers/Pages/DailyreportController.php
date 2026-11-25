@@ -16,9 +16,9 @@ use Illuminate\Support\Facades\DB;
  * Port of dailyreport.php — the "Daily Report" page.
  * dashboard.php simply required dailyreport.php, so GET /dashboard also lands here.
  *
- * Metal types: where more than one metal applies to the branch shown ($metalsplit), every gram
- * figure is one line per metal (App\Support\DailyReportMetals): the "..._html" values the view
- * prints instead of the single figure. A branch trading one metal sees the page as before.
+ * Metal types: in a section where more than one metal has grams, every gram figure is one line per
+ * metal (App\Support\DailyReportMetals): the "..._html" values the view prints instead of the single
+ * figure (null otherwise). A branch trading one metal, or a section of one metal, is as before.
  */
 class DailyreportController extends PageController
 {
@@ -49,8 +49,10 @@ class DailyreportController extends PageController
             }
         }
 
+        // the per-metal sums are worked out only where more than one metal applies; a section shows
+        // them only when more than one metal has grams in it ($html(…, $split) is null otherwise)
         $metalsplit = DailyReportMetals::split($branch);
-        $html = fn (array $parts) => $metalsplit ? DailyReportMetals::html($parts, $weight_accuracy) : null;
+        $html = fn (array $parts, bool $split) => $split ? DailyReportMetals::html($parts, $weight_accuracy) : null;
 
         // ================= Sales =================
         $sales = [];
@@ -60,6 +62,7 @@ class DailyreportController extends PageController
 
         $invoices = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table('tbl_invoice'))->whereBetween('date', $range), 'branch', $branch))->get();
         $grams = $metalsplit ? DailyReportMetals::documents('tbl_invoice_details', 'invoice_id', $invoices, ['totalgweight' => 'gweight']) : [];
+        $split = DailyReportMetals::several($grams);
         foreach ($invoices as $rowinvoice) {
             $parts = DailyReportMetals::column($grams[(int) $rowinvoice->id] ?? [], 'totalgweight');
             DailyReportMetals::add($salesmetal, $parts);
@@ -94,10 +97,10 @@ class DailyreportController extends PageController
                 'items' => $items,
                 'currencyabb' => fetchcurrencyabb($rowinvoice->currency),
                 'balance' => (float) $rowinvoice->total - $paidamount,
-                'gweight_html' => $html($parts),
+                'gweight_html' => $html($parts, $split),
             ];
         }
-        $salestotalgweighthtml = $html($salesmetal);
+        $salestotalgweighthtml = $html($salesmetal, $split);
 
         // ================= Received (type 2) =================
         [$received, $receivedtotalamount] = $this->currencyTransactions($range, $branch, 2);
@@ -110,6 +113,7 @@ class DailyreportController extends PageController
 
         $bills = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table('tbl_bill'))->whereBetween('date', $range), 'branch', $branch))->get();
         $grams = $metalsplit ? DailyReportMetals::documents('tbl_bill_details', 'bill_id', $bills, ['totalgweight' => 'gweight']) : [];
+        $split = DailyReportMetals::several($grams);
         foreach ($bills as $rowbill) {
             $parts = DailyReportMetals::column($grams[(int) $rowbill->id] ?? [], 'totalgweight');
             DailyReportMetals::add($purchasemetal, $parts);
@@ -131,10 +135,10 @@ class DailyreportController extends PageController
                 'partyname' => fetchpartyname($rowbill->party),
                 'items' => $items,
                 'currencyabb' => fetchcurrencyabb($rowbill->currency),
-                'gweight_html' => $html($parts),
+                'gweight_html' => $html($parts, $split),
             ];
         }
-        $purchasetotalgweighthtml = $html($purchasemetal);
+        $purchasetotalgweighthtml = $html($purchasemetal, $split);
 
         // ================= Paid (type 1) =================
         [$paid, $paidtotalamount] = $this->currencyTransactions($range, $branch, 1);
@@ -147,6 +151,7 @@ class DailyreportController extends PageController
 
         $srs = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table('tbl_sales_return'))->whereBetween('date', $range), 'branch', $branch))->get();
         $grams = $metalsplit ? DailyReportMetals::documents('tbl_sales_return_details', 'salesreturn_id', $srs, ['totalgweight' => 'gweight']) : [];
+        $split = DailyReportMetals::several($grams);
         foreach ($srs as $rowsalesreturn) {
             $parts = DailyReportMetals::column($grams[(int) $rowsalesreturn->id] ?? [], 'totalgweight');
             DailyReportMetals::add($salesreturnmetal, $parts);
@@ -168,10 +173,10 @@ class DailyreportController extends PageController
                 'partyname' => fetchpartyname($rowsalesreturn->party),
                 'items' => $items,
                 'currencyabb' => fetchcurrencyabb($rowsalesreturn->currency),
-                'gweight_html' => $html($parts),
+                'gweight_html' => $html($parts, $split),
             ];
         }
-        $salesreturntotalgweighthtml = $html($salesreturnmetal);
+        $salesreturntotalgweighthtml = $html($salesreturnmetal, $split);
 
         // ================= Purchase Returns =================
         $purchasereturns = [];
@@ -181,6 +186,7 @@ class DailyreportController extends PageController
 
         $prs = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table('tbl_purchase_return'))->whereBetween('date', $range), 'branch', $branch))->get();
         $grams = $metalsplit ? DailyReportMetals::documents('tbl_purchase_return_details', 'purchasereturn_id', $prs, ['totalgweight' => 'gweight']) : [];
+        $split = DailyReportMetals::several($grams);
         foreach ($prs as $rowpurchasereturn) {
             $parts = DailyReportMetals::column($grams[(int) $rowpurchasereturn->id] ?? [], 'totalgweight');
             DailyReportMetals::add($purchasereturnmetal, $parts);
@@ -202,10 +208,10 @@ class DailyreportController extends PageController
                 'partyname' => fetchpartyname($rowpurchasereturn->party),
                 'items' => $items,
                 'currencyabb' => fetchcurrencyabb($rowpurchasereturn->currency),
-                'gweight_html' => $html($parts),
+                'gweight_html' => $html($parts, $split),
             ];
         }
-        $purchasereturntotalgweighthtml = $html($purchasereturnmetal);
+        $purchasereturntotalgweighthtml = $html($purchasereturnmetal, $split);
 
         // ================= Cheques (tbl_expense_main) =================
         $cheques = [];
@@ -272,6 +278,7 @@ class DailyreportController extends PageController
         $mes = chronological_order(DB::table('tbl_exchange_metal')->whereBetween('date', $range))->get();
         $exchangeouts = $metalsplit ? DailyReportMetals::lines('tbl_exchange_metal_details', 'exchange_metal_id', $mes->pluck('id'), ['gweight', 'pweight'], ['type' => 1]) : [];
         $exchangeins = $metalsplit ? DailyReportMetals::lines('tbl_exchange_metal_details', 'exchange_metal_id', $mes->pluck('id'), ['gweight', 'pweight'], ['type' => 2]) : [];
+        $split = DailyReportMetals::several($exchangeouts, $exchangeins);
         foreach ($mes as $rowmetalexchange) {
             $outparts = $exchangeouts[(int) $rowmetalexchange->id] ?? [];
             $inparts = $exchangeins[(int) $rowmetalexchange->id] ?? [];
@@ -286,10 +293,10 @@ class DailyreportController extends PageController
                 'tpweightout' => (float) ($out->tpweightout ?? 0),
                 'tgweightin' => (float) ($in->tgweightin ?? 0),
                 'tpweightin' => (float) ($in->tpweightin ?? 0),
-                'tgweightout_html' => $html(DailyReportMetals::column($outparts, 'gweight')),
-                'tgweightin_html' => $html(DailyReportMetals::column($inparts, 'gweight')),
-                'tpweightout_html' => $html(DailyReportMetals::column($outparts, 'pweight')),
-                'tpweightin_html' => $html(DailyReportMetals::column($inparts, 'pweight')),
+                'tgweightout_html' => $html(DailyReportMetals::column($outparts, 'gweight'), $split),
+                'tgweightin_html' => $html(DailyReportMetals::column($inparts, 'gweight'), $split),
+                'tpweightout_html' => $html(DailyReportMetals::column($outparts, 'pweight'), $split),
+                'tpweightin_html' => $html(DailyReportMetals::column($inparts, 'pweight'), $split),
             ];
         }
 
@@ -303,6 +310,7 @@ class DailyreportController extends PageController
             ->orderBy('id')
             ->get();
         $tmlines = $metalsplit ? DailyReportMetals::lines('tbl_transaction_metal', 'transaction_metal_id', $tms->pluck('id'), ['gweight', 'pweight']) : [];
+        $split = DailyReportMetals::several($tmlines);
         foreach ($tms as $rowpayment) {
             $parts = $tmlines[(int) $rowpayment->id] ?? [];
             $rowtransactiondetail = DB::table('tbl_transaction_metal')->where('transaction_metal_id', $rowpayment->id)
@@ -327,8 +335,8 @@ class DailyreportController extends PageController
                 'to_party' => $to_party,
                 'tgweight' => (float) ($rowtransactiondetail->tgweight ?? 0),
                 'tpweight' => (float) ($rowtransactiondetail->tpweight ?? 0),
-                'tgweight_html' => $html(DailyReportMetals::column($parts, 'gweight')),
-                'tpweight_html' => $html(DailyReportMetals::column($parts, 'pweight')),
+                'tgweight_html' => $html(DailyReportMetals::column($parts, 'gweight'), $split),
+                'tpweight_html' => $html(DailyReportMetals::column($parts, 'pweight'), $split),
             ];
         }
 
@@ -339,9 +347,14 @@ class DailyreportController extends PageController
         $fixingmetal = [];
 
         $fxs = chronological_order(branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', $range), 'branch', $branch))->get();
+        // a fixing is of one metal, its own metal_type_id
+        $byfixing = [];
         foreach ($fxs as $rowfixing) {
-            // a fixing is of one metal, its own metal_type_id
-            $fixmetal = [Metal::normalise($rowfixing->metal_type_id ?? null) => (float) $rowfixing->pweight];
+            $byfixing[(int) $rowfixing->id] = [Metal::normalise($rowfixing->metal_type_id ?? null) => ['pweight' => (float) $rowfixing->pweight]];
+        }
+        $split = $metalsplit && DailyReportMetals::several($byfixing);
+        foreach ($fxs as $rowfixing) {
+            $fixmetal = DailyReportMetals::column($byfixing[(int) $rowfixing->id], 'pweight');
             DailyReportMetals::add($fixingmetal, $fixmetal, (int) $rowfixing->type == 1 ? -1.0 : 1.0);
             if ((int) $rowfixing->type == 1) {
                 $fixingtotalquanity -= (float) $rowfixing->pweight;
@@ -358,10 +371,10 @@ class DailyreportController extends PageController
                 'type' => $type,
                 'partyname' => fetchpartyname($rowfixing->party),
                 'currencyabb' => fetchcurrencyabb($rowfixing->currency),
-                'pweight_html' => $html($fixmetal),
+                'pweight_html' => $html($fixmetal, $split),
             ];
         }
-        $fixingtotalquanityhtml = $html($fixingmetal);
+        $fixingtotalquanityhtml = $html($fixingmetal, $split);
 
         // ================= Metal Revaluations (port-era, no legacy section) =================
         // totals add up posted revaluations only: a draft has not moved any stock yet
@@ -373,6 +386,7 @@ class DailyreportController extends PageController
 
         $rvs = chronological_order(branch_scope(DB::table('tbl_metal_revaluation')->whereBetween('date', $range), 'branch', $branch))->get();
         $grams = $metalsplit ? DailyReportMetals::documents('tbl_metal_revaluation_details', 'revaluation_id', $rvs, ['weight_difference' => 'weight_difference']) : [];
+        $split = DailyReportMetals::several($grams);
         foreach ($rvs as $rowrevaluation) {
             $posted = (int) $rowrevaluation->status === MetalRevaluation::STATUS_POSTED;
             $parts = DailyReportMetals::column($grams[(int) $rowrevaluation->id] ?? [], 'weight_difference');
@@ -386,15 +400,15 @@ class DailyreportController extends PageController
             $revaluations[] = [
                 'row' => $rowrevaluation,
                 'posted' => $posted,
-                'weight_html' => $html($parts),
+                'weight_html' => $html($parts, $split),
             ];
         }
-        $revaluationtotalweighthtml = $html($revaluationmetal);
+        $revaluationtotalweighthtml = $html($revaluationmetal, $split);
 
         $basecurrencyabb = fetchcurrencyabb(1);
 
         return view('pages.dailyreport', compact(
-            'fromdate', 'todate', 'branch', 'weight_accuracy', 'amount_accuracy', 'basecurrencyabb', 'metalsplit',
+            'fromdate', 'todate', 'branch', 'weight_accuracy', 'amount_accuracy', 'basecurrencyabb',
             'sales', 'salestotalamount', 'salestotalgweight', 'salestotalgweighthtml',
             'received', 'receivedtotalamount',
             'purchases', 'purchasetotalamount', 'purchasetotalgweight', 'purchasetotalgweighthtml',

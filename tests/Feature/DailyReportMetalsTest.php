@@ -19,8 +19,9 @@ use Tests\TestCase;
 
 /**
  * The Daily Report's grams per metal (App\Support\DailyReportMetals), Classic /dailyreport and the
- * Filament sections: on a branch trading Gold and "DRM Silver" every gram cell and total is one line
- * per metal; on a Gold-only branch the figures are exactly as before (no metal names).
+ * Filament sections: a section where more than one metal has grams shows every gram cell and total as
+ * one line per metal; a section of one metal (a Gold-only branch, or a day that moved one metal) shows
+ * the figures exactly as before (no metal names).
  *
  * Runs against the development MySQL database inside a transaction that is always rolled back:
  *
@@ -141,9 +142,10 @@ class DailyReportMetalsTest extends TestCase
         $this->assertSame('Gold '.$this->g(11).' g DRM Silver '.$this->g(20).' g', $this->text($sales[0]['gweight']));
         $this->assertSame('Gold '.$this->g(11).' g DRM Silver '.$this->g(20).' g', $this->text($sales[1]['gweight']));
 
-        // a metal without grams is left out
+        // a section with one metal only (the silver bill): its figures as before, no metal names
         $purchases = Purchases::rows($this->range(), $this->mixed);
-        $this->assertSame('DRM Silver '.$this->g(5).' g', $this->text($purchases[0]['gweight']));
+        $this->assertSame(ReportSection::weight(5), $purchases[0]['gweight']);
+        $this->assertSame(ReportSection::bold(ReportSection::weight(5)), end($purchases)['gweight']);
 
         // fixings: net pure weight per metal (a sell subtracts, a buy adds); money unchanged
         $fixings = Fixings::rows($this->range(), $this->mixed);
@@ -169,6 +171,23 @@ class DailyReportMetalsTest extends TestCase
 
         $this->assertSame(ReportSection::weight(7), $sales[0]['gweight']);
         $this->assertSame(ReportSection::bold(ReportSection::weight(7)), end($sales)['gweight']);
+    }
+
+    public function test_every_branch_with_gold_only_movement_shows_the_figures_as_before(): void
+    {
+        // another day: one gold invoice of 9 g (Silver and Platinum exist, but only Gold moved)
+        $party = (int) DB::table('tbl_party')->where('party_name', 'DRM Party')->value('id');
+        $id = $this->row('tbl_invoice', ['date' => '2001-03-07', 'party' => $party, 'currency' => 1, 'exchangerate' => 1, 'branch' => $this->mixed, 'totalgweight' => 9, 'total' => 100]);
+        $this->row('tbl_invoice_details', ['invoice_id' => $id, 'item_id' => $this->item['gold'], 'description' => 'gold', 'quantity' => 1, 'gweight' => 9, 'pweight' => 9, 'branch' => $this->mixed]);
+
+        $sales = Sales::rows(['2001-03-07', '2001-03-07'], 'branch');
+        $this->assertSame(ReportSection::weight(9), $sales[0]['gweight']);
+        $this->assertSame(ReportSection::bold(ReportSection::weight(9)), end($sales)['gweight']);
+
+        $this->admin->branch = 0;
+        $this->actingAs($this->admin)->get('/dailyreport?fromdate=07/03/2001')->assertOk()
+            ->assertSee($this->g(9).' <b>g</b>', false)
+            ->assertDontSee('Gold '.$this->g(9), false);
     }
 
     public function test_one_metal_asked_for_keeps_its_grams_and_rows_only(): void

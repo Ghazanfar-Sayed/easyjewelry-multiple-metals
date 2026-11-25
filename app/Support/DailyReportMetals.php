@@ -10,9 +10,10 @@ use Illuminate\Support\Facades\DB;
  * /dailyreport (DailyreportController) and the Filament Daily Report sections
  * (App\Filament\Pages\DailyReport\*), so grams of different metals are never added together.
  *
- * A branch that trades one metal sees every gram figure exactly as before. Where more than one metal
- * applies (a branch trading several, or every branch), each gram cell and total shows one line per
- * metal that has grams — "Gold 12.000 g" / "Silver 50.000 g". Money is never split.
+ * A section's grams are split only when more than one metal actually has grams in it (the rule of the
+ * Trial Balance's "of which" rows): then each gram cell and total shows one line per metal that has
+ * grams — "Gold 12.000 g" / "Silver 50.000 g". Otherwise (a branch trading one metal, or a day that
+ * moved one metal only) every gram figure is exactly as before. Money is never split.
  *
  * Which metal: a document line by its item's metal (tbl_item.metal_type_id, App\Support\Metal); the
  * header weight a document holds beyond its lines of other metals stays Gold (the rule of
@@ -21,10 +22,40 @@ use Illuminate\Support\Facades\DB;
  */
 final class DailyReportMetals
 {
-    /** Whether the gram figures are split per metal: more than one metal applies to the branch shown. */
+    /**
+     * Whether the grams of the branch shown may need splitting: more than one metal applies to it (a
+     * branch trading several, or every branch). Only then are the per-metal sums worked out at all.
+     */
     public static function split(int|string|null $branch): bool
     {
         return count(Metal::options($branch)) > 1;
+    }
+
+    /**
+     * Whether more than one metal has grams (at weight accuracy) in a section's data.
+     *
+     * @param  array<int, array<int, array<string, float>>>  ...$sets  document id => metal => column => grams
+     */
+    public static function several(array ...$sets): bool
+    {
+        $accuracy = (int) cfg('weight_accuracy');
+        $metals = [];
+        foreach ($sets as $documents) {
+            foreach ($documents as $parts) {
+                foreach ($parts as $metal => $sums) {
+                    foreach ($sums as $grams) {
+                        if (round((float) $grams, $accuracy) != 0) {
+                            $metals[$metal] = true;
+                            if (count($metals) > 1) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

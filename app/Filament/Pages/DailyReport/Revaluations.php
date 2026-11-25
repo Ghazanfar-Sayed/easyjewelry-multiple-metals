@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
  * "Metal Revaluations" section (tbl_metal_revaluation — port-era feature, no legacy section).
  *
  * The total row adds up the POSTED revaluations only: a draft has not moved any stock yet.
- * The weight difference per metal where more than one applies (DailyReportMetals), by each line's item.
+ * The weight difference per metal when more than one metal has some (DailyReportMetals), by each line's item.
  * Only a draft offers Edit, and the draft grid exists in the classic UI only (/metalrevaluation?id=).
  */
 class Revaluations extends ReportSection
@@ -23,12 +23,12 @@ class Revaluations extends ReportSection
         $rows = [];
         $totalweight = 0;
         $totalamount = 0;
-        $split = self::splitMetals($branch, $metal);
         $metaltotal = [];
 
         $revaluations = chronological_order(branch_scope(DB::table('tbl_metal_revaluation')->whereBetween('date', $range), 'branch', $branch))
             ->get();
-        $grams = $split ? DailyReportMetals::documents('tbl_metal_revaluation_details', 'revaluation_id', $revaluations, ['weight_difference' => 'weight_difference']) : [];
+        $grams = self::perMetal($branch, $metal) ? DailyReportMetals::documents('tbl_metal_revaluation_details', 'revaluation_id', $revaluations, ['weight_difference' => 'weight_difference']) : [];
+        $split = self::splitMetals($metal, $grams);
 
         foreach ($revaluations as $rowrevaluation) {
             $posted = (int) $rowrevaluation->status === MetalRevaluation::STATUS_POSTED;

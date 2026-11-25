@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * dailyreport.php "Exchanges" section (tbl_exchange_metal). Like the legacy
  * page, the rows are NOT branch filtered and there is no total row. The grams
- * per metal where more than one applies (DailyReportMetals), by the metal of
+ * per metal when more than one metal has grams (DailyReportMetals), by the metal of
  * each line's item.
  */
 class Exchanges extends ReportSection
@@ -19,15 +19,15 @@ class Exchanges extends ReportSection
     public static function rows(array $range, int|string $branch, ?int $metal = null): array
     {
         $rows = [];
-        $split = self::splitMetals($branch, $metal);
-
         $exchanges = chronological_order(DB::table('tbl_exchange_metal')->whereBetween('date', $range))->get();
-
-        if ($split) {
+        $outs = $ins = [];
+        if (self::perMetal($branch, $metal)) {
             $ids = $exchanges->pluck('id');
             $outs = DailyReportMetals::lines('tbl_exchange_metal_details', 'exchange_metal_id', $ids, ['gweight', 'pweight'], ['type' => 1]);
             $ins = DailyReportMetals::lines('tbl_exchange_metal_details', 'exchange_metal_id', $ids, ['gweight', 'pweight'], ['type' => 2]);
+        }
 
+        if (self::splitMetals($metal, $outs, $ins)) {
             foreach ($exchanges as $rowmetalexchange) {
                 $id = (int) $rowmetalexchange->id;
                 $out = DailyReportMetals::only($outs[$id] ?? [], $metal);

@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Legacy totals: a sell (type 1) subtracts its pure weight and adds its amount,
  * a buy (type 2) adds the pure weight and subtracts the amount. The pure weight
- * per metal (the fixing's own metal_type_id) where more than one applies
- * (DailyReportMetals).
+ * per metal (the fixing's own metal_type_id) when more than one metal was
+ * fixed (DailyReportMetals).
  */
 class Fixings extends ReportSection
 {
@@ -24,11 +24,16 @@ class Fixings extends ReportSection
         $rows = [];
         $fixingtotalquanity = 0;
         $fixingtotalamount = 0;
-        $split = self::splitMetals($branch, $metal);
         $metaltotal = [];
         $options = Metal::options();
 
         $fixings = chronological_order(Metal::whereMetal(branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', $range), 'branch', $branch), $metal))->get();
+        // a fixing is of one metal, its own metal_type_id
+        $byfixing = [];
+        foreach ($fixings as $rowfixing) {
+            $byfixing[(int) $rowfixing->id] = [Metal::normalise($rowfixing->metal_type_id ?? null, $options) => ['pweight' => (float) $rowfixing->pweight]];
+        }
+        $split = self::splitMetals($metal, $byfixing);
 
         foreach ($fixings as $rowfixing) {
             $fixmetal = Metal::normalise($rowfixing->metal_type_id ?? null, $options);

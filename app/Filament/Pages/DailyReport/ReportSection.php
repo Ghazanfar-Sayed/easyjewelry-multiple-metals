@@ -20,8 +20,8 @@ use Illuminate\Support\HtmlString;
  * finishes with the legacy total row, which the legacy markup rendered as
  * <th> cells — reproduced here with <b>.
  *
- * Grams per metal (App\Support\DailyReportMetals): on a branch that trades one metal every gram
- * figure is as before; otherwise each gram cell and total shows one line per metal.
+ * Grams per metal (App\Support\DailyReportMetals): only when more than one metal has grams in a
+ * section is each of its gram cells and totals one line per metal; otherwise as before.
  */
 abstract class ReportSection extends TableWidget
 {
@@ -94,13 +94,21 @@ abstract class ReportSection extends TableWidget
         return self::amount($value, self::amountAccuracy(), fetchcurrencyabb(1));
     }
 
-    /**
-     * Whether this section's gram figures are split per metal (DailyReportMetals): more than one metal
-     * applies to the branch, or one metal was asked for (then named on every figure).
-     */
-    public static function splitMetals(int|string $branch, ?int $metal = null): bool
+    /** Whether this section works out its grams per metal: more than one metal applies, or one was asked for. */
+    public static function perMetal(int|string $branch, ?int $metal = null): bool
     {
         return $metal !== null || DailyReportMetals::split($branch);
+    }
+
+    /**
+     * Whether this section's gram figures are split per metal (DailyReportMetals): more than one metal
+     * has grams in its data, or one metal was asked for (then named on every figure).
+     *
+     * @param  array<int, array<int, array<string, float>>>  ...$sets  document id => metal => column => grams
+     */
+    public static function splitMetals(?int $metal, array ...$sets): bool
+    {
+        return $metal !== null || DailyReportMetals::several(...$sets);
     }
 
     /** A gram cell of per-metal grams: one line per metal (DailyReportMetals::html()). */

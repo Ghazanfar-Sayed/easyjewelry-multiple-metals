@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  * The three "document" sections of dailyreport.php that share the same shape
  * (Purchases / Sales Returns / Purchase Returns): id, party, gross weight, the
  * item descriptions grouped by item and the amount, with a gross-weight and a
- * base-currency amount total. The grams per metal where more than one applies (DailyReportMetals).
+ * base-currency amount total. The grams per metal when more than one metal has grams (DailyReportMetals).
  */
 abstract class DocumentSection extends ReportSection
 {
@@ -28,11 +28,11 @@ abstract class DocumentSection extends ReportSection
         $rows = [];
         $totalamount = 0;
         $totalgweight = 0;
-        $split = self::splitMetals($branch, $metal);
         $metaltotal = [];
 
         $records = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table(static::$dbTable))->whereBetween('date', $range), 'branch', $branch))->get();
-        $grams = $split ? DailyReportMetals::documents(static::$detailsTable, static::$detailsKey, $records, ['totalgweight' => 'gweight']) : [];
+        $grams = self::perMetal($branch, $metal) ? DailyReportMetals::documents(static::$detailsTable, static::$detailsKey, $records, ['totalgweight' => 'gweight']) : [];
+        $split = self::splitMetals($metal, $grams);
 
         foreach ($records as $row) {
             $parts = DailyReportMetals::only(DailyReportMetals::column($grams[(int) $row->id] ?? [], 'totalgweight'), $metal);
