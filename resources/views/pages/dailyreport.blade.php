@@ -93,7 +93,7 @@
                 <tr>
                         <td><b>{{ $rowinvoice->id }}</b></td>
                         <td><b>{{ $s['partyname'] }}{!! $s['typebadge'] !!}</b></td>
-                        <td>{{ number_format((float) $rowinvoice->totalgweight, $weight_accuracy) }} <b>g</b></td>
+                        <td>@if ($metalsplit){!! $s['gweight_html'] !!}@else{{ number_format((float) $rowinvoice->totalgweight, $weight_accuracy) }} <b>g</b>@endif</td>
                         <td>{{ $s['items'] }}</td>
                         <td>{{ number_format((float) $rowinvoice->total, $amount_accuracy) }} <b>{{ $s['currencyabb'] }}</b></td>
                         <th>{{ number_format($s['balance'], $amount_accuracy) }} <b>{{ $s['currencyabb'] }}</b></th>
@@ -115,7 +115,7 @@
                  <tr>
                 <th colspan="1"></th>
                 <th colspan="1"></th>
-                <th>{{ number_format($salestotalgweight, $weight_accuracy) }} <b>g</b></th>
+                <th>@if ($metalsplit){!! $salestotalgweighthtml !!}@else{{ number_format($salestotalgweight, $weight_accuracy) }} <b>g</b>@endif</th>
                 <th colspan="1"></th>
 
                 <th>{{ number_format($salestotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
@@ -225,7 +225,7 @@
                 <tr>
                         <td><b>{{ $rowbill->id }}</b></td>
                         <td><b>{{ $p['partyname'] }}</b></td>
-                        <td>{{ number_format((float) $rowbill->totalgweight, $weight_accuracy) }} <b>g</b></td>
+                        <td>@if ($metalsplit){!! $p['gweight_html'] !!}@else{{ number_format((float) $rowbill->totalgweight, $weight_accuracy) }} <b>g</b>@endif</td>
                         <td>{{ $p['items'] }}</td>
                         <td>{{ number_format((float) $rowbill->total, $amount_accuracy) }} <b>{{ $p['currencyabb'] }}</b></td>
                         <td>
@@ -244,7 +244,7 @@
                  <tr>
                 <th colspan="1"></th>
                 <th colspan="1"></th>
-                <th>{{ number_format($purchasetotalgweight, $weight_accuracy) }} <b>g</b></th>
+                <th>@if ($metalsplit){!! $purchasetotalgweighthtml !!}@else{{ number_format($purchasetotalgweight, $weight_accuracy) }} <b>g</b>@endif</th>
                 <th colspan="1"></th>
                 <th>{{ number_format($purchasetotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
                 <th></th><th></th>
@@ -354,7 +354,7 @@
                 <tr>
                         <td><b>{{ $rowsalesreturn->id }}</b></td>
                         <td><b>{{ $p['partyname'] }}</b></td>
-                        <td>{{ number_format((float) $rowsalesreturn->totalgweight, $weight_accuracy) }} <b>g</b></td>
+                        <td>@if ($metalsplit){!! $p['gweight_html'] !!}@else{{ number_format((float) $rowsalesreturn->totalgweight, $weight_accuracy) }} <b>g</b>@endif</td>
                         <td>{{ $p['items'] }}</td>
                         <td>{{ number_format((float) $rowsalesreturn->total, $amount_accuracy) }} <b>{{ $p['currencyabb'] }}</b></td>
                         <td>
@@ -373,7 +373,7 @@
                  <tr>
                 <th colspan="1"></th>
                 <th colspan="1"></th>
-                <th>{{ number_format($salesreturntotalgweight, $weight_accuracy) }} <b>g</b></th>
+                <th>@if ($metalsplit){!! $salesreturntotalgweighthtml !!}@else{{ number_format($salesreturntotalgweight, $weight_accuracy) }} <b>g</b>@endif</th>
                 <th colspan="1"></th>
                 <th>{{ number_format($salesreturntotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
                 <th></th><th></th>
@@ -414,7 +414,7 @@
                 <tr>
                         <td><b>{{ $rowpurchasereturn->id }}</b></td>
                         <td><b>{{ $p['partyname'] }}</b></td>
-                        <td>{{ number_format((float) $rowpurchasereturn->totalgweight, $weight_accuracy) }} <b>g</b></td>
+                        <td>@if ($metalsplit){!! $p['gweight_html'] !!}@else{{ number_format((float) $rowpurchasereturn->totalgweight, $weight_accuracy) }} <b>g</b>@endif</td>
                         <td>{{ $p['items'] }}</td>
                         <td>{{ number_format((float) $rowpurchasereturn->total, $amount_accuracy) }} <b>{{ $p['currencyabb'] }}</b></td>
                         <td>
@@ -433,7 +433,7 @@
                  <tr>
                 <th colspan="1"></th>
                 <th colspan="1"></th>
-                <th>{{ number_format($purchasereturntotalgweight, $weight_accuracy) }} <b>g</b></th>
+                <th>@if ($metalsplit){!! $purchasereturntotalgweighthtml !!}@else{{ number_format($purchasereturntotalgweight, $weight_accuracy) }} <b>g</b>@endif</th>
                 <th colspan="1"></th>
                 <th>{{ number_format($purchasereturntotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
                 <th></th><th></th>
@@ -653,13 +653,13 @@
                 @php($rowmetalexchange = $e['row'])
                 <tr>
                         <td><b>{{ $rowmetalexchange->id }}</b></td>
-                                                                        <td>{{ number_format($e['tgweightout'], $weight_accuracy) }} <b>g</b></td>
+                                                                        <td>@if ($metalsplit){!! $e['tgweightout_html'] !!}@else{{ number_format($e['tgweightout'], $weight_accuracy) }} <b>g</b>@endif</td>
 
-                        <td>{{ number_format($e['tgweightin'], $weight_accuracy) }} <b>g</b></td>
-                                                                        <td>{{ number_format($e['tpweightout'], $weight_accuracy) }} <b>g</b></td>
+                        <td>@if ($metalsplit){!! $e['tgweightin_html'] !!}@else{{ number_format($e['tgweightin'], $weight_accuracy) }} <b>g</b>@endif</td>
+                                                                        <td>@if ($metalsplit){!! $e['tpweightout_html'] !!}@else{{ number_format($e['tpweightout'], $weight_accuracy) }} <b>g</b>@endif</td>
 
 
-                        <td>{{ number_format($e['tpweightin'], $weight_accuracy) }} <b>g</b></td>
+                        <td>@if ($metalsplit){!! $e['tpweightin_html'] !!}@else{{ number_format($e['tpweightin'], $weight_accuracy) }} <b>g</b>@endif</td>
 
 
                         <td>
@@ -716,8 +716,8 @@
                         <td><b>{{ $m['partyname'] }}</b></td>
                         <td><b>{{ $m['to_party'] }}</b></td>
                         <td>{{ $rowpayment->transactionrefnumber }}</td>
-                           <td>{{ number_format($m['tgweight'], $weight_accuracy) }} <b>g</b></td>
-                            <td>{{ number_format($m['tpweight'], $weight_accuracy) }} <b>g</b></td>
+                           <td>@if ($metalsplit){!! $m['tgweight_html'] !!}@else{{ number_format($m['tgweight'], $weight_accuracy) }} <b>g</b>@endif</td>
+                            <td>@if ($metalsplit){!! $m['tpweight_html'] !!}@else{{ number_format($m['tpweight'], $weight_accuracy) }} <b>g</b>@endif</td>
 
 
                         <td>
@@ -769,7 +769,7 @@
                         <td><b>{{ $rowfixing->id }}</b></td>
                         <td><b>{{ $f['type'] }}</b></td>
                         <td><b>{{ $f['partyname'] }}</b></td>
-                        <td>{{ number_format((float) $rowfixing->pweight, $weight_accuracy) }} <b>g</b></td>
+                        <td>@if ($metalsplit){!! $f['pweight_html'] !!}@else{{ number_format((float) $rowfixing->pweight, $weight_accuracy) }} <b>g</b>@endif</td>
                         <td>{{ number_format((float) $rowfixing->amount, $amount_accuracy) }} <b>{{ $f['currencyabb'] }}</b></td>
 
                         <td>
@@ -791,7 +791,7 @@
           <tfoot>
             <tr>
               <th colspan="3"></th>
-              <th>{{ number_format($fixingtotalquanity, $weight_accuracy)." g" }}</th>
+              <th>@if ($metalsplit){!! $fixingtotalquanityhtml !!}@else{{ number_format($fixingtotalquanity, $weight_accuracy)." g" }}@endif</th>
               <th>{{ number_format($fixingtotalamount, $amount_accuracy)." ".$basecurrencyabb }}</th>
               <th></th><th></th>
             </tr>
@@ -836,7 +836,7 @@
                           @endif
                         </td>
                         <td>{{ (int) $rowrevaluation->line_count }}</td>
-                        <td>{{ number_format((float) $rowrevaluation->weight_difference, $weight_accuracy) }} <b>g</b></td>
+                        <td>@if ($metalsplit){!! $rv['weight_html'] !!}@else{{ number_format((float) $rowrevaluation->weight_difference, $weight_accuracy) }} <b>g</b>@endif</td>
                         <td>{{ number_format((float) $rowrevaluation->amount_difference, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></td>
                         <td>
                             <a type="button" href="{{ url('/viewmetalrevaluation?id='.$rowrevaluation->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
@@ -855,7 +855,7 @@
                  <tr>
                 <th></th><th></th><th></th>
                 <th>Posted</th>
-                <th>{{ number_format($revaluationtotalweight, $weight_accuracy) }} <b>g</b></th>
+                <th>@if ($metalsplit){!! $revaluationtotalweighthtml !!}@else{{ number_format($revaluationtotalweight, $weight_accuracy) }} <b>g</b>@endif</th>
                 <th>{{ number_format($revaluationtotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
                 <th></th><th></th>
                 </tr>

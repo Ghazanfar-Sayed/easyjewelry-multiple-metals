@@ -3,21 +3,53 @@
 namespace App\Filament\Pages\DailyReport;
 
 use App\Filament\Resources\ExchangeMetals\ExchangeMetalResource;
+use App\Support\DailyReportMetals;
 use Illuminate\Support\Facades\DB;
 
 /**
  * dailyreport.php "Exchanges" section (tbl_exchange_metal). Like the legacy
- * page, the rows are NOT branch filtered and there is no total row.
+ * page, the rows are NOT branch filtered and there is no total row. The grams
+ * per metal where more than one applies (DailyReportMetals), by the metal of
+ * each line's item.
  */
 class Exchanges extends ReportSection
 {
     protected static ?string $heading = 'Exchanges';
 
-    public static function rows(array $range, int|string $branch): array
+    public static function rows(array $range, int|string $branch, ?int $metal = null): array
     {
         $rows = [];
+        $split = self::splitMetals($branch, $metal);
 
-        foreach (chronological_order(DB::table('tbl_exchange_metal')->whereBetween('date', $range))->get() as $rowmetalexchange) {
+        $exchanges = chronological_order(DB::table('tbl_exchange_metal')->whereBetween('date', $range))->get();
+
+        if ($split) {
+            $ids = $exchanges->pluck('id');
+            $outs = DailyReportMetals::lines('tbl_exchange_metal_details', 'exchange_metal_id', $ids, ['gweight', 'pweight'], ['type' => 1]);
+            $ins = DailyReportMetals::lines('tbl_exchange_metal_details', 'exchange_metal_id', $ids, ['gweight', 'pweight'], ['type' => 2]);
+
+            foreach ($exchanges as $rowmetalexchange) {
+                $id = (int) $rowmetalexchange->id;
+                $out = DailyReportMetals::only($outs[$id] ?? [], $metal);
+                $in = DailyReportMetals::only($ins[$id] ?? [], $metal);
+                if ($metal !== null && $out === [] && $in === []) {
+                    continue;
+                }
+
+                $rows[] = [
+                    '_id' => $id,
+                    'id' => self::bold((string) $id),
+                    'gweightout' => self::metalWeight(DailyReportMetals::column($out, 'gweight')),
+                    'gweightin' => self::metalWeight(DailyReportMetals::column($in, 'gweight')),
+                    'pweightout' => self::metalWeight(DailyReportMetals::column($out, 'pweight')),
+                    'pweightin' => self::metalWeight(DailyReportMetals::column($in, 'pweight')),
+                ];
+            }
+
+            return $rows;
+        }
+
+        foreach ($exchanges as $rowmetalexchange) {
             $out = DB::table('tbl_exchange_metal_details')->where('type', 1)->where('exchange_metal_id', $rowmetalexchange->id)
                 ->selectRaw('sum(gweight) as tgweightout, sum(pweight) as tpweightout')->first();
             $in = DB::table('tbl_exchange_metal_details')->where('type', 2)->where('exchange_metal_id', $rowmetalexchange->id)

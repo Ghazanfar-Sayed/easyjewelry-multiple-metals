@@ -10,7 +10,7 @@ class Journals extends ReportSection
 {
     protected static ?string $heading = 'Journals';
 
-    public static function rows(array $range, int|string $branch): array
+    public static function rows(array $range, int|string $branch, ?int $metal = null): array
     {
         $rows = [];
         $journaltotalamount = 0;

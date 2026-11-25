@@ -20,7 +20,7 @@ abstract class CurrencyTransactions extends ReportSection
     /** tbl_transaction_currency.type of this section. */
     protected static int $transactionType;
 
-    public static function rows(array $range, int|string $branch): array
+    public static function rows(array $range, int|string $branch, ?int $metal = null): array
     {
         $rows = [];
         $totalamount = 0;

@@ -3,6 +3,8 @@
 namespace App\Filament\Pages\DailyReport;
 
 use App\Filament\Pages\DailyReport;
+use App\Support\DailyReportMetals;
+use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -17,6 +19,9 @@ use Illuminate\Support\HtmlString;
  * values (the legacy page printed number_format() straight into the table) and
  * finishes with the legacy total row, which the legacy markup rendered as
  * <th> cells — reproduced here with <b>.
+ *
+ * Grams per metal (App\Support\DailyReportMetals): on a branch that trades one metal every gram
+ * figure is as before; otherwise each gram cell and total shows one line per metal.
  */
 abstract class ReportSection extends TableWidget
 {
@@ -29,8 +34,12 @@ abstract class ReportSection extends TableWidget
 
     protected int|string|array $columnSpan = 'full';
 
-    /** Rows of this section for the given date range / branch sentinel. */
-    abstract public static function rows(array $range, int|string $branch): array;
+    /**
+     * Rows of this section for the given date range / branch sentinel. $metal (a metal type id) keeps
+     * only that metal's grams and the rows that move it — the AI assistant's metal argument; the page
+     * itself always shows every metal. Money-only sections ignore it.
+     */
+    abstract public static function rows(array $range, int|string $branch, ?int $metal = null): array;
 
     /** @return array<TextColumn> */
     abstract public function sectionColumns(): array;
@@ -85,6 +94,21 @@ abstract class ReportSection extends TableWidget
         return self::amount($value, self::amountAccuracy(), fetchcurrencyabb(1));
     }
 
+    /**
+     * Whether this section's gram figures are split per metal (DailyReportMetals): more than one metal
+     * applies to the branch, or one metal was asked for (then named on every figure).
+     */
+    public static function splitMetals(int|string $branch, ?int $metal = null): bool
+    {
+        return $metal !== null || DailyReportMetals::split($branch);
+    }
+
+    /** A gram cell of per-metal grams: one line per metal (DailyReportMetals::html()). */
+    public static function metalWeight(array $parts): string
+    {
+        return DailyReportMetals::html($parts, self::weightAccuracy());
+    }
+
     public static function bold(?string $value): string
     {
         return '<b>'.(string) $value.'</b>';
@@ -100,7 +124,7 @@ abstract class ReportSection extends TableWidget
     }
 
     /** Row action linking to a Filament resource page (or a classic page when there is none). */
-    public static function open(string $label, string|\Closure $url, bool $newTab = false): \Filament\Actions\Action
+    public static function open(string $label, string|\Closure $url, bool $newTab = false): Action
     {
         [$icon, $color] = match (true) {
             $newTab => [Heroicon::OutlinedPrinter, 'success'],
@@ -108,7 +132,7 @@ abstract class ReportSection extends TableWidget
             default => [Heroicon::OutlinedPencilSquare, 'warning'],
         };
 
-        return \Filament\Actions\Action::make(str($label)->slug()->toString())
+        return Action::make(str($label)->slug()->toString())
             ->label($label)
             ->icon($icon)
             ->color($color)
@@ -130,7 +154,7 @@ abstract class ReportSection extends TableWidget
             ->recordActions($this->sectionRowActions());
     }
 
-    /** @return array<\Filament\Actions\Action> */
+    /** @return array<Action> */
     protected function sectionRowActions(): array
     {
         return [];
