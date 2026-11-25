@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -39,6 +40,12 @@ class EntertransferbtController extends PageController
         ]);
         recordBankTransferAudit($id, 'Added', Legacy::userId());
 
-        return redirect('/viewtransfersbt');
+        // PORT-ERA ADDITION: Save & New — the same form again, empty (the ?branch= it was opened with kept),
+        // with a notice linking to the transfer's view page; Save & Close goes on to the list as before
+        $branch = $request->query('branch');
+        $newUrl = '/entertransferbt'.($branch !== null && $branch !== '' ? '?branch='.(int) $branch : '');
+
+        return SaveAndNew::redirect($request, $newUrl, 'Bank Transfer #'.$id.' saved', '/viewtransferbt?id='.$id)
+            ?? redirect('/viewtransfersbt');
     }
 }

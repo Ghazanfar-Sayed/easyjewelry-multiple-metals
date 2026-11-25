@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -192,12 +193,18 @@ class ExchangemetalController extends PageController
             return $exchange_metal_id;
         });
 
+        // PORT-ERA ADDITION: Save & New opens the form again (same ?branch=) with a link to the exchange,
+        // or to its barcode tags when it created barcodes (where the legacy Save went); Save & Close as before.
         if (count($dproductid) > 0) {
             $type = 3;
 
-            return redirect('/barcodeitemsshow?type='.$type.'&id='.$exchange_metal_id);
+            return SaveAndNew::redirect($request, '/exchangemetal?branch='.$branch, 'Exchange #'.$exchange_metal_id.' saved',
+                url('/barcodeitemsshow?type='.$type.'&id='.$exchange_metal_id), 'Print tags')
+                ?? redirect('/barcodeitemsshow?type='.$type.'&id='.$exchange_metal_id);
         }
 
-        return redirect('/viewexchangesem');
+        return SaveAndNew::redirect($request, '/exchangemetal?branch='.$branch, 'Exchange #'.$exchange_metal_id.' saved',
+            url('/viewexchangemetal?id='.$exchange_metal_id))
+            ?? redirect('/viewexchangesem');
     }
 }

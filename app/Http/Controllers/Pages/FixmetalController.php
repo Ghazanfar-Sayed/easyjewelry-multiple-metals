@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -48,6 +49,8 @@ class FixmetalController extends PageController
         ]);
         recordFixMetalAudit($id, 'Added', Legacy::userId());
 
-        return redirect('/viewfixings');
+        // PORT-ERA ADDITION: Save & New opens the form again (same ?branch=), Save & Close goes to the list as before.
+        return SaveAndNew::redirect($request, '/fixmetal?branch='.$branch, 'Fixing #'.$id.' saved', url('/viewfixing?id='.$id))
+            ?? redirect('/viewfixings');
     }
 }

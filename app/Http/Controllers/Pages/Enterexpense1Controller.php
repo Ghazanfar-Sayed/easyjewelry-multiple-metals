@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\SaveAndNew;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,8 +28,9 @@ class Enterexpense1Controller extends PageController
     public function store(Request $request)
     {
         if ($request->has('saveenterexpense')) {
+            $id = null;
             try {
-                DB::table('tbl_expense')->insert([
+                $id = DB::table('tbl_expense')->insertGetId([
                     'date' => todbdate($request->input('date')),
                     'taxtype' => (int) $request->input('taxtype'),
                     'expense_account' => (int) $request->input('expense_account'),
@@ -48,7 +50,13 @@ class Enterexpense1Controller extends PageController
                 // columns in the current schema) and the page still redirected.
             }
 
-            return redirect('/viewexpenses');
+            // PORT-ERA ADDITION: Save & New back to the form (same ?branch=) when a row was written
+            $after = $id !== null
+                ? SaveAndNew::redirect($request, $request->fullUrl(),
+                    'Cheque #'.$id.' saved', url('/viewexpense1?id='.$id), 'View')
+                : null;
+
+            return $after ?? redirect('/viewexpenses');
         }
 
         return back();

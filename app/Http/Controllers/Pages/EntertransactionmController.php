@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
 use App\Support\MetalTransactionKind;
+use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -196,6 +197,19 @@ class EntertransactionmController extends PageController
 
             return $voucher_id;
         });
+
+        // PORT-ERA ADDITION: Save & New — the same form again, empty (same branch and kind), with a notice
+        // that links to the voucher (a P2P has none: to the list the legacy save went to).
+        $saveAndNew = SaveAndNew::redirect(
+            $request,
+            '/entertransactionm?branch='.$branch.'&kind='.($toparty == 0 ? MetalTransactionKind::NORMAL : MetalTransactionKind::P2P),
+            ($toparty == 0 ? 'Metal transaction' : 'P2P transaction').' #'.$voucher_id.' saved',
+            $toparty == 0 ? '/voucherm?id='.$voucher_id : '/viewtransactionsm',
+            $toparty == 0 ? 'View / Print' : 'View list',
+        );
+        if ($saveAndNew) {
+            return $saveAndNew;
+        }
 
         // Legacy redirected to voucherm.php?id=$id where $id was never defined; the new voucher id is used here.
         if ($toparty == 0) {

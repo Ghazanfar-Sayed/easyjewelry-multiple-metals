@@ -7,6 +7,7 @@ use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\CreatesFromReceivedEInvoice;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
+use App\Filament\Support\SavesAndNew;
 use App\Models\ExpenseMain;
 use App\Support\ChequePayment;
 use App\Support\ExpenseVat;
@@ -24,6 +25,7 @@ class CreateExpense extends CreateRecord
     use ChoosesBranchFirst;
     use CreatesFromReceivedEInvoice; // e-invoicing W3: ?einvoice_inbound= (banner, header, linked on save)
     use GuardsClosingDateOnCreate;
+    use SavesAndNew; // PORT-ERA ADDITION: Save & Close / Save & New
 
     protected static string $resource = ExpenseResource::class;
 
@@ -34,12 +36,34 @@ class CreateExpense extends CreateRecord
 
     protected static ?string $title = 'Enter Cheque';
 
-    protected static bool $canCreateAnother = false;
-
     /** Legacy redirected to viewexpenses.php. */
     protected function getRedirectUrl(): string
     {
         return $this->getResource()::getUrl('index');
+    }
+
+    /** PORT-ERA ADDITION: "Cheque #N saved" (Save & New links it to the view page). */
+    protected function getCreatedNotificationTitle(): ?string
+    {
+        return 'Cheque #'.$this->getRecord()?->getKey().' saved';
+    }
+
+    /**
+     * PORT-ERA ADDITION: Save & New keeps the branch (the ?branch= of the page load is gone in a Livewire call)
+     * and the currency with its rate, like the Classic ?branch= / ?currency=; not the ones of a received e-invoice.
+     */
+    protected function preserveFormDataWhenCreatingAnother(array $data): array
+    {
+        $keep = $this->einvoiceInbound === null ? ['branch', 'currency', 'exchangerate'] : ['branch'];
+
+        return array_intersect_key($data, array_flip($keep));
+    }
+
+    /** PORT-ERA ADDITION: the next cheque is a plain one, not linked to the received e-invoice again. */
+    protected function afterSaveAndNew(): void
+    {
+        $this->einvoiceInbound = null;
+        $this->receivedEInvoiceMemo = null;
     }
 
     /** Server-side recomputation of the totals (legacy JavaScript) + validatepermission(). */

@@ -149,7 +149,8 @@
 </div>
       <div class="modal-footer">
 
-      <button type="submit" class="btn btn-success btn-flat" id="savetransfermetal" name="savetransfermetal" value="savetransfermetal">Save</button>
+      {{-- PORT-ERA ADDITION: Save & Close / Save & New (App\Support\SaveAndNew) in place of the legacy Save --}}
+      @include('partials.save-buttons', ['name' => 'savetransfermetal', 'value' => 'savetransfermetal', 'id' => 'savetransfermetal', 'style' => ''])
 
       </div>
 
@@ -284,10 +285,11 @@
 
           $('.frombranchtransfermetal,.tobranchtransfermetal').on('change', function() {
 
+              // both Save buttons (partials/save-buttons)
               if ( $('.frombranchtransfermetal').val() != $('.tobranchtransfermetal').val() ){
-                  $('#savetransfermetal').attr("disabled",false);
+                  $('.save-buttons-savetransfermetal').attr("disabled",false);
               }else{
-                $('#savetransfermetal').attr("disabled","disabled");
+                $('.save-buttons-savetransfermetal').attr("disabled","disabled");
               }
 
           });
@@ -301,6 +303,11 @@
             AutoNumeric.getAutoNumericElement('.pweighttransfermetal').set(val);
 
          });
+
+          @if (session(\App\Http\Controllers\Modals\ModaltransfermetalController::REOPEN) === 'transfermetlamodal')
+          // PORT-ERA ADDITION: Save & New (ModaltransfermetalController) — the pop-up again, empty, for the next transfer
+          $('#transfermetlamodal').modal({backdrop: 'static', keyboard: false});
+          @endif
 
        });
   </script>

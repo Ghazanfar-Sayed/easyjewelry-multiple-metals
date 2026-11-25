@@ -38,9 +38,23 @@ class TransactionCurrencyActions
             ->label('Enter Transaction')
             ->color('warning')
             ->modalHeading('Enter Currency Transaction')
-            ->modalSubmitActionLabel('Save')
             ->modalWidth('4xl')
-            ->createAnother(false)
+            // PORT-ERA ADDITION (App\Support\SaveAndNew): Save & Close (Ctrl+S) closes the modal as the legacy Save;
+            // Save & New (Ctrl+Shift+S) saves and leaves the modal open with a fresh form (next number, today's
+            // date, the same branch and the "+ New" menu's preset type); the saved notification links to the voucher
+            ->modalSubmitAction(fn (Action $action) => $action->label('Save & Close')->keyBindings(['mod+s']))
+            ->createAnother()
+            ->createAnotherAction(fn (Action $action) => $action->label('Save & New')->keyBindings(['mod+shift+s']))
+            ->preserveFormDataWhenCreatingAnother(fn (array $data, array $arguments) => array_intersect_key(
+                $data,
+                array_flip(in_array((string) ($arguments['type'] ?? ''), ['1', '2'], true) ? ['branch', 'type'] : ['branch']),
+            ))
+            ->after(function (array $arguments, $livewire) {
+                // Save & New: the AI draft was linked to the saved transaction; the next save is not from it
+                if (($arguments['another'] ?? false) && filled($key = array_key_last($livewire->mountedActions ?? []))) {
+                    unset($livewire->mountedActions[$key]['arguments']['ai_draft']);
+                }
+            })
             ->mountUsing(function (?Schema $schema, array $arguments) {
                 $schema?->fill();
                 $schema?->fillPartially(['branch' => $arguments['branch'] ?? TransactionMath::defaultBranch()], ['branch']);

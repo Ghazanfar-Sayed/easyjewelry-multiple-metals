@@ -8,6 +8,7 @@ use App\Support\EInvoiceReceivedUi;
 use App\Support\ExpenseVat;
 use App\Support\FormOnce;
 use App\Support\Legacy;
+use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -113,8 +114,13 @@ class EnterexpenseController extends PageController
                 return $expense_id;
             });
 
+            // PORT-ERA ADDITION: Save & New opens the form again, same ?branch= / ?currency=, but a plain one:
+            // not opened from the received e-invoice again (that one is linked to this cheque below)
+            $after = SaveAndNew::redirect($request, $request->fullUrlWithoutQuery([EInvoiceReceivedUi::PARAM]),
+                'Cheque #'.$expense_id.' saved', url('/viewexpense?id='.$expense_id));
+
             // e-invoicing W3: an expense made from a received e-invoice is linked to it
-            return EInvoiceReceivedForm::classicLinked($request, 'expense', (int) $expense_id, redirect('/viewexpenses'));
+            return EInvoiceReceivedForm::classicLinked($request, 'expense', (int) $expense_id, $after ?? redirect('/viewexpenses'));
         }
 
         return back();

@@ -249,7 +249,8 @@
         <!-- /.card-body -->
 
         <div class="card-footer">
-        <button type="submit" class="btn btn-success btn-flat" id="savefixmetal" name="savefixmetal" style="float:right">Save</button>
+        {{-- PORT-ERA ADDITION: Save & Close / Save & New (App\Support\SaveAndNew) in place of the legacy Save --}}
+        @include('partials.save-buttons', ['name' => 'savefixmetal', 'value' => '1', 'id' => 'savefixmetal'])
 
         </div>
         <!-- /.card-footer-->

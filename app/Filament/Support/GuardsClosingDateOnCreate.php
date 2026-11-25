@@ -18,6 +18,13 @@ trait GuardsClosingDateOnCreate
 
     protected function resumeAfterClosingPassword(): void
     {
+        // PORT-ERA ADDITION: a Save & New stopped for the password goes on as Save & New (SavesAndNew)
+        if (property_exists($this, 'saveAndNewPressed') && $this->saveAndNewPressed) {
+            $this->createAnother();
+
+            return;
+        }
+
         $this->create();
     }
 }

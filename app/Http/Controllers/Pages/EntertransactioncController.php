@@ -6,6 +6,7 @@ use App\Filament\Support\TransactionMath;
 use App\Services\Ai\AiDrafts;
 use App\Support\Legacy;
 use App\Support\PaymentRate;
+use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -77,6 +78,13 @@ class EntertransactioncController extends PageController
         // PORT-ERA ADDITION: saved from an AI Assistant draft → link the draft to this transaction
         AiDrafts::saved($request->input('ai_draft'), 'tbl_transaction_currency', $id);
 
-        return redirect('/voucherc?id='.$id);
+        // PORT-ERA ADDITION: Save & New — the same form again, empty (same branch, the "+ New" menu's preset
+        // type kept, never the AI draft), with a notice linking to the voucher; Save & Close goes on as before
+        $newUrl = '/entertransactionc?branch='.(int) $request->input('entertransactioncbranch')
+            .(in_array((string) $request->input('preset_type'), ['1', '2'], true) ? '&type='.$request->input('preset_type') : '');
+        $document = (int) $request->input('type') === 2 ? 'Receipt' : 'Payment';
+
+        return SaveAndNew::redirect($request, $newUrl, $document.' #'.$id.' saved', '/voucherc?id='.$id, 'Print voucher')
+            ?? redirect('/voucherc?id='.$id);
     }
 }

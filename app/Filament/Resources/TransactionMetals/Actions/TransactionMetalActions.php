@@ -40,9 +40,14 @@ class TransactionMetalActions
             ->label($p2p ? 'Enter P2P Transaction' : 'Enter Transaction')
             ->color($p2p ? 'info' : 'warning')
             ->modalHeading($p2p ? 'Enter P2P Transaction' : 'Enter Metal Transaction')
-            ->modalSubmitActionLabel('Save')
             ->modalWidth('7xl')
-            ->createAnother(false)
+            // PORT-ERA ADDITION: Save & Close (Ctrl+S, as the legacy Save) / Save & New (Ctrl+Shift+S: saved,
+            // notified with the voucher link, and the form again empty with the same kind and branch)
+            ->modalSubmitActionLabel('Save & Close')
+            ->modalSubmitAction(fn (Action $action) => $action->color('gray')->keyBindings(['mod+s']))
+            ->createAnother()
+            ->createAnotherAction(fn (Action $action) => $action->label('Save & New')->color('primary')->keyBindings(['mod+shift+s']))
+            ->preserveFormDataWhenCreatingAnother(['kind', 'branch'])
             ->mountUsing(function (?Schema $schema, array $arguments) use ($kind) {
                 $schema?->fill();
                 $schema?->fillPartially(['kind' => $kind, 'branch' => $arguments['branch'] ?? TransactionMath::defaultBranch()], ['kind', 'branch']);

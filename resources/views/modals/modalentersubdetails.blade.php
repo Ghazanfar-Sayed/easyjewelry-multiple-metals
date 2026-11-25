@@ -68,7 +68,8 @@
     @elseif ($entersubdetailstype == 11)
       <button type="submit" class="btn btn-success btn-flat" id="saveeditbill" name="saveeditbill" value="saveeditbill">Save</button>
     @elseif ($entersubdetailstype == 3)
-      <button type="submit" class="btn btn-success btn-flat" id="saveexchangemetal" name="saveexchangemetal" value="saveexchangemetal">Save</button>
+      {{-- PORT-ERA ADDITION: Save & Close / Save & New (App\Support\SaveAndNew); pages/exchangemetal.blade.php clicks the one chosen in its footer --}}
+      @include('partials.save-buttons', ['name' => 'saveexchangemetal', 'value' => 'saveexchangemetal', 'id' => 'saveexchangemetal', 'style' => ''])
     @elseif ($entersubdetailstype == 33)
       <button type="submit" class="btn btn-success btn-flat" id="saveeditexchangemetal" name="saveeditexchangemetal" value="saveeditexchangemetal">Save</button>
     @elseif ($entersubdetailstype == 4)
