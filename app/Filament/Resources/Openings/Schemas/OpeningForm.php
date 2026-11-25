@@ -8,6 +8,7 @@ use App\Filament\Support\ExchangeMath;
 use App\Models\Opening;
 use App\Models\Party;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
@@ -37,6 +38,10 @@ use Illuminate\Validation\ValidationException;
  *
  * New: "From", the shareholder (a partner party of the branch) the stock came from. It credits that
  * party (fetchpartbals()). Required on a new opening; an older one may stay without.
+ *
+ * Added with the metal types: the item select offers the items of the branch's metals only, a new
+ * opening refuses any other item (App\Support\Metal, as bills and invoices do) and, when the lines
+ * hold more than one metal, the weight totals are given per metal (never one gram total of metals).
  */
 class OpeningForm
 {
@@ -92,9 +97,9 @@ class OpeningForm
                         TextEntry::make('total_quantity')->label('Total Quantity')->weight('bold')
                             ->state(fn (Get $get) => (int) ExchangeMath::openingTotals($get('lines'))['quantity'].' Pcs'),
                         TextEntry::make('total_gweight')->label('Total Gross Weight')->weight('bold')
-                            ->state(fn (Get $get) => ExchangeMath::fmtWeight(ExchangeMath::openingTotals($get('lines'))['gweight'])),
+                            ->state(fn (Get $get) => self::weightTotal($get('lines'), 'gweight')),
                         TextEntry::make('total_pweight')->label('Total Pure Weight')->weight('bold')
-                            ->state(fn (Get $get) => ExchangeMath::fmtWeight(ExchangeMath::openingTotals($get('lines'))['pweight'])),
+                            ->state(fn (Get $get) => self::weightTotal($get('lines'), 'pweight')),
                         TextEntry::make('total_making')->label('Total Making')->weight('bold')
                             ->state(fn (Get $get) => ExchangeMath::fmtAmount(ExchangeMath::openingTotals($get('lines'))['making'])),
                     ]),
@@ -116,7 +121,9 @@ class OpeningForm
             ->columns(['md' => 4, 'xl' => 12])
             ->itemLabel(fn (array $state): ?string => ($state['item_id'] ?? null) ? DB::table('tbl_item')->where('id', (int) $state['item_id'])->value('item_code') : null)
             ->schema([
-                ExchangeItemPicker::openingSelect()->columnSpan(['md' => 2, 'xl' => 3]),
+                ExchangeItemPicker::openingSelect()->columnSpan(['md' => 2, 'xl' => 3])
+                    // only the items of the metals the branch trades (and the line's own item, on an edit)
+                    ->options(fn (Get $get, $state) => self::itemOptions($get('../../branch'), $state)),
 
                 TextInput::make('description')
                     ->label('Description')
@@ -220,6 +227,11 @@ class OpeningForm
             $errors['data.lines'] = 'Please add at least one item.';
         }
 
+        // App\Support\Metal: a branch only takes the items of the metals it trades (a new opening)
+        if ($isNew && $branch !== 0 && ($untraded = Metal::untradedItems($branch, array_column($lines, 'item_id'))) !== []) {
+            $errors['data.branch'] = Metal::untradedMessage($branch, $untraded);
+        }
+
         foreach ($lines as $i => $line) {
             $n = $i + 1;
             if ((int) ($line['item_id'] ?? 0) === 0) {
@@ -258,6 +270,48 @@ class OpeningForm
             'subtotalmaking' => $totals['making'],
             'totalmaking' => $totals['making'],
         ];
+    }
+
+    /** The item select's options: the items of the metals $branch trades, plus $current (an edited line's item). */
+    public static function itemOptions(mixed $branch, mixed $current = null): array
+    {
+        $options = Metal::whereTraded(DB::table('tbl_item'), is_numeric($branch) ? (int) $branch : null)
+            ->orderBy('item_code')->pluck('item_code', 'id')->all();
+
+        if (is_numeric($current) && ! isset($options[(int) $current])) {
+            $code = DB::table('tbl_item')->where('id', (int) $current)->value('item_code');
+            if ($code !== null) {
+                $options[(int) $current] = $code;
+            }
+        }
+
+        return $options;
+    }
+
+    /** A weight total of the lines: one figure, or "Gold 10.000 g · Silver 20.000 g" when they hold several metals. */
+    public static function weightTotal(?array $lines, string $column): string
+    {
+        $byMetal = [];
+        foreach ((array) $lines as $line) {
+            if ((int) ($line['item_id'] ?? 0) === 0) {
+                continue;
+            }
+            $metal = Metal::ofItem($line['item_id']);
+            $byMetal[$metal] = ($byMetal[$metal] ?? 0.0) + ExchangeMath::num($line[$column] ?? 0);
+        }
+
+        if (count($byMetal) <= 1) {
+            return ExchangeMath::fmtWeight(ExchangeMath::openingTotals($lines)[$column]);
+        }
+
+        $parts = [];
+        foreach (array_keys(Metal::all()) as $metal) {
+            if (array_key_exists($metal, $byMetal)) {
+                $parts[] = Metal::label($metal).' '.ExchangeMath::fmtWeight($byMetal[$metal]);
+            }
+        }
+
+        return implode(' · ', $parts);
     }
 
     public static function nextId(): string

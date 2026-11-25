@@ -26,6 +26,19 @@
         </div>
         <div class="card-body">
 
+        @if ($showmetals)
+          {{-- the transfers of that metal's items --}}
+          <form method="get" action="{{ url('/viewtransfersmt') }}" class="form-inline mb-3" id="transfermetalfilter">
+            <label for="transfermetal" class="mr-2"><b>Metal</b></label>
+            <select name="metal" id="transfermetal" class="form-control" onchange="this.form.submit()">
+              <option value="">All metals</option>
+              @foreach ($metals as $metalid => $label)
+                <option value="{{ $metalid }}" @selected($metal === $metalid)>{{ $label }}</option>
+              @endforeach
+            </select>
+          </form>
+        @endif
+
         <table class="table table-bordered" id="table" width="100%" >
 
             <thead>
@@ -34,6 +47,9 @@
                     <th>Transfer ID</th>
                     <th>Item Code</th>
                     <th>Description</th>
+                    @if ($showmetals)
+                    <th>Metal</th>
+                    @endif
                     <th>Barcode</th>
                     <th>Quantity</th>
                     <th>G.Weight</th>
@@ -55,6 +71,9 @@
                     <td><b>{{ $rowtransfer->id }}<b></td>
                     <td><b>{{ $entry['item']->item_code ?? '' }}</b></td>
                     <td>{{ $entry['item']->description ?? '' }}</td>
+                    @if ($showmetals)
+                    <td class="ej-metal">{{ $entry['metal'] }}</td>
+                    @endif
                     <td>{{ $entry['barcode'] }}</td>
                     <td>{{ $rowtransfer->quantity }} <b>Pc(s)</b></td>
                     <td>{{ number_format((float) $rowtransfer->gweight, (int) $weight_accuracy) }} <b>g</b></td>
@@ -94,16 +113,18 @@
 @push('scripts')
 <script>
 $(document).ready (function (){
+    // the Metal column (a branch that trades several metals) shifts the exported columns by one
+    var transferexportcolumns = {!! json_encode($showmetals ? range(0, 10) : range(0, 9)) !!};
     var table = $('#table').DataTable( {
         "scrollX": true,
         "order": [0,'desc'],
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Metal Transfers' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]},title : 'Metal Transfers' },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Metal Transfers'},
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Metal Transfers' },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Metal Transfers' }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: transferexportcolumns}, title : 'Metal Transfers' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: transferexportcolumns},title : 'Metal Transfers' },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: transferexportcolumns}, title : 'Metal Transfers'},
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: transferexportcolumns}, title : 'Metal Transfers' },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: transferexportcolumns}, title : 'Metal Transfers' }
 ]
     });
 

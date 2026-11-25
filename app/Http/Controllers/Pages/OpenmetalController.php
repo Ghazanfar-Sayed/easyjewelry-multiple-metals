@@ -4,10 +4,18 @@ namespace App\Http\Controllers\Pages;
 
 use App\Models\Party;
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalDocumentSplit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of openmetal.php — "Open Metal" entry form + saveopenmetal POST handler. */
+/**
+ * Port of openmetal.php — "Open Metal" entry form + saveopenmetal POST handler.
+ *
+ * Added with the metal types: the item picker offers the items of the branch's metals only
+ * (fetchselectitems()) and the save refuses any other item (App\Support\Metal, as bills and
+ * invoices do); for a branch that trades more than one metal the form also totals each metal.
+ */
 class OpenmetalController extends PageController
 {
     public function index(Request $request)
@@ -22,7 +30,14 @@ class OpenmetalController extends PageController
         $shareholders = Party::shareholderOptions($branch);
         $defaultshareholder = Party::defaultShareholder($branch);
 
-        return view('pages.openmetal', compact('branch', 'rowopeningid', 'entersubdetailstype', 'id', 'shareholders', 'defaultshareholder') + ['pagebranch' => $branch]);
+        // the totals per metal under the item table (a branch that trades more than one metal)
+        $showmetals = MetalDocumentSplit::shown($branch);
+        $metalnames = Metal::options($branch);
+        $itemmetals = $showmetals
+            ? Metal::whereTraded(DB::table('tbl_item'), $branch)->pluck('metal_type_id', 'id')->map(fn ($metal) => Metal::normalise($metal))->all()
+            : [];
+
+        return view('pages.openmetal', compact('branch', 'rowopeningid', 'entersubdetailstype', 'id', 'shareholders', 'defaultshareholder', 'showmetals', 'metalnames', 'itemmetals') + ['pagebranch' => $branch]);
     }
 
     public function store(Request $request)
@@ -57,6 +72,11 @@ class OpenmetalController extends PageController
         $from_party = (int) $request->input('from_party');
         if (! Party::isShareholderOf($from_party, $openmetalbranch)) {
             return swal_redirect('Please try again !', 'Please choose the shareholder this metal came from.');
+        }
+
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        if (($untraded = Metal::untradedItems($openmetalbranch, $item_id)) !== []) {
+            return swal_redirect('Please try again !', Metal::untradedMessage($openmetalbranch, $untraded));
         }
 
         $opening_id = 0;

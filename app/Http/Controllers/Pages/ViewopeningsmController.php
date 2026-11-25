@@ -4,10 +4,18 @@ namespace App\Http\Controllers\Pages;
 
 use App\Services\OpeningPieceEditor;
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalDocumentSplit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of viewopeningsm.php — list of metal openings with per-karat totals. */
+/**
+ * Port of viewopeningsm.php — list of metal openings with per-karat totals.
+ *
+ * Added with the metal types (App\Support\MetalDocumentSplit): for a branch that trades more than one
+ * metal, a Metal column, a Metal filter (?metal=<metal type id>) and the footer totals per metal; the
+ * "Totals by karat" table is grouped by metal, then karat / fineness, built from the data.
+ */
 class ViewopeningsmController extends PageController
 {
     public function index(Request $request)
@@ -18,15 +26,10 @@ class ViewopeningsmController extends PageController
 
         $type = 4;
 
-        $karat_totals = [
-            '14' => ['gweight' => 0, 'ptotalmaking' => 0],
-            '18' => ['gweight' => 0, 'ptotalmaking' => 0],
-            '21' => ['gweight' => 0, 'ptotalmaking' => 0],
-            '22' => ['gweight' => 0, 'ptotalmaking' => 0],
-            '24-995' => ['gweight' => 0, 'ptotalmaking' => 0],
-            '24-999' => ['gweight' => 0, 'ptotalmaking' => 0],
-            '24-9999' => ['gweight' => 0, 'ptotalmaking' => 0],
-        ];
+        // ?metal=<id>: the openings holding a line of that metal, their weights that metal's part only
+        $metals = Metal::options($sessionbranch);
+        $showmetals = MetalDocumentSplit::shown($sessionbranch);
+        $metal = $showmetals ? MetalDocumentSplit::pick($request->query('metal'), $sessionbranch) : null;
 
         $rows = [];
         $totalquantiy = 0;
@@ -34,26 +37,19 @@ class ViewopeningsmController extends PageController
         $totalpweight = 0;
         $totalmaking = 0;
 
-        $openings = branch_scope(DB::table('tbl_opening'), 'branch', $sessionbranch)->get();
+        $query = branch_scope(DB::table('tbl_opening'), 'branch', $sessionbranch);
+        if ($metal !== null) {
+            $query->whereIn('id', MetalDocumentSplit::documentsWith('tbl_opening_details', 'opening_id', $metal));
+        }
+        $openings = $query->get();
+
+        // the lines of each opening per metal (quantity, weights, making) — for the Metal column, the
+        // filtered weights and the footer totals per metal
+        $split = $showmetals
+            ? MetalDocumentSplit::sums('tbl_opening_details', 'opening_id', ['quantity', 'gweight', 'pweight', 'totalmaking'], $openings->pluck('id'))
+            : [];
 
         foreach ($openings as $rowopening) {
-            // Step 1: Get all opening details for this opening
-            $opening_details = DB::table('tbl_opening_details')->where('opening_id', $rowopening->id)->get();
-
-            foreach ($opening_details as $rowopeningdetail) {
-                // Step 2: Get the item for this opening detail
-                $rowitem = DB::table('tbl_item')->where('id', $rowopeningdetail->item_id)->first();
-
-                if ($rowitem) {
-                    $karat = trim((string) $rowitem->karat);
-
-                    if (array_key_exists($karat, $karat_totals)) {
-                        $karat_totals[$karat]['gweight'] += floatval($rowopeningdetail->gweight);
-                        $karat_totals[$karat]['ptotalmaking'] += floatval($rowopeningdetail->totalmaking);
-                    }
-                }
-            }
-
             $disabled = '';
 
             if (validateeditanddeletein($type, $rowopening->id) == 1) {
@@ -70,6 +66,10 @@ class ViewopeningsmController extends PageController
 
             $rows[] = [
                 'opening' => $rowopening,
+                'metals' => $split[(int) $rowopening->id] ?? [],
+                // a metal chosen: that metal's part; several metals and none chosen: each metal on its own
+                'part' => $metal !== null ? ($split[(int) $rowopening->id][$metal] ?? array_fill_keys(['quantity', 'gweight', 'pweight', 'totalmaking'], 0)) : null,
+                'splitrow' => $metal === null && count($split[(int) $rowopening->id] ?? []) > 1,
                 'disabled' => $disabled,
                 'editdisabled' => $editdisabled,
                 'status' => checkbarcodingstatusbyinid($type, $rowopening->id),
@@ -78,9 +78,17 @@ class ViewopeningsmController extends PageController
             ];
         }
 
+        // "Totals by karat": grouped by metal, then by the item's karat / fineness (from the data)
+        $karat_totals = MetalDocumentSplit::karatTotals('tbl_opening_details', 'opening_id', $openings->pluck('id'), $metal);
+        // one metal: the single "Total" line as before
+        $karat_total = reset($karat_totals) ?: ['gweight' => 0, 'making' => 0];
+
+        // the footer: one line per metal (grams of different metals are never added)
+        $metaltotals = $showmetals ? MetalDocumentSplit::totals($split, $metal) : [];
+
         return view('pages.viewopeningsm', compact(
-            'rows', 'type', 'karat_totals', 'totalquantiy', 'totalgweight', 'totalpweight', 'totalmaking',
-            'weight_accuracy', 'amount_accuracy'
+            'rows', 'type', 'karat_totals', 'karat_total', 'totalquantiy', 'totalgweight', 'totalpweight', 'totalmaking',
+            'weight_accuracy', 'amount_accuracy', 'metals', 'metal', 'showmetals', 'metaltotals'
         ));
     }
 }

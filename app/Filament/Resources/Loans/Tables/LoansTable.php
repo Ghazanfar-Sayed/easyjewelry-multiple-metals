@@ -8,6 +8,9 @@ use App\Filament\Support\LegacyActions;
 use App\Filament\Support\LoanMath;
 use App\Models\Loan;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalDocumentSplit;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -16,6 +19,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
@@ -32,6 +36,9 @@ use Illuminate\Support\HtmlString;
  *  - Delete (ajaxdelete 29) disabled when closed or any repayment exists;
  *  - closed tab: closing date, closing amount (amount - all repayments) and
  *    interest received (all repayments - amount) with the total interest received.
+ *
+ * Added with the metal types, for a branch that trades more than one metal only: a Metal column (the
+ * collateral item's metal) and a Metal filter (the metals the branch trades, Metal::whereItemMetal()).
  */
 class LoansTable
 {
@@ -89,6 +96,9 @@ class LoansTable
                 LegacyList::partyColumn(),
                 TextColumn::make('item')->label('Item')
                     ->state(fn (Loan $record) => fetchitemcode($record->item_id)),
+                TextColumn::make('metal')->label('Metal')
+                    ->visible(fn () => MetalDocumentSplit::shown(Legacy::sessionBranch()))
+                    ->state(fn (Loan $record) => Metal::label(Metal::ofItem($record->item_id))),
                 TextColumn::make('quantity')->label('Quantity')
                     ->formatStateUsing(fn ($state) => new HtmlString(e((string) $state).' <b>Pc(s)</b>'))->html(),
                 LegacyList::weightColumn('gweight', 'G.Weight'),
@@ -132,6 +142,16 @@ class LoansTable
             ->filters([
                 LegacyList::dateRangeFilter(),
                 SelectFilter::make('status')->label('Status')->options([0 => 'Open', 1 => 'Closed']),
+                // the loans whose collateral item is of that metal (only the metals the branch trades)
+                SelectFilter::make('metal')
+                    ->label('Metal')
+                    ->options(fn () => Metal::options(Legacy::sessionBranch()))
+                    ->visible(fn () => MetalDocumentSplit::shown(Legacy::sessionBranch()))
+                    ->query(function (Builder $query, array $data) {
+                        if (($metal = MetalDocumentSplit::pick($data['value'] ?? null, Legacy::sessionBranch())) !== null) {
+                            Metal::whereItemMetal($query->getQuery(), $metal, 'tbl_loan.item_id');
+                        }
+                    }),
             ])
             ->recordActions([
                 Action::make('repayments')
