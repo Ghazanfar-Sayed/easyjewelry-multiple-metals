@@ -125,7 +125,7 @@ class FtaAccountCodesTest extends TestCase
         $this->assertSame('{"vat":"2210"}', DB::table('tbl_config')->where('id', 1)->value('account_codes'));
 
         $this->assertNotSame([], AccountCodes::saveSystem(['vat' => '1015']), 'the number of an account');
-        $this->assertNotSame([], AccountCodes::saveSystem(['vat' => '4000']), 'the number of Sales — Gold');
+        $this->assertNotSame([], AccountCodes::saveSystem(['vat' => '4000']), 'the number of Sales — Metal');
         $this->assertSame('2210', AccountCodes::system('vat'), 'nothing saved');
 
         $this->assertSame([], AccountCodes::saveSystem(['vat' => '']));
@@ -308,7 +308,7 @@ class FtaAccountCodesTest extends TestCase
         $this->assertContains('ACC-'.$this->plain, $ids, 'an account without a number keeps its old ID');
         $this->assertContains('1201', $ids, 'the Retail control account');
         $this->assertContains('2200', $ids, 'VAT Payable');
-        $this->assertContains('4000', $ids, 'Sales — Gold');
+        $this->assertContains('4000', $ids, 'Sales — Metal');
         foreach ($ids as $id) {
             $this->assertDoesNotMatchRegularExpression('/^(SYS|PTY)-/', $id);
         }

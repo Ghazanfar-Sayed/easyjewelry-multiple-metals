@@ -13,7 +13,7 @@ use UnitEnum;
 
 /**
  * "Accounts > Account Numbers" (FTA plan R1.4; QuickBooks "Use account numbers"): the numbers of the
- * accounts no table holds (VAT Payable, Sales — Gold …, the party control accounts and Shareholders),
+ * accounts no table holds (VAT Payable, Sales — Metal …, the party control accounts and Shareholders),
  * which an administrator may change, and "Number accounts": a suggested number for every chart
  * account without one, by account type, that the user confirms — nothing is numbered silently.
  * The page opens with "viewaccounts"; numbering accounts needs the right to edit accounts

@@ -44,6 +44,13 @@
         <td style="{{ $cell }}">Revenue</td>
         <td style="{{ $num }}">{{ $money($ct['revenue']) }}</td>
       </tr>
+      {{-- metal types: the metal sales (less returns) of the revenue by metal — a breakdown, every metal counts --}}
+      @foreach ($ct['revenue_metals'] ?? [] as $metalName => $metalRevenue)
+        <tr class="ct-revenue-metal">
+          <td style="{{ $sub }}font-style:italic">of which metal sales (net of returns) — {{ $metalName }}</td>
+          <td style="{{ $subNum }}font-style:italic">{{ $money($metalRevenue) }}</td>
+        </tr>
+      @endforeach
       <tr>
         <td style="{{ $cell }}">Net profit per accounts</td>
         <td style="{{ $num }}">{{ $money($ct['accounting_profit']) }}</td>

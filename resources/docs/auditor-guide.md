@@ -24,7 +24,7 @@ Sales returns and purchase returns are reported, as negative amounts, in the box
 
 ## General ledger
 
-Every posting carries an account ID — the account number (QuickBooks style, `tbl_account.code`, unique) of a chart account that has one, else `ACC-<id>`; the fixed numbers of the accounts the software keeps itself: one control account per party type (`1200` + the type, e.g. `1201` Retail), Shareholders `3100`, VAT Payable `2200`, Sales — Gold `4000`, Round Off `6900` … (an administrator may change them on *Account Numbers*; before account numbers these were `PTY-<type>`, `SHAREHOLDERS` and `SYS-<n>`) — a transaction ID, a source document and a source type:
+Every posting carries an account ID — the account number (QuickBooks style, `tbl_account.code`, unique) of a chart account that has one, else `ACC-<id>`; the fixed numbers of the accounts the software keeps itself: one control account per party type (`1200` + the type, e.g. `1201` Retail), Shareholders `3100`, VAT Payable `2200`, Sales — Metal `4000`, Round Off `6900` … (an administrator may change them on *Account Numbers*; before account numbers these were `PTY-<type>`, `SHAREHOLDERS` and `SYS-<n>`) — a transaction ID, a source document and a source type:
 
 {{gl_sources}}
 

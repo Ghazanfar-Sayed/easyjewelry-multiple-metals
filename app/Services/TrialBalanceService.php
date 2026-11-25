@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\PartyType;
 use App\Support\AccountCodes;
 use App\Support\ChequePayment;
+use App\Support\Metal;
 use App\Support\PaymentRate;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -21,10 +22,10 @@ use Illuminate\Support\Facades\DB;
  * columns always agree. A positive figure is a Debit, a negative one a Credit, the same sign both
  * helpers already use (an account or a party with a positive balance has money in / owes us).
  *
- *   Sales invoice      Dr party            Cr Sales — Gold (Fix only), Sales — Making, VAT, Round Off
- *   Purchase return    Dr party            Cr Purchase Returns — Gold / Making, VAT, Round Off
- *   Bill               Cr party            Dr Purchases — Gold (Fix only) / Making, VAT, Round Off
- *   Sales return       Cr party            Dr Sales Returns — Gold / Making, VAT, Round Off
+ *   Sales invoice      Dr party            Cr Sales — Metal (Fix only), Sales — Making, VAT, Round Off
+ *   Purchase return    Dr party            Cr Purchase Returns — Metal / Making, VAT, Round Off
+ *   Bill               Cr party            Dr Purchases — Metal (Fix only) / Making, VAT, Round Off
+ *   Sales return       Cr party            Dr Sales Returns — Metal / Making, VAT, Round Off
  *   Metal fixing       sell: Dr party      Cr Metal Fixing — Sell     (buy: the other way round)
  *   Position           buy: Cr party       Dr Gold Positions          (sell and closing reverse it)
  *   Payment            Dr party            Cr bank      (no party: Dr VAT Payable — a VAT payment)
@@ -58,6 +59,11 @@ use Illuminate\Support\Facades\DB;
  * whose two amounts were typed separately — what they do not agree on is Exchange Difference.
  * Metal (grams) is not part of a trial balance: the unfixed weight of a party and the metal
  * stock stay on the metal reports.
+ *
+ * Metal types: there is still ONE account per kind — Sales — Metal (4000), Sales Returns — Metal
+ * (4020), Purchases — Metal (5000), Purchase Returns — Metal (5020); keys and numbers unchanged. The
+ * metal is a dimension, like a QuickBooks class: with $metals, a branch trading more than one metal
+ * gets an "of which Gold / Silver …" breakdown of those four (metalShares()), never a line of its own.
  *
  * The period, as in QuickBooks: balance-sheet lines are the balance as of the To date, income
  * and expense lines the movement from the From date to the To date, and everything income and
@@ -105,14 +111,14 @@ class TrialBalanceService
         'scheme_deposits' => ['Scheme Deposits', 52, false],
         'opening_equity' => ['Opening Balance Equity', 72, false],
         'retained_earnings' => ['Retained Earnings', 73, false],
-        'sales_gold' => ['Sales — Gold', 80, true],
+        'sales_gold' => ['Sales — Metal', 80, true],
         'sales_making' => ['Sales — Making', 81, true],
-        'sales_return_gold' => ['Sales Returns — Gold', 82, true],
+        'sales_return_gold' => ['Sales Returns — Metal', 82, true],
         'sales_return_making' => ['Sales Returns — Making', 83, true],
         'fixing_sell' => ['Metal Fixing — Sell', 84, true],
-        'purchase_gold' => ['Purchases — Gold', 90, true],
+        'purchase_gold' => ['Purchases — Metal', 90, true],
         'purchase_making' => ['Purchases — Making', 91, true],
-        'purchase_return_gold' => ['Purchase Returns — Gold', 92, true],
+        'purchase_return_gold' => ['Purchase Returns — Metal', 92, true],
         'purchase_return_making' => ['Purchase Returns — Making', 93, true],
         'fixing_buy' => ['Metal Fixing — Buy', 94, true],
         'positions' => ['Gold Positions', 95, true],
@@ -141,9 +147,33 @@ class TrialBalanceService
         'tbl_sales_return' => ['AR - Cancel', 'Credit Note', 'id'],
     ];
 
+    /**
+     * The metal as a dimension (QuickBooks "classes", added with the metal types): the lines of the
+     * four party documents, table => [lines table, the lines' header id column]. The four metal
+     * accounts stay one account each (Sales — Metal 4000 …); only the breakdown is per metal.
+     */
+    private const DETAILS = [
+        'tbl_invoice' => ['tbl_invoice_details', 'invoice_id'],
+        'tbl_purchase_return' => ['tbl_purchase_return_details', 'purchasereturn_id'],
+        'tbl_bill' => ['tbl_bill_details', 'bill_id'],
+        'tbl_sales_return' => ['tbl_sales_return_details', 'salesreturn_id'],
+    ];
+
+    /** The four accounts the metal value of a Fix document posts to (their keys never change). */
+    public const METAL_LINES = ['sales_gold', 'sales_return_gold', 'purchase_gold', 'purchase_return_gold'];
+
     private string $from;
 
     private string $to;
+
+    /** Metal breakdown asked for and the branch trades more than one metal (build() / ledger() $metals). */
+    private bool $metals = false;
+
+    /** @var array<string, array<int, array{0: float, 1: float}>> metal line key => non-gold metal id => [before, period] */
+    private array $metalOthers = [];
+
+    /** @var array<string, array<int, array<int, array{0: float, 1: float}>>> table => document id => non-gold metal id => [before, period] (unsigned) */
+    private array $docMetals = [];
 
     private int|string|null $branch;
 
@@ -171,13 +201,23 @@ class TrialBalanceService
      * @param  int|string|null  $branch  branch id, or 'branch' / 0 / null for every branch
      * @param  bool  $partyDetail  every party on its own line instead of one line per party type
      * @param  bool  $showZero  keep the lines whose balance is zero
+     * @param  bool  $metals  the four metal accounts (METAL_LINES) also carry 'metals': their
+     *                        "of which Gold / Silver …" breakdown (metalBreakdown()) — only when the
+     *                        branch trades more than one metal; it never changes a total
      */
-    public function build(?string $fromdate, ?string $todate, int|string|null $branch = null, bool $partyDetail = false, bool $showZero = false): array
+    public function build(?string $fromdate, ?string $todate, int|string|null $branch = null, bool $partyDetail = false, bool $showZero = false, bool $metals = false): array
     {
         $this->from = todbdate($fromdate, self::EPOCH);
         $this->to = todbdate($todate, date('Y-m-d'));
         $this->branch = $branch;
         $this->lines = [];
+        $this->metals = $metals && self::multiMetal($branch);
+        $this->metalOthers = [];
+        $this->docMetals = [];
+
+        if ($this->metals) {
+            $this->metalShares();
+        }
 
         $this->documents();
         $this->fixings();
@@ -209,7 +249,17 @@ class TrialBalanceService
             'credit' => $credit,
             'difference' => $debit - $credit,
             'balanced' => round($debit - $credit, $accuracy) == 0,
+            'metals' => $this->metals,
         ];
+    }
+
+    /**
+     * The branch trades more than one metal (every branch: more than one metal type exists), so the
+     * four metal accounts can be split by metal. A single-metal branch shows the report as before.
+     */
+    public static function multiMetal(int|string|null $branch): bool
+    {
+        return count(Metal::options($branch)) > 1;
     }
 
     /**
@@ -222,18 +272,23 @@ class TrialBalanceService
      *
      * Account IDs (FTA plan R1.4): a chart account's number (tbl_account.code) when it has one, else
      * ACC-<id>; the control account of the parties of a type, the Shareholders line and every line no
-     * table holds (VAT Payable, Sales — Gold …) their fixed numbers (App\Support\AccountCodes:
+     * table holds (VAT Payable, Sales — Metal …) their fixed numbers (App\Support\AccountCodes:
      * 1201…, 3100, 2200, 4000 …, which an administrator may change). Before R1.4 these were
      * PTY-<type>, SHAREHOLDERS and SYS-<order>.
      *
-     * @return array{from: ?string, to: string, branch: string, accounts: list<array<string, mixed>>, debit: float, credit: float, balanced: bool}
+     * $metals (added with the metal types): when the branch trades more than one metal, a line of the
+     * four metal accounts (METAL_LINES) also carries 'metals' — metal name => its part of the line, in
+     * the line's direction (Gold takes what the document's other-metal lines do not); the result's
+     * 'metals' says whether the breakdown is on. Amounts and totals are the same either way.
+     *
+     * @return array{from: ?string, to: string, branch: string, accounts: list<array<string, mixed>>, debit: float, credit: float, balanced: bool, metals: bool}
      */
-    public function ledger(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    public function ledger(?string $fromdate, ?string $todate, int|string|null $branch = null, bool $metals = false): array
     {
         $this->ledger = true;
         $this->postings = [];
         try {
-            $trial = $this->build($fromdate, $todate, $branch, true, true);
+            $trial = $this->build($fromdate, $todate, $branch, true, true, $metals);
         } finally {
             $this->ledger = false;
             $this->context = null;
@@ -310,7 +365,7 @@ class TrialBalanceService
                 'name' => $party !== null ? trim((string) ($parties[$party]->party_name ?? '')) : '',
                 'debit' => $posting['amount'] > 0 ? $posting['amount'] : 0.0,
                 'credit' => $posting['amount'] < 0 ? -$posting['amount'] : 0.0,
-            ];
+            ] + (isset($posting['metals']) ? ['metals' => $this->metalNames($posting['metals'], $posting['amount'] < 0 ? -1 : 1)] : []);
         }
 
         $debit = 0.0;
@@ -345,6 +400,7 @@ class TrialBalanceService
             'debit' => $debit,
             'credit' => $credit,
             'balanced' => round($debit - $credit, (int) cfg('amount_accuracy')) == 0,
+            'metals' => $trial['metals'],
         ];
     }
 
@@ -379,7 +435,9 @@ class TrialBalanceService
             // party was moved by
             foreach ($rows as $row) {
                 $this->post('party:'.(int) $row['party'], $row['v']['party'], $sign);
-                $this->post($goldLine, $row['v']['gold'], -$sign);
+                // ledger mode with the metal breakdown: the document's other-metal part of the line
+                $metals = $this->metals && $this->ledger && isset($row['_id']) ? ($this->docMetals[$table][(int) $row['_id']] ?? []) : null;
+                $this->post($goldLine, $row['v']['gold'], -$sign, 1, $metals);
                 $this->post($makingLine, $row['v']['making'], -$sign);
                 $this->post('vat', $row['v']['vat'], -$sign);
                 $this->post('round_off', $row['v']['roundoff'], $sign);
@@ -824,7 +882,7 @@ class TrialBalanceService
                 continue;
             }
 
-            $rows[] = [
+            $row = [
                 'key' => $key,
                 'label' => $line['label'],
                 'code' => $line['code'] ?? null,
@@ -835,6 +893,11 @@ class TrialBalanceService
                 'debit' => $amount > 0 ? $amount : null,
                 'credit' => $amount < 0 ? -$amount : null,
             ];
+            // the metal as a dimension: "of which Gold / Silver …", not a line of its own
+            if ($this->metals && in_array($key, self::METAL_LINES, true)) {
+                $row['metals'] = $this->metalBreakdown($amount, $this->metalOthers[$key] ?? [], $line['pnl'], $accuracy);
+            }
+            $rows[] = $row;
         }
 
         usort($rows, fn (array $a, array $b) => [$a['order'], mb_strtolower($a['label'])] <=> [$b['order'], mb_strtolower($b['label'])]);
@@ -911,8 +974,12 @@ class TrialBalanceService
         $this->context = null;
     }
 
-    /** @param  array{0: float, 1: float}  $amount */
-    private function post(string $key, array $amount, float $sign = 1, float $rate = 1): void
+    /**
+     * @param  array{0: float, 1: float}  $amount
+     * @param  array<int, array{0: float, 1: float}>|null  $metals  ledger mode, a metal line: the document's
+     *                                                             non-gold parts of $amount (unsigned), Gold the rest
+     */
+    private function post(string $key, array $amount, float $sign = 1, float $rate = 1, ?array $metals = null): void
     {
         $this->lines[$key] ??= [0.0, 0.0];
         $this->lines[$key][0] += $sign * $rate * $amount[0];
@@ -921,8 +988,115 @@ class TrialBalanceService
         // ledger mode: the period's part of the posting, as a line of its document
         $period = $sign * $rate * $amount[1];
         if ($this->ledger && $this->context !== null && abs($period) >= 0.0000001) {
-            $this->postings[] = $this->context + ['key' => $key, 'amount' => $period];
+            $posting = $this->context + ['key' => $key, 'amount' => $period];
+            if ($metals !== null) {
+                $parts = [];
+                foreach ($metals as $metal => [, $part]) {
+                    $parts[$metal] = $sign * $rate * $part;
+                }
+                $posting['metals'] = [Metal::GOLD => $period - array_sum($parts)] + $parts;
+            }
+            $this->postings[] = $posting;
         }
+    }
+
+    /**
+     * The metal breakdown (build() / ledger() $metals): the value of every Fix document's lines whose
+     * item is of a metal other than Gold — line subtotal − line making, at the document's rate, the
+     * same split as the header's gold = subtotal − subtotalmaking — per document and per account.
+     * Gold is what is left of the account (or the line), so it also takes the header-only money (a
+     * header discount, lines without an item) as App\Services\TradeReportMetal does, and the parts
+     * always add up to the account exactly.
+     */
+    private function metalShares(): void
+    {
+        $others = array_values(array_diff(array_map('intval', array_keys(Metal::all())), [Metal::GOLD]));
+        if ($others === []) {
+            return;
+        }
+
+        foreach (self::DOCUMENTS as $table => [$type, $sign, $goldLine]) {
+            [$details, $header] = self::DETAILS[$table];
+            $value = '(coalesce(d.subtotal, 0) - coalesce(d.totalmaking, 0)) * coalesce(h.exchangerate, 1)';
+
+            $rows = branch_scope(
+                DB::table($table.' as h')
+                    ->join($details.' as d', 'd.'.$header, '=', 'h.id')
+                    ->join('tbl_item as i', 'i.id', '=', 'd.item_id'),
+                'h.branch',
+                $this->branch
+            )
+                ->where('h.'.$type, 2)
+                ->whereIn('i.metal_type_id', $others)
+                ->whereBetween('h.date', [self::EPOCH, $this->to])
+                ->groupBy('h.id', 'i.metal_type_id')
+                ->selectRaw(
+                    "h.id as doc, i.metal_type_id as metal, coalesce(sum(case when h.date < ? then {$value} else 0 end), 0) as b, coalesce(sum(case when h.date >= ? then {$value} else 0 end), 0) as p",
+                    [$this->from, $this->from]
+                )
+                ->get();
+
+            foreach ($rows as $row) {
+                $metal = (int) $row->metal;
+                $part = [(float) $row->b, (float) $row->p];
+                $this->docMetals[$table][(int) $row->doc][$metal] = $part;
+                $this->metalOthers[$goldLine][$metal] ??= [0.0, 0.0];
+                $this->metalOthers[$goldLine][$metal][0] += -$sign * $part[0];
+                $this->metalOthers[$goldLine][$metal][1] += -$sign * $part[1];
+            }
+        }
+    }
+
+    /**
+     * "of which Gold / Silver …" of a metal account's balance $amount (debit +, credit −): Gold first,
+     * then the other metals by name, each with its Debit / Credit; the zero ones are left out.
+     *
+     * @param  array<int, array{0: float, 1: float}>  $others  non-gold metal id => [before, period]
+     * @return list<array{metal: int, label: string, debit: ?float, credit: ?float}>
+     */
+    private function metalBreakdown(float $amount, array $others, bool $pnl, int $accuracy): array
+    {
+        $parts = [];
+        foreach ($others as $metal => [$before, $period]) {
+            $parts[$metal] = $pnl ? $period : $before + $period;
+        }
+        $parts = [Metal::GOLD => $amount - array_sum($parts)] + $parts;
+
+        $out = [];
+        foreach (array_keys(Metal::all()) as $metal) {
+            $part = $parts[(int) $metal] ?? 0.0;
+            if (round($part, $accuracy) == 0) {
+                continue;
+            }
+            $out[] = [
+                'metal' => (int) $metal,
+                'label' => (string) Metal::all()[$metal]->name,
+                'debit' => $part > 0 ? $part : null,
+                'credit' => $part < 0 ? -$part : null,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * A ledger line's metal parts by metal name, in the line's direction ($direction −1 for a credit
+     * line, so a credit of 700 Gold + 300 Silver reads Gold 700, Silver 300). Zero parts are left out.
+     *
+     * @param  array<int, float>  $parts  metal id => signed part
+     * @return array<string, float>
+     */
+    private function metalNames(array $parts, int $direction): array
+    {
+        $out = [];
+        foreach (Metal::all() as $metal => $row) {
+            $part = ($parts[(int) $metal] ?? 0.0) * $direction;
+            if (abs($part) >= 0.0000001) {
+                $out[(string) $row->name] = $part;
+            }
+        }
+
+        return $out;
     }
 
     /** @return array{0: float, 1: float} */

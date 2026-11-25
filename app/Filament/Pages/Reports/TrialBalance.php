@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Filament\Pages\Reports\Support\HtmlTables;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Services\MetalLedgerService;
@@ -168,7 +169,20 @@ class TrialBalance extends Page
             $this->branch(),
             (bool) ($this->filters['parties'] ?? false),
             (bool) ($this->filters['zero'] ?? false),
+            true,
         );
+    }
+
+    /**
+     * The export holds the accounts only: the "of which Gold / Silver …" rows of the metal accounts
+     * (tr.ej-tb-metal, partials/trial-balance) are a breakdown, not accounts, so a column sum of the
+     * file still equals its Total.
+     */
+    protected function exportSheets(): array
+    {
+        $html = (string) preg_replace('#<tr class="ej-tb-metal"[^>]*>.*?</tr>#s', '', $this->renderedPage());
+
+        return [HtmlTables::sheet($html, $this->exportTitle())];
     }
 
     /** The sheet tabs: Currency and the metal types the branch shown trades (every one for all branches). */

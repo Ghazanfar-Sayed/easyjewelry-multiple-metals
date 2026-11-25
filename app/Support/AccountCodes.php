@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  * - A chart account (tbl_account) may have a code: optional, unique when set, at most 20 characters
  *   (the FTA Audit File's AccountID). Without one the General Ledger and the FAF keep its old ID,
  *   ACC-<id>, so a ledger stays valid whether or not the accounts were numbered.
- * - The accounts no table holds (VAT Payable, Sales — Gold, Round Off …, the SYS-<n> lines of
+ * - The accounts no table holds (VAT Payable, Sales — Metal, Round Off …, the SYS-<n> lines of
  *   App\Services\TrialBalanceService) and the control accounts the parties post to (one per party
  *   type, the partner types to Shareholders) always have a number: DEFAULTS below, which an
  *   administrator can change on the Account Numbers page (stored as JSON in tbl_config.account_codes).

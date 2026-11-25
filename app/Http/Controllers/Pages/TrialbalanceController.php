@@ -55,7 +55,7 @@ class TrialbalanceController extends PageController
         $ledger = null;
 
         if ($sheet === 'currency') {
-            $tb = app(TrialBalanceService::class)->build($fromdate, $todate, $branch, $parties, $zero);
+            $tb = app(TrialBalanceService::class)->build($fromdate, $todate, $branch, $parties, $zero, true);
         } else {
             $ledger = app(MetalLedgerService::class)->build(MetalLedgerService::metalOf($sheet), $fromdate, $todate, $branch);
         }
