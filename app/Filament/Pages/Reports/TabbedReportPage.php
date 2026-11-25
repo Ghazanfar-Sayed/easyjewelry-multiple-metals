@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
@@ -27,9 +28,15 @@ use Livewire\Attributes\Url;
  * bootedInteractsWithTable() has already built the table, so a Livewire tab switch
  * would paint the new rows into the previous tab's columns. Links also keep the
  * report bookmarkable, which is what the legacy per-page URLs did.
+ *
+ * Added with the metal types: a SECOND bar of metal tabs under the report tabs (Support\HasMetalTabs,
+ * ?metal=, "All metals" first: money only, a metal tab = only that metal's document lines, see
+ * App\Support\MetalTabs). The open metal is kept when switching report tabs, on the drill-down links,
+ * on "back to the list", on Print and on Export; a tab reads it with metalId() (null = All metals).
  */
 abstract class TabbedReportPage extends ReportPage
 {
+    use HasMetalTabs;
     use PrintsReport;
 
     /** The shared report-page chrome: the @media print rules + the ?print=1 fallback. */
@@ -68,13 +75,16 @@ abstract class TabbedReportPage extends ReportPage
         return ['tab' => $this->currentTab()];
     }
 
-    /** The tab bar goes above the legacy filter bar and the list. */
+    /** The tab bar (then the metal tab bar) goes above the legacy filter bar and the list. */
     public function content(Schema $schema): Schema
     {
         return $schema
             ->components([
                 View::make('filament.pages.reports.report-tabs')
                     ->viewData(fn (): array => ['tabs' => $this->tabLinks()]),
+                View::make('filament.pages.reports.report-tabs')
+                    ->viewData(fn (): array => ['tabs' => $this->metalTabLinks()])
+                    ->visible(fn (): bool => $this->metalTabs()->show()),
                 EmbeddedSchema::make('filtersForm'),
                 EmbeddedTable::make(),
             ]);
@@ -99,9 +109,37 @@ abstract class TabbedReportPage extends ReportPage
         return $links;
     }
 
+    // ---------------------------------------------------------------- metal tabs
+
+    /** Sales and purchases are money reports: "All metals" (money only) comes first. */
+    protected function metalTabsWithAll(): bool
+    {
+        return true;
+    }
+
+    /**
+     * A metal tab link stays on the open report tab (and drill-down ?id=) with its filters.
+     *
+     * @return array<string, mixed>
+     */
+    protected function metalTabQuery(): array
+    {
+        $query = $this->extraPrintQuery() + $this->filterQuery();
+        unset($query['metal']);
+
+        return $query;
+    }
+
+    /** "All metals": money only, the gram columns are hidden. */
+    public function isAllMetals(): bool
+    {
+        return $this->metalTabs()->show() && $this->metalTabs()->isAll();
+    }
+
     /**
      * The date range (and the party type of the "By Party" tab) as query
-     * parameters, so following a tab or a drill-down link keeps the filter.
+     * parameters, so following a tab or a drill-down link keeps the filter,
+     * plus the open metal tab (?metal=).
      *
      * @return array<string, mixed>
      */
@@ -119,7 +157,13 @@ abstract class TabbedReportPage extends ReportPage
             }
         }
 
-        return $filters === [] ? [] : ['filters' => $filters];
+        $query = $filters === [] ? [] : ['filters' => $filters];
+
+        if ($this->metalTabs()->show()) {
+            $query['metal'] = $this->metalTabs()->current;
+        }
+
+        return $query;
     }
 
     /** The url of a ?id= drill-down page, with the current date range. */
