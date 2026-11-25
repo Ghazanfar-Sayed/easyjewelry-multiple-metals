@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Models\MetalRevaluation;
+use App\Support\Metal;
 use App\Support\VoidedDocument;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * "Profit & Loss Statement" — the trading profit of a period the way the business sheet
@@ -55,6 +58,23 @@ use Illuminate\Support\Facades\DB;
  * Expenses are the period's movement on the Expense accounts (tbl_account.type = 2), other
  * income the movement on Sales Income / Other Income (types 3 and 4), from the cheque lines
  * (tbl_expense) and the journals (tbl_journal) that post to them.
+ *
+ * Metal types (summary()'s $metal; null = every metal, the report exactly as it always was): a metal
+ * tab counts only that metal's part of every document, so grams of different metals are never added.
+ *
+ *  - invoices, bills, returns and metal revaluations are split by their LINES (tbl_item.metal_type_id):
+ *    a metal other than Gold takes the pure weight, subtotal and making of its own lines; Gold takes
+ *    the document's figures less the lines of the other metals (headers()) — the Trial Balance rule
+ *    for weight (MetalLedgerService::share()), here also for the VAT-free subtotal and making, which
+ *    are the sums of the lines anyway. So Gold-only data reads exactly as before on the Gold tab, and
+ *    the metal tabs add up to "All metals";
+ *  - a Metal Fixing by its own tbl_fix_metal.metal_type_id, a Metal Exchange and the Making Cost by
+ *    the item of each line;
+ *  - goldOnly() keeps its meaning per metal: the buy side is the PRICED metal that came in — Fix
+ *    purchases and Fix sales returns of that metal at the price on their lines (subtotal − making),
+ *    and the buy fixings of that metal — never their making and never an Unfix document;
+ *  - expenses and other income belong to no metal: they are on "All metals" only (0 on a metal tab,
+ *    `overheads_on_all`), as are round off and VAT, which this report never reads.
  */
 class TradingProfitService
 {
@@ -70,39 +90,66 @@ class TradingProfitService
         'tbl_purchase_return' => ['tbl_purchase_return_details', 'purchasereturn_id'],
     ];
 
+    /** Lines table and parent key of every document a metal tab splits by its lines (headers()). */
+    private const LINES = [
+        'tbl_invoice' => ['tbl_invoice_details', 'invoice_id'],
+        'tbl_bill' => ['tbl_bill_details', 'bill_id'],
+        'tbl_sales_return' => ['tbl_sales_return_details', 'salesreturn_id'],
+        'tbl_purchase_return' => ['tbl_purchase_return_details', 'purchasereturn_id'],
+        'tbl_metal_revaluation' => ['tbl_metal_revaluation_details', 'revaluation_id'],
+    ];
+
+    /** Header column => the line column it is the sum of, on the trade documents. */
+    private const DOCUMENT_SPLIT = ['totalpweight' => 'pweight', 'subtotal' => 'subtotal', 'subtotalmaking' => 'totalmaking'];
+
+    /** The same on a metal revaluation (its lines carry the header's own column names). */
+    private const REVALUATION_SPLIT = [
+        'old_pweight' => 'old_pweight', 'new_pweight' => 'new_pweight',
+        'old_gweight' => 'old_gweight', 'new_gweight' => 'new_gweight',
+        'amount_difference' => 'amount_difference',
+    ];
+
+    /** @var array<string, list<string>> */
+    private static array $columns = [];
+
     /**
      * @param  string|null  $fromdate  any legacy date format, empty = from the beginning
      * @param  string|null  $todate  any legacy date format, empty = today
      * @param  int|string|null  $branch  branch id, or 'branch' / 0 / null for every branch
+     * @param  int|null  $metal  a metal type (App\Support\Metal): count only that metal's part of every
+     *                           document; null = every metal (see the class comment)
      */
-    public function summary(?string $fromdate, ?string $todate, int|string|null $branch = null): array
+    public function summary(?string $fromdate, ?string $todate, int|string|null $branch = null, ?int $metal = null): array
     {
         $from = todbdate($fromdate, '1970-01-01');
         $to = todbdate($todate, date('Y-m-d'));
         $range = [$from, $to];
 
         $sell = [
-            $this->document('Sales', 'Fix', 'tbl_invoice', 'invoicetype', 2, $range, $branch),
-            $this->document('Sales', 'Unfix', 'tbl_invoice', 'invoicetype', 1, $range, $branch),
-            $this->document('Purchase Return', 'Fix', 'tbl_purchase_return', 'purchasereturntype', 2, $range, $branch),
-            $this->document('Purchase Return', 'Unfix', 'tbl_purchase_return', 'purchasereturntype', 1, $range, $branch),
-            $this->fixing('Sell Position', 1, $range, $branch),
+            $this->document('Sales', 'Fix', 'tbl_invoice', 'invoicetype', 2, $range, $branch, $metal),
+            $this->document('Sales', 'Unfix', 'tbl_invoice', 'invoicetype', 1, $range, $branch, $metal),
+            $this->document('Purchase Return', 'Fix', 'tbl_purchase_return', 'purchasereturntype', 2, $range, $branch, $metal),
+            $this->document('Purchase Return', 'Unfix', 'tbl_purchase_return', 'purchasereturntype', 1, $range, $branch, $metal),
+            $this->fixing('Sell Position', 1, $range, $branch, $metal),
         ];
 
         $buy = array_map($this->goldOnly(...), [
-            $this->document('Purchase', 'Fix', 'tbl_bill', 'billtype', 2, $range, $branch),
-            $this->document('Sales Return', 'Fix', 'tbl_sales_return', 'salesreturntype', 2, $range, $branch),
-            $this->fixing('Buy Position', 0, $range, $branch),
+            $this->document('Purchase', 'Fix', 'tbl_bill', 'billtype', 2, $range, $branch, $metal),
+            $this->document('Sales Return', 'Fix', 'tbl_sales_return', 'salesreturntype', 2, $range, $branch, $metal),
+            $this->fixing('Buy Position', 0, $range, $branch, $metal),
         ]);
 
         $sellTotals = $this->totals($sell);
         $buyTotals = $this->totals($buy);
 
+        // expenses and other income belong to no metal: "All metals" only
+        $overheadsOnAll = $metal !== null;
+
         $grossProfit = $sellTotals['total'] - $buyTotals['total'];
-        $expenses = $this->accountMovement(self::EXPENSE_TYPES, $range, $branch);
-        $otherIncome = -1 * $this->accountMovement(self::INCOME_TYPES, $range, $branch);
-        $exchange = $this->metalExchange($range, $branch);
-        $revaluation = $this->revaluation($range, $branch);
+        $expenses = $overheadsOnAll ? 0.0 : $this->accountMovement(self::EXPENSE_TYPES, $range, $branch);
+        $otherIncome = $overheadsOnAll ? 0.0 : -1 * $this->accountMovement(self::INCOME_TYPES, $range, $branch);
+        $exchange = $this->metalExchange($range, $branch, $metal);
+        $revaluation = $this->revaluation($range, $branch, $metal);
 
         $netProfit = $grossProfit + $exchange['making'] + $revaluation['making'] - $expenses + $otherIncome;
 
@@ -110,6 +157,11 @@ class TradingProfitService
             'from' => $from,
             'to' => $to,
             'branch' => $this->branchLabel($branch),
+            // the metal counted (null = every metal) and its name
+            'metal' => $metal,
+            'metal_label' => $metal === null ? null : Metal::label($metal, Metal::options()),
+            // true on a metal: expenses and other income are 0 here, they are on "All metals" only
+            'overheads_on_all' => $overheadsOnAll,
             'sell' => ['rows' => $sell, 'totals' => $sellTotals],
             'buy' => ['rows' => $buy, 'totals' => $buyTotals],
             'metal_margin' => $sellTotals['gold'] - $buyTotals['gold'],
@@ -154,12 +206,12 @@ class TradingProfitService
      * Unfix: gold = 0, making = subtotalmaking, pure shown but not counted (the metal is still
      *        an open position, its price has not been agreed yet).
      */
-    private function document(string $label, string $type, string $table, string $typeColumn, int $typeValue, array $range, int|string|null $branch): array
+    private function document(string $label, string $type, string $table, string $typeColumn, int $typeValue, array $range, int|string|null $branch, ?int $metal = null): array
     {
         $fix = $typeValue === 2;
 
         $row = branch_scope(
-            VoidedDocument::notVoided(DB::table($table))->whereBetween('date', $range)->where($typeColumn, $typeValue),
+            VoidedDocument::notVoided($this->headers($table, $metal, $range, self::DOCUMENT_SPLIT))->whereBetween('date', $range)->where($typeColumn, $typeValue),
             'branch',
             $branch
         )->selectRaw(
@@ -183,17 +235,17 @@ class TradingProfitService
             'making' => $making,
             // null on the buy side, which carries no making
             'making_cost' => isset(self::OUT_DETAILS[$table])
-                ? $this->makingCost($table, $typeColumn, $typeValue, $range, $branch)
+                ? $this->makingCost($table, $typeColumn, $typeValue, $range, $branch, $metal)
                 : null,
             'total' => $gold + $making,
         ];
     }
 
     /** What the pieces on the invoices of a period cost in making, Fix and Unfix together (see makingCost()). */
-    public function salesMakingCost(array $range, int|string|null $branch = null): float
+    public function salesMakingCost(array $range, int|string|null $branch = null, ?int $metal = null): float
     {
-        return $this->makingCost('tbl_invoice', 'invoicetype', 1, $range, $branch)
-            + $this->makingCost('tbl_invoice', 'invoicetype', 2, $range, $branch);
+        return $this->makingCost('tbl_invoice', 'invoicetype', 1, $range, $branch, $metal)
+            + $this->makingCost('tbl_invoice', 'invoicetype', 2, $range, $branch, $metal);
     }
 
     /**
@@ -210,7 +262,7 @@ class TradingProfitService
      * rates are kept as they were entered, the way "Metal Stock Making" on the balance sheet
      * reads them, so no exchange rate applies.
      */
-    private function makingCost(string $table, string $typeColumn, int $typeValue, array $range, int|string|null $branch): float
+    private function makingCost(string $table, string $typeColumn, int $typeValue, array $range, int|string|null $branch, ?int $metal = null): float
     {
         [$details, $parent] = self::OUT_DETAILS[$table];
 
@@ -231,23 +283,29 @@ class TradingProfitService
             ->whereBetween('h.date', $range)
             ->where('h.'.$typeColumn, $typeValue);
 
+        // a metal tab: the lines of that metal's items only
+        Metal::whereItemMetal($query, $metal, 'd.item_id');
+
         return (float) branch_scope($query, 'h.branch', $branch)->sum(DB::raw(
             'case when i.barcodeable = 1 then coalesce(b.unitmaking * b.gweight, 0)'
             .' else coalesce(n.rate, 0) * d.gweight end'
         ));
     }
 
-    /** A buy-side line: the price paid for the metal, its making left out. */
+    /**
+     * A buy-side line: the price paid for the metal, its making left out. On a metal tab the line
+     * already holds only that metal's Fix lines (or fixings), so the rule reads the same per metal.
+     */
     private function goldOnly(array $row): array
     {
         return array_merge($row, ['making' => 0.0, 'total' => $row['gold']]);
     }
 
     /** A Metal Fixing line: pure weight and the agreed amount, never a making charge. */
-    private function fixing(string $type, int $typeValue, array $range, int|string|null $branch): array
+    private function fixing(string $type, int $typeValue, array $range, int|string|null $branch, ?int $metal = null): array
     {
         $row = branch_scope(
-            DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', $typeValue),
+            Metal::whereMetal(DB::table('tbl_fix_metal'), $metal)->whereBetween('date', $range)->where('type', $typeValue),
             'branch',
             $branch
         )->selectRaw(
@@ -298,11 +356,14 @@ class TradingProfitService
      * this line is therefore deliberately empty — an exchange has no gold value of its own, only
      * a weight and a making.
      */
-    private function metalExchange(array $range, int|string|null $branch): array
+    private function metalExchange(array $range, int|string|null $branch, ?int $metal = null): array
     {
         $query = DB::table('tbl_exchange_metal_details as d')
             ->join('tbl_exchange_metal as m', 'm.id', '=', 'd.exchange_metal_id')
             ->whereBetween('m.date', $range);
+
+        // a metal tab: the lines of that metal's items only
+        Metal::whereItemMetal($query, $metal, 'd.item_id');
 
         // scoped on the document's branch, the way every other line of this report reads one
         $row = branch_scope($query, 'm.branch', $branch)->selectRaw(
@@ -335,10 +396,10 @@ class TradingProfitService
      * These are the header totals as drafted: post() leaves them alone and does not record the
      * locked or stale lines it skips, so a partly applied document counts here in full.
      */
-    private function revaluation(array $range, int|string|null $branch): array
+    private function revaluation(array $range, int|string|null $branch, ?int $metal = null): array
     {
         $row = branch_scope(
-            DB::table('tbl_metal_revaluation')
+            $this->headers('tbl_metal_revaluation', $metal, $range, self::REVALUATION_SPLIT)
                 ->whereBetween('date', $range)
                 ->where('status', MetalRevaluation::STATUS_POSTED),
             'branch',
@@ -403,6 +464,69 @@ class TradingProfitService
             ->whereIn($accountColumn, $ids);
 
         return (float) branch_scope($query, 'branch', $branch)->sum(DB::raw('amount * exchangerate'));
+    }
+
+    /**
+     * The header table, or on a metal tab its per-metal copy under the same name: the columns of
+     * $split (header column => line column) replaced by that metal's share, every other column as it
+     * is. Another metal: the sums of its own lines, only the documents with such a line. Gold: the
+     * header less the lines of the other metals (so a line without a known item, and any figure no line
+     * carries, stay on Gold), every document but one made only of other metals' lines.
+     *
+     * @param  array<string, string>  $split
+     */
+    private function headers(string $table, ?int $metal, array $range, array $split): Builder
+    {
+        if ($metal === null) {
+            return DB::table($table);
+        }
+
+        [$details, $key] = self::LINES[$table];
+
+        $mine = TradeReportMetal::sql('i.metal_type_id', $metal);
+        $others = array_values(array_diff(array_keys(Metal::all()), [Metal::GOLD]));
+        $othersSql = $others === [] ? '1=0' : '(i.metal_type_id is not null and i.metal_type_id in ('.implode(', ', array_map('intval', $others)).'))';
+
+        $sums = [
+            "coalesce(sum(case when {$mine} then 1 else 0 end), 0) as mine_n",
+            "coalesce(sum(case when {$othersSql} then 1 else 0 end), 0) as others_n",
+        ];
+        foreach (array_unique($split) as $line) {
+            $sums[] = "coalesce(sum(case when {$mine} then coalesce(d.{$line}, 0) else 0 end), 0) as `mine_{$line}`";
+            $sums[] = "coalesce(sum(case when {$othersSql} then coalesce(d.{$line}, 0) else 0 end), 0) as `others_{$line}`";
+        }
+
+        // only the lines of the documents of the period
+        $lines = DB::table($details.' as d')
+            ->join($table.' as p', 'p.id', '=', 'd.'.$key)
+            ->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
+            ->whereBetween('p.date', $range)
+            ->groupBy('d.'.$key)
+            ->select('d.'.$key.' as doc')
+            ->selectRaw(implode(', ', $sums));
+
+        $gold = $metal === Metal::GOLD;
+        $query = DB::table($table.' as h')->leftJoinSub($lines, 's', 's.doc', '=', 'h.id')->whereBetween('h.date', $range);
+        $leftover = [];
+
+        foreach (self::$columns[$table] ??= Schema::getColumnListing($table) as $column) {
+            if (! isset($split[$column])) {
+                $query->addSelect('h.'.$column);
+
+                continue;
+            }
+
+            $line = $split[$column];
+            $value = $gold ? "coalesce(h.{$column}, 0) - coalesce(s.`others_{$line}`, 0)" : "coalesce(s.`mine_{$line}`, 0)";
+            $query->selectRaw($value.' as `'.$column.'`');
+            $leftover[] = "({$value}) <> 0";
+        }
+
+        $query->whereRaw($gold
+            ? '(coalesce(s.mine_n, 0) > 0 or coalesce(s.others_n, 0) = 0 or '.implode(' or ', $leftover).')'
+            : 'coalesce(s.mine_n, 0) > 0');
+
+        return DB::query()->fromSub($query, $table);
     }
 
     private function branchLabel(int|string|null $branch): string
