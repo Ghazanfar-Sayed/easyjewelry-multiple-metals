@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Services\TradeReportMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\VoidedDocument;
@@ -60,7 +61,7 @@ class PurchaseReportPurchaserDetail extends ReportDetailPage
                 self::typeColumn(),
                 self::cell('bill', 'Bill ID'),
                 self::cell('party', 'Party Name')->wrap(),
-                self::cell('metalpurchase', 'Metal Amount')->alignEnd(),
+                self::cell('metalpurchase', 'Metal Amount')->alignEnd()->hidden($this->isAllMetals()),
                 self::cell('currencypurchase', 'Currency Amount')->alignEnd(),
                 self::cell('totalpurchase', 'Total Amount')->alignEnd(),
                 self::cell('purchaser', 'Purchaser'),
@@ -90,7 +91,7 @@ class PurchaseReportPurchaserDetail extends ReportDetailPage
         $totalcurrencypurchase = 0;
         $totaltotalpurchase = 0;
 
-        $bills = chronological_order(VoidedDocument::notVoided(DB::table('tbl_bill'))
+        $bills = chronological_order(VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::PURCHASES, $this->metalId(), $fromdate, $todate))
             ->whereBetween('date', [$fromdate, $todate])
             ->where('purchaser', $this->recordId))
             ->get();

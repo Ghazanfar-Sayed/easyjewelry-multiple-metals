@@ -6,6 +6,7 @@ use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
+use App\Services\TradeReportMetal;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedSchema;
@@ -36,7 +37,9 @@ use Livewire\Attributes\Url;
  */
 abstract class TabbedReportPage extends ReportPage
 {
-    use HasMetalTabs;
+    use HasMetalTabs {
+        metalId as private openMetal;
+    }
     use PrintsReport;
 
     /** The shared report-page chrome: the @media print rules + the ?print=1 fallback. */
@@ -85,6 +88,9 @@ abstract class TabbedReportPage extends ReportPage
                 View::make('filament.pages.reports.report-tabs')
                     ->viewData(fn (): array => ['tabs' => $this->metalTabLinks()])
                     ->visible(fn (): bool => $this->metalTabs()->show()),
+                View::make('filament.pages.reports.metal-tab-note')
+                    ->viewData(fn (): array => ['note' => $this->metalTabNote()])
+                    ->visible(fn (): bool => $this->metalTabNote() !== null),
                 EmbeddedSchema::make('filtersForm'),
                 EmbeddedTable::make(),
             ]);
@@ -128,6 +134,21 @@ abstract class TabbedReportPage extends ReportPage
         unset($query['metal']);
 
         return $query;
+    }
+
+    /**
+     * The metal of the open tab; null on "All metals" AND without a tab bar (a branch trading one
+     * metal): no filter, the report exactly as before the metal types.
+     */
+    public function metalId(): ?int
+    {
+        return $this->metalTabs()->show() ? $this->openMetal() : null;
+    }
+
+    /** The note under a metal tab (App\Services\TradeReportMetal::NOTE); none on "All metals". */
+    public function metalTabNote(): ?string
+    {
+        return $this->metalId() !== null ? TradeReportMetal::NOTE : null;
     }
 
     /** "All metals": money only, the gram columns are hidden. */

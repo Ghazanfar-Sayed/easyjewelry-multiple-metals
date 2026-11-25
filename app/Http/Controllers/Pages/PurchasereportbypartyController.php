@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\TradeReportMetal;
 use App\Support\Legacy;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
@@ -19,13 +20,18 @@ class PurchasereportbypartyController extends PageController
         $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
         $todate = todbdate($request->query('todate'), date('Y-m-d'));
 
+        // the metal tabs (App\Services\TradeReportMetal): "All metals" = the headers, money only;
+        // a metal tab = only that metal's lines
+        $tabs = TradeReportMetal::classic(Legacy::sessionBranch(), $request->query('metal'));
+        $metal = $tabs['metal'];
+
         $rows = [];
         $totalmetalpurchase = 0;
         $totalcurrencypurchase = 0;
         $totaltotalpurchase = 0;
 
         // every party's bill sums in one grouped query (was 7 queries per party)
-        $sums = VoidedDocument::notVoided(DB::table('tbl_bill'))
+        $sums = VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::PURCHASES, $metal, $fromdate, $todate))
             ->whereBetween('date', [$fromdate, $todate])
             ->selectRaw('party,
                 sum(case when billtype = 1 then totalpweight end) as spweight,
@@ -66,7 +72,7 @@ class PurchasereportbypartyController extends PageController
             );
         }
 
-        return view('pages.purchasereportbyparty', compact(
+        return view('pages.purchasereportbyparty', $tabs + compact(
             'rows', 'totalmetalpurchase', 'totalcurrencypurchase', 'totaltotalpurchase'
         ));
     }

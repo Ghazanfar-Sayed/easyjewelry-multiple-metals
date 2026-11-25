@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\TradeReportMetal;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,14 +14,20 @@ class PurchasereportbyitemController extends PageController
 {
     public function index(Request $request)
     {
-        $items = DB::table('tbl_item')->get();
 
         $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
         $todate = todbdate($request->query('todate'), date('Y-m-d'));
 
+        // the metal tabs (App\Services\TradeReportMetal): "All metals" = the headers, money only;
+        // a metal tab = only that metal's lines
+        $tabs = TradeReportMetal::classic(Legacy::sessionBranch(), $request->query('metal'));
+        $metal = $tabs['metal'];
+
         // Legacy: "branch" sentinel became "t1.branch" (i.e. t1.branch = t1.branch).
         $sessionbranch = Legacy::sessionBranch();
         $branchsql = branch_sql('t1.branch', $sessionbranch);
+
+        $items = Metal::whereMetal(DB::table('tbl_item'), $metal)->get();
 
         $rows = [];
         $totalqty = 0;
@@ -55,7 +63,7 @@ class PurchasereportbyitemController extends PageController
             $rows[] = compact('rowitem', 'qty', 'pweight', 'gweight', 'stotal');
         }
 
-        return view('pages.purchasereportbyitem', compact(
+        return view('pages.purchasereportbyitem', $tabs + compact(
             'rows', 'totalqty', 'totalpweight', 'totalgweight', 'totalamount'
         ));
     }

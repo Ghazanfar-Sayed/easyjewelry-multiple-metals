@@ -25,6 +25,8 @@
         </div>
         <div class="card-body bg-white">
 
+        @include('partials.trade-metal-tabs')
+
         <div class="daterangefilter">
           <div class="row">
             <div class="col-md-5">
@@ -70,8 +72,12 @@
                     <th>Item Code</th>
                     <th>Item Description</th>
                     <th>Quantity</th>
+                    @if ($showgrams)
                     <th>G.Weight</th>
+                    @endif
+                    @if ($showgrams)
                     <th>P.Weight</th>
+                    @endif
                     <th>Amount</th>
                     <th>View</th>
                     <th>Edit</th>
@@ -94,8 +100,12 @@
                         <tr class="bg-gradient-secondary text-white font-weight-bold">
                                 <td colspan="4"><i class="fas fa-calendar-alt mr-2"></i> {{ $rowsales->formatted_month }}</td>
                                 <td>{{ number_format((float) $m_qty, 0) }} <b>PC(s)</b></td>
+                                @if ($showgrams)
                                 <td>{{ number_format((float) $m_gw, $weight_accuracy) }} <b>g</b></td>
+                                @endif
+                                @if ($showgrams)
                                 <td>{{ number_format((float) $m_pw, $weight_accuracy) }} <b>g</b></td>
+                                @endif
                                 <td>{{ number_format((float) $m_amt, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                                 <td colspan="2"></td>
                         </tr>
@@ -114,11 +124,15 @@
                         <td><b>{{ $rowsales->item_code }}</b></td>
                         <td>{{ $rowsales->description }}</td>
                         <td data-sort="{{ $qty }}">{{ number_format((float) $qty, 0) }} <b>PC(s)</b></td>
+                        @if ($showgrams)
                         <td data-sort="{{ $gweight }}">{{ number_format((float) $gweight, $weight_accuracy) }} <b>g</b></td>
+                        @endif
+                        @if ($showgrams)
                         <td data-sort="{{ $pweight }}">{{ number_format((float) $pweight, $weight_accuracy) }} <b>g</b></td>
+                        @endif
                         <td data-sort="{{ $stotal }}">{{ number_format((float) $stotal, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td align="center">
-                          <a type="button" class="btn btn-info btn-sm shadow-sm" href="{{ url('/salesreportbyitemdetail?id='.$rowsales->item_id) }}" title="View Details"><i class="fas fa-eye"></i> View</a>
+                          <a type="button" class="btn btn-info btn-sm shadow-sm" href="{{ url('/salesreportbyitemdetail?id='.$rowsales->item_id.$metalquery) }}" title="View Details"><i class="fas fa-eye"></i> View</a>
                         </td>
                         <td align="center">
                           <a type="button" class="btn btn-success btn-sm shadow-sm" href="{{ url('/editinvoice?id='.$rowsales->invoice_id) }}" title="Edit Invoice"><i class="fas fa-edit"></i> Edit</a>
@@ -131,8 +145,12 @@
                     <tr>
                     <th colspan="4" class="text-right">Grand Total:</th>
                     <td>{{ number_format($totalqty, 0) }} <b>PC(s)</b></td>
+                    @if ($showgrams)
                     <th>{{ number_format($totalgweight, $weight_accuracy) }} <b>g</b></th>
+                    @endif
+                    @if ($showgrams)
                     <th>{{ number_format($totalpweight, $weight_accuracy) }} <b>g</b></th>
+                    @endif
                     <th>{{ number_format($totalamount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></th>
                     <th colspan="2"></th>
                     </tr>
@@ -161,11 +179,11 @@ $(document).ready(function(){
         paging: false,
         "order": [],
         buttons: [
-            { extend: 'copy', className: 'btn btn-secondary', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title: 'Sales Report By Item', footer: true },
-            { extend: 'csv', className: 'btn btn-secondary', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title: 'Sales Report By Item', footer: true },
-            { extend: 'excel', className: 'btn btn-secondary', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title: 'Sales Report By Item', footer: true },
-            { extend: 'pdf', className: 'btn btn-secondary', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title: 'Sales Report By Item', footer: true },
-            { extend: 'print', className: 'btn btn-secondary', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title: 'Sales Report By Item', footer: true }
+            { extend: 'copy', className: 'btn btn-secondary', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7], [5,6], $showgrams)) !!}}, title: @json($metalTabs->title('Sales Report By Item')), footer: true },
+            { extend: 'csv', className: 'btn btn-secondary', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7], [5,6], $showgrams)) !!}}, title: @json($metalTabs->title('Sales Report By Item')), footer: true },
+            { extend: 'excel', className: 'btn btn-secondary', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7], [5,6], $showgrams)) !!}}, title: @json($metalTabs->title('Sales Report By Item')), footer: true },
+            { extend: 'pdf', className: 'btn btn-secondary', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7], [5,6], $showgrams)) !!}}, title: @json($metalTabs->title('Sales Report By Item')), footer: true },
+            { extend: 'print', className: 'btn btn-secondary', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7], [5,6], $showgrams)) !!}}, title: @json($metalTabs->title('Sales Report By Item')), footer: true }
         ]
     });
 
@@ -177,7 +195,7 @@ $(document).ready(function(){
     });
 
    $("#filterbydate").on("click", function () {
-    window.location = window.location.pathname + "?fromdate=" + $('#fromdate').val() + "&todate=" + $('#todate').val();
+    window.location = window.location.pathname + "?fromdate=" + $('#fromdate').val() + "&todate=" + $('#todate').val()+@json($metalquery);
    });
 
 });

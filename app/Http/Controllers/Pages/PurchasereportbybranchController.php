@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\TradeReportMetal;
 use App\Support\Legacy;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
@@ -14,11 +15,16 @@ class PurchasereportbybranchController extends PageController
     {
         // Legacy: a branch-restricted user is sent straight to his own branch's detail page.
         if (Legacy::branch() != 0) {
-            return redirect('/purchasereportbybranchdetail?id='.Legacy::branch());
+            return redirect('/purchasereportbybranchdetail?id='.Legacy::branch().(filled($request->query('metal')) ? '&metal='.urlencode((string) $request->query('metal')) : ''));
         }
 
         $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
         $todate = todbdate($request->query('todate'), date('Y-m-d'));
+
+        // the metal tabs (App\Services\TradeReportMetal): "All metals" = the headers, money only;
+        // a metal tab = only that metal's lines
+        $tabs = TradeReportMetal::classic(Legacy::sessionBranch(), $request->query('metal'));
+        $metal = $tabs['metal'];
 
         $rows = [];
         $totalmetalpurchase = 0;
@@ -30,7 +36,7 @@ class PurchasereportbybranchController extends PageController
             $currencypurchase = 0;
             $totalpurchase = 0;
 
-            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_bill'))
+            $base = fn () => VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::PURCHASES, $metal, $fromdate, $todate))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('branch', $rowbranch->id);
 
@@ -61,7 +67,7 @@ class PurchasereportbybranchController extends PageController
             $rows[] = compact('rowbranch', 'metalpurchase', 'currencypurchase', 'totalpurchase');
         }
 
-        return view('pages.purchasereportbybranch', compact(
+        return view('pages.purchasereportbybranch', $tabs + compact(
             'rows', 'totalmetalpurchase', 'totalcurrencypurchase', 'totaltotalpurchase'
         ));
     }

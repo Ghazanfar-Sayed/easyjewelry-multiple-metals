@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\TradeReportMetal;
 use App\Support\Legacy;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
@@ -19,6 +20,11 @@ class PurchasereportbypurchaserController extends PageController
         $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
         $todate = todbdate($request->query('todate'), date('Y-m-d'));
 
+        // the metal tabs (App\Services\TradeReportMetal): "All metals" = the headers, money only;
+        // a metal tab = only that metal's lines
+        $tabs = TradeReportMetal::classic(Legacy::sessionBranch(), $request->query('metal'));
+        $metal = $tabs['metal'];
+
         $rows = [];
         $totalmetalpurchase = 0;
         $totalcurrencypurchase = 0;
@@ -29,7 +35,7 @@ class PurchasereportbypurchaserController extends PageController
             $currencypurchase = 0;
             $totalpurchase = 0;
 
-            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_bill'))
+            $base = fn () => VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::PURCHASES, $metal, $fromdate, $todate))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('purchaser', $rowpurchaser->userid);
 
@@ -60,16 +66,10 @@ class PurchasereportbypurchaserController extends PageController
             $rows[] = compact('rowpurchaser', 'metalpurchase', 'currencypurchase', 'totalpurchase');
         }
 
-        // Legacy footer printed the undefined $totalmetalsales / $totalcurrencysales / $totaltotalsales
-        // (always 0) instead of the accumulated purchase totals. Kept as is; the real totals are
-        // passed too so the coordinator can switch the footer with a one-line change.
-        $totalmetalsales = 0;
-        $totalcurrencysales = 0;
-        $totaltotalsales = 0;
-
-        return view('pages.purchasereportbypurchaser', compact(
-            'rows', 'totalmetalpurchase', 'totalcurrencypurchase', 'totaltotalpurchase',
-            'totalmetalsales', 'totalcurrencysales', 'totaltotalsales'
+        // (the legacy footer printed the undefined $totalmetalsales / $totalcurrencysales /
+        // $totaltotalsales, always 0; fixed with the metal types: it shows the purchase totals)
+        return view('pages.purchasereportbypurchaser', $tabs + compact(
+            'rows', 'totalmetalpurchase', 'totalcurrencypurchase', 'totaltotalpurchase'
         ));
     }
 }

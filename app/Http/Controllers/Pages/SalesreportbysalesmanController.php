@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\TradeReportMetal;
 use App\Support\Legacy;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
@@ -19,6 +20,11 @@ class SalesreportbysalesmanController extends PageController
         $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
         $todate = todbdate($request->query('todate'), date('Y-m-d'));
 
+        // the metal tabs (App\Services\TradeReportMetal): "All metals" = the headers, money only;
+        // a metal tab = only that metal's lines
+        $tabs = TradeReportMetal::classic(Legacy::sessionBranch(), $request->query('metal'));
+        $metal = $tabs['metal'];
+
         $rows = [];
         $totalpweight = 0;
         $totalgweight = 0;
@@ -35,7 +41,7 @@ class SalesreportbysalesmanController extends PageController
             $currencysales = 0;
             $totalsales = 0;
 
-            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_invoice'))
+            $base = fn () => VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::SALES, $metal, $fromdate, $todate))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('salesman', $rowsalesman->id);
 
@@ -60,14 +66,13 @@ class SalesreportbysalesmanController extends PageController
             $rowsalesfixg = $base()->where('invoicetype', 2)
                 ->selectRaw('sum(totalpweight) as spweight, sum(totalgweight) as sgweight')->first();
 
+            // fixed with the metal types (the legacy page assigned "$totalpweight + <typo>" and
+            // "$totalgweight + $gweightfix" here, so the Fix footer showed the Unfix totals)
             $pweightfix = (float) ($rowsalesfixg->spweight ?? 0);
-            // Legacy: "$totalpweightfix = $totalpweight + $pwepweightfixight;" (typo → undefined = 0),
-            // i.e. the footer "P.Weight Amount Fix" equals the running unfix P.Weight total. Kept as is.
-            $totalpweightfix = $totalpweight + 0;
+            $totalpweightfix += $pweightfix;
 
             $gweightfix = (float) ($rowsalesfixg->sgweight ?? 0);
-            // Legacy: "$totalgweightfix = $totalgweight + $gweightfix;" (not accumulated). Kept as is.
-            $totalgweightfix = $totalgweight + $gweightfix;
+            $totalgweightfix += $gweightfix;
 
             $rowsales = $base()->selectRaw('sum(total * exchangerate) as stotal')->first();
 
@@ -77,7 +82,7 @@ class SalesreportbysalesmanController extends PageController
             $rows[] = compact('rowsalesman', 'gweight', 'pweight', 'gweightfix', 'pweightfix', 'currencysales', 'totalsales');
         }
 
-        return view('pages.salesreportbysalesman', compact(
+        return view('pages.salesreportbysalesman', $tabs + compact(
             'rows', 'totalpweight', 'totalgweight', 'totalgweightfix', 'totalpweightfix',
             'totalcurrencysales', 'totaltotalsales'
         ));
