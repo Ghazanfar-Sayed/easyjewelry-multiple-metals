@@ -4,15 +4,19 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
 use App\Models\Account;
 use App\Models\PartyType;
 use App\Services\BalanceSheetDifference;
+use App\Services\MetalPosition;
+use App\Services\PartyBalanceService;
 use App\Services\VatLedger;
 use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
+use App\Support\Metal;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -53,11 +57,18 @@ use UnitEnum;
  * Deviation: capital prints positive (Account::capital()), not with the ledger's minus, so the
  * legacy "Total" block is now "Difference": "Stock & Liabilities" less capital, 0 when the books agree.
  * Added: under it, how the amount received on sales, tax included, becomes that Difference (App\Services\BalanceSheetDifference).
+ *
+ * Added with the metal types: a tab per metal (?metal=, Support\HasMetalTabs, "All metals" first). A metal
+ * tab: the Metal Balance column holds that metal's grams only (partners and Party Balance by
+ * PartyBalanceService::metalBalances(), Metal Stock of its items); "All metals": no grams, the column is
+ * the Metal Value of every metal added up (App\Services\MetalPosition). The Currency Balance column and
+ * the Difference's money are the same on every tab. Twin: Balancesheet1Controller.
  */
 class BalanceSheet extends Page implements HasTable
 {
     use CachesBalances;
     use ExportsReport;
+    use HasMetalTabs;
     use InteractsWithTable;
     use PrintsReport;
 
@@ -102,6 +113,18 @@ class BalanceSheet extends Page implements HasTable
         return ['fromdate' => $this->fromdate, 'todate' => $this->todate];
     }
 
+    /** Money is the point: "All metals" (the value of the metal) comes first. */
+    protected function metalTabsWithAll(): bool
+    {
+        return true;
+    }
+
+    /** The tab links keep ?fromdate / ?todate (this page has no filter form). */
+    protected function metalTabQuery(): array
+    {
+        return array_filter(['fromdate' => $this->fromdate, 'todate' => $this->todate], fn ($v) => $v !== null && $v !== '');
+    }
+
     /**
      * Balancesheet1Controller::index(), flattened into the row list of the single legacy table.
      *
@@ -118,7 +141,11 @@ class BalanceSheet extends Page implements HasTable
         $amount_accuracy = ReportPage::amountAccuracy();
 
         $base = $this->currencyAbb(1);
-        $weight = fn (float $v): string => number_format($v, $weight_accuracy).' <b>g</b>';
+        // the metal column: the open metal's grams, or on "All metals" the value of every metal
+        $metal = $this->metalId();
+        $weight = $this->metalTabs()->isAll()
+            ? fn (float $v): string => number_format($v, $amount_accuracy).' <b>'.e($base).'</b>'
+            : fn (float $v): string => number_format($v, $weight_accuracy).' <b>g</b>';
         $money = fn (float $v, ?string $abb = null): string => number_format($v, $amount_accuracy).' <b>'.e($abb ?? $base).'</b>';
         $rate = fn (int|string|null $currency): float => (float) number_format($this->exchangeRate($currency), $amount_accuracy);
 
@@ -130,9 +157,12 @@ class BalanceSheet extends Page implements HasTable
         $totalmetalbalance = 0;
         $totalcurrencybalance = 0;
 
-        foreach (DB::table('tbl_party')->whereIn('type', PartyType::partnerIds())->get() as $rowparty) {
+        $partners = DB::table('tbl_party')->whereIn('type', PartyType::partnerIds())->get();
+        $partnermetals = PartyBalanceService::metalBalances($partners->pluck('id'), $gettodate);
+
+        foreach ($partners as $rowparty) {
             $balances = $this->partBal($rowparty->id, $gettodate);
-            $metalbalance = (float) $balances[1];
+            $metalbalance = MetalPosition::pick($partnermetals[(int) $rowparty->id] ?? [], $metal);
             $currencybalance = (float) $balances[2];
 
             $totalmetalbalance += $metalbalance;
@@ -170,6 +200,8 @@ class BalanceSheet extends Page implements HasTable
         $gweight = 0;
         $pweight = 0;
         $tnonbarcodemaking = 0.0;
+        // the pure weight per metal of the items (Metal Stock)
+        $stockmetals = [];
 
         foreach (DB::table('tbl_item')->get() as $rowitem) {
             if ($rowitem->barcodeable == 1) {
@@ -196,8 +228,11 @@ class BalanceSheet extends Page implements HasTable
             $tquantity += $quantity;
             $tgweight += $gweight;
             $tpweight += $pweight;
+            $itemmetal = Metal::normalise($rowitem->metal_type_id ?? null);
+            $stockmetals[$itemmetal] = ($stockmetals[$itemmetal] ?? 0.0) + $pweight;
         }
 
+        $tpweight = MetalPosition::pick($stockmetals, $metal);
         $ttotalmetalbalance += $tpweight;
 
         $rowsubdetails = DB::table('tbl_item_barcode')->where('available', 0)
@@ -218,10 +253,10 @@ class BalanceSheet extends Page implements HasTable
         foreach ($parties as $rowparty) {
             $balances = $this->partBal($rowparty->id, $gettodate);
 
-            $partymetalbalance += (float) $balances[1];
             $partycurrencybalance += ((float) $balances[2] * $rate($rowparty->currency));
         }
 
+        $partymetalbalance = MetalPosition::pick(MetalPosition::partyBalances($parties->pluck('id'), $gettodate), $metal);
         $ttotalmetalbalance += $partymetalbalance;
         $ttotalcurrencybalance += $partycurrencybalance;
 
@@ -313,7 +348,7 @@ class BalanceSheet extends Page implements HasTable
                     ->wrap()
                     ->size(fn (array $record) => $record['section'] ? TextSize::Large : null)
                     ->weight(fn (array $record) => $record['section'] ? 'bold' : null),
-                ReportPage::cell('metal', 'Metal Balance')->alignEnd()
+                ReportPage::cell('metal', $this->metalTabs()->isAll() ? 'Metal Value' : 'Metal Balance')->alignEnd()
                     ->weight(fn (array $record) => $record['total'] ? 'bold' : null),
                 ReportPage::cell('currency', 'Currency Balance')->alignEnd()
                     ->weight(fn (array $record) => $record['total'] ? 'bold' : null),

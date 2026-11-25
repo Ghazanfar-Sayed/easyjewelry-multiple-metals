@@ -69,7 +69,7 @@ class BalanceSheetDifferenceTest extends TestCase
     private function classic(): array
     {
         BalanceCache::flush();
-        $data = $this->get('/balancesheet1')->assertOk()->original->getData();
+        $data = $this->get('/balancesheet1?metal=gold')->assertOk()->original->getData();
 
         return [
             'difference' => $data['ttotalcurrencybalance'] + $data['tttcurrencybalance'],
@@ -227,7 +227,10 @@ class BalanceSheetDifferenceTest extends TestCase
 
         $classic = $this->classic();
         BalanceCache::flush();
-        $rows = (new BalanceSheet)->build(null, null);
+        // the Gold tab: the grams of the metal column (the default "All metals" tab shows their value)
+        $page = new BalanceSheet;
+        $page->metal = 'gold';
+        $rows = $page->build(null, null);
 
         $labels = array_map(fn (array $row): string => strip_tags((string) $row['type']), $rows);
         $this->assertContains(BalanceSheetDifference::TITLE, $labels);

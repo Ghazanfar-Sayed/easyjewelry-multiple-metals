@@ -3,12 +3,23 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Services\FifoProfitService;
+use App\Services\MetalPosition;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
+use App\Support\MetalTabs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of profitandlosssheet.php — Profit/Loss sheet (openings, stock, party & account balances) with live metal valuation. */
+/**
+ * Port of profitandlosssheet.php — Profit/Loss sheet (openings, stock, party & account balances) with live metal valuation.
+ *
+ * Added with the metal types: a tab per metal the branch shown trades (?metal=, App\Support\MetalTabs,
+ * "All metals" first). A metal tab: the Metal Amount column holds that metal's grams only (Metal Opening
+ * by the metal of its lines, Party Opening by metal_opening_metal_type_id, Metal Stock of its items,
+ * Party Balance by PartyBalanceService::metalBalances()), its rate box and the Metal Value of its total;
+ * "All metals": no grams, the Metal Value of every metal added up (App\Services\MetalPosition). The
+ * currency column and the FIFO block are the same on every tab. Twin: Filament Reports\ProfitAndLossSheet.
+ */
 class ProfitandlosssheetController extends PageController
 {
     public function index(Request $request)
@@ -37,6 +48,10 @@ class ProfitandlosssheetController extends PageController
             }
         }
 
+        // the metal tab: grams of that metal, or (All metals) the value of every metal's grams
+        $metalTabs = MetalTabs::make($branch, $request->query('metal'), true);
+        $metal = $metalTabs->metal();
+
         $rows = [];
         $totalmetalamount = 0;
         $totalcurrencyamount = 0;
@@ -45,9 +60,8 @@ class ProfitandlosssheetController extends PageController
         $metalamount = 0;
         $currencyamount = 0;
 
-        $rowmetalopening = branch_scope(DB::table('tbl_opening'), 'branch', $branch)->selectRaw('sum(totalgweight) as spweight')->first();
-
-        $metalamount = (float) ($rowmetalopening->spweight ?? 0);
+        // the headers' gross weight, by the metal of their lines
+        $metalamount = MetalPosition::pick(MetalPosition::metalOpenings($branch), $metal);
 
         $totalmetalamount = $totalmetalamount - $metalamount;
 
@@ -57,10 +71,9 @@ class ProfitandlosssheetController extends PageController
         $metalamount = 0;
         $currencyamount = 0;
 
-        $rowpartyopeningmetal = branch_scope(DB::table('tbl_party'), 'branch', $branch)->selectRaw('sum(metal_opening_balance) as spweight')->first();
         $rowpartyopeningcurrency = branch_scope(DB::table('tbl_party'), 'branch', $branch)->selectRaw('sum(currency_opening_balance) as stotal')->first();
 
-        $metalamount = (float) ($rowpartyopeningmetal->spweight ?? 0);
+        $metalamount = MetalPosition::pick(MetalPosition::partyOpenings($branch), $metal);
         $currencyamount = (float) ($rowpartyopeningcurrency->stotal ?? 0);
 
         $totalmetalamount = $totalmetalamount + $metalamount;
@@ -84,10 +97,8 @@ class ProfitandlosssheetController extends PageController
         $metalamount = 0;
         $currencyamount = 0;
 
-        $rowavailableitemsbarcode = branch_scope(DB::table('tbl_item_barcode'), 'branch', $branch)->where('available', 0)->selectRaw('sum(pweight) as spweight')->first();
-        $rowavailableitemsnonbarcode = branch_scope(DB::table('tbl_item_nonbarcode'), 'branch', $branch)->selectRaw('sum(rem_pweight) as spweight')->first();
-
-        $metalamount = (float) ($rowavailableitemsbarcode->spweight ?? 0) + (float) ($rowavailableitemsnonbarcode->spweight ?? 0);
+        // the available barcodes + the non-barcoded stock left, by the metal of their items
+        $metalamount = MetalPosition::pick(MetalPosition::stock($branch), $metal);
 
         $totalmetalamount = $totalmetalamount + $metalamount;
 
@@ -98,11 +109,13 @@ class ProfitandlosssheetController extends PageController
         $currencyamount = 0;
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
 
-        foreach (branch_scope(DB::table('tbl_party'), 'branch', $branch)->get() as $rowparty) {
-            // Legacy passed ($_GET['fromdate'],$_GET['todate']) to a helper that only takes a to-date,
-            // so the from-date acted as the to-date.
-            $metalamount = $metalamount + (float) fetchpartbal($rowparty->id, $getfromdate)[1];
+        $parties = branch_scope(DB::table('tbl_party'), 'branch', $branch)->get();
 
+        // Legacy passed ($_GET['fromdate'],$_GET['todate']) to a helper that only takes a to-date,
+        // so the from-date acted as the to-date.
+        $metalamount = MetalPosition::pick(MetalPosition::partyBalances($parties->pluck('id'), $getfromdate), $metal);
+
+        foreach ($parties as $rowparty) {
             $rowcurrency = $currencies[(int) $rowparty->currency] ?? null;
 
             $currencyamount = $currencyamount + ((float) fetchpartbal($rowparty->id, $getfromdate)[2] * (float) ($rowcurrency->exchange_rate ?? 0));
@@ -148,6 +161,9 @@ class ProfitandlosssheetController extends PageController
         return view('pages.profitandlosssheet', compact(
             'weight_accuracy', 'amount_accuracy', 'getfromdate', 'gettodate', 'branch',
             'rows', 'totalmetalamount', 'totalcurrencyamount', 'colormetal', 'colorcurrency', 'fifo'
-        ));
+        ) + [
+            'metalTabs' => $metalTabs,
+            'metalposition' => CompanybalancesheetController::metalPosition($metalTabs, $totalmetalamount),
+        ]);
     }
 }

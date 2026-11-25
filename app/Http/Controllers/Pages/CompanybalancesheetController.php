@@ -2,12 +2,23 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\MetalPosition;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalTabs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of companybalancesheet.php — Metal Stock / Party Balance / Account Balance with live metal valuation. */
+/**
+ * Port of companybalancesheet.php — Metal Stock / Party Balance / Account Balance with live metal valuation.
+ *
+ * Added with the metal types: a tab per metal the branch shown trades (?metal=, App\Support\MetalTabs,
+ * "All metals" first). A metal tab: the Metal Amount column holds that metal's grams only, its rate box
+ * and the Metal Value of its total; "All metals": no grams, the Metal Value of every metal added up
+ * (App\Services\MetalPosition). The currency column is the same on every tab. Twin: Filament
+ * Reports\CompanyBalanceSheet.
+ */
 class CompanybalancesheetController extends PageController
 {
     public function index(Request $request)
@@ -36,6 +47,10 @@ class CompanybalancesheetController extends PageController
             }
         }
 
+        // the metal tab: grams of that metal, or (All metals) the value of every metal's grams
+        $metalTabs = MetalTabs::make($branch, $request->query('metal'), true);
+        $metal = $metalTabs->metal();
+
         $rows = [];
         $totalmetalamount = 0;
         $totalcurrencyamount = 0;
@@ -44,10 +59,8 @@ class CompanybalancesheetController extends PageController
         $metalamount = 0;
         $currencyamount = 0;
 
-        $rowavailableitemsbarcode = branch_scope(DB::table('tbl_item_barcode'), 'branch', $branch)->where('available', 0)->selectRaw('sum(pweight) as spweight')->first();
-        $rowavailableitemsnonbarcode = branch_scope(DB::table('tbl_item_nonbarcode'), 'branch', $branch)->selectRaw('sum(rem_pweight) as spweight')->first();
-
-        $metalamount = (float) ($rowavailableitemsbarcode->spweight ?? 0) + (float) ($rowavailableitemsnonbarcode->spweight ?? 0);
+        // the available barcodes + the non-barcoded stock left, by the metal of their items
+        $metalamount = MetalPosition::pick(MetalPosition::stock($branch), $metal);
 
         $totalmetalamount = $totalmetalamount + $metalamount;
 
@@ -58,11 +71,13 @@ class CompanybalancesheetController extends PageController
         $currencyamount = 0;
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
 
-        foreach (branch_scope(DB::table('tbl_party'), 'branch', $branch)->get() as $rowparty) {
-            // Legacy passed ($_GET['fromdate'],$_GET['todate']) to a helper that only takes a to-date,
-            // so the from-date acted as the to-date.
-            $metalamount = $metalamount + (float) fetchpartbal($rowparty->id, $getfromdate)[1];
+        $parties = branch_scope(DB::table('tbl_party'), 'branch', $branch)->get();
 
+        // Legacy passed ($_GET['fromdate'],$_GET['todate']) to a helper that only takes a to-date,
+        // so the from-date acted as the to-date.
+        $metalamount = MetalPosition::pick(MetalPosition::partyBalances($parties->pluck('id'), $getfromdate), $metal);
+
+        foreach ($parties as $rowparty) {
             $rowcurrency = $currencies[(int) $rowparty->currency] ?? null;
 
             $currencyamount = $currencyamount + ((float) fetchpartbal($rowparty->id, $getfromdate)[2] * (float) ($rowcurrency->exchange_rate ?? 0));
@@ -102,9 +117,39 @@ class CompanybalancesheetController extends PageController
             $colorcurrency = 'red';
         }
 
+        $metalposition = self::metalPosition($metalTabs, $totalmetalamount);
+
         return view('pages.companybalancesheet', compact(
             'weight_accuracy', 'amount_accuracy', 'getfromdate', 'gettodate', 'branch',
-            'rows', 'totalmetalamount', 'totalcurrencyamount', 'colormetal', 'colorcurrency'
+            'rows', 'totalmetalamount', 'totalcurrencyamount', 'colormetal', 'colorcurrency',
+            'metalTabs', 'metalposition'
         ));
+    }
+
+    /**
+     * What the page shows of the metal tab (shared with ProfitandlosssheetController): the ounce rate the
+     * rate box opens with (fetchgoldrate() on Gold, as before; another metal's own rate per pure gram in $
+     * per ounce), the value of the metal total on a metal tab, and on "All metals" every metal's rates.
+     *
+     * @return array{ozrate: float, value: ?float, rates: array<string, array>}
+     */
+    public static function metalPosition(MetalTabs $metalTabs, float $totalmetal): array
+    {
+        $metal = $metalTabs->metal();
+        $rates = [];
+
+        if ($metalTabs->isAll()) {
+            foreach ($metalTabs->tabs as [$label, $id]) {
+                if ($id !== null) {
+                    $rates[$label] = MetalPosition::rates($id);
+                }
+            }
+        }
+
+        return [
+            'ozrate' => $metal === null || $metal === Metal::GOLD ? fetchgoldrate() : (float) (MetalPosition::rates($metal)['ozrate'] ?? 0),
+            'value' => $metal === null ? null : MetalPosition::value($metal, (float) $totalmetal),
+            'rates' => $rates,
+        ];
     }
 }

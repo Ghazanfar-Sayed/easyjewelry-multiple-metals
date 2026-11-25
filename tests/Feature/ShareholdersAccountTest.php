@@ -20,6 +20,7 @@ use App\Models\PartyType;
 use App\Models\User;
 use App\Services\TrialBalanceService;
 use App\Support\BalanceCache;
+use App\Support\Metal;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -493,7 +494,7 @@ class ShareholdersAccountTest extends TestCase
 
     public function test_the_classic_balance_sheet_prints_capital_positive_too(): void
     {
-        $response = $this->get('/balancesheet1')->assertOk()->assertSee('Capital (Partners & Equities)', false)->assertSee('>Difference<', false);
+        $response = $this->get('/balancesheet1?metal=gold')->assertOk()->assertSee('Capital (Partners & Equities)', false)->assertSee('>Difference<', false);
 
         $rows = collect($response->viewData('partyrows'))->keyBy(fn (array $r) => (int) $r['party']->id);
         $this->assertEqualsWithDelta(1000, $rows[$this->partner]['currencybalance'], 0.001);
@@ -574,7 +575,7 @@ class ShareholdersAccountTest extends TestCase
 
     public function test_a_new_branch_on_the_classic_form_gets_one(): void
     {
-        $this->post('/modals/modaladdbranch', ['saveaddbranch' => '1', 'metaltypesaddbranch' => [\App\Support\Metal::GOLD], 'nameaddbranch' => 'Brand New Branch'])->assertRedirect();
+        $this->post('/modals/modaladdbranch', ['saveaddbranch' => '1', 'metaltypesaddbranch' => [Metal::GOLD], 'nameaddbranch' => 'Brand New Branch'])->assertRedirect();
 
         $id = (int) DB::table('tbl_branch')->where('name', 'Brand New Branch')->value('id');
 

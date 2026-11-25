@@ -3,14 +3,16 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\CachesBalances;
-use App\Filament\Pages\Reports\Support\LegacyMetalRates;
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Support\LegacyOptions;
 use App\Services\FifoProfitService;
+use App\Services\MetalPosition;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Support\Icons\Heroicon;
@@ -50,10 +52,19 @@ use UnitEnum;
  *    (> 0) / black (= 0) / red (< 0);
  *  - the "Metal Value" / "Currency Value" boxes are always 0, exactly like the legacy page
  *    (see App\Filament\Pages\Reports\Support\LegacyMetalRates).
+ *
+ * Added with the metal types: a tab per metal the branch shown trades (?metal=, Support\HasMetalTabs,
+ * "All metals" first). A metal tab: the Metal Amount column holds that metal's grams only — Metal
+ * Opening by the metal of its lines (Gold keeps what the headers weigh beyond them), Party Opening by
+ * metal_opening_metal_type_id, Metal Stock of its items, Party Balance by
+ * PartyBalanceService::metalBalances() — with its rate box and the Metal Value of its total
+ * (App\Services\MetalPosition). "All metals": no grams — the column is the Metal Value of every metal
+ * added up. The currency column (and the FIFO block) is the same on every tab.
  */
 class ProfitAndLossSheet extends ReportPage
 {
     use CachesBalances;
+    use HasMetalTabs;
     use PrintsReport;
 
     protected static ?string $navigationLabel = 'Position & Non-Barcoded Profit';
@@ -128,15 +139,29 @@ class ProfitAndLossSheet extends ReportPage
             $this->filter('fromdate'),
             $this->filter('todate'),
             VatReport::branchOf($this->filters),
+            $this->metalId(),
         );
     }
 
+    /** Money is the point: "All metals" (the value of the metal) comes first. */
+    protected function metalTabsWithAll(): bool
+    {
+        return true;
+    }
+
+    /** The metals of the branch picked (every metal for "All"). */
+    protected function metalTabsBranch(): int|string|null
+    {
+        return VatReport::branchOf($this->filters);
+    }
+
     /**
-     * ProfitandlosssheetController::index().
+     * ProfitandlosssheetController::index(), the grams of one metal tab ($metal), or (null, "All
+     * metals") the value of every metal in money.
      *
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, mixed>}
      */
-    public function build(?string $getfromdate, ?string $gettodate, int|string $branch): array
+    public function build(?string $getfromdate, ?string $gettodate, int|string $branch, ?int $metal = Metal::GOLD): array
     {
         // every party / account balance of this report in a few grouped queries
         BalanceCache::warmParties($getfromdate);
@@ -146,8 +171,9 @@ class ProfitAndLossSheet extends ReportPage
         $amount_accuracy = ReportPage::amountAccuracy();
 
         $base = $this->currencyAbb(1);
-        $row = fn (string $type, float $metal, float $currency, string $url): array => CompanyBalanceSheet::row(
-            $type, $metal, $currency, $url, $weight_accuracy, $amount_accuracy, $base
+        // the metal column in grams of $metal, or in money on "All metals"
+        $row = fn (string $type, float $grams, float $currency, string $url): array => CompanyBalanceSheet::row(
+            $type, $grams, $currency, $url, $weight_accuracy, $amount_accuracy, $base, $metal === null ? $base : null
         );
 
         $rows = [];
@@ -155,10 +181,8 @@ class ProfitAndLossSheet extends ReportPage
         $totalcurrencyamount = 0;
 
         // ---------------- Metal Opening ----------------
-        $rowmetalopening = branch_scope(DB::table('tbl_opening'), 'branch', $branch)
-            ->selectRaw('sum(totalgweight) as spweight')->first();
-
-        $metalamount = (float) ($rowmetalopening->spweight ?? 0);
+        // the headers' gross weight, by the metal of their lines
+        $metalamount = MetalPosition::pick(MetalPosition::metalOpenings($branch), $metal);
 
         // legacy: subtracted from the metal total although the row is printed positive
         $totalmetalamount -= $metalamount;
@@ -166,12 +190,10 @@ class ProfitAndLossSheet extends ReportPage
         $rows[] = $row('Metal Opening', $metalamount, 0, url('/viewopeningsm'));
 
         // ---------------- Party Opening ----------------
-        $rowpartyopeningmetal = branch_scope(DB::table('tbl_party'), 'branch', $branch)
-            ->selectRaw('sum(metal_opening_balance) as spweight')->first();
         $rowpartyopeningcurrency = branch_scope(DB::table('tbl_party'), 'branch', $branch)
             ->selectRaw('sum(currency_opening_balance) as stotal')->first();
 
-        $metalamount = (float) ($rowpartyopeningmetal->spweight ?? 0);
+        $metalamount = MetalPosition::pick(MetalPosition::partyOpenings($branch), $metal);
         $currencyamount = (float) ($rowpartyopeningcurrency->stotal ?? 0);
 
         $totalmetalamount += $metalamount;
@@ -191,27 +213,23 @@ class ProfitAndLossSheet extends ReportPage
         $rows[] = $row('Account Opening', 0, $currencyamount, url('/accountopenings'));
 
         // ---------------- Metal Stock ----------------
-        $rowavailableitemsbarcode = branch_scope(DB::table('tbl_item_barcode'), 'branch', $branch)
-            ->where('available', 0)->selectRaw('sum(pweight) as spweight')->first();
-        $rowavailableitemsnonbarcode = branch_scope(DB::table('tbl_item_nonbarcode'), 'branch', $branch)
-            ->selectRaw('sum(rem_pweight) as spweight')->first();
-
-        $metalamount = (float) ($rowavailableitemsbarcode->spweight ?? 0) + (float) ($rowavailableitemsnonbarcode->spweight ?? 0);
+        // the available barcodes + the non-barcoded stock left, by the metal of their items
+        $metalamount = MetalPosition::pick(MetalPosition::stock($branch), $metal);
 
         $totalmetalamount += $metalamount;
 
         $rows[] = $row('Metal Stock', $metalamount, 0, ItemResource::getUrl('index'));
 
         // ---------------- Party Balance ----------------
-        $metalamount = 0;
         $currencyamount = 0;
+        $parties = branch_scope(DB::table('tbl_party'), 'branch', $branch)->get();
 
-        foreach (branch_scope(DB::table('tbl_party'), 'branch', $branch)->get() as $rowparty) {
-            // Legacy passed ($_GET['fromdate'], $_GET['todate']) to a helper that only takes a
-            // to-date, so the from-date acted as the to-date.
+        // Legacy passed ($_GET['fromdate'], $_GET['todate']) to a helper that only takes a
+        // to-date, so the from-date acted as the to-date.
+        $metalamount = MetalPosition::pick(MetalPosition::partyBalances($parties->pluck('id'), $getfromdate), $metal);
+
+        foreach ($parties as $rowparty) {
             $balances = $this->partBal($rowparty->id, $getfromdate);
-
-            $metalamount += (float) $balances[1];
 
             $rowcurrency = $this->currency($rowparty->currency);
 
@@ -238,7 +256,7 @@ class ProfitAndLossSheet extends ReportPage
 
         return [
             'rows' => $rows,
-            'totals' => CompanyBalanceSheet::totals($totalmetalamount, $totalcurrencyamount, $amount_accuracy, $base),
+            'totals' => CompanyBalanceSheet::totals($totalmetalamount, $totalcurrencyamount, $amount_accuracy, $base, $metal),
         ];
     }
 
@@ -252,10 +270,10 @@ class ProfitAndLossSheet extends ReportPage
         );
     }
 
-    /** The rate block + the always-zero summary boxes of the legacy page. */
+    /** The rate block of the open metal tab (the legacy gold one on Gold) + the always-zero summary boxes. */
     public function valuation(): array
     {
-        return LegacyMetalRates::rates();
+        return CompanyBalanceSheet::metalRates($this->metalTabs());
     }
 
     public function summaryHeading(): string
@@ -271,7 +289,7 @@ class ProfitAndLossSheet extends ReportPage
             ->striped()
             ->columns([
                 TextColumn::make('type')->label('Type'),
-                self::cell('metal', 'Metal Amount')->alignEnd(),
+                self::cell('metal', $this->metalTabs()->isAll() ? 'Metal Value' : 'Metal Amount')->alignEnd(),
                 self::cell('currency', 'Currency Amount')->alignEnd(),
             ])
             ->recordActions([
