@@ -375,6 +375,13 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/partybalances1', [Pages\Partybalances1Controller::class, 'index'])->name('partybalances1');
         Route::get('/partybalancesbysalesman', [Pages\PartybalancesbysalesmanController::class, 'index'])->name('partybalancesbysalesman');
         Route::get('/partyopenings', [Pages\PartyopeningsController::class, 'index'])->name('partyopenings');
+        // Report Center > Opening Balances (phase 3; allowed by Party / Account Openings, Opening Stock by Open Metal: EnsureAllowedUrl::ANY_OF)
+        Route::get('/openingbalancesummary', [Pages\OpeningbalancereportsController::class, 'summary'])->name('openingbalancesummary');
+        Route::get('/openingbalancesbyaccount', [Pages\OpeningbalancereportsController::class, 'accounts'])->name('openingbalancesbyaccount');
+        Route::get('/customeropeningbalances', [Pages\OpeningbalancereportsController::class, 'customers'])->name('customeropeningbalances');
+        Route::get('/vendoropeningbalances', [Pages\OpeningbalancereportsController::class, 'vendors'])->name('vendoropeningbalances');
+        Route::get('/openingstock', [Pages\OpeningbalancereportsController::class, 'stock'])->name('openingstock');
+        Route::get('/openingbalanceregister', [Pages\OpeningbalancereportsController::class, 'register'])->name('openingbalanceregister');
         Route::get('/partystatement', [Pages\PartystatementController::class, 'index'])->name('partystatement');
         Route::get('/partystatement1', [Pages\Partystatement1Controller::class, 'index'])->name('partystatement1');
         Route::get('/profitandlosssheet', [Pages\ProfitandlosssheetController::class, 'index'])->name('profitandlosssheet');

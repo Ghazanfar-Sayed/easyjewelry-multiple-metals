@@ -491,6 +491,8 @@
                 'reportssales'         => $page([...$salesReports, ...$purchaseReports]),
                 'reportsstock'         => $page(['viewitems', 'stockaging', 'fixingreport']),
                 'reportsaccountant'    => $page(['partybalances', 'accountbalances', 'profitandlosssheet', 'viewparties']) || $isAdmin,
+                // Report Center > Opening Balances (added after the port: the opening balance reports, EnsureAllowedUrl::ANY_OF)
+                'reportsopenings'      => $page(['partyopenings', 'accountopenings', 'openmetal', 'viewopeningsm']),
                 // VAT Center (added after the port): the return, the codes, the VAT Report and the page of each of its lines
                 'vatfiling'            => $page('vatreport'),
                 'vatcodes'             => $can('vat_code.create') || $page('viewvatcodes'),
@@ -508,7 +510,7 @@
                 'inventory' => $nav['transfers'] || $nav['stocktakings'] || $nav['locations'] || $nav['items'] || $nav['barcodes'],
                 'metal'     => $nav['metaltransactions'] || $nav['fixings'] || $nav['exchanges'] || $nav['revaluations'] || $nav['trading'],
                 'accounts'  => $nav['currencytransactions'] || $nav['cheques'] || $nav['banktransfers'] || $nav['journals'] || $nav['accounts'] || $nav['openings'],
-                'reports'   => $nav['reportsfinancial'] || $nav['reportssales'] || $nav['reportsstock'] || $nav['reportsaccountant'],
+                'reports'   => $nav['reportsfinancial'] || $nav['reportssales'] || $nav['reportsstock'] || $nav['reportsaccountant'] || $nav['reportsopenings'],
                 'vat'       => $nav['vatfiling'] || $nav['vatcodes'] || $nav['vatregisters'],
                 'admin'     => $nav['users'] || $nav['settings'] || $nav['shopify'] || $nav['ai'],
             ];
@@ -1815,6 +1817,66 @@
                     <a href="{{ url('/reportschedules') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Report Schedules</p>
+                    </a>
+                  </li>
+                  @endif
+                </ul>
+              </li>
+        @endif
+
+        {{-- Added after the port: QuickBooks Report Center > Opening Balances (App\Services\OpeningBalanceReports) --}}
+        @if ($nav['reportsopenings'])
+              <li class="nav-item">
+                <a  class="nav-link">
+                  <i class="nav-icon fas fa-flag"></i>
+                  <p>Opening Balances<i class="right fas fa-angle-left"></i></p>
+                </a>
+                <ul class="nav nav-treeview">
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/openingbalancesummary') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Opening Balance Summary</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/openingbalancesbyaccount') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Opening Balances by Account</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/customeropeningbalances') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Customer Opening Balances</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/vendoropeningbalances') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Vendor Opening Balances</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['openmetal', 'viewopeningsm']))
+                  <li class="nav-item">
+                    <a href="{{ url('/openingstock') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Opening Stock</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/openingbalanceregister') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Opening Balance Register</p>
                     </a>
                   </li>
                   @endif

@@ -79,7 +79,7 @@ class AdminPanelProvider extends PanelProvider
         'accounts' => ['label' => 'Account Center', 'icon' => Heroicon::OutlinedWallet, 'fa' => 'fa-wallet',
             'groups' => ['Currency Transactions', 'Cheques', 'Bank Transfers', 'Journals', 'Accounts', 'Openings']],
         'reports' => ['label' => 'Report Center', 'icon' => Heroicon::OutlinedChartPie, 'fa' => 'fa-chart-pie',
-            'groups' => ['Company & Financial', 'Sales & Purchases', 'Stock & Metal', 'Accountant']],
+            'groups' => ['Company & Financial', 'Sales & Purchases', 'Stock & Metal', 'Accountant', 'Opening Balances']],
         'vat' => ['label' => 'VAT Center', 'icon' => Heroicon::OutlinedPercentBadge, 'fa' => 'fa-percent',
             'groups' => ['VAT Filing', 'VAT Codes', 'VAT Registers']],
         'admin' => ['label' => 'Admin Center', 'icon' => Heroicon::OutlinedAdjustmentsHorizontal, 'fa' => 'fa-user-cog',
@@ -150,6 +150,7 @@ class AdminPanelProvider extends PanelProvider
         'Sales & Purchases' => Heroicon::OutlinedDocumentChartBar,  // fa-file-invoice
         'Stock & Metal' => Heroicon::OutlinedCubeTransparent,       // fa-cubes
         'Accountant' => Heroicon::OutlinedCalculator,               // fa-calculator
+        'Opening Balances' => Heroicon::OutlinedFlag,               // fa-flag (QuickBooks Report Center > Opening Balances)
         // VAT Center
         'VAT Filing' => Heroicon::OutlinedDocumentCheck,            // fa-file-signature
         'VAT Codes' => Heroicon::OutlinedTag,                       // fa-tags

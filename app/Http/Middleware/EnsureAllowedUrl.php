@@ -94,10 +94,30 @@ class EnsureAllowedUrl
         'generalbacarchive' => 'generalbac',
     ];
 
-    /** The legacy page (without ".php") whose permission opens "/$page". */
+    /**
+     * Pages added after the port that any ONE of several legacy pages opens ("/<key>" is granted by
+     * any "<value>.php"): the opening balance reports follow the Opening Balances page (Party Openings
+     * or Account Openings; Opening Stock: Open Metal or View Openings).
+     */
+    protected const ANY_OF = [
+        'openingbalancesummary' => ['partyopenings', 'accountopenings'],
+        'openingbalancesbyaccount' => ['partyopenings', 'accountopenings'],
+        'customeropeningbalances' => ['partyopenings', 'accountopenings'],
+        'vendoropeningbalances' => ['partyopenings', 'accountopenings'],
+        'openingbalanceregister' => ['partyopenings', 'accountopenings'],
+        'openingstock' => ['openmetal', 'viewopeningsm'],
+    ];
+
+    /** The legacy page (without ".php") whose permission opens "/$page" (the first one of ANY_OF). */
     public static function legacyPage(string $page): string
     {
-        return self::ALIASES[$page] ?? $page;
+        return self::ALIASES[$page] ?? self::ANY_OF[$page][0] ?? $page;
+    }
+
+    /** @return list<string> the legacy pages (without ".php") any one of which opens "/$page" */
+    public static function legacyPages(string $page): array
+    {
+        return self::ANY_OF[$page] ?? [self::legacyPage($page)];
     }
 
     public function handle(Request $request, Closure $next): Response
@@ -117,9 +137,9 @@ class EnsureAllowedUrl
 
         $path = trim($request->path(), '/');
         $page = $path === '' ? 'index' : basename($path);
-        $legacyName = self::legacyPage($page).'.php';
+        $legacyNames = array_map(fn (string $legacy): string => $legacy.'.php', self::legacyPages($page));
 
-        if (! in_array($legacyName, $allowed, true)) {
+        if (array_intersect($legacyNames, $allowed) === []) {
             return redirect('/');
         }
 
