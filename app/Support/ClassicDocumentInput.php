@@ -98,6 +98,8 @@ class ClassicDocumentInput
         [$typeField, $taxField, $noun] = self::KINDS[$kind];
 
         return self::check($request, $typeField, $taxField, $rateField, $noun)
+            // Hedge fixes the price of Unfix gold only, at the bill's rate (App\Support\HedgeFixing)
+            ?? ($kind === 'bill' ? HedgeFixing::error($request->input('billtype'), $request->input('billhedgetype'), $request->input('metalozrate', 0), $noun) : null)
             // FTA plan R1.1: a tax code chosen for a line (permission, an active code, a reason)
             ?? TaxCodeOverride::requestError($request, $kind, (int) $request->input($taxField, 1) !== 2);
     }

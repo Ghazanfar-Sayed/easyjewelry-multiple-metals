@@ -7,6 +7,7 @@ use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
 use App\Support\DocumentFixing;
+use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
@@ -247,13 +248,13 @@ class EditbillController extends PageController
                     }
                 }
 
-                if ($request->input('billhedgetype') == 1) {
+                // Hedge fixes the price of the Unfix gold at the bill's rate: a Buy, so the supplier's grams
+                // become money owed to them (App\Support\HedgeFixing; a Fix bill is refused before this)
+                if (HedgeFixing::raises($request->input('billtype'), $request->input('billhedgetype'))) {
                     $amount = (float) $request->input('subtotalamountshow', 0) - array_sum($producttotalmaking);
                     $memo = 'Bill #'.$bill_id;
-                    $type = 1;
 
-                    DocumentFixing::raise([
-                        'type' => $type,
+                    DocumentFixing::raise('bill', [
                         'fixingrefnumber' => $memo,
                         'metalozrate' => (float) $request->input('metalozrate', 0),
                         'metalgrate' => (float) $request->input('metalgrate', 0),

@@ -8,6 +8,7 @@ use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
 use App\Support\DocumentFixing;
 use App\Support\EInvoiceSettings;
+use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\TaxCodeOverride;
@@ -241,15 +242,13 @@ class EditinvoiceController extends PageController
                 }
             }
 
-            if ($request->input('invoicehedgetype') == 1) {
+            // Hedge fixes the price of the Unfix gold at the invoice's rate: a Sell, so the customer's grams
+            // become money owed to us (App\Support\HedgeFixing; a Fix invoice is refused before this)
+            if (HedgeFixing::raises($request->input('invoicetype'), $request->input('invoicehedgetype'))) {
                 $amount = (float) $request->input('subtotalamountshow') - array_sum($producttotalmaking);
                 $memo = 'Invoice #'.$invoice_id;
 
-                DocumentFixing::raise([
-                    // the hedge of a sale is a buy-back: type 0 = Buy (Currency to Metal). The column is
-                    // NOT NULL without a default, so leaving it out only works while the connection is
-                    // not in strict mode (config/database.php 'strict' => false).
-                    'type' => 0,
+                DocumentFixing::raise('invoice', [
                     'fixingrefnumber' => $memo,
                     'metalozrate' => (float) $request->input('metalozrate'),
                     'metalgrate' => (float) $request->input('metalgrate'),

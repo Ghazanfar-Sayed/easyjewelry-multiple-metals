@@ -114,6 +114,11 @@ class ClassicInvoiceInput
             return $dueError;
         }
 
+        // Hedge fixes the price of Unfix gold only, at the invoice's rate (App\Support\HedgeFixing)
+        if (($hedgeError = HedgeFixing::error($request->input('invoicetype'), $request->input('invoicehedgetype'), $request->input('metalozrate', 0), 'invoice')) !== null) {
+            return $hedgeError;
+        }
+
         // FTA plan R1.1: a tax code chosen for a line (permission, an active code, a reason)
         return TaxCodeOverride::requestError($request, 'invoice', (int) $request->input('invoicetax') === 1);
     }

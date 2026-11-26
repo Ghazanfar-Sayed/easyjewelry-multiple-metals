@@ -2698,6 +2698,11 @@ $(document).ready(function(){
   // choosing Unfix zeroes the document's Rate (Ounce) and locks both rate boxes, which
   // makes the line's metal value 0 and leaves the making equal to what was typed.
   // Choosing Fix again puts the rate back.
+  //
+  // Hedge (tbl_invoice.invoicehedgetype / tbl_bill.billhedgetype: 1 = Hedge, 2 = W/O Hedge) fixes
+  // the price of that Unfix gold at the document's own rate (App\Support\HedgeFixing): the grams
+  // become money owed. So an Unfix + Hedge document keeps its Rate (Ounce) like a Fix one, and Hedge
+  // is not offered on a Fix document, which is priced already (the server refuses both mistakes).
   // ---------------------------------------------------------------------------
   window.ejDefaultOunceRate = {{ (float) fetchgoldrate() }};
 
@@ -2707,33 +2712,74 @@ $(document).ready(function(){
     return $type.length > 0 && String($type.val()) === '1';
   };
 
+  window.ejIsHedged = function () {
+    var $hedge = $('#invoicehedgetype, #billhedgetype').first();
+
+    return $hedge.length > 0 && String($hedge.val()) === '1';
+  };
+
+  // Hedge only on Unfix. initial = the page has just opened: a saved Fix + Hedge document (made before
+  // the rule) is left as it is, with the reason shown, so the user chooses what to save it as.
+  window.ejApplyHedgeRule = function (initial) {
+    var $type = $('#invoicetype, #billtype').first();
+    var $hedge = $('#invoicehedgetype, #billhedgetype').first();
+
+    if (! $type.length || ! $hedge.length) {
+      return;
+    }
+
+    var fix = String($type.val()) === '2';
+
+    if (fix && String($hedge.val()) === '1' && initial !== true) {
+      $hedge.val('2');
+    }
+
+    var stuck = fix && String($hedge.val()) === '1';   // only an old document, on opening
+    $hedge.find('option[value="1"]').prop('disabled', fix && ! stuck);
+
+    var $note = $hedge.siblings('.ej-hedge-note');
+    if (! $note.length) {
+      $note = $('<small class="ej-hedge-note d-block"></small>').insertAfter($hedge);
+    }
+    $note.toggleClass('text-danger', stuck).toggleClass('text-muted', ! stuck)
+      .text(stuck ? 'Hedge is for Unfix gold only: choose W/O Hedge, or make it Unfix.'
+        : (fix ? 'Hedge is for Unfix gold only' : 'Hedge fixes the gold at the Rate (Ounce)'));
+  };
+
   window.ejApplyFixType = function () {
+    window.ejApplyHedgeRule();
+
     var $oz = $('#metalozrate');
 
     if (! $oz.length) {
       return;
     }
 
-    var unfix = window.ejIsUnfix();
+    // an Unfix document prices no gold, unless it is hedged: then the rate fixes it
+    var unpriced = window.ejIsUnfix() && ! window.ejIsHedged();
     var element = AutoNumeric.getAutoNumericElement('#metalozrate');
     var set = function (value) { element ? element.set(value) : $oz.val(value); };
 
-    if (unfix) {
+    if (unpriced) {
       if (window.ejNum($oz.val()) > 0) {
-        $oz.data('ej-fix-rate', window.ejNum($oz.val()));   // remember it for Fix
+        $oz.data('ej-fix-rate', window.ejNum($oz.val()));   // remember it for Fix / Hedge
       }
       set(0);
     } else if (! (window.ejNum($oz.val()) > 0)) {
       set(window.ejNum($oz.data('ej-fix-rate')) || window.ejDefaultOunceRate);
     }
 
-    $('#metalozrate, #metalgrate').prop('readonly', unfix).toggleClass('ej-rate-locked', unfix);
-    $('.ej-karat-link').prop('disabled', unfix);   // an Unfix document prices no gold either way
+    $('#metalozrate, #metalgrate').prop('readonly', unpriced).toggleClass('ej-rate-locked', unpriced);
+    $('.ej-karat-link').prop('disabled', unpriced);   // an unpriced Unfix document prices no gold either way
 
     $oz.trigger('change');   // recomputes Rate (g) and every line of the document
   };
 
-  $(document).on('change', '#invoicetype, #billtype, #salesreturntype, #purchasereturntype', window.ejApplyFixType);
+  $(document).on('change', '#invoicetype, #billtype, #salesreturntype, #purchasereturntype, #invoicehedgetype, #billhedgetype', window.ejApplyFixType);
+
+  // every page with a Hedge select (entry and edit) opens with the rule shown, after its own ready
+  // handlers have filled the selects
+  setTimeout(function () { window.ejApplyHedgeRule(true); }, 0);
 
   @if (in_array(request()->path(), ['createinvoice', 'createinvoice1', 'createinvoice2', 'createinvoicewholesale', 'enterbill', 'enterbill1', 'enterbillwholesale', 'entersalesreturn', 'entersalesreturn1', 'entersalesreturn2', 'enterpurchasereturn'], true))
     // Entry pages start in the state their Fix / Unfix select already shows. Edit and view

@@ -44,8 +44,8 @@ final class OpeningPricing
 
     public const NO_HEDGE = 2;
 
-    /** tbl_fix_metal.type of a hedge fixing: 0 = Buy (Currency to Metal) */
-    public const HEDGE_FIXING_TYPE = 0;
+    /** tbl_fix_metal.type of a hedge fixing: 0 = Buy (Currency to Metal), as App\Support\HedgeFixing::type('opening') */
+    public const HEDGE_FIXING_TYPE = HedgeFixing::BUY;
 
     public const TYPES = [self::UNFIX => 'Unfix', self::FIX => 'Fix'];
 
@@ -232,8 +232,7 @@ final class OpeningPricing
 
         $memo = 'Opening #'.$openingId;
 
-        return DocumentFixing::raise([
-            'type' => self::HEDGE_FIXING_TYPE,
+        return DocumentFixing::raise('opening', [
             'fixingrefnumber' => $memo,
             'metalozrate' => (float) $opening->metalozrate,
             'metalgrate' => (float) $opening->metalgrate,

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\MetalLedgerService;
 use App\Support\BalanceCache;
 use App\Support\DocumentFixing;
+use App\Support\HedgeFixing;
 use App\Support\Metal;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -97,7 +98,8 @@ class MetalFixingPerMetalTest extends TestCase
     }
 
     /**
-     * What the Classic Enter Bill posts for non-barcode lines, "With Hedge": line => [item, pweight,
+     * What the Classic Enter Bill posts for non-barcode lines, Unfix "With Hedge" (Hedge fixes the price
+     * of Unfix gold, App\Support\HedgeFixing): line => [item, pweight,
      * subtotal, making]; the metal value of a line is its subtotal − making.
      *
      * @param  array<string, array{0: float, 1: float, 2: float}>  $lines
@@ -106,7 +108,7 @@ class MetalFixingPerMetalTest extends TestCase
     {
         $form = [
             'saveenterbill' => 1, 'enterbillbranch' => $this->branch,
-            'billtype' => 2, 'billhedgetype' => 1, 'billtax' => 2, 'billrefnumber' => $ref,
+            'billtype' => 1, 'billhedgetype' => 1, 'billtax' => 2, 'billrefnumber' => $ref,
             'metalozrate' => self::OZ_RATE, 'metalgrate' => $this->gRate(), 'metalexchangerate' => self::USD_AED,
             'date' => '10/04/2026', 'party' => $this->party, 'currency' => 1, 'exchangerateenterbill' => 1,
             'billpurchaser' => 1, 'roundingamount' => 0,
@@ -177,8 +179,8 @@ class MetalFixingPerMetalTest extends TestCase
         $this->assertEqualsWithDelta(TransactionMath::gToOz(3.5, self::USD_AED), (float) $silver->metalozrate, 1e-9);
 
         foreach ([$gold, $silver] as $fixing) {
-            // a bill's hedge: type 1, the bill's ref, the bill's party and branch
-            $this->assertSame(1, (int) $fixing->type);
+            // a bill's hedge: a Buy (App\Support\HedgeFixing), the bill's ref, the bill's party and branch
+            $this->assertSame(HedgeFixing::BUY, (int) $fixing->type);
             $this->assertSame('Bill #'.$bill->id, $fixing->fixingrefnumber);
             $this->assertSame($this->party, (int) $fixing->party);
             $this->assertSame($this->branch, (int) $fixing->branch);
@@ -205,7 +207,7 @@ class MetalFixingPerMetalTest extends TestCase
             'taxable' => 1, 'totalmaking' => $making, 'unitmaking' => $making / $gweight, 'barcodeable' => 2, 'pieces' => [],
         ];
         $data = BillWriter::normalize([
-            'branch' => $this->branch, 'billtype' => 2, 'billhedgetype' => 1, 'billtax' => 2, 'billrefnumber' => 'FPM-PANEL',
+            'branch' => $this->branch, 'billtype' => 1, 'billhedgetype' => 1, 'billtax' => 2, 'billrefnumber' => 'FPM-PANEL',
             'metalozrate' => self::OZ_RATE, 'metalgrate' => $this->gRate(), 'metalexchangerate' => self::USD_AED, 'karatrates' => false,
             'date' => '10/04/2026', 'party' => $this->party, 'currency' => 1, 'exchangerate' => 1, 'purchaser' => 1, 'roundoff' => 0, 'payments' => [],
             'details' => [$line('gold', 30, 500), $line('silver', 70, 100)],
@@ -241,6 +243,24 @@ class MetalFixingPerMetalTest extends TestCase
         // a save of the bill rewrites them: still one per metal, no more
         BillWriter::update($billId, BillWriter::normalize(['id' => $billId] + $data, BillMath::WHOLESALE, 'edit'), 1);
         $this->assertCount(2, $this->fixingsOfBill($billId));
+    }
+
+    public function test_every_per_metal_fixing_takes_the_hedge_direction_of_its_document(): void
+    {
+        // App\Support\HedgeFixing is the one source of the direction: bill and opening Buy, invoice Sells
+        $lines = [
+            ['item_id' => $this->item['gold'], 'pweight' => 30, 'subtotal' => 9000, 'totalmaking' => 500],
+            ['item_id' => $this->item['silver'], 'pweight' => 70, 'subtotal' => 345, 'totalmaking' => 100],
+        ];
+        $row = ['type' => 99, 'fixingrefnumber' => 'FPM-DIR', 'metalozrate' => self::OZ_RATE, 'metalgrate' => $this->gRate(),
+            'metalexchangerate' => self::USD_AED, 'date' => '2026-04-10', 'party' => $this->party, 'currency' => 1, 'exchangerate' => 1,
+            'memo' => 'FPM-DIR', 'pweight' => 100, 'amount' => 8745, 'invoice_id' => 0, 'bill_id' => 0, 'branch' => $this->branch, 'creator' => 1];
+
+        foreach (['bill' => HedgeFixing::BUY, 'invoice' => HedgeFixing::SELL, 'opening' => HedgeFixing::BUY] as $document => $type) {
+            $ids = DocumentFixing::raise($document, $row, $lines);
+            $this->assertCount(2, $ids, $document.': one fixing per metal');
+            $this->assertSame([$type, $type], DB::table('tbl_fix_metal')->whereIn('id', $ids)->orderBy('id')->pluck('type')->map(fn ($t) => (int) $t)->all(), $document);
+        }
     }
 
     public function test_a_one_metal_bill_raises_the_one_fixing_it_always_did(): void

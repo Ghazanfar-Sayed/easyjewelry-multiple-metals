@@ -39,14 +39,17 @@ use Illuminate\Support\Facades\DB;
 final class DocumentFixing
 {
     /**
-     * Insert the fixing(s) of a hedged document.
+     * Insert the fixing(s) of a hedged document. Every row (one per metal) takes its Buy / Sell type
+     * from App\Support\HedgeFixing::type($document): a bill or an opening Buys, an invoice Sells.
      *
-     * @param  array<string, mixed>  $row  the one row the document raised before (every column but metal_type_id)
+     * @param  string  $document  'bill', 'invoice' or 'opening'
+     * @param  array<string, mixed>  $row  the one row the document raised before (every column but type and metal_type_id)
      * @param  iterable<array<string, mixed>>  $lines  each line's item_id, pweight, subtotal and totalmaking
      * @return list<int> the tbl_fix_metal ids, first metal first
      */
-    public static function raise(array $row, iterable $lines): array
+    public static function raise(string $document, array $row, iterable $lines): array
     {
+        $row['type'] = HedgeFixing::type($document);
         $parts = self::parts($lines);
 
         if (count($parts) < 2) {
