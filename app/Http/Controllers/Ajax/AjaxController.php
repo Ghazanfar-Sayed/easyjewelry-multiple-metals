@@ -7,8 +7,8 @@ use App\Exceptions\EditConflictException;
 use App\Exceptions\JournalEntryException;
 use App\Filament\Support\LegacyOptions;
 use App\Http\Controllers\Controller;
-use App\Models\MetalType;
 use App\Models\Account;
+use App\Models\MetalType;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
@@ -27,6 +27,7 @@ use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
 use App\Support\MetalTransactionKind;
+use App\Support\OpeningPricing;
 use App\Support\PhoneNumber;
 use App\Support\PostedDocument;
 use App\Support\ReturnNote;
@@ -383,6 +384,8 @@ class AjaxController extends Controller
                     DB::table('tbl_opening')->where('id', $id)->delete();
                     recordOpeningAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_opening_details')->where('opening_id', $id)->delete();
+                    // the hedge fixings go with the opening, as a bill's do
+                    OpeningPricing::dropHedge((int) $id);
                     break;
 
                 case 15:

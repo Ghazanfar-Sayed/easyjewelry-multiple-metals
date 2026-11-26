@@ -8,6 +8,7 @@ use App\Support\Fifo\Movement;
 use App\Support\Fifo\ReferencePrice;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\OpeningPricing;
 use App\Support\VoidedDocument;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -36,10 +37,11 @@ use Illuminate\Support\Facades\DB;
  *  Value = the piece's own cost (specific identification, no FIFO): its metal at the cost per
  *  pure gram of the bill line it was bought on (line subtotal − making, excl. VAT, in the base
  *  currency) + its making (unitmaking × gweight, as the Trading P&L). A piece with no priced
- *  bill (opening, exchange, sales return, Unfix bill) is DEEMED at the item's average priced
+ *  bill (Unfix opening, exchange, sales return, Unfix bill) is DEEMED at the item's average priced
  *  purchase cost per gram up to that date, else the rate of the item's metal (ReferencePrice:
  *  Gold the gold rate of the date, any other metal today's Metal Types rate per pure gram), and
- *  is flagged.
+ *  is flagged. A Fix metal opening (App\Support\OpeningPricing) is priced like a bill line: its metal at
+ *  the opening line's metal value per pure gram (in the base currency at the opening's rate) + its making.
  *
  * Non-barcoded items (barcodeable = 2) use the twelve sources of fetchavailabilitynonbarcodes()
  * (the Items list stock): the nine document movements of App\Support\Fifo\NonBarcodeMovements,
@@ -136,6 +138,9 @@ class StockLedgerService
     protected ?array $metalOptions = null;
 
     protected ?ReferencePrice $barcodePrices = null;
+
+    /** @var array<int, object> the tbl_opening_details lines of the barcoded pieces of a Fix opening */
+    protected array $openingLines = [];
 
     protected int $seq = 0;
 
@@ -477,7 +482,11 @@ class StockLedgerService
 
         $docs = [];
         foreach ($wanted as $table => $ids) {
-            $columns = $table === 'tbl_bill' ? ['id', 'date', 'billtype', 'metalozrate', 'exchangerate'] : ['id', 'date'];
+            $columns = match ($table) {
+                'tbl_bill' => ['id', 'date', 'billtype', 'metalozrate', 'exchangerate'],
+                'tbl_opening' => ['id', 'date', 'openingtype', 'exchangerate'],
+                default => ['id', 'date'],
+            };
             $docs[$table] = $this->keyed($table, $ids, $columns);
         }
 
@@ -485,6 +494,14 @@ class StockLedgerService
             'tbl_bill_details',
             $rows->filter(fn ($r) => (int) $r->in_type === 1)->pluck('in_ref_details_id')->all(),
             ['id', 'item_id', 'quantity', 'pweight', 'totalmaking', 'subtotal'],
+        );
+
+        // the lines of the pieces of a Fix opening: priced at the opening's rate
+        $fixOpenings = $docs['tbl_opening'] ?? [];
+        $this->openingLines = $this->keyed(
+            'tbl_opening_details',
+            $rows->filter(fn ($r) => (int) $r->in_type === 4 && OpeningPricing::isFix($fixOpenings[(int) $r->in_ref_id] ?? null))->pluck('in_ref_details_id')->all(),
+            ['id', 'quantity', 'pweight', 'metalvalue'],
         );
 
         // ---- posted revaluations, by tbl_item_barcode row ----
@@ -665,6 +682,16 @@ class StockLedgerService
                     ? [$metal / (float) $line->pweight, 0.0, false]
                     : [null, $metal / max(1.0, (float) $line->quantity), false];
             }
+        }
+
+        // a Fix metal opening: the metal value of its line, in the base currency at the opening's rate
+        if ((int) $head->in_type === 4 && OpeningPricing::isFix($opening = $docs['tbl_opening'][(int) $head->in_ref_id] ?? null)
+            && ($line = $this->openingLines[(int) $head->in_ref_details_id] ?? null) !== null) {
+            $metal = max(0.0, (float) $line->metalvalue * self::rate($opening->exchangerate));
+
+            return (float) $line->pweight > self::EPSILON
+                ? [$metal / (float) $line->pweight, 0.0, false]
+                : [null, $metal / max(1.0, (float) $line->quantity), false];
         }
 
         $probe = new Movement((int) $head->item_id, $date !== '' ? $date : date('Y-m-d'), Movement::OPENING, 0.0);

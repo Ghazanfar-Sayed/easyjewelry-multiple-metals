@@ -6,6 +6,7 @@ use App\Models\MetalRevaluation;
 use App\Support\Metal;
 use App\Support\MetalTabs;
 use App\Support\MetalTransactionKind;
+use App\Support\OpeningPricing;
 use App\Support\VoidedDocument;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder;
@@ -37,7 +38,9 @@ use Illuminate\Support\Facades\DB;
  *   Position  Sell      —               In          (closing reverses the position)
  *             Buy       —               Out
  *   Party Opening       —               In credit, Out debit
- *   Metal Opening       In              In          only with a shareholder in its "From"
+ *   Metal Opening Unfix In              In          only with a shareholder in its "From"
+ *                 Fix   In              —           the shareholder is owed money (App\Support\OpeningPricing)
+ *                 Hedge the Unfix rows, plus its Metal Fixing — Buy per metal (Out)
  *   Exchange            In / Out        —
  *   Revaluation         gain In, loss Out
  *   Transfer            In / Out        —           (a single branch only; across all they cancel)
@@ -270,7 +273,11 @@ class MetalLedgerService
         }
     }
 
-    /** A Metal Opening with a shareholder in its "From": the stock comes in and that shareholder is owed it. */
+    /**
+     * A Metal Opening with a shareholder in its "From": the stock comes in and, Unfix, that shareholder
+     * is owed it; a Fix opening owes the shareholder money instead, so its party side is empty
+     * (App\Support\OpeningPricing). A hedged Unfix opening's fixings are fixings() rows.
+     */
     private function metalOpenings(): void
     {
         $rows = branch_scope(
@@ -280,8 +287,8 @@ class MetalLedgerService
         )
             ->where('h.from_party', '<>', 0)
             ->whereBetween('h.date', [self::EPOCH, $this->to])
-            ->groupBy('h.id', 'h.date', 'h.from_party')
-            ->get(['h.id', 'h.date', 'h.from_party', DB::raw('coalesce(sum(d.pweight), 0) as total'), ...$this->lineSums('d.pweight')]);
+            ->groupBy('h.id', 'h.date', 'h.from_party', 'h.openingtype')
+            ->get(['h.id', 'h.date', 'h.from_party', 'h.openingtype', DB::raw('coalesce(sum(d.pweight), 0) as total'), ...$this->lineSums('d.pweight')]);
 
         foreach ($rows as $row) {
             // this metal's lines (App\Support\Metal), like a document
@@ -290,7 +297,8 @@ class MetalLedgerService
                 continue;
             }
 
-            $this->add('metal_opening', $row->date, (int) $row->id, 'Metal Opening', '', (int) $row->from_party, $metal, $metal, ['viewopening', (int) $row->id]);
+            $fix = OpeningPricing::isFix($row);
+            $this->add('metal_opening', $row->date, (int) $row->id, $fix ? 'Metal Opening (Fix)' : 'Metal Opening', '', (int) $row->from_party, $metal, $fix ? 0.0 : $metal, ['viewopening', (int) $row->id]);
         }
     }
 

@@ -8,8 +8,10 @@ use App\Filament\Resources\Openings\Schemas\OpeningForm;
 use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
+use App\Filament\Support\KaratPricing;
 use App\Models\Opening;
 use App\Support\Legacy;
+use App\Support\OpeningPricing;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -45,8 +47,9 @@ class CreateOpening extends CreateRecord
     /**
      * Write a new metal opening — the one write of Open Metal, shared with Openings > Opening Balances
      * (its Stock tab): the header (OpeningForm::headerTotals()), each line through
-     * ExchangeMath::applyOpeningLine() (barcodes for the pieces, non-barcode stock blended in) and the
-     * "Added" audit snapshot, in one transaction. The caller runs OpeningForm::validate($data, isNew: true)
+     * ExchangeMath::applyOpeningLine() (barcodes for the pieces, non-barcode stock blended in), the metal
+     * value / hedge fixings of a Fix or hedged opening (OpeningPricing::sync()) and the "Added" audit
+     * snapshot, in one transaction. The caller runs OpeningForm::validate($data, isNew: true)
      * and the closing-date guard first. Returns [opening id, barcodes created].
      *
      * @return array{0: int, 1: int}
@@ -65,6 +68,9 @@ class CreateOpening extends CreateRecord
             foreach ((array) ($data['lines'] ?? []) as $line) {
                 $created += ExchangeMath::applyOpeningLine($id, $branch, $line);
             }
+
+            // Fix / Hedge: the metal value of the lines and the hedge fixings (App\Support\OpeningPricing)
+            OpeningPricing::sync((int) $id, KaratPricing::linked($data));
 
             recordOpeningAudit($id, 'Added', Legacy::userId());
 

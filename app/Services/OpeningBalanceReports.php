@@ -190,10 +190,10 @@ final class OpeningBalanceReports
                     array_keys($metals), $metals),
                 ['from', 'Balanced by', 'text'],
             ],
-            self::STOCK => [['date', 'Date', 'date'], ['reference', 'Reference', 'text'], ['branch', 'Branch', 'text'], ['item', 'Item', 'text'],
+            self::STOCK => [['date', 'Date', 'date'], ['reference', 'Reference', 'text'], ['opening_type', 'Fix / Unfix', 'text'], ['branch', 'Branch', 'text'], ['item', 'Item', 'text'],
                 ['description', 'Description', 'text'], ['karat', 'Karat', 'text'], ['purity', 'Purity', 'purity'], ['quantity', 'Pieces', 'count'],
                 ['gweight', 'Gross weight', 'grams'], ['pweight', 'Pure weight', 'grams'], ['unitmaking', 'Unit making', 'money'],
-                ['making', 'Making', 'money'], ['from', 'Shareholder', 'text']],
+                ['making', 'Making', 'money'], ['metalvalue', 'Metal value (Fix)', 'money'], ['from', 'Shareholder', 'text']],
             default => [['date', 'Date', 'date'], ['reference', 'Reference', 'text'], ['kind', 'Kind', 'text'], ['name', 'Name', 'text'], ['type', 'Type', 'text'],
                 ['branch', 'Branch', 'text'], ['entered', 'Entered in', 'entered'], ['grams', 'Grams (per metal)', 'text'], ['debit', 'Debit', 'money'],
                 ['credit', 'Credit', 'money'], ['from', 'Balanced by', 'text'], ['editor', 'Entered by', 'text']],
@@ -272,8 +272,9 @@ final class OpeningBalanceReports
         $home = $this->homeCurrency();
         $accounts = [];
         foreach ($this->entries() as $e) {
-            foreach ($e['lines'] as $i => $line) {
-                [$key, $name, $type, $currency] = $this->ledgerAccount($e, $line, $i === 0, $home);
+            foreach ($e['lines'] as $line) {
+                // the opening's own side(s) — a Fix metal opening has two: making and metal — then the balancing one
+                [$key, $name, $type, $currency] = $this->ledgerAccount($e, $line, ! $line['balancing'], $home);
                 $accounts[$key] ??= ['_kind' => 'row', 'account' => $name, 'type' => $type, 'currency' => $currency, 'openings' => 0, 'debit' => 0.0, 'credit' => 0.0];
                 $accounts[$key]['openings']++;
                 $accounts[$key]['debit'] += (float) $line['debit'];
@@ -309,7 +310,7 @@ final class OpeningBalanceReports
         if ($own) {
             return match (true) {
                 $e['kind'] === OpeningBalances::ACCOUNT => ['a'.$e['id'], (string) $e['name'], (string) $e['type_label'], (string) ($e['currency_abb'] ?: $home)],
-                $e['kind'] === OpeningBalances::METAL => ['m', (string) $line['account'], 'Stock (metal openings: making)', $home],
+                $e['kind'] === OpeningBalances::METAL => ['m:'.$line['account'], (string) $line['account'], $line['account'] === 'Metal Stock Making (Metal Openings)' ? 'Stock (metal openings: making)' : 'Stock (metal openings: Fix metal value)', $home],
                 (bool) $e['partner'] => ['s'.$e['id'], 'Shareholders · '.$e['name'], 'Shareholders (capital)', $home],
                 default => ['t'.$e['party_type'], (string) $line['account'], 'Customers & vendors', 'Party currencies'],
             };
@@ -450,17 +451,20 @@ final class OpeningBalanceReports
                 'pweight' => (float) $item['pweight'],
                 'unitmaking' => (float) $item['unitmaking'],
                 'making' => (float) $item['totalmaking'],
+                // what the shareholder is owed in money for the metal: a Fix opening only (App\Support\OpeningPricing)
+                'metalvalue' => $e['fix'] ? (float) $item['metalvalue'] : 0.0,
+                'opening_type' => (string) $e['opening_type'],
                 'from' => $e['from_name'] !== '' ? (string) $e['from_name'] : 'No shareholder: not posted',
             ];
         }
         uksort($groups, fn ($x, $y) => [$groups[$y]['purity'], $x] <=> [$groups[$x]['purity'], $y]);
 
         $rows = [];
-        $sum = ['quantity' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'making' => 0.0];
-        $blank = ['date' => null, 'reference' => null, 'branch' => null, 'description' => null, 'karat' => null, 'purity' => null, 'unitmaking' => null, 'from' => null];
+        $sum = ['quantity' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'making' => 0.0, 'metalvalue' => 0.0];
+        $blank = ['date' => null, 'reference' => null, 'opening_type' => null, 'branch' => null, 'description' => null, 'karat' => null, 'purity' => null, 'unitmaking' => null, 'from' => null];
         foreach ($groups as $key => $group) {
             usort($group['rows'], fn ($x, $y) => [(string) $x['date'], $x['reference']] <=> [(string) $y['date'], $y['reference']]);
-            $part = ['quantity' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'making' => 0.0];
+            $part = ['quantity' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'making' => 0.0, 'metalvalue' => 0.0];
             foreach ($group['rows'] as $row) {
                 $rows[] = $row;
                 foreach ($part as $col => $v) {
@@ -501,7 +505,8 @@ final class OpeningBalanceReports
                 'reference' => (string) $e['reference'],
                 'kind' => $e['partner'] ? 'Shareholder\'s own opening' : $kinds[$e['kind']],
                 'name' => (string) $e['name'],
-                'type' => (string) $e['type_label'],
+                // a metal opening: Fix / Unfix / Unfix · Hedge (App\Support\OpeningPricing)
+                'type' => (string) $e['type_label'].($e['opening_type'] !== null ? ' · '.$e['opening_type'] : ''),
                 'branch' => (string) $e['branch_name'],
                 'entered' => (float) $e['amount'] != 0 ? abs((float) $e['amount']) : null,
                 'entered_unit' => (string) ($e['currency_abb'] ?: $this->homeCurrency()),

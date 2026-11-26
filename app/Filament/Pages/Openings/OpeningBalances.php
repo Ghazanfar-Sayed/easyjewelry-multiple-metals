@@ -12,6 +12,7 @@ use App\Filament\Resources\Openings\Tables\OpeningsTable;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\ExchangeMath;
+use App\Filament\Support\KaratPricing;
 use App\Models\Account;
 use App\Models\Opening;
 use App\Models\Party;
@@ -23,6 +24,7 @@ use App\Support\EditGuard;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
+use App\Support\OpeningPricing;
 use App\Support\PartyBalanceDisplay;
 use App\Support\VoidedDocument;
 use BackedEnum;
@@ -51,7 +53,9 @@ use UnitEnum;
  *   Customers/Vendors  PartyOpeningAction::save() (Edit Party Opening): currency + metal opening (one metal),
  *                      From = the balancing shareholder; stamped with today, as that modal does
  *   Stock              CreateOpening::store() (Open Metal): ONE metal opening dated the Opening date, From =
- *                      the balancing shareholder, after OpeningForm::validate() and the closing-date guard
+ *                      the balancing shareholder, after OpeningForm::validate() and the closing-date guard;
+ *                      with the Stock tab's own Fix / Unfix, Hedge and Rate (Ounce) (+ Karat Rates switch),
+ *                      the settings of Open Metal (App\Support\OpeningPricing)
  *   Posted openings    View; Edit = the Edit Party / Account Opening modal, a metal opening's edit page;
  *                      Delete = the opening set to zero through the same save (party / account) or the
  *                      metal opening's delete (LegacyDeleter type 14), the reason kept in the audit row
@@ -122,6 +126,18 @@ class OpeningBalances extends Page
     /** @var array<int|string, array{weights?: string, qty?: string, gweight?: string, purity?: string, making?: string}> item id => input */
     public array $stockInputs = [];
 
+    /** Stock tab: Fix / Unfix of the opening stock (App\Support\OpeningPricing; Unfix = grams owed to the shareholder). */
+    public int $stockType = OpeningPricing::UNFIX;
+
+    /** Stock tab: Hedge (Unfix only): one fixing per metal fixes the shareholder's grams into money. */
+    public int $stockHedge = OpeningPricing::NO_HEDGE;
+
+    /** Stock tab: Rate (Ounce) of a Fix / hedged opening stock ($). */
+    public string $stockRate = '';
+
+    /** Stock tab: the Karat Rates switch (on: a Gold line at its karat's rate; off: from the Rate (Ounce)). */
+    public bool $stockKarat = true;
+
     public static function canAccess(): bool
     {
         return LegacyAccess::allows(['partyopenings', 'accountopenings']);
@@ -144,6 +160,20 @@ class OpeningBalances extends Page
         // QuickBooks starts on 1 January of this year
         $this->date = date('Y').'-01-01';
         $this->shareholder = Party::defaultShareholder($this->branch);
+        $this->stockRate = fetchgoldrate() != 0 ? (string) round((float) fetchgoldrate(), (int) cfg('exchange_rate_accuracy', 4)) : '';
+    }
+
+    /** Stock tab: a Fix opening is never hedged. */
+    public function updatedStockType(): void
+    {
+        $this->stockType = OpeningPricing::type($this->stockType);
+        $this->stockHedge = OpeningPricing::hedge($this->stockType, $this->stockHedge);
+    }
+
+    /** Is the opening stock priced (Fix, or Unfix With Hedge)? */
+    public function stockPriced(): bool
+    {
+        return OpeningPricing::priced($this->stockType, $this->stockHedge);
     }
 
     public function updatedBranch(): void
@@ -542,6 +572,8 @@ class OpeningBalances extends Page
 
         $items = DB::table('tbl_item')->whereIn('id', array_map('intval', array_keys($inputs)))->get()->keyBy('id');
         $options = Metal::options();
+        $priced = $this->stockPriced();
+        $header = ['metalozrate' => $this->stockRate, 'exchangerate' => OpeningPricing::partyRate((int) $this->shareholder)];
         $lines = [];
         $metals = [];
         foreach ($inputs as $id => $input) {
@@ -577,18 +609,21 @@ class OpeningBalances extends Page
             $pweight = ExchangeMath::pureWeight($gweight, $purity);
             $total = ExchangeMath::totalMaking($unit, $gweight);
             $metal = Metal::normalise($item->metal_type_id, $options);
+            // Fix / Hedge: the line at the tab's rate, as Open Metal prices it (OpeningPricing::lineValue())
+            $value = $priced ? OpeningPricing::lineValue(['item_id' => (int) $item->id, 'karat' => (string) $item->karat, 'gweight' => $gweight, 'pweight' => $pweight, 'purity' => $purity], $header, $this->stockKarat) : 0.0;
             $lines[] = [
                 'item_id' => (int) $item->id, 'item' => (string) $item->item_code,
                 'description' => (string) ($item->description ?: $item->item_code),
                 'purity' => $purity, 'quantity' => $quantity, 'gweight' => $gweight, 'pweight' => $pweight,
-                'unitmaking' => $unit, 'totalmaking' => $total,
+                'unitmaking' => $unit, 'totalmaking' => $total, 'metalvalue' => $value,
                 'barcodeable' => (int) $item->barcodeable, 'pieces' => $pieces, 'metal' => $metal,
             ];
-            $metals[$metal] ??= ['name' => $options[$metal] ?? Metal::label($metal), 'quantity' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'making' => 0.0];
+            $metals[$metal] ??= ['name' => $options[$metal] ?? Metal::label($metal), 'quantity' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'making' => 0.0, 'metal_value' => 0.0];
             $metals[$metal]['quantity'] += $quantity;
             $metals[$metal]['gweight'] += $gweight;
             $metals[$metal]['pweight'] += $pweight;
             $metals[$metal]['making'] += $total;
+            $metals[$metal]['metal_value'] += $value;
         }
 
         return ['lines' => $lines, 'metals' => $metals, 'error' => null];
@@ -642,10 +677,18 @@ class OpeningBalances extends Page
             $metals = array_map(fn (array $m) => e($m['name']).' <strong class="ej-ob-num">'.number_format($m['gweight'], $wt).' g</strong>'
                 .' <span class="ej-ob-muted">(pure '.number_format($m['pweight'], $wt).' g)</span>', $typed['metals']);
             $making = array_sum(array_column($typed['metals'], 'making'));
+            $value = array_sum(array_column($typed['metals'], 'metal_value'));
             $n = count($typed['lines']);
+            $money = fn (float $v) => '<strong class="ej-ob-num ej-ob-strong">'.$home.' '.number_format($v, $amt).'</strong>';
+            // Fix / Unfix / Hedge (App\Support\OpeningPricing): what the shareholder is owed
+            $owed = match (true) {
+                OpeningPricing::type($this->stockType) === OpeningPricing::FIX => ' Fix: the metal value '.$money($value).' goes to Metal Stock; '.$who.' is owed '.$money($making + $value).' in money and no grams.',
+                $this->stockPriced() => ' Hedge: '.$who.' is owed the grams, fixed into money by one fixing per metal for '.$money($value).'.',
+                default => ' Unfix: '.$who.' is owed the grams.',
+            };
 
             return new HtmlString('<p><strong>'.$n.'</strong> '.($n === 1 ? 'item' : 'items').' entered · '.implode(' · ', $metals).'</p>'
-                .'<p class="ej-ob-muted">Making <strong class="ej-ob-num ej-ob-strong">'.$home.' '.number_format($making, $amt).'</strong> goes to Metal Stock Making, credited to shareholder '.$who.'.</p>');
+                .'<p class="ej-ob-muted">Making '.$money($making).' goes to Metal Stock Making, credited to shareholder '.$who.'.'.$owed.'</p>');
         }
 
         $bar = $this->postBar($tab);
@@ -928,6 +971,12 @@ class OpeningBalances extends Page
             'from_party' => (int) $this->shareholder,
             'date' => $this->date,
             'lines' => array_map(fn (array $l) => array_intersect_key($l, array_flip(['item_id', 'description', 'purity', 'quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'barcodeable', 'pieces'])), $typed['lines']),
+            // Fix / Unfix, Hedge and the rate, as Open Metal posts them (App\Support\OpeningPricing)
+            'openingtype' => OpeningPricing::type($this->stockType),
+            'openinghedgetype' => OpeningPricing::hedge($this->stockType, $this->stockHedge),
+            'metalozrate' => $this->stockRate,
+            'metalexchangerate' => (float) cfg('usd_aed_rate'),
+            KaratPricing::SWITCH => $this->stockKarat,
         ];
 
         try {

@@ -12,6 +12,7 @@ use App\Services\OpeningPieceEditor;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\MetalDocumentSplit;
+use App\Support\OpeningPricing;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
@@ -153,6 +154,13 @@ class OpeningsTable
                 TextColumn::make('id')->label('Opening ID')->sortable()->searchable()->weight('bold'),
                 TextColumn::make('from_party')->label('From')
                     ->state(fn (Opening $record) => Party::nameOf($record->from_party)),
+                // Fix / Unfix and Hedge (App\Support\OpeningPricing), as the bill list shows them
+                TextColumn::make('openingtype')->label('Type')->badge()
+                    ->state(fn (Opening $record) => OpeningPricing::TYPES[OpeningPricing::type($record->openingtype)])
+                    ->color(fn (Opening $record) => OpeningPricing::isFix($record) ? 'success' : 'gray'),
+                TextColumn::make('openinghedgetype')->label('Hedge')
+                    ->state(fn (Opening $record) => OpeningPricing::HEDGES[OpeningPricing::hedge($record->openingtype, $record->openinghedgetype)])
+                    ->color(fn (Opening $record) => OpeningPricing::isHedged($record) ? 'warning' : null),
                 // the metals of the opening's lines; several: each with its gross weight
                 TextColumn::make('metal')->label('Metal')
                     ->visible($showMetals)
@@ -188,6 +196,11 @@ class OpeningsTable
                     ->summarize($showMetals
                         ? self::splitSummary('totalmaking', $amountAccuracy, $currency)
                         : Sum::make()->label('')->formatStateUsing(fn ($state) => LegacyList::amount($state, $amountAccuracy, fetchcurrencyabb(1)))),
+                // the metal at the opening's rate: owed in money on a Fix opening, the fixings' amount on a hedged one
+                TextColumn::make('totalmetalvalue')->label('Metal Value')->sortable()->html()
+                    ->formatStateUsing(fn ($state, Opening $record) => OpeningPricing::priced($record->openingtype, $record->openinghedgetype)
+                        ? LegacyList::amount($state, $amountAccuracy, $currency) : new HtmlString('—'))
+                    ->toggleable(),
                 LegacyList::barcodingStatusColumn(self::IN_TYPE),
                 LegacyList::userColumn('creator', 'Creator'),
                 LegacyList::branchColumn(),

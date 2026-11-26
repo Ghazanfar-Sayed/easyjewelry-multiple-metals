@@ -355,6 +355,37 @@
                 <p class="ej-ob-empty">Opening stock is a metal opening (Open Metal), so it needs the right to enter Open Metal. Ask an administrator, or use Openings &gt; View Openings.</p>
             @else
                 @php $groups = $this->stockGroups(); $typedStock = $this->typedStock(); $typedBy = collect($typedStock['lines'])->keyBy('item_id'); @endphp
+                {{-- Fix / Unfix, Hedge and the Rate (Ounce) of the opening stock, as on Open Metal (App\Support\OpeningPricing) --}}
+                <section class="ej-ob-card ej-ob-settings" aria-label="Opening stock pricing">
+                    <label class="ej-ob-field">Type
+                        <select class="ej-ob-select" wire:model.live="stockType" aria-label="Fix or Unfix">
+                            @foreach (\App\Support\OpeningPricing::TYPES as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        <span class="ej-ob-small ej-ob-muted">{{ (int) $this->stockType === \App\Support\OpeningPricing::FIX ? 'Fix: priced at the rate, the shareholder is owed money, no grams.' : 'Unfix: the shareholder is owed the grams and the making.' }}</span>
+                    </label>
+                    @if ((int) $this->stockType !== \App\Support\OpeningPricing::FIX)
+                        <label class="ej-ob-field">Hedge
+                            <select class="ej-ob-select" wire:model.live="stockHedge" aria-label="Hedge">
+                                @foreach (\App\Support\OpeningPricing::HEDGES as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <span class="ej-ob-small ej-ob-muted">Hedge: one fixing per metal fixes the grams into money.</span>
+                        </label>
+                    @endif
+                    @if ($this->stockPriced())
+                        <label class="ej-ob-field">Rate (Ounce) $
+                            <input class="ej-ob-input ej-ob-input--small" inputmode="decimal" wire:model.live.debounce.500ms="stockRate" aria-label="Rate (Ounce)">
+                            <span class="ej-ob-small ej-ob-muted">Rate (g) AED {{ number_format(\App\Filament\Support\BillMath::gramRateFromOzRate($this->stockRate, cfg('usd_aed_rate')), (int) cfg('exchange_rate_accuracy', 4)) }}</span>
+                        </label>
+                        <label class="ej-ob-field">Karat Rates
+                            <span><input type="checkbox" wire:model.live="stockKarat" aria-label="Karat Rates"> {{ $this->stockKarat ? 'Gold lines at the Karat Rates' : 'Manual: Gold lines from the Rate (Ounce)' }}</span>
+                            <span class="ej-ob-small ej-ob-muted">Other metals at their Metal Types rate.</span>
+                        </label>
+                    @endif
+                </section>
                 <div class="ej-ob-post ej-ob-post--top"><div class="ej-ob-post-text">{{ $this->postBarHtml('stock') }}</div>{{ ($this->postAction)(['tab' => 'stock']) }}</div>
                 <div class="ej-ob-scroll"><table class="ej-ob-table" style="min-width: 1040px">
                     <thead><tr>

@@ -40,7 +40,10 @@
 
             </div>
 
-            <div class="col-md-8"></div>
+            {{-- Fix / Unfix and Hedge, as on Enter Bill (App\Support\OpeningPricing) --}}
+            @include('partials.opening-pricing-header', ['opening' => null])
+
+            <div class="col-md-4"></div>
 
 
             <div class="col-md-2">
@@ -100,7 +103,9 @@
 
           </div>
 
-        <br>
+        {{-- Rate (Ounce) of a Fix / hedged opening, Karat Rates switch, Rate (g), the metal value preview --}}
+        @include('partials.opening-pricing-rates', ['opening' => null, 'branch' => $branch])
+
         <br>
         <table id="table" class="table table-bordered">
           <thead>

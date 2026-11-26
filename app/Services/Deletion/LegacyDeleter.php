@@ -12,6 +12,7 @@ use App\Support\ClosingDate;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
 use App\Support\MetalTransactionKind;
+use App\Support\OpeningPricing;
 use App\Support\PostedDocument;
 use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
@@ -435,6 +436,8 @@ class LegacyDeleter
         DB::table('tbl_opening')->where('id', $id)->delete();
         recordOpeningAudit($id, 'Deleted', $userId, $before);
         DB::table('tbl_opening_details')->where('opening_id', $id)->delete();
+        // the hedge fixings go with the opening, as a bill's do (App\Support\OpeningPricing)
+        OpeningPricing::dropHedge($id);
     }
 
     /** ajaxdelete type 20 (metal stocktaking) */

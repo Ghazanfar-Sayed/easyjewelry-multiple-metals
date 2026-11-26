@@ -98,7 +98,11 @@
 
           </div>
 
-        <br>
+        {{-- Fix / Unfix, Hedge and the rate (App\Support\OpeningPricing) --}}
+        @if ($roweditopening)
+          @include('partials.opening-pricing-view', ['opening' => $roweditopening])
+        @endif
+
         <br>
         <table id="table" class="table table-bordered">
           <thead>

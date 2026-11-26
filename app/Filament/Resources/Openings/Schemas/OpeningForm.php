@@ -3,12 +3,16 @@
 namespace App\Filament\Resources\Openings\Schemas;
 
 use App\Filament\Resources\ExchangeMetals\Schemas\ExchangeMetalForm;
+use App\Filament\Support\BillMath;
 use App\Filament\Support\ExchangeItemPicker;
 use App\Filament\Support\ExchangeMath;
+use App\Filament\Support\KaratPricing;
+use App\Filament\Support\KaratRatesToggle;
 use App\Models\Opening;
 use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\OpeningPricing;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
@@ -42,6 +46,12 @@ use Illuminate\Validation\ValidationException;
  * Added with the metal types: the item select offers the items of the branch's metals only, a new
  * opening refuses any other item (App\Support\Metal, as bills and invoices do) and, when the lines
  * hold more than one metal, the weight totals are given per metal (never one gram total of metals).
+ *
+ * Added with Fix / Unfix (App\Support\OpeningPricing): Enter Bill's header controls - Type (Unfix, the
+ * default / Fix), Hedge (Unfix only), Rate (Ounce) with the Karat Rates switch, Rate (g) and the hidden
+ * $/AED rate. Unfix W/O Hedge carries no rate (the opening of before); Fix prices the metal so the
+ * shareholder is owed money instead of grams; Unfix With Hedge raises a fixing per metal at the rate.
+ * The metal value is worked out again on the server when the opening is saved (OpeningPricing::sync()).
  */
 class OpeningForm
 {
@@ -84,6 +94,8 @@ class OpeningForm
                             ->displayFormat('d/m/Y')
                             ->default(fn () => date('Y-m-d'))
                             ->required(),
+
+                        ...self::pricingFields(),
                     ]),
 
                 Section::make('Items')
@@ -102,8 +114,127 @@ class OpeningForm
                             ->state(fn (Get $get) => self::weightTotal($get('lines'), 'pweight')),
                         TextEntry::make('total_making')->label('Total Making')->weight('bold')
                             ->state(fn (Get $get) => ExchangeMath::fmtAmount(ExchangeMath::openingTotals($get('lines'))['making'])),
+                        TextEntry::make('total_metal_value')
+                            ->label(fn (Get $get) => OpeningPricing::type($get('openingtype')) === OpeningPricing::FIX ? 'Metal Value (owed in money)' : 'Metal Value (fixed by the hedge)')
+                            ->weight('bold')
+                            ->visible(fn (Get $get) => OpeningPricing::priced($get('openingtype'), $get('openinghedgetype')))
+                            ->state(fn (Get $get) => ExchangeMath::fmtAmount(self::metalValue($get))),
+                        TextEntry::make('total_owed')->label('The shareholder is owed')->weight('bold')
+                            ->state(fn (Get $get) => self::owedText($get)),
                     ]),
             ]);
+    }
+
+    /**
+     * Enter Bill's header controls (BillForm): Type, Hedge (Unfix only), Rate (Ounce) + the Karat Rates
+     * switch, Rate (g) and the hidden $/AED rate. The rates are only shown (and required) on a priced
+     * opening: Fix, or Unfix With Hedge.
+     *
+     * @return list<mixed>
+     */
+    public static function pricingFields(): array
+    {
+        $ra = BillMath::rateAccuracy();
+        $priced = fn (Get $get): bool => OpeningPricing::priced($get('openingtype'), $get('openinghedgetype'));
+        // a priced opening with no rate yet takes today's gold rate, as Enter Bill opens
+        $defaultRate = function (Get $get, Set $set): void {
+            if (OpeningPricing::priced($get('openingtype'), $get('openinghedgetype')) && ! (BillMath::n($get('metalozrate')) > 0) && fetchgoldrate() != 0) {
+                $set('metalozrate', BillMath::r(fetchgoldrate()));
+                $set('metalgrate', BillMath::gramRateFromOzRate(fetchgoldrate(), $get('metalexchangerate') ?: cfg('usd_aed_rate')));
+            }
+        };
+
+        return [
+            Select::make('openingtype')
+                ->label('Type')
+                ->options(OpeningPricing::TYPES)
+                ->default(OpeningPricing::UNFIX)
+                ->helperText(fn (Get $get) => OpeningPricing::type($get('openingtype')) === OpeningPricing::FIX
+                    ? 'Fix: the metal is priced at the rate; the shareholder is owed money, no grams.'
+                    : 'Unfix: the shareholder is owed the grams and the making.')
+                ->required()
+                ->native(false)
+                ->live()
+                ->afterStateUpdated(function ($state, Get $get, Set $set) use ($defaultRate) {
+                    if (OpeningPricing::type($state) === OpeningPricing::FIX) {
+                        $set('openinghedgetype', OpeningPricing::NO_HEDGE);
+                    }
+                    $defaultRate($get, $set);
+                }),
+
+            Select::make('openinghedgetype')
+                ->label('Hedge')
+                ->options(OpeningPricing::HEDGES)
+                ->default(OpeningPricing::NO_HEDGE)
+                ->helperText('Hedge: one fixing per metal fixes the shareholder\'s grams into money at the rate.')
+                ->visible(fn (Get $get) => OpeningPricing::type($get('openingtype')) === OpeningPricing::UNFIX)
+                ->required()
+                ->native(false)
+                ->live()
+                ->afterStateUpdated(fn (Get $get, Set $set) => $defaultRate($get, $set))
+                ->dehydrated(),
+
+            TextInput::make('metalozrate')
+                ->label('Rate (Ounce)')
+                ->numeric()
+                ->minValue(0)
+                ->step(1 / (10 ** $ra))
+                ->suffix('$')
+                ->visible($priced)
+                ->required($priced)
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn ($state, Get $get, Set $set) => $set('metalgrate', BillMath::gramRateFromOzRate($state, $get('metalexchangerate')))),
+
+            // Enter Bill's switch: on, a Gold line is priced at its karat's rate; off, from the Rate (Ounce) above
+            KaratRatesToggle::make(fn () => null)->visible($priced),
+
+            TextInput::make('metalgrate')
+                ->label('Rate (g)')
+                ->numeric()
+                ->minValue(0)
+                ->step(1 / (10 ** $ra))
+                ->suffix('AED')
+                ->visible($priced)
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn ($state, Get $get, Set $set) => $set('metalozrate', BillMath::ozRateFromGramRate($state, $get('metalexchangerate')))),
+
+            Hidden::make('metalexchangerate')
+                ->default(fn () => BillMath::r((float) cfg('usd_aed_rate')))
+                ->dehydrated(),
+        ];
+    }
+
+    /** The metal value of the lines at the form's rate, in the shareholder's currency (OpeningPricing::lineValue()). */
+    public static function metalValue(Get $get): float
+    {
+        if (! OpeningPricing::priced($get('openingtype'), $get('openinghedgetype'))) {
+            return 0.0;
+        }
+        $header = ['metalozrate' => $get('metalozrate'), 'exchangerate' => OpeningPricing::partyRate((int) $get('from_party'))];
+        $linked = KaratPricing::linked([KaratPricing::SWITCH => $get(KaratPricing::SWITCH)]);
+        $total = 0.0;
+        foreach ((array) $get('lines') as $line) {
+            if ((int) ($line['item_id'] ?? 0) === 0) {
+                continue;
+            }
+            $total += OpeningPricing::lineValue(ExchangeMath::normaliseLine($line), $header, $linked);
+        }
+
+        return $total;
+    }
+
+    /** What the shareholder in From is owed for this opening: money (Fix, Hedge) or making + grams (Unfix). */
+    public static function owedText(Get $get): string
+    {
+        $making = ExchangeMath::openingTotals($get('lines'))['making'];
+        if (OpeningPricing::type($get('openingtype')) === OpeningPricing::FIX) {
+            return ExchangeMath::fmtAmount($making + self::metalValue($get)).' (metal value + making, no grams)';
+        }
+        if (OpeningPricing::hedge($get('openingtype'), $get('openinghedgetype')) === OpeningPricing::HEDGE) {
+            return ExchangeMath::fmtAmount($making + self::metalValue($get)).' (making + the hedge fixings: the grams are fixed)';
+        }
+
+        return ExchangeMath::fmtAmount($making).' making + '.self::weightTotal($get('lines'), 'pweight').' pure';
     }
 
     /** The openmetal.php item table as a repeater (one row = one tbl_opening_details row). */
@@ -227,6 +358,11 @@ class OpeningForm
             $errors['data.lines'] = 'Please add at least one item.';
         }
 
+        // Fix / Hedge: priced at a Rate (Ounce), as Enter Bill requires one
+        if (($pricing = OpeningPricing::error($data)) !== null) {
+            $errors['data.metalozrate'] = $pricing;
+        }
+
         // App\Support\Metal: a branch only takes the items of the metals it trades (a new opening)
         if ($isNew && $branch !== 0 && ($untraded = Metal::untradedItems($branch, array_column($lines, 'item_id'))) !== []) {
             $errors['data.branch'] = Metal::untradedMessage($branch, $untraded);
@@ -256,20 +392,25 @@ class OpeningForm
         }
     }
 
-    /** Header totals exactly as the legacy page submitted them (totalquantityshow, ...; subtotalmaking = totalmaking = sum). */
+    /**
+     * Header totals exactly as the legacy page submitted them (totalquantityshow, ...; subtotalmaking =
+     * totalmaking = sum), plus Fix / Unfix, Hedge and the rates (OpeningPricing::headerColumns()); the
+     * metal value follows once the lines are written (OpeningPricing::sync()).
+     */
     public static function headerTotals(array $data): array
     {
         $totals = ExchangeMath::openingTotals(array_map(fn ($l) => ExchangeMath::normaliseLine($l), (array) ($data['lines'] ?? [])));
+        $from = (int) ($data['from_party'] ?? 0);
 
         return [
             'date' => todbdate($data['date'] ?? null, date('Y-m-d')),
-            'from_party' => (int) ($data['from_party'] ?? 0),
+            'from_party' => $from,
             'totalquantity' => $totals['quantity'],
             'totalgweight' => $totals['gweight'],
             'totalpweight' => $totals['pweight'],
             'subtotalmaking' => $totals['making'],
             'totalmaking' => $totals['making'],
-        ];
+        ] + OpeningPricing::headerColumns($data, $from);
     }
 
     /** The item select's options: the items of the metals $branch trades, plus $current (an edited line's item). */

@@ -7,6 +7,7 @@ use App\Models\PartyType;
 use App\Support\AccountCodes;
 use App\Support\ChequePayment;
 use App\Support\Metal;
+use App\Support\OpeningPricing;
 use App\Support\PaymentRate;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,8 @@ use Illuminate\Support\Facades\DB;
  *   Opening balance    Dr/Cr the account or party      the other side to the shareholder in its "From",
  *                                                      with none to Opening Balance Equity
  *   Metal opening      Dr Metal Stock Making           Cr the shareholder in its "From"
+ *                      (Fix: also Dr Metal Stock with the metal value — App\Support\OpeningPricing; a
+ *                       hedged Unfix opening's fixings post as any Metal Fixing, buy)
  *
  * The partner parties show as one Shareholders line, the balance of the branch's Shareholders
  * account (App\Models\Account), which posts nothing itself; $partyDetail lists them one by one.
@@ -107,6 +110,7 @@ class TrialBalanceService
     public const SYSTEM = [
         'loans' => ['Loans to Customers', 31, false],
         'stock_making' => ['Metal Stock Making (Metal Openings)', 32, false],
+        'stock_metal' => ['Metal Stock (Fix Metal Openings)', 33, false],
         'vat' => ['VAT Payable', 51, false],
         'scheme_deposits' => ['Scheme Deposits', 52, false],
         'opening_equity' => ['Opening Balance Equity', 72, false],
@@ -775,7 +779,10 @@ class TrialBalanceService
     /**
      * A metal opening with a shareholder in its "From": the making of the stock against that
      * shareholder, exactly what fetchpartbals() credits (the weight stays on the metal reports).
-     * An opening without one moves no party and has no money side here.
+     * A Fix opening (App\Support\OpeningPricing) also owes the shareholder its metal value, the stock
+     * being a balance-sheet asset like the making: Dr Metal Stock / Cr the shareholder (an Unfix
+     * opening's metal is owed in grams and stays on the metal reports). An opening without a
+     * shareholder moves no party and has no money side here.
      */
     private function metalOpenings(): void
     {
@@ -788,7 +795,7 @@ class TrialBalanceService
                 $this->branch
             ),
             'o.date',
-            ['making' => 'coalesce(d.totalmaking, 0)'],
+            ['making' => 'coalesce(d.totalmaking, 0)', 'metal' => OpeningPricing::fixValueSql('o', 'd')],
             ['party' => 'o.from_party', 'currency' => 'p.currency'],
             ['Opening', 'Metal Opening', 'o.id'],
         );
@@ -797,6 +804,12 @@ class TrialBalanceService
             $rate = $this->rate($row['currency']);
             $this->post('party:'.(int) $row['party'], $row['v']['making'], -1, $rate);
             $this->post('stock_making', $row['v']['making'], 1, $rate);
+            // a Fix opening: the metal is owed in money, at the same rate as the making (no line at all
+            // while every opening is Unfix)
+            if ($row['v']['metal'][0] != 0.0 || $row['v']['metal'][1] != 0.0) {
+                $this->post('party:'.(int) $row['party'], $row['v']['metal'], -1, $rate);
+                $this->post('stock_metal', $row['v']['metal'], 1, $rate);
+            }
         }
     }
 
@@ -1019,7 +1032,7 @@ class TrialBalanceService
     /**
      * @param  array{0: float, 1: float}  $amount
      * @param  array<int, array{0: float, 1: float}>|null  $metals  ledger mode, a metal line: the document's
-     *                                                             non-gold parts of $amount (unsigned), Gold the rest
+     *                                                              non-gold parts of $amount (unsigned), Gold the rest
      */
     private function post(string $key, array $amount, float $sign = 1, float $rate = 1, ?array $metals = null): void
     {

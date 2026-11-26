@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\PartyType;
 use App\Support\Metal;
 use App\Support\MetalDocumentSplit;
+use App\Support\OpeningPricing;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
  *   party opening    tbl_party.currency_opening_* / metal_opening_* (one metal: metal_opening_metal_type_id)
  *   account opening  tbl_account.currency_opening_balance (signed, negative a credit), "As of" opening_edit_date
  *   metal opening    tbl_opening + tbl_opening_details (QuickBooks "opening stock"): grams per metal + making
+ *                    (+ the metal value of a Fix opening, App\Support\OpeningPricing)
  *
  * Every opening names a shareholder in its "From" (Party::openingFromError()), who takes the other side;
  * a partner's own opening names none. Money is valued EXACTLY as the Trial Balance values an opening
@@ -46,7 +48,7 @@ final class OpeningBalances
     public const CATEGORIES = [
         'bank' => 'Bank & cash',
         'receivable' => 'Customers (receivable)',
-        'stock' => 'Stock (metal openings: making)',
+        'stock' => 'Stock (metal openings: making + Fix metal value)',
         'fixed' => 'Fixed assets',
         'asset' => 'Other assets',
         'payable' => 'Vendors (payable)',
@@ -183,16 +185,21 @@ final class OpeningBalances
      *   partner       the party is a partner (its own opening, against Opening Balance Equity)
      *   branch, branch_name
      *   currency, currency_abb, rate   the opening's currency and today's rate (metal: the shareholder's)
-     *   amount        signed, in the opening's currency (positive = debit); a metal opening: its making
+     *   amount        signed, in the opening's currency (positive = debit); a metal opening: its making + (Fix)
+     *                 its metal value
      *   base          signed, in the base currency at the Trial Balance's rate (what the Trial Balance posts)
      *   debit, credit base, the opening's side only (one of them is 0)
      *   metal         party: null or ['id' => metal id, 'name' => 'Gold', 'grams' => signed g] (ONE metal)
-     *   metals        metal opening: metal id => ['name', 'quantity', 'gweight', 'pweight', 'making'] (never added up)
+     *   metals        metal opening: metal id => ['name', 'quantity', 'gweight', 'pweight', 'making', 'metal_value']
+     *                 (never added up; metal_value 0 unless Fix)
+     *   opening_type  metal opening: 'Unfix' / 'Fix' / 'Unfix · Hedge' (OpeningPricing::label()); fix, hedged,
+     *                 metal_rate (Rate (Ounce)), making (opening currency), metal_value (Fix, opening currency)
      *   from, from_name    the shareholder in its "From" (0 / '' for none)
      *   balanced_by   'shareholder' | 'party' (a From that is not a partner) | 'equity' (no From: Opening
      *                 Balance Equity) | 'none' (a metal opening without a shareholder: no money posted)
      *   lines         the postings: list of ['account', 'name', 'debit', 'credit', 'balancing'] in base currency
-     *   items         metal opening: its lines (item, metal, purity, quantity, gweight, pweight, unit / total making)
+     *   items         metal opening: its lines (item, metal, purity, quantity, gweight, pweight, unit / total making,
+     *                 metalvalue: the line at the opening's rate, kept on a hedged Unfix opening too)
      *   editor, editor_name, locked (metal: the fresh-start lock)
      *
      * @return list<array<string, mixed>>
@@ -324,21 +331,22 @@ final class OpeningBalances
         $rows = $this->scoped(DB::table('tbl_opening as o'), 'o.branch')
             ->leftJoin('tbl_party as p', 'p.id', '=', 'o.from_party')
             ->orderBy('o.id')
-            ->get(['o.id', 'o.date', 'o.branch', 'o.from_party', 'o.creator', 'o.locked', 'p.id as party_id', 'p.currency as party_currency']);
+            ->get(['o.id', 'o.date', 'o.branch', 'o.from_party', 'o.creator', 'o.locked', 'o.openingtype', 'o.openinghedgetype', 'o.metalozrate',
+                'p.id as party_id', 'p.currency as party_currency']);
 
         if ($rows->isEmpty()) {
             return [];
         }
 
         $ids = $rows->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $sums = MetalDocumentSplit::sums('tbl_opening_details', 'opening_id', ['quantity', 'gweight', 'pweight', 'totalmaking'], $ids);
+        $sums = MetalDocumentSplit::sums('tbl_opening_details', 'opening_id', ['quantity', 'gweight', 'pweight', 'totalmaking', 'metalvalue'], $ids);
         $options = Metal::options();
 
         $details = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
             foreach (DB::table('tbl_opening_details as d')->leftJoin('tbl_item as i', 'i.id', '=', 'd.item_id')
                 ->whereIn('d.opening_id', $chunk)->orderBy('d.id')
-                ->get(['d.opening_id', 'd.item_id', 'd.description', 'd.purity', 'd.quantity', 'd.gweight', 'd.pweight', 'd.unitmaking', 'd.totalmaking', 'i.item_code', 'i.metal_type_id', 'i.barcodeable']) as $d) {
+                ->get(['d.opening_id', 'd.item_id', 'd.description', 'd.purity', 'd.quantity', 'd.gweight', 'd.pweight', 'd.unitmaking', 'd.totalmaking', 'd.metalvalue', 'i.item_code', 'i.metal_type_id', 'i.barcodeable']) as $d) {
                 $metal = Metal::normalise($d->metal_type_id, $options);
                 $details[(int) $d->opening_id][] = [
                     'item_id' => (int) $d->item_id,
@@ -353,6 +361,7 @@ final class OpeningBalances
                     'pweight' => (float) $d->pweight,
                     'unitmaking' => (float) $d->unitmaking,
                     'totalmaking' => (float) $d->totalmaking,
+                    'metalvalue' => (float) $d->metalvalue,
                 ];
             }
         }
@@ -360,8 +369,10 @@ final class OpeningBalances
         $entries = [];
         foreach ($rows as $row) {
             $id = (int) $row->id;
+            $fix = OpeningPricing::isFix($row);
             $metals = [];
             $making = 0.0;
+            $metalValue = 0.0;
             foreach ($sums[$id] ?? [] as $metal => $values) {
                 $metals[$metal] = [
                     'name' => $options[$metal] ?? Metal::label($metal),
@@ -369,16 +380,18 @@ final class OpeningBalances
                     'gweight' => (float) $values['gweight'],
                     'pweight' => (float) $values['pweight'],
                     'making' => (float) $values['totalmaking'],
+                    'metal_value' => $fix ? (float) $values['metalvalue'] : 0.0,
                 ];
                 $making += (float) $values['totalmaking'];
+                $metalValue += $fix ? (float) $values['metalvalue'] : 0.0;
             }
 
             // TrialBalanceService::metalOpenings(): only an opening whose shareholder exists posts its
-            // making, at the shareholder's currency
+            // making (and, Fix, its metal value), at the shareholder's currency
             $posts = $row->party_id !== null;
             $currency = $posts ? (int) $row->party_currency : 1;
             $rate = $this->rate($currency);
-            $base = $posts ? $making * $rate : 0.0;
+            $base = $posts ? ($making + $metalValue) * $rate : 0.0;
             [$balancedBy, $fromName] = $this->otherSide((int) $row->from_party);
             if (! $posts) {
                 $balancedBy = 'none';
@@ -398,13 +411,26 @@ final class OpeningBalances
                 'branch' => (int) $row->branch,
                 'currency' => $currency,
                 'rate' => $rate,
-                'amount' => $making,
+                'amount' => $making + $metalValue,
                 'base' => $base,
                 'metals' => $metals,
+                'opening_type' => OpeningPricing::label($row),
+                'fix' => $fix,
+                'hedged' => OpeningPricing::isHedged($row),
+                'metal_rate' => (float) $row->metalozrate,
+                'making' => $making,
+                'metal_value' => $metalValue,
                 'from' => (int) $row->from_party,
                 'from_name' => $fromName,
                 'balanced_by' => $balancedBy,
-                'lines' => $base != 0 ? $this->pair('Metal Stock Making (Metal Openings)', '', $base, 'Shareholders', $fromName) : [],
+                'lines' => $base == 0 ? [] : ($metalValue != 0.0
+                    // a Fix opening: the making and the metal are both stock, against the shareholder
+                    ? [
+                        ['account' => 'Metal Stock Making (Metal Openings)', 'name' => '', 'debit' => max(0.0, $making * $rate), 'credit' => max(0.0, -$making * $rate), 'balancing' => false],
+                        ['account' => TrialBalanceService::SYSTEM['stock_metal'][0], 'name' => '', 'debit' => max(0.0, $metalValue * $rate), 'credit' => max(0.0, -$metalValue * $rate), 'balancing' => false],
+                        ['account' => 'Shareholders', 'name' => $fromName, 'debit' => $base < 0 ? -$base : 0.0, 'credit' => $base > 0 ? $base : 0.0, 'balancing' => true],
+                    ]
+                    : $this->pair('Metal Stock Making (Metal Openings)', '', $base, 'Shareholders', $fromName)),
                 'items' => $items,
                 'editor' => (int) $row->creator,
                 'locked' => (bool) $row->locked,
@@ -432,6 +458,12 @@ final class OpeningBalances
             'metals' => [],
             'items' => [],
             'locked' => false,
+            'opening_type' => null,
+            'fix' => false,
+            'hedged' => false,
+            'metal_rate' => 0.0,
+            'making' => 0.0,
+            'metal_value' => 0.0,
             'editor_name' => $entry['editor'] > 0 ? (string) (fetchusername($entry['editor']) ?? '') : '',
         ];
     }
@@ -515,13 +547,13 @@ final class OpeningBalances
      *                 openings without a shareholder: they post no money), balanced (net equals the three
      *                 sides), clean (no warning), documents, parties, accounts, metal_openings,
      *                 first_date, last_date, receivable, payable (positive: what we owe), customers,
-     *                 vendors (counts), stock_making, stock_pieces
+     *                 vendors (counts), stock_making, stock_metal_value (Fix metal openings), stock_pieces
      *   categories    list of [key, label, debit, credit, net], only the kinds that have an amount
      *   largest       the 8 largest party / account openings: [name, kind, net, reference]
      *   branches      [name, documents, amount] (amount: the gross side of each opening)
      *   currencies    [currency, documents, amount]
      *   shareholders  [id, name, branch_name, openings, debit, credit, net] — the balancing side, per shareholder
-     *   stock_metals  metal id => [name, quantity, gweight, pweight, making]  — metal openings
+     *   stock_metals  metal id => [name, quantity, gweight, pweight, making, metal_value]  — metal openings
      *   party_metals  metal id => [name, receive, pay] grams of the party metal openings (one metal each)
      *   recent        the 5 latest audit rows (audit())
      *
@@ -544,7 +576,7 @@ final class OpeningBalances
             'debit' => 0.0, 'credit' => 0.0, 'shareholders' => 0.0, 'equity' => 0.0, 'own_capital' => 0.0,
             'from_less' => ['count' => 0, 'amount' => 0.0], 'other_party' => ['count' => 0, 'amount' => 0.0],
             'no_shareholder' => 0, 'receivable' => 0.0, 'payable' => 0.0, 'customers' => 0, 'vendors' => 0,
-            'stock_making' => 0.0, 'stock_pieces' => 0.0, 'parties' => 0, 'accounts' => 0, 'metal_openings' => 0,
+            'stock_making' => 0.0, 'stock_metal_value' => 0.0, 'stock_pieces' => 0.0, 'parties' => 0, 'accounts' => 0, 'metal_openings' => 0,
         ];
         $dates = [];
 
@@ -611,14 +643,15 @@ final class OpeningBalances
                 $partyMetals[$m['id']][$m['grams'] > 0 ? 'receive' : 'pay'] += abs($m['grams']);
             }
             foreach ($e['metals'] as $metal => $m) {
-                $stockMetals[$metal] ??= ['name' => $m['name'], 'quantity' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'making' => 0.0];
-                foreach (['quantity', 'gweight', 'pweight', 'making'] as $col) {
+                $stockMetals[$metal] ??= ['name' => $m['name'], 'quantity' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'making' => 0.0, 'metal_value' => 0.0];
+                foreach (['quantity', 'gweight', 'pweight', 'making', 'metal_value'] as $col) {
                     $stockMetals[$metal][$col] += $m[$col];
                 }
                 $totals['stock_pieces'] += $m['quantity'];
             }
             if ($e['kind'] === self::METAL) {
-                $totals['stock_making'] += $e['amount'];
+                $totals['stock_making'] += $e['making'];
+                $totals['stock_metal_value'] += $e['metal_value'];
             }
         }
 

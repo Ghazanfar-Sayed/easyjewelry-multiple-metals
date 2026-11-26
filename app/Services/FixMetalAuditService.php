@@ -60,6 +60,8 @@ class FixMetalAuditService extends InvoiceAuditService
                 $linked = 'Invoice #'.(int) $row->invoice_id;
             } elseif ((int) $row->bill_id > 0) {
                 $linked = 'Bill #'.(int) $row->bill_id;
+            } elseif ((int) ($row->opening_id ?? 0) > 0) {
+                $linked = 'Opening #'.(int) $row->opening_id;
             }
 
             return [

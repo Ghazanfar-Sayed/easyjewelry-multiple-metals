@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Party;
+use App\Support\OpeningPricing;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -70,6 +71,7 @@ class OpeningAuditService extends InvoiceAuditService
                     'pweight' => $line->pweight,
                     'unit_making' => $line->unitmaking,
                     'total_making' => $line->totalmaking,
+                    'metal_value' => $line->metalvalue ?? 0,
                 ];
             }
 
@@ -99,6 +101,13 @@ class OpeningAuditService extends InvoiceAuditService
                 'gweight' => $row->totalgweight,
                 'pweight' => $row->totalpweight,
                 'making' => $row->totalmaking,
+                // Fix / Unfix, Hedge and the rates (App\Support\OpeningPricing)
+                'type' => OpeningPricing::TYPES[OpeningPricing::type($row->openingtype ?? null)],
+                'hedge' => OpeningPricing::HEDGES[OpeningPricing::hedge($row->openingtype ?? null, $row->openinghedgetype ?? null)],
+                'rate_ounce' => $row->metalozrate ?? 0,
+                'rate_gram' => $row->metalgrate ?? 0,
+                'metal_value' => $row->totalmetalvalue ?? 0,
+                'fixings' => implode(', ', DB::table('tbl_fix_metal')->where('opening_id', $id)->orderBy('id')->pluck('id')->map(fn ($f) => '#'.$f)->all()),
                 'total' => $row->totalpweight,
                 'currency' => '',
                 'creator' => static::userName($row->creator),
@@ -124,6 +133,12 @@ class OpeningAuditService extends InvoiceAuditService
             ['label' => 'Gross weight', 'key' => 'gweight', 'type' => 'weight'],
             ['label' => 'Pure weight', 'key' => 'pweight', 'type' => 'weight'],
             ['label' => 'Making', 'key' => 'making', 'type' => 'amount'],
+            ['label' => 'Type', 'key' => 'type', 'type' => 'text'],
+            ['label' => 'Hedge', 'key' => 'hedge', 'type' => 'text'],
+            ['label' => 'Rate (Ounce)', 'key' => 'rate_ounce', 'type' => 'amount'],
+            ['label' => 'Rate (g)', 'key' => 'rate_gram', 'type' => 'amount'],
+            ['label' => 'Metal value', 'key' => 'metal_value', 'type' => 'amount'],
+            ['label' => 'Hedge fixings', 'key' => 'fixings', 'type' => 'text'],
             ['label' => 'Entered by', 'key' => 'creator', 'type' => 'text'],
         ];
     }
@@ -137,6 +152,7 @@ class OpeningAuditService extends InvoiceAuditService
             ['label' => 'Pure weight', 'key' => 'pweight', 'type' => 'weight'],
             ['label' => 'Unit making', 'key' => 'unit_making', 'type' => 'amount'],
             ['label' => 'Making', 'key' => 'total_making', 'type' => 'amount'],
+            ['label' => 'Metal value', 'key' => 'metal_value', 'type' => 'amount'],
         ];
     }
 

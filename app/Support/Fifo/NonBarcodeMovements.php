@@ -2,6 +2,7 @@
 
 namespace App\Support\Fifo;
 
+use App\Support\OpeningPricing;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,8 @@ use Illuminate\Support\Facades\DB;
  *    at the document's own rate + the making — when that rate is 0 the metal is unpriced, so a
  *    bill line enters at the average cost on hand + its making and an invoice line's revenue is
  *    its making + the FIFO cost of the metal (no metal profit is invented);
- *  - openings, exchanges in and metal received on a voucher carry no price: they enter at the
+ *  - a Fix metal opening is priced: its metal value + making, in the base currency at its rate;
+ *  - Unfix openings, exchanges in and metal received on a voucher carry no price: they enter at the
  *    average cost on hand (a voucher's metalozrate is not used — it is the gold rate even on
  *    the silver vouchers);
  *  - exchanges out, metal paid and purchase returns are settlements: they leave stock at FIFO cost.
@@ -37,9 +39,11 @@ final class NonBarcodeMovements
             $movements[] = self::movement($r, Movement::PURCHASE, value: $unpriced ? null : $amount, making: $unpriced ? $amount : 0.0);
         }
 
-        // ---- openings ----
-        foreach (self::lines('tbl_opening_details', 'tbl_opening', 'opening_id') as $r) {
-            $movements[] = self::movement($r, Movement::OPENING);
+        // ---- openings: Unfix unpriced, Fix (App\Support\OpeningPricing) at its metal value + making ----
+        foreach (self::lines('tbl_opening_details', 'tbl_opening', 'opening_id', 'openingtype') as $r) {
+            $fix = (int) $r->doctype === OpeningPricing::FIX;
+            $movements[] = self::movement($r, Movement::OPENING,
+                value: $fix ? ((float) $r->metalvalue + (float) $r->totalmaking) * self::rate($r->exchangerate) : null);
         }
 
         // ---- metal exchanges: type 2 in, type 1 out ----
@@ -102,6 +106,7 @@ final class NonBarcodeMovements
             ->select('d.id as line_id', 'd.'.$foreign.' as doc_id', 'd.item_id', 'd.branch', 'd.quantity', 'd.gweight', 'd.pweight', 'h.date')
             ->when($document === 'tbl_exchange_metal', fn (Builder $q) => $q->addSelect('d.type'))
             ->when($hasMoney, fn (Builder $q) => $q->addSelect('d.subtotal', 'h.metalozrate', 'h.exchangerate'))
+            ->when($document === 'tbl_opening', fn (Builder $q) => $q->addSelect('d.metalvalue', 'd.totalmaking', 'h.exchangerate'))
             ->when($typeColumn !== null, fn (Builder $q) => $q->addSelect('h.'.$typeColumn.' as doctype'))
             ->get();
     }

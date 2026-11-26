@@ -116,6 +116,8 @@ final class DocumentFixing
         [$column, $noun] = match (true) {
             (int) ($fixing->invoice_id ?? 0) > 0 => ['invoice_id', 'Invoice'],
             (int) ($fixing->bill_id ?? 0) > 0 => ['bill_id', 'Bill'],
+            // the hedge of a metal opening (App\Support\OpeningPricing)
+            (int) ($fixing->opening_id ?? 0) > 0 => ['opening_id', 'Opening'],
             default => [null, null],
         };
 

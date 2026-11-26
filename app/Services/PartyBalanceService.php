@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Party;
 use App\Support\ChequePayment;
 use App\Support\Metal;
+use App\Support\OpeningPricing;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -206,11 +207,12 @@ class PartyBalanceService
         // tbl_expense has no creator column
         $collect('tbl_expense', 'party', ['chequecredit' => 'case when payment_mode = '.ChequePayment::CREDIT_PARTY.' then total end']);
         $collect('tbl_journal', 'from_account', ['journalout' => 'amount'], fn ($q) => $q->where('from_party', 1), creatorColumn: 'creator');
-        // a metal opening credits the shareholder in its "From" with what it brought in
+        // a metal opening credits the shareholder in its "From" with what it brought in: Unfix the grams
+        // and the making, Fix (App\Support\OpeningPricing) the metal value and the making, no grams
         $collect('tbl_opening_details as od', 'o.from_party', [
-            'openingunfix' => 'od.pweight',
-            'openingunfixg' => 'od.gweight',
-            'openingfix' => 'od.totalmaking',
+            'openingunfix' => OpeningPricing::unfixWeightSql('od.pweight'),
+            'openingunfixg' => OpeningPricing::unfixWeightSql('od.gweight'),
+            'openingfix' => 'od.totalmaking + '.OpeningPricing::fixValueSql('o', 'od'),
         ], fn ($q) => $q->join('tbl_opening as o', 'o.id', '=', 'od.opening_id'), 'o.date', 'o.creator');
 
         // a party or account opening takes the shareholder in its "From" the other way
@@ -386,11 +388,13 @@ class PartyBalanceService
                 }
             }
 
-            // Metal Openings with this shareholder in their "From" (−), by the metal of their lines
+            // Unfix Metal Openings with this shareholder in their "From" (−), by the metal of their lines
+            // (a Fix opening owes money, no grams: App\Support\OpeningPricing)
             $rows = DB::table('tbl_opening_details as od')
                 ->join('tbl_opening as o', 'o.id', '=', 'od.opening_id')
                 ->join('tbl_item as i', 'i.id', '=', 'od.item_id')
                 ->whereIn('o.from_party', $chunk)
+                ->where('o.openingtype', '<>', OpeningPricing::FIX)
                 ->whereBetween('o.date', $range)
                 ->whereIn('i.metal_type_id', $others)
                 ->groupBy('o.from_party', 'o.creator', 'i.metal_type_id')

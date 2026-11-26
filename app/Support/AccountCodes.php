@@ -36,6 +36,7 @@ class AccountCodes
     public const DEFAULTS = [
         'loans' => '1300',
         'stock_making' => '1400',
+        'stock_metal' => '1410',
         'vat' => '2200',
         'scheme_deposits' => '2300',
         'opening_equity' => '3900',

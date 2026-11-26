@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\OpeningPricing;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -228,9 +229,12 @@ class Party extends Model
     }
 
     /**
-     * What metal openings credited to a shareholder in a date range, one row per opening.
+     * What metal openings credited to a shareholder in a date range, one row per opening: an Unfix
+     * opening its grams and making, a Fix one (App\Support\OpeningPricing) no grams and its metal value
+     * + making as money (making). fix says which; amount_column is the line amount the statement's
+     * metal split adds up for it (PartyStatementMetals::lineParts()).
      *
-     * @return Collection<int, object{id: int, date: string, pweight: float, gweight: float, making: float}>
+     * @return Collection<int, object{id: int, date: string, pweight: float, gweight: float, making: float, fix: int, amount_column: string}>
      */
     public static function openingCredits(int $party, array $range)
     {
@@ -238,9 +242,16 @@ class Party extends Model
             ->join('tbl_opening_details as d', 'd.opening_id', '=', 'o.id')
             ->where('o.from_party', $party)
             ->whereBetween('o.date', $range)
-            ->groupBy('o.id', 'o.date')
+            ->groupBy('o.id', 'o.date', 'o.openingtype')
             ->orderBy('o.date')->orderBy('o.id')
-            ->get(['o.id', 'o.date', DB::raw('sum(d.pweight) as pweight'), DB::raw('sum(d.gweight) as gweight'), DB::raw('sum(d.totalmaking) as making')]);
+            ->get(['o.id', 'o.date',
+                DB::raw('sum('.OpeningPricing::unfixWeightSql('d.pweight').') as pweight'),
+                DB::raw('sum('.OpeningPricing::unfixWeightSql('d.gweight').') as gweight'),
+                DB::raw('sum(d.totalmaking + '.OpeningPricing::fixValueSql('o', 'd').') as making'),
+                DB::raw('(case when o.openingtype = '.OpeningPricing::FIX.' then 1 else 0 end) as fix')])
+            ->each(function (object $row) {
+                $row->amount_column = (int) $row->fix === 1 ? 'totalmaking + d.metalvalue' : 'totalmaking';
+            });
     }
 
     /**

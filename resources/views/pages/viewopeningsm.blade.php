@@ -46,6 +46,9 @@
                     <th>Date</th>
                     <th>Opening ID</th>
                     <th>From</th>
+                    {{-- Fix / Unfix and Hedge (App\Support\OpeningPricing) --}}
+                    <th>Type</th>
+                    <th>Hedge</th>
                     @if ($showmetals)
                     <th>Metal</th>
                     @endif
@@ -74,6 +77,13 @@
                     <td data-sort="{{ strtotime($rowopening->date) }}"><font color="red"><b>{{ date("d/M/Y", strtotime($rowopening->date)) }}<b></font></td>
                     <td><b>{{ $rowopening->id }}<b></td>
                     <td>{{ \App\Models\Party::nameOf($rowopening->from_party) }}</td>
+                    <td>
+                      <span class="badge {{ \App\Support\OpeningPricing::isFix($rowopening) ? 'badge-success' : 'badge-secondary' }}">{{ \App\Support\OpeningPricing::TYPES[\App\Support\OpeningPricing::type($rowopening->openingtype)] }}</span>
+                      @if (\App\Support\OpeningPricing::priced($rowopening->openingtype, $rowopening->openinghedgetype))
+                        <br><small title="Metal value at the opening's rate">{{ number_format((float) $rowopening->totalmetalvalue, $amount_accuracy) }} {{ fetchcurrencyabb(1) }}</small>
+                      @endif
+                    </td>
+                    <td>{{ \App\Support\OpeningPricing::HEDGES[\App\Support\OpeningPricing::hedge($rowopening->openingtype, $rowopening->openinghedgetype)] }}</td>
                     @if ($showmetals)
                     <td class="ej-metal">
                       @if ($part !== null)
@@ -127,7 +137,7 @@
               {{-- one line per metal: grams of different metals are never added --}}
               @foreach ($metaltotals as $metalid => $mt)
               <tr class="ej-metal-total" data-metal="{{ $metalid }}">
-                <th colspan="3"></th>
+                <th colspan="5"></th>
                 <th>{{ \App\Support\Metal::label($metalid) }}</th>
                 <th>{{ (float) $mt['quantity'] }} <b>PC(s)</b></th>
                 <th>{{ number_format((float) $mt['gweight'], $weight_accuracy) }} <b>g</b></th>
@@ -138,7 +148,7 @@
               @endforeach
               @else
               <tr>
-                <th colspan="3"></th>
+                <th colspan="5"></th>
                 <th>{{ $totalquantiy }} <b>PC(s)</b></th>
                 <th>{{ number_format((float) $totalgweight, $weight_accuracy) }} <b>g</b></th>
                 <th>{{ number_format((float) $totalpweight, $weight_accuracy) }} <b>g</b></th>

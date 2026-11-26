@@ -255,6 +255,7 @@ class FixMetalForm
         return match (true) {
             (int) ($record?->invoice_id ?? 0) > 0 => 'Invoice #'.(int) $record->invoice_id,
             (int) ($record?->bill_id ?? 0) > 0 => 'Bill #'.(int) $record->bill_id,
+            (int) ($record?->opening_id ?? 0) > 0 => 'Opening #'.(int) $record->opening_id,
             default => null,
         };
     }

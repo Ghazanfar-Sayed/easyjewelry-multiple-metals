@@ -842,8 +842,9 @@ class PartyStatement extends Page implements HasTable
         // Metal Opening: the stock came from this shareholder (its "From")
         foreach (Party::openingCredits($id, $range) as $rowopening) {
             $add([
-                'parts' => PartyStatementMetals::lineParts('tbl_opening_details', 'opening_id', $rowopening->id, 'totalmaking'),
-                'date' => $rowopening->date, 'type' => 'Metal Opening', 'doc_id' => $rowopening->id,
+                // a Fix opening owes money, no grams (App\Support\OpeningPricing)
+                'parts' => PartyStatementMetals::lineParts('tbl_opening_details', 'opening_id', $rowopening->id, $rowopening->amount_column),
+                'date' => $rowopening->date, 'type' => (int) $rowopening->fix === 1 ? 'Metal Opening (Fix)' : 'Metal Opening', 'doc_id' => $rowopening->id,
                 'metal_credit' => (float) $rowopening->pweight,
                 'g_metal_credit' => (float) $rowopening->gweight,
                 'currency_credit' => (float) $rowopening->making,

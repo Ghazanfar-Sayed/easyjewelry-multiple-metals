@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Support\KaratPricing;
 use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\MetalDocumentSplit;
+use App\Support\OpeningPricing;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -15,6 +17,9 @@ use Illuminate\Support\Facades\DB;
  * Added with the metal types: the item picker offers the items of the branch's metals only
  * (fetchselectitems()) and the save refuses any other item (App\Support\Metal, as bills and
  * invoices do); for a branch that trades more than one metal the form also totals each metal.
+ *
+ * Added with Fix / Unfix (App\Support\OpeningPricing): Enter Bill's Type / Hedge selects and Rate (Ounce)
+ * with the Karat Rates switch. The server prices the lines again from what was posted (sync()).
  */
 class OpenmetalController extends PageController
 {
@@ -79,12 +84,18 @@ class OpenmetalController extends PageController
             return swal_redirect('Please try again !', Metal::untradedMessage($openmetalbranch, $untraded));
         }
 
+        // Fix / Hedge: priced at a Rate (Ounce), as Enter Bill requires one
+        if (($pricing = OpeningPricing::error($request->all())) !== null) {
+            return swal_redirect('Please try again !', $pricing);
+        }
+        $pricingcolumns = OpeningPricing::headerColumns($request->all(), $from_party);
+
         $opening_id = 0;
 
         DB::transaction(function () use (
             $request, $item_id, $productdesc, $productpurity, $productqty, $productgweight, $productpweight,
             $productunitmaking, $producttotalmaking, $productbarcodeable, $dproductid, $countrowtypes,
-            $dgweight, $dgweighttag, $dremarks, $dlocation, $openmetalbranch, $userid, $from_party, &$opening_id
+            $dgweight, $dgweighttag, $dremarks, $dlocation, $openmetalbranch, $userid, $from_party, $pricingcolumns, &$opening_id
         ) {
             $opening_id = DB::table('tbl_opening')->insertGetId([
                 'date' => todbdate($request->input('date')),
@@ -96,7 +107,7 @@ class OpenmetalController extends PageController
                 'totalmaking' => array_sum($producttotalmaking),
                 'creator' => $userid,
                 'branch' => $openmetalbranch,
-            ]);
+            ] + $pricingcolumns);
 
             for ($i = 0; $i < count($item_id); $i++) {
                 $opening_id_details = DB::table('tbl_opening_details')->insertGetId([
@@ -170,6 +181,9 @@ class OpenmetalController extends PageController
                     }
                 }
             }
+
+            // the metal value of a Fix / hedged opening and its hedge fixings
+            OpeningPricing::sync((int) $opening_id, KaratPricing::linked(['karatrates' => $request->input('karatrates')]));
 
             recordOpeningAudit($opening_id, 'Added', $userid);
         });

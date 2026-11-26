@@ -80,7 +80,7 @@ class EditGuard
         'journal' => ['table' => 'tbl_journal', 'noun' => 'Journal', 'audit' => JournalAuditService::class,
             'children' => ['tbl_journal' => 'entry_no']],
         'opening' => ['table' => 'tbl_opening', 'noun' => 'Metal opening', 'audit' => OpeningAuditService::class,
-            'children' => ['tbl_opening_details' => 'opening_id']],
+            'children' => ['tbl_opening_details' => 'opening_id', 'tbl_fix_metal' => 'opening_id']],
         'order' => ['table' => 'tbl_order', 'noun' => 'Order'],
         'metal_stocktaking' => ['table' => 'tbl_metal_stocktaking', 'noun' => 'Stocktaking'],
         'loan' => ['table' => 'tbl_loan', 'noun' => 'Loan', 'ref' => 'loanrefnumber'],
