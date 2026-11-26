@@ -98,7 +98,7 @@ class OpeningbalancesController extends PageController
     /** The panel's page object with the request's Settings (branch, Opening date, shareholder, tab, search). */
     private function screen(Request $request): Screen
     {
-        $screen = new Screen;
+        $screen = (new Screen)->classicLook();
         $screen->tab = (string) $request->input('tab', 'dashboard');
         $branch = $request->input('branch');
         $screen->branch = is_numeric($branch) ? (int) $branch : null;
@@ -265,7 +265,7 @@ class OpeningbalancesController extends PageController
 
         return response()->json([
             'title' => $entry ? ($entry['kind'] === Register::METAL ? 'Opening stock ' : 'Opening balance ').$entry['reference'] : 'Opening',
-            'html' => view('filament.pages.openings.opening-balance-view', ['entry' => $entry, 'page' => $screen, 'audit' => $screen->service()->audit()])->render(),
+            'html' => view('filament.pages.openings.opening-balance-view', ['entry' => $entry, 'page' => $screen, 'audit' => $screen->service()->audit(), 'classic' => true])->render(),
         ]);
     }
 

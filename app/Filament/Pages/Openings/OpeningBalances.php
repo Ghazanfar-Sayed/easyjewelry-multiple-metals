@@ -32,8 +32,11 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\View\Components\TextComponent;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
+use Filament\Support\View\ComponentAttributeBag;
+use Filament\Support\View\Components\BadgeComponent;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\HtmlString;
@@ -125,6 +128,12 @@ class OpeningBalances extends Page
 
     /** @var array<int|string, array{weights?: string, qty?: string, gweight?: string, purity?: string, making?: string}> item id => input */
     public array $stockInputs = [];
+
+    /**
+     * The markup of chip() / postBarHtml() for the Classic page (Bootstrap / AdminLTE classes) instead of the panel's
+     * (Filament classes). Set by OpeningbalancesController through classicLook(); never a Livewire property.
+     */
+    protected bool $classicLook = false;
 
     /** Stock tab: Fix / Unfix of the opening stock (App\Support\OpeningPricing; Unfix = grams owed to the shareholder). */
     public int $stockType = OpeningPricing::UNFIX;
@@ -658,6 +667,55 @@ class OpeningBalances extends Page
         return $bar;
     }
 
+    /** The Classic page (OpeningbalancesController) shows chip() and postBarHtml() in Bootstrap / AdminLTE classes. */
+    public function classicLook(): static
+    {
+        $this->classicLook = true;
+
+        return $this;
+    }
+
+    /**
+     * The class of a text role in the look of the UI that shows it: Classic = Bootstrap / AdminLTE utilities, panel =
+     * Filament's own classes (fi-sc-text = Filament's gray secondary text; a colour = Filament's text colour classes).
+     */
+    public function lookClass(string $role): string
+    {
+        if ($this->classicLook) {
+            return match ($role) {
+                'muted' => 'text-muted',
+                'danger' => 'text-danger font-weight-bold',
+                'receive' => 'text-success',
+                'pay' => 'text-danger',
+                default => '',
+            };
+        }
+
+        return match ($role) {
+            'muted' => 'fi-sc-text',
+            'danger', 'receive', 'pay' => (string) (new ComponentAttributeBag)
+                ->color(TextComponent::class, $role === 'receive' ? 'success' : 'danger')
+                ->class(['fi-sc-text', 'fi-font-semibold' => $role === 'danger'])
+                ->get('class'),
+            default => '',
+        };
+    }
+
+    /** A small Dr / Cr badge: Bootstrap's badge (Classic) or Filament's badge (panel). */
+    private function directionBadge(string $label, string $color): string
+    {
+        if ($this->classicLook) {
+            return '<span class="badge badge-'.$color.'">'.$label.'</span>';
+        }
+
+        $class = (new ComponentAttributeBag)
+            ->color(BadgeComponent::class, $color)
+            ->class(['fi-badge', 'fi-size-sm'])
+            ->get('class');
+
+        return '<span class="'.e($class).'"><span class="fi-badge-label-ctn"><span class="fi-badge-label">'.$label.'</span></span></span>';
+    }
+
     /** The text of a post bar (shown above and below each grid, as in QuickBooks). */
     public function postBarHtml(string $tab): HtmlString
     {
@@ -665,21 +723,24 @@ class OpeningBalances extends Page
         $amt = $this->amountAccuracy();
         $wt = $this->weightAccuracy();
         $who = e($this->shareholderName());
+        $p = $this->classicLook ? '<p class="mb-0">' : '<p>';
+        $muted = '<p class="'.$this->lookClass('muted').($this->classicLook ? ' mb-0' : '').'">';
+        $danger = fn (string $text) => new HtmlString('<p class="'.$this->lookClass('danger').($this->classicLook ? ' mb-0' : '').'" role="alert">'.e($text).'</p>');
 
         if ($tab === 'stock') {
             $typed = $this->typedStock();
             if ($typed['error'] !== null) {
-                return new HtmlString('<p class="ej-ob-danger" role="alert">'.e($typed['error']).'</p>');
+                return $danger($typed['error']);
             }
             if ($typed['lines'] === []) {
-                return new HtmlString('<p class="ej-ob-muted">Type the opening weight (and making) of each item, then post. Rows left empty are not changed.</p>');
+                return new HtmlString($muted.'Type the opening weight (and making) of each item, then post. Rows left empty are not changed.</p>');
             }
-            $metals = array_map(fn (array $m) => e($m['name']).' <strong class="ej-ob-num">'.number_format($m['gweight'], $wt).' g</strong>'
-                .' <span class="ej-ob-muted">(pure '.number_format($m['pweight'], $wt).' g)</span>', $typed['metals']);
+            $metals = array_map(fn (array $m) => e($m['name']).' <strong>'.number_format($m['gweight'], $wt).' g</strong>'
+                .' (pure '.number_format($m['pweight'], $wt).' g)', $typed['metals']);
             $making = array_sum(array_column($typed['metals'], 'making'));
             $value = array_sum(array_column($typed['metals'], 'metal_value'));
             $n = count($typed['lines']);
-            $money = fn (float $v) => '<strong class="ej-ob-num ej-ob-strong">'.$home.' '.number_format($v, $amt).'</strong>';
+            $money = fn (float $v) => '<strong>'.$home.' '.number_format($v, $amt).'</strong>';
             // Fix / Unfix / Hedge (App\Support\OpeningPricing): what the shareholder is owed
             $owed = match (true) {
                 OpeningPricing::type($this->stockType) === OpeningPricing::FIX => ' Fix: the metal value '.$money($value).' goes to Metal Stock; '.$who.' is owed '.$money($making + $value).' in money and no grams.',
@@ -687,26 +748,26 @@ class OpeningBalances extends Page
                 default => ' Unfix: '.$who.' is owed the grams.',
             };
 
-            return new HtmlString('<p><strong>'.$n.'</strong> '.($n === 1 ? 'item' : 'items').' entered · '.implode(' · ', $metals).'</p>'
-                .'<p class="ej-ob-muted">Making '.$money($making).' goes to Metal Stock Making, credited to shareholder '.$who.'.'.$owed.'</p>');
+            return new HtmlString($p.'<strong>'.$n.'</strong> '.($n === 1 ? 'item' : 'items').' entered · '.implode(' · ', $metals).'</p>'
+                .$muted.'Making '.$money($making).' goes to Metal Stock Making, credited to shareholder '.$who.'.'.$owed.'</p>');
         }
 
         $bar = $this->postBar($tab);
         if ($bar['error'] !== null) {
-            return new HtmlString('<p class="ej-ob-danger" role="alert">'.e($bar['error']).'</p>');
+            return $danger($bar['error']);
         }
         if ($bar['count'] === 0) {
-            return new HtmlString('<p class="ej-ob-muted">Type the opening amounts, then post them. Rows left empty are not changed.</p>');
+            return new HtmlString($muted.'Type the opening amounts, then post them. Rows left empty are not changed.</p>');
         }
 
-        $html = '<p><strong>'.$bar['count'].'</strong> '.($bar['count'] === 1 ? 'balance' : 'balances').' entered · Debits <strong class="ej-ob-num">'
-            .$home.' '.number_format($bar['debit'], $amt).'</strong> · Credits <strong class="ej-ob-num">'.$home.' '.number_format($bar['credit'], $amt).'</strong></p>';
+        $html = $p.'<strong>'.$bar['count'].'</strong> '.($bar['count'] === 1 ? 'balance' : 'balances').' entered · Debits <strong>'
+            .$home.' '.number_format($bar['debit'], $amt).'</strong> · Credits <strong>'.$home.' '.number_format($bar['credit'], $amt).'</strong></p>';
         $toShareholder = $bar['net'] - $bar['own'];
-        $html .= '<p class="ej-ob-muted">'.(round($toShareholder, $amt) == 0
+        $html .= $muted.(round($toShareholder, $amt) == 0
             ? ($bar['own'] != 0 ? 'Nothing goes to the shareholder.' : 'Debits equal credits: nothing goes to the shareholder.')
-            : '<strong class="ej-ob-num ej-ob-strong">'.$home.' '.number_format(abs($toShareholder), $amt).'</strong> is '.($toShareholder > 0 ? 'credited' : 'debited').' to shareholder '.$who.'.');
+            : '<strong>'.$home.' '.number_format(abs($toShareholder), $amt).'</strong> is '.($toShareholder > 0 ? 'credited' : 'debited').' to shareholder '.$who.'.');
         if (round($bar['own'], $amt) != 0) {
-            $html .= ' <strong class="ej-ob-num ej-ob-strong">'.$home.' '.number_format(abs($bar['own']), $amt).'</strong> is a shareholder\'s own opening: it goes to Opening Balance Equity, as in the Trial Balance.';
+            $html .= ' <strong>'.$home.' '.number_format(abs($bar['own']), $amt).'</strong> is a shareholder\'s own opening: it goes to Opening Balance Equity, as in the Trial Balance.';
         }
         $html .= '</p>';
         if ($bar['metals'] !== []) {
@@ -714,11 +775,11 @@ class OpeningBalances extends Page
             foreach ($bar['metals'] as $metal => $g) {
                 foreach (['debit' => 'they owe', 'credit' => 'you owe'] as $side => $words) {
                     if ($g[$side] != 0) {
-                        $parts[] = e($metal).' <strong class="ej-ob-num">'.number_format($g[$side], $wt).' g</strong> '.$words;
+                        $parts[] = e($metal).' <strong>'.number_format($g[$side], $wt).' g</strong> '.$words;
                     }
                 }
             }
-            $html .= '<p class="ej-ob-muted">Metal: '.implode(' · ', $parts).' — each metal on its own, against '.$who.'.</p>';
+            $html .= $muted.'Metal: '.implode(' · ', $parts).' — each metal on its own, against '.$who.'.</p>';
         }
 
         return new HtmlString($html);
@@ -1159,17 +1220,20 @@ class OpeningBalances extends Page
             });
     }
 
-    /** A balance with its direction chip (PartyBalanceDisplay), for the grids and the dashboard. */
+    /**
+     * A balance with its direction (PartyBalanceDisplay), for the grids and the dashboard: the figure and its unit in
+     * green (Dr, we are owed) or red (Cr, we owe) and a Dr / Cr badge, the app's usual debit / credit colours.
+     */
     public function chip(float $value, int $accuracy, string $unit, ?string $metal = null): HtmlString
     {
         $direction = PartyBalanceDisplay::direction($value, $accuracy);
         if ($direction === PartyBalanceDisplay::SETTLED) {
-            return new HtmlString('<span class="ej-ob-none">—</span>');
+            return new HtmlString('<span class="'.$this->lookClass('muted').'">—</span>');
         }
-        $label = $direction === PartyBalanceDisplay::RECEIVE ? 'Dr' : 'Cr';
+        $receive = $direction === PartyBalanceDisplay::RECEIVE;
 
-        return new HtmlString('<span class="ej-pb-amt ej-pb-amt--'.$direction.' ej-ob-amt"><span class="ej-pb-fig"><span class="ej-pb-num">'
-            .number_format(abs($value), $accuracy).'</span><span class="ej-pb-unit">'.e($unit).($metal !== null ? ' '.e($metal) : '').'</span></span>'
-            .'<span class="ej-pb-chip ej-pb-chip--'.$direction.'">'.$label.'</span></span>');
+        return new HtmlString('<span class="'.$this->lookClass($receive ? 'receive' : 'pay').'" style="white-space:nowrap">'
+            .number_format(abs($value), $accuracy).' <b>'.e($unit).($metal !== null ? ' '.e($metal) : '').'</b></span> '
+            .$this->directionBadge($receive ? 'Dr' : 'Cr', $receive ? 'success' : 'danger'));
     }
 }
