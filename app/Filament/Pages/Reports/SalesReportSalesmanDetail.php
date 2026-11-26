@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Services\TradeReportMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\VoidedDocument;
@@ -61,10 +62,10 @@ class SalesReportSalesmanDetail extends ReportDetailPage
                 self::typeColumn(),
                 self::cell('invoice', 'Invoice ID'),
                 self::cell('party', 'Party Name')->wrap(),
-                self::cell('gweight', 'G.Weight Amount Unfix')->alignEnd(),
-                self::cell('pweight', 'P.Weight Amount Unfix')->alignEnd(),
-                self::cell('gweightfix', 'G.Weight Amount Fix')->alignEnd(),
-                self::cell('pweightfix', 'P.Weight Amount Fix')->alignEnd(),
+                self::cell('gweight', 'G.Weight Amount Unfix')->alignEnd()->hidden($this->isAllMetals()),
+                self::cell('pweight', 'P.Weight Amount Unfix')->alignEnd()->hidden($this->isAllMetals()),
+                self::cell('gweightfix', 'G.Weight Amount Fix')->alignEnd()->hidden($this->isAllMetals()),
+                self::cell('pweightfix', 'P.Weight Amount Fix')->alignEnd()->hidden($this->isAllMetals()),
                 self::cell('currencysales', 'Currency Amount')->alignEnd(),
                 self::cell('totalsales', 'Total Amount')->alignEnd(),
                 self::cell('salesman', 'Salesman'),
@@ -97,7 +98,7 @@ class SalesReportSalesmanDetail extends ReportDetailPage
         $totalcurrencysales = 0;
         $totaltotalsales = 0;
 
-        $invoices = chronological_order(VoidedDocument::notVoided(DB::table('tbl_invoice'))
+        $invoices = chronological_order(VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::SALES, $this->metalId(), $fromdate, $todate))
             ->whereBetween('date', [$fromdate, $todate])
             ->where('salesman', $this->recordId))
             ->get();

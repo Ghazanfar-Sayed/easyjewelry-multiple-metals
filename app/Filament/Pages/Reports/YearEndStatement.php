@@ -3,17 +3,21 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Services\Reports\ReportFile;
 use App\Services\YearEndStatementService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Url;
 use UnitEnum;
 
@@ -24,10 +28,19 @@ use UnitEnum;
  *
  * filters.year is the calendar year the financial year ends in; it opens on the last year that is
  * over. Branch opens on All.
+ *
+ * Added with the metal types: a tab per metal the branch trades (?metal=, Support\HasMetalTabs, "All
+ * metals" first), as on the Classic page: All metals = P&L, Balance Sheet and the trading money by
+ * metal; a metal = its trading summary and pure grams ("Year-End Statement — Silver"). Print and Export
+ * keep the tab; "Print all metals" (?full=1&print=1) prints every tab one after another. A branch
+ * with one metal has no tabs and the whole statement as before.
  */
 class YearEndStatement extends Page
 {
     use ExportsReport;
+    use HasMetalTabs {
+        getTitle as metalTabsTitle;
+    }
     use PrintsReport;
 
     protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
@@ -45,6 +58,10 @@ class YearEndStatement extends Page
     /** @var array<string, mixed>|null */
     #[Url]
     public ?array $filters = null;
+
+    /** ?full=1 — every metal tab one after another (the "Print all metals" pack). */
+    #[Url]
+    public bool $full = false;
 
     public function getSubheading(): ?string
     {
@@ -73,7 +90,36 @@ class YearEndStatement extends Page
 
     protected function getHeaderActions(): array
     {
-        return [$this->printAction(), $this->exportAction()];
+        $actions = [$this->printAction()];
+
+        if ($this->metalTabs()->show() && ! $this->full) {
+            // the whole pack: All metals, then every metal, one after another
+            $actions[] = Action::make('printAll')
+                ->label('Print all metals')
+                ->icon(Heroicon::OutlinedPrinter)
+                ->color('gray')
+                ->url(fn (): string => $this->printUrl().'&full=1', shouldOpenInNewTab: true);
+        }
+
+        return [...$actions, $this->exportAction()];
+    }
+
+    /** "Year-End Statement — Silver" on a metal tab; the plain title on the all-metals pack. */
+    public function getTitle(): string|Htmlable
+    {
+        return $this->full ? static::$title : $this->metalTabsTitle();
+    }
+
+    /** Money is the point: "All metals" comes first. */
+    protected function metalTabsWithAll(): bool
+    {
+        return true;
+    }
+
+    /** The metals of the branch picked (every metal for "All"). */
+    protected function metalTabsBranch(): int|string|null
+    {
+        return $this->branch();
     }
 
     public function filtersForm(Schema $schema): Schema
@@ -117,7 +163,7 @@ class YearEndStatement extends Page
 
     public function statement(): array
     {
-        return app(YearEndStatementService::class)->build($this->year(), $this->branch());
+        return app(YearEndStatementService::class)->forTab($this->year(), $this->branch(), $this->metalTabs(), $this->full);
     }
 
     /** Where a line of $ye leads on the Filament pages (null: it has no page of its own). */

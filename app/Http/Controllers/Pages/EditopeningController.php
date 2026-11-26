@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Filament\Resources\Openings\Tables\OpeningsTable;
+use App\Filament\Support\KaratPricing;
 use App\Http\Controllers\Pages\Concerns\EditsLockedOpeningPieces;
 use App\Models\Party;
 use App\Services\OpeningPieceEditor;
 use App\Support\Legacy;
+use App\Support\OpeningPricing;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +16,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Port of editopening.php — edit a metal opening + saveeditopenning POST handler. A locked opening is
  * refused, except that an administrator corrects its in-stock pieces (EditsLockedOpeningPieces).
+ *
+ * Added with Fix / Unfix (App\Support\OpeningPricing): the Type / Hedge / Rate (Ounce) of the opening;
+ * the save prices the lines again and re-raises the hedge fixings (sync()).
  */
 class EditopeningController extends PageController
 {
@@ -91,6 +96,12 @@ class EditopeningController extends PageController
             return swal_redirect('Please try again !', 'Please choose the shareholder this metal came from.');
         }
 
+        // Fix / Hedge: priced at a Rate (Ounce), as Enter Bill requires one
+        if (($pricing = OpeningPricing::error($request->all())) !== null) {
+            return swal_redirect('Please try again !', $pricing);
+        }
+        $pricingcolumns = OpeningPricing::headerColumns($request->all(), $from_party);
+
         $item_id = (array) $request->input('item_id', []);
         $productindetailsid = (array) $request->input('productindetailsid', []);
         $productdesc = (array) $request->input('productdesc', []);
@@ -120,7 +131,7 @@ class EditopeningController extends PageController
             $request, $id, $opening_id, $item_id, $productindetailsid, $productdesc, $productpurity, $productqty,
             $productgweight, $productpweight, $productunitmaking, $producttotalmaking, $productbarcodeable, $dproductid,
             $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation, $dnotavailable, $dbarcode, $did,
-            $editopenningbranch, $from_party
+            $editopenningbranch, $from_party, $pricingcolumns
         ) {
             $before = captureOpeningState($id);
 
@@ -160,7 +171,7 @@ class EditopeningController extends PageController
                 'totalpweight' => (float) $request->input('totalpweightshow', 0),
                 'subtotalmaking' => array_sum($producttotalmaking),
                 'totalmaking' => array_sum($producttotalmaking),
-            ]);
+            ] + $pricingcolumns);
 
             for ($i = 0; $i < count($item_id); $i++) {
                 $detailrow = [
@@ -257,6 +268,9 @@ class EditopeningController extends PageController
                     }
                 }
             }
+
+            // the metal value of a Fix / hedged opening, its hedge fixings raised again
+            OpeningPricing::sync($id, KaratPricing::linked(['karatrates' => $request->input('karatrates')]));
 
             recordOpeningAudit($id, 'Edited', Legacy::userId(), $before);
         });

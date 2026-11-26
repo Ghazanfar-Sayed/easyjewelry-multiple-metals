@@ -47,6 +47,7 @@
 
             <tbody>
 
+            @php($metals = \App\Support\Metal::options())
             @foreach ($rows as $r)
                 @php($rowparty = $r['party'])
                 <tr>
@@ -58,7 +59,7 @@
                     <td>{{ $r['opening_editor'] }}</td>
                     <td>{{ number_format((float) $r['currency_opening_balance'], $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
                     <td><b>{{ $r['currency_type'] }}</b></td>
-                    <td>{{ number_format((float) $r['metal_opening_balance'], $amount_accuracy) }} <b>g</b></td>
+                    <td>{{ number_format((float) $r['metal_opening_balance'], $amount_accuracy) }} <b>g</b>@if ((float) $r['metal_opening_balance'] != 0) {{ \App\Support\Metal::label($rowparty->metal_opening_metal_type_id ?? null, $metals) }}@endif</td>
                     <td><b>{{ $r['metal_type'] }}</b></td>
                     <td>{{ $r['from'] }}</td>
                     <td>
@@ -127,6 +128,10 @@ $(document).ready (function (){
                                     AutoNumeric.getAutoNumericElement('#metalopeningbalance').set(data['metal_opening_balance']);
                                     $('#currencyopeningcreditdebitpartyopening').val(data['currency_opening_creditdebit']);
                                     $('#metalopeningcreditdebitpartyopening').val(data['metal_opening_creditdebit']);
+                                    // an unknown metal reads as Gold (App\Support\Metal::normalise)
+                                    var metal = data['metal_opening_metal_type_id'] || {{ \App\Support\Metal::GOLD }};
+                                    if (! $('#metalopeningmetalpartyopening option[value="' + metal + '"]').length) { metal = {{ \App\Support\Metal::GOLD }}; }
+                                    $('#metalopeningmetalpartyopening').val(metal);
 
                                     var from = $('#openingfrompartyopening').empty().append('<option value="">Select Shareholder</option>');
                                     $.each(data['shareholders'], function(i, shareholder) {

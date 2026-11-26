@@ -17,7 +17,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-12">
-            <h1 class="text-bold text-primary"><i class="fas fa-barcode mr-2"></i>{{ $analysis::NOUN }} Report — {{ $title }}</h1>
+            <h1 class="text-bold text-primary"><i class="fas fa-barcode mr-2"></i>{{ $metalTabs->title($analysis::NOUN.' Report — '.$title) }}</h1>
           </div>
         </div>
       </div>
@@ -38,7 +38,7 @@
         <p class="text-muted small mt-3 mb-0">
           One row per barcoded piece bought on a {{ $mode === 'fix' ? 'Fix' : 'Unfix' }} bill dated in the period, with the {{ strtolower($analysis::ROLE) }} it came in from.
           @if ($mode === 'fix')
-            Its gold was priced at the agreed rate.
+            Its metal was priced at the agreed rate.
           @else
             Only its making was paid; its pure weight stays open with the {{ strtolower($analysis::ROLE) }}.
           @endif
@@ -77,7 +77,7 @@
                         <td>{{ $row['type'] }}</td>
                         <td><b>{{ $row['barcode'] }}</b></td>
                         <td>{{ $row['item_code'] }}</td>
-                        <td>{{ $row['karat'] }}</td>
+                        <td>@if ($allMetals){{ $row['metal_label'] }} @endif{{ $row['karat'] }}</td>
                         <td data-sort="{{ $row['purity'] }}">{{ number_format($row['purity'], 3) }}</td>
                         @include('pages.trade-analysis.cells', ['row' => $row, 'names' => $figures])
                         <td>{{ $row['location'] }}</td>
@@ -105,5 +105,5 @@
 @endsection
 
 @push('scripts')
-  @include('pages.trade-analysis.script', ['title' => $analysis::NOUN.' Report — '.$title, 'columns' => range(0, $columns - 1)])
+  @include('pages.trade-analysis.script', ['title' => $metalTabs->title($analysis::NOUN.' Report — '.$title), 'columns' => range(0, $columns - 1)])
 @endpush

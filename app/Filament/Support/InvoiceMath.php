@@ -308,7 +308,7 @@ class InvoiceMath
             // so the karat rate is not converted either (window.ejKaratValue, same pages)
             [$subtotal, $vat, $total] = self::wholesaleAmounts(
                 $totalmaking, $pweight, $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1, $vatPercent,
-                KaratPricing::forDocument($row, $header)
+                KaratPricing::forDocument($row, $header, null, $pweight)
             );
         } else {
             [$subtotal, $vat, $total] = $trigger === 'total'
@@ -317,7 +317,7 @@ class InvoiceMath
 
             [$unitmaking, $totalmaking] = self::retailMaking(
                 $subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1,
-                KaratPricing::forDocument($row, $header, $header['exchangerate'] ?? 1)
+                KaratPricing::forDocument($row, $header, $header['exchangerate'] ?? 1, $pweight)
             );
         }
 
@@ -357,7 +357,7 @@ class InvoiceMath
                 [$subtotal, $vat, $total] = self::wholesaleAmounts(
                     $computed['totalmaking'], $computed['pweight'], $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1,
                     self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null, $row['tax_code'] ?? null),
-                    KaratPricing::forDocument($row, $header)
+                    KaratPricing::forDocument($row, $header, null, $computed['pweight'])
                 );
                 $computed['subtotal'] = self::fmtAmount($subtotal);
                 $computed['vat'] = self::fmtAmount($vat);

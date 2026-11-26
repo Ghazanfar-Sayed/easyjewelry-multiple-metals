@@ -39,6 +39,21 @@
         </div>
         <div class="card-body">
 
+          @if (count($metals) > 1)
+            {{-- the metal of the barcode's item; keeps ?id= and ?type= --}}
+            <form method="get" action="{{ url('/viewbarcodes') }}" class="form-inline mb-3" id="barcodemetalfilter">
+              @if ($metalfilterid) <input type="hidden" name="id" value="{{ $metalfilterid }}"> @endif
+              @if ($metalfiltertype) <input type="hidden" name="type" value="{{ $metalfiltertype }}"> @endif
+              <label for="barcodemetal" class="mr-2"><b>Metal</b></label>
+              <select name="metal" id="barcodemetal" class="form-control" onchange="this.form.submit()">
+                <option value="">All metals</option>
+                @foreach ($metals as $metalid => $label)
+                  <option value="{{ $metalid }}" @selected($metal === $metalid)>{{ $label }}</option>
+                @endforeach
+              </select>
+            </form>
+          @endif
+
           <div class="row">
 
           <div class="col-md-6">
@@ -76,6 +91,7 @@
                     <th>In ID</th>
                     <th>Barcode</th>
                     <th>Item Code</th>
+                    <th>Metal</th>
                     <th>Purity</th>
                     <th>G.Weight</th>
                     <th>G.Weight Tag</th>
@@ -105,6 +121,7 @@
                     <td>{{ $rowbarcode->in_ref_id }}</td>
                     <td><b>{{ $rowbarcode->barcode }}<b></td>
                     <td>{{ $row['itemcode'] }}</td>
+                    <td>{{ $row['metal'] }}</td>
                     <td>{!! $row['purity_display'] !!}</td>
                     <td>{{ number_format((float) $rowbarcode->gweight, $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) $rowbarcode->gweighttag, $weight_accuracy) }} <b>g</b></td>
@@ -179,11 +196,11 @@ $(document).ready (function (){
         dom: 'Bfrtip',
         // column 1 is the History button (added after the port): the exports skip it like the Print checkbox
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]}, title : 'Metal Barcodes' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]}, title : 'Metal Barcodes'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]}, title : 'Metal Barcodes' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]}, title : 'Metal Barcodes'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]}, title : 'Metal Barcodes'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]}, title : 'Metal Barcodes' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]}, title : 'Metal Barcodes'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]}, title : 'Metal Barcodes' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]}, title : 'Metal Barcodes'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]}, title : 'Metal Barcodes'  }
 ]
     });
 
@@ -192,13 +209,15 @@ $(document).ready (function (){
     } );
 
 
+        // the switch stays on the chosen metal
+        var metalquery = @json($metal !== null ? 'metal='.$metal : '');
         if ("{{ $availables }}" == "1"){
           $('.availabilitybutton').text("Available Items")
-          $('.availabilitybutton').attr("href", window.location.pathname)
+          $('.availabilitybutton').attr("href", window.location.pathname + (metalquery ? "?" + metalquery : ""))
 
         }else{
           $('.availabilitybutton').text("Unvailable Items" )
-          $('.availabilitybutton').attr("href", window.location.pathname+"?type=1")
+          $('.availabilitybutton').attr("href", window.location.pathname+"?type=1" + (metalquery ? "&" + metalquery : ""))
 
         }
 

@@ -8,6 +8,7 @@ use App\Filament\Support\BillMath;
 use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
+use App\Support\DocumentFixing;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -341,7 +342,7 @@ final class BillWriter
         if ((int) $data['billhedgetype'] === 1) {
             $memo = 'Bill #'.$billId;
 
-            DB::table('tbl_fix_metal')->insert([
+            DocumentFixing::raise([
                 'type' => 1,
                 'fixingrefnumber' => $memo,
                 'metalozrate' => (float) $data['metalozrate'],
@@ -357,7 +358,7 @@ final class BillWriter
                 'branch' => $branch,
                 'creator' => $userId,
                 'bill_id' => $billId,
-            ]);
+            ], (array) $data['details']);
         }
 
         foreach ((array) $data['payments'] as $payment) {

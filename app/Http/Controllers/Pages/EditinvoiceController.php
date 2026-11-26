@@ -6,7 +6,10 @@ use App\Exceptions\BranchStockPullException;
 use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
+use App\Support\DocumentFixing;
+use App\Support\EInvoiceSettings;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -160,7 +163,7 @@ class EditinvoiceController extends PageController
                 // FTA plan R1.3: the date of supply (null: the invoice date)
                 'supply_date' => ClassicInvoiceInput::supplyDate($request, $invoiceDate),
                 // E-invoicing W0: the payment due date (blank = date + payment terms)
-                'due_date' => \App\Support\EInvoiceSettings::dueDate($request->input('due_date'), $invoiceDate),
+                'due_date' => EInvoiceSettings::dueDate($request->input('due_date'), $invoiceDate),
                 'party' => (int) $request->input('party'),
                 'currency' => (int) $request->input('currency'),
                 'exchangerate' => (float) $request->input('exchangerateeditinvoice'),
@@ -242,7 +245,7 @@ class EditinvoiceController extends PageController
                 $amount = (float) $request->input('subtotalamountshow') - array_sum($producttotalmaking);
                 $memo = 'Invoice #'.$invoice_id;
 
-                DB::table('tbl_fix_metal')->insert([
+                DocumentFixing::raise([
                     // the hedge of a sale is a buy-back: type 0 = Buy (Currency to Metal). The column is
                     // NOT NULL without a default, so leaving it out only works while the connection is
                     // not in strict mode (config/database.php 'strict' => false).
@@ -261,7 +264,7 @@ class EditinvoiceController extends PageController
                     'branch' => $editinvoicebranch,
                     'creator' => $userId,
                     'invoice_id' => $invoice_id,
-                ]);
+                ], DocumentFixing::requestLines($request));
             }
 
             if (count($paymentmethod) > 0) {
@@ -306,13 +309,14 @@ class EditinvoiceController extends PageController
             ->where('gweight', '!=', 0)
             ->where('available', 0)
             ->where('branch', $branch)
+            ->when(Metal::tradedItemIds($branch), fn ($q, $ids) => $q->whereIn('item_id', $ids))
             ->get();
 
         foreach ($selectavailablebarcodes as $rowavailablebarcodes) {
             $output .= '<option value="'.$rowavailablebarcodes->id.'">'.$rowavailablebarcodes->barcode.'</option>';
         }
 
-        foreach (DB::table('tbl_item')->where('barcodeable', 2)->get() as $rownonbarcode) {
+        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->get() as $rownonbarcode) {
             $output .= '<option  value="0'.$rownonbarcode->id.'">*'.$rownonbarcode->item_code.'*</option>';
         }
 

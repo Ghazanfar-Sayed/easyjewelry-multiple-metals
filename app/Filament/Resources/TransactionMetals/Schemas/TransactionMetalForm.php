@@ -205,7 +205,7 @@ class TransactionMetalForm
                             ->schema([
                                 Select::make('item_id')
                                     ->label('Item')
-                                    ->options(fn () => TransactionMath::nonBarcodeItemOptions())
+                                    ->options(fn (Get $get, $state) => TransactionMath::nonBarcodeItemOptions($get('../../branch'), $state))
                                     ->placeholder('Select Item')
                                     ->searchable()
                                     ->required()

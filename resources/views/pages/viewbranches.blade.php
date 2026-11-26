@@ -38,6 +38,7 @@
                     <th>Mobile Number</th>
                     <th>Address</th>
                     <th>Closing Date</th>
+                    <th>Metal Types</th>
                     <th>Edit</th>
                     <th>Delete</th>
                 </tr>
@@ -56,6 +57,7 @@
                     <td>{{ $rowbranch->mobile_number }}</td>
                     <td>{!! $rowbranch->address !!}</td>
                     <td>{{ \App\Support\ClosingDate::dayMonth($rowbranch->closing_date) }}</td>
+                    <td>{{ implode(', ', \App\Support\Metal::options($rowbranch->id)) }}</td>
                     <td>
                     <button type="button" id="{{ $rowbranch->id }}"   class="btn btn-warning btneditviewbranch" style="width:100%"><i  style="color:#ffffff" class="fas fa-edit"></i></button>
                     </td>
@@ -91,11 +93,11 @@ $(document).ready (function (){
         "scrollX": true,
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : 'Branches' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : 'Branches'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : 'Branches' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : 'Branches'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : 'Branches'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title : 'Branches' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title : 'Branches'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title : 'Branches' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title : 'Branches'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title : 'Branches'  }
 ]
     });
 
@@ -120,6 +122,7 @@ $(document).ready (function (){
                             $('#emirateeditbranch').val(data['emirate'] || '');
                             $('#closingdateeditbranch').val(data['closing_date'] ? data['closing_date'].split('-').reverse().join('/') : ''); // stored MM-DD -> dd/mm
                             $('#closingpasswordeditbranch').val('');
+                            $('#metaltypeseditbranch')[0].selectize.setValue((data['metal_types'] || []).map(String)); // metal types (new)
 
 
                           }

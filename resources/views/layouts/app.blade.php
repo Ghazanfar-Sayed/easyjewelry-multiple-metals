@@ -491,13 +491,15 @@
                 'reportssales'         => $page([...$salesReports, ...$purchaseReports]),
                 'reportsstock'         => $page(['viewitems', 'stockaging', 'fixingreport']),
                 'reportsaccountant'    => $page(['partybalances', 'accountbalances', 'profitandlosssheet', 'viewparties']) || $isAdmin,
+                // Report Center > Opening Balances (added after the port: the opening balance reports, EnsureAllowedUrl::ANY_OF)
+                'reportsopenings'      => $page(['partyopenings', 'accountopenings', 'openmetal', 'viewopeningsm']),
                 // VAT Center (added after the port): the return, the codes, the VAT Report and the page of each of its lines
                 'vatfiling'            => $page('vatreport'),
                 'vatcodes'             => $can('vat_code.create') || $page('viewvatcodes'),
                 'vatregisters'         => $page('vatreport'),
                 // Admin Center (the AI Assistant and its cost page: added after the port)
                 'users'                => $can('user.create') || $page('viewusers') || $can('salesman.create') || $page('viewsalesmen') || $isAdmin,
-                'settings'             => $page(['generalset', 'generalbac', 'ipblocking', 'invoicetemplate', 'viewbranches', 'viewcurrencies']) || $can(['branch.create', 'currency.create']),
+                'settings'             => $page(['generalset', 'generalbac', 'ipblocking', 'invoicetemplate', 'viewbranches', 'viewmetaltypes', 'viewcurrencies']) || $can(['branch.create', 'metal_type.create', 'currency.create']),
                 'shopify'              => $page(['shopifytobeadded', 'shopifyactive', 'shopifyinvalid', ...$priceChangePages, 'shopifypricecheck', 'shopifysyncinventory', 'viewfields']),
                 'ai'                   => $page(['aiassistant', 'aiusage', 'aiaudit']),
             ];
@@ -508,7 +510,7 @@
                 'inventory' => $nav['transfers'] || $nav['stocktakings'] || $nav['locations'] || $nav['items'] || $nav['barcodes'],
                 'metal'     => $nav['metaltransactions'] || $nav['fixings'] || $nav['exchanges'] || $nav['revaluations'] || $nav['trading'],
                 'accounts'  => $nav['currencytransactions'] || $nav['cheques'] || $nav['banktransfers'] || $nav['journals'] || $nav['accounts'] || $nav['openings'],
-                'reports'   => $nav['reportsfinancial'] || $nav['reportssales'] || $nav['reportsstock'] || $nav['reportsaccountant'],
+                'reports'   => $nav['reportsfinancial'] || $nav['reportssales'] || $nav['reportsstock'] || $nav['reportsaccountant'] || $nav['reportsopenings'],
                 'vat'       => $nav['vatfiling'] || $nav['vatcodes'] || $nav['vatregisters'],
                 'admin'     => $nav['users'] || $nav['settings'] || $nav['shopify'] || $nav['ai'],
             ];
@@ -1554,6 +1556,15 @@
                   <p>Openings<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  {{-- Added after the port: the QuickBooks Opening Balances screen (OpeningbalancesController) --}}
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/openingbalances') }}" class="nav-link">
+                      <i class="fas fa-balance-scale nav-icon"></i>
+                      <p>Opening Balances</p>
+                    </a>
+                  </li>
+                  @endif
                   @if ($page('partyopenings'))
                   <li class="nav-item">
                     <a href="{{ url('/partyopenings') }}" class="nav-link">
@@ -1822,6 +1833,66 @@
               </li>
         @endif
 
+        {{-- Added after the port: QuickBooks Report Center > Opening Balances (App\Services\OpeningBalanceReports) --}}
+        @if ($nav['reportsopenings'])
+              <li class="nav-item">
+                <a  class="nav-link">
+                  <i class="nav-icon fas fa-flag"></i>
+                  <p>Opening Balances<i class="right fas fa-angle-left"></i></p>
+                </a>
+                <ul class="nav nav-treeview">
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/openingbalancesummary') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Opening Balance Summary</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/openingbalancesbyaccount') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Opening Balances by Account</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/customeropeningbalances') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Customer Opening Balances</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/vendoropeningbalances') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Vendor Opening Balances</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['openmetal', 'viewopeningsm']))
+                  <li class="nav-item">
+                    <a href="{{ url('/openingstock') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Opening Stock</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/openingbalanceregister') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Opening Balance Register</p>
+                    </a>
+                  </li>
+                  @endif
+                </ul>
+              </li>
+        @endif
+
         @if ($section['vat'])
               <li class="nav-header ej-sidebar-section" data-section="vat" role="button" tabindex="0" aria-expanded="true"><span class="ej-center-title"><i class="fas {{ $centers['vat']['fa'] }} ej-center-icon" aria-hidden="true"></i>{{ $centers['vat']['label'] }}</span><i class="right fas fa-angle-down"></i></li>
         @endif
@@ -2047,6 +2118,32 @@
                         <a href="{{ url('/viewbranches') }}" class="nav-link">
                           <i class="far fa-circle nav-icon"></i>
                           <p>View Branches</p>
+                        </a>
+                      </li>
+                      @endif
+                    </ul>
+                  </li>
+                  @endif
+                  @if ($can('metal_type.create') || $page('viewmetaltypes'))
+                  <li class="nav-item">
+                    <a  class="nav-link">
+                      <i class="nav-icon fas fa-coins"></i>
+                      <p>Metal Types<i class="right fas fa-angle-left"></i></p>
+                    </a>
+                    <ul class="nav nav-treeview">
+                      @if ($can('metal_type.create'))
+                      <li class="nav-item">
+                        <a data-toggle="modal" data-target="#addmetaltypemodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
+                          <i class="far fa-circle nav-icon"></i>
+                          <p>Add Metal Type</p>
+                        </a>
+                      </li>
+                      @endif
+                      @if ($page('viewmetaltypes'))
+                      <li class="nav-item">
+                        <a href="{{ url('/viewmetaltypes') }}" class="nav-link">
+                          <i class="far fa-circle nav-icon"></i>
+                          <p>View Metal Types</p>
                         </a>
                       </li>
                       @endif
@@ -2493,6 +2590,11 @@ $(document).ready(function(){
       return window.ejNum(fallback);
     }
 
+    // only a Gold line takes a karat rate (App\Support\Metal); see ejMetalValue()
+    if (! window.ejIsGoldRow($row)) {
+      return window.ejMetalValue($row, fallback, arguments.length > 2 ? exchangerate : undefined);
+    }
+
     // the page's "Karat Rates" button disconnected them: this document prices from its own Rate (Ounce)
     if (! window.ejKaratRatesLinked) {
       return window.ejNum(fallback);
@@ -2506,6 +2608,39 @@ $(document).ready(function(){
 
     var value = window.ejNum($row.find('.pgweight').val()) * rate;
     var ex = arguments.length > 2 ? window.ejNum(exchangerate) : 0;
+
+    return ex > 0 ? value / ex : value;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Metal types (App\Support\Metal, added after the port). window.ejMetalTypeRates maps a
+  // non-gold metal type to the base-currency price of one PURE gram. A line carries its item's
+  // metal in a hidden .pmetaltype (filled wherever .pkarat is); a line without one is Gold.
+  // ejMetalValue() is what a page asks for a line's metal value when it has no karat rate to
+  // offer: a Gold line keeps the page's own value, any other metal is pure weight × its own
+  // rate — 0 while that metal has no rate, never the gold ounce rate.
+  // ---------------------------------------------------------------------------
+  window.ejGoldMetal = {{ \App\Support\Metal::GOLD }};
+  window.ejMetalTypeRates = {!! json_encode(collect(\App\Support\Metal::all())->except(\App\Support\Metal::GOLD)->map(fn ($metal) => $metal->rate)->all(), JSON_FORCE_OBJECT) !!};
+
+  window.ejIsGoldRow = function ($row) {
+    var metal = $row.find('.pmetaltype').val();
+    return metal === undefined || metal === null || metal === '' || Number(metal) === window.ejGoldMetal;
+  };
+
+  window.ejMetalValue = function ($row, fallback, exchangerate) {
+    if (window.ejIsGoldRow($row)) {
+      return window.ejNum(fallback);
+    }
+
+    var $ounce = $('#metalozrate');
+    if ($ounce.length && ! (window.ejNum($ounce.val()) > 0)) {
+      return window.ejNum(fallback); // Unfix: no metal is valued
+    }
+
+    var rate = Number(window.ejMetalTypeRates[String($row.find('.pmetaltype').val())] || 0);
+    var value = window.ejNum($row.find('.ppweight').val()) * rate;
+    var ex = exchangerate === undefined ? 0 : window.ejNum(exchangerate);
 
     return ex > 0 ? value / ex : value;
   };

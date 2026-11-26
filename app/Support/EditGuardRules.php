@@ -40,6 +40,7 @@ class EditGuardRules
         'modals/modaleditsalesman' => ['doc' => 'salesman', 'id' => 'editsalesmanid', 'when' => 'saveeditsalesman'],
         'modals/modaledituser' => ['doc' => 'user', 'id' => 'edituserid'],
         'modals/modaleditvatcode' => ['doc' => 'vat_code', 'id' => 'editvatcodeid', 'when' => 'saveeditvatcode'],
+        'modals/modaleditmetaltype' => ['doc' => 'metal_type', 'id' => 'editmetaltypeid', 'when' => 'saveeditmetaltype'],
         // weights / tags / remarks / locations of the barcodes a document created
         'barcodeitemsshow' => ['doc' => 'barcode', 'ids' => 'itemsubdetailid', 'tokens' => 'itemsubdetailtoken', 'when' => 'savebarcodeitemsshow'],
         'barcodeitemsshow1' => ['doc' => 'barcode', 'ids' => 'itemsubdetailid', 'tokens' => 'itemsubdetailtoken', 'when' => 'savebarcodeitemsshow'],
@@ -60,6 +61,7 @@ class EditGuardRules
         40 => ['party_type'],
         41 => ['salesman'],
         43 => ['vat_code'],
+        44 => ['metal_type'],
     ];
 
     /** ajaxdelete / LegacyDeleter types of master data => the edit forms of the record (the documents come from ClosingDateRules::DELETE_TYPES). */
@@ -76,6 +78,7 @@ class EditGuardRules
         40 => ['party_type'],
         41 => ['salesman'],
         43 => ['vat_code'],
+        44 => ['metal_type'],
     ];
 
     /**

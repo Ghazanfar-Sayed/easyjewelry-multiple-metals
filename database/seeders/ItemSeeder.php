@@ -4,6 +4,8 @@ namespace Database\Seeders;
 
 use App\Models\Item;
 use App\Models\ItemCategory;
+use App\Models\MetalType;
+use App\Support\Metal;
 use App\Models\VatCode;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -20,10 +22,15 @@ class ItemSeeder extends Seeder
         DB::transaction(function () use ($items) {
             foreach ($items as $item) {
                 $category = $item['category'];
-                unset($item['category']);
+                $metal = $item['metal_type'] ?? null;
+                unset($item['category'], $item['metal_type']);
                 $item['category_id'] = $category === null
                     ? null
                     : ItemCategory::firstOrCreate(['name' => $category])->id;
+                // optional; no metal type is Gold (App\Support\Metal)
+                $item['metal_type_id'] = $metal === null
+                    ? Metal::GOLD
+                    : MetalType::firstOrCreate(['name' => $metal])->id;
                 // SR / ZR from the taxable flag, as the tbl_vat_code migration gave the existing items
                 $item['vat_code_id'] ??= VatCode::presetFor((int) $item['taxable']);
 

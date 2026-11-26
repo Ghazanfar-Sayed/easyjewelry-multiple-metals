@@ -7,10 +7,12 @@ use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
+use App\Support\DocumentFixing;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\FormOnce;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -62,6 +64,10 @@ class EnterbillwholesaleController extends PageController
             return back();
         }
 
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        if (($untraded = Metal::untradedItems($request->input('enterbillbranch'), (array) $request->input('item_id', []))) !== []) {
+            return swal_redirect('Please try again !', Metal::untradedMessage($request->input('enterbillbranch'), $untraded));
+        }
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
         // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
         if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateenterbill')) !== null) {
@@ -229,7 +235,7 @@ class EnterbillwholesaleController extends PageController
                     $memo = 'Bill #'.$bill_id;
                     $type = 1;
 
-                    DB::table('tbl_fix_metal')->insert([
+                    DocumentFixing::raise([
                         'type' => $type,
                         'fixingrefnumber' => $memo,
                         'metalozrate' => (float) $request->input('metalozrate', 0),
@@ -245,7 +251,7 @@ class EnterbillwholesaleController extends PageController
                         'branch' => $enterbillbranch,
                         'creator' => $userid,
                         'bill_id' => $bill_id,
-                    ]);
+                    ], DocumentFixing::requestLines($request));
                 }
 
                 if (count($paymentmethod) > 0) {

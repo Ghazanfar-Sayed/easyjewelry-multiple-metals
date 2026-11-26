@@ -5,6 +5,7 @@ namespace App\Services\Reports;
 use App\Services\AuditTrail;
 use App\Services\ChangeLog;
 use App\Services\FifoProfitService;
+use App\Services\MetalLedgerService;
 use App\Services\TrialBalanceService;
 use App\Services\VatRegisterService;
 use App\Services\VatReturnService;
@@ -25,6 +26,7 @@ class ReportCatalog
         'vat_return' => 'VAT return (VAT 201 boxes)',
         'trial_balance' => 'Trial balance',
         'general_ledger' => 'General ledger',
+        'metal_ledger' => 'Metal ledger (a sheet per metal)',
         'gross_profit' => 'Gross profit (FIFO)',
         'voided_documents' => 'Voided documents',
         'audit_log' => 'Audit log (documents)',
@@ -48,6 +50,7 @@ class ReportCatalog
             'vat_return' => $this->vatReturn($from, $to),
             'trial_balance' => $this->trialBalance($from, $to, $branch),
             'general_ledger' => $this->generalLedger($from, $to, $branch),
+            'metal_ledger' => $this->metalLedger($from, $to, $branch),
             'gross_profit' => $this->grossProfit($from, $to, $branch),
             'voided_documents' => $this->voided($from, $to, $branch),
             'audit_log' => $this->auditLog($from, $to),
@@ -119,6 +122,58 @@ class ReportCatalog
         $rows[] = ['Total', '', '', '', '', '', '', $ledger['debit'], $ledger['credit'], ''];
 
         return [['title' => 'General ledger', 'headers' => ['Account ID', 'Account', 'Date', 'Description', 'Name', 'Transaction', 'Source type', 'Debit', 'Credit', 'Balance'], 'rows' => $rows]];
+    }
+
+    /**
+     * The Trial Balance's metal sheets (MetalLedgerService): one sheet per metal the branch trades
+     * (every metal without a branch), grams of different metals never on the same sheet. Each lists
+     * the physical metal and the parties' metal account, In / Out / running balance in pure grams,
+     * the balance brought forward from before the period, and the totals and closing balances.
+     */
+    private function metalLedger(string $from, string $to, ?int $branch): array
+    {
+        $service = app(MetalLedgerService::class);
+        $accuracy = (int) cfg('weight_accuracy');
+        $g = fn (mixed $value) => $value === null || $value === '' ? '' : round((float) $value, $accuracy);
+        $sheets = [];
+
+        foreach (MetalLedgerService::sheets($branch) as [$label, $metal]) {
+            if ($metal === null) {
+                continue;
+            }
+
+            $ledger = $service->build($metal, $from, $to, $branch);
+            $bf = $ledger['brought_forward_balance'] ?? ['physical' => 0.0, 'party' => 0.0];
+            $broughtForward = ['', 'Brought forward', '', '', '', '', '', '', $g($bf['physical']), '', '', $g($bf['party'])];
+            $rows = [];
+
+            foreach ($ledger['rows'] as $row) {
+                // the openings lead; the balance brought forward comes right after them
+                if ($broughtForward !== null && $row['kind'] !== 'opening') {
+                    $rows[] = $broughtForward;
+                    $broughtForward = null;
+                }
+                $rows[] = [
+                    $row['date'] ?? 'Opening', $this->cell($row['type']), $row['kind'] === 'opening' ? '' : $row['id'], $this->cell($row['reference']), $this->cell($row['party_name']), $this->cell($row['note']),
+                    $g($row['physical_in']), $g($row['physical_out']), $g($row['physical_balance']),
+                    $g($row['party_in']), $g($row['party_out']), $g($row['party_balance']),
+                ];
+            }
+            if ($broughtForward !== null) {
+                $rows[] = $broughtForward;
+            }
+
+            $t = $ledger['totals'];
+            $rows[] = ['', 'Total', '', '', '', '', $g($t['physical_in']), $g($t['physical_out']), $g($ledger['closing']['physical']), $g($t['party_in']), $g($t['party_out']), $g($ledger['closing']['party'])];
+
+            $sheets[] = [
+                'title' => $label.' ledger',
+                'headers' => ['Date', 'Type', 'No.', 'Reference', 'Party', 'Note', 'Metal in (g)', 'Metal out (g)', 'Metal balance (g)', 'Party in (g)', 'Party out (g)', 'Party balance (g)'],
+                'rows' => $rows,
+            ];
+        }
+
+        return $sheets;
     }
 
     private function grossProfit(string $from, string $to, ?int $branch): array

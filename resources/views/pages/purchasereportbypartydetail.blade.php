@@ -21,12 +21,14 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Purchase Report By Party Detail</h3>
+          <h3 class="card-title">{{ $metalTabs->title('Purchase Report By Party Detail') }}</h3>
           <h3 class="card-title" style="float:right">{{ fetchpartyname($rowparty->id ?? null) }}</h3>
 
 
         </div>
         <div class="card-body">
+
+        @include('partials.trade-metal-tabs')
 
         <div class="daterangefilter">
 
@@ -79,7 +81,9 @@
                     <th>Type</th>
                     <th>Bill ID</th>
                     <th>Party Name</th>
+                    @if ($showgrams)
                     <th>Metal Amount</th>
+                    @endif
                     <th>Currency Amount</th>
                     <th>Currency Amount (Primary)</th>
                     <th>Total Amount</th>
@@ -99,7 +103,9 @@
                        <td>{!! $row['type'] !!}</td>
                        <td><b>{{ $rowbill->id }}<b></td>
                        <td>{{ fetchpartyname($rowbill->party) }}</td>
+                       @if ($showgrams)
                        <td>{{ number_format($row['metalpurchase'], $weight_accuracy) }} <b>g</b></td>
+                       @endif
                        <td>{{ number_format($row['currencypurchase'], $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowbill->currency) }}</b></td>
                        <td>{{ number_format($row['currencypurchaseprimary'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                        <td>{{ number_format($row['totalpurchase'], $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowbill->currency) }}</b></td>
@@ -117,7 +123,9 @@
             <tfoot>
                     <tr>
                     <th colspan="4"></th>
+                    @if ($showgrams)
                     <th>{{ number_format($totalmetalpurchase, $weight_accuracy) }} <b>g</b></th>
+                    @endif
                     <th>{{ number_format($totalcurrencypurchase, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowparty->currency ?? null) }}</b></th>
                     <th>{{ number_format($totalcurrencypurchaseprimary, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></th>
                     <th>{{ number_format($totaltotalpurchase, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowparty->currency ?? null) }}</b></th>
@@ -162,11 +170,11 @@ $(document).ready (function (){
         dom: 'Bfrtip',
         paging : false,
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : @json(fetchpartyname($rowparty->id ?? null)), footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : @json(fetchpartyname($rowparty->id ?? null)), footer : true   },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : @json(fetchpartyname($rowparty->id ?? null)), footer : true  },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : @json(fetchpartyname($rowparty->id ?? null)), footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : @json(fetchpartyname($rowparty->id ?? null)), footer : true   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7,8,9], [4], $showgrams)) !!}}, title : @json(fetchpartyname($rowparty->id ?? null)), footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7,8,9], [4], $showgrams)) !!}}, title : @json(fetchpartyname($rowparty->id ?? null)), footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7,8,9], [4], $showgrams)) !!}}, title : @json(fetchpartyname($rowparty->id ?? null)), footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7,8,9], [4], $showgrams)) !!}}, title : @json(fetchpartyname($rowparty->id ?? null)), footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7,8,9], [4], $showgrams)) !!}}, title : @json(fetchpartyname($rowparty->id ?? null)), footer : true   }
 ]
     });
 
@@ -180,7 +188,7 @@ $(document).ready (function (){
 
    $("#filterbydate").on("click", function () {
 
-    window.location = window.location.pathname+"?id={{ request('id') }}"+"&fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val();
+    window.location = window.location.pathname+"?id={{ request('id') }}"+"&fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val()+@json($metalquery);
 
    });
 

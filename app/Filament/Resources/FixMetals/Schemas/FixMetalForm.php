@@ -3,11 +3,15 @@
 namespace App\Filament\Resources\FixMetals\Schemas;
 
 use App\Filament\Support\TransactionMath;
+use App\Models\FixMetal;
+use App\Support\DocumentFixing;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -20,8 +24,9 @@ use Illuminate\Validation\Rule;
  * Legacy behaviours reproduced:
  *  - branch from ?branch= (or the user's branch), chosen first by all-branch users, fixed on edit;
  *  - type 0 = Buy (Currency to Metal, the default), 1 = Sell (Metal to Currency);
- *  - Rate (Ounce) preset with fetchgoldrate(); the hidden Rate (g) and $/AED exchange rate are still
- *    stored (metalgrate = ozToG(metalozrate, metalexchangerate), metalexchangerate = $usd_aed_rate);
+ *  - Rate (Ounce) preset with fetchgoldrate() (a fixing of another metal: that metal's own rate,
+ *    defaultOzRate()); the hidden Rate (g) and $/AED exchange rate are still stored
+ *    (metalgrate = ozToG(metalozrate, metalexchangerate), metalexchangerate = $usd_aed_rate);
  *  - the party sets the currency and the party-currency exchange rate (ajaxgetpartybal[3..5]);
  *  - amount = ((pweight / grams_per_ounce_rate) * metalozrate) / exchangerate, recomputed whenever
  *    pweight, ounce rate or exchange rate change; editable on entry (the legacy input was not
@@ -69,6 +74,32 @@ class FixMetalForm
                             ->placeholder('Select Type')
                             ->default(0)
                             ->required()
+                            ->columnSpan(2),
+
+                        // the metal type (App\Support\Metal; one the branch trades): which sheet of the Trial Balance this fixing is on
+                        Select::make('metal_type_id')
+                            ->label('Metal')
+                            ->options(fn (Get $get, $state) => Metal::options($get('branch')) + array_intersect_key(Metal::options(), [(int) $state => true]))
+                            ->default(Metal::GOLD)
+                            ->selectablePlaceholder(false)
+                            ->required()
+                            ->live()
+                            // a fixing is for one metal at its own rate: picking another metal re-defaults the rate
+                            ->afterStateUpdated(function ($state, Get $get, Set $set) use ($recomputeAmount) {
+                                $oz = self::defaultOzRate($state, $get('metalexchangerate'));
+                                $set('metalozrate', $oz);
+                                $set('metalgrate', TransactionMath::ozToG($oz ?? 0, $get('metalexchangerate')));
+                                $recomputeAmount($get, $set);
+                            })
+                            ->visible(fn (?FixMetal $record): bool => self::linkedTo($record) === null)
+                            ->columnSpan(2),
+
+                        // a fixing raised from an invoice / a bill: its document's only fixing follows the
+                        // document's items, one of its per-metal fixings is of its own metal (DocumentFixing)
+                        TextEntry::make('metal_follows')
+                            ->label('Metal')
+                            ->state(fn (?FixMetal $record): string => (string) DocumentFixing::linkLabel($record))
+                            ->visible(fn (?FixMetal $record): bool => self::linkedTo($record) !== null)
                             ->columnSpan(2),
 
                         TextInput::make('id')
@@ -197,6 +228,35 @@ class FixMetalForm
             'memo' => (string) ($data['memo'] ?? ''),
             'pweight' => TransactionMath::roundWeight($data['pweight'] ?? 0),
             'amount' => TransactionMath::roundAmount($data['amount'] ?? 0),
-        ];
+        ] + (array_key_exists('metal_type_id', $data) ? ['metal_type_id' => Metal::normalise($data['metal_type_id'])] : []);
+        // no Metal select on a fixing raised from a document: its stored metal is left alone
+    }
+
+    /**
+     * The Rate (Ounce) a fixing of $metal starts from: Gold the navbar gold rate as before
+     * (fetchgoldrate()), another metal its own rate per pure gram (Metal::rate()) in $ per ounce at the
+     * form's $/AED rate; null while that rate is not set.
+     */
+    public static function defaultOzRate(mixed $metal, mixed $metalexchangerate = null): ?float
+    {
+        if (Metal::isGold($metal)) {
+            return TransactionMath::defaultOzRate();
+        }
+
+        $rate = Metal::rate($metal);
+        $exchange = TransactionMath::num($metalexchangerate) > 0 ? $metalexchangerate : TransactionMath::roundExchange(TransactionMath::usdAedRate());
+
+        return $rate > 0 ? TransactionMath::gToOz($rate, $exchange) : null;
+    }
+
+    /** "Invoice #12" / "Bill #7" for a fixing raised from a document, null for a stand-alone one. */
+    public static function linkedTo(?FixMetal $record): ?string
+    {
+        return match (true) {
+            (int) ($record?->invoice_id ?? 0) > 0 => 'Invoice #'.(int) $record->invoice_id,
+            (int) ($record?->bill_id ?? 0) > 0 => 'Bill #'.(int) $record->bill_id,
+            (int) ($record?->opening_id ?? 0) > 0 => 'Opening #'.(int) $record->opening_id,
+            default => null,
+        };
     }
 }

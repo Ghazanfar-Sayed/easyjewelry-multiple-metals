@@ -36,6 +36,7 @@ use App\Services\TransferMetalAuditService;
 use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\PrintLocale;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Collection;
@@ -231,6 +232,22 @@ if (! function_exists('fetchselectoption')) {
         $output = '';
         foreach (DB::table($table)->get() as $row) {
             $output .= '<option value="'.$row->$value.'">'.$row->$desc.'</option>';
+        }
+
+        return $output;
+    }
+}
+
+if (! function_exists('fetchselectitems')) {
+    /**
+     * Added after the port: the item <option>s of a document's line picker — fetchselectoption('tbl_item',
+     * 'id', 'item_code') limited to the metals the branch trades (App\Support\Metal).
+     */
+    function fetchselectitems(int|string|null $branch): string
+    {
+        $output = '';
+        foreach (Metal::whereTraded(DB::table('tbl_item'), $branch)->orderBy('id')->get(['id', 'item_code']) as $row) {
+            $output .= '<option value="'.$row->id.'">'.$row->item_code.'</option>';
         }
 
         return $output;
@@ -556,8 +573,14 @@ if (! function_exists('getavailableitems')) {
     {
         $output = '';
 
+        // added after the port: only the items of the metals the branch trades (App\Support\Metal)
+        $traded = Metal::tradedItemIds($branch);
+
         $query = DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)->where('layaway', 0)->where('soldtoshopify', 0);
         Legacy::scope($query, 'branch', $branch);
+        if ($traded !== null) {
+            $query->whereIn('item_id', $traded);
+        }
         foreach ($query->get() as $row) {
             $output .= '<option value="'.$row->id.'">'.$row->barcode.'</option>';
         }
@@ -567,12 +590,12 @@ if (! function_exists('getavailableitems')) {
         }
 
         if ($type == 1) {
-            foreach (DB::table('tbl_item')->where('barcodeable', 1)->get() as $row) {
+            foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 1), $branch)->get() as $row) {
                 $output .= '<option  value="0'.$row->id.'">.'.$row->item_code.'.</option>';
             }
         }
 
-        foreach (DB::table('tbl_item')->where('barcodeable', 2)->get() as $row) {
+        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->get() as $row) {
             $output .= '<option  value="00'.$row->id.'">*'.$row->item_code.'*</option>';
         }
 

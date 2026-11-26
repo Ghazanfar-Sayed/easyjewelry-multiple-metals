@@ -21,11 +21,13 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Company Balance Sheet</h3>
+          <h3 class="card-title">{{ $metalTabs->title('Company Balance Sheet') }}</h3>
 
         </div>
         <div class="card-body">
 
+        {{-- one tab per metal the branch trades (App\Support\MetalTabs): "All metals" values the metal, a metal tab shows its grams --}}
+        @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
 
         <div class="daterangefilter">
 
@@ -81,6 +83,26 @@
           <br>
           <br>
 
+          @if ($metalTabs->isAll())
+          {{-- "All metals": every metal at its own rate per pure gram (App\Services\MetalPosition) --}}
+          <div class="row metal-rates">
+            <div class="col-md-6 offset-md-6">
+              <label>Metal Rates</label> <small class="text-muted">each metal is valued at its own rate per pure gram; the Metal Value adds them up</small>
+              <table class="table table-sm table-bordered">
+                <thead><tr><th>Metal</th><th>Rate (Ounce)</th><th>Rate (g)</th></tr></thead>
+                <tbody>
+                @foreach ($metalposition['rates'] as $name => $metalrates)
+                  <tr>
+                    <td>{{ $name }}</td>
+                    <td>{{ $metalrates['ozrate'] === null ? '' : number_format($metalrates['ozrate'], $metalrates['accuracy']) }} <b>$</b></td>
+                    <td>{{ $metalrates['grate'] === null ? '' : number_format($metalrates['grate'], $metalrates['accuracy']) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
+                  </tr>
+                @endforeach
+                </tbody>
+              </table>
+            </div>
+          </div>
+          @else
 
           <div class="row">
 
@@ -136,7 +158,7 @@
           </div>
 
           </div>
-
+          @endif
 
           <br>
           <br>
@@ -147,7 +169,7 @@
             <thead>
                 <tr>
                     <th>Type</th>
-                    <th>Metal Amount</th>
+                    <th>{{ $metalTabs->isAll() ? 'Metal Value' : 'Metal Amount' }}</th>
                     <th>Currency Amount</th>
                     <th>View</th>
                 </tr>
@@ -157,7 +179,11 @@
                 @foreach ($rows as $row)
                         <tr>
                         <td>{{ $row['type'] }}</td>
+                        @if ($metalTabs->isAll())
+                        <td>{{ number_format((float) $row['metalamount'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
+                        @else
                         <td>{{ number_format((float) $row['metalamount'], $weight_accuracy) }} <b>g</b></td>
+                        @endif
                         <td>{{ number_format((float) $row['currencyamount'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                         <td align="center"><a type="button" class="btn btn-primary" href="{{ $row['href'] }}"><i class="fas fa-eye"></i></button></td>
                         </tr>
@@ -168,7 +194,7 @@
 
                     <tr>
                     <th></th>
-                    <th><font color="{{ $colormetal }}"><span id="metalvalue">{{ number_format((float) $totalmetalamount, $amount_accuracy) }} </span><b>g</b></font></th>
+                    <th><font color="{{ $colormetal }}"><span id="metalvalue">{{ number_format((float) $totalmetalamount, $amount_accuracy) }} </span><b>{{ $metalTabs->isAll() ? fetchcurrencyabb(1) : 'g' }}</b></font></th>
                     <th><font color="{{ $colorcurrency }}"><span id="currencyvalue">{{ number_format((float) $totalcurrencyamount, $amount_accuracy) }}</span> <b>{{ fetchcurrencyabb(1) }}</b></font></th>
                     <th></th>
 
@@ -178,6 +204,11 @@
 
         </table>
 
+        @unless ($metalTabs->isAll())
+        {{-- added with the metal types: the metal total at the tab's rate per pure gram --}}
+        <p class="mt-2 mb-0"><b>Metal Value{{ $metalTabs->show() ? ' ('.$metalTabs->label().')' : '' }}:</b>
+          <span id="metaltabvalue">{{ number_format((float) $metalposition['value'], $amount_accuracy) }}</span> <b>{{ fetchcurrencyabb(1) }}</b>
+          <small class="text-muted">the metal total at its rate per pure gram</small></p>
 
         <br>
         <br>
@@ -218,6 +249,7 @@
 
           </div>
         </div>
+        @endunless
 
 
 
@@ -238,6 +270,9 @@
 <script>
 $(document).ready (function (){
 
+  // the title names the open metal tab (App\Support\MetalTabs)
+  var title = @json($metalTabs->title('Company Balance Sheet'));
+
   var branch = "{{ $branch }}";
 
   if(branch == "branch"){
@@ -252,11 +287,11 @@ $(document).ready (function (){
         dom: 'Bfrtip',
         paging : false,
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2]}, title : 'Company Balance Sheet', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2]}, title : 'Company Balance Sheet', footer : true   },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2]}, title : 'Company Balance Sheet', footer : true  },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2]}, title : 'Company Balance Sheet', footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2]}, title : 'Company Balance Sheet', footer : true   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2]}, title : title, footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2]}, title : title, footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2]}, title : title, footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2]}, title : title, footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2]}, title : title, footer : true   }
 ],
 sort : false,
     });
@@ -265,7 +300,7 @@ sort : false,
 
    $("#filterbydate").on("click", function () {
 
-    window.location = window.location.pathname+"?fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val()+"&branch="+$('#branch').val();
+    window.location = window.location.pathname+"?fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val()+"&branch="+$('#branch').val()+"&metal="+encodeURIComponent(@json($metalTabs->current));
 
    });
 
@@ -347,8 +382,9 @@ sort : false,
 
       });
 
-       var goldrate = {{ fetchgoldrate() }};
-      if (goldrate != 0){
+       // the open metal's ounce rate (fetchgoldrate() on Gold; no rate box on "All metals")
+       var goldrate = {{ (float) $metalposition['ozrate'] }};
+      if (goldrate != 0 && $('#metalozrate').length){
         AutoNumeric.getAutoNumericElement('#metalozrate').set(goldrate);
         $('#metalozrate').change();
 

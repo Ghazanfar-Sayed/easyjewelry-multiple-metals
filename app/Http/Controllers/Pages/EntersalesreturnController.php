@@ -6,6 +6,7 @@ use App\Support\ClassicDocumentInput;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -47,6 +48,10 @@ class EntersalesreturnController extends PageController
             return back();
         }
 
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        if (($untraded = Metal::untradedItems($request->input('entersalesreturnbranch'), (array) $request->input('item_id', []))) !== []) {
+            return swal_redirect('Please try again !', Metal::untradedMessage($request->input('entersalesreturnbranch'), $untraded));
+        }
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
         // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
         if (($inputError = ClassicDocumentInput::error($request, 'salesreturn', 'exchangerateentersalesreturn')) !== null) {

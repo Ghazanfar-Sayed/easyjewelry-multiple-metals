@@ -8,6 +8,8 @@ use App\Filament\Support\LegacyActions;
 use App\Models\TransferMetal;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalDocumentSplit;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -24,6 +26,9 @@ use Illuminate\Support\HtmlString;
  *  - barcode column: the transferred barcode for type 1, "-" for non-barcode (type 2);
  *  - Delete (ajaxdelete 12) disabled for a barcode transfer once the copy created in
  *    the destination branch has been consumed (available = 1, in_type 5).
+ *
+ * Added with the metal types, for a branch that trades more than one metal only: a Metal column (the
+ * transferred item's metal) and a Metal filter (the metals the branch trades, Metal::whereItemMetal()).
  */
 class TransferMetalsTable
 {
@@ -70,6 +75,9 @@ class TransferMetalsTable
                     ->state(fn (TransferMetal $record) => (string) (self::item($record)->item_code ?? '')),
                 TextColumn::make('description')->label('Description')->wrap()
                     ->state(fn (TransferMetal $record) => (string) (self::item($record)->description ?? '')),
+                TextColumn::make('metal')->label('Metal')
+                    ->visible(fn () => MetalDocumentSplit::shown(Legacy::sessionBranch()))
+                    ->state(fn (TransferMetal $record) => Metal::label(self::item($record)->metal_type_id ?? null)),
                 TextColumn::make('barcode')->label('Barcode')
                     ->state(fn (TransferMetal $record) => self::barcode($record)),
                 TextColumn::make('quantity')->label('Quantity')->html()
@@ -84,6 +92,16 @@ class TransferMetalsTable
                 LegacyList::dateRangeFilter(),
                 SelectFilter::make('type')->label('Type')->options([1 => 'Barcode', 2 => 'Non-barcode']),
                 SelectFilter::make('to_branch')->label('To')->options(fn () => Legacy::visibleBranches()->pluck('name', 'id')->all()),
+                // the transfers of that metal's items (only the metals the branch trades)
+                SelectFilter::make('metal')
+                    ->label('Metal')
+                    ->options(fn () => Metal::options(Legacy::sessionBranch()))
+                    ->visible(fn () => MetalDocumentSplit::shown(Legacy::sessionBranch()))
+                    ->query(function (Builder $query, array $data) {
+                        if (($metal = MetalDocumentSplit::pick($data['value'] ?? null, Legacy::sessionBranch())) !== null) {
+                            Metal::whereItemMetal($query->getQuery(), $metal, 'tbl_transfer_metal.item_id');
+                        }
+                    }),
             ])
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (TransferMetal $record) => TransferMetalAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)

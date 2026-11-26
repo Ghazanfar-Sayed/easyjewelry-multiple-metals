@@ -2,10 +2,17 @@
   The Year-End Statement (App\Services\YearEndStatementService), shared by the Classic page
   (pages/yearendstatement) and the Filament one (filament/pages/reports/year-end-statement): the
   heading with the year and whether the closing date locks it, the key figures, then Profit & Loss,
-  Balance Sheet, Trading Summary and Gold, and the signature lines. Laid out for A4 portrait.
+  Balance Sheet, Trading Summary and the metal, and the signature lines. Laid out for A4 portrait.
+
+  $parts lists what is shown, one after another (the full print: 'all', then every metal):
+    null   a branch with one metal (no tab bar): the whole statement as before the metal types —
+           1. P&L, 2. Balance Sheet, 3. Trading Summary (every line), 4. that metal in pure g;
+    'all'  the "All metals" tab: 1. P&L, 2. Balance Sheet, 3. the trading money by metal (no grams);
+    <id>   a metal's tab, "Year-End Statement — Silver": 1. its Trading Summary, 2. its pure grams.
 
   Expects: $ye (YearEndStatementService::build()), $accuracy (amount accuracy), $weight (weight
-  accuracy), $link (fn (array $line): ?string, the drill-down of a line) and $printedBy (user name).
+  accuracy), $link (fn (array $line): ?string, the drill-down of a line), $printedBy (user name) and
+  optionally $parts (default [null]).
 --}}
 <style>
     .ej-ye { --ej-ye-line: #d1d5db; --ej-ye-strong: #111827; --ej-ye-muted: #6b7280; --ej-ye-band: #f3f4f6; --ej-ye-total: #e5edf6;
@@ -49,6 +56,7 @@
     .ej-ye-foot { font-size: .78rem; color: var(--ej-ye-muted); margin: .3rem 0 0; }
     .ej-ye-sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; margin-top: 3rem; break-inside: avoid; page-break-inside: avoid; }
     .ej-ye-sign div { border-top: 1px solid var(--ej-ye-strong); padding-top: .3rem; font-size: .8rem; color: var(--ej-ye-muted); }
+    .ej-ye-part + .ej-ye-part { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 2px solid var(--ej-ye-line); }
     .ej-ye-printed { margin-top: 1.25rem; font-size: .75rem; color: var(--ej-ye-muted); text-align: right; }
     @media (max-width: 640px) {
         .ej-ye-keys { grid-template-columns: 1fr 1fr; }
@@ -63,6 +71,7 @@
         .ej-ye-t tr.grp td, .ej-ye-t tr.big td, .ej-ye-status { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .ej-ye-t tr.line a { text-decoration: none !important; }
         .ej-ye-bs { break-before: page; page-break-before: always; }
+        .ej-ye-part + .ej-ye-part { break-before: page; page-break-before: always; border-top: 0; margin-top: 0; padding-top: 0; }
     }
 </style>
 
@@ -87,151 +96,204 @@
     $status = $ye['status'];
     $groups = $bs['groups'];
     $label = \App\Services\YearEndStatementService::label($ye['year_end'], $ye['year']);
+    $parts ??= [null];
+    $blocks = compact('fmt', 'cls', 'g', 'gc', 'currency');
 @endphp
 
 <div class="ej-ye">
+@foreach ($parts as $part)
+    @php
+        // the metal of the part: its own tab, or the one metal of a branch without tabs
+        $isMetal = is_int($part);
+        $m = match (true) {
+            $part === 'all' => null,
+            $isMetal => $ye['metals'][$part] ?? null,
+            default => $ye['metals'] === [] ? null : reset($ye['metals']),
+        };
+        $mName = $m['name'] ?? 'Gold';
+        $mLower = mb_strtolower($mName);
+        $sheet = $m['sheet'] ?? null;
+        // without tabs the trading summary is every line, as before the metal types
+        $t = $isMetal ? $m['trading'] : $ye['trading'];
+    @endphp
+    <div class="ej-ye-part">
     <div class="ej-ye-head">
         <div class="ej-ye-company">{{ cfg('company_name') }}</div>
         @if (filled(cfg('trn')))<div class="ej-ye-trn">TRN {{ cfg('trn') }}</div>@endif
-        <div class="ej-ye-title">Year-End Statement</div>
+        <div class="ej-ye-title">Year-End Statement{{ $isMetal ? ' — '.$mName : '' }}</div>
         <div class="ej-ye-period">
             Financial year {{ $label }} &mdash; {{ $status['in_progress'] ? 'ending' : 'ended' }} {{ $day($ye['to']) }}
-            <br><small>{{ $day($ye['from']) }} – {{ $day($ye['to']) }} &middot; {{ $ye['branch'] }} &middot; amounts in {{ $currency }}</small>
+            <br><small>{{ $day($ye['from']) }} – {{ $day($ye['to']) }} &middot; {{ $ye['branch'] }} &middot; {{ $isMetal ? 'weights in pure g, ' : '' }}amounts in {{ $currency }}</small>
         </div>
     </div>
 
-    @if ($status['in_progress'])
-        <div class="ej-ye-status warn">
-            <strong>Year in progress.</strong> The figures are up to today and will change until the year is over.
-        </div>
-    @elseif ($status['closed'])
-        <div class="ej-ye-status ok">
-            <strong>Books closed.</strong> The closing date locks everything up to {{ $day($status['closed_up_to']) }}:
-            this year can only be changed with the closing-date password.
-        </div>
-    @else
-        <div class="ej-ye-status warn">
-            <strong>Year not closed.</strong> Documents dated in this year can still be added, edited or deleted, so these
-            figures can change. To lock it, set the closing date in Settings &rsaquo; General{{ $status['password_set'] ? '' : ' and a closing-date password' }}.
-        </div>
+    @if ($loop->first)
+        @if ($status['in_progress'])
+            <div class="ej-ye-status warn">
+                <strong>Year in progress.</strong> The figures are up to today and will change until the year is over.
+            </div>
+        @elseif ($status['closed'])
+            <div class="ej-ye-status ok">
+                <strong>Books closed.</strong> The closing date locks everything up to {{ $day($status['closed_up_to']) }}:
+                this year can only be changed with the closing-date password.
+            </div>
+        @else
+            <div class="ej-ye-status warn">
+                <strong>Year not closed.</strong> Documents dated in this year can still be added, edited or deleted, so these
+                figures can change. To lock it, set the closing date in Settings &rsaquo; General{{ $status['password_set'] ? '' : ' and a closing-date password' }}.
+            </div>
+        @endif
     @endif
 
-    <div class="ej-ye-keys">
-        <div class="ej-ye-key"><span>{{ $pnl['net_profit'] < 0 ? 'Net loss' : 'Net profit' }}</span><strong class="{{ $pnl['net_profit'] < 0 ? 'neg' : '' }}">{{ $fmt($pnl['net_profit']) }}</strong></div>
-        <div class="ej-ye-key"><span>Total assets</span><strong>{{ $fmt($groups['assets']['total']) }}</strong></div>
-        <div class="ej-ye-key"><span>Total liabilities</span><strong>{{ $fmt($groups['liabilities']['total']) }}</strong></div>
-        <div class="ej-ye-key"><span>Own gold (pure g)</span><strong class="{{ $ye['gold']['own'] < 0 ? 'neg' : '' }}">{{ $g($ye['gold']['own']) }}</strong></div>
-    </div>
-
-    {{-- 1. Profit & Loss ------------------------------------------------------------------------ --}}
-    <div class="ej-ye-sec ej-ye-pnl">
-        <h3>1. Profit &amp; Loss</h3>
-        <p class="ej-ye-sub">{{ $day($ye['from']) }} – {{ $day($ye['to']) }}. Sales, purchases and expenses are VAT-free.</p>
-        <table class="ej-ye-t">
-            <thead><tr><th></th><th class="num">{{ $currency }}</th></tr></thead>
-            <tbody>
-                @foreach (['income', 'cost'] as $key)
-                    @include('partials.year-end-statement-section', ['section' => $pnl['sections'][$key], 'less' => $key === 'cost'])
-                @endforeach
-                <tr class="sum"><td>Gross profit</td><td class="{{ $cls($pnl['gross_profit']) }}">{{ $fmt($pnl['gross_profit']) }}</td></tr>
-                @include('partials.year-end-statement-section', ['section' => $pnl['sections']['expenses'], 'less' => true])
-                @include('partials.year-end-statement-section', ['section' => $pnl['sections']['other'], 'less' => false])
-                <tr class="big">
-                    <td>{{ $pnl['net_profit'] < 0 ? 'Net loss for the year' : 'Net profit for the year' }}</td>
-                    <td class="{{ $cls($pnl['net_profit']) }}">{{ $fmt($pnl['net_profit']) }}</td>
-                </tr>
-            </tbody>
-        </table>
-        @php($stockMoved = $ye['gold']['sides']['physical']['closing'] - $ye['gold']['sides']['physical']['opening'])
-        <p class="ej-ye-foot">
-            Purchases are counted in full in the year they are made; the books carry no closing-stock entry. Gold bought
-            and not yet sold therefore lowers this year's profit, and gold sold from earlier stock raises it.
-            @if (round($stockMoved, $weight) != 0)
-                Physical gold {{ $stockMoved > 0 ? 'grew' : 'fell' }} by {{ $g(abs($stockMoved)) }} pure g this year (see 4. Gold).
-            @endif
-        </p>
-    </div>
-
-    {{-- 2. Balance Sheet ------------------------------------------------------------------------ --}}
-    <div class="ej-ye-sec ej-ye-bs">
-        <h3>2. Balance Sheet</h3>
-        <p class="ej-ye-sub">As at {{ $day($ye['to']) }}. The profit of earlier years is in Retained Earnings.</p>
-        <table class="ej-ye-t">
-            <thead><tr><th></th><th class="num">{{ $currency }}</th></tr></thead>
-            <tbody>
-                @include('partials.year-end-statement-section', ['section' => $groups['assets'], 'less' => false, 'totalLabel' => 'Total assets'])
-                @include('partials.year-end-statement-section', ['section' => $groups['liabilities'], 'less' => false, 'totalLabel' => 'Total liabilities'])
-                <tr class="big"><td>Net assets</td><td class="{{ $cls($bs['net_assets']) }}">{{ $fmt($bs['net_assets']) }}</td></tr>
-                @include('partials.year-end-statement-section', ['section' => $groups['equity'], 'less' => false, 'totalLabel' => 'Total equity'])
-                <tr class="big">
-                    <td>Total liabilities and equity</td>
-                    <td class="{{ $cls($groups['liabilities']['total'] + $groups['equity']['total']) }}">{{ $fmt($groups['liabilities']['total'] + $groups['equity']['total']) }}</td>
-                </tr>
-            </tbody>
-        </table>
-        @unless ($bs['balanced'])
-            <p class="ej-ye-warn">Out of balance by {{ number_format(abs($bs['difference']), $accuracy) }} — see the Trial Balance for the same dates.</p>
-        @endunless
-    </div>
-
-    {{-- 3. Trading summary ---------------------------------------------------------------------- --}}
-    @php($t = $ye['trading'])
-    <div class="ej-ye-sec">
-        <h3>3. Trading Summary</h3>
-        <p class="ej-ye-sub">As on the Profit &amp; Loss Statement: priced (Fix) gold in against out, and the making charged against its cost. The two results are shown side by side and are not added together.</p>
-        <div class="ej-ye-two">
-            <table class="ej-ye-t">
-                <thead><tr><th>Gold (Fix)</th><th class="num">Pure g</th><th class="num">{{ $currency }}</th></tr></thead>
-                <tbody>
-                    <tr><td>Sold</td><td class="num">{{ $g($t['gold']['sales']['pure']) }}</td><td class="num">{{ $fmt($t['gold']['sales']['amount']) }}</td></tr>
-                    <tr><td>Bought</td><td class="num">{{ $g($t['gold']['purchase']['pure']) }}</td><td class="num">{{ $fmt($t['gold']['purchase']['amount']) }}</td></tr>
-                    <tr class="sum">
-                        <td>Difference</td>
-                        <td class="{{ $gc($t['gold']['difference']['pure']) }}">{{ $g($t['gold']['difference']['pure']) }}</td>
-                        <td class="{{ $cls($t['gold']['difference']['amount']) }}">{{ $fmt($t['gold']['difference']['amount']) }}</td>
-                    </tr>
-                </tbody>
-            </table>
-            <table class="ej-ye-t">
-                <thead><tr><th>Making</th><th class="num">{{ $currency }}</th></tr></thead>
-                <tbody>
-                    <tr><td>Making charged</td><td class="num">{{ $fmt($t['making']['sell']) }}</td></tr>
-                    <tr><td>Making cost</td><td class="num">{{ $fmt($t['making']['cost']) }}</td></tr>
-                    <tr class="sum"><td>Making profit</td><td class="{{ $cls($t['making']['pnl']) }}">{{ $fmt($t['making']['pnl']) }}</td></tr>
-                </tbody>
-            </table>
+    @if ($isMetal)
+        {{-- a metal's tab: its trading and its grams, never added to another metal's -------------- --}}
+        <div class="ej-ye-keys">
+            <div class="ej-ye-key"><span>Own {{ $mLower }} (pure g)</span><strong class="{{ $sheet['own'] < 0 ? 'neg' : '' }}">{{ $g($sheet['own']) }}</strong></div>
+            <div class="ej-ye-key"><span>Physical {{ $mLower }} (pure g)</span><strong class="{{ $sheet['sides']['physical']['closing'] < 0 ? 'neg' : '' }}">{{ $g($sheet['sides']['physical']['closing']) }}</strong></div>
+            <div class="ej-ye-key"><span>Parties' {{ $mLower }} (pure g)</span><strong class="{{ $sheet['sides']['party']['closing'] < 0 ? 'neg' : '' }}">{{ $g($sheet['sides']['party']['closing']) }}</strong></div>
+            <div class="ej-ye-key"><span>{{ $mName }} margin</span><strong class="{{ $t['gold']['difference']['amount'] < 0 ? 'neg' : '' }}">{{ $fmt($t['gold']['difference']['amount']) }}</strong></div>
         </div>
-        <p class="ej-ye-foot">
-            Difference: pure g is bought − sold (priced gold still held), {{ $currency }} is sold − bought (the gold margin).
-            @unless ($t['position']['balanced'])
-                {{ $g(abs($t['position']['difference'])) }} g was priced on one side only, so part of the gold margin is an open position, not a realised result.
-            @endunless
-        </p>
-    </div>
 
-    {{-- 4. Gold --------------------------------------------------------------------------------- --}}
-    <div class="ej-ye-sec">
-        <h3>4. Gold</h3>
-        <p class="ej-ye-sub">Pure grams, as on the Gold sheet of the Trial Balance. Parties' account: positive is gold the company holds for parties, negative is gold parties owe it.</p>
-        <table class="ej-ye-t">
-            <thead><tr><th></th><th class="num">Brought forward</th><th class="num">In</th><th class="num">Out</th><th class="num">At {{ date('j M Y', strtotime($ye['to'])) }}</th></tr></thead>
-            <tbody>
-                @foreach ($ye['gold']['sides'] as $side)
-                    <tr>
-                        <td>{{ $side['label'] }}</td>
-                        <td class="{{ $gc($side['opening']) }}">{{ $g($side['opening']) }}</td>
-                        <td class="num">{{ $g($side['in']) }}</td>
-                        <td class="num">{{ $g($side['out']) }}</td>
-                        <td class="{{ $gc($side['closing']) }}">{{ $g($side['closing']) }}</td>
+        <div class="ej-ye-sec">
+            <h3>1. Trading Summary</h3>
+            <p class="ej-ye-sub">As on the Profit &amp; Loss Statement, {{ $mLower }} lines only: priced (Fix) {{ $mLower }} in against out, and the making charged against its cost. The two results are shown side by side and are not added together.</p>
+            @include('partials.year-end-statement-trading', $blocks + ['t' => $t, 'mName' => $mName, 'mLower' => $mLower])
+        </div>
+
+        <div class="ej-ye-sec">
+            <h3>2. {{ $mName }}</h3>
+            @include('partials.year-end-statement-metal', $blocks + ['sheet' => $sheet, 'mName' => $mName, 'mLower' => $mLower, 'to' => $ye['to']])
+            @php($stockMoved = $sheet['sides']['physical']['closing'] - $sheet['sides']['physical']['opening'])
+            <p class="ej-ye-foot">
+                The books carry no closing-stock entry: {{ $mLower }} bought and not yet sold lowers the year's profit (All metals),
+                and {{ $mLower }} sold from earlier stock raises it.
+                @if (round($stockMoved, $weight) != 0)
+                    Physical {{ $mLower }} {{ $stockMoved > 0 ? 'grew' : 'fell' }} by {{ $g(abs($stockMoved)) }} pure g this year.
+                @endif
+            </p>
+        </div>
+    @else
+        <div class="ej-ye-keys">
+            <div class="ej-ye-key"><span>{{ $pnl['net_profit'] < 0 ? 'Net loss' : 'Net profit' }}</span><strong class="{{ $pnl['net_profit'] < 0 ? 'neg' : '' }}">{{ $fmt($pnl['net_profit']) }}</strong></div>
+            <div class="ej-ye-key"><span>Total assets</span><strong>{{ $fmt($groups['assets']['total']) }}</strong></div>
+            <div class="ej-ye-key"><span>Total liabilities</span><strong>{{ $fmt($groups['liabilities']['total']) }}</strong></div>
+            @if ($sheet)
+                <div class="ej-ye-key"><span>Own {{ $mLower }} (pure g)</span><strong class="{{ $sheet['own'] < 0 ? 'neg' : '' }}">{{ $g($sheet['own']) }}</strong></div>
+            @else
+                {{-- All metals: no grams --}}
+                <div class="ej-ye-key"><span>Net assets</span><strong class="{{ $bs['net_assets'] < 0 ? 'neg' : '' }}">{{ $fmt($bs['net_assets']) }}</strong></div>
+            @endif
+        </div>
+
+        {{-- 1. Profit & Loss -------------------------------------------------------------------- --}}
+        <div class="ej-ye-sec ej-ye-pnl">
+            <h3>1. Profit &amp; Loss</h3>
+            <p class="ej-ye-sub">{{ $day($ye['from']) }} – {{ $day($ye['to']) }}. Sales, purchases and expenses are VAT-free.</p>
+            <table class="ej-ye-t">
+                <thead><tr><th></th><th class="num">{{ $currency }}</th></tr></thead>
+                <tbody>
+                    @foreach (['income', 'cost'] as $key)
+                        @include('partials.year-end-statement-section', ['section' => $pnl['sections'][$key], 'less' => $key === 'cost'])
+                    @endforeach
+                    <tr class="sum"><td>Gross profit</td><td class="{{ $cls($pnl['gross_profit']) }}">{{ $fmt($pnl['gross_profit']) }}</td></tr>
+                    @include('partials.year-end-statement-section', ['section' => $pnl['sections']['expenses'], 'less' => true])
+                    @include('partials.year-end-statement-section', ['section' => $pnl['sections']['other'], 'less' => false])
+                    <tr class="big">
+                        <td>{{ $pnl['net_profit'] < 0 ? 'Net loss for the year' : 'Net profit for the year' }}</td>
+                        <td class="{{ $cls($pnl['net_profit']) }}">{{ $fmt($pnl['net_profit']) }}</td>
                     </tr>
-                @endforeach
-                <tr class="big">
-                    <td colspan="4">Company's own gold (physical − parties' account)</td>
-                    <td class="{{ $gc($ye['gold']['own']) }}">{{ $g($ye['gold']['own']) }}</td>
-                </tr>
-            </tbody>
-        </table>
+                </tbody>
+            </table>
+            @if ($sheet)
+                @php($stockMoved = $sheet['sides']['physical']['closing'] - $sheet['sides']['physical']['opening'])
+                <p class="ej-ye-foot">
+                    Purchases are counted in full in the year they are made; the books carry no closing-stock entry. {{ $mName }} bought
+                    and not yet sold therefore lowers this year's profit, and {{ $mLower }} sold from earlier stock raises it.
+                    @if (round($stockMoved, $weight) != 0)
+                        Physical {{ $mLower }} {{ $stockMoved > 0 ? 'grew' : 'fell' }} by {{ $g(abs($stockMoved)) }} pure g this year (see 4. {{ $mName }}).
+                    @endif
+                </p>
+            @else
+                <p class="ej-ye-foot">
+                    Purchases are counted in full in the year they are made; the books carry no closing-stock entry. Metal bought
+                    and not yet sold therefore lowers this year's profit, and metal sold from earlier stock raises it. Each metal's
+                    grams are on its own tab.
+                </p>
+            @endif
+        </div>
+
+        {{-- 2. Balance Sheet -------------------------------------------------------------------- --}}
+        <div class="ej-ye-sec ej-ye-bs">
+            <h3>2. Balance Sheet</h3>
+            <p class="ej-ye-sub">As at {{ $day($ye['to']) }}. The profit of earlier years is in Retained Earnings.</p>
+            <table class="ej-ye-t">
+                <thead><tr><th></th><th class="num">{{ $currency }}</th></tr></thead>
+                <tbody>
+                    @include('partials.year-end-statement-section', ['section' => $groups['assets'], 'less' => false, 'totalLabel' => 'Total assets'])
+                    @include('partials.year-end-statement-section', ['section' => $groups['liabilities'], 'less' => false, 'totalLabel' => 'Total liabilities'])
+                    <tr class="big"><td>Net assets</td><td class="{{ $cls($bs['net_assets']) }}">{{ $fmt($bs['net_assets']) }}</td></tr>
+                    @include('partials.year-end-statement-section', ['section' => $groups['equity'], 'less' => false, 'totalLabel' => 'Total equity'])
+                    <tr class="big">
+                        <td>Total liabilities and equity</td>
+                        <td class="{{ $cls($groups['liabilities']['total'] + $groups['equity']['total']) }}">{{ $fmt($groups['liabilities']['total'] + $groups['equity']['total']) }}</td>
+                    </tr>
+                </tbody>
+            </table>
+            @unless ($bs['balanced'])
+                <p class="ej-ye-warn">Out of balance by {{ number_format(abs($bs['difference']), $accuracy) }} — see the Trial Balance for the same dates.</p>
+            @endunless
+        </div>
+
+        {{-- 3. Trading summary ------------------------------------------------------------------ --}}
+        @if ($part === 'all')
+            {{-- All metals: money only, a line per metal (grams of different metals are never added) --}}
+            <div class="ej-ye-sec ej-ye-by-metal">
+                <h3>3. Trading Summary</h3>
+                <p class="ej-ye-sub">As on the Profit &amp; Loss Statement, in {{ $currency }}: each metal's priced (Fix) metal sold against bought, and the making charged against its cost. The grams are on each metal's tab.</p>
+                <table class="ej-ye-t">
+                    <thead><tr><th>Metal (Fix)</th><th class="num">Sold</th><th class="num">Bought</th><th class="num">Metal margin</th><th class="num">Making profit</th></tr></thead>
+                    <tbody>
+                        @foreach ($ye['metals'] as $row)
+                            <tr>
+                                <td>{{ $row['name'] }}</td>
+                                <td class="num">{{ $fmt($row['trading']['gold']['sales']['amount']) }}</td>
+                                <td class="num">{{ $fmt($row['trading']['gold']['purchase']['amount']) }}</td>
+                                <td class="{{ $cls($row['trading']['gold']['difference']['amount']) }}">{{ $fmt($row['trading']['gold']['difference']['amount']) }}</td>
+                                <td class="{{ $cls($row['trading']['making']['pnl']) }}">{{ $fmt($row['trading']['making']['pnl']) }}</td>
+                            </tr>
+                        @endforeach
+                        <tr class="sum">
+                            <td>All metals</td>
+                            <td class="num">{{ $fmt($t['gold']['sales']['amount']) }}</td>
+                            <td class="num">{{ $fmt($t['gold']['purchase']['amount']) }}</td>
+                            <td class="{{ $cls($t['gold']['difference']['amount']) }}">{{ $fmt($t['gold']['difference']['amount']) }}</td>
+                            <td class="{{ $cls($t['making']['pnl']) }}">{{ $fmt($t['making']['pnl']) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p class="ej-ye-foot">
+                    Metal margin is sold − bought, making profit the making charged ({{ $fmt($t['making']['sell']) }}) − its cost
+                    ({{ $fmt($t['making']['cost']) }}); the two are not added together.
+                </p>
+            </div>
+        @else
+            <div class="ej-ye-sec">
+                <h3>3. Trading Summary</h3>
+                <p class="ej-ye-sub">As on the Profit &amp; Loss Statement: priced (Fix) {{ $mLower }} in against out, and the making charged against its cost. The two results are shown side by side and are not added together.</p>
+                @include('partials.year-end-statement-trading', $blocks + ['t' => $t, 'mName' => $mName, 'mLower' => $mLower])
+            </div>
+
+            {{-- 4. the metal ---------------------------------------------------------------------- --}}
+            @if ($sheet)
+                <div class="ej-ye-sec">
+                    <h3>4. {{ $mName }}</h3>
+                    @include('partials.year-end-statement-metal', $blocks + ['sheet' => $sheet, 'mName' => $mName, 'mLower' => $mLower, 'to' => $ye['to']])
+                </div>
+            @endif
+        @endif
+    @endif
     </div>
+@endforeach
 
     <div class="ej-ye-sign">
         <div>Prepared by</div>

@@ -7,6 +7,7 @@ use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyOptions;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\LegacyAccess;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -551,6 +552,13 @@ class TransferMetal extends Page
             return;
         }
 
+        // App\Support\Metal: the receiving branch must trade the item's metal
+        if (($untraded = Metal::untradedItems($data['tobranchtransfermetal'] ?? null, [$data['itemidtransfermetal'] ?? null])) !== []) {
+            Notification::make()->danger()->title(Metal::untradedMessage($data['tobranchtransfermetal'] ?? null, $untraded))->send();
+
+            return;
+        }
+
         $transferId = self::transfer($data);
 
         $this->resetForms();
@@ -579,6 +587,14 @@ class TransferMetal extends Page
         }
 
         $tobranch = (int) ($data['tobranchtransfermetalmultiple'] ?? 0);
+
+        // App\Support\Metal: the receiving branch must trade the metal of every barcode
+        $itemIds = DB::table('tbl_item_barcode')->whereIn('id', $ids)->pluck('item_id')->all();
+        if (($untraded = Metal::untradedItems($tobranch, $itemIds)) !== []) {
+            Notification::make()->danger()->title(Metal::untradedMessage($tobranch, $untraded))->send();
+
+            return;
+        }
 
         $result = self::transferMultiple(
             (array) ($data['itemdetailsidtransfermetalmultiple'] ?? []),

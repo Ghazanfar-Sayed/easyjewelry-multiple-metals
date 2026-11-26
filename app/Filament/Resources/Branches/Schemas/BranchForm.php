@@ -4,17 +4,19 @@ namespace App\Filament\Resources\Branches\Schemas;
 
 use App\Support\ClosingDate;
 use App\Support\Emirates;
+use App\Support\Metal;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Add / Edit Branch form (legacy modaladdbranch.php / modaleditbranch.php).
  * Only the name was required; every column is NOT NULL so blanks are saved as ''.
  * The closing date (day and month, no year: stored 'MM-DD', NULL = none) and its password field are
- * new (App\Support\ClosingDate).
+ * new (App\Support\ClosingDate), and so are the metal types it trades (tbl_branch_metal_type, App\Support\Metal).
  */
 class BranchForm
 {
@@ -41,6 +43,17 @@ class BranchForm
                 TextInput::make('mobile_number')
                     ->label('Mobile Number')
                     ->maxLength(100),
+
+                // metal types the branch trades (new, App\Support\Metal): one or more; its documents only offer their items
+                Select::make('metalTypes')
+                    ->label('Metal Types')
+                    ->relationship('metalTypes', 'name', fn (Builder $query) => $query->orderByRaw('tbl_metal_type.id = '.Metal::GOLD.' desc')->orderBy('name'))
+                    ->multiple()
+                    ->preload()
+                    ->required()
+                    ->default([Metal::GOLD])
+                    ->helperText('The branch\x27s invoices, bills and returns only offer the items of these metals.')
+                    ->columnSpanFull(),
 
                 Textarea::make('address')
                     ->label('Address')

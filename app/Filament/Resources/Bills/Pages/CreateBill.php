@@ -14,6 +14,7 @@ use App\Models\Bill;
 use App\Services\Ai\AiDrafts;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
@@ -206,6 +207,9 @@ class CreateBill extends CreateRecord
             $data['branch'] = Legacy::branch();
         }
         validatepermission(Legacy::sessionBranch(), $data['branch'] ?? null);
+
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        Metal::assertTradedAt($data['branch'] ?? null, array_column((array) ($data['details'] ?? []), 'item_id'));
 
         return BillWriter::normalize($data, static::$variant, 'create');
     }

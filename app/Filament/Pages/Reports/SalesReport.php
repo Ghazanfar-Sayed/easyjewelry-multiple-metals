@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Services\TradeReportMetal;
 use App\Filament\Pages\Reports\Support\AnalysisTabs;
 use App\Models\PartyType;
 use App\Services\SalesAnalysisService;
@@ -224,8 +225,8 @@ class SalesReport extends TabbedReportPage
         return [
             self::cell('id', 'ID'),
             self::cell('name', 'Branch Name')->wrap(),
-            self::cell('gweight', 'G.Weight Amount')->alignEnd(),
-            self::cell('pweight', 'P.Weight Amount')->alignEnd(),
+            self::cell('gweight', 'G.Weight Amount')->alignEnd()->hidden($this->isAllMetals()),
+            self::cell('pweight', 'P.Weight Amount')->alignEnd()->hidden($this->isAllMetals()),
             self::cell('currencysales', 'Currency Amout')->alignEnd(),
             self::cell('totalsales', 'Total Equivalent Amout in '.fetchcurrencyabb(1))->alignEnd(),
         ];
@@ -244,7 +245,7 @@ class SalesReport extends TabbedReportPage
         $totaltotalsales = 0;
 
         foreach (DB::table('tbl_branch')->get() as $rowbranch) {
-            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_invoice'))
+            $base = fn () => VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::SALES, $this->metalId(), $fromdate, $todate))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('branch', $rowbranch->id);
 
@@ -306,8 +307,8 @@ class SalesReport extends TabbedReportPage
             self::cell('item_code', 'Item Code'),
             self::cell('description', 'Item Description')->wrap(),
             self::cell('qty', 'Quantity')->alignEnd(),
-            self::cell('gweight', 'G.Weight')->alignEnd(),
-            self::cell('pweight', 'P.Weight')->alignEnd(),
+            self::cell('gweight', 'G.Weight')->alignEnd()->hidden($this->isAllMetals()),
+            self::cell('pweight', 'P.Weight')->alignEnd()->hidden($this->isAllMetals()),
             self::cell('amount', 'Amount')->alignEnd(),
         ];
     }
@@ -345,7 +346,7 @@ class SalesReport extends TabbedReportPage
     FROM tbl_invoice_details t2
     INNER JOIN tbl_invoice t1 ON t1.id = t2.invoice_id
     INNER JOIN tbl_item i ON i.id = t2.item_id
-    WHERE (t1.date between ? and ?) AND ".VoidedDocument::notVoidedSql('t1')." AND {$branchQueryPart}
+    WHERE (t1.date between ? and ?) AND ".VoidedDocument::notVoidedSql('t1')." AND {$branchQueryPart} AND ".TradeReportMetal::sql('i.metal_type_id', $this->metalId())."
     GROUP BY i.id, sales_month, invoice_id, t1.date
     ORDER BY sales_month ASC, t1.date ASC, max(t1.created_at) ASC, invoice_id ASC, i.item_code ASC
 ", [$fromdate, $todate]);
@@ -431,8 +432,8 @@ class SalesReport extends TabbedReportPage
         return [
             self::cell('id', 'ID'),
             self::cell('name', 'Party Name')->wrap(),
-            self::cell('gweight', 'G.Weight Amount')->alignEnd(),
-            self::cell('pweight', 'P.Weight Amount')->alignEnd(),
+            self::cell('gweight', 'G.Weight Amount')->alignEnd()->hidden($this->isAllMetals()),
+            self::cell('pweight', 'P.Weight Amount')->alignEnd()->hidden($this->isAllMetals()),
             self::cell('currencysales', 'Currency Amout')->alignEnd(),
         ];
     }
@@ -461,7 +462,7 @@ class SalesReport extends TabbedReportPage
 
         // every party's invoice sums in one grouped query (was 7 queries per party).
         // Legacy did not filter on invoicetype for the weights (unlike every other tab).
-        $sums = VoidedDocument::notVoided(DB::table('tbl_invoice'))
+        $sums = VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::SALES, $this->metalId(), $fromdate, $todate))
             ->whereBetween('date', [$fromdate, $todate])
             ->selectRaw('party,
                 sum(totalpweight) as spweight, sum(totalgweight) as sgweight,
@@ -531,10 +532,10 @@ class SalesReport extends TabbedReportPage
         return [
             self::cell('id', 'ID'),
             self::cell('name', 'Salesman')->wrap(),
-            self::cell('gweight', 'G.Weight Amount Unfix')->alignEnd(),
-            self::cell('pweight', 'P.Weight Amount Unfix')->alignEnd(),
-            self::cell('gweightfix', 'G.Weight Amount Fix')->alignEnd(),
-            self::cell('pweightfix', 'P.Weight Amount Fix')->alignEnd(),
+            self::cell('gweight', 'G.Weight Amount Unfix')->alignEnd()->hidden($this->isAllMetals()),
+            self::cell('pweight', 'P.Weight Amount Unfix')->alignEnd()->hidden($this->isAllMetals()),
+            self::cell('gweightfix', 'G.Weight Amount Fix')->alignEnd()->hidden($this->isAllMetals()),
+            self::cell('pweightfix', 'P.Weight Amount Fix')->alignEnd()->hidden($this->isAllMetals()),
             self::cell('currencysales', 'Currency Amount')->alignEnd(),
             self::cell('totalsales', 'Total Amount')->alignEnd(),
         ];
@@ -558,7 +559,7 @@ class SalesReport extends TabbedReportPage
         $totaltotalsales = 0;
 
         foreach ($salesmen as $rowsalesman) {
-            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_invoice'))
+            $base = fn () => VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::SALES, $this->metalId(), $fromdate, $todate))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('salesman', $rowsalesman->id);
 
@@ -583,17 +584,13 @@ class SalesReport extends TabbedReportPage
             $rowsalesfixg = $base()->where('invoicetype', 2)
                 ->selectRaw('sum(totalpweight) as spweight, sum(totalgweight) as sgweight')->first();
 
+            // fixed with the metal types (the legacy page assigned "$totalpweight + <typo>" and
+            // "$totalgweight + $gweightfix" here, so the Fix footer showed the Unfix totals)
             $pweightfix = (float) ($rowsalesfixg->spweight ?? 0);
-            // legacy bug: "$totalpweightfix = $totalpweight + $pwepweightfixight;" — the second
-            // operand is a typo for an undefined variable (0), and it is an assignment, not an
-            // accumulation, so the footer "P.Weight Amount Fix" ends up being the running
-            // *unfix* P.Weight total. Reproduced.
-            $totalpweightfix = $totalpweight + 0;
+            $totalpweightfix += $pweightfix;
 
             $gweightfix = (float) ($rowsalesfixg->sgweight ?? 0);
-            // legacy bug: assignment instead of accumulation — the footer "G.Weight Amount Fix"
-            // is the unfix G.Weight total plus only the *last* user's fix G.Weight. Reproduced.
-            $totalgweightfix = $totalgweight + $gweightfix;
+            $totalgweightfix += $gweightfix;
 
             $rowsales = $base()->selectRaw('sum(total * exchangerate) as stotal')->first();
 

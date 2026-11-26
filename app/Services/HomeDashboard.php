@@ -18,6 +18,7 @@ use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use App\Support\QuickActions;
 use Illuminate\Support\Facades\DB;
 
@@ -32,7 +33,10 @@ use Illuminate\Support\Facades\DB;
  *    accounts too), converted to the base currency exactly like the Balance Sheet's "Bank Balance"
  *    line (the rate rounded to amount_accuracy first);
  *  - Gold rate & stock: App\Services\MetalRates and BranchStock::build() (the stock page: barcodes
- *    available = 0, fetchavailabilitynonbarcodes() for the rest), branch by branch;
+ *    available = 0, fetchavailabilitynonbarcodes() for the rest), branch by branch; with more than one
+ *    metal traded it is "Metal rates & stock" (title()): a rate line and a stock row per metal, each
+ *    valued by Metal::value() (Gold by its karat rate, any other metal by its own rate per pure gram),
+ *    the values added up in money and the grams of different metals never;
  *  - Today's activity: the documents the Daily Report lists for today, with its totals (stored
  *    exchange rate; current rate for receipts / payments, as there);
  *  - Alerts & reminders: SystemAlerts, UpcomingReminders and CorporateTaxService.
@@ -83,10 +87,56 @@ class HomeDashboard
         };
     }
 
-    /** @return array<string, string> the widgets the user may see, key => title */
-    public static function visibleWidgets(): array
+    /**
+     * The widgets the user may see, key => title (title(): the stock card names the metals of the
+     * branch shown — $branch, else the one asked for on this request, as branch() reads it).
+     *
+     * @return array<string, string>
+     */
+    public static function visibleWidgets(?int $branch = null): array
     {
-        return array_filter(self::WIDGETS, fn (string $title, string $key) => self::canSee($key), ARRAY_FILTER_USE_BOTH);
+        $branch ??= self::branch(request()->query('branch'));
+        $titles = [];
+
+        foreach (array_keys(self::WIDGETS) as $key) {
+            if (self::canSee($key)) {
+                $titles[$key] = self::title($key, $branch);
+            }
+        }
+
+        return $titles;
+    }
+
+    /** A widget's title: "Gold rate & stock" becomes "Metal rates & stock" when the branch shown trades more than Gold. */
+    public static function title(string $widget, int $branch): string
+    {
+        if ($widget === 'stock' && self::tradedMetals($branch) !== [Metal::GOLD]) {
+            return 'Metal rates & stock';
+        }
+
+        return self::WIDGETS[$widget];
+    }
+
+    /**
+     * The metals the branch shown trades (Metal::forBranch()), Gold first; for all branches (0) the
+     * metals of every branch the user sees.
+     *
+     * @return list<int>
+     */
+    public static function tradedMetals(int $branch): array
+    {
+        $ids = $branch !== 0 ? [$branch] : array_keys(self::branchOptions());
+        $traded = [];
+        foreach ($ids as $id) {
+            foreach (Metal::forBranch((int) $id) ?? [] as $metal) {
+                $traded[$metal] = true;
+            }
+        }
+
+        // Metal::options() is Gold first, then by name
+        $metals = array_values(array_filter(array_keys(Metal::options()), fn (int $metal) => isset($traded[$metal])));
+
+        return $metals === [] ? [Metal::GOLD] : $metals;
     }
 
     /** Only a user of every branch picks one. */
@@ -167,38 +217,76 @@ class HomeDashboard
 
     // ------------------------------------------------------------------ Gold rate & stock
 
-    /** @return array<string, mixed> */
+    /**
+     * The stock card. 'barcode' / 'nonbarcode' / 'total' / 'unpriced' are Gold's (the card of a branch
+     * trading Gold only, exactly as before the metal types); 'metals' holds the same figures per metal
+     * (every metal traded, plus any metal still holding stock there), 'value' the money of them all.
+     *
+     * @return array<string, mixed>
+     */
     public function goldAndStock(int $branch): array
     {
         $rates = MetalRates::all();
         $empty = ['quantity' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'value' => 0.0];
-        $stock = ['barcode' => $empty, 'nonbarcode' => $empty];
-        $unpriced = 0.0;
+        $names = Metal::options();
+
+        $metals = [];
+        $add = function (int $metal) use (&$metals, $empty, $names): void {
+            $metals[$metal] ??= [
+                'id' => $metal,
+                'name' => $names[$metal] ?? Metal::label($metal),
+                'gold' => $metal === Metal::GOLD,
+                // any other metal: its base-currency price of one pure gram (0 = no rate set)
+                'rate' => $metal === Metal::GOLD ? null : Metal::rate($metal),
+                'barcode' => $empty,
+                'nonbarcode' => $empty,
+                'total' => $empty,
+                // Gold only: grams at a karat without a rate
+                'unpriced' => 0.0,
+            ];
+        };
+        foreach (self::tradedMetals($branch) as $metal) {
+            $add($metal);
+        }
 
         $branches = $branch !== 0 ? [$branch => (string) fetchbranchname($branch)] : self::branchOptions();
         foreach (array_keys($branches) as $id) {
-            // the stock page itself (branch.php / BranchStock), branch by branch
+            // the stock page itself (branch.php / BranchStock), branch by branch, every metal
             foreach (BranchStock::build((int) $id, false)['groups'] as $group) {
                 foreach ($group['rows'] as $row) {
+                    $metal = (int) $row['metal'];
+                    $add($metal);
                     $kind = $row['barcodeable'] === 1 ? 'barcode' : 'nonbarcode';
-                    $rate = MetalRates::for($row['karat']);
 
-                    $stock[$kind]['quantity'] += $row['quantity'];
-                    $stock[$kind]['gweight'] += $row['gweight'];
-                    $stock[$kind]['pweight'] += $row['pweight'];
-                    // a karat rate is the price of one gross gram at that karat (MetalRates)
-                    $stock[$kind]['value'] += $row['gweight'] * $rate;
-                    if ($rate <= 0) {
-                        $unpriced += $row['gweight'];
+                    $metals[$metal][$kind]['quantity'] += $row['quantity'];
+                    $metals[$metal][$kind]['gweight'] += $row['gweight'];
+                    $metals[$metal][$kind]['pweight'] += $row['pweight'];
+                    // Gold: a karat rate is the price of one gross gram at that karat (MetalRates);
+                    // any other metal: its pure grams × its own rate
+                    $metals[$metal][$kind]['value'] += Metal::value($metal, $row['gweight'], $row['pweight'], $row['karat']);
+                    if ($metal === Metal::GOLD && MetalRates::for($row['karat']) <= 0) {
+                        $metals[$metal]['unpriced'] += $row['gweight'];
                     }
                 }
             }
         }
 
-        $total = [];
-        foreach ($empty as $key => $zero) {
-            $total[$key] = $stock['barcode'][$key] + $stock['nonbarcode'][$key];
+        // Gold first, then by name (Metal::options())
+        $order = array_flip(array_keys($names));
+        uksort($metals, fn (int $a, int $b) => ($order[$a] ?? PHP_INT_MAX) <=> ($order[$b] ?? PHP_INT_MAX));
+
+        $value = 0.0;
+        foreach ($metals as $metal => $figures) {
+            foreach ($empty as $key => $zero) {
+                $metals[$metal]['total'][$key] = $figures['barcode'][$key] + $figures['nonbarcode'][$key];
+            }
+            $value += $metals[$metal]['total']['value'];
         }
+
+        $gold = $metals[Metal::GOLD] ?? null;
+        $stock = ['barcode' => $gold['barcode'] ?? $empty, 'nonbarcode' => $gold['nonbarcode'] ?? $empty];
+        $total = $gold['total'] ?? $empty;
+        $unpriced = $gold['unpriced'] ?? 0.0;
 
         $links = [];
         if (LegacyAccess::allows('branch')) {
@@ -220,6 +308,10 @@ class HomeDashboard
             'nonbarcode' => $stock['nonbarcode'],
             'total' => $total,
             'unpriced' => $unpriced,
+            // per metal (Gold first) and the money of them all; goldOnly = the card as before the metal types
+            'metals' => array_values($metals),
+            'goldOnly' => array_keys($metals) === [Metal::GOLD],
+            'value' => $value,
             'links' => $links,
         ];
     }

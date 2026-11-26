@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\PartyType;
 use App\Support\ClosingDate;
+use App\Support\Metal;
+use App\Support\MetalTabs;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,6 +19,14 @@ use Illuminate\Support\Facades\DB;
  *                                   never added together
  *   4. Gold                         physical gold and the parties' gold account in pure grams,
  *                                   brought forward, in, out and at year end (MetalLedgerService)
+ *
+ * With the metal types, 3 and 4 are worked out per metal (`metals`, one entry per metal the branch
+ * trades, Metal::options()): the metal's own physical / parties' sheet (MetalLedgerService::build($metal))
+ * and the trading summary of its lines only (TradingProfitService::summary(…, $metal)). Grams of
+ * different metals are never added. `trading` stays the summary of every metal (the money totals of
+ * before); `gold` is the Gold entry's sheet, as before. The pages show "All metals" (1, 2 and the
+ * trading money by metal) and a tab per metal (its 3 and 4); a branch with one metal gets the whole
+ * statement as before (partials/year-end-statement).
  *
  * Nothing is worked out twice: 1 and 2 are the Trial Balance (TrialBalanceService) of the year —
  * From = the first day of the year, To = the year end — regrouped: its income / expense lines
@@ -47,8 +57,10 @@ class YearEndStatementService
     /**
      * @param  int|null  $year  the calendar year the financial year ends in; null = the last one that ended
      * @param  int|string|null  $branch  branch id, or 'branch' / 0 / null for every branch
+     * @param  list<int>|null  $metals  the metals to work out (`metals`); null = every metal the branch trades
+     * @param  bool  $sheets  false: the metals' trading only, without their gram sheet (the "All metals" tab)
      */
-    public function build(?int $year, int|string|null $branch = null): array
+    public function build(?int $year, int|string|null $branch = null, ?array $metals = null, bool $sheets = true): array
     {
         $branchId = is_numeric($branch) && (int) $branch > 0 ? (int) $branch : null;
         $yearEnd = self::yearEnd($branchId);
@@ -77,9 +89,77 @@ class YearEndStatementService
                 'credit' => $tb['credit'],
                 'balanced' => $tb['balanced'],
             ],
-            'trading' => $this->trading($from, $to, $branchId),
-            'gold' => $this->gold($from, $to, $branchId),
+            'trading' => $trading = $this->trading($from, $to, $branchId),
+            'metals' => $perMetal = $this->metals($metals, $trading, $from, $to, $branchId, $sheets),
+            'gold' => $perMetal[Metal::GOLD]['sheet'] ?? null,
         ];
+    }
+
+    /**
+     * The statement of a metal tab (App\Support\MetalTabs, "All metals" first) with what the page shows
+     * of it in `parts` (partials/year-end-statement):
+     *   - one metal (no tab bar): [null], the whole statement as before;
+     *   - "All metals": ['all'], the money (the metals' trading only, no gram sheets);
+     *   - a metal: [id], that metal's trading and grams only;
+     *   - $full (the full print): 'all' and then every metal, one after another.
+     */
+    public function forTab(?int $year, ?int $branch, MetalTabs $tabs, bool $full = false): array
+    {
+        if (! $tabs->show()) {
+            return $this->build($year, $branch) + ['parts' => [null]];
+        }
+
+        if ($full) {
+            $ye = $this->build($year, $branch);
+
+            return $ye + ['parts' => array_merge(['all'], array_keys($ye['metals']))];
+        }
+
+        if ($tabs->isAll()) {
+            return $this->build($year, $branch, null, false) + ['parts' => ['all']];
+        }
+
+        $metal = (int) $tabs->metal();
+
+        return $this->build($year, $branch, [$metal]) + ['parts' => [$metal]];
+    }
+
+    /**
+     * The metals traded at $branch (id => name, Gold first): the statement's metal tabs.
+     *
+     * @return array<int, string>
+     */
+    public static function metalOptions(?int $branch): array
+    {
+        return Metal::options($branch);
+    }
+
+    /**
+     * Per metal: its name, its trading summary and (with $sheets) its gram sheet. A branch with one
+     * metal takes the summary of every line for it (the same figures, one query less).
+     *
+     * @param  list<int>|null  $metals
+     * @return array<int, array{id: int, name: string, trading: array, sheet: ?array}>
+     */
+    private function metals(?array $metals, array $all, string $from, string $to, ?int $branch, bool $sheets): array
+    {
+        $options = self::metalOptions($branch);
+        $metals ??= array_keys($options);
+        $single = count($options) <= 1;
+
+        $out = [];
+        foreach ($metals as $metal) {
+            $metal = (int) $metal;
+            $name = $options[$metal] ?? Metal::label($metal, Metal::options());
+            $out[$metal] = [
+                'id' => $metal,
+                'name' => $name,
+                'trading' => $single ? $all : $this->trading($from, $to, $branch, $metal),
+                'sheet' => $sheets ? $this->sheet($metal, $name, $from, $to, $branch) : null,
+            ];
+        }
+
+        return $out;
     }
 
     /** The closing day ('MM-DD') that ends the financial year: the branch's own, the global one, or 31/12. */
@@ -225,10 +305,13 @@ class YearEndStatementService
         ];
     }
 
-    /** The trading margins of the year: gold priced in against gold priced out, and the making. */
-    private function trading(string $from, string $to, ?int $branch): array
+    /**
+     * The trading margins of the year: metal priced in against metal priced out, and the making —
+     * of every metal, or of $metal's lines only.
+     */
+    private function trading(string $from, string $to, ?int $branch, ?int $metal = null): array
     {
-        $summary = app(TradingProfitService::class)->summary($from, $to, $branch);
+        $summary = app(TradingProfitService::class)->summary($from, $to, $branch, $metal);
 
         return [
             'gold' => $summary['gold_summary'],
@@ -240,15 +323,17 @@ class YearEndStatementService
     }
 
     /**
-     * The gold of the year in pure grams, on both sides of the Gold sheet: brought forward, in, out
-     * and at the year end. The party openings (undated) are part of what is brought forward.
+     * A metal of the year in pure grams, on both sides of its sheet of the Trial Balance: brought
+     * forward, in, out and at the year end. The party openings (undated) are part of what is brought
+     * forward. Gold: "Physical gold (stock)" / "Parties' gold account"; Silver: "… silver …".
      */
-    private function gold(string $from, string $to, ?int $branch): array
+    private function sheet(int $metal, string $name, string $from, string $to, ?int $branch): array
     {
-        $ledger = app(MetalLedgerService::class)->build($from, $to, $branch);
+        $ledger = app(MetalLedgerService::class)->build($metal, $from, $to, $branch);
+        $lower = mb_strtolower($name);
 
         $sides = [];
-        foreach (['physical' => 'Physical gold (stock)', 'party' => 'Parties\' gold account'] as $side => $label) {
+        foreach (['physical' => 'Physical '.$lower.' (stock)', 'party' => 'Parties\' '.$lower.' account'] as $side => $label) {
             $in = 0.0;
             $out = 0.0;
             foreach ($ledger['rows'] as $row) {
@@ -270,7 +355,7 @@ class YearEndStatementService
 
         return [
             'sides' => $sides,
-            // the parties' account is positive when the company holds their gold: what is left is its own
+            // the parties' account is positive when the company holds their metal: what is left is its own
             'own' => $sides['physical']['closing'] - $sides['party']['closing'],
         ];
     }

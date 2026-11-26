@@ -10,6 +10,7 @@ use App\Filament\Resources\PartyOpeningAudits\PartyOpeningAuditResource;
 use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Support\Icons\Heroicon;
@@ -87,6 +88,7 @@ class PartyOpenings extends ReportPage
             ->get();
 
         $rows = [];
+        $metals = Metal::options();
 
         foreach ($parties as $party) {
             if ((int) $party->opening_editor === 0) {
@@ -112,7 +114,10 @@ class PartyOpenings extends ReportPage
                     .' <b>'.e((string) fetchcurrencyabb($party->currency)).'</b>',
                 'currency_type' => ((int) $party->currency_opening_creditdebit === 1) ? 'Debit' : 'Credit',
                 // legacy: the metal balance is printed with the amount accuracy, not the weight one
-                'metal_balance' => number_format((float) $metal_opening_balance, $amountAccuracy).' <b>g</b>',
+                'metal_balance' => number_format((float) $metal_opening_balance, $amountAccuracy).' <b>g</b>'
+                    // which Trial Balance sheet the opening is on
+                    // (an item category's name, typed by a user: escaped)
+                    .((float) $metal_opening_balance != 0 ? ' '.e(Metal::label($party->metal_opening_metal_type_id ?? null, $metals)) : ''),
                 'metal_type' => ((int) $party->metal_opening_creditdebit === 1) ? 'Debit' : 'Credit',
                 'from' => (int) $party->opening_from_party !== 0 ? Party::nameOf($party->opening_from_party) : '-',
             ];

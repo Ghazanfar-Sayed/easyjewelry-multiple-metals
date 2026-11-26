@@ -8,6 +8,7 @@ use App\Exceptions\JournalEntryException;
 use App\Filament\Support\LegacyOptions;
 use App\Http\Controllers\Controller;
 use App\Models\Account;
+use App\Models\MetalType;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
@@ -24,7 +25,9 @@ use App\Support\EditGuard;
 use App\Support\EditGuardRules;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use App\Support\MetalTransactionKind;
+use App\Support\OpeningPricing;
 use App\Support\PhoneNumber;
 use App\Support\PostedDocument;
 use App\Support\ReturnNote;
@@ -92,6 +95,7 @@ class AjaxController extends Controller
         41 => 'salesman.delete',
         42 => 'metal_revaluation.delete', // a DRAFT only; a posted revaluation is immutable
         43 => 'vat_code.delete',
+        44 => 'metal_type.delete',
     ];
 
     /** ajax/ajaxedit.php — fetch one row for the edit modals. */
@@ -115,6 +119,7 @@ class AjaxController extends Controller
             40 => ['tbl_party_type', 'id'],
             41 => ['tbl_salesman', 'id'],
             43 => ['tbl_vat_code', 'id'],
+            44 => ['tbl_metal_type', 'id'],
             166 => ['tbl_exchange_metal', 'id'],
         ];
 
@@ -163,7 +168,15 @@ class AjaxController extends Controller
         if ($row && $type === 8) {
             // a barcode row carries no karat of its own; the entry pages need it to pick the
             // karat rate of the line (App\Services\MetalRates)
-            $row->karat = (string) DB::table('tbl_item')->where('id', $row->item_id)->value('karat');
+            // (and its metal, App\Support\Metal: only a Gold line takes a karat rate)
+            $item = DB::table('tbl_item')->where('id', $row->item_id)->first(['karat', 'metal_type_id']);
+            $row->karat = (string) ($item->karat ?? '');
+            $row->metal_type_id = Metal::normalise($item->metal_type_id ?? null);
+        }
+
+        if ($row && $type === 6) {
+            // the edit modal pre-selects the metals the branch trades
+            $row->metal_types = DB::table('tbl_branch_metal_type')->where('branch_id', $row->id)->pluck('metal_type_id')->map(fn ($id) => (int) $id)->all();
         }
 
         if ($row && isset(EditGuardRules::AJAXEDIT_TYPES[$type])) {
@@ -288,6 +301,8 @@ class AjaxController extends Controller
                 case 6:
                     Party::removeUntouchedShareholder($id);
                     DB::table('tbl_branch')->where('id', $id)->delete();
+                    DB::table('tbl_branch_metal_type')->where('branch_id', $id)->delete();
+                    Metal::flush();
                     break;
 
                 case 7:
@@ -369,6 +384,8 @@ class AjaxController extends Controller
                     DB::table('tbl_opening')->where('id', $id)->delete();
                     recordOpeningAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_opening_details')->where('opening_id', $id)->delete();
+                    // the hedge fixings go with the opening, as a bill's do
+                    OpeningPricing::dropHedge((int) $id);
                     break;
 
                 case 15:
@@ -556,6 +573,14 @@ class AjaxController extends Controller
                     // Only a draft can be deleted: a POSTED revaluation has moved stock and is
                     // corrected by entering a new revaluation, never by removing the record of it.
                     app(LegacyDeleter::class)->deleteMetalRevaluation($id, Legacy::userId());
+                    break;
+
+                case 44:
+                    // Gold and a metal type still in use are kept (the list disables their button too).
+                    if (! MetalType::inUse($id)) {
+                        DB::table('tbl_metal_type')->where('id', $id)->delete();
+                        Metal::flush();
+                    }
                     break;
             }
         });

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Metal;
 use App\Support\VoidedDocument;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -73,13 +74,13 @@ class PurchaseAnalysisService extends TradeAnalysis
      * transfer rows that follow it, and its branch, stock, location and weights are those of the
      * last of them. Another document that brings the barcode in again (an exchange, an opening, a
      * later bill) starts another piece. $availability: 'stock' (still on hand, available = 0),
-     * 'out' (sold, exchanged or returned) or 'all'; $branch is the branch the piece is on now.
-     * Oldest bill first.
+     * 'out' (sold, exchanged or returned) or 'all'; $branch is the branch the piece is on now;
+     * $metal only the pieces whose item is of that metal (null = every piece). Oldest bill first.
      *
      * @param  int|string|null  $branch  branch id, or 'branch' / 0 / null for every branch
      * @return array{rows: array<int, array<string, mixed>>}
      */
-    public function barcodesByBill(?string $fromdate, ?string $todate, int|string|null $branch, int $type, string $availability = 'stock'): array
+    public function barcodesByBill(?string $fromdate, ?string $todate, int|string|null $branch, int $type, string $availability = 'stock', ?int $metal = null): array
     {
         $bought = DB::table('tbl_item_barcode as o')
             ->join('tbl_bill as h', fn ($join) => VoidedDocument::notVoided($join->on('h.id', '=', 'o.in_ref_id')->where('o.in_type', '=', 1), 'h'))
@@ -108,11 +109,13 @@ class PurchaseAnalysisService extends TradeAnalysis
             $query = DB::table('tbl_item_barcode')->whereIn('id', $chunk)
                 ->when($availability === 'stock', fn ($query) => $query->where('available', 0))
                 ->when($availability === 'out', fn ($query) => $query->where('available', '<>', 0));
+            Metal::whereItemMetal($query, $metal);
             $pieces = $pieces->merge(branch_scope($query, 'branch', $branch)->get());
         }
         $pieces = $pieces->keyBy('id');
 
-        $items = DB::table('tbl_item')->whereIn('id', $pieces->pluck('item_id')->unique()->all())->get(['id', 'item_code', 'description', 'karat'])->keyBy('id');
+        $items = DB::table('tbl_item')->whereIn('id', $pieces->pluck('item_id')->unique()->all())->get(['id', 'item_code', 'description', 'karat', 'metal_type_id'])->keyBy('id');
+        $metals = Metal::options();
         $parties = $bought->pluck('party')->map(fn ($party) => (int) $party)->unique()->all();
         $names = fetchpartynames(array_filter($parties));
         $types = self::partyTypes($parties);
@@ -143,6 +146,8 @@ class PurchaseAnalysisService extends TradeAnalysis
                 'item_code' => (string) ($item->item_code ?? ''),
                 'description' => (string) ($item->description ?? ''),
                 'karat' => (string) ($item->karat ?? ''),
+                'metal' => Metal::normalise($item->metal_type_id ?? null, $metals),
+                'metal_label' => Metal::label($item->metal_type_id ?? null, $metals),
                 'gweight' => $gweight,
                 'pweight' => (float) $piece->pweight,
                 'purity' => $gweight != 0 ? (float) $piece->pweight / $gweight : 0.0,
@@ -173,12 +178,13 @@ class PurchaseAnalysisService extends TradeAnalysis
      * branch, so a row of its own — as fetchavailabilitynonbarcodes() works it out. Making cost: the
      * piece's unitmaking × gweight, and the item's stock rate (fetchnonbarcodemakingrate()) × the
      * weight on hand. Biggest pure weight first, then the STOCK_NO_SUPPLIER rows; Share is of the
-     * pure weight.
+     * pure weight. $metal: only the stock of the items of that metal (a metal tab; null = all of it,
+     * whose grams the pages then hide).
      *
      * @param  int|string|null  $branch  branch id, or 'branch' / 0 / null for every branch
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, float>}
      */
-    public function stockBySupplier(int|string|null $branch = null, ?string $karat = null): array
+    public function stockBySupplier(int|string|null $branch = null, ?string $karat = null, ?int $metal = null): array
     {
         $figures = ['qty', 'gweight', 'pweight', 'making_cost'];
 
@@ -189,6 +195,7 @@ class PurchaseAnalysisService extends TradeAnalysis
             ->groupBy('src_type')
             ->selectRaw('b.in_type as src_type, count(*) as qty, sum(b.gweight) as gweight, sum(b.pweight) as pweight,'
                 .' sum(b.unitmaking * b.gweight) as making_cost');
+        Metal::whereItemMetal($query, $metal, 'b.item_id');
 
         $groups = branch_scope(PieceOrigin::columns($query, 'b'), 'b.branch', $branch)->get();
         $origins = PieceOrigin::transferOrigins($groups);
@@ -202,7 +209,7 @@ class PurchaseAnalysisService extends TradeAnalysis
             }
         }
 
-        $items = DB::table('tbl_item')
+        $items = Metal::whereMetal(DB::table('tbl_item'), $metal)
             ->where('barcodeable', '<>', 1)
             ->when($karat !== null, fn ($query) => $query->where('karat', $karat))
             ->pluck('id');

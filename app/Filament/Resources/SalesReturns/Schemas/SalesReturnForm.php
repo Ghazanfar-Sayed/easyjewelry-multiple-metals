@@ -297,7 +297,7 @@ class SalesReturnForm
             ->components([
                 Select::make('item_id')
                     ->label('Item')
-                    ->options(fn () => ReturnItemPicker::itemOptions())
+                    ->options(fn (Get $get, $state) => ReturnItemPicker::itemOptions($get('../../branch'), $state))
                     ->searchable()
                     ->required()
                     ->live()
@@ -514,7 +514,7 @@ class SalesReturnForm
 
             $pweight = ReturnMath::pureWeight($get('gweight'), $get('purity'));
             $set('pweight', $pweight);
-            $metalvalue = KaratPricing::metalValue(['karat' => $get('karat'), 'gweight' => $get('gweight')], $header['metalozrate'], $header['exchangerate'])
+            $metalvalue = KaratPricing::metalValue(['item_id' => $get('item_id'), 'karat' => $get('karat'), 'gweight' => $get('gweight')], $header['metalozrate'], $header['exchangerate'], $pweight)
                 ?? ReturnMath::salesMetalValue($pweight, $header['metalozrate'], $header['exchangerate']);
             $making = ReturnMath::salesMaking($fromTotal['subtotal'], $metalvalue, $get('gweight'));
             $set('unitmaking', $making['unitmaking']);

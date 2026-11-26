@@ -1,7 +1,8 @@
 {{--
   "Check purity accuracy" modal of BranchStock — legacy branch.php #purityAccuracyModal:
   one row per karat group with its purity (pweight / gweight) and OK / X against
-  BranchController::EXPECTED_PURITY, plus the grand total.
+  BranchController::EXPECTED_PURITY (another metal: its items' standard purity, "No standard"
+  without one — BranchController::purityStatus()), plus the grand total.
 --}}
 @php
     $weightAccuracy = (int) cfg('weight_accuracy');
@@ -24,16 +25,20 @@
         <tbody>
             @forelse ($report['groups'] as $karat => $group)
                 <tr>
-                    <td><b>Karat: {{ $karat }}</b></td>
+                    <td><b>{{ $group['label'] }}</b></td>
                     <td class="num">{{ number_format((float) $group['quantity'], 0) }} Pc(s)</td>
                     <td class="num">{{ number_format((float) $group['gweight'], $weightAccuracy) }} g</td>
                     <td class="num">{{ number_format((float) $group['pweight'], $weightAccuracy) }} g</td>
                     <td class="num"><b>{{ number_format((float) $group['making'], $amountAccuracy) }}</b></td>
                     <td class="num"><b>{{ number_format((float) $group['purity'], 3) }}</b></td>
                     <td>
-                        <x-filament::badge :color="$group['purity_ok'] ? 'success' : 'danger'" :icon="$group['purity_ok'] ? 'heroicon-o-check-circle' : 'heroicon-o-x-circle'">
-                            {{ $group['purity_ok'] ? 'OK' : 'X' }}
-                        </x-filament::badge>
+                        @if ($group['purity_ok'] === null)
+                            <x-filament::badge color="gray">No standard</x-filament::badge>
+                        @else
+                            <x-filament::badge :color="$group['purity_ok'] ? 'success' : 'danger'" :icon="$group['purity_ok'] ? 'heroicon-o-check-circle' : 'heroicon-o-x-circle'">
+                                {{ $group['purity_ok'] ? 'OK' : 'X' }}
+                            </x-filament::badge>
+                        @endif
                     </td>
                 </tr>
             @empty

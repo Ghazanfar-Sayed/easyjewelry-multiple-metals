@@ -22,11 +22,32 @@
 
       <div class="row">
 
-      <div class="col-md-6">
+      {{-- App\Support\Metal: required; only a Gold item takes a karat (and its karat rate) --}}
+      <div class="col-md-12">
 
-              <label>Karat</label>   <i class="fas fa-chevron-circle-right" style="color:red" ></i>
+              <label>Metal Type</label>   <i class="fas fa-chevron-circle-right" style="color:red" ></i>
                                       <div class="input-group mb-3">
 
+                        <select  class="form-control ej-item-metal" name="metaltypeedititem" id="metaltypeedititem" data-karat="#karatedititem" data-fineness="#finenessedititem" autocomplete="off" required>
+                            @foreach (\App\Support\Metal::options() as $metalId => $metalName)
+                            <option value="{{ $metalId }}" @selected($metalId === \App\Support\Metal::GOLD)>{{ $metalName }}</option>
+                            @endforeach
+                        </select>
+
+                        <div class="input-group-append">
+                        <div class="input-group-text">
+                          <span class="fas fa-coins"></span>
+                        </div>
+                        </div>
+                        </div>
+        </div>
+
+      <div class="col-md-6">
+
+              <label>Karat</label>   <i class="fas fa-chevron-circle-right ej-karat-required" style="color:red" ></i>
+                                      <div class="input-group mb-3">
+
+                        <input type="text" class="form-control" name="karatedititem" id="finenessedititem" maxlength="20" autocomplete="off" placeholder="Fineness, e.g. 925 (optional)" style="display:none" disabled>
                         <select  class="form-control" name="karatedititem" id="karatedititem" autocomplete="off" required>
                             <option value="" selected disabled>Select Karat</option>
                             <option>14</option>

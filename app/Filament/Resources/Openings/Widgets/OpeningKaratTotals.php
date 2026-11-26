@@ -2,23 +2,39 @@
 
 namespace App\Filament\Resources\Openings\Widgets;
 
-use App\Support\Legacy;
+use App\Filament\Resources\Openings\Pages\ListOpenings;
+use App\Filament\Resources\Openings\Tables\OpeningsTable;
+use App\Support\MetalDocumentSplit;
+use Filament\Widgets\Concerns\InteractsWithPageTable;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
-use Illuminate\Support\Facades\DB;
 
 /**
  * The second table of viewopeningsm.php: gross weight and making of the opening details
- * grouped by the item karat (14 / 18 / 21 / 22 / 24-995 / 24-999 / 24-9999), branch scoped,
- * plus the grand total. Karats without values are skipped like the legacy page.
+ * grouped by the item karat, plus the total. Karats without values are skipped like the legacy page.
+ *
+ * With the metal types (App\Support\MetalDocumentSplit::karatTotals()): grouped by metal, then by the
+ * karat / fineness found in the data (Gold keeps the legacy order 14 / 18 / 21 / 22 / 24-995 / 24-999 /
+ * 24-9999), a total per metal and no grand total of grams across metals. It follows the table's
+ * filters (branch, date, metal), so a metal chosen shows that metal's karats only.
  */
 class OpeningKaratTotals extends StatsOverviewWidget
 {
+    use InteractsWithPageTable;
+
+    /** The legacy karats, in their order (Gold). */
     public const KARATS = ['14', '18', '21', '22', '24-995', '24-999', '24-9999'];
 
     protected ?string $heading = 'Totals by karat';
 
     protected int|string|array $columnSpan = 'full';
+
+    protected ?string $pollingInterval = null;
+
+    protected function getTablePage(): string
+    {
+        return ListOpenings::class;
+    }
 
     protected function getStats(): array
     {
@@ -26,33 +42,32 @@ class OpeningKaratTotals extends StatsOverviewWidget
         $amountAccuracy = (int) cfg('amount_accuracy');
         $currency = fetchcurrencyabb(1);
 
-        $totals = array_fill_keys(self::KARATS, ['gweight' => 0.0, 'making' => 0.0]);
+        $page = $this->getTablePageInstance();
+        $openings = $this->getPageTableQuery()->reorder()->toBase()->select('tbl_opening.id');
+        $groups = MetalDocumentSplit::karatTotals('tbl_opening_details', 'opening_id', $openings, OpeningsTable::filteredMetal($page));
 
-        $query = DB::table('tbl_opening_details as d')
-            ->join('tbl_opening as o', 'o.id', '=', 'd.opening_id')
-            ->join('tbl_item as i', 'i.id', '=', 'd.item_id')
-            ->groupBy('i.karat')
-            ->selectRaw('TRIM(i.karat) AS karat, SUM(d.gweight) AS gweight, SUM(d.totalmaking) AS making');
-        branch_scope($query, 'o.branch', Legacy::sessionBranch());
-
-        foreach ($query->get() as $row) {
-            if (array_key_exists($row->karat, $totals)) {
-                $totals[$row->karat]['gweight'] += (float) $row->gweight;
-                $totals[$row->karat]['making'] += (float) $row->making;
-            }
-        }
-
+        $several = count($groups) > 1;
         $stats = [];
-        foreach ($totals as $karat => $t) {
-            if ($t['gweight'] > 0 || $t['making'] > 0) {
-                $stats[] = Stat::make($karat.' K', number_format($t['gweight'], $weightAccuracy).' g')
+        foreach ($groups as $metal => $group) {
+            foreach ($group['karats'] as $karat => $t) {
+                $label = MetalDocumentSplit::karatLabel($metal, (string) $karat);
+                $stats[] = Stat::make($several ? $group['label'].' · '.$label : $label, number_format($t['gweight'], $weightAccuracy).' g')
                     ->description(number_format($t['making'], $amountAccuracy).' '.$currency.' making');
             }
+
+            if ($several) {
+                $stats[] = Stat::make('Total '.$group['label'], number_format($group['gweight'], $weightAccuracy).' g')
+                    ->description(number_format($group['making'], $amountAccuracy).' '.$currency.' making')
+                    ->color('primary');
+            }
         }
 
-        $stats[] = Stat::make('Total', number_format(array_sum(array_column($totals, 'gweight')), $weightAccuracy).' g')
-            ->description(number_format(array_sum(array_column($totals, 'making')), $amountAccuracy).' '.$currency.' making')
-            ->color('primary');
+        if (! $several) {
+            $group = reset($groups) ?: ['gweight' => 0, 'making' => 0];
+            $stats[] = Stat::make('Total', number_format($group['gweight'], $weightAccuracy).' g')
+                ->description(number_format($group['making'], $amountAccuracy).' '.$currency.' making')
+                ->color('primary');
+        }
 
         return $stats;
     }

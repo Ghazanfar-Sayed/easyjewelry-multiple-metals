@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\Legacy;
+use App\Support\OpeningPricing;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -292,6 +293,13 @@ final class OpeningPieceEditor
             $line['description'] = (string) $sum->description;
         }
 
+        // a priced opening (Fix, or Unfix With Hedge: App\Support\OpeningPricing) keeps the rate per pure
+        // gram the line was priced at: its metal value follows the corrected pure weight
+        $was = DB::table('tbl_opening_details')->where('id', $detailId)->where('opening_id', $openingId)->first(['pweight', 'metalvalue']);
+        if ($was !== null && (float) $was->metalvalue != 0.0) {
+            $line['metalvalue'] = (float) $was->pweight != 0.0 ? round((float) $was->metalvalue * $line['pweight'] / (float) $was->pweight, $a) : (float) $was->metalvalue;
+        }
+
         DB::table('tbl_opening_details')->where('id', $detailId)->where('opening_id', $openingId)->update($line);
     }
 
@@ -299,7 +307,7 @@ final class OpeningPieceEditor
     private static function readdTotals(int $openingId): void
     {
         $t = DB::table('tbl_opening_details')->where('opening_id', $openingId)
-            ->selectRaw('coalesce(sum(quantity), 0) as q, coalesce(sum(gweight), 0) as g, coalesce(sum(pweight), 0) as p, coalesce(sum(totalmaking), 0) as m')
+            ->selectRaw('coalesce(sum(quantity), 0) as q, coalesce(sum(gweight), 0) as g, coalesce(sum(pweight), 0) as p, coalesce(sum(totalmaking), 0) as m, coalesce(sum(metalvalue), 0) as v')
             ->first();
 
         DB::table('tbl_opening')->where('id', $openingId)->update([
@@ -308,6 +316,10 @@ final class OpeningPieceEditor
             'totalpweight' => (float) $t->p,
             'subtotalmaking' => (float) $t->m,
             'totalmaking' => (float) $t->m,
+            'totalmetalvalue' => round((float) $t->v, MetalRevaluationWriter::amountAccuracy()),
         ]);
+
+        // a hedged opening's fixings follow its corrected lines
+        OpeningPricing::raiseHedge($openingId);
     }
 }

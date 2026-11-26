@@ -368,7 +368,7 @@ class OpeningFromShareholderTest extends TestCase
     {
         $this->partyOpening(0);
 
-        $gold = app(MetalLedgerService::class)->build(null, null, $this->branch);
+        $gold = app(MetalLedgerService::class)->build(\App\Support\Metal::GOLD, null, null, $this->branch);
         $lines = collect($gold['rows'])->where('type', 'Party Opening');
 
         $this->assertEqualsWithDelta(0, $gold['closing']['physical'], 1e-9);

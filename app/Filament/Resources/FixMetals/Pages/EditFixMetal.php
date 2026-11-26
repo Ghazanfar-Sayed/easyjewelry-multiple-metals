@@ -8,6 +8,7 @@ use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\TransactionMath;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,7 @@ class EditFixMetal extends EditRecord
         $data['date'] = TransactionMath::fillDate($data['date'] ?? null);
         $data['party'] = (int) ($data['party'] ?? 0);
         $data['type'] = (int) ($data['type'] ?? 0);
+        $data['metal_type_id'] = Metal::normalise($data['metal_type_id'] ?? null);
 
         return $data;
     }

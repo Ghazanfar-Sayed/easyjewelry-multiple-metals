@@ -138,6 +138,7 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/modaladdcurrency', [Modals\ModaladdcurrencyController::class, 'store'])->name('modaladdcurrency');
         Route::post('/modaladdfield', [Modals\ModaladdfieldController::class, 'store'])->name('modaladdfield');
         Route::post('/modaladditem', [Modals\ModaladditemController::class, 'store'])->name('modaladditem');
+        Route::post('/modaladdmetaltype', [Modals\ModaladdmetaltypeController::class, 'store'])->name('modaladdmetaltype');
         Route::post('/modaladditemcategory', [Modals\ModaladditemcategoryController::class, 'store'])->name('modaladditemcategory');
         Route::post('/modaladdvatcode', [Modals\ModaladdvatcodeController::class, 'store'])->name('modaladdvatcode');
         Route::post('/modaladdlocation', [Modals\ModaladdlocationController::class, 'store'])->name('modaladdlocation');
@@ -163,6 +164,7 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/modaleditcurrency', [Modals\ModaleditcurrencyController::class, 'store'])->name('modaleditcurrency');
         Route::post('/modaleditfield', [Modals\ModaleditfieldController::class, 'store'])->name('modaleditfield');
         Route::post('/modaledititem', [Modals\ModaledititemController::class, 'store'])->name('modaledititem');
+        Route::post('/modaleditmetaltype', [Modals\ModaleditmetaltypeController::class, 'store'])->name('modaleditmetaltype');
         Route::post('/modaledititemcategory', [Modals\ModaledititemcategoryController::class, 'store'])->name('modaledititemcategory');
         Route::post('/modaleditvatcode', [Modals\ModaleditvatcodeController::class, 'store'])->name('modaleditvatcode');
         Route::post('/modaleditlocation', [Modals\ModaleditlocationController::class, 'store'])->name('modaleditlocation');
@@ -373,6 +375,16 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/partybalances1', [Pages\Partybalances1Controller::class, 'index'])->name('partybalances1');
         Route::get('/partybalancesbysalesman', [Pages\PartybalancesbysalesmanController::class, 'index'])->name('partybalancesbysalesman');
         Route::get('/partyopenings', [Pages\PartyopeningsController::class, 'index'])->name('partyopenings');
+        // Account Center > Openings > Opening Balances (added after the port: the Classic twin of /admin/opening-balances; allowed by Party / Account Openings, EnsureAllowedUrl::ANY_OF)
+        Route::get('/openingbalances', [Pages\OpeningbalancesController::class, 'index'])->name('openingbalances');
+        Route::post('/openingbalances', [Pages\OpeningbalancesController::class, 'store']);
+        // Report Center > Opening Balances (phase 3; allowed by Party / Account Openings, Opening Stock by Open Metal: EnsureAllowedUrl::ANY_OF)
+        Route::get('/openingbalancesummary', [Pages\OpeningbalancereportsController::class, 'summary'])->name('openingbalancesummary');
+        Route::get('/openingbalancesbyaccount', [Pages\OpeningbalancereportsController::class, 'accounts'])->name('openingbalancesbyaccount');
+        Route::get('/customeropeningbalances', [Pages\OpeningbalancereportsController::class, 'customers'])->name('customeropeningbalances');
+        Route::get('/vendoropeningbalances', [Pages\OpeningbalancereportsController::class, 'vendors'])->name('vendoropeningbalances');
+        Route::get('/openingstock', [Pages\OpeningbalancereportsController::class, 'stock'])->name('openingstock');
+        Route::get('/openingbalanceregister', [Pages\OpeningbalancereportsController::class, 'register'])->name('openingbalanceregister');
         Route::get('/partystatement', [Pages\PartystatementController::class, 'index'])->name('partystatement');
         Route::get('/partystatement1', [Pages\Partystatement1Controller::class, 'index'])->name('partystatement1');
         Route::get('/profitandlosssheet', [Pages\ProfitandlosssheetController::class, 'index'])->name('profitandlosssheet');
@@ -503,6 +515,7 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/viewbills', [Pages\ViewbillsController::class, 'index'])->name('viewbills');
         Route::get('/viewbillwholesale', [Pages\ViewbillwholesaleController::class, 'index'])->name('viewbillwholesale');
         Route::get('/viewbranches', [Pages\ViewbranchesController::class, 'index'])->name('viewbranches');
+        Route::get('/viewmetaltypes', [Pages\ViewmetaltypesController::class, 'index'])->name('viewmetaltypes');
         Route::get('/viewchecksbylocation', [Pages\ViewchecksbylocationController::class, 'index'])->name('viewchecksbylocation');
         Route::get('/viewcurrencies', [Pages\ViewcurrenciesController::class, 'index'])->name('viewcurrencies');
         Route::get('/viewexchangemetal', [Pages\ViewexchangemetalController::class, 'index'])->name('viewexchangemetal');

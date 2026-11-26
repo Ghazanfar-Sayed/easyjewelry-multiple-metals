@@ -2,10 +2,19 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\Metal;
+use App\Support\MetalTabs;
+use App\Support\SalesFixingMetal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of salesfixings3.php — per-branch sales fixing report (tbl_fix_metal buy/sell split). */
+/**
+ * Port of salesfixings3.php — per-branch sales fixing report (tbl_fix_metal buy/sell split).
+ *
+ * Added with the metal types: a tab per metal the branch trades (?metal=, App\Support\MetalTabs without "All metals",
+ * Gold first) — every figure and the list are of that metal (App\Support\SalesFixingMetal); with one
+ * metal there are no tabs and the page is as before.
+ */
 class Salesfixings3Controller extends PageController
 {
     public function index(Request $request)
@@ -16,40 +25,33 @@ class Salesfixings3Controller extends PageController
         $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
         $todate = todbdate($request->query('todate'), date('Y-m-d'));
 
-        $rownetsales = DB::table('tbl_invoice')
-            ->selectRaw('sum(subtotal * exchangerate) as netsales, sum(totalpweight) as netsalesm')
+        // the open metal tab: the metals of the page's branch (Gold by default; no tabs with one metal)
+        $metalTabs = MetalTabs::make($branch, $request->query('metal'));
+        $metal = $metalTabs->metal() ?? Metal::GOLD;
+
+        $rownetsales = SalesFixingMetal::net('tbl_invoice', $metal, fn ($q) => $q
             ->where('invoicetype', 2)
             ->where('branch', $branch)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->first();
+            ->whereBetween('date', [$fromdate, $todate]));
 
-        $rownetpurchase = DB::table('tbl_bill')
-            ->selectRaw('sum(subtotal * exchangerate) as netsales, sum(totalpweight) as netsalesm')
+        $rownetpurchase = SalesFixingMetal::net('tbl_bill', $metal, fn ($q) => $q
             ->where('billtype', 2)
             ->where('branch', $branch)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->first();
+            ->whereBetween('date', [$fromdate, $todate]));
 
-        $rowamountfixed = DB::table('tbl_fix_metal')
-            ->selectRaw('sum(amount * exchangerate) as amountfixed, sum(pweight) as quantityrebought')
+        // the fixings of the open metal (an old fixing of a mixed document: that metal's part)
+        $fixings = SalesFixingMetal::fixings(DB::table('tbl_fix_metal')
             ->where('branch', $branch)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->where('type', 0)
-            ->first();
+            ->whereBetween('date', [$fromdate, $todate]), $metal);
 
-        $rowamountfixeds = DB::table('tbl_fix_metal')
-            ->selectRaw('sum(amount * exchangerate) as amountfixed, sum(pweight) as quantityrebought')
-            ->where('branch', $branch)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->where('type', 1)
-            ->first();
+        $fixed = fn (int $type) => (object) [
+            'amountfixed' => $fixings->where('type', $type)->sum(fn ($f) => (float) $f->amount * (float) $f->exchangerate),
+            'quantityrebought' => $fixings->where('type', $type)->sum(fn ($f) => (float) $f->pweight),
+        ];
+        $rowamountfixed = $fixed(0);
+        $rowamountfixeds = $fixed(1);
 
-        $fixings = DB::table('tbl_fix_metal')
-            ->where('branch', $branch)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->get();
-
-        [$totalin, $totalout] = $this->makingTotals($fromdate, $todate, $branch);
+        [$totalin, $totalout] = $this->makingTotals($fromdate, $todate, $branch, $metal);
 
         $rows = [];
         $totalquanity = 0;
@@ -78,17 +80,21 @@ class Salesfixings3Controller extends PageController
 
         return view('pages.salesfixings3', compact(
             'branch', 'rownetsales', 'rownetpurchase', 'rowamountfixed', 'rowamountfixeds', 'rows',
-            'totalin', 'totalout', 'totalquanity', 'totalamount'
+            'totalin', 'totalout', 'totalquanity', 'totalamount', 'metalTabs'
         ) + ['pagebranch' => $branch]);
     }
 
-    /** The "Net Making Cost / Sold" loop of salesfixings3.php (single branch). */
-    private function makingTotals(string $fromdate, string $todate, int $branch): array
+    /** The "Net Making Cost / Sold" loop of salesfixings3.php (single branch), of the lines of $metal. */
+    private function makingTotals(string $fromdate, string $todate, int $branch, int $metal): array
     {
-        $items = DB::select(
-            'SELECT t1.* FROM tbl_invoice_details t1 JOIN tbl_invoice t2 ON t1.invoice_id = t2.id WHERE t2.date BETWEEN ? AND ? AND t1.item_details_id != 0 AND t2.branch = ?',
-            [$fromdate, $todate, $branch]
-        );
+        // the lines whose item is of the open metal
+        $items = SalesFixingMetal::makingLines(DB::table('tbl_invoice_details as t1')
+            ->join('tbl_invoice as t2', 't1.invoice_id', '=', 't2.id')
+            ->whereBetween('t2.date', [$fromdate, $todate])
+            ->where('t1.item_details_id', '!=', 0)
+            ->where('t2.branch', $branch)
+            ->select('t1.*'), $metal)
+            ->get();
 
         $totalqty = 0;
         $totalpweight = 0;

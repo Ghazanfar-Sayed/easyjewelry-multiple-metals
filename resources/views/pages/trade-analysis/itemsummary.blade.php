@@ -4,6 +4,7 @@
 
 @php($prefix = strtolower($analysis::NOUN).'report')
 @php($figures = ['qty', 'gweight', 'pweight', 'gold', 'making', 'making_per_g', 'net', 'share'])
+@php($figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures)
 
 @section('content')
   <!-- Content Wrapper. Contains page content -->
@@ -13,7 +14,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-12">
-            <h1 class="text-bold text-primary"><i class="fas fa-boxes mr-2"></i>{{ $analysis::NOUN }} Report Item Summary</h1>
+            <h1 class="text-bold text-primary"><i class="fas fa-boxes mr-2"></i>{{ $metalTabs->title($analysis::NOUN.' Report Item Summary') }}</h1>
           </div>
         </div>
       </div>
@@ -32,7 +33,7 @@
         @include('pages.trade-analysis.filter-bar')
 
         <p class="text-muted small mt-3 mb-0">
-          Biggest first. {{ $analysis::NET_LABEL }} are VAT free in {{ fetchcurrencyabb(1) }}; the gold value counts on Fix {{ $analysis::DOCUMENT }}s only, an Unfix {{ $analysis::DOCUMENT }} counts its making only.
+          Biggest first. {{ $analysis::NET_LABEL }} are VAT free in {{ fetchcurrencyabb(1) }}; the metal value counts on Fix {{ $analysis::DOCUMENT }}s only, an Unfix {{ $analysis::DOCUMENT }} counts its making only.
         </p>
 
         <hr class="my-3">
@@ -56,7 +57,7 @@
                         <td>{{ $row['karat'] }}</td>
                         @include('pages.trade-analysis.cells', ['row' => $row, 'names' => $figures])
                         <td align="center">
-                          <a type="button" class="btn btn-info btn-sm shadow-sm" href="{{ url('/'.$prefix.'byitemdetail').'?'.http_build_query(['id' => $row['id'], 'fromdate' => request('fromdate'), 'todate' => request('todate')]) }}" title="View Details"><i class="fas fa-eye"></i> View</a>
+                          <a type="button" class="btn btn-info btn-sm shadow-sm" href="{{ url('/'.$prefix.'byitemdetail').'?'.http_build_query(['id' => $row['id'], 'fromdate' => request('fromdate'), 'todate' => request('todate'), 'metal' => request('metal')]) }}" title="View Details"><i class="fas fa-eye"></i> View</a>
                         </td>
                     </tr>
                 @endforeach
@@ -84,5 +85,5 @@
 @endsection
 
 @push('scripts')
-  @include('pages.trade-analysis.script', ['title' => $analysis::NOUN.' Report Item Summary', 'columns' => range(0, 10)])
+  @include('pages.trade-analysis.script', ['title' => $metalTabs->title($analysis::NOUN.' Report Item Summary'), 'columns' => range(0, count($figures) + 2)])
 @endpush

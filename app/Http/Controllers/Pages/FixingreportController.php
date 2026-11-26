@@ -2,11 +2,21 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\MetalLedgerService;
 use App\Support\Legacy;
+use App\Support\MetalTabs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of fixingreport.php — metal fixing (buy/sell) report with totals. */
+/**
+ * Port of fixingreport.php — metal fixing (buy/sell) report with totals.
+ *
+ * Added with the metal types: a tab per metal the branch trades (?metal=, App\Support\MetalTabs,
+ * no "All metals": grams of different metals are never added up). A fixing is on the tab of its
+ * metal; one raised from an invoice / bill holding several metals is on each of their tabs with that
+ * metal's part of its weight and amount, the way its Trial Balance sheet splits it
+ * (MetalLedgerService::fixingsOf()).
+ */
 class FixingreportController extends PageController
 {
     public function index(Request $request)
@@ -21,7 +31,10 @@ class FixingreportController extends PageController
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
 
+        $metalTabs = MetalTabs::make($sessionbranch, $request->query('metal'));
+
         $fixings = chronological_order(branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', [$fromdate, $todate]), 'branch', $sessionbranch))->get();
+        $fixings = app(MetalLedgerService::class)->fixingsOf($metalTabs->metal(), $fixings);
 
         $totalpweightb = 0;
         $totalamountb = 0;
@@ -48,7 +61,7 @@ class FixingreportController extends PageController
 
         return view('pages.fixingreport', compact(
             'weight_accuracy', 'amount_accuracy', 'getfromdate', 'gettodate', 'disabled', 'rows',
-            'totalpweightb', 'totalamountb', 'totalpweights', 'totalamounts'
+            'totalpweightb', 'totalamountb', 'totalpweights', 'totalamounts', 'metalTabs'
         ));
     }
 }

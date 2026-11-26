@@ -21,7 +21,7 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Fixing Report</h3>
+          <h3 class="card-title">{{ $metalTabs->title('Fixing Report') }}</h3>
           <h3 class="card-title" style="float:right"></h3>
 
 
@@ -62,7 +62,7 @@
             <button type="button" class="btn btn-warning" style="width:100%" id="filterbydate">Filter</button>
         </div>
         <div class="col-md-1">
-            <button type="button" class="btn btn-danger" style="width:100%" onclick="window.location = window.location.pathname;">Clear</button>
+            <button type="button" class="btn btn-danger" style="width:100%" onclick="window.location = window.location.pathname + (metal ? '?metal=' + encodeURIComponent(metal) : '');">Clear</button>
         </div>
 
         </div>
@@ -70,6 +70,9 @@
 
         <br>
         <br>
+
+        {{-- one tab per metal the branch trades (App\Support\MetalTabs) --}}
+        @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
 
         <table class="table table-bordered" id="table" width="100%" >
 
@@ -174,6 +177,10 @@
 <script>
 $(document).ready (function (){
 
+    // the open metal tab and the title naming it (App\Support\MetalTabs)
+    var metal = @json($metalTabs->show() ? $metalTabs->current : null);
+    var title = @json($metalTabs->title('Fixing Report'));
+
 
     var table = $('#table').DataTable( {
         "scrollX": true,
@@ -182,11 +189,11 @@ $(document).ready (function (){
         "order": [],
 
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Fixing Report', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Fixing Report', footer : true   },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Fixing Report', footer : true  },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Fixing Report', footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : 'Fixing Report', footer : true   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : title, footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : title, footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : title, footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : title, footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : title, footer : true   }
 ]
     });
 
@@ -200,7 +207,7 @@ $(document).ready (function (){
 
    $("#filterbydate").on("click", function () {
 
-    window.location = window.location.pathname+"?fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val();
+    window.location = window.location.pathname+"?fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val()+(metal ? "&metal="+encodeURIComponent(metal) : "");
 
    });
 
@@ -209,11 +216,11 @@ $(document).ready (function (){
         dom: 'Bfrtip',
         paging : false,
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Fixing Report Totals', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Fixing Report Totals', footer : true   },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Fixing Report Totals', footer : true  },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Fixing Report Totals', footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5]}, title : 'Fixing Report Totals', footer : true   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5]}, title : title + ' Totals', footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5]}, title : title + ' Totals', footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5]}, title : title + ' Totals', footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5]}, title : title + ' Totals', footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5]}, title : title + ' Totals', footer : true   }
 ]
     });
 

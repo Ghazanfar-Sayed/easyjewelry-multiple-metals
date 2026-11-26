@@ -264,6 +264,12 @@ class Permissions
             'edit' => [],
             'delete' => [],
         ]],
+        'metal_type' => ['Metal Types', 'Settings', [
+            'view' => ['viewmetaltypes'],
+            'create' => [],
+            'edit' => [],
+            'delete' => [],
+        ]],
         'currency' => ['Currencies', 'Settings', [
             'view' => ['viewcurrencies'],
             'create' => [],
@@ -307,6 +313,8 @@ class Permissions
         'modaledititem' => ['edititemmodal', 'item.edit'],
         'modaladditemcategory' => ['additemcategorymodal', 'item_category.create'],
         'modaledititemcategory' => ['edititemcategorymodal', 'item_category.edit'],
+        'modaladdmetaltype' => ['addmetaltypemodal', 'metal_type.create'],
+        'modaleditmetaltype' => ['editmetaltypemodal', 'metal_type.edit'],
         'modaladdvatcode' => ['addvatcodemodal', 'vat_code.create'],
         'modaleditvatcode' => ['editvatcodemodal', 'vat_code.edit'],
         'modaladdlocation' => ['addlocationmodal', 'location.create'],

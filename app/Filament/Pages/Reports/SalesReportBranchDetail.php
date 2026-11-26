@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Services\TradeReportMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\VoidedDocument;
@@ -36,6 +37,12 @@ class SalesReportBranchDetail extends ReportDetailPage
         return SalesReport::class;
     }
 
+    /** The metal tabs are the metals of the branch shown. */
+    protected function metalTabsBranch(): int|string|null
+    {
+        return $this->recordId;
+    }
+
     protected function loadRecord(): void
     {
         // legacy validatepermission($sessionbranch, $id)
@@ -60,8 +67,8 @@ class SalesReportBranchDetail extends ReportDetailPage
                 self::typeColumn(),
                 self::cell('invoice', 'Invoice ID'),
                 self::cell('party', 'Party Name')->wrap(),
-                self::cell('gweight', 'G.Weight Amount')->alignEnd(),
-                self::cell('pweight', 'P.Weight Amount')->alignEnd(),
+                self::cell('gweight', 'G.Weight Amount')->alignEnd()->hidden($this->isAllMetals()),
+                self::cell('pweight', 'P.Weight Amount')->alignEnd()->hidden($this->isAllMetals()),
                 self::cell('currencysales', 'Currency Amount')->alignEnd(),
                 self::cell('totalsales', 'Total Amount')->alignEnd(),
                 self::cell('salesman', 'Salesman'),
@@ -92,7 +99,7 @@ class SalesReportBranchDetail extends ReportDetailPage
         $totalcurrencysales = 0;
         $totaltotalsales = 0;
 
-        $invoices = chronological_order(VoidedDocument::notVoided(DB::table('tbl_invoice'))
+        $invoices = chronological_order(VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::SALES, $this->metalId(), $fromdate, $todate))
             ->whereBetween('date', [$fromdate, $todate])
             ->where('branch', $this->recordId))
             ->get();

@@ -75,7 +75,7 @@ class FtaGeneralLedgerTest extends TestCase
 
         $customers = $account('1201');
         $this->assertSame([1050.0, 1050.0], [round($customers['debit'], 2), round($customers['closing'], 2)]);
-        $this->assertSame([900.0, 100.0], [round($account('4000')['credit'], 2), round($account('4010')['credit'], 2)], 'Sales — Gold 1000 − 100 making, Sales — Making 100');
+        $this->assertSame([900.0, 100.0], [round($account('4000')['credit'], 2), round($account('4010')['credit'], 2)], 'Sales — Metal 1000 − 100 making, Sales — Making 100');
 
         // every closing balance is the Trial Balance's figure for the same dates
         $trial = $service->build('2031-06-15', '2031-06-17', self::BRANCH);
@@ -94,7 +94,7 @@ class FtaGeneralLedgerTest extends TestCase
         $this->actingAs($this->admin)->get('/generalledger?fromdate=2031-06-15&todate=2031-06-17&branch='.self::BRANCH)->assertOk()
             ->assertSee('General Ledger')->assertSee('2200 · VAT Payable')->assertSee('INVOICE-'.$this->invoice)->assertSee('GL Customer');
         $this->actingAs($this->admin)->get('/generalledger?fromdate=2031-06-15&todate=2031-06-17&branch='.self::BRANCH.'&account=2200')->assertOk()
-            ->assertDontSee('Sales — Gold</th>', false);
+            ->assertDontSee('Sales — Metal</th>', false);
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Livewire::actingAs($this->admin)->test(GeneralLedger::class)

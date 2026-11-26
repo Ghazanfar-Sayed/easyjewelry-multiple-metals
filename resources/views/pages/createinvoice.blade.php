@@ -630,7 +630,7 @@ $(document).ready (function (){
             html+='<td ><input type="text"   class="form-control psubtotal autonumericamountrow'+count+'" name="productsubtotal[]" autocomplete="off" placeholder="Subtotal"  required ></td>';
             html+='<td ><input type="text"   class="form-control pvat autonumericamountrow'+count+'" name="productvat[]" autocomplete="off" placeholder="VAT"   readonly></td>';
             html+='<td ><input type="text"   class="form-control ptotal autonumericamountrow'+count+'" name="producttotal[]" autocomplete="off" placeholder="Total"  required ></td>';
-            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" class="ptaxable"><input style="display:none"  class="pidreal" name="item_id[]"/><input style="display:none" class="pbarcodeable" name="productbarcodeable[]"><input style="display:none" class="pkarat"> <input style="display:none" class="pgroupable" name="productgroupable[]"><input style="display:none" class="pgroupableachgweight"/ ></td>';
+            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" class="ptaxable"><input style="display:none"  class="pidreal" name="item_id[]"/><input style="display:none" class="pbarcodeable" name="productbarcodeable[]"><input style="display:none" class="pkarat"><input style="display:none" class="pmetaltype"> <input style="display:none" class="pgroupable" name="productgroupable[]"><input style="display:none" class="pgroupableachgweight"/ ></td>';
 
             html+='</tr>';
 
@@ -699,6 +699,7 @@ $(document).ready (function (){
                         AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['actual_purity']);
                         tbody.find('.ptaxable').val(data['taxable']);
                         tbody.find('.pkarat').val(data['karat'] || '');   // karat rate of this line (navbar)
+                        tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal: only a Gold line takes a karat rate
                         tbody.find('.pidreal').val(data['id']);
                         tbody.find('.pbarcodeable').val(2);
 
@@ -742,6 +743,7 @@ $(document).ready (function (){
 
                                                                 tbody.find('.ptaxable').val(data['taxable']);
                                                                 tbody.find('.pkarat').val(data['karat'] || '');   // karat rate of this line (navbar)
+                                                                tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal: only a Gold line takes a karat rate
                                                                 tbody.find('.pidreal').val(data['item_id']);
                                                                 tbody.find('.pbarcodeable').val(1);
                                                                 tbody.find('.pgroupable').val(1);
@@ -797,6 +799,7 @@ $(document).ready (function (){
 
                                                                 tbody.find('.ptaxable').val(data['taxable']);
                                                                 tbody.find('.pkarat').val(data['karat'] || '');   // karat rate of this line (navbar)
+                                                                tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal: only a Gold line takes a karat rate
                                                                 tbody.find('.pidreal').val(data['item_id']);
                                                                 tbody.find('.pbarcodeable').val(1);
                                                                 tbody.find('.groupable').val(2);

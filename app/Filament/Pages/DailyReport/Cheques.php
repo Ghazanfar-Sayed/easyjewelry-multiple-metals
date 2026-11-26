@@ -11,7 +11,7 @@ class Cheques extends ReportSection
 {
     protected static ?string $heading = 'Cheques';
 
-    public static function rows(array $range, int|string $branch): array
+    public static function rows(array $range, int|string $branch, ?int $metal = null): array
     {
         $rows = [];
         $chequetotalamount = 0;

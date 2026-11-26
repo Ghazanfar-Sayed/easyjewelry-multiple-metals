@@ -41,7 +41,10 @@
 
             </div>
 
-            <div class="col-md-8"></div>
+            {{-- Fix / Unfix and Hedge, as on Enter Bill (App\Support\OpeningPricing) --}}
+            @include('partials.opening-pricing-header', ['opening' => $roweditopening])
+
+            <div class="col-md-4"></div>
 
 
             <div class="col-md-2">
@@ -102,7 +105,9 @@
 
           </div>
 
-        <br>
+        {{-- Rate (Ounce) of a Fix / hedged opening, Karat Rates switch, Rate (g), the metal value preview --}}
+        @include('partials.opening-pricing-rates', ['opening' => $roweditopening, 'branch' => $branch])
+
         <br>
         <table id="table" class="table table-bordered">
           <thead>
@@ -272,7 +277,7 @@ $(document).ready (function (){
             html+='<tbody>';
 
             html+='<tr style="border-bottom:2px solid green">';
-            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectoption("tbl_item","id","item_code") !!}</select></td>';
+            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch) !!}</select></td>';
             html+='<td><input type="text" class="form-control  pdesc pdesc'+count+' " name="productdesc[]" autocomplete="off" placeholder="Description" required ></td>';
             html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required ></td>';
             html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity"  required ></td>';

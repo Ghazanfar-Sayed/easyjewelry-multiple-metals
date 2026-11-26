@@ -3,6 +3,8 @@
   the two sides of the business guidance sheet — metal out, split into gold value and making,
   against the priced metal that came in — followed by the Gold Summary, the Making Summary and
   the revaluation, metal exchange and expenses section.
+  Metal tabs (HasMetalTabs): "All metals" is money only (showGrams() false), a metal tab that metal's
+  lines and grams; metalName() names the price and the summary ("Silver Price", "Metal Summary").
 --}}
 <x-filament-panels::page>
     @include('filament.pages.reports.print')
@@ -23,6 +25,15 @@
 
     {{ $this->content }}
 
+    @include('filament.pages.reports.metal-tabs')
+    @php($showGrams = $this->showGrams())
+    @php($metalName = $this->metalName())
+    @if ($this->reportMetal() !== null)
+        <p class="ej-pnl-note">{{ \App\Services\TradeReportMetal::NOTE }} Expenses and other income belong to no metal: they are on All metals only.</p>
+    @elseif (! $showGrams)
+        <p class="ej-pnl-note">All metals: money only. Open a metal tab for its grams.</p>
+    @endif
+
     @php($pnl = $this->report())
     @php($w = \App\Filament\Pages\Reports\TradingProfitAndLoss::weightAccuracy())
     @php($a = \App\Filament\Pages\Reports\TradingProfitAndLoss::amountAccuracy())
@@ -33,7 +44,7 @@
     @foreach ([['sell', 'Sales Summary', 'Metal and making that left the company'], ['buy', 'Purchase Summary', 'Priced metal that came in']] as [$side, $summary, $subtitle])
         @php($rows = $pnl[$side]['rows'])
         @php($totals = $pnl[$side]['totals'])
-        {{-- the purchase side is priced gold only: no making, so no Total either (it would be Gold Price again) --}}
+        {{-- the purchase side is priced metal only: no making, so no Total either (it would be the Metal Price again) --}}
         @php($sell = $side === 'sell')
 
         <x-filament::section>
@@ -48,8 +59,10 @@
                     <tr>
                         <th>Transaction</th>
                         <th>Type</th>
-                        <th class="num">Pure Amount</th>
-                        <th class="num">Gold Price</th>
+                        @if ($showGrams)
+                            <th class="num">Pure Amount</th>
+                        @endif
+                        <th class="num">{{ $metalName }} Price</th>
                         @if ($sell)
                             <th class="num">Making</th>
                             <th class="num" title="The stock making of what went out; for reading only, not part of Total">Making Cost</th>
@@ -62,10 +75,12 @@
                         <tr>
                             <td>{{ $row['label'] }}</td>
                             <td>{{ $row['type'] }}</td>
-                            <td class="num {{ $row['pure_counted'] ? '' : 'ej-pnl-unfixed' }}"
-                                title="{{ $row['pure_counted'] ? '' : 'Unfixed: this metal has no agreed price yet, so it is not part of Total Pure Fix' }}">
-                                {{ $gram($row['pure']) }}
-                            </td>
+                            @if ($showGrams)
+                                <td class="num {{ $row['pure_counted'] ? '' : 'ej-pnl-unfixed' }}"
+                                    title="{{ $row['pure_counted'] ? '' : 'Unfixed: this metal has no agreed price yet, so it is not part of Total Pure Fix' }}">
+                                    {{ $gram($row['pure']) }}
+                                </td>
+                            @endif
                             <td class="num">{{ $money($row['gold']) }}</td>
                             @if ($sell)
                                 <td class="num">{{ $money($row['making']) }}</td>
@@ -77,8 +92,10 @@
                     {{-- on the purchase side it would repeat the Purchase Summary line below it --}}
                     @if ($sell)
                         <tr class="ej-pnl-total">
-                            <td colspan="2">Total Pure Fix</td>
-                            <td class="num">{{ $gram($totals['pure']) }}</td>
+                            <td colspan="2">{{ $showGrams ? 'Total Pure Fix' : 'Total' }}</td>
+                            @if ($showGrams)
+                                <td class="num">{{ $gram($totals['pure']) }}</td>
+                            @endif
                             <td class="num">{{ $money($totals['gold']) }}</td>
                             <td class="num">{{ $money($totals['making']) }}</td>
                             <td class="num">{{ $money($totals['making_cost']) }}</td>
@@ -87,7 +104,9 @@
                     @endif
                     <tr class="ej-pnl-summary">
                         <td colspan="2">{{ $summary }}</td>
-                        <td class="num">{{ $gram($totals['pure']) }}</td>
+                        @if ($showGrams)
+                            <td class="num">{{ $gram($totals['pure']) }}</td>
+                        @endif
                         <td class="num" colspan="{{ $sell ? 4 : 1 }}">{{ $money($totals['total']) }} <b>{{ $abb }}</b></td>
                     </tr>
                 </tbody>
@@ -95,13 +114,17 @@
 
             <p class="ej-pnl-note" style="margin-top:.6rem">
                 @if ($sell)
-                    Unfixed pure weight ({{ $gram($totals['pure_unfixed']) }}, in red) is shown but not counted:
-                    only its making is earned, its metal is still an open position with the party until a Metal Fixing prices it.
+                    @if ($showGrams)
+                        Unfixed pure weight ({{ $gram($totals['pure_unfixed']) }}, in red) is shown but not counted:
+                        only its making is earned, its metal is still an open position with the party until a Metal Fixing prices it.
+                    @else
+                        Unfix documents count only their making: their metal is still an open position with the party until a Metal Fixing prices it.
+                    @endif
                     Making Cost is the making the company carried on what went out (a barcode's own making; for non-barcoded
                     items the item's current average stock making rate on the weight sold, or its last rate once it is sold out). It is for comparison with Making
                     and is not taken off Total.
                 @else
-                    Priced gold only: Unfix purchases and sales returns are left out, and the making on the Fix lines is not counted.
+                    Priced metal only: Unfix purchases and sales returns are left out, and the making on the Fix lines is not counted.
                 @endif
             </p>
         </x-filament::section>
@@ -110,41 +133,56 @@
     {{-- the two sides side by side: their priced gold, then the making on its own --}}
     @php($gs = $pnl['gold_summary'])
     <x-filament::section>
-        <x-slot name="heading">Gold Summary</x-slot>
+        <x-slot name="heading">{{ $metalName }} Summary</x-slot>
 
         <table class="ej-rt ej-pnl ej-pnl-sum">
             <thead>
                 <tr>
                     <th>&nbsp;</th>
-                    <th class="num">Gram</th>
+                    @if ($showGrams)
+                        <th class="num">Gram</th>
+                    @endif
                     <th class="num">Amount</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
                     <td class="ej-lbl">Sales</td>
-                    <td class="num">{{ $gram($gs['sales']['pure']) }}</td>
+                    @if ($showGrams)
+                        <td class="num">{{ $gram($gs['sales']['pure']) }}</td>
+                    @endif
                     <td class="num">{{ $money($gs['sales']['amount']) }}</td>
                 </tr>
                 <tr>
                     <td class="ej-lbl">Purchase</td>
-                    <td class="num">{{ $gram($gs['purchase']['pure']) }}</td>
+                    @if ($showGrams)
+                        <td class="num">{{ $gram($gs['purchase']['pure']) }}</td>
+                    @endif
                     <td class="num">{{ $money($gs['purchase']['amount']) }}</td>
                 </tr>
                 <tr class="ej-pnl-sum-net">
                     <td>&nbsp;</td>
-                    <td class="num">{{ $gram($gs['difference']['pure']) }}</td>
+                    @if ($showGrams)
+                        <td class="num">{{ $gram($gs['difference']['pure']) }}</td>
+                    @endif
                     <td class="num">{{ $money($gs['difference']['amount']) }}</td>
                 </tr>
             </tbody>
         </table>
 
         <p class="ej-pnl-note" style="margin-top:.6rem">
-            Gram and Amount are each side's fixed pure weight and gold value; the last line is purchase &minus; sales on the grams
-            and sales &minus; purchase on the amount.
+            @if ($showGrams)
+                Gram and Amount are each side's fixed pure weight and metal value; the last line is purchase &minus; sales on the grams
+                and sales &minus; purchase on the amount.
+            @else
+                Amount is each side's metal value; the last line is sales &minus; purchase. Each metal's grams, and whether its
+                position is balanced, are on that metal's tab.
+            @endif
         </p>
 
-        @if ($pnl['position']['balanced'])
+        @if (! $showGrams)
+            {{-- grams of different metals are never added: the position is read per metal, on its tab --}}
+        @elseif ($pnl['position']['balanced'])
             <p style="margin-top:.75rem" class="ej-rt-pos">
                 <b>Position balanced.</b> {{ $gram($pnl['position']['sell_pure']) }} of fixed metal went out and
                 {{ $gram($pnl['position']['buy_pure']) }} came in, so the gold difference above is fully realised.
@@ -194,25 +232,37 @@
             <thead>
                 <tr>
                     <th>&nbsp;</th>
-                    <th class="num">Gram</th>
+                    @if ($showGrams)
+                        <th class="num">Gram</th>
+                    @endif
                     <th class="num">Amount</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
                     <td class="ej-lbl">Revaluation Gain &amp; Loss</td>
-                    <td class="num">{{ $gram($pnl['revaluation']['pure']) }}</td>
+                    @if ($showGrams)
+                        <td class="num">{{ $gram($pnl['revaluation']['pure']) }}</td>
+                    @endif
                     <td class="num">{{ $money($pnl['revaluation']['making']) }}</td>
                 </tr>
                 <tr>
                     <td class="ej-lbl">Metal Exchange Gain &amp; Loss</td>
-                    <td class="num">{{ $gram($pnl['metal_exchange']['pure']) }}</td>
+                    @if ($showGrams)
+                        <td class="num">{{ $gram($pnl['metal_exchange']['pure']) }}</td>
+                    @endif
                     <td class="num">{{ $money($pnl['metal_exchange']['making']) }}</td>
                 </tr>
                 <tr>
                     <td class="ej-lbl">Total Expenses</td>
-                    <td class="num">&nbsp;</td>
-                    <td class="num">{{ $money($pnl['expenses']) }}</td>
+                    @if ($showGrams)
+                        <td class="num">&nbsp;</td>
+                    @endif
+                    @if ($pnl['overheads_on_all'])
+                        <td class="num ej-pnl-note">on All metals</td>
+                    @else
+                        <td class="num">{{ $money($pnl['expenses']) }}</td>
+                    @endif
                 </tr>
             </tbody>
         </table>
@@ -275,7 +325,7 @@
                     </tr>
                 @endif
                 <tr class="ej-pnl-net">
-                    <td>Net Profit</td>
+                    <td>{{ $pnl['net_profit_label'] ?? 'Net Profit' }}</td>
                     <td class="num">{{ $money($pnl['net_profit']) }} <b>{{ $abb }}</b></td>
                 </tr>
             </tbody>

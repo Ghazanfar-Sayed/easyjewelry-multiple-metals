@@ -93,7 +93,7 @@
             </div>
 
 
-         <div class="col-md-10">
+         <div class="col-md-8">
              <label>Metal Opening Balance</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                       <div class="input-group">
                         <input  class="form-control" name="metalopeningbalance" id="metalopeningbalance"  autocomplete="off" required>
@@ -101,6 +101,16 @@
                           <span class="input-group-text"><b>g</b></span>
                         </div>
                 </div>
+            </div>
+
+           {{-- Gold or Silver: which sheet of the Trial Balance the metal opening is on (App\Support\Metal) --}}
+           <div class="col-md-2">
+                <label>Metal</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+                <select class="form-control" name="metalopeningmetalpartyopening" id="metalopeningmetalpartyopening" required>
+                    @foreach (\App\Support\Metal::options() as $value => $label)
+                        <option value="{{ $value }}">{{ $label }}</option>
+                    @endforeach
+                </select>
             </div>
 
            <div class="col-md-2">

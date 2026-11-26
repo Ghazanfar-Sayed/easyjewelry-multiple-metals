@@ -97,6 +97,9 @@
             <thead>
               <tr>
                 <th>Item Code</th>
+                @if ($showmetals)
+                <th>Metal</th>
+                @endif
                 <th>Quantity</th>
                 <th>G.Weight</th>
                 <th>P.Weight</th>
@@ -107,6 +110,9 @@
             @foreach ($items as $row)
                 <tr>
                     <td>{{ $row['item']->item_code }}</td>
+                    @if ($showmetals)
+                    <td class="ej-metal">{{ $row['metal'] }}</td>
+                    @endif
                     <td>{{ number_format($row['quantity'], 0) }} <b>Pc(s)</b></td>
                     <td>{{ number_format($row['gweight'], $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format($row['pweight'], $weight_accuracy) }} <b>g</b></td>
@@ -115,6 +121,18 @@
             </tbody>
 
             <tfoot>
+              @if ($showmetals)
+              {{-- a subtotal per metal: grams of different metals are never added --}}
+              @foreach ($metaltotals as $metalid => $mt)
+              <tr class="ej-metal-total" data-metal="{{ $metalid }}">
+                  <th></th>
+                  <th>{{ \App\Support\Metal::label($metalid) }}</th>
+                  <th>{{ $mt['quantity'] }}  <b>Pc(s)</b></th>
+                  <th>{{ number_format($mt['gweight'], $weight_accuracy) }}  <b>g</b></th>
+                  <th>{{ number_format($mt['pweight'], $weight_accuracy) }}  <b>g</b></th>
+              </tr>
+              @endforeach
+              @else
               <tr>
                   <th></th>
                   <th>{{ $tquantity }}  <b>Pc(s)</b></th>
@@ -123,6 +141,7 @@
 
 
               </tr>
+              @endif
             </tfoot>
 
           </table>

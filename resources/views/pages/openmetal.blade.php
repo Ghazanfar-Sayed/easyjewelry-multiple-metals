@@ -40,7 +40,10 @@
 
             </div>
 
-            <div class="col-md-8"></div>
+            {{-- Fix / Unfix and Hedge, as on Enter Bill (App\Support\OpeningPricing) --}}
+            @include('partials.opening-pricing-header', ['opening' => null])
+
+            <div class="col-md-4"></div>
 
 
             <div class="col-md-2">
@@ -100,7 +103,9 @@
 
           </div>
 
-        <br>
+        {{-- Rate (Ounce) of a Fix / hedged opening, Karat Rates switch, Rate (g), the metal value preview --}}
+        @include('partials.opening-pricing-rates', ['opening' => null, 'branch' => $branch])
+
         <br>
         <table id="table" class="table table-bordered">
           <thead>
@@ -141,7 +146,8 @@
           </div>
           </div>
 
-        <div class="col-md-4">
+        {{-- several metals in the table: their grams are never added (the totals per metal below) --}}
+        <div class="col-md-4 ej-mixed-hide">
           <label>Total Gross Weight</label>
                 <div class="input-group">
                   <input type="text" class="form-control autonumericweight" name="totalgweightshow" id="totalgweightshow"    autocomplete="off" readonly>
@@ -150,7 +156,7 @@
                   </div>
           </div>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4 ej-mixed-hide">
           <label>Total Pure Weight</label>
                 <div class="input-group">
                   <input type="text" class="form-control autonumericweight" name="totalpweightshow" id="totalpweightshow"    autocomplete="off" readonly>
@@ -163,6 +169,13 @@
 
 
         </div>
+        @if ($showmetals)
+        {{-- the totals of each metal of the lines (filled by metaltotalcalc()) --}}
+        <div id="openmetaltotals" class="mt-2" style="display:none">
+          <label>Totals per metal</label>
+          <ul class="list-unstyled mb-0" id="openmetaltotalslist"></ul>
+        </div>
+        @endif
         <!-- /.card-body -->
         <br>
         <br>
@@ -295,7 +308,7 @@ $(document).ready (function (){
             html+='<tbody>';
 
             html+='<tr style="border-bottom:2px solid green">';
-            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectoption("tbl_item","id","item_code") !!}</select></td>';
+            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch) !!}</select></td>';
             html+='<td><input type="text" class="form-control  pdesc " name="productdesc[]" autocomplete="off" placeholder="Description" required ></td>';
             html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required ></td>';
             html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity"  required ></td>';
@@ -450,9 +463,56 @@ $(document).ready (function (){
                         AutoNumeric.getAutoNumericElement('#totalgweightshow').set(tgweight);
                         AutoNumeric.getAutoNumericElement('#totalpweightshow').set(tpweight);
 
+                    metaltotalcalc();
+
 
               setTimeout(totalcalc, 500);
             }
+
+      // the totals of each metal (a branch that trades more than one metal): item id => metal id
+      var itemmetals = @json((object) $itemmetals);
+      var metalnames = @json((object) $metalnames);
+      var metalorder = @json(array_keys($metalnames));
+
+      function metaltotalcalc() {
+          if (! $('#openmetaltotals').length) {
+              return;
+          }
+
+          var num = function (el) { return Number((el.val() || '').replace(/,/g,'')) || 0; };
+          var totals = {};
+
+          $('#table tbody').each(function () {
+              var item = $(this).find('select.pid').val();
+              if (! item) {
+                  return;
+              }
+              var metal = itemmetals[item] || 1;
+              totals[metal] = totals[metal] || {qty: 0, gweight: 0, pweight: 0};
+              totals[metal].qty += num($(this).find('.pqty'));
+              totals[metal].gweight += num($(this).find('.pgweight'));
+              totals[metal].pweight += num($(this).find('.ppweight'));
+          });
+
+          var html = '';
+          var count = 0;
+          $.each(metalorder, function (i, metal) {
+              var t = totals[metal];
+              if (! t) {
+                  return;
+              }
+              count++;
+              html += '<li class="ej-metal-total" data-metal="' + metal + '"><b>' + $('<span>').text(metalnames[metal]).html() + '</b>: '
+                  + t.qty + ' Pcs · ' + t.gweight.toFixed(weight_accuracy) + ' g gross · ' + t.pweight.toFixed(weight_accuracy) + ' g pure</li>';
+          });
+
+          if ($('#openmetaltotalslist').html() !== html) {
+              $('#openmetaltotalslist').html(html);
+          }
+          $('#openmetaltotals').toggle(count > 0);
+          // one metal: the usual totals; several: their grams are never added
+          $('.ej-mixed-hide').toggle(count <= 1);
+      }
 
       totalcalc();
 

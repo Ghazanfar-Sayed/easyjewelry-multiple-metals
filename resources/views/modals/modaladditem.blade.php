@@ -20,11 +20,32 @@
       <h3 style="text-align:center"><b>Add Item</b></h3>
 
       <div class="row">
-        <div class="col-md-6">
+        {{-- App\Support\Metal: required; only a Gold item takes a karat (and its karat rate) --}}
+        <div class="col-md-12">
 
-              <label>Karat</label>   <i class="fas fa-chevron-circle-right" style="color:red" ></i>
+              <label>Metal Type</label>   <i class="fas fa-chevron-circle-right" style="color:red" ></i>
                                       <div class="input-group mb-3">
 
+                        <select  class="form-control ej-item-metal" name="metaltypeadditem" id="metaltypeadditem" data-karat="#karatadditem" data-fineness="#finenessadditem" autocomplete="off" required>
+                            @foreach (\App\Support\Metal::options() as $metalId => $metalName)
+                            <option value="{{ $metalId }}" @selected($metalId === \App\Support\Metal::GOLD)>{{ $metalName }}</option>
+                            @endforeach
+                        </select>
+
+                        <div class="input-group-append">
+                        <div class="input-group-text">
+                          <span class="fas fa-coins"></span>
+                        </div>
+                        </div>
+                        </div>
+        </div>
+
+        <div class="col-md-6">
+
+              <label>Karat</label>   <i class="fas fa-chevron-circle-right ej-karat-required" style="color:red" ></i>
+                                      <div class="input-group mb-3">
+
+                        <input type="text" class="form-control" name="karatadditem" id="finenessadditem" maxlength="20" autocomplete="off" placeholder="Fineness, e.g. 925 (optional)" style="display:none" disabled>
                         <select  class="form-control" name="karatadditem" id="karatadditem" autocomplete="off" required>
                             <option value="" selected disabled>Select Karat</option>
                             <option>14</option>
@@ -193,6 +214,26 @@ $(document).ready (function (){
      };
 
   AutoNumeric.multiple("#standard_purityadditem,#actual_purityadditem",null, autoNumericOptions);
+
+  // App\Support\Metal (both item modals): a Gold item picks a gold karat, whose karat rate prices
+  // it; any other metal takes an optional fineness label instead (e.g. 925) and its purity is typed.
+  window.ejItemMetalToggle = function (select, karat) {
+    var $select = $(select);
+    var gold = Number($select.val()) === {{ \App\Support\Metal::GOLD }};
+    var $karat = $($select.data('karat'));
+    var $fineness = $($select.data('fineness'));
+
+    $karat.toggle(gold).prop('disabled', !gold).prop('required', gold);
+    $fineness.toggle(!gold).prop('disabled', gold);
+    $select.closest('.row').find('.ej-karat-required').toggle(gold);
+
+    if (karat !== undefined) {
+      $karat.val(gold ? karat : '');
+      $fineness.val(gold ? '' : karat);
+    }
+  };
+
+  $(document).on('change', '.ej-item-metal', function () { window.ejItemMetalToggle(this); });
 
   $("#karatadditem").on("change", function () {
 

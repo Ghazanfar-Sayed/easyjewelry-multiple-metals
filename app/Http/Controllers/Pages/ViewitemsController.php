@@ -3,10 +3,17 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of viewitems.php — "Metal Items" list with per-branch totals. */
+/**
+ * Port of viewitems.php — "Metal Items" list with per-branch totals.
+ *
+ * Added with the metal types: a Metal filter (?metal=<metal type id>, like the panel's Metal Type
+ * filter; every metal by default) and the footer totals per metal — one line per metal shown, as
+ * grams of different metals are never added.
+ */
 class ViewitemsController extends PageController
 {
     public function index(Request $request)
@@ -21,7 +28,14 @@ class ViewitemsController extends PageController
         $categories = DB::table('tbl_item_category')->pluck('name', 'id');
         $vatCodes = DB::table('tbl_vat_code')->pluck('code', 'id');
 
-        foreach (DB::table('tbl_item')->get() as $rowitem) {
+        // ?metal=<id>: one metal's items (an unknown id = every metal)
+        $metals = Metal::options();
+        $metal = $request->query('metal');
+        $metal = is_numeric($metal) && isset($metals[(int) $metal]) ? (int) $metal : null;
+        // metal id => [label, quantity, gweight, pweight], Gold first (Metal::options() order)
+        $metaltotals = [];
+
+        foreach (Metal::whereMetal(DB::table('tbl_item'), $metal)->get() as $rowitem) {
             $taxable = (int) $rowitem->taxable === 2 ? 'Non-Taxable' : 'Taxable';
             $disabled = '';
             $viewtd = '<td></td>';
@@ -71,8 +85,16 @@ class ViewitemsController extends PageController
             $tquantity += $quantity;
             $tgweight += $gweight;
             $tpweight += $pweight;
+
+            $itemmetal = Metal::normalise($rowitem->metal_type_id, $metals);
+            $metaltotals[$itemmetal] ??= ['label' => $metals[$itemmetal], 'quantity' => 0, 'gweight' => 0, 'pweight' => 0];
+            $metaltotals[$itemmetal]['quantity'] += $quantity;
+            $metaltotals[$itemmetal]['gweight'] += $gweight;
+            $metaltotals[$itemmetal]['pweight'] += $pweight;
         }
 
-        return view('pages.viewitems', compact('rows', 'tquantity', 'tgweight', 'tpweight', 'weight_accuracy'));
+        $metaltotals = array_replace(array_intersect_key(array_fill_keys(array_keys($metals), null), $metaltotals), $metaltotals);
+
+        return view('pages.viewitems', compact('rows', 'tquantity', 'tgweight', 'tpweight', 'weight_accuracy', 'metals', 'metal', 'metaltotals'));
     }
 }

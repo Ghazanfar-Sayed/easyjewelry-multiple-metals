@@ -12,6 +12,8 @@ use App\Models\Opening;
 use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
+use App\Support\OpeningPricing;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -34,6 +36,9 @@ use Illuminate\Support\Facades\DB;
  * non-barcode item) and the openmetal.php totalcalc() totals of quantity, gross and pure weight.
  * The barcodes the opening created (tbl_item_barcode with in_type = 4, entered through
  * modals/modalentersubdetails.php) are listed underneath.
+ *
+ * Added with Fix / Unfix (App\Support\OpeningPricing): Type, Hedge, Rate (Ounce) / Rate (g), each line's
+ * metal value, what the shareholder is owed and the hedge fixings.
  */
 class ViewOpening extends ViewRecord
 {
@@ -105,6 +110,7 @@ class ViewOpening extends ViewRecord
                 'pweight' => DocumentViewActions::weight($row->pweight),
                 'unitmaking' => DocumentViewActions::money($row->unitmaking),
                 'totalmaking' => DocumentViewActions::money($row->totalmaking),
+                'metalvalue' => (float) $row->metalvalue != 0.0 ? DocumentViewActions::money($row->metalvalue) : '—',
             ])
             ->all();
     }
@@ -160,6 +166,24 @@ class ViewOpening extends ViewRecord
                         TextEntry::make('from_party')->label('From')
                             ->state(fn (Opening $record) => Party::nameOf($record->from_party)),
 
+                        TextEntry::make('openingtype')->label('Type')->badge()
+                            ->state(fn (Opening $record) => OpeningPricing::TYPES[OpeningPricing::type($record->openingtype)])
+                            ->color(fn (Opening $record) => OpeningPricing::isFix($record) ? 'success' : 'gray'),
+
+                        TextEntry::make('openinghedgetype')->label('Hedge')
+                            ->state(fn (Opening $record) => OpeningPricing::HEDGES[OpeningPricing::hedge($record->openingtype, $record->openinghedgetype)]),
+
+                        TextEntry::make('metalozrate')->label('Rate (Ounce)')
+                            ->visible(fn (Opening $record) => OpeningPricing::priced($record->openingtype, $record->openinghedgetype))
+                            ->state(fn (Opening $record) => '$ '.number_format((float) $record->metalozrate, (int) cfg('exchange_rate_accuracy', 4))
+                                .' · Rate (g) AED '.number_format((float) $record->metalgrate, (int) cfg('exchange_rate_accuracy', 4))),
+
+                        TextEntry::make('hedge_fixings')->label('Hedge fixings')
+                            ->visible(fn (Opening $record) => OpeningPricing::isHedged($record))
+                            ->state(fn (Opening $record) => DB::table('tbl_fix_metal')->where('opening_id', $record->getKey())->orderBy('id')->get(['id', 'metal_type_id', 'pweight', 'amount'])
+                                ->map(fn ($f) => 'Fixing #'.$f->id.' '.Metal::label($f->metal_type_id).' '.DocumentViewActions::weight($f->pweight).' = '.DocumentViewActions::money($f->amount))
+                                ->implode(' · ') ?: '—'),
+
                         TextEntry::make('barcoding_status')->label('Barcoding Status')->badge()
                             ->state(fn (Opening $record) => str_contains(checkbarcodingstatusbyinid(ExchangeMath::OPENING_IN_TYPE, $record->id), 'In-complete') ? 'In-complete' : 'Complete')
                             ->color(fn ($state) => $state === 'Complete' ? 'success' : 'danger'),
@@ -180,6 +204,7 @@ class ViewOpening extends ViewRecord
                                 TableColumn::make('Pure Weight')->alignment(Alignment::End),
                                 TableColumn::make('Unit Making')->alignment(Alignment::End),
                                 TableColumn::make('Total Making')->alignment(Alignment::End),
+                                TableColumn::make('Metal Value')->alignment(Alignment::End),
                             ])
                             ->schema([
                                 TextEntry::make('item')->hiddenLabel()->weight('bold'),
@@ -190,6 +215,7 @@ class ViewOpening extends ViewRecord
                                 TextEntry::make('pweight')->hiddenLabel()->alignEnd(),
                                 TextEntry::make('unitmaking')->hiddenLabel()->alignEnd(),
                                 TextEntry::make('totalmaking')->hiddenLabel()->alignEnd(),
+                                TextEntry::make('metalvalue')->hiddenLabel()->alignEnd(),
                             ]),
                     ]),
 
@@ -232,6 +258,15 @@ class ViewOpening extends ViewRecord
                             ->state(fn () => DocumentViewActions::weight($totals()->p)),
                         TextEntry::make('totalmaking')->label('Total Making')->weight('bold')
                             ->state(fn () => DocumentViewActions::money($totals()->m)),
+                        TextEntry::make('totalmetalvalue')->label('Metal Value')->weight('bold')
+                            ->visible(fn (Opening $record) => OpeningPricing::priced($record->openingtype, $record->openinghedgetype))
+                            ->state(fn (Opening $record) => DocumentViewActions::money($record->totalmetalvalue)),
+                        TextEntry::make('owed')->label('The shareholder is owed')->weight('bold')
+                            ->state(fn (Opening $record) => OpeningPricing::isFix($record)
+                                ? DocumentViewActions::money((float) $totals()->m + (float) $record->totalmetalvalue).' (metal value + making, no grams)'
+                                : (OpeningPricing::isHedged($record)
+                                    ? DocumentViewActions::money((float) $totals()->m + (float) $record->totalmetalvalue).' (making + hedge fixings)'
+                                    : DocumentViewActions::money($totals()->m).' making + '.DocumentViewActions::weight($totals()->p).' pure')),
                     ]),
 
                 Section::make('Record')

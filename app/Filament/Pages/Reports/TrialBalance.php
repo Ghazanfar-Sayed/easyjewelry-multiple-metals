@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Filament\Pages\Reports\Support\HtmlTables;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Services\MetalLedgerService;
@@ -31,8 +32,8 @@ use UnitEnum;
  * boxes always on show: picking an entry fills them, a date typed into either box turns the list
  * to Custom. Branch opens on All.
  *
- * The Currency / Gold tabs (filters.sheet) switch between the currency sheet and the gold
- * account — every record that moved it, In / Out in pure grams
+ * The Currency / Gold / Silver tabs (filters.sheet) switch between the currency sheet and that
+ * metal's party account — every record that moved it, In / Out in pure grams
  * (App\Services\MetalLedgerService) — for the same dates and branch.
  */
 class TrialBalance extends Page
@@ -168,33 +169,46 @@ class TrialBalance extends Page
             $this->branch(),
             (bool) ($this->filters['parties'] ?? false),
             (bool) ($this->filters['zero'] ?? false),
+            true,
         );
     }
 
-    /** The sheet tabs: Currency and Gold. */
-    public function sheets(): array
+    /**
+     * The export holds the accounts only: the "of which Gold / Silver …" rows of the metal accounts
+     * (tr.ej-tb-metal, partials/trial-balance) are a breakdown, not accounts, so a column sum of the
+     * file still equals its Total.
+     */
+    protected function exportSheets(): array
     {
-        return MetalLedgerService::sheets();
+        $html = (string) preg_replace('#<tr class="ej-tb-metal"[^>]*>.*?</tr>#s', '', $this->renderedPage());
+
+        return [HtmlTables::sheet($html, $this->exportTitle())];
     }
 
-    /** The open tab: 'currency' or 'gold'. */
+    /** The sheet tabs: Currency and the metal types the branch shown trades (every one for all branches). */
+    public function sheets(): array
+    {
+        return MetalLedgerService::sheets($this->branch());
+    }
+
+    /** The open tab: 'currency', 'gold' or 'metal-<metal type id>'. */
     public function sheet(): string
     {
-        return MetalLedgerService::sheet($this->filters['sheet'] ?? null);
+        return MetalLedgerService::sheet($this->filters['sheet'] ?? null, $this->branch());
     }
 
     /** A sheet tab was clicked. */
     public function setSheet(string $sheet): void
     {
-        $this->filters['sheet'] = MetalLedgerService::sheet($sheet);
+        $this->filters['sheet'] = MetalLedgerService::sheet($sheet, $this->branch());
     }
 
-    /** The Gold sheet of the applied filter state. */
+    /** The metal sheet of the applied filter state. */
     public function ledger(): array
     {
         [$from, $to] = $this->range();
 
-        return app(MetalLedgerService::class)->build($from, $to, $this->branch());
+        return app(MetalLedgerService::class)->build(MetalLedgerService::metalOf($this->sheet()), $from, $to, $this->branch());
     }
 
     public static function weightAccuracy(): int

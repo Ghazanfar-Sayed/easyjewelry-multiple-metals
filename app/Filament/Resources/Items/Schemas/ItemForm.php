@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Items\Schemas;
 
 use App\Models\ItemCategory;
+use App\Support\Metal;
 use App\Models\VatCode;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -14,6 +15,8 @@ use Filament\Schemas\Schema;
 /**
  * Add / Edit Item form (legacy modaladditem.php / modaledititem.php).
  * Picking a karat presets both purities and the taxable flag, as the old
+ * modal's JavaScript did. The metal type (added after the port) is required; only a Gold item
+ * picks a karat, any other metal takes an optional fineness label and a typed purity.
  * modal's JavaScript did, and the VAT code that goes with that flag (SR / ZR).
  * A VAT code decides the taxable flag (App\Models\VatCode; the model enforces it on save).
  */
@@ -37,9 +40,21 @@ class ItemForm
         return $schema
             ->columns(2)
             ->components([
+                // App\Support\Metal: required; only a Gold item takes a karat (and its karat rate)
+                Select::make('metal_type_id')
+                    ->label('Metal Type')
+                    ->options(fn () => Metal::options())
+                    ->default(Metal::GOLD)
+                    ->required()
+                    ->live()
+                    ->formatStateUsing(fn ($state) => $state === null ? Metal::GOLD : Metal::normalise($state))
+                    ->afterStateUpdated(fn (Set $set) => $set('karat', null))
+                    ->columnSpanFull(),
+
                 Select::make('karat')
                     ->label('Karat')
                     ->options(array_combine(array_keys(self::KARAT_PRESETS), array_keys(self::KARAT_PRESETS)))
+                    ->visible(fn (Get $get) => Metal::isGold($get('metal_type_id')))
                     ->required()
                     ->live()
                     ->afterStateUpdated(function (?string $state, Set $set) {
@@ -51,6 +66,14 @@ class ItemForm
                             $set('vat_code_id', VatCode::presetFor($taxable));
                         }
                     }),
+
+                // any other metal: an optional fineness label (e.g. 925); its purity is typed
+                TextInput::make('karat')
+                    ->label('Fineness')
+                    ->placeholder('e.g. 925 (optional)')
+                    ->maxLength(20)
+                    ->hidden(fn (Get $get) => Metal::isGold($get('metal_type_id')))
+                    ->dehydrateStateUsing(fn (?string $state) => trim((string) $state)),
 
                 TextInput::make('item_code')
                     ->label('Item Code')

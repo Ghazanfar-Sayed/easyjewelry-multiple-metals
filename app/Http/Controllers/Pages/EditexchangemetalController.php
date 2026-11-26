@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -73,17 +74,18 @@ class EditexchangemetalController extends PageController
                 $q->where('in_type', '!=', 3)->orWhere('in_ref_id', '!=', $id);
             })
             ->where('branch', $branch)
+            ->when(Metal::tradedItemIds($branch), fn ($q, $ids) => $q->whereIn('item_id', $ids))
             ->get();
 
         foreach ($available as $rowavailablebarcodes) {
             $output .= '<option value="'.$rowavailablebarcodes->id.'">'.$rowavailablebarcodes->barcode.'</option>';
         }
 
-        foreach (DB::table('tbl_item')->where('barcodeable', 1)->get() as $rowbarcode) {
+        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 1), $branch)->get() as $rowbarcode) {
             $output .= '<option  value="0'.$rowbarcode->id.'">.'.$rowbarcode->item_code.'.</option>';
         }
 
-        foreach (DB::table('tbl_item')->where('barcodeable', 2)->get() as $rownonbarcode) {
+        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->get() as $rownonbarcode) {
             $output .= '<option  value="00'.$rownonbarcode->id.'">*'.$rownonbarcode->item_code.'*</option>';
         }
 

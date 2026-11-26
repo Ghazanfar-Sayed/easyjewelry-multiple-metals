@@ -6,6 +6,10 @@
 
   Expects: $tb (TrialBalanceService::build()), $accuracy (amount accuracy), $all (no dates at
   all — "All Transactions") and $link (fn (array $row): ?string, the drill-down of a line).
+
+  Metal types: when more than one metal has an amount in the rows ($tb['metals']), it shows, under each of the four
+  metal accounts, its "of which Gold / Silver …" rows (a row's 'metals') — italic and muted, not
+  accounts and not in the totals; the Filament export leaves them out (TrialBalance::exportSheets()).
 --}}
 <style>
     .ej-tb-wrap { --ej-tb-line: #1f2937; --ej-tb-title: #fff2cc; --ej-tb-total: #bdd7ee; --ej-tb-muted: #6b7280; width: 100%; }
@@ -20,6 +24,8 @@
     .ej-tb td.ej-tb-name a { color: inherit; text-decoration: none; }
     .ej-tb td.ej-tb-name a:hover { text-decoration: underline dotted; }
     .ej-tb .ej-tb-note { display: inline-block; margin-left: .5rem; font-weight: 400; font-size: .8rem; color: var(--ej-tb-muted); }
+    .ej-tb tr.ej-tb-metal td { font-style: italic; font-weight: 400; font-size: .85rem; color: var(--ej-tb-muted); padding-top: .2rem; padding-bottom: .2rem; }
+    .ej-tb tr.ej-tb-metal td.ej-tb-name { padding-left: 2rem; }
     .ej-tb td.ej-tb-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .ej-tb .ej-tb-gap { width: 3%; padding: 0; }
     .ej-tb tr.ej-tb-total td { background: var(--ej-tb-total); font-weight: 700; font-size: 1.35rem; }
@@ -83,6 +89,14 @@
                     <td class="ej-tb-gap"></td>
                     <td class="ej-tb-num">{{ $fmt($row['credit']) }}</td>
                 </tr>
+                @foreach ($row['metals'] ?? [] as $part)
+                    <tr class="ej-tb-metal" data-metal="{{ $part['metal'] }}">
+                        <td class="ej-tb-name">of which {{ $part['label'] }}</td>
+                        <td class="ej-tb-num">{{ $fmt($part['debit']) }}</td>
+                        <td class="ej-tb-gap"></td>
+                        <td class="ej-tb-num">{{ $fmt($part['credit']) }}</td>
+                    </tr>
+                @endforeach
             @empty
                 <tr><td colspan="4" class="ej-tb-empty">No balances up to {{ $day($tb['to']) }}.</td></tr>
             @endforelse
@@ -111,5 +125,9 @@
             everything up to {{ $day($tb['to']) }}.
         @endif
         Sales, purchases and expenses are VAT-free; VAT is on its own line. Metal weights are not part of a trial balance.
+        @if (! empty($tb['metals']))
+            The italic "of which" rows split the metal accounts by the metal of the document lines (what no
+            line of another metal holds stays with Gold); they are not accounts and are not counted in the totals.
+        @endif
     </p>
 </div>

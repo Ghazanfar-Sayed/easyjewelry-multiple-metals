@@ -185,6 +185,8 @@ class FtaTaxProfileTest extends TestCase
             'mobilenumbereditbranch' => $row->mobile_number,
             'addresseditbranch' => $row->address,
             'closingdateeditbranch' => '',
+            // metal types (demo branch): a branch trades at least one metal
+            'metaltypeseditbranch' => DB::table('tbl_branch_metal_type')->where('branch_id', $branch)->pluck('metal_type_id')->all() ?: [1],
         ];
         $this->actingAs($this->admin)->post('/modals/modaleditbranch', $post + ['emirateeditbranch' => 'FUJ']);
         $this->assertSame('FUJ', DB::table('tbl_branch')->where('id', $branch)->value('emirate'));

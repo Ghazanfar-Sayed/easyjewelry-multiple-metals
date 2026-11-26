@@ -6,6 +6,7 @@ use App\Exceptions\SupplierCreditException;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
+use App\Support\DocumentFixing;
 use App\Support\Legacy;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
@@ -251,7 +252,7 @@ class EditbillController extends PageController
                     $memo = 'Bill #'.$bill_id;
                     $type = 1;
 
-                    DB::table('tbl_fix_metal')->insert([
+                    DocumentFixing::raise([
                         'type' => $type,
                         'fixingrefnumber' => $memo,
                         'metalozrate' => (float) $request->input('metalozrate', 0),
@@ -267,7 +268,7 @@ class EditbillController extends PageController
                         'branch' => $editbillbranch,
                         'creator' => $userid,
                         'bill_id' => $bill_id,
-                    ]);
+                    ], DocumentFixing::requestLines($request));
                 }
 
                 if (count($paymentmethod) > 0) {

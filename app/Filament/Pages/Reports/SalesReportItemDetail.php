@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use App\Support\VoidedDocument;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
@@ -61,8 +62,8 @@ class SalesReportItemDetail extends ReportDetailPage
                 self::cell('invoice', 'Invoice ID'),
                 self::cell('item_code', 'Item Code'),
                 self::cell('qty', 'Quantity')->alignEnd(),
-                self::cell('gweight', 'G.Weight')->alignEnd(),
-                self::cell('pweight', 'P.Weight')->alignEnd(),
+                self::cell('gweight', 'G.Weight')->alignEnd()->hidden($this->isAllMetals()),
+                self::cell('pweight', 'P.Weight')->alignEnd()->hidden($this->isAllMetals()),
                 self::cell('amount', 'Amount')->alignEnd(),
                 self::cell('salesman', 'Salesman'),
                 self::cell('creator', 'Creator'),
@@ -98,18 +99,21 @@ class SalesReportItemDetail extends ReportDetailPage
         // Legacy did not reset $type per row: it carries over between rows.
         $type = 0;
 
-        foreach (DB::table('tbl_item')->where('id', $this->recordId)->get() as $rowitem) {
+        // a metal tab: the item only when it is of that metal, with its line's own quantity and weights
+        $lines = $this->metalId() !== null;
+
+        foreach (Metal::whereMetal(DB::table('tbl_item')->where('id', $this->recordId), $this->metalId())->get() as $rowitem) {
             // Same "select *" join as the legacy page: the columns of tbl_invoice (t1)
             // shadow those of tbl_invoice_details (t2) with the same name, exactly as PDO did.
             $sales = DB::select(
-                'select *, t2.total as totalitem from tbl_invoice_details t2 INNER JOIN tbl_invoice t1 where (t1.date between ? and ?) AND '.VoidedDocument::notVoidedSql('t1')." AND t1.id = t2.invoice_id AND item_id=? AND {$branchsql} ORDER BY t1.date, t1.created_at, t1.id, t2.id",
+                'select *, t2.total as totalitem, t2.quantity as linequantity, t2.gweight as linegweight, t2.pweight as linepweight from tbl_invoice_details t2 INNER JOIN tbl_invoice t1 where (t1.date between ? and ?) AND '.VoidedDocument::notVoidedSql('t1')." AND t1.id = t2.invoice_id AND item_id=? AND {$branchsql} ORDER BY t1.date, t1.created_at, t1.id, t2.id",
                 [$fromdate, $todate, $rowitem->id]
             );
 
             foreach ($sales as $rowsales) {
-                $qty = (float) $rowsales->quantity;
-                $pweight = (float) $rowsales->pweight;
-                $gweight = (float) $rowsales->gweight;
+                $qty = (float) ($lines ? $rowsales->linequantity : $rowsales->quantity);
+                $pweight = (float) ($lines ? $rowsales->linepweight : $rowsales->pweight);
+                $gweight = (float) ($lines ? $rowsales->linegweight : $rowsales->gweight);
 
                 $totalqty += $qty;
                 $totalpweight += $pweight;

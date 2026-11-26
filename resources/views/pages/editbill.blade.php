@@ -547,7 +547,7 @@ $.ajax({
             html+='<tbody>';
 
             html+='<tr style="border-bottom:2px solid green">';
-            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectoption('tbl_item', 'id', 'item_code') !!}</select></td>';
+            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch) !!}</select></td>';
             html+='<td><input type="text" class="form-control  pdesc pdesc'+count+'  " name="productdesc[]" autocomplete="off" placeholder="Description" required ></td>';
             html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required ></td>';
             html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity"  required ></td>';
@@ -557,7 +557,7 @@ $.ajax({
             html+='<td><input type="text"   class="form-control psubtotal autonumericamountrow'+count+'" name="productsubtotal[]" autocomplete="off" placeholder="Subtotal"  ></td>';
             html+='<td><input type="text"   class="form-control pvat autonumericamountrow'+count+'" name="productvat[]" autocomplete="off" placeholder="VAT"   readonly></td>';
             html+='<td><input type="text"   class="form-control ptotal autonumericamountrow'+count+'" name="producttotal[]" autocomplete="off" placeholder="Total"  ></td>';
-            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" name="producttaxable"   class="ptaxable ptaxable'+count+'"><input style="display:none"   class="pbarcodeable pbarcodeable'+count+'" name="productbarcodeable[]"></td>';
+            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" name="producttaxable"   class="ptaxable ptaxable'+count+'"><input style="display:none" class="pmetaltype pmetaltype'+count+'"><input style="display:none"   class="pbarcodeable pbarcodeable'+count+'" name="productbarcodeable[]"></td>';
 
             html+='</tr>';
 
@@ -600,6 +600,7 @@ $.ajax({
                             AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['actual_purity']);
                             tbody.find('.ppurity').trigger("change");
                             tbody.find('.ptaxable').val(data['taxable']);
+                            tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal (App\Support\Metal)
                             tbody.find('.pbarcodeable').val(data['barcodeable'])
                             if(data['barcodeable'] == 1){
                               AutoNumeric.getAutoNumericElement('.autonumericrow'+rowcount+'.pqty').update({minimumValue: 1});
@@ -697,7 +698,8 @@ $.ajax({
 
                     var rowcount  = tbody.find(".pid").attr("id");
 
-                    var metalvalue = ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  )
+                    // a non-gold line is priced by its own metal's rate (window.ejMetalValue)
+                    var metalvalue = window.ejMetalValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  ));
 
                     var totalmaking = Number(tbody.find(".psubtotal").val().replace(/,/g,'')) - Number(metalvalue);
                     var unitmaking = totalmaking/ tbody.find(".pgweight").val().replace(/,/g,'') ;
@@ -828,6 +830,7 @@ $.ajax({
 @php($rowitembarcodeable = $d['item'])
                 $('.btnadd').click();
                 editcount++;
+                $('.pmetaltype'+editcount).val('{{ \App\Support\Metal::ofItem($roweditbilldetails->item_id) }}'); // its metal (App\Support\Metal)
 
                 $('.pid'+editcount).data('selectize').setValue("{{ $roweditbilldetails->item_id }}" ,1);
                 $('.pdesc'+editcount).val("{{ $roweditbilldetails->description }}");

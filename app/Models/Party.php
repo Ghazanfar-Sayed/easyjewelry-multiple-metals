@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\OpeningPricing;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -227,9 +229,12 @@ class Party extends Model
     }
 
     /**
-     * What metal openings credited to a shareholder in a date range, one row per opening.
+     * What metal openings credited to a shareholder in a date range, one row per opening: an Unfix
+     * opening its grams and making, a Fix one (App\Support\OpeningPricing) no grams and its metal value
+     * + making as money (making). fix says which; amount_column is the line amount the statement's
+     * metal split adds up for it (PartyStatementMetals::lineParts()).
      *
-     * @return Collection<int, object{id: int, date: string, pweight: float, gweight: float, making: float}>
+     * @return Collection<int, object{id: int, date: string, pweight: float, gweight: float, making: float, fix: int, amount_column: string}>
      */
     public static function openingCredits(int $party, array $range)
     {
@@ -237,9 +242,16 @@ class Party extends Model
             ->join('tbl_opening_details as d', 'd.opening_id', '=', 'o.id')
             ->where('o.from_party', $party)
             ->whereBetween('o.date', $range)
-            ->groupBy('o.id', 'o.date')
+            ->groupBy('o.id', 'o.date', 'o.openingtype')
             ->orderBy('o.date')->orderBy('o.id')
-            ->get(['o.id', 'o.date', DB::raw('sum(d.pweight) as pweight'), DB::raw('sum(d.gweight) as gweight'), DB::raw('sum(d.totalmaking) as making')]);
+            ->get(['o.id', 'o.date',
+                DB::raw('sum('.OpeningPricing::unfixWeightSql('d.pweight').') as pweight'),
+                DB::raw('sum('.OpeningPricing::unfixWeightSql('d.gweight').') as gweight'),
+                DB::raw('sum(d.totalmaking + '.OpeningPricing::fixValueSql('o', 'd').') as making'),
+                DB::raw('(case when o.openingtype = '.OpeningPricing::FIX.' then 1 else 0 end) as fix')])
+            ->each(function (object $row) {
+                $row->amount_column = (int) $row->fix === 1 ? 'totalmaking + d.metalvalue' : 'totalmaking';
+            });
     }
 
     /**
@@ -249,10 +261,12 @@ class Party extends Model
      *
      * metal and money are signed the way the opening itself is, positive a debit; money is already
      * in the shareholder's currency, at today's rates (the way the Trial Balance values an opening).
-     * creator is the user who recorded the opening (opening_editor, 0 when nobody did).
+     * creator is the user who recorded the opening (opening_editor, 0 when nobody did); metal_type is the
+     * metal of a party opening's metal (tbl_party.metal_opening_metal_type_id, Metal::normalise(): Gold
+     * when not set), Gold for an account's (it has no metal).
      *
      * @param  iterable<int|string>  $shareholders
-     * @return Collection<int, object{shareholder: int, source: string, id: int, name: string, metal: float, money: float, creator: int}>
+     * @return Collection<int, object{shareholder: int, source: string, id: int, name: string, metal: float, money: float, creator: int, metal_type: int}>
      */
     public static function openingsFrom(iterable $shareholders)
     {
@@ -266,7 +280,7 @@ class Party extends Model
                 ->join('tbl_party as s', 's.id', '=', 't.opening_from_party')
                 ->whereIn('t.opening_from_party', $chunk)
                 ->orderBy('t.id')
-                ->get(['t.id', 't.party_name', 't.currency', 't.metal_opening_balance', 't.metal_opening_creditdebit', 't.currency_opening_balance', 't.currency_opening_creditdebit', 't.opening_from_party', 't.opening_editor', 's.currency as shareholder_currency']);
+                ->get(['t.id', 't.party_name', 't.currency', 't.metal_opening_balance', 't.metal_opening_creditdebit', 't.metal_opening_metal_type_id', 't.currency_opening_balance', 't.currency_opening_creditdebit', 't.opening_from_party', 't.opening_editor', 's.currency as shareholder_currency']);
 
             foreach ($parties as $party) {
                 // fetchpartbals(): creditdebit 0 is a credit opening
@@ -277,6 +291,7 @@ class Party extends Model
                     'shareholder' => (int) $party->opening_from_party, 'source' => 'party', 'id' => (int) $party->id, 'name' => (string) $party->party_name,
                     'metal' => $metal, 'money' => $money * $rate($party->currency) / $rate($party->shareholder_currency),
                     'creator' => (int) $party->opening_editor,
+                    'metal_type' => Metal::normalise($party->metal_opening_metal_type_id),
                 ]);
             }
 
@@ -291,6 +306,7 @@ class Party extends Model
                     'shareholder' => (int) $account->opening_from_party, 'source' => 'account', 'id' => (int) $account->id, 'name' => (string) $account->name,
                     'metal' => 0.0, 'money' => (float) $account->currency_opening_balance * $rate($account->currency) / $rate($account->shareholder_currency),
                     'creator' => (int) $account->opening_editor,
+                    'metal_type' => Metal::GOLD,
                 ]);
             }
         }

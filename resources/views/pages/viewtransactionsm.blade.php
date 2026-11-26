@@ -51,6 +51,8 @@
         </div>
         <div class="card-body">
 
+        @include('pages.partials.metal-list-filter', ['metals' => $metals, 'metal' => $metal])
+
         <table class="table table-bordered" id="table" width="100%" >
 
             <thead>
@@ -61,6 +63,9 @@
                     <th>Type</th>
                     <th>Party / From</th>
                     <th>To Party</th>
+                    @if ($metals)
+                    <th>Metal</th>
+                    @endif
                     <th>Quantity</th>
                     <th>G.Weight</th>
                     <th>P.Weight</th>
@@ -88,9 +93,17 @@
                             <td>{!! $row['type'] !!}</td>
                             <td>{{ $row['party'] }}</td>
                             <td>{{ $row['to_party'] }}</td>
+                            @if ($row['split'])
+                            {{-- several metals: each with its own quantity / weights; ?metal=: that metal's part --}}
+                            <td>{{ $row['split']['metal'] }}</td>
+                            <td>{!! $row['split']['qty'] !!}</td>
+                            <td data-sort="{{ $row['split']['gweight_sort'] }}">{!! $row['split']['gweight'] !!}</td>
+                            <td data-sort="{{ $row['split']['pweight_sort'] }}">{!! $row['split']['pweight'] !!}</td>
+                            @else
                             <td>{{ $rowtransactiondetail->tqty ?? '' }} <b>Pc(s)</b></td>
                             <td>{{ number_format((float) ($rowtransactiondetail->tgweight ?? 0), $weight_accuracy) }} <b>g</b></td>
                             <td>{{ number_format((float) ($rowtransactiondetail->tpweight ?? 0), $weight_accuracy) }} <b>g</b></td>
+                            @endif
                             <td>{{ fetchusername($rowtransaction->creator) }}</td>
                             <td><b>{{ fetchbranchname($rowtransaction->branch) }}</b></td>
                             <td>{{ $row['created_at_formatted'] }}</td>
@@ -140,16 +153,18 @@
 @push('scripts')
 <script>
 $(document).ready (function (){
+    // the exported columns: Date … Edited (one more with the Metal column)
+    var exportcolumns = @json(range(0, $metals ? 13 : 12));
     var table = $('#table').DataTable( {
         "scrollX": true,
         "order": [1,'desc'],
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title : 'Metal Transactions' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]},title : 'Metal Transactions' },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title : 'Metal Transactions'},
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title : 'Metal Transactions' },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title : 'Metal Transactions' }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: exportcolumns}, title : 'Metal Transactions' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: exportcolumns},title : 'Metal Transactions' },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: exportcolumns}, title : 'Metal Transactions'},
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: exportcolumns}, title : 'Metal Transactions' },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: exportcolumns}, title : 'Metal Transactions' }
 ]
     });
 

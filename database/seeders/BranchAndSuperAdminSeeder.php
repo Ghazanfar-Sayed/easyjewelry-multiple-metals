@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Party;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Metal;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -46,12 +47,17 @@ class BranchAndSuperAdminSeeder extends Seeder
             ]);
 
             foreach (['Main Branch', 'Branch 2', 'Branch 3'] as $name) {
-                Branch::firstOrCreate(['name' => $name], [
+                $branch = Branch::firstOrCreate(['name' => $name], [
                     'email' => '',
                     'landline_number' => '',
                     'mobile_number' => '',
                     'address' => '',
                 ]);
+
+                // every branch trades at least one metal (tbl_branch_metal_type); Gold by default
+                if (! $branch->metalTypes()->exists()) {
+                    $branch->metalTypes()->attach(Metal::GOLD);
+                }
             }
 
             Party::ensureShareholders();

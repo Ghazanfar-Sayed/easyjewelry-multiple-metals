@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\ExportsReport;
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Services\TradingProfitService;
@@ -32,10 +33,15 @@ use UnitEnum;
  *
  * The date filter is the preset list of App\Support\ReportPeriod and opens on the current
  * month; the From / To boxes only show on "Custom Date". Branch opens on All.
+ *
+ * Metal types (HasMetalTabs, ?metal=, "All metals" first): "All metals" is the report as before, money
+ * only — no gram figures; a metal tab counts only that metal's lines and shows its grams; expenses are
+ * on "All metals" only. "Gold Price" / "Gold Summary" name the metal shown (metalName()).
  */
 class TradingProfitAndLoss extends Page
 {
     use ExportsReport;
+    use HasMetalTabs;
     use PrintsReport;
 
     protected static string|UnitEnum|null $navigationGroup = 'Company & Financial';
@@ -129,6 +135,46 @@ class TradingProfitAndLoss extends Page
         return $schema->components([EmbeddedSchema::make('filtersForm')]);
     }
 
+    /** A money report: "All metals" first. */
+    protected function metalTabsWithAll(): bool
+    {
+        return true;
+    }
+
+    /** The tabs are the metals of the branch shown (the filter's, or the user's own). */
+    protected function metalTabsBranch(): int|string|null
+    {
+        return Legacy::branch() != 0 ? Legacy::branch() : ($this->filters['branch'] ?? null);
+    }
+
+    /** The metal the figures count: null on "All metals" and without a tab bar. */
+    public function reportMetal(): ?int
+    {
+        $tabs = $this->metalTabs();
+
+        return $tabs->show() ? $tabs->metal() : null;
+    }
+
+    /** Gram figures are shown, except on "All metals" (grams of different metals are never added). */
+    public function showGrams(): bool
+    {
+        $tabs = $this->metalTabs();
+
+        return ! ($tabs->show() && $tabs->isAll());
+    }
+
+    /** What "… Price" / "… Summary" are called: the open metal, the branch's only metal, or "Metal". */
+    public function metalName(): string
+    {
+        $tabs = $this->metalTabs();
+
+        if (! $tabs->show()) {
+            return (string) (array_values($tabs->tabs)[0][0] ?? 'Gold');
+        }
+
+        return $tabs->metal() !== null ? (string) $tabs->label() : 'Metal';
+    }
+
     /** Rows + totals of the applied filter state, built once per request. */
     public function report(): array
     {
@@ -136,7 +182,7 @@ class TradingProfitAndLoss extends Page
             return $this->report;
         }
 
-        $branch = Legacy::branch() != 0 ? Legacy::branch() : ($this->filters['branch'] ?? null);
+        $branch = $this->metalTabsBranch();
 
         [$from, $to] = ReportPeriod::range(
             $this->filters['period'] ?? null,
@@ -144,7 +190,7 @@ class TradingProfitAndLoss extends Page
             is_string($this->filters['todate'] ?? null) ? $this->filters['todate'] : null,
         );
 
-        return $this->report = app(TradingProfitService::class)->summary($from, $to, $branch);
+        return $this->report = app(TradingProfitService::class)->summary($from, $to, $branch, $this->reportMetal());
     }
 
     public static function weightAccuracy(): int

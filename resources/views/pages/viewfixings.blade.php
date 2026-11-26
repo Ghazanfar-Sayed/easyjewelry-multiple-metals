@@ -26,6 +26,8 @@
         </div>
         <div class="card-body">
 
+        @include('pages.partials.metal-list-filter', ['metals' => $metals, 'metal' => $metal])
+
         <table class="table table-bordered" id="table" width="100%" >
 
             <thead>
@@ -36,6 +38,9 @@
                     <th>Fixing Ref</th>
                     <th>Party Name</th>
                     <th>Memo</th>
+                    @if ($metals)
+                    <th>Metal</th>
+                    @endif
                     <th>P.Weight</th>
                     <th>Amount</th>
                     <th>Creator</th>
@@ -59,8 +64,15 @@
                     <td>{{ $rowfixmetal->fixingrefnumber }}</td>
                     <td>{{ $r['partyname'] }}</td>
                     <td>{{ $rowfixmetal->memo }}</td>
+                    @if ($r['split'])
+                    {{-- the fixing's metal; ?metal=: that metal's part --}}
+                    <td>{{ $r['split']['metal'] }}</td>
+                    <td data-sort="{{ $r['split']['pweight_sort'] }}">{!! $r['split']['pweight'] !!}</td>
+                    <td>{!! $r['split']['amount'] !!}</td>
+                    @else
                     <td>{{ number_format((float) $rowfixmetal->pweight, $amount_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) $rowfixmetal->amount, $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
+                    @endif
                     <td>{{ $r['creator'] }}</td>
                     <td><b>{{ $r['branchname'] }}</b></td>
 
@@ -105,16 +117,19 @@
 @push('scripts')
 <script>
 $(document).ready (function (){
+    // one more column before Edited with the Metal column
+    var metalcolumn = {{ $metals ? 1 : 0 }};
+    var exportcolumns = @json(range(0, $metals ? 12 : 11));
     var table = $('#table').DataTable( {
         "scrollX": true,
-        "order": [[ 11, "desc" ]], // Sorts by Edited date (index 11) newest first
+        "order": [[ 11 + metalcolumn, "desc" ]], // Sorts by Edited date (index 11) newest first
         dom: 'Bfrtip',
         buttons: [
-            { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title: 'Metal Fixings' },
-            { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title: 'Metal Fixings' },
-            { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title: 'Metal Fixings' },
-            { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title: 'Metal Fixings' },
-            { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11]}, title: 'Metal Fixings' }
+            { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: exportcolumns}, title: 'Metal Fixings' },
+            { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: exportcolumns}, title: 'Metal Fixings' },
+            { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: exportcolumns}, title: 'Metal Fixings' },
+            { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: exportcolumns}, title: 'Metal Fixings' },
+            { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: exportcolumns}, title: 'Metal Fixings' }
         ]
     });
 

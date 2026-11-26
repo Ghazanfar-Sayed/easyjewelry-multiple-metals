@@ -1,6 +1,8 @@
 {{-- salesfixings1.php: the figure blocks above the fixing list, plus its footer totals. --}}
 <x-filament-panels::page>
     @include('filament.pages.reports.print')
+    {{-- one metal at a time (Support\HasMetalTabs): Gold | Silver | … --}}
+    @include('filament.pages.reports.metal-tabs')
 
     @php
         $figures = $this->report()['figures'];

@@ -7,6 +7,7 @@ use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\BranchStock;
 use App\Filament\Pages\DailyReport;
 use App\Filament\Pages\Help;
+use App\Filament\Pages\Reports\PartyBalances;
 use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Services\SiteConfig;
@@ -78,7 +79,7 @@ class AdminPanelProvider extends PanelProvider
         'accounts' => ['label' => 'Account Center', 'icon' => Heroicon::OutlinedWallet, 'fa' => 'fa-wallet',
             'groups' => ['Currency Transactions', 'Cheques', 'Bank Transfers', 'Journals', 'Accounts', 'Openings']],
         'reports' => ['label' => 'Report Center', 'icon' => Heroicon::OutlinedChartPie, 'fa' => 'fa-chart-pie',
-            'groups' => ['Company & Financial', 'Sales & Purchases', 'Stock & Metal', 'Accountant']],
+            'groups' => ['Company & Financial', 'Sales & Purchases', 'Stock & Metal', 'Accountant', 'Opening Balances']],
         'vat' => ['label' => 'VAT Center', 'icon' => Heroicon::OutlinedPercentBadge, 'fa' => 'fa-percent',
             'groups' => ['VAT Filing', 'VAT Codes', 'VAT Registers']],
         'admin' => ['label' => 'Admin Center', 'icon' => Heroicon::OutlinedAdjustmentsHorizontal, 'fa' => 'fa-user-cog',
@@ -149,6 +150,7 @@ class AdminPanelProvider extends PanelProvider
         'Sales & Purchases' => Heroicon::OutlinedDocumentChartBar,  // fa-file-invoice
         'Stock & Metal' => Heroicon::OutlinedCubeTransparent,       // fa-cubes
         'Accountant' => Heroicon::OutlinedCalculator,               // fa-calculator
+        'Opening Balances' => Heroicon::OutlinedFlag,               // fa-flag (QuickBooks Report Center > Opening Balances)
         // VAT Center
         'VAT Filing' => Heroicon::OutlinedDocumentCheck,            // fa-file-signature
         'VAT Codes' => Heroicon::OutlinedTag,                       // fa-tags
@@ -327,6 +329,8 @@ class AdminPanelProvider extends PanelProvider
                 .self::stylesheet('ej-filament-layout.css')
                 // the Home page and the "+ New" menu (shared with the classic layout)
                 .self::stylesheet('ej-home.css'))
+            // Party Balances only: its tokens, direction chips and summary strip (shared with the classic page)
+            ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): string => self::stylesheet('ej-party-balances.css'), scopes: PartyBalances::class)
             // The sidebar centers (CENTERS): registers its Alpine store on alpine:init, so it loads in the <head>.
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => self::railDefaultScript().self::script('ej-sidebar-sections.js'))
             // The classic navbar's rate bar (Spot $, 22K g/AED, per-karat rates) in the panel

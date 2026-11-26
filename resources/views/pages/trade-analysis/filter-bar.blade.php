@@ -2,7 +2,11 @@
      then the inputs the page asks for — $measure (By Month: "Compare on"), $suppliers, $types (party types),
      $numbers ([name => [label, placeholder]]), $nationalities, $karats, $choices ([name => [options, selected]],
      a select without an "All" row). The Filter button reloads the page with
-     every input that is on it (see script.blade.php). --}}
+     every input that is on it (see script.blade.php).
+
+     Then the metal tabs (partials.metal-tabs: "All metals" | Gold | Silver …, ?metal= kept by the Filter button
+     through the hidden input) and a line on what the open tab sums; $headerOnly = a page of whole-document money
+     (Expenses, Over 55,000) that belongs to no metal and lists nothing on a metal tab. --}}
 @php($extras = isset($measure) || isset($suppliers) || isset($types) || isset($numbers) || isset($nationalities) || isset($choices))
         <div class="daterangefilter">
           <div class="row">
@@ -29,7 +33,7 @@
             @isset($measure)
             <div class="col-md-2">
               <select class="form-control" id="measure" data-filter="measure" autocomplete="off" title="Compare on">
-                  @foreach ($analysis::measures() as $key => $label)
+                  @foreach (array_diff_key($analysis::measures(), ($allMetals ?? false) ? array_flip(\App\Services\TradeAnalysis::GRAM_FIGURES) : []) as $key => $label)
                       <option value="{{ $key }}" @selected($key === $measure)>Compare on {{ $label }}</option>
                   @endforeach
               </select>
@@ -113,3 +117,21 @@
             </div>
           </div>
         </div>
+
+        @isset($metalTabs)
+        @if ($metalTabs->show())
+        <input type="hidden" id="metal" data-filter="metal" value="{{ $metalTabs->current }}">
+        <div class="mt-3">
+          @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
+        </div>
+        <p class="text-muted small mb-0">
+          @if ($metalTabs->isAll())
+            All metals: money only — the weights of different metals are never added together; open a metal tab for its grams.
+          @elseif (! empty($headerOnly))
+            <b>These amounts (cheques, whole {{ $analysis::DOCUMENT }} totals) belong to no metal: they are listed on "All metals" only.</b>
+          @else
+            {{ $metalTabs->label() }}: {{ \App\Services\TradeReportMetal::NOTE }}
+          @endif
+        </p>
+        @endif
+        @endisset

@@ -99,10 +99,10 @@ class TrialBalanceTest extends TestCase
             'Shareholders' => -100000,
             'Opening Balance Equity' => -(10000 + 1000 - 500),
             // income and expense: the year
-            'Sales — Gold' => -9000,
+            'Sales — Metal' => -9000,
             'Sales — Making' => -(1000 + 2000),
             'Metal Fixing — Sell' => -2000,
-            'Purchases — Gold' => 7500,
+            'Purchases — Metal' => 7500,
             'Purchases — Making' => 500,
             'Metal Fixing — Buy' => 1500,
             'Gold Positions' => 7348 - 7384.74,
@@ -157,8 +157,8 @@ class TrialBalanceTest extends TestCase
 
         // January – March: sales 9,000 + 3,000, round off 0.50, purchases 7,500 + 500
         $this->assertEqualsWithDelta(-(9000 + 3000 - 0.50 - 7500 - 500), $lines['Retained Earnings'], 1e-6);
-        $this->assertArrayNotHasKey('Sales — Gold', $lines);
-        $this->assertArrayNotHasKey('Purchases — Gold', $lines);
+        $this->assertArrayNotHasKey('Sales — Metal', $lines);
+        $this->assertArrayNotHasKey('Purchases — Metal', $lines);
 
         // April onwards still shows on its own lines, the balance sheet does not move
         $this->assertEqualsWithDelta(1100, $lines['TB Rent'], 1e-6);
@@ -258,7 +258,7 @@ class TrialBalanceTest extends TestCase
             ->assertSee('1 Jan 2026 – 31 Dec 2026')
             ->assertSee('31 Dec 26')
             ->assertSee('Shareholders')
-            ->assertSee('Sales — Gold')
+            ->assertSee('Sales — Metal')
             ->assertSee('accountstatement?id='.$this->account['cash'], false)
             ->assertDontSee('Out of balance');
     }

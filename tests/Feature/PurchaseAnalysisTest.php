@@ -263,7 +263,7 @@ class PurchaseAnalysisTest extends TestCase
             ->assertSee('purchasereportbyitemsummary?fromdate=15%2F03%2F2031&amp;todate=15%2F03%2F2031&amp;supplier='.$this->party['a'], false);
 
         $this->actingAs($admin)
-            ->get('/purchasereportbypurity?'.$dates)
+            ->get('/purchasereportbypurity?'.$dates.'&metal=gold')
             ->assertOk()
             ->assertSee('0.880')
             ->assertSee('purchasereportbyitemsummary?fromdate=15%2F03%2F2031&amp;todate=15%2F03%2F2031&amp;karat=22', false);
@@ -366,7 +366,7 @@ class PurchaseAnalysisTest extends TestCase
         Livewire::actingAs($admin)
             ->test(PurchaseReport::class, ['tab' => 'supplier', 'filters' => $filters])
             ->assertOk()
-            ->assertSee('Purchase Report By Supplier — net purchases, VAT free, gold value on Fix bills only')
+            ->assertSee('Purchase Report By Supplier — net purchases, VAT free, metal value on Fix bills only')
             ->assertSee('SP Supplier A 0510')
             ->assertSee('No party on the bill')
             ->assertSee('12,700.00');
@@ -475,6 +475,13 @@ class PurchaseAnalysisTest extends TestCase
             ->assertSee('SP Supplier C 0710')
             ->assertDontSee('SP Utility')
             ->assertDontSee('SP Customer')
+            ->assertSee('13,020.00')
+            ->assertSee('17,020.00');
+
+        // the grams on the Gold tab ("All metals" is money only)
+        Livewire::actingAs($admin)
+            ->test(PurchaseReport::class, ['tab' => 'party', 'metal' => 'gold', 'filters' => ['fromdate' => self::DATE, 'todate' => self::DATE]])
+            ->assertOk()
             ->assertSee('9.200')
             ->assertSee('13,020.00')
             ->assertSee('17,020.00');

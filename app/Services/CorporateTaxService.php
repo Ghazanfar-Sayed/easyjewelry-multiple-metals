@@ -15,8 +15,8 @@ use RuntimeException;
  * UAE Corporate Tax (Federal Decree-Law 47 of 2022) — the computation of one tax year, company-wide
  * (every branch), shared by the classic page /corporatetax and the panel's Corporate Tax page:
  *
- *   Revenue                       the income lines of the Trial Balance for the period (sales gold +
- *                                 making − sales returns, metal fixing sell, loan interest, and the
+ *   Revenue                       the income lines of the Trial Balance for the period (sales metal,
+ *                                 every metal, + making − sales returns, metal fixing sell, loan interest, and the
  *                                 Sales Income / Other Income accounts, types 3 and 4)
  *   Net profit per accounts       TradingProfitService::summary()['net_profit'], all branches
  *   + CT expense add-back         the net debit to "Corporate Tax Expense" in the period: corporate tax
@@ -64,7 +64,7 @@ class CorporateTaxService
     /** tbl_account.type of the income accounts: Sales Income, Other Income. */
     private const INCOME_TYPES = [3, 4];
 
-    /** @var array<string, array{revenue: float, profit: float, ct_expense: float}> ledger figures per period, for the request */
+    /** @var array<string, array{revenue: float, profit: float, ct_expense: float, revenue_metals: array<string, float>}> ledger figures per period, for the request */
     private array $ledger = [];
 
     /** @return array<int, string> 1 => January … 12 => December */
@@ -172,7 +172,7 @@ class CorporateTaxService
             'revenue' => $ledger['revenue'],
             'accounting_profit' => $ledger['profit'],
             'ct_expense_addback' => $ledger['ct_expense'],
-        ] + $adjustments);
+        ] + $adjustments) + ['revenue_metals' => $ledger['revenue_metals'] ?? []];
     }
 
     /**
@@ -240,7 +240,11 @@ class CorporateTaxService
     /**
      * Revenue, net profit and the Corporate Tax Expense debit of a period, all branches.
      *
-     * @return array{revenue: float, profit: float, ct_expense: float}
+     * 'revenue_metals' (metal types): the metal sales less metal sales returns of the revenue, by metal
+     * name — empty unless more than one metal actually has metal revenue in the period. A breakdown
+     * only: revenue counts every metal.
+     *
+     * @return array{revenue: float, profit: float, ct_expense: float, revenue_metals: array<string, float>}
      */
     public function ledgerFigures(string $from, string $to): array
     {
@@ -249,26 +253,40 @@ class CorporateTaxService
             return $this->ledger[$key];
         }
 
-        $trial = app(TrialBalanceService::class)->build($from, $to, null);
+        $trial = app(TrialBalanceService::class)->build($from, $to, null, false, false, true);
         $incomeAccounts = DB::table('tbl_account')->whereIn('type', self::INCOME_TYPES)->pluck('id')->map(fn ($id) => 'account:'.(int) $id)->all();
         $revenueKeys = array_flip([...self::REVENUE_LINES, ...$incomeAccounts]);
         $expenseKey = ($id = $this->accountId(self::EXPENSE_ACCOUNT, self::EXPENSE_TYPE)) ? 'account:'.$id : null;
 
         $revenue = 0.0;
         $ctExpense = 0.0;
+        $metals = [];
         foreach ($trial['rows'] as $row) {
             $net = (float) ($row['debit'] ?? 0) - (float) ($row['credit'] ?? 0);
             if (isset($revenueKeys[$row['key']])) {
                 $revenue -= $net;
+            }
+            // metal types: Sales — Metal less Sales Returns — Metal by metal (a breakdown only)
+            foreach ($row['metals'] ?? [] as $part) {
+                if (isset($revenueKeys[$row['key']])) {
+                    $metals[$part['label']] = ($metals[$part['label']] ?? 0.0) - ((float) ($part['debit'] ?? 0) - (float) ($part['credit'] ?? 0));
+                }
             }
             if ($expenseKey !== null && $row['key'] === $expenseKey) {
                 $ctExpense += $net;
             }
         }
 
+        // the "of which" lines only when more than one metal actually has metal revenue
+        $accuracy = (int) cfg('amount_accuracy');
+        $metals = array_filter($metals, fn (float $amount) => round($amount, $accuracy) != 0);
+        if (count($metals) < 2) {
+            $metals = [];
+        }
+
         $profit = (float) app(TradingProfitService::class)->summary($from, $to, null)['net_profit'];
 
-        return $this->ledger[$key] = ['revenue' => $revenue, 'profit' => $profit, 'ct_expense' => $ctExpense];
+        return $this->ledger[$key] = ['revenue' => $revenue, 'profit' => $profit, 'ct_expense' => $ctExpense, 'revenue_metals' => $metals];
     }
 
     /** Forget the ledger figures worked out in this request (after a posting). */

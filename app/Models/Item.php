@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -30,6 +31,12 @@ class Item extends Model
         return $this->belongsTo(ItemCategory::class, 'category_id');
     }
 
+    /** Required (App\Support\Metal; DEFAULT 1 = Gold). */
+    public function metalType(): BelongsTo
+    {
+        return $this->belongsTo(MetalType::class, 'metal_type_id');
+    }
+
     /** Optional (vat_code_id NULL, or 0 after a backup restore); sets the taxable flag. */
     public function vatCode(): BelongsTo
     {
@@ -50,6 +57,7 @@ class Item extends Model
         });
 
         static::created(fn (Item $item) => recordItemAudit($item->getKey(), 'Added', Legacy::userId()));
+        static::saved(fn () => Metal::flush());
 
         static::updating(function (Item $item) {
             static::$auditBefore[$item->getKey()] = captureItemState($item->getKey());

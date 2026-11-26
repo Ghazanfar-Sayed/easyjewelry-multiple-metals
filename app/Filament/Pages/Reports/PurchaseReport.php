@@ -2,11 +2,13 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Services\TradeReportMetal;
 use App\Filament\Pages\Reports\Support\AnalysisTabs;
 use App\Services\PurchaseAnalysisService;
 use App\Services\TradeAnalysis;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use App\Support\VoidedDocument;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -202,7 +204,7 @@ class PurchaseReport extends TabbedReportPage
         return [
             self::cell('id', 'ID'),
             self::cell('name', 'Branch Name')->wrap(),
-            self::cell('metalpurchase', 'Metal Amount')->alignEnd(),
+            self::cell('metalpurchase', 'Metal Amount')->alignEnd()->hidden($this->isAllMetals()),
             self::cell('currencypurchase', 'Currency Amout')->alignEnd(),
             self::cell('totalpurchase', 'Total Amout')->alignEnd(),
         ];
@@ -220,7 +222,7 @@ class PurchaseReport extends TabbedReportPage
         $totaltotalpurchase = 0;
 
         foreach (DB::table('tbl_branch')->get() as $rowbranch) {
-            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_bill'))
+            $base = fn () => VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::PURCHASES, $this->metalId(), $fromdate, $todate))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('branch', $rowbranch->id);
 
@@ -282,8 +284,8 @@ class PurchaseReport extends TabbedReportPage
         return [
             self::cell('item_code', 'Item Code'),
             self::cell('qty', 'Quantity')->alignEnd(),
-            self::cell('gweight', 'G.Weight')->alignEnd(),
-            self::cell('pweight', 'P.Weight')->alignEnd(),
+            self::cell('gweight', 'G.Weight')->alignEnd()->hidden($this->isAllMetals()),
+            self::cell('pweight', 'P.Weight')->alignEnd()->hidden($this->isAllMetals()),
             self::cell('amount', 'Amount')->alignEnd(),
         ];
     }
@@ -303,7 +305,7 @@ class PurchaseReport extends TabbedReportPage
         $totalgweight = 0;
         $totalamount = 0;
 
-        foreach (DB::table('tbl_item')->get() as $rowitem) {
+        foreach (Metal::whereMetal(DB::table('tbl_item'), $this->metalId())->get() as $rowitem) {
             $rowpurchase = DB::selectOne(
                 'select sum(t2.total * t1.exchangerate) as stotal, sum(t2.quantity) as sqty, sum(t2.pweight) as spweight, sum(t2.gweight) as sgweight from tbl_bill_details t2 INNER JOIN tbl_bill t1 where (t1.date between ? and ?) AND '.VoidedDocument::notVoidedSql('t1')." AND t1.id = t2.bill_id AND item_id=? AND {$branchsql}",
                 [$fromdate, $todate, $rowitem->id]
@@ -357,7 +359,7 @@ class PurchaseReport extends TabbedReportPage
         return [
             self::cell('id', 'ID'),
             self::cell('name', 'Party Name')->wrap(),
-            self::cell('metalpurchase', 'Metal Amount')->alignEnd(),
+            self::cell('metalpurchase', 'Metal Amount')->alignEnd()->hidden($this->isAllMetals()),
             self::cell('currencypurchase', 'Currency Amout')->alignEnd(),
             self::cell('currencypurchaseprimary', 'Currency Amout (Primary)')->alignEnd(),
             self::cell('totalpurchase', 'Total Amout')->alignEnd(),
@@ -379,7 +381,7 @@ class PurchaseReport extends TabbedReportPage
         $totaltotalpurchase = 0;
 
         // every party's bill sums in one grouped query (was 7 queries per party)
-        $sums = VoidedDocument::notVoided(DB::table('tbl_bill'))
+        $sums = VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::PURCHASES, $this->metalId(), $fromdate, $todate))
             ->whereBetween('date', [$fromdate, $todate])
             ->selectRaw('party,
                 sum(case when billtype = 1 then totalpweight end) as spweight,
@@ -458,7 +460,7 @@ class PurchaseReport extends TabbedReportPage
         return [
             self::cell('id', 'ID'),
             self::cell('name', 'User Name')->wrap(),
-            self::cell('metalpurchase', 'Metal Amount')->alignEnd(),
+            self::cell('metalpurchase', 'Metal Amount')->alignEnd()->hidden($this->isAllMetals()),
             self::cell('currencypurchase', 'Currency Amout')->alignEnd(),
             self::cell('totalpurchase', 'Total Amout')->alignEnd(),
         ];
@@ -478,7 +480,7 @@ class PurchaseReport extends TabbedReportPage
         $totaltotalpurchase = 0;
 
         foreach ($users as $rowpurchaser) {
-            $base = fn () => VoidedDocument::notVoided(DB::table('tbl_bill'))
+            $base = fn () => VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::PURCHASES, $this->metalId(), $fromdate, $todate))
                 ->whereBetween('date', [$fromdate, $todate])
                 ->where('purchaser', $rowpurchaser->userid);
 
@@ -520,17 +522,14 @@ class PurchaseReport extends TabbedReportPage
             return [];
         }
 
-        // legacy <tfoot>.
-        // legacy bug: the footer prints $totalmetalsales / $totalcurrencysales / $totaltotalsales,
-        // three variables the page never defines (copy&paste from salesreportbysalesman.php), so
-        // every total shows as 0.00 while $totalmetalpurchase / $totalcurrencypurchase /
-        // $totaltotalpurchase are accumulated and thrown away. Reproduced.
+        // legacy <tfoot> — fixed with the metal types: the legacy footer printed the undefined
+        // $totalmetalsales / $totalcurrencysales / $totaltotalsales (always 0.00)
         $rows[] = [
             'id' => '',
             'name' => '',
-            'metalpurchase' => self::bold(self::weight(0)),
-            'currencypurchase' => self::bold(self::baseMoney(0)),
-            'totalpurchase' => self::bold(self::baseMoney(0)),
+            'metalpurchase' => self::bold(self::weight($totalmetalpurchase)),
+            'currencypurchase' => self::bold(self::baseMoney($totalcurrencypurchase)),
+            'totalpurchase' => self::bold(self::baseMoney($totaltotalpurchase)),
         ];
 
         return $rows;

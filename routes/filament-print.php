@@ -72,7 +72,9 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
         $data = PartyStatement::build($party, request()->query('fromdate'), request()->query('todate'));
         validatepermission(Legacy::sessionBranch(), $data['branch']);
 
-        return view('filament.print.party-statement', $data);
+        // the open tab (?metal=): a metal tab prints that metal's grams, "All metals" the currency
+        // ledger and every metal's grams, one metal (no tab bar) the combined grams + amount sheet
+        return view('filament.print.party-statement', PartyStatement::printSheet($data, request()->query('metal')));
     })->whereNumber('party')->name('party-statement');
 
     Route::get('/account-statement/{account}', function (int $account) {

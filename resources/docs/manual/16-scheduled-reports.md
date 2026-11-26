@@ -6,6 +6,8 @@
 
 {{scheduled_reports}}
 
+The **Metal ledger** is the Trial Balance's metal sheets: one sheet for each metal (Gold, Silver, Platinum …) — only the metals the chosen branch trades, or every metal without a branch — so grams of different metals are never added together. Each sheet lists every movement of that metal in pure grams: the metal that came in or went out (*Metal in / out / balance*) and the parties' metal account (*Party in / out / balance*), the openings first, then the balance brought forward from before the period, and the totals and closing balances at the end.
+
 Each report is a file: **Excel (.xlsx)**, one sheet per part, **CSV**, or **PDF**. Every file starts with the company (in English and Arabic), its TRN, the report, the period and when it was made. The PDF is a printable table for each part, with the column headings repeated on every page and *Page n of m* at the foot; Arabic names print joined and right to left. A PDF lists at most 10,000 rows of a part; the last line then says how many more there are, and the Excel or CSV file of the same report has every row.
 
 ## A schedule

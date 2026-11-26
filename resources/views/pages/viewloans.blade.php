@@ -26,6 +26,19 @@
         </div>
         <div class="card-body">
 
+        @if ($showmetals)
+          {{-- the loans whose collateral item is of that metal --}}
+          <form method="get" action="{{ url('/viewloans') }}" class="form-inline mb-3" id="loanmetalfilter">
+            <label for="loanmetal" class="mr-2"><b>Metal</b></label>
+            <select name="metal" id="loanmetal" class="form-control" onchange="this.form.submit()">
+              <option value="">All metals</option>
+              @foreach ($metals as $metalid => $label)
+                <option value="{{ $metalid }}" @selected($metal === $metalid)>{{ $label }}</option>
+              @endforeach
+            </select>
+          </form>
+        @endif
+
         <table class="table table-bordered" id="table" width="100%" >
 
             <thead>
@@ -36,6 +49,9 @@
                     <th>Loan Ref</th>
                     <th>Party</th>
                     <th>Item</th>
+                    @if ($showmetals)
+                    <th>Metal</th>
+                    @endif
                     <th>Quantity</th>
                     <th>G.Weight</th>
                     <th>P.Weight</th>
@@ -66,6 +82,9 @@
                     <td>{{ $rowloan->loanrefnumber }}</td>
                     <td>{{ fetchpartyname($rowloan->party) }}</td>
                     <td>{{ $row['item_code'] }}</td>
+                    @if ($showmetals)
+                    <td class="ej-metal">{{ $row['metal'] }}</td>
+                    @endif
                     <td>{{ $rowloan->quantity }} <b>Pc(s)</b></td>
                     <td>{{ number_format((float) $rowloan->gweight, $weight_accuracy) }} <b>g</b></td>
                     <td>{{ number_format((float) $rowloan->pweight, $weight_accuracy) }} <b>g</b></td>
@@ -127,16 +146,18 @@
 @push('scripts')
 <script>
 $(document).ready (function (){
+    // the Metal column (a branch that trades several metals) shifts the exported columns by one
+    var loanexportcolumns = {!! json_encode($showmetals ? range(0, 18) : range(0, 17)) !!};
     var table = $('#table').DataTable( {
         "scrollX": true,
         "order": [0,'desc'],
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}, title : 'Loans' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]},title : 'Loans' },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}, title : 'Loans'},
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}, title : 'Loans' },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}, title : 'Loans' }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: loanexportcolumns}, title : 'Loans' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: loanexportcolumns},title : 'Loans' },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: loanexportcolumns}, title : 'Loans'},
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: loanexportcolumns}, title : 'Loans' },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: loanexportcolumns}, title : 'Loans' }
 ]
     });
 

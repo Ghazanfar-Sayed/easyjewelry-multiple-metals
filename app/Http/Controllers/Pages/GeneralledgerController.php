@@ -19,7 +19,7 @@ class GeneralledgerController extends PageController
         $branch = Legacy::branch() != 0 ? Legacy::branch() : (((int) $request->query('branch')) ?: null);
         $account = (string) $request->query('account', '');
 
-        $ledger = app(TrialBalanceService::class)->ledger($fromdate, $todate, $branch);
+        $ledger = app(TrialBalanceService::class)->ledger($fromdate, $todate, $branch, true);
 
         return view('pages.generalledger', compact('fromdate', 'todate', 'branch', 'account', 'ledger'));
     }

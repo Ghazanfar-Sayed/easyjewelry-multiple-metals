@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Services\MetalRates;
+use App\Support\Metal;
 
 /**
  * Added after the port — the per-karat gold rate applied to one document line, which is the
@@ -27,6 +28,10 @@ use App\Services\MetalRates;
  * the party's exchange rate pass that rate here and the others leave it out — exactly as the
  * classic pages do (retail invoices, bills and sales returns divide; the wholesale pages and
  * purchase returns do not).
+ *
+ * Only a Gold line takes a karat rate (added with the metal types, App\Support\Metal): a line whose
+ * item is of another metal is valued at pure weight × that metal's own rate, and at 0 while the
+ * metal has no rate — never at a gold rate, whatever its karat says.
  */
 class KaratPricing
 {
@@ -34,25 +39,48 @@ class KaratPricing
      * The line's metal value from its karat rate, or null when the karat rate does not apply
      * and the caller must fall back to its own formula.
      *
-     * @param  array<string, mixed>  $line  the line's form state; 'karat' and 'gweight' are read
+     * @param  array<string, mixed>  $line  the line's form state; 'item_id', 'karat' and 'gweight' are
+     *                                      read ('pweight' / 'purity' for a non-gold line)
+     * @param  mixed  $pweight  the line's pure weight when the caller has just worked it out
      */
-    public static function metalValue(array $line, mixed $metalozrate, mixed $exchangerate = null): ?float
+    public static function metalValue(array $line, mixed $metalozrate, mixed $exchangerate = null, mixed $pweight = null): ?float
     {
-        // an Unfix document prices no gold, whatever the navbar says
+        // an Unfix document prices no metal, whatever the navbar says
         if (! (self::num($metalozrate) > 0)) {
             return null;
         }
 
-        $rate = MetalRates::for(trim((string) ($line['karat'] ?? '')));
+        $metal = Metal::ofItem($line['item_id'] ?? 0);
 
-        if (! ($rate > 0)) {
-            return null;
+        // the one valuation of a metal (Metal::value()): gold by its karat rate, another metal never by
+        // a gold rate but by its own rate per pure gram (0 = not priced)
+        if ($metal !== Metal::GOLD) {
+            $value = Metal::value($metal, 0.0, self::pureWeight($line, $pweight));
+        } else {
+            $karat = trim((string) ($line['karat'] ?? ''));
+
+            if (! (MetalRates::for($karat) > 0)) {
+                return null;
+            }
+
+            $value = Metal::value(Metal::GOLD, self::num($line['gweight'] ?? 0), 0.0, $karat);
         }
-
-        $value = self::num($line['gweight'] ?? 0) * $rate;
         $exchangerate = $exchangerate === null ? 0.0 : self::num($exchangerate);
 
         return $exchangerate > 0 ? $value / $exchangerate : $value;
+    }
+
+    /** The pure weight a non-gold line is priced by: the caller's, the line's, else gweight × purity. */
+    private static function pureWeight(array $line, mixed $pweight): float
+    {
+        if ($pweight !== null && $pweight !== '') {
+            return self::num($pweight);
+        }
+        if (($line['pweight'] ?? '') !== '' && ($line['pweight'] ?? null) !== null) {
+            return self::num($line['pweight']);
+        }
+
+        return self::num($line['gweight'] ?? 0) * self::num($line['purity'] ?? 0);
     }
 
     /** The header key of the document's "Karat Rates" switch (BillMath / InvoiceMath header arrays). */
@@ -62,8 +90,8 @@ class KaratPricing
      * Whether the document's "Karat Rates" switch is on. On (the default, and what a header that
      * never mentions it means) the lines are priced at the navbar karat rates — typed by hand in the
      * Karat rates dropdown or synced automatically from the online feed (App\Services\GoldRateFeed).
-     * Off ("Manual"), the document is disconnected from them and every line prices from its own,
-     * manually typed Rate (Ounce). Not stored on the document: a form switch for one save only.
+     * Off ("Manual"), the document is disconnected from them and every Gold line prices from its own,
+     * manually typed Rate (Ounce); other metals keep their own rate. Not stored on the document: a form switch for one save only.
      *
      * @param  array<string, mixed>  $header
      */
@@ -79,15 +107,23 @@ class KaratPricing
     }
 
     /**
-     * metalValue() for a document: null (the caller's own Rate (Ounce) formula) when its
-     * "Karat Rates" switch is off, the karat rate value otherwise. Shared by bills and invoices.
+     * metalValue() for a document: the karat rate value while its "Karat Rates" switch is on.
+     * Off ("Manual"), a Gold line gets null (the caller's own Rate (Ounce) formula), while a line of
+     * another metal keeps its own metal rate: the switch only disconnects the karat (gold) rates,
+     * the metal a document's Rate (Ounce) stands for — exactly as window.ejKaratValue() does on the
+     * classic pages. Shared by bills and invoices.
      *
      * @param  array<string, mixed>  $line
      * @param  array<string, mixed>  $header  metalozrate and the 'karatrates' switch are read
+     * @param  mixed  $pweight  the line's pure weight when the caller has just worked it out
      */
-    public static function forDocument(array $line, array $header, mixed $exchangerate = null): ?float
+    public static function forDocument(array $line, array $header, mixed $exchangerate = null, mixed $pweight = null): ?float
     {
-        return self::linked($header) ? self::metalValue($line, $header['metalozrate'] ?? 0, $exchangerate) : null;
+        if (! self::linked($header) && Metal::ofItem($line['item_id'] ?? 0) === Metal::GOLD) {
+            return null;
+        }
+
+        return self::metalValue($line, $header['metalozrate'] ?? 0, $exchangerate, $pweight);
     }
 
     /** The same parsing of a displayed number the maths classes do (AutoNumeric writes "1,234.56"). */

@@ -42,6 +42,11 @@ trait PrintsReport
             );
         }
 
+        // a page with metal tabs (HasMetalTabs) prints the open one
+        if (method_exists($this, 'metalTabs')) {
+            $query['metal'] = $this->metalTabs()->current;
+        }
+
         foreach ($this->extraPrintQuery() as $key => $value) {
             if ($value !== null && $value !== '') {
                 $query[$key] = $value;

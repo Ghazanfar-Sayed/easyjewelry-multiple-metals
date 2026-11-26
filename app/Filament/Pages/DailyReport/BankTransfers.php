@@ -19,7 +19,7 @@ class BankTransfers extends ReportSection
 {
     protected static ?string $heading = 'Bank Transfer';
 
-    public static function rows(array $range, int|string $branch): array
+    public static function rows(array $range, int|string $branch, ?int $metal = null): array
     {
         $rows = [];
 

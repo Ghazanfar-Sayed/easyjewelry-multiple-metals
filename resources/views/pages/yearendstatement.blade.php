@@ -27,8 +27,8 @@
     <section class="content">
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Year-End Statement
-            <small class="d-block text-muted" style="font-weight:400">The year's Profit &amp; Loss, Balance Sheet at the year end, trading summary and gold, ready to print</small>
+          <h3 class="card-title">{{ $metalTabs->title('Year-End Statement') }}
+            <small class="d-block text-muted" style="font-weight:400">The year's Profit &amp; Loss, Balance Sheet at the year end, trading summary and metal, ready to print</small>
           </h3>
         </div>
         <div class="card-body">
@@ -58,13 +58,23 @@
               </select>
             </div>
 
-            <div class="col-md-2">
+            <div class="col-md-5">
               <button type="button" class="btn btn-default" onclick="window.print();"><i class="fas fa-print"></i> Print</button>
+              @if ($metalTabs->show() && ! $full)
+                {{-- the whole pack: All metals, then every metal, one after another --}}
+                <a class="btn btn-default" target="_blank"
+                   href="{{ url()->current().'?'.http_build_query(array_merge(request()->query(), ['full' => 1, 'print' => 1])) }}"><i class="fas fa-print"></i> Print all metals</a>
+              @endif
             </div>
           </div>
 
+          @unless ($full)
+            @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
+          @endunless
+
           @include('partials.year-end-statement', [
               'ye' => $ye,
+              'parts' => $ye['parts'],
               'accuracy' => $amount_accuracy,
               'weight' => $weight_accuracy,
               'printedBy' => $rowuser->username ?? null,
@@ -86,8 +96,13 @@ $(document).ready(function () {
 
   $("#year,#branch").on("change", function () {
     window.location = window.location.pathname + "?year=" + encodeURIComponent($("#year").val())
-      + "&branch=" + encodeURIComponent($("#branch").val());
+      + "&branch=" + encodeURIComponent($("#branch").val())
+      + "&metal=" + encodeURIComponent("{{ $metalTabs->current }}");
   });
+
+  @if (request()->boolean('print'))
+    window.setTimeout(function () { window.print(); }, 600);
+  @endif
 
 });
 </script>

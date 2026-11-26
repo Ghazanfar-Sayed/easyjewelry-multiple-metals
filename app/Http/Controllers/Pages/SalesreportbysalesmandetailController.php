@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\TradeReportMetal;
 use App\Support\Legacy;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
@@ -23,6 +24,11 @@ class SalesreportbysalesmandetailController extends PageController
         $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
         $todate = todbdate($request->query('todate'), date('Y-m-d'));
 
+        // the metal tabs (App\Services\TradeReportMetal): "All metals" = the headers, money only;
+        // a metal tab = only that metal's lines
+        $tabs = TradeReportMetal::classic(Legacy::sessionBranch(), $request->query('metal'));
+        $metal = $tabs['metal'];
+
         $rows = [];
         $totalpweight = 0;
         $totalgweight = 0;
@@ -31,7 +37,7 @@ class SalesreportbysalesmandetailController extends PageController
         $totalcurrencysales = 0;
         $totaltotalsales = 0;
 
-        $invoices = chronological_order(VoidedDocument::notVoided(DB::table('tbl_invoice'))
+        $invoices = chronological_order(VoidedDocument::notVoided(TradeReportMetal::headers(TradeReportMetal::SALES, $metal, $fromdate, $todate))
             ->whereBetween('date', [$fromdate, $todate])
             ->where('salesman', $id))
             ->get();
@@ -76,7 +82,7 @@ class SalesreportbysalesmandetailController extends PageController
         // Legacy referenced an undefined $disabled on the print button (always empty).
         $disabled = '';
 
-        return view('pages.salesreportbysalesmandetail', compact(
+        return view('pages.salesreportbysalesmandetail', $tabs + compact(
             'id', 'rowsalesman', 'rows', 'disabled',
             'totalpweight', 'totalgweight', 'totalgweightfix', 'totalpweightfix',
             'totalcurrencysales', 'totaltotalsales'

@@ -2,10 +2,21 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalTabs;
+use App\Support\SalesFixingMetal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of salesfixings1.php — sales fixing report (tbl_sold_metal_fixing, all branches). */
+/**
+ * Port of salesfixings1.php — sales fixing report (tbl_sold_metal_fixing, all branches).
+ *
+ * Added with the metal types: a tab per metal (?metal=, App\Support\MetalTabs without "All metals",
+ * Gold first) — every figure and the list are of that metal (App\Support\SalesFixingMetal); with one
+ * metal there are no tabs and the page is as before.
+ * A sales fixing (tbl_sold_metal_fixing) stores no metal: it is Gold's.
+ */
 class Salesfixings1Controller extends PageController
 {
     public function index(Request $request)
@@ -13,19 +24,21 @@ class Salesfixings1Controller extends PageController
         $fromdate = todbdate($request->query('fromdate'), '1970-01-01');
         $todate = todbdate($request->query('todate'), date('Y-m-d'));
 
-        // legacy: "... and branch=branch and ..." (always true)
-        $rownetsales = DB::table('tbl_invoice')
-            ->selectRaw('sum(subtotal * exchangerate) as netsales, sum(totalpweight) as netsalesm')
-            ->where('invoicetype', 2)
-            ->whereBetween('date', [$fromdate, $todate])
-            ->first();
+        // the open metal tab (Gold by default; no tabs with one metal)
+        $metalTabs = MetalTabs::make(Legacy::sessionBranch(), $request->query('metal'));
+        $metal = $metalTabs->metal() ?? Metal::GOLD;
 
-        $rowamountfixed = DB::table('tbl_sold_metal_fixing')
+        // legacy: "... and branch=branch and ..." (always true)
+        $rownetsales = SalesFixingMetal::net('tbl_invoice', $metal, fn ($q) => $q
+            ->where('invoicetype', 2)
+            ->whereBetween('date', [$fromdate, $todate]));
+
+        $rowamountfixed = SalesFixingMetal::soldFixings(DB::table('tbl_sold_metal_fixing'), $metal)
             ->selectRaw('sum(amount) as amountfixed, sum(quantity) as quantityrebought')
             ->whereBetween('date', [$fromdate, $todate])
             ->first();
 
-        $fixings = DB::table('tbl_sold_metal_fixing')
+        $fixings = SalesFixingMetal::soldFixings(DB::table('tbl_sold_metal_fixing'), $metal)
             ->whereBetween('date', [$fromdate, $todate])
             ->get();
 
@@ -45,6 +58,6 @@ class Salesfixings1Controller extends PageController
             ];
         }
 
-        return view('pages.salesfixings1', compact('rownetsales', 'rowamountfixed', 'rows', 'totalquanity', 'totalamount', 'disabled'));
+        return view('pages.salesfixings1', compact('rownetsales', 'rowamountfixed', 'rows', 'totalquanity', 'totalamount', 'disabled', 'metalTabs'));
     }
 }

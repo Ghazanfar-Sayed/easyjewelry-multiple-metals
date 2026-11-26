@@ -6,6 +6,7 @@ use App\Support\ClassicDocumentInput;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
@@ -44,6 +45,11 @@ class EnterpurchasereturnController extends PageController
 
         if (! $request->has('savecreatepurchasereturn')) {
             return back();
+        }
+
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        if (($untraded = Metal::untradedItems($request->input('createpurchasereturnbranch'), (array) $request->input('item_id', []))) !== []) {
+            return swal_redirect('Please try again !', Metal::untradedMessage($request->input('createpurchasereturnbranch'), $untraded));
         }
 
         // E-invoicing W0b: the credit note reason code of a self-billed credit note

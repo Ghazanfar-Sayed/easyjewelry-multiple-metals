@@ -29,6 +29,19 @@
 
         <div class="card-body">
 
+          @if ($showmetals)
+            {{-- the revaluations holding that metal; their weights and amount show that metal's part only --}}
+            <form method="get" action="{{ url('/viewmetalrevaluations') }}" class="form-inline mb-3" id="revaluationmetalfilter">
+              <label for="revaluationmetal" class="mr-2"><b>Metal</b></label>
+              <select name="metal" id="revaluationmetal" class="form-control" onchange="this.form.submit()">
+                <option value="">All metals</option>
+                @foreach ($metals as $metalid => $label)
+                  <option value="{{ $metalid }}" @selected($metal === $metalid)>{{ $label }}</option>
+                @endforeach
+              </select>
+            </form>
+          @endif
+
           <table class="table table-bordered table-striped" id="table">
             <thead>
               <tr>
@@ -38,6 +51,9 @@
                 <th>Status</th>
                 <th>Rows</th>
                 <th>Kinds</th>
+                @if ($showmetals)
+                <th>Metal</th>
+                @endif
                 <th>Old G.Weight (g)</th>
                 <th>New G.Weight (g)</th>
                 <th style="background-color:#f2d6d8; color:#58151c;">Weight difference</th>
@@ -70,14 +86,38 @@
                   </td>
                   <td>{{ (int) $row->line_count }}</td>
                   <td>{{ $r['kinds'] }}</td>
-                  <td>{{ number_format((float) $row->old_gweight, $weight_accuracy) }} <b>g</b></td>
-                  <td>{{ number_format((float) $row->new_gweight, $weight_accuracy) }} <b>g</b></td>
-                  @php($wdiff = (float) $row->weight_difference)
+                  {{-- a metal chosen: that metal's part; several metals: each with its own weight; else as stored --}}
+                  @php($rowmetals = $r['metals'])
+                  @php($part = $r['part'])
+                  @php($splitrow = $r['splitrow'])
+                  @if ($showmetals)
+                  <td class="ej-metal">
+                    @if ($part !== null)
+                      {{ \App\Support\Metal::label($metal) }}
+                    @elseif ($splitrow)
+                      {{ \App\Support\MetalDocumentSplit::format($rowmetals, 'new_gweight', $weight_accuracy) }}
+                    @else
+                      {{ \App\Support\MetalDocumentSplit::names($rowmetals) }}
+                    @endif
+                  </td>
+                  @endif
+                  @if ($splitrow)
+                  <td data-sort="{{ (float) $row->old_gweight }}">{{ \App\Support\MetalDocumentSplit::format($rowmetals, 'old_gweight', $weight_accuracy) }}</td>
+                  <td data-sort="{{ (float) $row->new_gweight }}">{{ \App\Support\MetalDocumentSplit::format($rowmetals, 'new_gweight', $weight_accuracy) }}</td>
+                  @else
+                  <td>{{ number_format((float) ($part['old_gweight'] ?? $row->old_gweight), $weight_accuracy) }} <b>g</b></td>
+                  <td>{{ number_format((float) ($part['new_gweight'] ?? $row->new_gweight), $weight_accuracy) }} <b>g</b></td>
+                  @endif
+                  @php($wdiff = (float) ($part['weight_difference'] ?? $row->weight_difference))
                   <td data-sort="{{ $wdiff }}"
                       style="font-weight:bold;@if ($wdiff < 0) background-color:#f8d7da; color:red;@elseif ($wdiff > 0) background-color:#d1ecf1; color:blue;@else background-color:#e2e3e5;@endif">
+                    @if ($splitrow)
+                    {{ \App\Support\MetalDocumentSplit::format($rowmetals, 'weight_difference', $weight_accuracy, 'g', true) }}
+                    @else
                     {{ ($wdiff > 0 ? '+' : '').number_format($wdiff, $weight_accuracy) }} <b>g</b>
+                    @endif
                   </td>
-                  @php($adiff = (float) $row->amount_difference)
+                  @php($adiff = (float) ($part['amount_difference'] ?? $row->amount_difference))
                   <td data-sort="{{ $adiff }}"
                       style="font-weight:bold;@if ($adiff < 0) background-color:#f8d7da; color:red;@elseif ($adiff > 0) background-color:#d1ecf1; color:blue;@else background-color:#e2e3e5;@endif">
                     {{ ($adiff > 0 ? '+' : '').number_format($adiff, $amount_accuracy) }}
@@ -136,6 +176,9 @@
 <script>
 $(document).ready(function () {
 
+  // the Metal column (a branch that trades several metals) shifts the exported columns by one
+  var revaluationexportcolumns = {!! json_encode($showmetals ? range(0, 14) : range(0, 13)) !!};
+
   $('#table').DataTable({
     "scrollX": true,
     "pageLength": 100,
@@ -144,11 +187,11 @@ $(document).ready(function () {
     "order": [[1, "desc"]],
     dom: 'Bfrtip',
     buttons: [
-      { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Revaluations' },
-      { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Revaluations' },
-      { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Revaluations' },
-      { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Revaluations' },
-      { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title: 'Metal Revaluations' }
+      { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: revaluationexportcolumns}, title: 'Metal Revaluations' },
+      { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: revaluationexportcolumns}, title: 'Metal Revaluations' },
+      { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: revaluationexportcolumns}, title: 'Metal Revaluations' },
+      { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: revaluationexportcolumns}, title: 'Metal Revaluations' },
+      { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: revaluationexportcolumns}, title: 'Metal Revaluations' }
     ]
   });
 

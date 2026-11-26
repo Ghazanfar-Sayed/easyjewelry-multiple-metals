@@ -3,10 +3,16 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of viewbarcodes.php — "Metal Barcodes" list (?id=item, ?type=1 for unavailable items). */
+/**
+ * Port of viewbarcodes.php — "Metal Barcodes" list (?id=item, ?type=1 for unavailable items).
+ *
+ * Added with the metal types: a Metal column (the item's metal) and a Metal filter (?metal=<metal
+ * type id>, the metals the user's branch trades; every metal by default).
+ */
 class ViewbarcodesController extends PageController
 {
     public function index(Request $request)
@@ -29,7 +35,15 @@ class ViewbarcodesController extends PageController
         branch_scope($query, 'branch', $sessionbranch);
         $query->where('available', $availables);
 
+        // ?metal=<id>: the barcodes of one metal's items (an unknown id = every metal)
+        $metals = Metal::options($sessionbranch);
+        $metal = $request->query('metal');
+        $metal = is_numeric($metal) && isset($metals[(int) $metal]) ? (int) $metal : null;
+        Metal::whereItemMetal($query, $metal);
+
         $barcodes = $query->get();
+        $itemmetals = DB::table('tbl_item')->pluck('metal_type_id', 'id');
+        $allmetals = Metal::options();
 
         // legacy ran "select date from <document> where id = ..." twice per row; fetch every
         // document date up front instead (one query per document table)
@@ -130,6 +144,7 @@ class ViewbarcodesController extends PageController
                 'indatesort' => $indate,
                 'indate' => date('d/M/Y', $indate),
                 'itemcode' => fetchitemcode($rowbarcode->item_id),
+                'metal' => Metal::label($itemmetals[(int) $rowbarcode->item_id] ?? null, $allmetals),
                 'purity_display' => $purity_display,
                 'branchname' => fetchbranchname($rowbarcode->branch),
                 'dateout' => $dateout,
@@ -140,7 +155,7 @@ class ViewbarcodesController extends PageController
 
         $currencyabb = fetchcurrencyabb(1);
 
-        return view('pages.viewbarcodes', compact('rows', 'availables', 'weight_accuracy', 'amount_accuracy', 'currencyabb'));
+        return view('pages.viewbarcodes', compact('rows', 'availables', 'weight_accuracy', 'amount_accuracy', 'currencyabb', 'metals', 'metal') + ['metalfilterid' => $id, 'metalfiltertype' => $type]);
     }
 
     /**

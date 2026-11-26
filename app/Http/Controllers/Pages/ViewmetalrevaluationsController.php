@@ -4,10 +4,19 @@ namespace App\Http\Controllers\Pages;
 
 use App\Services\MetalRevaluationWriter as W;
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalDocumentSplit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** "Metal Revaluations" list — port-era feature, no legacy file. */
+/**
+ * "Metal Revaluations" list — port-era feature, no legacy file.
+ *
+ * Added with the metal types (App\Support\MetalDocumentSplit), for a branch that trades more than one
+ * metal: a Metal column (a revaluation of several metals shows each with its new gross weight, and its
+ * weight columns per metal) and a Metal filter (?metal=<metal type id>: the revaluations holding that
+ * metal, their weights and amount difference that metal's part only).
+ */
 class ViewmetalrevaluationsController extends PageController
 {
     public function index(Request $request)
@@ -20,6 +29,19 @@ class ViewmetalrevaluationsController extends PageController
 
         $query = branch_scope(DB::table('tbl_metal_revaluation'), 'branch', $sessionbranch);
 
+        $metals = Metal::options($sessionbranch);
+        $showmetals = MetalDocumentSplit::shown($sessionbranch);
+        $metal = $showmetals ? MetalDocumentSplit::pick($request->query('metal'), $sessionbranch) : null;
+        if ($metal !== null) {
+            $query->whereIn('id', MetalDocumentSplit::documentsWith('tbl_metal_revaluation_details', 'revaluation_id', $metal));
+        }
+        $revaluations = $query->orderByDesc('id')->get();
+
+        // each revaluation's lines per metal: the Metal column and the weights per metal
+        $split = $showmetals
+            ? MetalDocumentSplit::sums('tbl_metal_revaluation_details', 'revaluation_id', ['old_gweight', 'new_gweight', 'weight_difference', 'amount_difference'], $revaluations->pluck('id'))
+            : [];
+
         // one grouped count for the whole list, so the "Kinds" column costs no query per row
         $kinds = DB::table('tbl_metal_revaluation_details')
             ->selectRaw('revaluation_id,
@@ -29,11 +51,15 @@ class ViewmetalrevaluationsController extends PageController
             ->get()
             ->keyBy('revaluation_id');
 
-        foreach ($query->orderByDesc('id')->get() as $row) {
+        foreach ($revaluations as $row) {
             $kind = $kinds->get($row->id);
 
             $rows[] = [
                 'row' => $row,
+                'metals' => $split[(int) $row->id] ?? [],
+                // a metal chosen: that metal's part; several metals and none chosen: each metal on its own
+                'part' => $metal !== null ? ($split[(int) $row->id][$metal] ?? array_fill_keys(['old_gweight', 'new_gweight', 'weight_difference', 'amount_difference'], 0)) : null,
+                'splitrow' => $metal === null && count($split[(int) $row->id] ?? []) > 1,
                 'kinds' => match (true) {
                     ! $kind => '',
                     (int) $kind->barcodes > 0 && (int) $kind->nonbarcodes > 0 => 'Mixed',
@@ -51,6 +77,9 @@ class ViewmetalrevaluationsController extends PageController
 
         return view('pages.viewmetalrevaluations', [
             'rows' => $rows,
+            'metals' => $metals,
+            'metal' => $metal,
+            'showmetals' => $showmetals,
             'weight_accuracy' => (int) cfg('weight_accuracy'),
             'amount_accuracy' => (int) cfg('amount_accuracy'),
         ]);

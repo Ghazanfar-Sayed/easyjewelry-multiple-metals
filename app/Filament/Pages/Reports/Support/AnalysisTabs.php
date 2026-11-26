@@ -10,6 +10,7 @@ use App\Services\PurchaseAnalysisService;
 use App\Services\TradeAnalysis;
 use App\Services\VatRegisterService;
 use App\Support\Legacy;
+use App\Support\MetalTabs;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -33,7 +34,7 @@ use Filament\Tables\Table;
  *  - By Customer / Supplier Type → one row per party type, the button opens the per-party tab of
  *    that type (partyTab(); sales only);
  *  - Profit By Customer (sales) → per customer, making charged against the making cost of the
- *    pieces sold — gold is not costed; filterable by party type, "View" opens the legacy party
+ *    pieces sold — the metal is not costed; filterable by party type, "View" opens the legacy party
  *    detail (partyDetail());
  *  - Expenses By Customer / Supplier → the expense cheques paid to those parties, "Statement"
  *    opens the party statement;
@@ -49,6 +50,15 @@ use Filament\Tables\Table;
  *
  * The page lists the tabs it shows in its TABS (with the legacy page that allows each) and hands
  * its getSubheading(), filterComponents() and table() to this trait when isAnalysisTab().
+ *
+ * Metal types: the page's metal tab bar (TabbedReportPage, HasMetalTabs, ?metal=) is read through
+ * analysisMetal(). A metal tab sums only that metal's document lines (the TradeAnalysis ?int $metal)
+ * and calls the metal value "Silver Value"; "All metals" (null) is money only — the gram columns
+ * (TradeAnalysis::GRAM_FIGURES) are hidden — and equals the figures of before the metal types; "By
+ * Purity" then names the metal of every karat row. The tabs of whole-document money that belongs to
+ * no metal (HEADER_ONLY_TABS: Expenses, Zero Rated, Tax Paid, Over 55,000) list nothing on a metal tab
+ * and say so; Fix / Unfix documents on a metal tab show the Net of that metal's lines instead of the
+ * document's VAT and Amount.
  */
 trait AnalysisTabs
 {
@@ -60,6 +70,9 @@ trait AnalysisTabs
 
     /** The VatRegisterService register a VAT tab draws. */
     private const VAT_TABS = ['zerorated' => 'zerorated', 'taxpaid' => 'sales'];
+
+    /** The tabs of whole-document money (cheques, VAT, totals): no metal, listed on "All metals" only. */
+    public const HEADER_ONLY_TABS = ['expenses', 'zerorated', 'taxpaid', 'over55k'];
 
     abstract protected function analysis(): TradeAnalysis;
 
@@ -77,28 +90,66 @@ trait AnalysisTabs
         return in_array($this->currentTab(), self::ANALYSIS_TABS, true);
     }
 
+    /** The metal the open metal tab sums: null = every line ("All metals", or one metal and no tab bar). */
+    protected function analysisMetal(): ?int
+    {
+        return $this->metalTabs()->show() ? $this->metalId() : null;
+    }
+
+    /** The title of the metal value: "Silver Value" on a metal tab, "Metal Value" otherwise. */
+    protected function metalValueLabel(): string
+    {
+        return $this->analysisMetal() !== null ? $this->metalTabs()->label().' Value' : 'Metal Value';
+    }
+
+    /** A tab of whole-document money opened on a metal tab: it lists nothing. */
+    protected function headerOnlyOnMetal(): bool
+    {
+        return in_array($this->currentTab(), self::HEADER_ONLY_TABS, true) && $this->analysisMetal() !== null;
+    }
+
+    /**
+     * The note under the metal tab bar (TabbedReportPage): on a tab of whole-document money opened on
+     * a metal tab, that it lists nothing; otherwise the page's own ("only this metal's lines …").
+     */
+    public function metalTabNote(): ?string
+    {
+        if ($this->isAnalysisTab() && $this->headerOnlyOnMetal()) {
+            return 'These amounts (cheques, VAT, whole '.$this->analysis()::DOCUMENT.' totals) belong to no metal: they are listed on All metals only.';
+        }
+
+        return parent::metalTabNote();
+    }
+
+    /** "All metals" in the subheading: money only (the metal tabs carry the page's note instead). */
+    protected function metalNote(): ?string
+    {
+        return $this->isAllMetals() ? 'All metals: money only, open a metal tab for its grams' : null;
+    }
+
     protected function analysisSubheading(): string
     {
         $analysis = $this->analysis();
         $tab = $this->currentTab();
         $title = $analysis::NOUN.' Report '.static::TABS[$tab][0];
-        $money = strtolower($analysis::NET_LABEL).', VAT free, gold value on Fix '.$analysis::DOCUMENT.'s only';
+        $money = strtolower($analysis::NET_LABEL).', VAT free, metal value on Fix '.$analysis::DOCUMENT.'s only';
+        $onMetal = $this->analysisMetal() !== null;
 
-        return implode(' — ', array_filter(match ($tab) {
+        return implode(' — ', array_filter([...match ($tab) {
             'supplier', 'purity', 'partytype' => [$title, $money],
             'month' => [$title, 'compared on '.$analysis::measures()[$this->measure()], ...$this->narrowedTo()],
-            'profit' => [$title, 'making charged − making cost of the pieces sold; gold is not costed', ...$this->narrowedTo()],
+            'profit' => [$title, 'making charged − making cost of the pieces sold; the metal is not costed', ...$this->narrowedTo()],
             'expenses' => [$title, 'cheques on Expense accounts paid to '.strtolower($analysis::ROLE).'s, VAT free'],
             'stock' => [$title, 'on hand now, by the party each piece came in from', ...$this->narrowedTo()],
-            'fixinvoices' => [$title, 'one row per Fix '.$analysis::DOCUMENT.', its gold priced at the agreed rate; Amount = its total with VAT'],
-            'unfixinvoices' => [$title, 'one row per Unfix '.$analysis::DOCUMENT.': only the making is charged, the weight stays open; Amount = its making with VAT'],
+            'fixinvoices' => [$title, 'one row per Fix '.$analysis::DOCUMENT.', its metal priced at the agreed rate'.($onMetal ? '' : '; Amount = its total with VAT')],
+            'unfixinvoices' => [$title, 'one row per Unfix '.$analysis::DOCUMENT.': only the making is charged, the weight stays open'.($onMetal ? '' : '; Amount = its making with VAT')],
             'zerorated', 'taxpaid' => [$title, VatRegisterService::REGISTERS[self::VAT_TABS[$tab]]['note']],
             'fixbarcodes', 'unfixbarcodes' => [$title, 'one row per barcoded piece of a '.($tab === 'fixbarcodes' ? 'Fix' : 'Unfix').' bill with its supplier; a transferred piece is shown where it is now', PurchaseAnalysisService::AVAILABILITY[$this->availability()]],
             'over55k' => [$title, $analysis::DOCUMENT.'s of '.fetchcurrencyabb(1).' '.number_format($this->threshold()).' or more (the cash-transaction reporting threshold for dealers in precious metals and stones), with the cash received against them'],
             'repeat' => [$title, ...$this->narrowedTo()],
             'nationality' => [$title, $money],
             default => [$title, ...$this->narrowedTo()],
-        }));
+        }, $this->metalNote()]));
     }
 
     /** @return array<Component> */
@@ -109,7 +160,7 @@ trait AnalysisTabs
         $karat = Select::make('karat')
             ->label('Karat')
             ->placeholder('All karats')
-            ->options(fn () => $this->analysis()->karatOptions());
+            ->options(fn () => $this->analysis()->karatOptions($this->analysisMetal()));
 
         // the stock is what is on hand now: no dates
         if ($tab === 'stock') {
@@ -157,7 +208,8 @@ trait AnalysisTabs
         }
 
         if ($tab === 'month') {
-            $measures = $this->analysis()::measures();
+            // "All metals" never compares grams of different metals
+            $measures = array_diff_key($this->analysis()::measures(), $this->isAllMetals() ? array_flip(TradeAnalysis::GRAM_FIGURES) : []);
             $components[] = Select::make('measure')
                 ->label('Compare on')
                 ->placeholder($measures['net'])
@@ -188,8 +240,11 @@ trait AnalysisTabs
             ->url(fn (array $record): ?string => $record['_link'] ?? null)
             ->visible(fn (array $record): bool => filled($record['_link'] ?? null));
 
+        $onMetal = $this->analysisMetal() !== null;
+        $allMetals = $this->isAllMetals();
+
         return $table
-            ->records(fn (): array => match ($tab) {
+            ->records(fn (): array => $this->headerOnlyOnMetal() ? [] : match ($tab) {
                 'supplier' => $this->supplierRows(),
                 'purity' => $this->purityRows(),
                 'month' => $this->monthRows(),
@@ -208,7 +263,10 @@ trait AnalysisTabs
             ->striped()
             ->columns(match ($tab) {
                 'supplier' => [self::cell('label', 'Supplier')->wrap(), ...$this->analysisColumns()],
-                'purity' => [self::cell('label', 'Karat'), self::cell('purity', 'Purity')->alignEnd(), ...$this->analysisColumns()],
+                // "All metals": the metal of each karat row instead of the purity moved (a gram ratio)
+                'purity' => $allMetals
+                    ? [self::cell('metal_label', 'Metal'), self::cell('label', 'Karat'), ...$this->analysisColumns()]
+                    : [self::cell('label', 'Karat'), self::cell('purity', 'Purity')->alignEnd(), ...$this->analysisColumns()],
                 'month' => [
                     self::cell('label', 'Month'),
                     ...array_filter($this->analysisColumns(), fn (TextColumn $column): bool => ! in_array($column->getName(), ['making_per_g', 'share'], true)),
@@ -237,7 +295,8 @@ trait AnalysisTabs
                 'stock' => [
                     self::cell('label', 'Supplier')->wrap(),
                     self::cell('type', 'Type'),
-                    ...$this->figureColumns(['qty', 'gweight', 'pweight', 'making_cost', 'cost_per_g', 'share']),
+                    // the share is of the pure weight: none on "All metals"
+                    ...$this->figureColumns($allMetals ? ['qty', 'making_cost'] : ['qty', 'gweight', 'pweight', 'making_cost', 'cost_per_g', 'share']),
                 ],
                 'fixbarcodes', 'unfixbarcodes' => [
                     self::cell('date', 'Date & Time'),
@@ -248,7 +307,8 @@ trait AnalysisTabs
                     self::cell('item_code', 'Item Code'),
                     self::cell('karat', 'Karat'),
                     self::cell('purity', 'Purity')->alignEnd(),
-                    ...$this->figureColumns(['gweight', 'pweight', 'unitmaking', 'making']),
+                    // one piece per row, nothing summed: its weights stay on "All metals"
+                    ...$this->figureColumns(['gweight', 'pweight', 'unitmaking', 'making'], keepGrams: true),
                     self::cell('location', 'Location'),
                     self::cell('branch', 'Branch'),
                     self::cell('available', 'Available'),
@@ -258,9 +318,13 @@ trait AnalysisTabs
                     self::cell('date', 'Date & Time'),
                     self::cell('document', ucfirst($this->analysis()::DOCUMENT)),
                     self::cell('label', $role)->wrap(),
-                    ...$this->figureColumns($tab === 'fixinvoices'
-                        ? ['qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value']
-                        : ['qty', 'gweight', 'pweight', 'making', 'vat', 'value']),
+                    // a metal tab: that metal's lines, so their Net instead of the document's VAT and Amount
+                    ...$this->figureColumns(match (true) {
+                        $tab === 'fixinvoices' && $onMetal => ['qty', 'gweight', 'pweight', 'gold', 'making', 'net'],
+                        $tab === 'fixinvoices' => ['qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value'],
+                        $onMetal => ['qty', 'gweight', 'pweight', 'making'],
+                        default => ['qty', 'gweight', 'pweight', 'making', 'vat', 'value'],
+                    }),
                 ],
                 'over55k' => [
                     self::cell('date', 'Date & Time'),
@@ -307,37 +371,33 @@ trait AnalysisTabs
     }
 
     /**
-     * The columns of the named figures (keys of TradeAnalysis::FIGURE_UNITS).
+     * The columns of the named figures (keys of TradeAnalysis::FIGURE_UNITS); on "All metals" without
+     * the gram figures, unless $keepGrams (a list of single pieces, nothing summed).
      *
      * @param  array<int, string>  $names
      * @return array<TextColumn>
      */
-    protected function figureColumns(array $names): array
+    protected function figureColumns(array $names, bool $keepGrams = false): array
     {
-        $labels = ['qty' => $this->currentTab() === 'stock' ? 'Pieces' : 'Quantity'] + $this->analysis()::figureLabels();
+        $labels = ['qty' => $this->currentTab() === 'stock' ? 'Pieces' : 'Quantity', 'gold' => $this->metalValueLabel()] + $this->analysis()::figureLabels();
 
-        return array_map(fn (string $name): TextColumn => self::cell($name, $labels[$name])->alignEnd(), $names);
+        if (! $keepGrams && $this->isAllMetals()) {
+            $names = array_diff($names, TradeAnalysis::GRAM_FIGURES);
+        }
+
+        return array_values(array_map(fn (string $name): TextColumn => self::cell($name, $labels[$name])->alignEnd(), $names));
     }
 
     /** The figures every TradeAnalysis report ends with. @return array<TextColumn> */
     protected function analysisColumns(): array
     {
-        return [
-            self::cell('qty', 'Quantity')->alignEnd(),
-            self::cell('gweight', 'G.Weight')->alignEnd(),
-            self::cell('pweight', 'P.Weight')->alignEnd(),
-            self::cell('gold', 'Gold Value')->alignEnd(),
-            self::cell('making', 'Making')->alignEnd(),
-            self::cell('making_per_g', 'Making / g')->alignEnd(),
-            self::cell('net', $this->analysis()::NET_LABEL)->alignEnd(),
-            self::cell('share', 'Share')->alignEnd(),
-        ];
+        return $this->figureColumns(['qty', 'gweight', 'pweight', 'gold', 'making', 'making_per_g', 'net', 'share']);
     }
 
     /** @return array<array<string, mixed>> */
     public function supplierRows(): array
     {
-        $report = $this->analysis()->bySupplier($this->fromDate(), $this->toDate(), Legacy::sessionBranch());
+        $report = $this->analysis()->bySupplier($this->fromDate(), $this->toDate(), Legacy::sessionBranch(), $this->analysisMetal());
 
         return $this->analysisRows($report, fn (array $row): array => [
             '_link' => $this->itemSummaryUrl(['supplier' => $row['id']]),
@@ -348,10 +408,13 @@ trait AnalysisTabs
     /** @return array<array<string, mixed>> */
     public function purityRows(): array
     {
-        $report = $this->analysis()->byPurity($this->fromDate(), $this->toDate(), Legacy::sessionBranch());
+        $report = $this->analysis()->byPurity($this->fromDate(), $this->toDate(), Legacy::sessionBranch(), $this->analysisMetal());
+        $allMetals = $this->isAllMetals();
 
         return $this->analysisRows($report, fn (array $row): array => [
-            '_link' => $this->itemSummaryUrl(['karat' => $row['id']]),
+            // from "All metals" the Items open on the row's own metal tab
+            '_link' => $this->itemSummaryUrl(['karat' => $row['id']], $allMetals ? MetalTabs::key($row['metal']) : null),
+            'metal_label' => e($row['metal_label']),
             'label' => self::bold(e($row['label'])),
             'purity' => number_format($row['purity'], 3),
         ]);
@@ -369,6 +432,7 @@ trait AnalysisTabs
             Legacy::sessionBranch(),
             filled($supplier) ? (int) $supplier : null,
             filled($karat) ? (string) $karat : null,
+            $this->analysisMetal(),
         );
 
         return $this->analysisRows($report, fn (array $row): array => [
@@ -382,7 +446,7 @@ trait AnalysisTabs
     /** @return array<array<string, mixed>> */
     public function partyTypeRows(): array
     {
-        $report = $this->analysis()->byPartyType($this->fromDate(), $this->toDate(), Legacy::sessionBranch());
+        $report = $this->analysis()->byPartyType($this->fromDate(), $this->toDate(), Legacy::sessionBranch(), $this->analysisMetal());
 
         return $this->analysisRows($report, fn (array $row): array => [
             '_link' => static::partyTab() !== null && isset(static::tabDefinitions()[static::partyTab()]) ? $this->tabUrl(static::partyTab(), ['type' => $row['id']]) : null,
@@ -410,6 +474,7 @@ trait AnalysisTabs
             },
             $repeat ? $this->minInvoices() : 0,
             $repeat && filled($nationality) ? (string) $nationality : null,
+            $this->analysisMetal(),
         );
 
         return $this->analysisRows($report, fn (array $row): array => [
@@ -442,7 +507,7 @@ trait AnalysisTabs
     public function stockRows(): array
     {
         $karat = $this->filter('karat');
-        $report = $this->analysis()->stockBySupplier(Legacy::sessionBranch(), filled($karat) ? (string) $karat : null);
+        $report = $this->analysis()->stockBySupplier(Legacy::sessionBranch(), filled($karat) ? (string) $karat : null, $this->analysisMetal());
 
         return $this->analysisRows($report, fn (array $row): array => [
             'label' => self::partyLabel($row),
@@ -464,7 +529,9 @@ trait AnalysisTabs
             Legacy::sessionBranch(),
             $this->currentTab() === 'fixbarcodes' ? 2 : 1,
             $this->availability(),
+            $this->analysisMetal(),
         );
+        $allMetals = $this->isAllMetals();
 
         return array_map(fn (array $row): array => [
             '_link' => BarcodeHistory::getUrl(['barcode' => $row['barcode']]),
@@ -474,7 +541,7 @@ trait AnalysisTabs
             'type' => e($row['type']),
             'barcode' => self::bold(e($row['barcode'])),
             'item_code' => e($row['item_code']),
-            'karat' => e($row['karat']),
+            'karat' => e(($allMetals ? $row['metal_label'].' ' : '').$row['karat']),
             'purity' => number_format($row['purity'], 3),
             'location' => e($row['location']),
             'branch' => e($row['branch']),
@@ -506,6 +573,7 @@ trait AnalysisTabs
                 default => null,
             },
             $tab === 'over55k' ? $this->threshold() : null,
+            $this->analysisMetal(),
         );
 
         return $this->analysisRows($report, fn (array $row): array => [
@@ -523,7 +591,7 @@ trait AnalysisTabs
     /** @return array<array<string, mixed>> */
     public function nationalityRows(): array
     {
-        $report = $this->analysis()->byNationality($this->fromDate(), $this->toDate(), Legacy::sessionBranch());
+        $report = $this->analysis()->byNationality($this->fromDate(), $this->toDate(), Legacy::sessionBranch(), $this->analysisMetal());
 
         return $this->analysisRows($report, fn (array $row): array => [
             '_link' => $row['id'] !== '' && isset(static::tabDefinitions()['repeat'])
@@ -567,6 +635,7 @@ trait AnalysisTabs
             isset($narrow['supplier']) ? (int) $narrow['supplier'] : null,
             isset($narrow['karat']) ? (string) $narrow['karat'] : null,
             $this->measure(),
+            $this->analysisMetal(),
         );
 
         if ($report['rows'] === []) {
@@ -618,12 +687,12 @@ trait AnalysisTabs
             });
     }
 
-    /** The By Month figure to compare on (a TradeAnalysis::measures() key). */
+    /** The By Month figure to compare on (a TradeAnalysis::measures() key; never grams on "All metals"). */
     protected function measure(): string
     {
         $measure = (string) $this->filter('measure');
 
-        return isset(TradeAnalysis::measures()[$measure]) ? $measure : 'net';
+        return isset(TradeAnalysis::measures()[$measure]) && ! ($this->isAllMetals() && in_array($measure, TradeAnalysis::GRAM_FIGURES, true)) ? $measure : 'net';
     }
 
     /** The raw date filter, so the service applies its own default to an empty one. */
@@ -696,16 +765,18 @@ trait AnalysisTabs
     }
 
     /** The Item Summary tab narrowed by $filters (a supplier, a karat, a month's dates), on the same dates otherwise. */
-    protected function itemSummaryUrl(array $filters): string
+    protected function itemSummaryUrl(array $filters, ?string $metal = null): string
     {
-        return $this->tabUrl('itemsummary', $filters);
+        return $this->tabUrl('itemsummary', $filters, $metal);
     }
 
-    /** Another tab of this page with $filters, on the same dates otherwise. */
-    protected function tabUrl(string $tab, array $filters): string
+    /** Another tab of this page with $filters, on the same dates and metal tab (or $metal, a MetalTabs key) otherwise. */
+    protected function tabUrl(string $tab, array $filters, ?string $metal = null): string
     {
-        $dates = array_intersect_key($this->filterQuery()['filters'] ?? [], array_flip(['fromdate', 'todate']));
+        $query = $this->filterQuery();
+        $dates = array_intersect_key($query['filters'] ?? [], array_flip(['fromdate', 'todate']));
+        $metal ??= $query['metal'] ?? null;
 
-        return self::getUrl().'?'.http_build_query(['tab' => $tab, 'filters' => array_merge($dates, $filters)]);
+        return self::getUrl().'?'.http_build_query(['tab' => $tab, 'filters' => array_merge($dates, $filters)] + ($metal !== null ? ['metal' => $metal] : []));
     }
 }

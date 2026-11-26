@@ -2,13 +2,16 @@
 
 namespace App\Filament\Resources\FixMetals\Pages;
 
+use App\Filament\Resources\FixMetalAudits\FixMetalAuditResource;
 use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\TransactionMath;
 use App\Models\FixMetal;
+use App\Support\DocumentFixing;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\TextEntry;
@@ -67,7 +70,7 @@ class ViewFixMetal extends ViewRecord
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)
                 ->color('info')
-                ->url(fn () => \App\Filament\Resources\FixMetalAudits\FixMetalAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->url(fn () => FixMetalAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
                 ->visible(fn () => Legacy::role() === 1),
         ];
     }
@@ -89,6 +92,9 @@ class ViewFixMetal extends ViewRecord
                         TextEntry::make('type')->label('Fixing Type')->badge()
                             ->formatStateUsing(fn ($state) => (int) $state === 1 ? 'Sell (Metal to Currency)' : 'Buy (Currency to Metal)')
                             ->color(fn ($state) => (int) $state === 1 ? 'danger' : 'success'),
+
+                        TextEntry::make('metal_type_id')->label('Metal')
+                            ->state(fn (FixMetal $record) => DocumentFixing::linkLabel($record) ?? Metal::label($record->metal_type_id)),
 
                         TextEntry::make('metalgrate')->label('Rate (g)')
                             ->state(fn (FixMetal $record) => number_format((float) $record->metalgrate, $exchangeAccuracy).' '.fetchcurrencyabb(1)),

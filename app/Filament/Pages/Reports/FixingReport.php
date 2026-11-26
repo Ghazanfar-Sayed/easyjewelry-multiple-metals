@@ -2,8 +2,10 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\FixMetals\FixMetalResource;
+use App\Services\MetalLedgerService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -27,9 +29,14 @@ use UnitEnum;
  *  - "Remaining P.Weight" = buy - sell, but "Remaining Amount" = sell - buy
  *    (the legacy totals table really did swap the operands for the amount);
  *  - the legacy list was ordered by ID descending (DataTables "order": [1,'desc']).
+ *
+ * Added with the metal types: a tab per metal the branch trades (?metal=, Support\HasMetalTabs, no
+ * "All metals": grams of different metals are never added up), rows and totals of that metal only;
+ * a fixing raised from a mixed invoice / bill with that metal's part (MetalLedgerService::fixingsOf()).
  */
 class FixingReport extends ReportPage
 {
+    use HasMetalTabs;
     use PrintsReport;
 
     protected static ?string $navigationLabel = 'Fixing Report';
@@ -71,15 +78,17 @@ class FixingReport extends ReportPage
         return $this->report ??= self::build(
             is_string($this->filter('fromdate')) ? $this->filter('fromdate') : null,
             is_string($this->filter('todate')) ? $this->filter('todate') : null,
+            $this->metalId(),
         );
     }
 
     /**
-     * FixingreportController::index() — the row list and the six totals.
+     * FixingreportController::index() — the row list and the six totals, of one metal when $metal is
+     * given (the open metal tab).
      *
      * @return array{rows: array<int, array<string, mixed>>, totals: array<string, string>}
      */
-    public static function build(?string $getfromdate, ?string $gettodate): array
+    public static function build(?string $getfromdate, ?string $gettodate, ?int $metal = null): array
     {
         $weightAccuracy = self::weightAccuracy();
         $amountAccuracy = self::amountAccuracy();
@@ -92,6 +101,7 @@ class FixingReport extends ReportPage
             'branch',
             Legacy::sessionBranch()
         ))->get();
+        $fixings = app(MetalLedgerService::class)->fixingsOf($metal, $fixings);
 
         $totalpweightb = 0;
         $totalamountb = 0;

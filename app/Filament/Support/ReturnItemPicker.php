@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -32,10 +33,15 @@ final class ReturnItemPicker
 
     // ---- items --------------------------------------------------------------
 
-    /** @return array<int, string> id => item_code */
-    public static function itemOptions(): array
+    /**
+     * @return array<int, string> id => item_code — the items of the metals $branch trades (App\Support\Metal,
+     *                             every item for a user who sees all branches) plus the line's own item
+     */
+    public static function itemOptions(int|string|null $branch = null, mixed $current = null): array
     {
-        return DB::table('tbl_item')->orderBy('item_code')->pluck('item_code', 'id')->all();
+        return Metal::whereTraded(DB::table('tbl_item'), $branch)
+            ->when((int) $current > 0, fn ($q) => $q->orWhere('id', (int) $current))
+            ->orderBy('item_code')->pluck('item_code', 'id')->all();
     }
 
     public static function item(int|string|null $id): ?object
@@ -116,6 +122,9 @@ final class ReturnItemPicker
         $stock = $purchaseReturnId
             ? DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)
             : LegacyOptions::availableBarcodeQuery($branch);
+        if (($traded = Metal::tradedItemIds($branch)) !== null) {
+            $stock->whereIn('item_id', $traded);
+        }
         $barcodes = $barcodes->concat($stock->when($like, $matchBarcode)->orderBy('id')->limit($limit)->get());
 
         $codes = ItemPicker::itemCodes($barcodes->pluck('item_id'));
@@ -123,7 +132,7 @@ final class ReturnItemPicker
             $out[self::encodeBarcode($row->id)] = ItemPicker::barcodeLabel($row, $codes[$row->item_id] ?? null);
         }
 
-        $items = DB::table('tbl_item')->where('barcodeable', 2)
+        $items = Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)
             ->when($like, fn ($q) => $q->where(fn ($q) => $q->where('item_code', 'like', $like)->orWhere('description', 'like', $like)))
             ->orderBy('id')->limit($limit)->get();
         foreach ($items as $row) {

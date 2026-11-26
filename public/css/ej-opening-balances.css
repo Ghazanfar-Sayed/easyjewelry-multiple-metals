@@ -1,0 +1,30 @@
+/*
+ * Openings > Opening Balances (panel: App\Filament\Pages\Openings\OpeningBalances) — LAYOUT ONLY.
+ * Every colour, font, border and spacing of a box comes from Filament's own components (sections, tabs, stats,
+ * callouts, badges, buttons, inputs) and the .ej-rt report tables of filament.pages.reports.print, as on the other
+ * panel reports. The panel ships no Tailwind utilities for custom views, so the few layout rules they cannot do live
+ * here: the gap of a stack / grid, the horizontal scroll of a wide grid, the width and alignment of the inputs in a
+ * grid cell, and the bars of "By kind of balance" (Filament success / danger colours). The Classic page uses none.
+ */
+.ej-ob-stack { display: grid; gap: 1rem; min-width: 0; }
+.ej-ob-grid { gap: 1.5rem; }
+.ej-ob-grid > * { min-width: 0; }
+.ej-ob-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.ej-ob-scroll > .ej-rt { min-width: 860px; }
+.ej-ob-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.ej-ob-tools .fi-input-wrp { width: 14rem; }
+
+/* inputs inside an .ej-rt grid cell */
+.ej-rt .fi-input-wrp { min-width: 6rem; }
+.ej-rt td.num .fi-input { text-align: end; }
+.ej-ob-wide { min-width: 12rem; }
+.ej-ob-pair { display: flex; gap: 0.375rem; justify-content: flex-end; }
+.ej-ob-pair > .fi-input-wrp { flex: 1 1 6rem; }
+
+/* By kind of balance: a debit (success) and a credit (danger) bar on a neutral track */
+.ej-ob-bars { display: flex; gap: 2px; height: 0.5rem; margin-top: 0.25rem; border-radius: 9999px; overflow: hidden; background: rgba(128, 128, 128, 0.15); }
+.ej-ob-bars > span { height: 100%; border-radius: 9999px; }
+.ej-ob-bar-dr { background: var(--success-600); }
+.ej-ob-bar-cr { background: var(--danger-600); }
+.ej-ob-tile { cursor: pointer; }
+.ej-ob-grid .fi-fo-field, .ej-ob-grid .fi-fo-field-content-col { align-content: start; align-self: start; }

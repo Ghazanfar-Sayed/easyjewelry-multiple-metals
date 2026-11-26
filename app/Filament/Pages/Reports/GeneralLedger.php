@@ -78,7 +78,7 @@ class GeneralLedger extends Page
         $key = $this->fromdate.'|'.$this->todate.'|'.$branch;
 
         if (($this->built['key'] ?? null) !== $key) {
-            $this->built = ['key' => $key, 'ledger' => app(TrialBalanceService::class)->ledger($this->fromdate, $this->todate, $branch)];
+            $this->built = ['key' => $key, 'ledger' => app(TrialBalanceService::class)->ledger($this->fromdate, $this->todate, $branch, true)];
         }
 
         return $this->built['ledger'];

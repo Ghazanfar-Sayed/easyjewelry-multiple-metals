@@ -3,12 +3,19 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalTabs;
 use DateTime;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Port of stockaging.php — age (days since inward document) of every available barcode. */
+/**
+ * Port of stockaging.php — age (days since inward document) of every available barcode.
+ *
+ * Added with the metal types: a tab per metal the branch trades (?metal=, App\Support\MetalTabs, no
+ * "All metals"), the barcodes of the items of that metal only.
+ */
 class StockagingController extends PageController
 {
     public function index(Request $request)
@@ -16,7 +23,9 @@ class StockagingController extends PageController
         $sessionbranch = Legacy::sessionBranch();
         $weight_accuracy = (int) cfg('weight_accuracy');
 
-        $items = branch_scope(DB::table('tbl_item_barcode'), 'branch', $sessionbranch)
+        $metalTabs = MetalTabs::make($sessionbranch, $request->query('metal'));
+
+        $items = Metal::whereItemMetal(branch_scope(DB::table('tbl_item_barcode'), 'branch', $sessionbranch), $metalTabs->metal())
             ->where('layaway', 0)
             ->where('available', 0)
             ->get();
@@ -75,6 +84,6 @@ class StockagingController extends PageController
             ];
         }
 
-        return view('pages.stockaging', compact('weight_accuracy', 'rows'));
+        return view('pages.stockaging', compact('weight_accuracy', 'rows', 'metalTabs'));
     }
 }

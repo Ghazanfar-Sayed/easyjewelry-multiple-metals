@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalTabs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -10,6 +12,12 @@ use Illuminate\Support\Facades\DB;
  * Port of branch.php — per-branch stock summary grouped by karat (?branch=N, &show_zero=1),
  * with the Total Making column, the purity of every karat group and the
  * "Check Purity Accuracy" modal of the newer legacy file.
+ *
+ * Added with the metal types: a tab per metal the branch trades (?metal=, App\Support\MetalTabs, no
+ * "All metals": grams of different metals are never added), each tab listing that metal's items only,
+ * grouped by karat (a fineness such as 925 for any other metal) with that metal's grand total. The
+ * purity check compares a Gold group with EXPECTED_PURITY and any other metal's group with the
+ * standard purity of its items (purityStatus()); it is skipped when they have none.
  */
 class BranchController extends PageController
 {
@@ -35,6 +43,36 @@ class BranchController extends PageController
         return round($purity, 3) == round(self::EXPECTED_PURITY[$karat_trimmed], 3);
     }
 
+    /**
+     * The purity check of one karat group: Gold against EXPECTED_PURITY (purityMatches()), any other
+     * metal against $expected — the standard purity of the group's items, weighted by gross weight;
+     * null (no check) when that metal's items have none.
+     */
+    public static function purityStatus(int $metal, string|int|null $karat, float $purity, ?float $expected = null): ?bool
+    {
+        if ($metal === Metal::GOLD) {
+            return self::purityMatches($karat, $purity);
+        }
+
+        if ($expected === null || $expected <= 0) {
+            return null;
+        }
+
+        return round($purity, 3) == round($expected, 3);
+    }
+
+    /** The name of a karat group: "Karat 22" for Gold, "Fineness 925" (or "No fineness") for any other metal. */
+    public static function groupLabel(int $metal, string|int|null $karat): string
+    {
+        $karat = trim((string) $karat);
+
+        if ($metal === Metal::GOLD) {
+            return 'Karat '.$karat;
+        }
+
+        return $karat === '' ? 'No fineness' : 'Fineness '.$karat;
+    }
+
     public function index(Request $request)
     {
         $sessionbranch = Legacy::sessionBranch();
@@ -47,8 +85,12 @@ class BranchController extends PageController
         // Check if show_zero parameter is active
         $show_zero = $request->query('show_zero') !== null && $request->query('show_zero') == 1;
 
-        // Fetch items ordered by karat
-        $items = DB::table('tbl_item')->orderBy('karat')->orderBy('id')->get();
+        // the metal tabs (one per metal the branch trades) and the open tab's metal
+        $metalTabs = MetalTabs::make($branch, $request->query('metal'));
+        $metal = $metalTabs->metal() ?? Metal::GOLD;
+
+        // Fetch items ordered by karat (the open metal's items only)
+        $items = Metal::whereMetal(DB::table('tbl_item'), $metal)->orderBy('karat')->orderBy('id')->get();
 
         $rowbranch = DB::table('tbl_branch')->where('id', $branch)->first();
 
@@ -120,15 +162,26 @@ class BranchController extends PageController
         foreach ($grouped_items as $karat => $items_in_karat) {
             $k = ['qty' => 0, 'gweight' => 0, 'pweight' => 0, 'totalmaking' => 0];
 
+            // another metal's group is checked against its items' standard purity, by gross weight
+            $standard = 0.0;
+            $standardWeight = 0.0;
+
             foreach ($items_in_karat as $item) {
                 $k['qty'] += $item->calc_qty;
                 $k['gweight'] += $item->calc_gweight;
                 $k['pweight'] += $item->calc_pweight;
                 $k['totalmaking'] += $item->calc_totalmaking;
+
+                if ((float) $item->standard_purity > 0) {
+                    $standard += (float) $item->calc_gweight * (float) $item->standard_purity;
+                    $standardWeight += (float) $item->calc_gweight;
+                }
             }
 
             $k['purity'] = $k['gweight'] > 0 ? $k['pweight'] / $k['gweight'] : 0;
-            $k['is_match'] = self::purityMatches($karat, (float) $k['purity']);
+            $k['expected'] = $standardWeight > 0 ? $standard / $standardWeight : null;
+            $k['is_match'] = self::purityStatus($metal, $karat, (float) $k['purity'], $k['expected']);
+            $k['label'] = self::groupLabel($metal, $karat);
 
             foreach (['qty', 'gweight', 'pweight', 'totalmaking'] as $key) {
                 $grand[$key] += $k[$key];
@@ -139,6 +192,6 @@ class BranchController extends PageController
 
         $grand['purity'] = $grand['gweight'] > 0 ? $grand['pweight'] / $grand['gweight'] : 0;
 
-        return view('pages.branch', compact('branch', 'show_zero', 'rowbranch', 'grouped_items', 'karat_totals', 'grand', 'weight_accuracy', 'amount_accuracy'));
+        return view('pages.branch', compact('branch', 'show_zero', 'rowbranch', 'grouped_items', 'karat_totals', 'grand', 'weight_accuracy', 'amount_accuracy', 'metalTabs'));
     }
 }

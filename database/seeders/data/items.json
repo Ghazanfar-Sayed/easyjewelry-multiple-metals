@@ -307,7 +307,8 @@
         "actual_purity": 1,
         "barcodeable": 2,
         "taxable": 2,
-        "category": null
+        "category": null,
+        "metal_type": "Silver"
     },
     {
         "karat": "21",
@@ -567,7 +568,8 @@
         "actual_purity": 1,
         "barcodeable": 1,
         "taxable": 2,
-        "category": null
+        "category": null,
+        "metal_type": "Silver"
     },
     {
         "karat": "24-9999",
@@ -847,6 +849,7 @@
         "actual_purity": 0.75,
         "barcodeable": 2,
         "taxable": 2,
-        "category": "Silver"
+        "category": "Silver",
+        "metal_type": "Silver"
     }
 ]

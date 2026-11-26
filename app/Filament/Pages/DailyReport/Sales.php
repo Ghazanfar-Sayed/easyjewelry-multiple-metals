@@ -4,6 +4,7 @@ namespace App\Filament\Pages\DailyReport;
 
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Models\PartyType;
+use App\Support\DailyReportMetals;
 use App\Support\VoidedDocument;
 use Filament\Tables\Columns\TextColumn;
 use Illuminate\Support\Facades\DB;
@@ -13,15 +14,24 @@ class Sales extends ReportSection
 {
     protected static ?string $heading = 'Sales';
 
-    public static function rows(array $range, int|string $branch): array
+    public static function rows(array $range, int|string $branch, ?int $metal = null): array
     {
         $rows = [];
         $salestotalamount = 0;
         $salestotalgweight = 0;
+        $metaltotal = [];
 
         $invoices = chronological_order(branch_scope(VoidedDocument::notVoided(DB::table('tbl_invoice'))->whereBetween('date', $range), 'branch', $branch))->get();
+        $grams = self::perMetal($branch, $metal) ? DailyReportMetals::documents('tbl_invoice_details', 'invoice_id', $invoices, ['totalgweight' => 'gweight']) : [];
+        $split = self::splitMetals($metal, $grams);
 
         foreach ($invoices as $rowinvoice) {
+            $parts = DailyReportMetals::only(DailyReportMetals::column($grams[(int) $rowinvoice->id] ?? [], 'totalgweight'), $metal);
+            if ($metal !== null && $parts === []) {
+                continue;
+            }
+            DailyReportMetals::add($metaltotal, $parts);
+
             $salestotalamount += ((float) $rowinvoice->total * (float) $rowinvoice->exchangerate);
             $salestotalgweight += (float) $rowinvoice->totalgweight;
 
@@ -41,7 +51,7 @@ class Sales extends ReportSection
                 // legacy: an "Online" badge next to the party name; now every party type gets one
                 'type' => (int) $partytype > 0 ? PartyType::name($partytype) : null,
                 '_type' => (int) $partytype,
-                'gweight' => self::weight($rowinvoice->totalgweight),
+                'gweight' => $split ? self::metalWeight($parts) : self::weight($rowinvoice->totalgweight),
                 'items' => e((string) $items),
                 'amount' => self::money($rowinvoice->total, $rowinvoice->currency),
                 'balance' => self::bold(self::money((float) $rowinvoice->total - $paidamount, $rowinvoice->currency)),
@@ -50,7 +60,7 @@ class Sales extends ReportSection
 
         $rows[] = [
             '_total' => true,
-            'gweight' => self::bold(self::weight($salestotalgweight)),
+            'gweight' => self::bold($split ? self::metalWeight($metaltotal) : self::weight($salestotalgweight)),
             'amount' => self::bold(self::baseMoney($salestotalamount)),
         ];
 

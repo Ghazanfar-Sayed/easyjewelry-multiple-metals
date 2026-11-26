@@ -186,7 +186,7 @@ class ReportDateTimeOrderTest extends TestCase
             ['Metal Fixing', $fixing],
             ['Metal Sales', $invoices[1]],
             ['Metal Purchase', $bill],
-            ['Metal Transaction', $metal],
+            ['Metal Receive', $metal],
             ['Metal Sales', $invoices[2]],
             ['Currency Transaction', $payment],
             ['Metal Sales', $invoices[3]],
@@ -396,7 +396,7 @@ class ReportDateTimeOrderTest extends TestCase
         // a fixing at 10:00 sits between two sales, though a fixing comes after a document on a tie
         $fixing = $this->row('tbl_fix_metal', ['party' => $this->party, 'branch' => $this->branch, 'type' => 1, 'pweight' => 1, 'amount' => 10, 'currency' => 1, 'exchangerate' => 1, 'date' => self::DAY2, 'created_at' => self::DAY2.' 10:00:00']);
 
-        $rows = app(MetalLedgerService::class)->build(self::DAY1, self::DAY2, $this->branch)['rows'];
+        $rows = app(MetalLedgerService::class)->build(\App\Support\Metal::GOLD, self::DAY1, self::DAY2, $this->branch)['rows'];
 
         $this->assertSame(
             [['document', $invoices[0]], ['document', $invoices[1]], ['fixing', $fixing], ['document', $invoices[2]], ['document', $invoices[3]]],

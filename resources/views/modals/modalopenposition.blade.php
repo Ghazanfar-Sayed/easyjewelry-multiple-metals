@@ -54,6 +54,7 @@
 
       </div>
 
+      {{-- trading positions are Gold only (ModalopenpositionController stores Metal::GOLD): no metal to pick --}}
       <div class="col-md-4">
 
             <label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>

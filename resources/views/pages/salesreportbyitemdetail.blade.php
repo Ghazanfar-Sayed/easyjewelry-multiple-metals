@@ -21,12 +21,14 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Sales Report By Item Detail</h3>
+          <h3 class="card-title">{{ $metalTabs->title('Sales Report By Item Detail') }}</h3>
           <h3 class="card-title" style="float:right">{{ $rowitem->item_code ?? '' }}</h3>
 
 
         </div>
         <div class="card-body">
+
+        @include('partials.trade-metal-tabs')
 
         <div class="daterangefilter">
 
@@ -80,8 +82,12 @@
                     <th>Invoice ID</th>
                     <th>Item Code</th>
                     <th>Quantity</th>
+                    @if ($showgrams)
                     <th>G.Weight </th>
+                    @endif
+                    @if ($showgrams)
                     <th>P.Weight </th>
+                    @endif
                     <th>Amount</th>
                     <th>Salesman</th>
                     <th>Creator</th>
@@ -99,8 +105,12 @@
                             <td><b>{{ $rowsales->id }}<b></td>
                             <td><b>{{ $row['rowitem']->item_code }}</b></td>
                             <td data-sort="{{ $row['qty'] }}">{{ number_format($row['qty'], 0) }} <b>PC(s)</b></td>
+                            @if ($showgrams)
                             <td data-sort="{{ $row['gweight'] }}">{{ number_format($row['gweight'], $weight_accuracy) }} <b>g</b></td>
+                            @endif
+                            @if ($showgrams)
                             <td data-sort="{{ $row['pweight'] }}">{{ number_format($row['pweight'], $weight_accuracy) }} <b>g</b></td>
+                            @endif
                             <td data-sort="{{ $rowsales->totalitem }}">{{ number_format((float) $rowsales->totalitem, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowsales->currency) }}</b></td>
                             <td><b>{{ fetchsalesmanname($rowsales->salesman) }}</b></td>
                             <td>{{ fetchusername($rowsales->creator) }}</td>
@@ -117,8 +127,12 @@
                     <tr>
                     <th colspan="4"></th>
                     <td>{{ number_format($totalqty, 0) }} <b>PC(s)</b></td>
+                    @if ($showgrams)
                     <th>{{ number_format($totalgweight, $weight_accuracy) }} <b>g</b></th>
+                    @endif
+                    @if ($showgrams)
                     <th>{{ number_format($totalpweight, $weight_accuracy) }} <b>g</b></th>
+                    @endif
                     <th>{{ number_format($totalamount, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></th>
 
                     <th colspan="4"></th>
@@ -156,11 +170,11 @@ $(document).ready (function (){
         "order": [],
 
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Sales Report By Item Detail', footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Sales Report By Item Detail', footer : true   },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Sales Report By Item Detail', footer : true  },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Sales Report By Item Detail', footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10]}, title : 'Sales Report By Item Detail', footer : true   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7,8,9,10], [5,6], $showgrams)) !!}}, title : @json($metalTabs->title('Sales Report By Item Detail')), footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7,8,9,10], [5,6], $showgrams)) !!}}, title : @json($metalTabs->title('Sales Report By Item Detail')), footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7,8,9,10], [5,6], $showgrams)) !!}}, title : @json($metalTabs->title('Sales Report By Item Detail')), footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7,8,9,10], [5,6], $showgrams)) !!}}, title : @json($metalTabs->title('Sales Report By Item Detail')), footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: {!! json_encode(\App\Services\TradeReportMetal::exportColumns([0,1,2,3,4,5,6,7,8,9,10], [5,6], $showgrams)) !!}}, title : @json($metalTabs->title('Sales Report By Item Detail')), footer : true   }
 ]
     });
 
@@ -174,7 +188,7 @@ $(document).ready (function (){
 
    $("#filterbydate").on("click", function () {
 
-    window.location = window.location.pathname+"?id={{ $id }}&fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val();
+    window.location = window.location.pathname+"?id={{ $id }}&fromdate="+$('#fromdate').val()+"&todate="+$('#todate').val()+@json($metalquery);
 
    });
 

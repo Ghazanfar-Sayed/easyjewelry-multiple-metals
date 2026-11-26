@@ -41,7 +41,7 @@ class MetalRatesTest extends TestCase
 
     public function test_every_karat_in_use_gets_a_rate(): void
     {
-        $karats = DB::table('tbl_item')->distinct()->pluck('karat')
+        $karats = DB::table('tbl_item')->where('metal_type_id', \App\Support\Metal::GOLD)->distinct()->pluck('karat')
             ->map(fn ($k) => trim((string) $k))->filter()->all();
 
         $this->assertNotEmpty($karats, 'the development database needs items');

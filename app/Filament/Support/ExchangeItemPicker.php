@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -98,6 +99,10 @@ class ExchangeItemPicker
             $barcodes->where('layaway', 0)->where('soldtoshopify', 0);
         }
         Legacy::scope($barcodes, 'branch', $branch);
+        // added after the port: only the metals the branch trades (App\Support\Metal)
+        if (($traded = Metal::tradedItemIds($branch)) !== null) {
+            $barcodes->whereIn('item_id', $traded);
+        }
         if ($search !== '') {
             $barcodes->where(fn ($q) => $q->where('barcode', 'like', '%'.$search.'%')->orWhere('description', 'like', '%'.$search.'%'));
         }
@@ -114,7 +119,7 @@ class ExchangeItemPicker
             }
         }
 
-        $items = DB::table('tbl_item')->whereIn('barcodeable', [1, 2]);
+        $items = Metal::whereTraded(DB::table('tbl_item')->whereIn('barcodeable', [1, 2]), $branch);
         if ($search !== '') {
             $items->where('item_code', 'like', '%'.$search.'%');
         }

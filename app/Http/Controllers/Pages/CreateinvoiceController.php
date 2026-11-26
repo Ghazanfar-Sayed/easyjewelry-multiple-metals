@@ -6,10 +6,13 @@ use App\Exceptions\BranchStockPullException;
 use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
+use App\Support\DocumentFixing;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
+use App\Support\EInvoiceSettings;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -71,6 +74,10 @@ class CreateinvoiceController extends PageController
             return back();
         }
 
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        if (($untraded = Metal::untradedItems($request->input('createinvoicebranch'), (array) $request->input('item_id', []))) !== []) {
+            return swal_redirect('Please try again !', Metal::untradedMessage($request->input('createinvoicebranch'), $untraded));
+        }
         // FTA plan F19: the post is checked, then its lines and totals are worked out again on the
         // server (App\Support\ClassicInvoiceInput) — the VAT never comes from the browser
         if (($inputError = ClassicInvoiceInput::error($request, 'exchangeratecreateinvoice')) !== null) {
@@ -166,7 +173,7 @@ class CreateinvoiceController extends PageController
                     // FTA plan R1.3: the date of supply (null: the invoice date)
                     'supply_date' => ClassicInvoiceInput::supplyDate($request, $invoiceDate),
                     // E-invoicing W0: the payment due date (blank = date + payment terms)
-                    'due_date' => \App\Support\EInvoiceSettings::dueDate($request->input('due_date'), $invoiceDate),
+                    'due_date' => EInvoiceSettings::dueDate($request->input('due_date'), $invoiceDate),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $invoiceCurrency,
                     'exchangerate' => (float) $request->input('exchangeratecreateinvoice'),
@@ -254,7 +261,7 @@ class CreateinvoiceController extends PageController
                 $amount = (float) $request->input('subtotalamountshow') - array_sum($producttotalmaking);
                 $memo = 'Invoice #'.$invoice_id;
 
-                DB::table('tbl_fix_metal')->insert([
+                DocumentFixing::raise([
                     // the hedge of a sale is a buy-back: type 0 = Buy (Currency to Metal). The column is
                     // NOT NULL without a default, so leaving it out only works while the connection is
                     // not in strict mode (config/database.php 'strict' => false).
@@ -273,7 +280,7 @@ class CreateinvoiceController extends PageController
                     'branch' => $createinvoicebranch,
                     'creator' => $userId,
                     'invoice_id' => $invoice_id,
-                ]);
+                ], DocumentFixing::requestLines($request));
             }
 
             if (count($paymentmethod) > 0) {

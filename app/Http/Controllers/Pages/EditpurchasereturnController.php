@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
@@ -40,12 +41,12 @@ class EditpurchasereturnController extends PageController
             'pagebranch' => $branch, // the '*' view composer overwrites $branch with Legacy::branch(); the view restores it from this
             'roweditpurchasereturn' => $roweditpurchasereturn,
             'details' => $details,
-            'availableitems' => $this->getavailableitemseditpurchasereturn($id),
+            'availableitems' => $this->getavailableitemseditpurchasereturn($id, $branch),
         ]);
     }
 
     /** Legacy getavailableitemseditpurchasereturn($pdo,$id). */
-    private function getavailableitemseditpurchasereturn(int $id): string
+    private function getavailableitemseditpurchasereturn(int $id, int|string|null $branch = null): string
     {
         $output = '';
 
@@ -55,11 +56,11 @@ class EditpurchasereturnController extends PageController
             $output .= '<option value="'.($rowitem->id ?? '').'">'.($rowitem->barcode ?? '').'</option>';
         }
 
-        foreach (DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)->get() as $rowavailablebarcodes) {
+        foreach (DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)->when(Metal::tradedItemIds($branch), fn ($q, $ids) => $q->whereIn('item_id', $ids))->get() as $rowavailablebarcodes) {
             $output .= '<option value="'.$rowavailablebarcodes->id.'">'.$rowavailablebarcodes->barcode.'</option>';
         }
 
-        foreach (DB::table('tbl_item')->where('barcodeable', 2)->get() as $rownonbarcode) {
+        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->get() as $rownonbarcode) {
             $output .= '<option  value="0'.$rownonbarcode->id.'">*'.$rownonbarcode->item_code.'*</option>';
         }
 

@@ -10,6 +10,7 @@ use App\Filament\Support\CreatesFromReceivedEInvoice;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -59,7 +60,12 @@ class CreatePurchaseReturn extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        return PurchaseReturnWriter::recompute($data, PurchaseReturnForm::vatOnMaking('create'));
+        $data = PurchaseReturnWriter::recompute($data, PurchaseReturnForm::vatOnMaking('create'));
+
+        // App\Support\Metal: a branch only takes the items of the metals it trades
+        Metal::assertTradedAt($data['branch'] ?? null, array_column((array) ($data['details'] ?? []), 'item_id'));
+
+        return $data;
     }
 
     protected function handleRecordCreation(array $data): Model

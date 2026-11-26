@@ -1,4 +1,4 @@
-{{-- Added after the port — Stock Ledger (App\Services\StockLedgerService) --}}
+{{-- Added after the port — Stock Ledger (App\Services\StockLedgerService); a tab per metal, "All metals" (no grams) first (App\Support\MetalTabs) --}}
 @extends('layouts.app')
 
 @php
@@ -37,7 +37,7 @@
     <div class="container-fluid">
       <div class="row mb-2">
         <div class="col-sm-8">
-          <h1>Stock Ledger
+          <h1>{{ $isDetail ? 'Stock Ledger' : $metalTabs->title('Stock Ledger') }}
             @if ($isDetail && $detail)
               &mdash; {{ $detail['barcode'] ?? $detail['item_code'] }}
             @endif
@@ -56,6 +56,10 @@
   </section>
 
   <section class="content">
+    {{-- one tab per metal the branch trades, "All metals" (quantities and values only) first --}}
+    @unless ($isDetail)
+      @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
+    @endunless
     <div class="card">
       <div class="card-header">
         <h3 class="card-title">
@@ -238,16 +242,16 @@
                 <th rowspan="2">Barcode</th>
                 <th rowspan="2">Kind</th>
                 <th rowspan="2">Description</th>
-                <th colspan="3">Opening</th>
-                <th colspan="3">In</th>
-                <th colspan="3">Out</th>
-                <th colspan="4">Closing</th>
+                <th colspan="{{ $showGrams ? 3 : 2 }}">Opening</th>
+                <th colspan="{{ $showGrams ? 3 : 2 }}">In</th>
+                <th colspan="{{ $showGrams ? 3 : 2 }}">Out</th>
+                <th colspan="{{ $showGrams ? 4 : 2 }}">Closing</th>
               </tr>
               <tr>
-                <th>Qty</th><th>P.Wt</th><th>Value</th>
-                <th>Qty</th><th>P.Wt</th><th>Value</th>
-                <th>Qty</th><th>P.Wt</th><th>Value</th>
-                <th>Qty</th><th>G.Wt</th><th>P.Wt</th><th>Value</th>
+                @for ($i = 0; $i < 3; $i++)
+                  <th>Qty</th>@if ($showGrams)<th>P.Wt</th>@endif<th>Value</th>
+                @endfor
+                <th>Qty</th>@if ($showGrams)<th>G.Wt</th><th>P.Wt</th>@endif<th>Value</th>
               </tr>
             </thead>
             <tbody>
@@ -260,12 +264,14 @@
                   <td style="white-space:normal">{{ $row['description'] }}@if ($row['status'] !== '' && $row['status'] !== 'In stock' && $row['status'] !== 'Out') <small class="text-muted">({{ $row['status'] }})</small>@endif</td>
                   @foreach (['opening', 'in', 'out'] as $bucket)
                     <td class="num">{{ $q($row[$bucket]['qty']) }}</td>
-                    <td class="num">{{ $g($row[$bucket]['pweight']) }}</td>
+                    @if ($showGrams)<td class="num">{{ $g($row[$bucket]['pweight']) }}</td>@endif
                     <td class="num">{{ $v($row[$bucket]['value']) }}</td>
                   @endforeach
                   <td class="num sl-close">{{ $q($row['closing']['qty']) }}</td>
-                  <td class="num sl-close">{{ $g($row['closing']['gweight']) }}</td>
-                  <td class="num sl-close">{{ $g($row['closing']['pweight']) }}</td>
+                  @if ($showGrams)
+                    <td class="num sl-close">{{ $g($row['closing']['gweight']) }}</td>
+                    <td class="num sl-close">{{ $g($row['closing']['pweight']) }}</td>
+                  @endif
                   <td class="num sl-close" @if ($row['deemed']) title="Part of this value is deemed: no price on the document" @endif>{{ $v($row['closing']['value']) }}{{ $row['deemed'] ? ' ≈' : '' }}</td>
                 </tr>
               @endforeach
@@ -281,10 +287,10 @@
             <thead>
               <tr>
                 <th rowspan="2">Kind</th>
-                <th colspan="3">Opening</th><th colspan="3">In</th><th colspan="3">Out</th><th colspan="3">Closing</th>
+                @foreach (['Opening', 'In', 'Out', 'Closing'] as $label)<th colspan="{{ $showGrams ? 3 : 2 }}">{{ $label }}</th>@endforeach
               </tr>
               <tr>
-                @for ($i = 0; $i < 4; $i++)<th>Qty</th><th>P.Wt</th><th>Value ({{ $currency }})</th>@endfor
+                @for ($i = 0; $i < 4; $i++)<th>Qty</th>@if ($showGrams)<th>P.Wt</th>@endif<th>Value ({{ $currency }})</th>@endfor
               </tr>
             </thead>
             <tbody>
@@ -294,7 +300,7 @@
                   <td>{{ $label }}</td>
                   @foreach (['opening', 'in', 'out', 'closing'] as $bucket)
                     <td class="num">{{ $q($t[$bucket]['qty']) }}</td>
-                    <td class="num">{{ $g($t[$bucket]['pweight']) }}</td>
+                    @if ($showGrams)<td class="num">{{ $g($t[$bucket]['pweight']) }}</td>@endif
                     <td class="num">{{ $v($t[$bucket]['value']) }}</td>
                   @endforeach
                 </tr>
@@ -368,6 +374,8 @@ $(document).ready(function () {
   });
 
   var detail = @json($isDetail ? array_filter(['barcode' => $barcode, 'detail_item' => $detailItem ?: null]) : (object) []);
+  // the open metal tab stays across a new filter (App\Support\MetalTabs)
+  var metal = @json($metalTabs->show() ? $metalTabs->current : null);
 
   function applyfilter() {
     var params = new URLSearchParams();
@@ -387,6 +395,7 @@ $(document).ready(function () {
       if ($.trim($("#search").val()) !== "") params.set("search", $.trim($("#search").val()));
       if (! $("#hide").is(":checked")) params.set("hide", "0");
     }
+    if (metal) params.set("metal", metal);
     $.each(detail, function (key, value) { params.set(key, value); });
 
     window.location = window.location.pathname + "?" + params.toString();
@@ -410,7 +419,7 @@ $(document).ready(function () {
 
   $("#filterbydate").on("click", applyfilter);
 
-  var title = @json('Stock Ledger '.($isDetail ? ($detail['barcode'] ?? ($detail['item_code'] ?? '')) : '').' '.$branchLabel.' '.$range);
+  var title = @json(($isDetail ? 'Stock Ledger' : $metalTabs->title('Stock Ledger')).' '.($isDetail ? ($detail['barcode'] ?? ($detail['item_code'] ?? '')) : '').' '.$branchLabel.' '.$range);
 
   $('#table').DataTable({
       "scrollX": true,
