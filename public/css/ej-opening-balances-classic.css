@@ -1,0 +1,50 @@
+/*
+ * Openings > Opening Balances, Classic (AdminLTE) — fit only. The page (resources/views/pages/openingbalances.blade.php)
+ * links ej-party-balances.css (tokens, chips; dark = body.dark-mode) and ej-opening-balances.css (the panel's
+ * layout) first; this file only undoes what AdminLTE / Bootstrap change on the same markup, so both UIs read
+ * as one page. Scoped to .ej-obc (the page's form) and its modals (.ej-obc-modal).
+ */
+
+.ej-obc-subtitle { font-size: 0.875rem; margin-top: 4px; }
+
+.ej-obc [hidden], .ej-obc-modal [hidden] { display: none !important; }
+.ej-obc { margin-bottom: 24px; }
+.ej-obc h2, .ej-obc h3 { margin: 0; line-height: 1.35; }
+.ej-obc label.ej-ob-field { font-weight: 500; margin-bottom: 0; }
+.ej-obc .ej-ob-search { margin-bottom: 0; font-weight: 400; }
+.ej-obc ul { margin-bottom: 0; }
+
+/* Font Awesome in the panel's icon slots */
+.ej-obc i.ej-ob-ico { width: 1rem; text-align: center; line-height: 1.25rem; }
+.ej-obc .ej-ob-search i.ej-ob-ico { top: 8px; }
+.ej-obc .ej-ob-tone i { font-size: 0.8125rem; }
+.ej-obc .ej-ob-iconbtn i { font-size: 0.75rem; }
+.ej-obc .ej-ob-banner i.ej-ob-ico { margin-top: 1px; }
+
+/* AdminLTE's select arrow and the panel's input look */
+.ej-obc select.ej-ob-select { appearance: auto; -webkit-appearance: menulist; }
+.ej-obc .ej-ob-input[disabled], .ej-obc .ej-ob-select[disabled] { opacity: 0.6; cursor: not-allowed; }
+
+/* the post buttons and the row actions: AdminLTE buttons at the panel's size */
+.ej-obc .ej-ob-post .btn { white-space: nowrap; }
+.ej-obc .ej-ob-actions .btn { padding: 2px 8px; font-size: 0.8125rem; white-space: nowrap; }
+.ej-obc .ej-ob-dash-head .btn { font-size: 0.875rem; }
+
+.ej-obc .ej-obc-posted { color: var(--ej-pb-receive); }
+.ej-obc .ej-ob-report:hover { text-decoration: none; color: inherit; }
+.ej-obc a.ej-ob-report { color: inherit; }
+
+/* the View window (the panel's opening-balance-view partial) */
+.ej-obc-modal .ej-ob { font-size: 0.875rem; }
+.ej-obc-modal .ej-ob p { margin: 0; }
+.ej-obc-modal dl { margin-bottom: 0; }
+
+/* dark (AdminLTE: body.dark-mode) */
+body.dark-mode .ej-obc .ej-ob-select option { background: #343a40; }
+body.dark-mode .ej-obc .btn-outline-secondary { color: var(--ej-pb-ink); border-color: var(--ej-pb-line-strong); }
+body.dark-mode .ej-obc-modal .ej-ob-facts dt { color: var(--ej-pb-muted); }
+
+/* Stock: the Fix / Unfix, Hedge and Rate (Ounce) card (the panel's ej-ob-settings) */
+.ej-obc .ej-obc-pricing { margin: var(--ej-pb-s-2); }
+.ej-obc .ej-obc-priced { display: flex; flex-wrap: wrap; gap: var(--ej-pb-s-2); align-items: flex-start; }
+.ej-obc .ej-obc-priced input[type="checkbox"] { margin-right: 4px; vertical-align: middle; }

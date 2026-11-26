@@ -100,6 +100,8 @@ class EnsureAllowedUrl
      * or Account Openings; Opening Stock: Open Metal or View Openings).
      */
     protected const ANY_OF = [
+        // Openings > Opening Balances: the page of either opening screen (App\Filament\Pages\Openings\OpeningBalances::canAccess())
+        'openingbalances' => ['partyopenings', 'accountopenings'],
         'openingbalancesummary' => ['partyopenings', 'accountopenings'],
         'openingbalancesbyaccount' => ['partyopenings', 'accountopenings'],
         'customeropeningbalances' => ['partyopenings', 'accountopenings'],

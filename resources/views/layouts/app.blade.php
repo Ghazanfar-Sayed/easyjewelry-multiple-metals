@@ -1556,6 +1556,15 @@
                   <p>Openings<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
+                  {{-- Added after the port: the QuickBooks Opening Balances screen (OpeningbalancesController) --}}
+                  @if ($page(['partyopenings', 'accountopenings']))
+                  <li class="nav-item">
+                    <a href="{{ url('/openingbalances') }}" class="nav-link">
+                      <i class="fas fa-balance-scale nav-icon"></i>
+                      <p>Opening Balances</p>
+                    </a>
+                  </li>
+                  @endif
                   @if ($page('partyopenings'))
                   <li class="nav-item">
                     <a href="{{ url('/partyopenings') }}" class="nav-link">

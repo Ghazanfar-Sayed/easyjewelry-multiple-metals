@@ -375,6 +375,9 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/partybalances1', [Pages\Partybalances1Controller::class, 'index'])->name('partybalances1');
         Route::get('/partybalancesbysalesman', [Pages\PartybalancesbysalesmanController::class, 'index'])->name('partybalancesbysalesman');
         Route::get('/partyopenings', [Pages\PartyopeningsController::class, 'index'])->name('partyopenings');
+        // Account Center > Openings > Opening Balances (added after the port: the Classic twin of /admin/opening-balances; allowed by Party / Account Openings, EnsureAllowedUrl::ANY_OF)
+        Route::get('/openingbalances', [Pages\OpeningbalancesController::class, 'index'])->name('openingbalances');
+        Route::post('/openingbalances', [Pages\OpeningbalancesController::class, 'store']);
         // Report Center > Opening Balances (phase 3; allowed by Party / Account Openings, Opening Stock by Open Metal: EnsureAllowedUrl::ANY_OF)
         Route::get('/openingbalancesummary', [Pages\OpeningbalancereportsController::class, 'summary'])->name('openingbalancesummary');
         Route::get('/openingbalancesbyaccount', [Pages\OpeningbalancereportsController::class, 'accounts'])->name('openingbalancesbyaccount');
