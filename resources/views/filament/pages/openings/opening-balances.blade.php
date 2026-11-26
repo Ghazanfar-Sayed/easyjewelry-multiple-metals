@@ -253,7 +253,7 @@
 
                 <section aria-label="Opening balance reports" class="ej-ob-box">
                     <div class="ej-ob-box-head">
-                        <div><h3 class="ej-ob-h3">Reports</h3><p class="ej-ob-small ej-ob-muted">Each opens with dates, search, totals, print and export. They come in a later phase; the cards link once they exist.</p></div>
+                        <div><h3 class="ej-ob-h3">Reports</h3><p class="ej-ob-small ej-ob-muted">Each opens with dates, search, totals, print and export. Each card opens its report.</p></div>
                         <button type="button" class="ej-ob-ghost" wire:click="setTab('posted')">Posted openings</button>
                     </div>
                     <div class="ej-ob-reports">
