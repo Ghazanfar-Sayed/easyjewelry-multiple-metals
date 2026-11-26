@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Openings\Pages;
 
+use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Openings\Schemas\OpeningForm;
 use App\Filament\Support\ChoosesBranchFirst;
@@ -36,6 +37,22 @@ class CreateOpening extends CreateRecord
 
     protected function handleRecordCreation(array $data): Model
     {
+        [$id, $this->createdBarcodes] = self::store($data);
+
+        return Opening::query()->findOrFail($id);
+    }
+
+    /**
+     * Write a new metal opening — the one write of Open Metal, shared with Openings > Opening Balances
+     * (its Stock tab): the header (OpeningForm::headerTotals()), each line through
+     * ExchangeMath::applyOpeningLine() (barcodes for the pieces, non-barcode stock blended in) and the
+     * "Added" audit snapshot, in one transaction. The caller runs OpeningForm::validate($data, isNew: true)
+     * and the closing-date guard first. Returns [opening id, barcodes created].
+     *
+     * @return array{0: int, 1: int}
+     */
+    public static function store(array $data): array
+    {
         $branch = (int) $data['branch'];
 
         return DB::transaction(function () use ($data, $branch) {
@@ -44,13 +61,14 @@ class CreateOpening extends CreateRecord
                 'branch' => $branch,
             ]);
 
+            $created = 0;
             foreach ((array) ($data['lines'] ?? []) as $line) {
-                $this->createdBarcodes += ExchangeMath::applyOpeningLine($id, $branch, $line);
+                $created += ExchangeMath::applyOpeningLine($id, $branch, $line);
             }
 
             recordOpeningAudit($id, 'Added', Legacy::userId());
 
-            return Opening::query()->findOrFail($id);
+            return [(int) $id, $created];
         });
     }
 
@@ -58,7 +76,7 @@ class CreateOpening extends CreateRecord
     protected function getRedirectUrl(): string
     {
         if ($this->createdBarcodes > 0) {
-            return \App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => ExchangeMath::OPENING_IN_TYPE, 'id' => $this->getRecord()->getKey()]);
+            return PrintBatch::getUrl(['type' => ExchangeMath::OPENING_IN_TYPE, 'id' => $this->getRecord()->getKey()]);
         }
 
         return $this->getResource()::getUrl('index');

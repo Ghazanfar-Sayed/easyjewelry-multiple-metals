@@ -83,19 +83,33 @@ class AccountOpeningAction
             ])
             ->action(function (array $data, Account $record, Action $action): void {
                 EditGuardField::guard($action, 'account_opening', $record->getKey(), $data);
-                $before = captureAccountOpeningState($record->getKey());
-
-                $record->forceFill([
-                    'opening_edit_date' => ! empty($data['opening_edit_date']) ? date('Y-m-d', strtotime((string) $data['opening_edit_date'])) : date('Y-m-d'),
-                    'opening_editor' => Legacy::userId(),
-                    'currency_opening_balance' => (float) $data['currency_opening_balance'],
-                    'currency' => (int) ($data['currency'] ?? $record->currency),
-                    'opening_from_party' => (float) $data['currency_opening_balance'] != 0 ? (int) ($data['opening_from_party'] ?? 0) : 0,
-                ])->save();
-                recordAccountOpeningAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
+                self::save($record, $data);
 
                 Notification::make()->success()->title('Opening balance saved')->send();
             });
+    }
+
+    /**
+     * Save an account opening — the one write of this modal, shared with Openings > Opening Balances
+     * (App\Filament\Pages\Openings\OpeningBalances): the signed currency_opening_balance (negative is
+     * a credit), its "As of" date (opening_edit_date, today when none is given), the current user and the
+     * "From", then the "Edited" audit snapshot (AccountOpeningAuditService). The caller checks the From
+     * (Party::openingFromError()); without an amount the From is cleared.
+     *
+     * @param  array{currency_opening_balance: mixed, currency?: mixed, opening_edit_date?: mixed, opening_from_party?: mixed}  $data
+     */
+    public static function save(Account $record, array $data): void
+    {
+        $before = captureAccountOpeningState($record->getKey());
+
+        $record->forceFill([
+            'opening_edit_date' => ! empty($data['opening_edit_date']) ? date('Y-m-d', strtotime((string) $data['opening_edit_date'])) : date('Y-m-d'),
+            'opening_editor' => Legacy::userId(),
+            'currency_opening_balance' => (float) $data['currency_opening_balance'],
+            'currency' => (int) ($data['currency'] ?? $record->currency),
+            'opening_from_party' => (float) $data['currency_opening_balance'] != 0 ? (int) ($data['opening_from_party'] ?? 0) : 0,
+        ])->save();
+        recordAccountOpeningAudit($record->getKey(), 'Edited', Legacy::userId(), $before);
     }
 
     /** The opening's "as of" date: the one it was given, today for an account without an opening yet. */
