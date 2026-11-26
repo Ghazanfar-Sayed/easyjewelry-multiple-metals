@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Invoices\Support;
 use App\Filament\Support\InvoiceMath;
 use App\Models\Invoice;
 use App\Support\EInvoiceSettings;
+use App\Support\HedgeFixing;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\TaxCodeOverride;
@@ -66,6 +67,7 @@ class InvoiceSaver
         $date = todbdate($data['date'] ?? null, date('Y-m-d'));
         $items = self::lines($data);
         self::guardTaxCodes($items, $data, null);
+        self::guardHedge($data);
         $payments = $wholesale ? [] : self::payments($data);
         $currency = self::currency($data);
 
@@ -140,6 +142,7 @@ class InvoiceSaver
         $date = todbdate($data['date'] ?? null, date('Y-m-d'));
         $items = self::lines($data);
         self::guardTaxCodes($items, $data, $id);
+        self::guardHedge($data);
         $payments = self::payments($data);
         $currency = (int) ($data['currency'] ?? 0) ?: (int) $record->currency;
 
@@ -300,6 +303,14 @@ class InvoiceSaver
         }
     }
 
+    /** Hedge fixes the price of Unfix gold only, at the invoice's rate (App\Support\HedgeFixing). */
+    protected static function guardHedge(array $data): void
+    {
+        if (($hedge = HedgeFixing::problem($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null, $data['metalozrate'] ?? 0, 'invoice')) !== null) {
+            throw ValidationException::withMessages([($hedge['field'] === 'rate' ? 'data.metalozrate' : 'data.invoicehedgetype') => $hedge['message']]);
+        }
+    }
+
     protected static function making(array $items, array $data): array
     {
         $subtotalmaking = array_sum(array_column($items, 'totalmaking'));
@@ -367,7 +378,9 @@ class InvoiceSaver
 
     protected static function insertFixMetal(int $invoiceId, array $data, array $items, string $date, int $currency, int $branch, int $userId): void
     {
-        if ((int) ($data['invoicehedgetype'] ?? 0) !== 1) {
+        // Hedge fixes the price of the Unfix gold at the invoice's rate: a Sell, so the customer's grams
+        // become money owed to us (App\Support\HedgeFixing; a Fix invoice is refused by guardHedge())
+        if (! HedgeFixing::raises($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null)) {
             return;
         }
 
@@ -375,10 +388,7 @@ class InvoiceSaver
         $memo = 'Invoice #'.$invoiceId;
 
         DB::table('tbl_fix_metal')->insert([
-            // the hedge of a sale is a buy-back: type 0 = Buy (Currency to Metal). The column is
-            // NOT NULL without a default, so leaving it out only works while the connection is
-            // not in strict mode (config/database.php 'strict' => false).
-            'type' => 0,
+            'type' => HedgeFixing::type('invoice'),
             'fixingrefnumber' => $memo,
             'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),
             'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),

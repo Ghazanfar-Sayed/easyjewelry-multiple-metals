@@ -8,6 +8,7 @@ use App\Filament\Support\BillMath;
 use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
+use App\Support\HedgeFixing;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -99,6 +100,11 @@ final class BillWriter
         // FTA plan R1.1: the tax codes chosen for lines
         if (($taxError = TaxCodeOverride::error('bill', (int) ($data['billtax'] ?? 2) === 1, TaxCodeOverride::fromItems((array) ($data['details'] ?? [])), $billId)) !== null) {
             throw ValidationException::withMessages(['data.details' => $taxError]);
+        }
+
+        // Hedge fixes the price of Unfix gold only, at the bill's rate (App\Support\HedgeFixing)
+        if (($hedge = HedgeFixing::problem($data['billtype'] ?? null, $data['billhedgetype'] ?? null, $data['metalozrate'] ?? 0, 'bill')) !== null) {
+            throw ValidationException::withMessages([($hedge['field'] === 'rate' ? 'data.metalozrate' : 'data.billhedgetype') => $hedge['message']]);
         }
 
         // FTA plan F5: the import details, with the classic pages' rules (the form validates them too)
@@ -338,11 +344,13 @@ final class BillWriter
             }
         }
 
-        if ((int) $data['billhedgetype'] === 1) {
+        // Hedge fixes the price of the Unfix gold at the bill's rate: a Buy, so the supplier's grams become
+        // money owed to them (App\Support\HedgeFixing; a Fix bill is refused by billColumns())
+        if (HedgeFixing::raises($data['billtype'] ?? null, $data['billhedgetype'] ?? null)) {
             $memo = 'Bill #'.$billId;
 
             DB::table('tbl_fix_metal')->insert([
-                'type' => 1,
+                'type' => HedgeFixing::type('bill'),
                 'fixingrefnumber' => $memo,
                 'metalozrate' => (float) $data['metalozrate'],
                 'metalgrate' => (float) $data['metalgrate'],

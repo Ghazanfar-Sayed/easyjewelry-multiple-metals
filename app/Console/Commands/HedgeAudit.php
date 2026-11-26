@@ -1,0 +1,170 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Support\BalanceCache;
+use App\Support\HedgeFixing;
+use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * READ-ONLY review of the hedge fixings saved before App\Support\HedgeFixing: "Hedge" fixes the price
+ * of Unfix gold, so a hedged Unfix purchase bill should carry one Buy fixing (type 0) and a hedged Unfix
+ * sales invoice one Sell fixing (type 1), at a rate above 0, and a Fix document should not be hedged.
+ * The old code raised the other direction (the party's grams were doubled and its money turned the
+ * wrong way) and also hedged Fix documents.
+ *
+ * Lists every hedged document (and every W/O Hedge document that still has a fixing) that breaks the
+ * rule, with what the document and its fixing post to the party now and what they would post saved
+ * again through the fixed pages, and the party's balance now and after. It never writes: outside a
+ * test it reads inside a READ ONLY transaction that is rolled back.
+ */
+class HedgeAudit extends Command
+{
+    protected $signature = 'ej:hedge-audit {--branch= : only the documents of this branch}';
+
+    protected $description = 'List hedged bills / invoices whose metal fixing goes the wrong way or that are Fix + Hedge (read-only)';
+
+    public function handle(): int
+    {
+        $own = DB::transactionLevel() === 0;
+        if ($own) {
+            DB::statement('SET TRANSACTION READ ONLY');
+            DB::beginTransaction();
+        }
+
+        try {
+            BalanceCache::flush();
+            $rows = array_merge($this->findings('bill'), $this->findings('invoice'));
+        } finally {
+            if ($own) {
+                DB::rollBack();
+            }
+        }
+
+        if ($rows === []) {
+            $this->info('No hedged bill or invoice breaks the rule: every hedge is an Unfix document with a fixing in the right direction.');
+
+            return self::SUCCESS;
+        }
+
+        $this->table(
+            ['Document', 'Date', 'Branch', 'Party', 'Type', 'Grams', 'Rate (oz)', 'Fixing', 'Problem', 'Effect now (g / money)', 'Effect re-saved (g / money)', 'Party balance now → after (g / money)'],
+            array_map(fn (array $row) => $row['cells'], $rows),
+        );
+
+        $counts = array_count_values(array_column($rows, 'problem'));
+        $this->line('');
+        $this->line(count($rows).' document(s) to review:');
+        foreach ($counts as $problem => $count) {
+            $this->line('  '.$count.' × '.$problem);
+        }
+        $this->line('Signs: grams / money > 0 = the party owes us. Nothing was changed: saving a document again on its edit page raises its fixing the new way (a Fix + Hedge document must be saved W/O Hedge or as Unfix, an Unfix + Hedge one needs a rate above 0).');
+
+        return self::SUCCESS;
+    }
+
+    /** @return list<array{problem: string, cells: list<string>}> */
+    private function findings(string $kind): array
+    {
+        $bill = $kind === 'bill';
+        [$table, $typeColumn, $hedgeColumn, $link, $label] = $bill
+            ? ['tbl_bill', 'billtype', 'billhedgetype', 'bill_id', 'Bill']
+            : ['tbl_invoice', 'invoicetype', 'invoicehedgetype', 'invoice_id', 'Invoice'];
+        $right = HedgeFixing::type($kind);
+
+        $fixings = DB::table('tbl_fix_metal')->where($link, '>', 0)->orderBy('id')->get()->groupBy($link);
+        $documents = DB::table($table)
+            ->where(fn ($q) => $q->where($hedgeColumn, HedgeFixing::HEDGE)->orWhereIn('id', $fixings->keys()->all()))
+            ->when($this->option('branch'), fn ($q, $branch) => $q->where('branch', (int) $branch))
+            ->orderBy('date')->orderBy('id')->get();
+
+        $partyIds = $documents->pluck('party')->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $names = DB::table('tbl_party')->whereIn('id', $partyIds)->pluck('party_name', 'id');
+        $balances = $partyIds === [] ? [] : fetchpartbals($partyIds, '9999-12-31');
+
+        $found = [];
+        foreach ($documents as $document) {
+            /** @var Collection<int, object> $own */
+            $own = $fixings->get($document->id, collect());
+            $type = (int) $document->{$typeColumn};
+            $hedged = (int) $document->{$hedgeColumn} === HedgeFixing::HEDGE;
+
+            $problem = match (true) {
+                ! $hedged => 'W/O Hedge but has a fixing',
+                $type === HedgeFixing::FIX => 'Fix + Hedge (Hedge is for Unfix gold only)',
+                $own->isEmpty() => 'Unfix + Hedge without a fixing',
+                $own->contains(fn ($f) => (int) $f->type !== $right) => 'Unfix + Hedge, '.$this->typeName(1 - $right).' fixing (should be '.$this->typeName($right).')',
+                $own->count() > 1 => 'Unfix + Hedge with '.$own->count().' fixings',
+                ! ((float) $document->metalozrate > 0) || ! ((float) $own->first()->amount > 0) => 'Unfix + Hedge at rate 0 (no price fixed)',
+                default => null,
+            };
+            if ($problem === null) {
+                continue;
+            }
+
+            [$docGrams, $docMoney] = $this->documentEffect($bill, $document);
+            [$fixGrams, $fixMoney] = $own->reduce(fn (array $sum, $f) => [
+                $sum[0] + ((int) $f->type === HedgeFixing::BUY ? 1 : -1) * (float) $f->pweight,
+                $sum[1] + ((int) $f->type === HedgeFixing::BUY ? -1 : 1) * (float) $f->amount,
+            ], [0.0, 0.0]);
+            $now = [$docGrams + $fixGrams, $docMoney + $fixMoney];
+
+            // saved again through the fixed pages: Unfix + Hedge = the document + one fixing the right
+            // way at the document's metal value (subtotal − making); otherwise the document alone
+            // (Fix + Hedge must become W/O Hedge; a hedge at rate 0 is refused until a rate is given)
+            $reraise = $hedged && $type === HedgeFixing::UNFIX && (float) $document->metalozrate > 0;
+            $amount = (float) $document->subtotal - (float) $document->subtotalmaking;
+            $new = $reraise
+                ? [$docGrams + ($right === HedgeFixing::BUY ? 1 : -1) * (float) $document->totalpweight, $docMoney + ($right === HedgeFixing::BUY ? -1 : 1) * $amount]
+                : [$docGrams, $docMoney];
+
+            $balance = $balances[(int) $document->party] ?? [null, 0.0, 0.0];
+            $after = [(float) $balance[1] + $new[0] - $now[0], (float) $balance[2] + $new[1] - $now[1]];
+
+            $found[] = ['problem' => $problem, 'cells' => [
+                $label.' #'.$document->id.(trim((string) ($document->{$bill ? 'billrefnumber' : 'invoicerefnumber'} ?? '')) !== '' ? ' ('.$document->{$bill ? 'billrefnumber' : 'invoicerefnumber'}.')' : ''),
+                (string) $document->date,
+                (string) $document->branch,
+                '#'.$document->party.' '.($names[$document->party] ?? '?'),
+                $type === HedgeFixing::FIX ? 'Fix' : ($type === HedgeFixing::UNFIX ? 'Unfix' : (string) $type),
+                $this->g((float) $document->totalpweight),
+                $this->m((float) $document->metalozrate),
+                $own->isEmpty() ? '-' : $own->map(fn ($f) => '#'.$f->id.' '.$this->typeName((int) $f->type).' '.$this->g((float) $f->pweight).' g '.$this->m((float) $f->amount))->implode('; '),
+                $problem,
+                $this->g($now[0]).' / '.$this->m($now[1]),
+                ($reraise || ! $hedged || $type === HedgeFixing::FIX ? '' : 'refused until a rate is given; W/O Hedge: ').$this->g($new[0]).' / '.$this->m($new[1]),
+                $this->g((float) $balance[1]).' / '.$this->m((float) $balance[2]).' → '.$this->g($after[0]).' / '.$this->m($after[1]),
+            ]];
+        }
+
+        return $found;
+    }
+
+    /** The document's own posting to its party, signed like PartyBalanceService (grams, money). */
+    private function documentEffect(bool $bill, object $document): array
+    {
+        $sign = $bill ? -1 : 1;   // a bill: we owe the supplier; an invoice: the customer owes us
+        $unfix = (int) ($bill ? $document->billtype : $document->invoicetype) === HedgeFixing::UNFIX;
+
+        return $unfix
+            ? [$sign * (float) $document->totalpweight, $sign * (float) $document->totalmaking]
+            : [0.0, $sign * (float) $document->total];
+    }
+
+    private function typeName(int $type): string
+    {
+        return $type === HedgeFixing::BUY ? 'Buy' : 'Sell';
+    }
+
+    private function g(float $grams): string
+    {
+        return number_format($grams, 3);
+    }
+
+    private function m(float $money): string
+    {
+        return number_format($money, 2);
+    }
+}

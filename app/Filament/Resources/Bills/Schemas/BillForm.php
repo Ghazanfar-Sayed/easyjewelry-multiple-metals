@@ -8,6 +8,7 @@ use App\Filament\Support\BillMath;
 use App\Filament\Support\LineTaxCode;
 use App\Models\BillNumber;
 use App\Support\Countries;
+use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\SupplierCredit;
 use Closure;
@@ -82,13 +83,22 @@ class BillForm
                             ->label('Type')
                             ->options([1 => 'Unfix', 2 => 'Fix'])
                             ->default($wholesale ? 1 : 2)
-                            ->required(),
+                            ->required()
+                            ->live()
+                            // a Fix bill is priced already: Hedge is for Unfix gold only (App\Support\HedgeFixing)
+                            ->afterStateUpdated(fn ($state, Set $set) => (int) $state === HedgeFixing::FIX ? $set('billhedgetype', HedgeFixing::WITHOUT) : null),
 
                         Select::make('billhedgetype')
                             ->label('Hedge')
                             ->options([1 => 'Hedge', 2 => 'W/O Hedge'])
                             ->default(2)
-                            ->required(),
+                            ->required()
+                            ->live()
+                            ->disableOptionWhen(fn ($value, Get $get) => (int) $value === HedgeFixing::HEDGE && (int) $get('billtype') === HedgeFixing::FIX)
+                            ->validationMessages(['in' => HedgeFixing::error(HedgeFixing::FIX, HedgeFixing::HEDGE, 0, 'bill')])
+                            ->helperText(fn (Get $get) => (int) $get('billtype') === HedgeFixing::FIX
+                                ? 'Hedge is for Unfix gold only'
+                                : 'Hedge fixes the gold at the Rate (Ounce): the supplier is owed its price instead of grams'),
 
                         Select::make('billtax')
                             ->label('Taxation')
