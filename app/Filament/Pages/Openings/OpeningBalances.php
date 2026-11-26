@@ -763,7 +763,7 @@ class OpeningBalances extends Page
         };
     }
 
-    private function confirmText(string $tab): string
+    public function confirmText(string $tab): string
     {
         if ($tab === 'stock') {
             $typed = $this->typedStock();

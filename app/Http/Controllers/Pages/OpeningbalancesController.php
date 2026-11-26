@@ -243,10 +243,10 @@ class OpeningbalancesController extends PageController
         return $cards;
     }
 
-    /** The panel's confirmation text of a post (private there: the same words, not a copy). */
+    /** The panel's confirmation text of a post (the same words, not a copy). */
     private function confirmText(Screen $screen, string $tab): string
     {
-        return (string) (fn (string $t) => $this->confirmText($t))->call($screen, $tab);
+        return $screen->confirmText($tab);
     }
 
     /** The closing-date password a metal opening's delete needs ('' none, otherwise the message). */
