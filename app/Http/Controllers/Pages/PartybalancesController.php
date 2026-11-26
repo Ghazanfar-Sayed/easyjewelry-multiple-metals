@@ -112,6 +112,8 @@ class PartybalancesController extends PageController
                 'metal' => $metalbalance,
                 'metals' => $partymetals,
                 'currency' => $currencybalance,
+                // look only (the summary strip): the balance in the base currency, as the overall total adds it
+                'currency_base' => $currencybalance * (float) number_format((float) ($currencies[(int) $rowparty->currency]->exchange_rate ?? 0), $amount_accuracy),
             ];
         }
 

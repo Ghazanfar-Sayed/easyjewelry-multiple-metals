@@ -1,0 +1,469 @@
+/*
+ * Party Balances — look only, both UIs: the Classic page (resources/views/pages/partybalances.blade.php,
+ * AdminLTE; dark = body.dark-mode) and the Filament page (App\Filament\Pages\Reports\PartyBalances; dark =
+ * .dark on <html>). Linked only on that report (Classic @push('head'), Filament render hook scoped to the
+ * page), so the tokens live on :root. Markup helpers: App\Support\PartyBalanceDisplay and
+ * resources/views/partials/party-balances-summary.blade.php.
+ *
+ * Hierarchy: L1 the balances (large, 600–700, tabular figures, unit ~60% and lighter); L2 the direction
+ * chip next to them and the party name (500); L3 branch · number · currency and the party type (12px,
+ * muted). Colour only on the amount and its chip, always with an icon and words: receive green ↓,
+ * pay red ↑, settled grey ✓. Every pair below passes WCAG AA (4.5:1) in light and in dark.
+ */
+
+:root {
+  /* spacing: 8px scale (4 = half step) */
+  --ej-pb-s-half: 4px;
+  --ej-pb-s-1: 8px;
+  --ej-pb-s-2: 16px;
+  --ej-pb-s-3: 24px;
+  --ej-pb-s-4: 32px;
+
+  /* shape */
+  --ej-pb-radius: 12px;
+  --ej-pb-radius-sm: 8px;
+  --ej-pb-radius-pill: 999px;
+
+  /* type */
+  --ej-pb-fs-hero: 2rem;        /* 32px — the net balance */
+  --ej-pb-fs-tile: 1.375rem;    /* 22px — to receive / to pay / per metal */
+  --ej-pb-fs-cell: 0.9375rem;   /* 15px — a balance in the table */
+  --ej-pb-fs-name: 0.875rem;    /* 14px — the party */
+  --ej-pb-fs-small: 0.75rem;    /* 12px — chips, metadata, labels */
+  --ej-pb-fs-button: 0.8125rem; /* 13px */
+  --ej-pb-unit-scale: 0.6em;    /* the unit beside a figure */
+  --ej-pb-fs-unit-min: 11px;    /* … never smaller than this */
+  --ej-pb-fw-figure: 650;
+  --ej-pb-fw-hero: 700;
+  --ej-pb-fw-name: 500;
+
+  /* motion */
+  --ej-pb-ease: 160ms ease-out;
+
+  /* hit area of the compact row actions */
+  --ej-pb-target: 44px;
+  --ej-pb-control: 32px;
+
+  /* colours — light */
+  --ej-pb-ink: #111827;
+  --ej-pb-muted: #6b7280;            /* 4.83:1 on white, 4.62:1 on a striped row */
+  --ej-pb-line: #e5e7eb;
+  --ej-pb-line-strong: #9ca3af;
+  --ej-pb-surface: #ffffff;
+  --ej-pb-subtle: #f9fafb;
+  --ej-pb-hover: #f3f4f6;
+  --ej-pb-receive: #15803d;          /* 4.79:1 on its chip, 5.02:1 on white */
+  --ej-pb-receive-bg: #f0fdf4;
+  --ej-pb-pay: #b91c1c;              /* 5.91:1 on its chip, 6.47:1 on white */
+  --ej-pb-pay-bg: #fef2f2;
+  --ej-pb-settled: #4b5563;          /* 6.87:1 on its chip */
+  --ej-pb-settled-bg: #f3f4f6;
+  --ej-pb-accent: #1d4ed8;           /* the app's primary (Filament primary 600) */
+  --ej-pb-accent-ink: #ffffff;       /* 6.70:1 */
+  --ej-pb-accent-hover: #1e40af;
+  --ej-pb-accent-text: #1d4ed8;
+  --ej-pb-focus: #2563eb;
+}
+
+/* colours — dark: Filament (.dark on <html>) */
+.dark {
+  --ej-pb-ink: #f3f4f6;
+  --ej-pb-muted: #aab2be;            /* 8.0:1 on slate-900 */
+  --ej-pb-line: rgba(255, 255, 255, 0.1);
+  --ej-pb-line-strong: rgba(255, 255, 255, 0.28);
+  --ej-pb-surface: #0f172a;
+  --ej-pb-subtle: #1e293b;
+  --ej-pb-hover: rgba(255, 255, 255, 0.05);
+  --ej-pb-receive: #4ade80;          /* 8.40:1 on slate-800 */
+  --ej-pb-receive-bg: #052e16;       /* chip text #86efac: 10.6:1 */
+  --ej-pb-receive-chip: #86efac;
+  --ej-pb-pay: #fca5a5;              /* 7.71:1 on slate-800 */
+  --ej-pb-pay-bg: #450a0a;           /* chip text #fecaca: 11.2:1 */
+  --ej-pb-pay-chip: #fecaca;
+  --ej-pb-settled: #e5e7eb;          /* 8.33:1 on its chip */
+  --ej-pb-settled-bg: #374151;
+  --ej-pb-accent: #2563eb;           /* white on it 5.17:1 */
+  --ej-pb-accent-ink: #ffffff;
+  --ej-pb-accent-hover: #1d4ed8;
+  --ej-pb-accent-text: #93c5fd;
+  --ej-pb-focus: #93c5fd;
+}
+
+/* colours — dark: AdminLTE (body.dark-mode, card #343a40) */
+body.dark-mode {
+  --ej-pb-ink: #f3f4f6;
+  --ej-pb-muted: #c0c7d1;            /* 6.76:1 on the card, 5.55:1 on a striped row */
+  --ej-pb-line: rgba(255, 255, 255, 0.12);
+  --ej-pb-line-strong: rgba(255, 255, 255, 0.3);
+  --ej-pb-surface: #343a40;
+  --ej-pb-subtle: #3f474e;
+  --ej-pb-hover: rgba(255, 255, 255, 0.05);
+  --ej-pb-receive: #4ade80;          /* 6.60:1 on the card */
+  --ej-pb-receive-bg: #052e16;
+  --ej-pb-receive-chip: #86efac;
+  --ej-pb-pay: #fca5a5;              /* 6.06:1 on the card */
+  --ej-pb-pay-bg: #450a0a;
+  --ej-pb-pay-chip: #fecaca;
+  --ej-pb-settled: #e5e7eb;
+  --ej-pb-settled-bg: #374151;
+  --ej-pb-accent: #2563eb;
+  --ej-pb-accent-ink: #ffffff;
+  --ej-pb-accent-hover: #1d4ed8;
+  --ej-pb-accent-text: #93c5fd;      /* 6.9:1 on the card */
+  --ej-pb-focus: #93c5fd;
+}
+
+/* ------------------------------------------------------------------ shared pieces */
+
+/* the legacy cell the exports read; never on screen */
+.ej-pb-export { display: none !important; }
+
+.ej-pb-sr {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0);
+  white-space: nowrap; border: 0;
+}
+
+.ej-pb-num { font-variant-numeric: tabular-nums; }
+.ej-pb-unit {
+  margin-left: var(--ej-pb-s-half);
+  font-size: max(var(--ej-pb-unit-scale), var(--ej-pb-fs-unit-min));
+  font-weight: 500;
+  color: var(--ej-pb-muted);
+  letter-spacing: 0.02em;
+}
+
+/* an amount: figure, then the chip under it, both at the end of the cell */
+.ej-pb-amt {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ej-pb-s-half);
+  white-space: nowrap;
+}
+.ej-pb-fig {
+  font-size: var(--ej-pb-fs-cell);
+  font-weight: var(--ej-pb-fw-figure);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ej-pb-ink);
+}
+.ej-pb-amt--receive .ej-pb-num { color: var(--ej-pb-receive); }
+.ej-pb-amt--pay .ej-pb-num { color: var(--ej-pb-pay); }
+.ej-pb-amt--settled .ej-pb-num { color: var(--ej-pb-muted); font-weight: 500; }
+
+.ej-pb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ej-pb-s-half);
+  padding: 2px var(--ej-pb-s-1);
+  border: 1px solid transparent;
+  border-radius: var(--ej-pb-radius-pill);
+  font-size: var(--ej-pb-fs-small);
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  transition: background-color var(--ej-pb-ease), color var(--ej-pb-ease);
+}
+.ej-pb-chip--receive { color: var(--ej-pb-receive-chip, var(--ej-pb-receive)); background: var(--ej-pb-receive-bg); }
+.ej-pb-chip--pay { color: var(--ej-pb-pay-chip, var(--ej-pb-pay)); background: var(--ej-pb-pay-bg); }
+.ej-pb-chip--settled { color: var(--ej-pb-settled); background: var(--ej-pb-settled-bg); }
+.ej-pb-chip-ico { font-weight: 700; }
+
+/* the party (L2) and its details (L3) */
+.ej-pb-party {
+  display: block;
+  font-size: var(--ej-pb-fs-name);
+  font-weight: var(--ej-pb-fw-name);
+  color: var(--ej-pb-ink) !important;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.ej-pb-party:hover { text-decoration: underline; text-underline-offset: 2px; }
+.ej-pb-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--ej-pb-fs-small);
+  font-weight: 400;
+  color: var(--ej-pb-muted);
+}
+.ej-pb-total-label {
+  font-size: var(--ej-pb-fs-small);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ej-pb-ink);
+}
+
+/* focus rings, hit areas (44 × 44 around a 32px control) */
+.ej-pb a:focus-visible, .ej-pb button:focus-visible,
+.ej-pb-party:focus-visible, .ej-pb-action:focus-visible {
+  outline: 2px solid var(--ej-pb-focus);
+  outline-offset: 2px;
+}
+.ej-pb-btn, .ej-pb-link, .ej-pb-icon-link, .ej-pb-action { position: relative; }
+.ej-pb-btn::after, .ej-pb-link::after, .ej-pb-icon-link::after, .ej-pb-action::after {
+  content: '';
+  position: absolute;
+  top: 50%; left: 50%;
+  width: max(100%, var(--ej-pb-target));
+  height: max(100%, var(--ej-pb-target));
+  transform: translate(-50%, -50%);
+}
+
+/* ------------------------------------------------------------------ summary strip */
+
+.ej-pb-summary {
+  display: grid;
+  grid-template-columns: minmax(260px, 5fr) 7fr;
+  gap: var(--ej-pb-s-2);
+  margin: var(--ej-pb-s-2) 0 var(--ej-pb-s-3);
+  color: var(--ej-pb-ink);
+}
+.ej-pb-summary p { margin: 0; }
+.ej-pb-hero, .ej-pb-tile, .ej-pb-metal {
+  background: var(--ej-pb-surface);
+  border: 1px solid var(--ej-pb-line);
+  border-radius: var(--ej-pb-radius);
+}
+.ej-pb-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--ej-pb-s-1);
+  padding: var(--ej-pb-s-3) var(--ej-pb-s-4);
+}
+.ej-pb-eyebrow {
+  font-size: var(--ej-pb-fs-small);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ej-pb-muted);
+}
+.ej-pb-hero-line, .ej-pb-metal-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ej-pb-s-1) var(--ej-pb-s-2);
+}
+.ej-pb-hero-fig {
+  font-size: var(--ej-pb-fs-hero);
+  font-weight: var(--ej-pb-fw-hero);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.ej-pb-hero-fig.ej-pb-amt--settled .ej-pb-num { font-weight: var(--ej-pb-fw-hero); }
+.ej-pb-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ej-pb-s-2);
+}
+.ej-pb-tile, .ej-pb-metal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ej-pb-s-half);
+  padding: var(--ej-pb-s-2);
+  min-width: 0;
+}
+.ej-pb-tile-fig, .ej-pb-metal-fig {
+  font-size: var(--ej-pb-fs-tile);
+  font-weight: var(--ej-pb-fw-figure);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ej-pb-tile--receive .ej-pb-eyebrow .ej-pb-chip-ico, .ej-pb-tile--receive .ej-pb-num { color: var(--ej-pb-receive); }
+.ej-pb-tile--pay .ej-pb-eyebrow .ej-pb-chip-ico, .ej-pb-tile--pay .ej-pb-num { color: var(--ej-pb-pay); }
+.ej-pb-tile--settled .ej-pb-num { color: var(--ej-pb-settled); }
+.ej-pb-tile-meta {
+  font-size: var(--ej-pb-fs-small);
+  color: var(--ej-pb-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ej-pb-metals {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--ej-pb-s-2);
+}
+.ej-pb-empty {
+  grid-column: 1 / -1;
+  padding: var(--ej-pb-s-2);
+  border-radius: var(--ej-pb-radius);
+  background: var(--ej-pb-settled-bg);
+  color: var(--ej-pb-settled);
+  font-size: var(--ej-pb-fs-name);
+}
+
+@media (max-width: 991.98px) {
+  .ej-pb-summary { grid-template-columns: 1fr; }
+}
+@media (max-width: 575.98px) {
+  .ej-pb-tiles { grid-template-columns: 1fr; }
+  .ej-pb-hero { padding: var(--ej-pb-s-2); }
+  .ej-pb-hero-fig { font-size: var(--ej-pb-fs-tile); }
+}
+
+/* ------------------------------------------------------------------ Classic (AdminLTE + DataTables) */
+
+.ej-pb-card {
+  border: 1px solid var(--ej-pb-line);
+  border-radius: var(--ej-pb-radius);
+  box-shadow: none;
+  background: var(--ej-pb-surface);
+  color: var(--ej-pb-ink);
+}
+.ej-pb-card > .card-header { border-bottom: 1px solid var(--ej-pb-line); background: transparent; }
+.ej-pb-filters { margin-bottom: var(--ej-pb-s-3); }
+
+.ej-pb-toggle {
+  height: var(--ej-pb-control);
+  padding: 0 var(--ej-pb-s-2);
+  border: 1px solid var(--ej-pb-line-strong);
+  border-radius: var(--ej-pb-radius-sm);
+  background: transparent;
+  color: var(--ej-pb-ink);
+  font-size: var(--ej-pb-fs-button);
+  font-weight: 600;
+  line-height: 1;
+  transition: background-color var(--ej-pb-ease), border-color var(--ej-pb-ease);
+}
+.ej-pb-toggle:hover { background: var(--ej-pb-hover); color: var(--ej-pb-ink); }
+.ej-pb-toggle[aria-pressed="true"] { background: var(--ej-pb-settled-bg); border-color: var(--ej-pb-settled-bg); color: var(--ej-pb-settled); }
+
+.ej-pb-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.ej-pb-table { color: var(--ej-pb-ink); border-collapse: collapse !important; }
+.ej-pb-table.table thead th {
+  border-top: 0;
+  border-bottom: 1px solid var(--ej-pb-line);
+  padding: var(--ej-pb-s-1) var(--ej-pb-s-2);
+  font-size: var(--ej-pb-fs-small);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ej-pb-muted);
+  white-space: nowrap;
+}
+.ej-pb-table.table td, .ej-pb-table.table tfoot th {
+  border-top: 1px solid var(--ej-pb-line);
+  padding: var(--ej-pb-s-2);
+  vertical-align: middle;
+}
+.ej-pb-table tbody tr { transition: background-color var(--ej-pb-ease); }
+.ej-pb-table tbody tr.ej-pb-row:hover { background: var(--ej-pb-hover); }
+.ej-pb-table .ej-pb-num-col, table.dataTable.ej-pb-table thead th.ej-pb-num-col { text-align: right; white-space: nowrap; }
+.ej-pb-table .ej-pb-actions-col { width: 1%; white-space: nowrap; }
+
+/* party type: a quiet section label (DataTables RowGroup) */
+.ej-pb-table tr.dtrg-group td, .ej-pb-table tr.dtrg-group th,
+table.dataTable.ej-pb-table tr.dtrg-group.dtrg-level-0 td, table.dataTable.ej-pb-table tr.dtrg-group.dtrg-level-0 th {
+  background: transparent !important;
+  border-top: 0;
+  padding: var(--ej-pb-s-3) var(--ej-pb-s-2) var(--ej-pb-s-1);
+  font-weight: 400;
+}
+.ej-pb-group-label {
+  font-size: var(--ej-pb-fs-small);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ej-pb-muted);
+}
+
+/* the GRAND TOTAL: the first footer row is the legacy one the exports read, the second the one shown */
+.ej-pb-table tfoot > tr:first-child { display: none; }
+.ej-pb-table tfoot > tr.ej-pb-total-row th {
+  text-align: right;
+  white-space: nowrap;
+  border-top: 2px solid var(--ej-pb-line-strong);
+  background: var(--ej-pb-subtle);
+  padding-top: var(--ej-pb-s-2);
+  padding-bottom: var(--ej-pb-s-2);
+  font-weight: 400;
+}
+.ej-pb-table tfoot > tr.ej-pb-total-row th:first-child { text-align: left; }
+.ej-pb-total-row .ej-pb-fig { font-size: 1rem; font-weight: var(--ej-pb-fw-hero); }
+
+/* the export buttons: quiet tools, not the loudest thing on the page */
+.ej-pb .dt-buttons .btn {
+  background: transparent;
+  border: 1px solid var(--ej-pb-line-strong);
+  color: var(--ej-pb-ink);
+  font-size: var(--ej-pb-fs-button);
+  font-weight: 600;
+  padding: 6px var(--ej-pb-s-2);
+  transition: background-color var(--ej-pb-ease);
+}
+.ej-pb .dt-buttons .btn:hover { background: var(--ej-pb-hover); }
+
+.ej-pb-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ej-pb-s-1);
+}
+.ej-pb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ej-pb-control);
+  padding: 0 var(--ej-pb-s-2);
+  border: 1px solid transparent;
+  border-radius: var(--ej-pb-radius-sm);
+  font-size: var(--ej-pb-fs-button);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none !important;
+  cursor: pointer;
+  transition: background-color var(--ej-pb-ease), border-color var(--ej-pb-ease), color var(--ej-pb-ease);
+}
+.ej-pb-btn--primary { background: var(--ej-pb-accent); color: var(--ej-pb-accent-ink) !important; }
+.ej-pb-btn--primary:hover { background: var(--ej-pb-accent-hover); }
+.ej-pb-btn--secondary { background: transparent; border-color: var(--ej-pb-line-strong); color: var(--ej-pb-accent-text) !important; }
+.ej-pb-btn--secondary:hover { background: var(--ej-pb-hover); }
+.ej-pb-link {
+  font-size: var(--ej-pb-fs-button);
+  font-weight: 600;
+  color: var(--ej-pb-accent-text) !important;
+  white-space: nowrap;
+}
+.ej-pb-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ej-pb-control);
+  height: var(--ej-pb-control);
+  border-radius: var(--ej-pb-radius-sm);
+  color: var(--ej-pb-muted) !important;
+  transition: background-color var(--ej-pb-ease), color var(--ej-pb-ease);
+}
+.ej-pb-icon-link:hover { background: var(--ej-pb-hover); color: var(--ej-pb-ink) !important; }
+
+/* ------------------------------------------------------------------ Filament */
+
+.fi-ta-row.ej-pb-total-row > td {
+  border-top: 2px solid var(--ej-pb-line-strong);
+  background: var(--ej-pb-subtle);
+}
+.fi-ta-row.ej-pb-total-row .ej-pb-fig { font-size: 1rem; font-weight: var(--ej-pb-fw-hero); }
+.fi-ta-row.ej-pb-row { transition: background-color var(--ej-pb-ease); }
+.ej-pb-action { white-space: nowrap; }
+
+/* ------------------------------------------------------------------ motion, print */
+
+@media (prefers-reduced-motion: reduce) {
+  .ej-pb-chip, .ej-pb-btn, .ej-pb-toggle, .ej-pb-icon-link, .ej-pb-table tbody tr, .fi-ta-row.ej-pb-row { transition: none; }
+}
+
+@media print {
+  .ej-pb-actions, .ej-pb-actions-col, .ej-pb-action, .ej-pb-toggle, .ej-pb-filters,
+  .dt-buttons, .dataTables_filter, .dataTables_info { display: none !important; }
+  .ej-pb-summary { margin: 0 0 var(--ej-pb-s-2); }
+  .ej-pb-hero, .ej-pb-tile, .ej-pb-metal { padding: var(--ej-pb-s-1) var(--ej-pb-s-2); break-inside: avoid; }
+  .ej-pb-chip { border-color: currentColor; background: transparent; }
+}

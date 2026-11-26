@@ -3,21 +3,25 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\HasMetalTabs;
+use App\Filament\Resources\Reminders\ReminderResource;
+use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
+use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Models\PartyType;
 use App\Services\PartyBalanceService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTabs;
+use App\Support\PartyBalanceDisplay;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
 use UnitEnum;
 
 /**
@@ -45,6 +49,11 @@ use UnitEnum;
  * balance beside the currency balance, its total of that metal only, and hides a party whose two figures
  * are both zero. A branch trading one metal has no tab bar and the
  * report as before. Twin: PartybalancesController.
+ *
+ * Look (App\Support\PartyBalanceDisplay, public/css/ej-party-balances.css): each balance shows its absolute
+ * value with a direction chip (positive = the party owes us = You'll receive), a summary strip above the
+ * table and per-row actions (Send Reminder / Record Payment / View Ledger) linking to existing screens.
+ * The figures, rows() and the Export file are exactly as before (exportSheets() exports the plain cells).
  */
 class PartyBalances extends ReportPage
 {
@@ -92,8 +101,167 @@ class PartyBalances extends ReportPage
                     ->viewData(fn (): array => ['tabs' => $this->metalTabLinks()])
                     ->visible(fn (): bool => $this->metalTabs()->show()),
                 EmbeddedSchema::make('filtersForm'),
+                // look only: the open tab's figures at a glance (App\Support\PartyBalanceDisplay::summary())
+                View::make('partials.party-balances-summary')
+                    ->viewData(fn (): array => $this->summaryData()),
                 EmbeddedTable::make(),
             ]);
+    }
+
+    /** The cells as they always were (the legacy HTML), not the chips: while an Export file is made. */
+    protected bool $plainCells = false;
+
+    /** @var array<string, array<array<string, mixed>>> figureRows() of this request, by filter */
+    protected array $figureRowsMemo = [];
+
+    /** The Export file holds the legacy cells exactly as before the chips. */
+    protected function exportSheets(): array
+    {
+        $this->plainCells = true;
+        try {
+            return parent::exportSheets();
+        } finally {
+            $this->plainCells = false;
+        }
+    }
+
+    /**
+     * figureRows() of the filters and tab shown, worked out once per request (the table and the summary
+     * strip read the same rows).
+     *
+     * @return array<array<string, mixed>>
+     */
+    protected function records(): array
+    {
+        $todate = is_string($this->filter('todate')) ? $this->filter('todate') : null;
+        $showzero = (bool) $this->filter('showzero');
+        $tabs = $this->metalTabs();
+        $key = serialize([$todate, $showzero, $tabs->current]);
+
+        return $this->figureRowsMemo[$key] ??= self::figureRows($todate, $showzero, $tabs);
+    }
+
+    /**
+     * The gram figures of a row by metal: "All metals" one per metal, else the tab's metal ("Metal"
+     * without a tab bar).
+     *
+     * @return array<string, float>
+     */
+    protected function metalLabels(array $fig): array
+    {
+        $tabs = $this->metalTabs();
+        if ($tabs->show() && $tabs->isAll()) {
+            $labels = [];
+            foreach ($tabs->metals() as $id => $label) {
+                $labels[$label] = (float) ($fig['metals'][$id] ?? 0.0);
+            }
+
+            return $labels;
+        }
+
+        return [($tabs->show() ? $tabs->label() : null) ?? 'Metal' => (float) $fig['metal']];
+    }
+
+    /** @return array<string, mixed> the data of partials.party-balances-summary */
+    protected function summaryData(): array
+    {
+        $rows = $this->records();
+        $total = end($rows)['_fig'];
+        $parties = [];
+        foreach ($rows as $row) {
+            if (isset($row['_id'])) {
+                $parties[] = ['currency_base' => $row['_fig']['currency_base'], 'metals' => $this->metalLabels($row['_fig'])];
+            }
+        }
+
+        return [
+            'summary' => PartyBalanceDisplay::summary($parties, $total['currency_base'], $this->metalLabels($total), self::amountAccuracy(), self::weightAccuracy()),
+            'baseCurrency' => (string) fetchcurrencyabb(1),
+            'amountAccuracy' => self::amountAccuracy(),
+            'weightAccuracy' => self::weightAccuracy(),
+            'showZero' => (bool) $this->filter('showzero'),
+        ];
+    }
+
+    /**
+     * What the row's actions follow (PartyBalanceDisplay::context()); none on the GRAND TOTAL.
+     *
+     * @return array{direction: ?string, source: ?string}
+     */
+    protected function rowContext(array $record): array
+    {
+        $fig = $record['_fig'] ?? null;
+        if ($fig === null || ($fig['total'] ?? false)) {
+            return ['direction' => null, 'source' => null];
+        }
+
+        return PartyBalanceDisplay::context($fig['currency'], array_values($this->metalLabels($fig)), self::amountAccuracy(), self::weightAccuracy());
+    }
+
+    /**
+     * An amount column: the absolute value with its direction chip on screen; the legacy cell (the
+     * record's own state) in the Export file and, hidden, beside the figure.
+     *
+     * @param  string  $kind  currency | metal (the one gram column) | metals ("All metals": $metal's column)
+     */
+    protected function amountColumn(string $name, string $label, string $kind, ?int $metal = null, ?string $metalLabel = null): TextColumn
+    {
+        return TextColumn::make($name)
+            ->label($label)
+            ->html()
+            ->alignEnd()
+            ->formatStateUsing(function ($state, array $record, self $livewire) use ($kind, $metal, $metalLabel): HtmlString {
+                $fig = $record['_fig'] ?? null;
+                if ($livewire->plainCells || $fig === null) {
+                    return new HtmlString((string) $state);
+                }
+
+                $total = (bool) ($fig['total'] ?? false);
+                if ($kind === 'currency') {
+                    $value = (float) $fig['currency'];
+                    $accuracy = self::amountAccuracy();
+                    $unit = (string) $fig['abb'];
+                } else {
+                    $value = $kind === 'metal' ? (float) $fig['metal'] : (float) ($fig['metals'][$metal] ?? 0.0);
+                    $accuracy = self::weightAccuracy();
+                    $unit = 'g';
+                }
+                $direction = PartyBalanceDisplay::direction($value, $accuracy);
+                $amount = number_format(abs($value), $accuracy);
+                $speech = match (true) {
+                    $total && $kind === 'currency' => 'Net balance of all parties: '.PartyBalanceDisplay::label($direction).' '.$amount.' '.$unit,
+                    $total => 'Net '.$metalLabel.' of all parties: '.PartyBalanceDisplay::label($direction).' '.$amount.' g',
+                    $kind === 'currency' => PartyBalanceDisplay::speech($direction, $amount, $unit, $fig['party']),
+                    default => PartyBalanceDisplay::speech($direction, $amount, 'g', $fig['party'], $metalLabel),
+                };
+                // a zero figure says "Settled" only on the money of a row that is settled throughout
+                $chip = $direction !== PartyBalanceDisplay::SETTLED || $total
+                    || ($kind === 'currency' && $livewire->rowContext($record)['direction'] === PartyBalanceDisplay::SETTLED);
+
+                return new HtmlString(PartyBalanceDisplay::amount($value, $accuracy, $unit, (string) $state, $speech, $chip));
+            });
+    }
+
+    /**
+     * The gram columns of the open tab with the chips (metalColumns(), without them, stays for Party
+     * Balances by Salesman).
+     *
+     * @return list<TextColumn>
+     */
+    protected function amountMetalColumns(MetalTabs $tabs): array
+    {
+        if ($tabs->show() && $tabs->isAll()) {
+            $columns = [];
+            foreach ($tabs->metals() as $id => $label) {
+                $columns[] = $this->amountColumn('metal_'.$id, $label.' Balance (g)', 'metals', (int) $id, $label);
+            }
+
+            return $columns;
+        }
+
+        $label = $tabs->show() ? $tabs->label() : null;
+
+        return [$this->amountColumn('metal', $label !== null ? $label.' Balance' : 'Metal Balance', 'metal', null, $label ?? 'metal')];
     }
 
     /** Party type name (tbl_party_type). */
@@ -109,6 +277,18 @@ class PartyBalances extends ReportPage
      * @return array<array<string, mixed>>
      */
     public static function rows(?string $todate, bool $showzero, ?MetalTabs $tabs = null): array
+    {
+        return array_map(fn (array $row): array => array_diff_key($row, ['_fig' => true]), self::figureRows($todate, $showzero, $tabs));
+    }
+
+    /**
+     * rows() with, on each row, the figures behind its cells under '_fig' (the same floats the cells and the
+     * GRAND TOTAL are printed from) — for the look of the page only (PartyBalanceDisplay: direction chips,
+     * the summary strip, the row actions); never shown as a column, so never exported.
+     *
+     * @return array<array<string, mixed>>
+     */
+    public static function figureRows(?string $todate, bool $showzero, ?MetalTabs $tabs = null): array
     {
         $weightAccuracy = self::weightAccuracy();
         $amountAccuracy = self::amountAccuracy();
@@ -174,6 +354,18 @@ class PartyBalances extends ReportPage
                 'metal' => self::weight($metalbalance),
                 ...self::metalCells($partymetals),
                 'currency' => self::amount($currencybalance, $amountAccuracy, $currencyabb),
+                '_fig' => [
+                    'party' => (string) $rowparty->party_name,
+                    'contact' => (string) $rowparty->contact_number,
+                    'branch' => (string) ($branchnames[(int) $rowparty->branch] ?? ''),
+                    'branch_id' => (int) $rowparty->branch,
+                    'type' => self::typeName($rowparty->type),
+                    'abb' => (string) $currencyabb,
+                    'metal' => (float) $metalbalance,
+                    'metals' => $partymetals,
+                    'currency' => (float) $currencybalance,
+                    'currency_base' => $currencybalance * (float) number_format((float) ($currencies[(int) $rowparty->currency]->exchange_rate ?? 0), $amountAccuracy),
+                ],
             ];
         }
 
@@ -184,6 +376,14 @@ class PartyBalances extends ReportPage
             'metal' => self::bold(self::weight($totalmetalbalance)),
             ...self::metalCells($totalmetals, true),
             'currency' => self::bold(self::baseMoney($totalcurrencybalance)),
+            '_fig' => [
+                'total' => true,
+                'abb' => (string) fetchcurrencyabb(1),
+                'metal' => (float) $totalmetalbalance,
+                'metals' => $totalmetals,
+                'currency' => (float) $totalcurrencybalance,
+                'currency_base' => (float) $totalcurrencybalance,
+            ],
         ];
 
         // "All metals": the metal_<id> columns instead of the one Metal Balance
@@ -229,29 +429,90 @@ class PartyBalances extends ReportPage
     public function table(Table $table): Table
     {
         $tabs = $this->metalTabs();
+        $direction = fn (array $record): ?string => $this->rowContext($record)['direction'];
+        $source = fn (array $record): ?string => $this->rowContext($record)['source'];
+        // the existing screens a row links to, each only for a user who may open it
+        $canReminder = ReminderResource::canAccess() && ReminderResource::canCreate();
+        $canMoney = TransactionCurrencyResource::canAccess() && TransactionCurrencyResource::canCreate();
+        $canMetal = LegacyAccess::allows('entertransactionm') && TransactionMetalResource::canAccess();
+        $mayPay = fn (array $record): bool => $source($record) === 'metal' ? $canMetal : $canMoney;
+        // money: Enter Transaction with Receive (2) / Pay (1) and the party's branch preset; metal: Enter Transaction (metal)
+        $paymentUrl = fn (array $record, int $type): string => $source($record) === 'metal'
+            ? TransactionMetalResource::createUrl()
+            : TransactionCurrencyResource::getUrl('index', ['action' => 'create', 'actionArguments' => ['type' => $type, 'branch' => $record['_fig']['branch_id']]]);
 
         return $table
-            ->records(fn (): array => self::rows(
-                is_string($this->filter('todate')) ? $this->filter('todate') : null,
-                (bool) $this->filter('showzero'),
-                $tabs,
-            ))
+            ->records(fn (): array => $this->records())
             ->paginated(false)
             ->striped()
+            ->recordClasses(fn (array $record): string => isset($record['_id'])
+                ? 'ej-pb-row ej-pb-row--'.$direction($record)
+                : 'ej-pb-total-row')
             ->columns([
-                self::cell('type', 'Type'),
-                self::cell('name', 'Name')->wrap(),
+                TextColumn::make('type')
+                    ->label('Type')
+                    ->html()
+                    ->formatStateUsing(fn ($state, self $livewire): HtmlString => new HtmlString($livewire->plainCells
+                        ? (string) $state
+                        : '<span class="ej-pb-meta">'.strip_tags((string) $state).'</span>')),
+                TextColumn::make('name')
+                    ->label('Name')
+                    ->html()
+                    ->wrap()
+                    ->formatStateUsing(function ($state, array $record, self $livewire): HtmlString {
+                        $fig = $record['_fig'] ?? null;
+                        if ($livewire->plainCells || $fig === null) {
+                            return new HtmlString((string) $state);
+                        }
+                        if ($fig['total'] ?? false) {
+                            return new HtmlString('<span class="ej-pb-export" hidden>'.$state.'</span><span class="ej-pb-total-label">Grand total</span>');
+                        }
+
+                        // the party (its statement) first, then branch · number · currency, quiet
+                        return new HtmlString('<span class="ej-pb-export" hidden>'.$state.'</span>'
+                            .'<a class="ej-pb-party" href="'.e(url('/partystatement?id='.$record['_id'])).'">'.e($fig['party']).'</a>'
+                            .'<span class="ej-pb-meta">'.e(implode(' · ', array_filter([$fig['branch'], $fig['contact'], $fig['abb']], 'strlen'))).'</span>');
+                    }),
                 // "All metals": a gram column per metal; a metal tab names its metal
-                ...self::metalColumns($tabs),
-                self::cell('currency', 'Currency Balance'),
+                ...$this->amountMetalColumns($tabs),
+                $this->amountColumn('currency', 'Currency Balance', 'currency'),
             ])
             ->recordActions([
+                // owed to us: a reminder first, then the receipt
+                Action::make('reminder')
+                    ->label('Send Reminder')
+                    ->button()
+                    ->size('sm')
+                    ->color('primary')
+                    ->extraAttributes(['class' => 'ej-pb-action'])
+                    ->url(fn (): string => ReminderResource::getUrl('create'))
+                    ->visible(fn (array $record): bool => $canReminder && $direction($record) === PartyBalanceDisplay::RECEIVE),
+                Action::make('receive')
+                    ->label('Record Payment')
+                    ->button()
+                    ->outlined()
+                    ->size('sm')
+                    ->color('gray')
+                    ->extraAttributes(['class' => 'ej-pb-action'])
+                    ->url(fn (array $record): string => $paymentUrl($record, 2))
+                    ->visible(fn (array $record): bool => $direction($record) === PartyBalanceDisplay::RECEIVE && $mayPay($record)),
+                // we owe: the payment
+                Action::make('pay')
+                    ->label('Record Payment')
+                    ->button()
+                    ->size('sm')
+                    ->color('primary')
+                    ->extraAttributes(['class' => 'ej-pb-action'])
+                    ->url(fn (array $record): string => $paymentUrl($record, 1))
+                    ->visible(fn (array $record): bool => $direction($record) === PartyBalanceDisplay::PAY && $mayPay($record)),
+                // settled: the party statement (the link the report always had; elsewhere the party's name)
                 Action::make('statement')
-                    ->label('Statement')
-                    ->icon(Heroicon::OutlinedEye)
-                    ->color('info')
+                    ->label('View Ledger')
+                    ->link()
+                    ->size('sm')
+                    ->extraAttributes(['class' => 'ej-pb-action'])
                     ->url(fn (array $record) => url('/partystatement?id='.$record['_id']))
-                    ->visible(fn (array $record) => ($record['_id'] ?? null) !== null),
+                    ->visible(fn (array $record) => ($record['_id'] ?? null) !== null && $direction($record) === PartyBalanceDisplay::SETTLED),
             ]);
     }
 }

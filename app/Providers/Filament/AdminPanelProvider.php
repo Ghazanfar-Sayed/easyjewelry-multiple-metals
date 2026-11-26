@@ -7,6 +7,7 @@ use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\BranchStock;
 use App\Filament\Pages\DailyReport;
 use App\Filament\Pages\Help;
+use App\Filament\Pages\Reports\PartyBalances;
 use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Services\SiteConfig;
@@ -327,6 +328,8 @@ class AdminPanelProvider extends PanelProvider
                 .self::stylesheet('ej-filament-layout.css')
                 // the Home page and the "+ New" menu (shared with the classic layout)
                 .self::stylesheet('ej-home.css'))
+            // Party Balances only: its tokens, direction chips and summary strip (shared with the classic page)
+            ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): string => self::stylesheet('ej-party-balances.css'), scopes: PartyBalances::class)
             // The sidebar centers (CENTERS): registers its Alpine store on alpine:init, so it loads in the <head>.
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => self::railDefaultScript().self::script('ej-sidebar-sections.js'))
             // The classic navbar's rate bar (Spot $, 22K g/AED, per-karat rates) in the panel
