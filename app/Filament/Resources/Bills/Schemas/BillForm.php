@@ -352,11 +352,11 @@ class BillForm
             ]);
     }
 
-    /** The bill's money (Fix = total, Unfix = total making) less its payment rows, from the form. */
+    /** The bill's money (Fix and Unfix + Hedge = total, Unfix = total making) less its payment rows, from the form. */
     protected static function owedAfterPayments(Get $get): float
     {
         $totals = BillMath::totals((array) ($get('details') ?? []), $get('roundoff'), (array) ($get('payments') ?? []));
-        $amount = SupplierCredit::amountOf((int) $get('billtype'), $totals['total'], BillMath::headerTotalMaking($totals['subtotalmaking'], $get('billtax')));
+        $amount = SupplierCredit::amountOf((int) $get('billtype'), $totals['total'], BillMath::headerTotalMaking($totals['subtotalmaking'], $get('billtax')), $get('billhedgetype'));
 
         return max(0.0, $amount - $totals['totalpayment']);
     }

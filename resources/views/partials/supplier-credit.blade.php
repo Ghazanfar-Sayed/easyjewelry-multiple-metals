@@ -60,10 +60,13 @@
     return number($('#suppliercredit').val());
   };
 
-  /** what the bill still owes after its payment rows: Fix = total, Unfix = total making (with VAT on a tax bill) */
+  /**
+   * what the bill still owes after its payment rows: Fix = total, Unfix = total making (with VAT on a tax
+   * bill), Unfix + Hedge = total like Fix (the hedge prices the gold: App\Support\SupplierCredit::amountOf)
+   */
   function owedAfterPayments() {
     var amount = number($('#totalamountshow').val());
-    if ($('#billtype').val() == 1) {
+    if ($('#billtype').val() == 1 && $('#billhedgetype').val() != 1) {
       var making = 0;
       $('.ptotalmaking').each(function () { making += number($(this).val()); });
       amount = $('#billtax').val() == 1 ? making * (1 + vatRate / 100) : making;

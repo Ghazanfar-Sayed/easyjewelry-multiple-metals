@@ -140,6 +140,9 @@ class EditbillwholesaleController extends PageController
         if ((int) $request->input('billtax') == 1) {
             $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
         }
+        // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the bill (App\Support\HedgeFixing::totalMaking)
+        $totalmaking = HedgeFixing::totalMaking($request->input('billtype'), $request->input('billhedgetype'), $request->input('billtax'), (float) $subtotalmaking, (float) $totalmaking,
+            $request->input('totalamountshow', 0), $request->input('subtotalamountshow', 0), $request->input('roundingamount', 0));
 
         try {
             DB::transaction(function () use (

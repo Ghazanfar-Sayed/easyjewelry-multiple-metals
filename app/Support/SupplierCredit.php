@@ -35,16 +35,20 @@ final class SupplierCredit
     /** "Every date" for the balance: future-dated documents count too, so no credit is used twice. */
     private const ALL_DATES = '9999-12-31';
 
-    /** The money a bill charges its supplier — the "Credited" figure of the printed bill: Fix = total, Unfix = total making. */
+    /**
+     * The money a bill owes its supplier — the most supplier credit can settle: Fix = total, Unfix = total
+     * making, Unfix + Hedge = total like Fix (the hedge's Buy fixing prices the gold, so the supplier is
+     * owed metal value + making + VAT: App\Support\HedgeFixing).
+     */
     public static function billAmount(object $bill): float
     {
-        return self::round((int) ($bill->billtype ?? 0) === 1 ? (float) ($bill->totalmaking ?? 0) : (float) ($bill->total ?? 0));
+        return self::amountOf((int) ($bill->billtype ?? 0), (float) ($bill->total ?? 0), (float) ($bill->totalmaking ?? 0), $bill->billhedgetype ?? null);
     }
 
-    /** The money of a bill being entered: Fix = total, Unfix = total making. */
-    public static function amountOf(int $billtype, float $total, float $totalmaking): float
+    /** The money of a bill being entered: Fix = total, Unfix = total making, Unfix + Hedge = total. */
+    public static function amountOf(int $billtype, float $total, float $totalmaking, mixed $billhedgetype = null): float
     {
-        return self::round($billtype === 1 ? $totalmaking : $total);
+        return self::round($billtype === 1 && ! HedgeFixing::raises($billtype, $billhedgetype) ? $totalmaking : $total);
     }
 
     /** Paid on a saved bill with payment rows (cash, card, Zelle, cheque, bank wire). */
@@ -199,7 +203,7 @@ final class SupplierCredit
     /**
      * The classic bill pages (enterbill, enterbill1, enterbillwholesale, editbill, editbillwholesale):
      * the posted `suppliercredit`, checked by guard() against the post after
-     * ClassicDocumentInput::normalize() — the bill's money is its total (Fix) or the total making the
+     * ClassicDocumentInput::normalize() — the bill's money is its total (Fix, Unfix + Hedge) or the total making the
      * controller works out (Unfix), its payments the posted payment rows, and `suppliercreditparty`
      * the supplier whose credit the page loaded. Call inside the saving transaction.
      *
@@ -216,7 +220,7 @@ final class SupplierCredit
         }
 
         $paid = array_sum(array_map(fn ($v) => InvoiceMath::num($v), array_values((array) $request->input('paymentamount', []))));
-        $billAmount = self::amountOf((int) $request->input('billtype'), InvoiceMath::num($request->input('totalamountshow', 0)), $totalmaking);
+        $billAmount = self::amountOf((int) $request->input('billtype'), InvoiceMath::num($request->input('totalamountshow', 0)), $totalmaking, $request->input('billhedgetype'));
 
         self::guard((int) $request->input('party'), $branch, (int) $request->input('currency'), $amount, $billAmount, $paid, $billId, $request->input('suppliercreditparty'));
 
@@ -262,14 +266,18 @@ final class SupplierCredit
             ->where(fn ($q) => $q->where('billidpaid', $id)->orWhere('billidpaidvat', $id))
             ->selectRaw('coalesce(sum(case when type = 1 then amount when type = 2 then -amount else 0 end), 0) as v')->value('v');
 
-        return -self::billAmount($bill) + $hedge + $payments;
+        // the bill itself moves the balance by Fix total / Unfix total making (a hedged one too: its
+        // fixing, counted above, adds the metal value), not by billAmount()
+        $document = (int) ($bill->billtype ?? 0) === 1 ? (float) ($bill->totalmaking ?? 0) : (float) ($bill->total ?? 0);
+
+        return -$document + $hedge + $payments;
     }
 
     /** What is still open on the supplier's other bills (amount less payment rows and credit, never below 0). */
     private static function openOnOtherBills(int $party, int $exceptBill): float
     {
         $bills = DB::table('tbl_bill')->where('party', $party)->where('id', '!=', $exceptBill)
-            ->get(['id', 'billtype', 'total', 'totalmaking', 'supplier_credit']);
+            ->get(['id', 'billtype', 'billhedgetype', 'total', 'totalmaking', 'supplier_credit']);
 
         $paid = [];
         foreach ($bills->pluck('id')->chunk(1000) as $chunk) {

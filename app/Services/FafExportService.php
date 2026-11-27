@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\Countries;
+use App\Support\HedgeFixing;
 use App\Support\ReturnNote;
 use App\Support\SoftwareIdentity;
 use App\Support\TaxCodeStamper;
@@ -243,15 +244,16 @@ class FafExportService
             ->selectRaw("h.id, h.date, h.{$typeColumn} as doctype, h.{$taxColumn} as tax, h.{$refColumn} as ref, h.exchangerate as rate,"
                 ." c.currency_abbreviation as currency, c.primary_currency as base{$customs}{$debit},"
                 .' p.party_name, p.trn, p.country,'
-                .' d.description, d.subtotal, d.totalmaking, d.vat, d.vat_code')
+                .' d.description, d.subtotal, d.totalmaking, d.vat, d.vat_code,'
+                // the value of a line: Fix (and Unfix + Hedge, taxed like Fix: App\Support\HedgeFixing) its subtotal, Unfix its making
+                .' case when '.HedgeFixing::pricedSql('h', $typeColumn, HedgeFixing::COLUMNS[$header] ?? null).' then 1 else 0 end as priced')
             ->get();
 
         $lines = [];
         $lineNo = [];
         foreach ($rows as $r) {
-            $fix = (int) $r->doctype === 2;
             $rate = (float) $r->rate ?: 1.0;
-            $fcy = (float) ($fix ? $r->subtotal : $r->totalmaking) * $sign;
+            $fcy = (float) ((int) $r->priced === 1 ? $r->subtotal : $r->totalmaking) * $sign;
             $vatFcy = ((int) $r->tax === 1 ? (float) $r->vat : 0.0) * $sign;
             $foreign = (int) $r->base !== 1 && abs($rate - 1.0) > 0.0000001;
             $lineNo[$r->id] = ($lineNo[$r->id] ?? 0) + 1;

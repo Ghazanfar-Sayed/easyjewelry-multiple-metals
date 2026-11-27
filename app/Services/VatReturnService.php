@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Support\ClosingDate;
 use App\Support\Emirates;
+use App\Support\HedgeFixing;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxCodeStamper;
 use Illuminate\Support\Facades\DB;
@@ -124,6 +125,8 @@ class VatReturnService
                 ->orderBy('h.date')->orderBy('h.id')->orderBy('d.id')
                 ->selectRaw("h.id, h.date, h.party, h.branch, h.exchangerate as rate, h.{$typeColumn} as doctype, h.{$taxColumn} as tax,"
                     .' h.total, h.subtotal, h.roundoff, h.totalmaking, h.subtotalmaking'.$customs.','
+                    // the taxable amount of a line: Fix (and Unfix + Hedge, taxed like Fix: App\Support\HedgeFixing) its subtotal, Unfix its making
+                    .' case when '.HedgeFixing::pricedSql('h', $typeColumn, HedgeFixing::COLUMNS[$header] ?? null).' then 1 else 0 end as priced,'
                     .' d.id as line, d.description, d.subtotal as lsubtotal, d.totalmaking as lmaking, d.vat as lvat, d.vat_code')
                 ->get()
                 ->groupBy('id');
@@ -135,6 +138,7 @@ class VatReturnService
                 // No. 8 of 2017 on VAT, Art. 69), never at the rate of the payment that settled it
                 $rate = (float) $first->rate ?: 1.0;
                 $fix = (int) $first->doctype === 2;
+                $priced = (int) $first->priced === 1;
                 $taxable = (int) $first->tax === 1;
                 $document = [
                     'kind' => $kind, 'id' => (int) $first->id, 'document' => self::LABELS[$kind].' #'.$first->id,
@@ -143,7 +147,7 @@ class VatReturnService
 
                 // goods through UAE customs: the whole bill (or its debit note) is an import, box 6 and box 10
                 if ($kind === 'bill' && trim((string) ($first->customs_declaration_no ?? '')) !== '') {
-                    $amount = $documentLines->sum(fn ($l) => (float) ($fix ? $l->lsubtotal : $l->lmaking)) * $rate;
+                    $amount = $documentLines->sum(fn ($l) => (float) ($priced ? $l->lsubtotal : $l->lmaking)) * $rate;
                     $vat = (float) $first->import_vat_paid;
                     $add('6', $amount, $vat, $document + ['code' => 'IMPORT', 'description' => 'Customs declaration '.$first->customs_declaration_no]);
                     $add('10', $amount, $vat, $document + ['code' => 'IMPORT', 'description' => 'Import VAT recovered']);
@@ -160,7 +164,7 @@ class VatReturnService
 
                 foreach ($documentLines as $l) {
                     $code = (string) $l->vat_code;
-                    $amount = (float) ($fix ? $l->lsubtotal : $l->lmaking) * $rate * $sign;
+                    $amount = (float) ($priced ? $l->lsubtotal : $l->lmaking) * $rate * $sign;
                     $vat = ($taxable ? (float) $l->lvat : 0.0);
                     if ($vat != 0.0 && abs($rounding) >= 0.0001) {
                         $vat += $rounding;
