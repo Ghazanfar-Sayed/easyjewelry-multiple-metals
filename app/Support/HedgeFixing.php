@@ -21,8 +21,27 @@ use App\Filament\Support\InvoiceMath;
  * document needs a rate above 0. A Fix document is priced already: Hedge on it is refused (it used to
  * book the grams back as if the document were Unfix). Sales and purchase returns carry no hedge.
  *
+ * VAT: a hedged document is taxed exactly like the Fix document it amounts to. Its lines carry VAT on
+ * their whole subtotal (metal value + making), by the same tax codes and rules as a Fix line, and that
+ * VAT is posted ONCE, on the document: its total making (the money the document itself charges the
+ * party: tbl_bill / tbl_invoice.totalmaking) is the making plus the document's whole VAT, the Fix figure
+ * total − subtotal + roundoff (totalMaking()). The fixing carries the metal value only, VAT-free like
+ * every fixing. So, with VAT on (V + making):
+ *
+ *   sales invoice   Dr Customer   making + VAT    Cr Sales — Making  making    Cr VAT Payable  VAT
+ *   its Sell fixing Dr Customer   V               Cr Metal Fixing — Sell  V
+ *   purchase bill   Dr Purchases — Making  making  Dr VAT Payable (input)  VAT   Cr Supplier  making + VAT
+ *   its Buy fixing  Dr Metal Fixing — Buy  V       Cr Supplier  V
+ *
+ * and the party ends with V + making + VAT, as on the Fix document. Every report that reads the VAT of
+ * an Unfix document (totalmaking − subtotalmaking: Trial Balance, VAT registers, VAT return, e-invoicing
+ * register) then reads that VAT; the ones that take an Unfix line's taxable amount as its making take a
+ * hedged line's subtotal, like a Fix line (priced() / pricedSql()). An Unfix document without a hedge
+ * keeps VAT on the making only.
+ *
  * Fixings saved before this rule are not changed; `php artisan ej:hedge-audit` lists the ones that
- * went the other way, and saving such a document again raises its fixing the way above.
+ * went the other way (and hedged documents saved without the VAT on the metal value), and saving such a
+ * document again raises its fixing and works out its total making the way above.
  */
 final class HedgeFixing
 {
@@ -42,6 +61,12 @@ final class HedgeFixing
 
     public const WITHOUT = 2;
 
+    /** The hedge column of a document kind / header table; sales and purchase returns have none. */
+    public const COLUMNS = [
+        'bill' => 'billhedgetype', 'invoice' => 'invoicehedgetype',
+        'tbl_bill' => 'billhedgetype', 'tbl_invoice' => 'invoicehedgetype',
+    ];
+
     /** The fixing type a hedged 'bill' or 'invoice' raises. */
     public static function type(string $document): int
     {
@@ -52,6 +77,44 @@ final class HedgeFixing
     public static function raises(mixed $documentType, mixed $hedge): bool
     {
         return (int) $hedge === self::HEDGE && (int) $documentType === self::UNFIX;
+    }
+
+    /**
+     * Whether the document's lines are taxed and reported on their whole subtotal (metal value + making)
+     * like a Fix document: Fix, or Unfix + Hedge. A plain Unfix line's taxable amount is its making.
+     */
+    public static function priced(mixed $documentType, mixed $hedge): bool
+    {
+        return (int) $documentType === self::FIX || self::raises($documentType, $hedge);
+    }
+
+    /** priced() in SQL for the header alias $alias; $hedgeColumn null (returns) = Fix only. */
+    public static function pricedSql(string $alias, string $typeColumn, ?string $hedgeColumn): string
+    {
+        $fix = "{$alias}.{$typeColumn} = ".self::FIX;
+        if ($hedgeColumn === null) {
+            return "({$fix})";
+        }
+
+        return "({$fix} or ({$alias}.{$typeColumn} = ".self::UNFIX." and {$alias}.{$hedgeColumn} = ".self::HEDGE.'))';
+    }
+
+    /**
+     * The header total making (tbl_bill / tbl_invoice.totalmaking) to store. Unfix + Hedge on a taxed
+     * document ($tax = 1): the making plus the document's whole VAT as a Fix document works it out
+     * (total − subtotal + roundoff), so the VAT on the metal value is posted once, on the document.
+     * Any other document: $totalmaking as the caller worked it out (making, + VAT on the making when taxed).
+     */
+    public static function totalMaking(mixed $documentType, mixed $hedge, mixed $tax, float $subtotalmaking, float $totalmaking, mixed $total, mixed $subtotal, mixed $roundoff): float
+    {
+        if (! self::raises($documentType, $hedge)) {
+            return $totalmaking;
+        }
+        if ((int) $tax !== 1) {
+            return $subtotalmaking;
+        }
+
+        return $subtotalmaking + (InvoiceMath::num($total) - InvoiceMath::num($subtotal) + InvoiceMath::num($roundoff));
     }
 
     /** Why the document cannot be hedged, or null; $field = 'hedge' or 'rate' says which input is at fault. */

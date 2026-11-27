@@ -146,6 +146,9 @@ class EditinvoiceController extends PageController
             if ($request->input('invoicetax') == 1) {
                 $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
             }
+            // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the invoice (App\Support\HedgeFixing::totalMaking)
+            $totalmaking = HedgeFixing::totalMaking($request->input('invoicetype'), $request->input('invoicehedgetype'), $request->input('invoicetax'), (float) $subtotalmaking, (float) $totalmaking,
+                $request->input('totalamountshow', 0), $request->input('subtotalamountshow', 0), $request->input('roundingamount', 0));
 
             // Casts: ConvertEmptyStringsToNull turns a blank optional field (Invoice Ref, Rounding,
             // Credit) into NULL, which these NOT NULL columns reject; legacy stored '' / 0 instead.

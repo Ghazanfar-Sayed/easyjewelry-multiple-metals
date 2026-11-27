@@ -316,11 +316,13 @@ class InvoiceSaver
         $subtotalmaking = array_sum(array_column($items, 'totalmaking'));
 
         // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
-        if (TaxCodeOverride::anyIn($items)) {
-            return [$subtotalmaking, TaxCodeOverride::totalMaking($items, $subtotalmaking, (int) ($data['invoicetax'] ?? 1) === 1)];
-        }
+        $totalmaking = TaxCodeOverride::anyIn($items)
+            ? TaxCodeOverride::totalMaking($items, $subtotalmaking, (int) ($data['invoicetax'] ?? 1) === 1)
+            : InvoiceMath::invoiceTotalMaking($subtotalmaking, $data['invoicetax'] ?? 1);
 
-        return [$subtotalmaking, InvoiceMath::invoiceTotalMaking($subtotalmaking, $data['invoicetax'] ?? 1)];
+        // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the invoice (App\Support\HedgeFixing::totalMaking)
+        return [$subtotalmaking, HedgeFixing::totalMaking($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null, $data['invoicetax'] ?? 1, (float) $subtotalmaking,
+            (float) $totalmaking, $data['total'] ?? 0, $data['subtotal'] ?? 0, $data['roundingamount'] ?? 0)];
     }
 
     protected static function insertLines(int $invoiceId, array $items, int $branch): void

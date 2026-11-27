@@ -79,6 +79,9 @@ final class BillWriter
         $data['vat'] = $totals['vat'];
         $data['roundoff'] = BillMath::n($data['roundoff'] ?? 0);
         $data['total'] = $totals['total'];
+        // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the bill (App\Support\HedgeFixing::totalMaking)
+        $data['totalmaking'] = HedgeFixing::totalMaking($data['billtype'] ?? null, $data['billhedgetype'] ?? null, $header['billtax'], (float) $data['subtotalmaking'],
+            (float) $data['totalmaking'], $data['total'], $data['subtotal'], $data['roundoff']);
         $data['metalozrate'] = $header['metalozrate'];
         $data['metalgrate'] = BillMath::n($data['metalgrate'] ?? 0);
         $data['metalexchangerate'] = BillMath::n($data['metalexchangerate'] ?? 0);
@@ -154,7 +157,7 @@ final class BillWriter
                 (int) $data['branch'],
                 (int) ($data['currency'] ?? 0),
                 (float) ($data['supplier_credit'] ?? 0),
-                SupplierCredit::amountOf((int) $data['billtype'], (float) $data['total'], (float) $data['totalmaking']),
+                SupplierCredit::amountOf((int) $data['billtype'], (float) $data['total'], (float) $data['totalmaking'], $data['billhedgetype'] ?? null),
                 $paid,
                 $billId,
             );
