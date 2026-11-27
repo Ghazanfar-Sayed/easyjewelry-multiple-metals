@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
+use App\Support\MakingVat;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
@@ -101,6 +102,8 @@ class EditpurchasereturnController extends PageController
         if ((int) $request->input('purchasereturntax') == 1) {
             $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
         }
+        // an Unfix document's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
+        $totalmaking = MakingVat::fromRequest($request, 'purchasereturntype', 'purchasereturntax', (float) $subtotalmaking, (float) $totalmaking);
 
         $editbranch = (int) $request->input('editpurchasereturnbranch');
 

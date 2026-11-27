@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
+use App\Support\MakingVat;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -119,6 +120,8 @@ class EditsalesreturnController extends PageController
                 if ((int) $request->input('salesreturntax') == 1) {
                     $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
                 }
+                // an Unfix document's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
+                $totalmaking = MakingVat::fromRequest($request, 'salesreturntype', 'salesreturntax', (float) $subtotalmaking, (float) $totalmaking);
 
                 DB::table('tbl_sales_return')->where('id', $id)->update([
                     'salesreturntype' => (int) $request->input('salesreturntype'),

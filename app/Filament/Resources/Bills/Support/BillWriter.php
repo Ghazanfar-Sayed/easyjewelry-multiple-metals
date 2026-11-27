@@ -9,6 +9,7 @@ use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\HedgeFixing;
+use App\Support\MakingVat;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -75,6 +76,8 @@ final class BillWriter
             // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
             ? TaxCodeOverride::totalMaking($details, $totals['subtotalmaking'], $header['billtax'] === 1)
             : BillMath::headerTotalMaking($totals['subtotalmaking'], $header['billtax']);
+        // an Unfix bill's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
+        $data['totalmaking'] = MakingVat::total($data['billtype'] ?? null, $header['billtax'], $details, (float) $totals['subtotalmaking'], (float) $data['totalmaking']);
         $data['subtotal'] = $totals['subtotal'];
         $data['vat'] = $totals['vat'];
         $data['roundoff'] = BillMath::n($data['roundoff'] ?? 0);

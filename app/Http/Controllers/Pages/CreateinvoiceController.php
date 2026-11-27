@@ -11,6 +11,7 @@ use App\Support\EInvoiceReceivedUi;
 use App\Support\HedgeFixing;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
+use App\Support\MakingVat;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -130,6 +131,8 @@ class CreateinvoiceController extends PageController
         if ($request->input('invoicetax') == 1) {
             $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
         }
+        // an Unfix document's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
+        $totalmaking = MakingVat::fromRequest($request, 'invoicetype', 'invoicetax', (float) $subtotalmaking, (float) $totalmaking);
         // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the invoice (App\Support\HedgeFixing::totalMaking)
         $totalmaking = HedgeFixing::totalMaking($request->input('invoicetype'), $request->input('invoicehedgetype'), $request->input('invoicetax'), (float) $subtotalmaking, (float) $totalmaking,
             $request->input('totalamountshow', 0), $request->input('subtotalamountshow', 0), $request->input('roundingamount', 0));

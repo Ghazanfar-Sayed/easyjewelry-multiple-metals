@@ -147,7 +147,9 @@ class DebitNote
                 'exchangerate' => (float) $invoice->exchangerate ?: 1,
                 'totalquantity' => count($lines), 'totalgweight' => 0, 'totalpweight' => 0,
                 'subtotalmaking' => $subtotal,
-                'totalmaking' => InvoiceMath::invoiceTotalMaking($subtotal, $invoice->invoicetax),
+                // on an Unfix invoice the VAT on the making follows each line: none on a non-taxable charge (MakingVat)
+                'totalmaking' => MakingVat::total($invoice->invoicetype, $invoice->invoicetax, array_map(fn (array $l) => ['totalmaking' => $l['amount'], 'vat' => $l['vat']], $lines),
+                    (float) $subtotal, InvoiceMath::invoiceTotalMaking($subtotal, $invoice->invoicetax)),
                 'subtotal' => $subtotal,
                 'vat' => $vat,
                 'roundoff' => 0,

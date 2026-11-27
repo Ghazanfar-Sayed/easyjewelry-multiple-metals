@@ -175,13 +175,11 @@ class HedgeVatLikeFixTest extends TestCase
                     }
                     $this->assertNotEmpty($hedge['faf'], $label.' Hedge: in the FTA Audit File');
 
-                    // an Unfix document without a hedge: VAT on the making only, grams owed (a taxed Unfix document
-                    // keeps its legacy VAT on the whole making even when its only line is zero rated: unchanged here)
-                    if ($vat !== 'ZR') {
-                        $this->assertEqualsWithDelta($makingTax, $unfix['docvat'], 0.005, $label.' Unfix: VAT on the making');
-                        $this->assertEqualsWithDelta($sign * ($m + $makingTax), $unfix['money'], 0.01, $label.' Unfix: party money');
-                        $this->assertEqualsWithDelta($vatSign * $makingTax, $unfix['tbvat'], 0.005, $label.' Unfix: Trial Balance VAT Payable');
-                    }
+                    // an Unfix document without a hedge: VAT on the making only (none on a zero-rated line's
+                    // making: App\Support\MakingVat), grams owed
+                    $this->assertEqualsWithDelta($makingTax, $unfix['docvat'], 0.005, $label.' Unfix: VAT on the making');
+                    $this->assertEqualsWithDelta($sign * ($m + $makingTax), $unfix['money'], 0.01, $label.' Unfix: party money');
+                    $this->assertEqualsWithDelta($vatSign * $makingTax, $unfix['tbvat'], 0.005, $label.' Unfix: Trial Balance VAT Payable');
                     $this->assertEqualsWithDelta($sign * self::GRAMS, $unfix['grams'], 0.001, $label.' Unfix: grams owed');
                     $this->assertSame([$vat], $unfix['codes'], $label.' Unfix: line code');
                     foreach ($unfix['return'] as $box => [$amount]) {
