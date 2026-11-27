@@ -597,7 +597,7 @@ class SalesReturnForm
         return Placeholder::make($name)
             ->label($label)
             ->content(function (Get $get) use ($format) {
-                $totals = ReturnMath::totals((array) ($get('details') ?? []), $get('roundoff'), $get('salesreturntax'));
+                $totals = ReturnMath::totals((array) ($get('details') ?? []), $get('roundoff'), $get('salesreturntax'), $get('salesreturntype'));
 
                 return $format($totals, fetchcurrencyabb($get('currency')) ?? '');
             });

@@ -393,7 +393,8 @@ class TaxCodeOverride
      * FTA plan R1.1: a document with an overridden line has its making incl. VAT (header totalmaking, the
      * VAT of an unfix document) worked out line by line — the making plus the VAT rate on the making of
      * every line that carries VAT — instead of the whole making × (1 + rate). Nothing changes on a
-     * document without an override or a tax-free one.
+     * document without an override or a tax-free one. Every taxed Unfix document is worked out this way
+     * too, override or not (App\Support\MakingVat): a zero-rated line's making carries no VAT.
      *
      * @param  iterable<object|array>  $lines  with totalmaking and vat
      */

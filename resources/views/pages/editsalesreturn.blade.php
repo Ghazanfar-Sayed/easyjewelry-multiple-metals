@@ -567,6 +567,7 @@ $(".tablemain").find('tbody').each(function () {
     var rowcount  = tbody.find(".pid").attr("id");
 
 
+    vat_rate = {{ $vat_rate }}; // per row: a non-taxable row must not leave the rows after it without VAT
     if($('#salesreturntax').val() == 2 || tbody.find(".ptaxable").val() == 2 ){
           vat_rate = 0;
     }

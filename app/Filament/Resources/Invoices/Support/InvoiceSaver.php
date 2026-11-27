@@ -9,6 +9,7 @@ use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
+use App\Support\MakingVat;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -320,6 +321,8 @@ class InvoiceSaver
         $totalmaking = TaxCodeOverride::anyIn($items)
             ? TaxCodeOverride::totalMaking($items, $subtotalmaking, (int) ($data['invoicetax'] ?? 1) === 1)
             : InvoiceMath::invoiceTotalMaking($subtotalmaking, $data['invoicetax'] ?? 1);
+        // an Unfix invoice's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
+        $totalmaking = MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $subtotalmaking, (float) $totalmaking);
 
         // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the invoice (App\Support\HedgeFixing::totalMaking)
         return [$subtotalmaking, HedgeFixing::totalMaking($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null, $data['invoicetax'] ?? 1, (float) $subtotalmaking,

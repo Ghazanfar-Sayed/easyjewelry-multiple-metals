@@ -11,6 +11,7 @@ use App\Models\BillNumber;
 use App\Support\Countries;
 use App\Support\HedgeFixing;
 use App\Support\Legacy;
+use App\Support\MakingVat;
 use App\Support\SupplierCredit;
 use Closure;
 use Filament\Actions\Action;
@@ -356,7 +357,10 @@ class BillForm
     protected static function owedAfterPayments(Get $get): float
     {
         $totals = BillMath::totals((array) ($get('details') ?? []), $get('roundoff'), (array) ($get('payments') ?? []));
-        $amount = SupplierCredit::amountOf((int) $get('billtype'), $totals['total'], BillMath::headerTotalMaking($totals['subtotalmaking'], $get('billtax')), $get('billhedgetype'));
+        // an Unfix bill's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
+        $totalmaking = MakingVat::total($get('billtype'), $get('billtax'), array_filter((array) ($get('details') ?? []), 'is_array'), (float) $totals['subtotalmaking'],
+            BillMath::headerTotalMaking($totals['subtotalmaking'], $get('billtax')));
+        $amount = SupplierCredit::amountOf((int) $get('billtype'), $totals['total'], $totalmaking, $get('billhedgetype'));
 
         return max(0.0, $amount - $totals['totalpayment']);
     }

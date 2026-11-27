@@ -545,7 +545,7 @@ class PurchaseReturnForm
         return Placeholder::make($name)
             ->label($label)
             ->content(function (Get $get) use ($format) {
-                $totals = ReturnMath::totals((array) ($get('details') ?? []), $get('roundoff'), $get('purchasereturntax'));
+                $totals = ReturnMath::totals((array) ($get('details') ?? []), $get('roundoff'), $get('purchasereturntax'), $get('purchasereturntype'));
 
                 return $format($totals, fetchcurrencyabb($get('currency')) ?? '');
             });

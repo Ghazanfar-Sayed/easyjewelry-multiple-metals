@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Support\MakingVat;
 use App\Support\TaxCodeOverride;
 
 /**
@@ -287,22 +288,25 @@ final class ReturnMath
      * The legacy totalcalc() block plus the store() making totals.
      *
      * @param  array<int|string, array<string, mixed>>  $lines
+     * @param  mixed  $documentType  salesreturntype / purchasereturntype (1 = Unfix, 2 = Fix)
      * @return array{totalquantity: float, totalgweight: float, totalpweight: float, subtotalmaking: float, totalmaking: float, subtotal: float, vat: float, total: float}
      */
-    public static function totals(array $lines, mixed $roundoff, mixed $documentTax = 1): array
+    public static function totals(array $lines, mixed $roundoff, mixed $documentTax = 1, mixed $documentType = null): array
     {
         $sum = fn (string $key) => array_reduce($lines, fn (float $carry, $l) => $carry + self::n(is_array($l) ? ($l[$key] ?? 0) : 0), 0.0);
         $subtotalmaking = $sum('totalmaking');
+        $rows = array_filter($lines, 'is_array');
 
         return [
             'totalquantity' => $sum('quantity'),
             'totalgweight' => self::w($sum('gweight')),
             'totalpweight' => self::w($sum('pweight')),
             'subtotalmaking' => $subtotalmaking,
-            // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
-            'totalmaking' => TaxCodeOverride::anyIn(array_filter($lines, 'is_array'))
-                ? TaxCodeOverride::totalMaking(array_filter($lines, 'is_array'), $subtotalmaking, (int) $documentTax === 1)
-                : self::headerTotalMaking($subtotalmaking, $documentTax),
+            // an Unfix return's VAT on the making follows each line's tax code: none on a zero-rated line
+            // (App\Support\MakingVat); FTA plan R1.1: with an overridden line it is worked out line by line
+            'totalmaking' => MakingVat::total($documentType, $documentTax, $rows, $subtotalmaking, TaxCodeOverride::anyIn($rows)
+                ? TaxCodeOverride::totalMaking($rows, $subtotalmaking, (int) $documentTax === 1)
+                : self::headerTotalMaking($subtotalmaking, $documentTax)),
             'subtotal' => self::a($sum('subtotal')),
             'vat' => self::a($sum('vat')),
             'total' => self::a($sum('total') - self::n($roundoff)),

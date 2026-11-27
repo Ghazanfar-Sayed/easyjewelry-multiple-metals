@@ -45,7 +45,7 @@ final class PurchaseReturnWriter
     /** The tbl_purchase_return columns store() took from $_POST (creator / branch added by the caller). */
     public static function headerColumns(array $data): array
     {
-        $totals = ReturnMath::totals((array) ($data['details'] ?? []), $data['roundoff'] ?? 0, $data['purchasereturntax'] ?? 1);
+        $totals = ReturnMath::totals((array) ($data['details'] ?? []), $data['roundoff'] ?? 0, $data['purchasereturntax'] ?? 1, $data['purchasereturntype'] ?? null);
 
         return [
             'purchasereturntype' => (int) ($data['purchasereturntype'] ?? 0),
