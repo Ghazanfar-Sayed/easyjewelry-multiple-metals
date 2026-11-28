@@ -18,6 +18,7 @@ use App\Services\Deletion\LegacyDeleter;
 use App\Services\OpeningBalanceReports;
 use App\Services\OpeningBalances as Register;
 use App\Support\ClosingDate;
+use App\Support\EditGuard;
 use App\Support\FormOnce;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -190,7 +191,10 @@ class OpeningbalancesController extends PageController
 
         $posted = [];
         foreach ($entries as $e) {
-            $row = ['edit' => null, 'editTip' => null, 'remove' => $screen->canRemove($e), 'password' => null];
+            $row = ['edit' => null, 'editTip' => null, 'remove' => $screen->canRemove($e), 'block' => null, 'password' => null];
+            if ($row['remove']) {
+                $row['block'] = $screen->removeBlock($e);
+            }
             if ($e['kind'] === Register::METAL) {
                 $opening = Opening::query()->find($e['id']);
                 if ($opening && OpeningResource::permits('edit') && ! OpeningsTable::editLocked($opening)) {
@@ -198,7 +202,7 @@ class OpeningbalancesController extends PageController
                 } else {
                     $row['editTip'] = ($opening ? OpeningsTable::lockedTip($opening) : null) ?? 'You may not edit metal openings';
                 }
-                if ($row['remove']) {
+                if ($row['remove'] && $row['block'] === null) {
                     $row['password'] = $this->deletePassword($e['id']);
                 }
             }
@@ -415,6 +419,9 @@ class OpeningbalancesController extends PageController
         if (! $e || ! $screen->canRemove($e)) {
             return $fail('This opening cannot be deleted here.');
         }
+        if (($block = $screen->removeBlock($e)) !== null) {
+            return $fail('This opening cannot be deleted: '.$block);
+        }
         $reason = trim((string) $request->input('reason', ''));
         if ($reason === '') {
             return $fail('Write a reason for deleting the opening.');
@@ -437,12 +444,15 @@ class OpeningbalancesController extends PageController
             } elseif ($e['kind'] === Register::ACCOUNT) {
                 $account = Account::query()->findOrFail($e['id']);
                 DB::transaction(function () use ($account, $reason) {
+                    // somebody who opened its Edit Account Opening window since: refused, naming them
+                    EditGuard::guardLock('account_opening', $account->getKey(), null, 'Nothing was deleted.');
                     AccountOpeningAction::save($account, ['currency_opening_balance' => 0, 'currency' => (int) $account->currency, 'opening_edit_date' => substr((string) $account->opening_edit_date, 0, 10) ?: null, 'opening_from_party' => 0]);
                     Register::keepReason(Register::ACCOUNT, (int) $account->getKey(), 'Edited', $reason);
                 });
             } else {
                 $party = Party::query()->findOrFail($e['id']);
                 DB::transaction(function () use ($party, $reason) {
+                    EditGuard::guardLock('party_opening', $party->getKey(), null, 'Nothing was deleted.');
                     PartyOpeningAction::save($party, [
                         'currency_opening_balance' => 0, 'currency_opening_creditdebit' => (int) $party->currency_opening_creditdebit,
                         'currency' => (int) $party->currency,

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Openings;
 
+use App\Exceptions\EditConflictException;
 use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
 use App\Filament\Resources\ExchangeMetals\Schemas\ExchangeMetalForm;
@@ -18,6 +19,7 @@ use App\Models\Party;
 use App\Models\PartyType;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\OpeningBalances as Register;
+use App\Services\PurchaseAnalysisService;
 use App\Support\ClosingDate;
 use App\Support\EditGuard;
 use App\Support\Legacy;
@@ -1170,14 +1172,76 @@ class OpeningBalances extends Page
         return $opening ? OpeningsTable::lockedTip($opening) : null;
     }
 
+    /**
+     * May the user delete this opening at all (the same permission as its edit / delete elsewhere)? False
+     * hides Delete; whether it can be deleted right now is removeBlock().
+     */
     public function canRemove(array $entry): bool
     {
         return match ($entry['kind']) {
             Register::PARTY => self::canPostParties(),
             Register::ACCOUNT => self::canPostAccounts(),
-            default => OpeningResource::permits('delete') && VoidedDocument::canDelete(LegacyDeleter::OPENING)
-                && ($opening = Opening::query()->find($entry['id'])) !== null && ! OpeningsTable::locked($opening),
+            default => OpeningResource::permits('delete') && VoidedDocument::canDelete(LegacyDeleter::OPENING),
         };
+    }
+
+    /** The edit form (EditGuard document) an opening is edited in. */
+    public const REMOVE_DOCS = [Register::PARTY => 'party_opening', Register::ACCOUNT => 'account_opening', Register::METAL => 'opening'];
+
+    /**
+     * Why the opening cannot be deleted now (Delete shows disabled with it), null when it can: a metal opening
+     * that is locked (the fresh-start stock), whose pieces have left the stock (sold, on layaway, on Shopify:
+     * the sale is deleted or returned first), or inside a filed VAT period / a closing date without a password;
+     * any opening another user has open in its edit form right now (an old, unrenewed claim does not count).
+     */
+    public function removeBlock(array $entry): ?string
+    {
+        if ($entry['kind'] === Register::METAL) {
+            $opening = Opening::query()->find($entry['id']);
+            if ($opening === null) {
+                return 'This metal opening no longer exists. Reload the page.';
+            }
+            if ((bool) $opening->locked) {
+                return OpeningsTable::LOCKED_REASON;
+            }
+            if (validateeditanddeletein(OpeningsTable::IN_TYPE, (int) $opening->id)) {
+                return $this->piecesGoneReason((int) $opening->id);
+            }
+            $closing = ClosingDate::instance();
+            $blocking = $closing->blocking($closing->deleteChecks(LegacyDeleter::OPENING, (int) $opening->id));
+            if ($blocking !== null && (! empty($blocking['filed']) || ! $closing->passwordSet())) {
+                return $closing->message($blocking);
+            }
+        }
+
+        $doc = self::REMOVE_DOCS[$entry['kind']] ?? null;
+        if ($doc !== null && ($by = EditGuard::lockedBy($doc, $entry['id'])) !== null) {
+            return $entry['reference'].' is open in '.$by['name'].'\'s edit window (since '.date('H:i', strtotime($by['opened_at'])).'). '
+                .'It can be deleted once they have closed it.';
+        }
+
+        return null;
+    }
+
+    /** "Its pieces have left the stock: 000004 (Metal Invoice #1) …" for a metal opening whose barcodes were sold. */
+    private function piecesGoneReason(int $id): string
+    {
+        $pieces = DB::table('tbl_item_barcode')->where('in_type', OpeningsTable::IN_TYPE)->where('in_ref_id', $id)
+            ->where(fn ($q) => $q->where('available', 1)->orWhere('layaway', 1)->orWhere('soldtoshopify', 1))
+            ->orderBy('id')->get(['barcode', 'out_type', 'out_ref_id', 'layaway', 'soldtoshopify']);
+        $named = $pieces->take(3)->map(function ($p) {
+            $where = match (true) {
+                (int) $p->layaway === 1 => 'on layaway',
+                (int) $p->soldtoshopify === 1 => 'listed on Shopify',
+                isset(PurchaseAnalysisService::OUT_TYPES[(int) $p->out_type]) => PurchaseAnalysisService::OUT_TYPES[(int) $p->out_type].' #'.(int) $p->out_ref_id,
+                default => 'sold',
+            };
+
+            return $p->barcode.' ('.$where.')';
+        })->implode(', ');
+        $more = $pieces->count() > 3 ? ' and '.($pieces->count() - 3).' more' : '';
+
+        return 'Its pieces have left the stock: '.$named.$more.'. Delete or return that document first, then delete the opening.';
     }
 
     /**
@@ -1214,37 +1278,49 @@ class OpeningBalances extends Page
                     $this->fail('This opening cannot be deleted here.');
                     $action->halt();
                 }
+                if (($block = $this->removeBlock($e)) !== null) {
+                    $this->fail('This opening cannot be deleted: '.$block);
+                    $action->halt();
+                }
                 $reason = trim((string) ($data['reason'] ?? ''));
                 if ($reason === '') {
                     $this->fail('Write a reason for deleting the opening.');
                     $action->halt();
                 }
 
-                if ($e['kind'] === Register::METAL) {
-                    if (! ClosingDateFields::authorizeDeleteWith(LegacyDeleter::OPENING, $e['id'], $data)) {
-                        $action->halt();
+                try {
+                    if ($e['kind'] === Register::METAL) {
+                        if (! ClosingDateFields::authorizeDeleteWith(LegacyDeleter::OPENING, $e['id'], $data)) {
+                            $action->halt();
+                        }
+                        DB::transaction(function () use ($e, $reason) {
+                            app(LegacyDeleter::class)->delete(LegacyDeleter::OPENING, $e['id'], Legacy::userId());
+                            Register::keepReason(Register::METAL, $e['id'], 'Deleted', $reason);
+                        });
+                    } elseif ($e['kind'] === Register::ACCOUNT) {
+                        $account = Account::query()->findOrFail($e['id']);
+                        DB::transaction(function () use ($account, $reason) {
+                            // somebody who opened its Edit Account Opening window since: refused, naming them
+                            EditGuard::guardLock('account_opening', $account->getKey(), null, 'Nothing was deleted.');
+                            AccountOpeningAction::save($account, ['currency_opening_balance' => 0, 'currency' => (int) $account->currency, 'opening_edit_date' => substr((string) $account->opening_edit_date, 0, 10) ?: null, 'opening_from_party' => 0]);
+                            Register::keepReason(Register::ACCOUNT, (int) $account->getKey(), 'Edited', $reason);
+                        });
+                    } else {
+                        $party = Party::query()->findOrFail($e['id']);
+                        DB::transaction(function () use ($party, $reason) {
+                            EditGuard::guardLock('party_opening', $party->getKey(), null, 'Nothing was deleted.');
+                            PartyOpeningAction::save($party, [
+                                'currency_opening_balance' => 0, 'currency_opening_creditdebit' => (int) $party->currency_opening_creditdebit,
+                                'currency' => (int) $party->currency,
+                                'metal_opening_balance' => 0, 'metal_opening_creditdebit' => (int) $party->metal_opening_creditdebit,
+                                'metal_opening_metal_type_id' => $party->metal_opening_metal_type_id, 'opening_from_party' => 0,
+                            ]);
+                            Register::keepReason(Register::PARTY, (int) $party->getKey(), 'Edited', $reason);
+                        });
                     }
-                    DB::transaction(function () use ($e, $reason) {
-                        app(LegacyDeleter::class)->delete(LegacyDeleter::OPENING, $e['id'], Legacy::userId());
-                        Register::keepReason(Register::METAL, $e['id'], 'Deleted', $reason);
-                    });
-                } elseif ($e['kind'] === Register::ACCOUNT) {
-                    $account = Account::query()->findOrFail($e['id']);
-                    DB::transaction(function () use ($account, $reason) {
-                        AccountOpeningAction::save($account, ['currency_opening_balance' => 0, 'currency' => (int) $account->currency, 'opening_edit_date' => substr((string) $account->opening_edit_date, 0, 10) ?: null, 'opening_from_party' => 0]);
-                        Register::keepReason(Register::ACCOUNT, (int) $account->getKey(), 'Edited', $reason);
-                    });
-                } else {
-                    $party = Party::query()->findOrFail($e['id']);
-                    DB::transaction(function () use ($party, $reason) {
-                        PartyOpeningAction::save($party, [
-                            'currency_opening_balance' => 0, 'currency_opening_creditdebit' => (int) $party->currency_opening_creditdebit,
-                            'currency' => (int) $party->currency,
-                            'metal_opening_balance' => 0, 'metal_opening_creditdebit' => (int) $party->metal_opening_creditdebit,
-                            'metal_opening_metal_type_id' => $party->metal_opening_metal_type_id, 'opening_from_party' => 0,
-                        ]);
-                        Register::keepReason(Register::PARTY, (int) $party->getKey(), 'Edited', $reason);
-                    });
+                } catch (EditConflictException $conflict) {
+                    $this->fail($conflict->getMessage());
+                    $action->halt();
                 }
 
                 Notification::make()->success()->title($e['reference'].' deleted')->body('The audit log keeps it, with your reason.')->send();
