@@ -10,7 +10,6 @@ use App\Filament\Resources\Openings\Tables\OpeningsTable;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
-use App\Filament\Support\KaratPricing;
 use App\Services\OpeningPieceEditor;
 use App\Support\Legacy;
 use App\Support\OpeningPricing;
@@ -92,15 +91,13 @@ class EditOpening extends EditRecord
         // 0 = an opening from before "From" existed
         $data['from_party'] = (int) ($data['from_party'] ?? 0) ?: null;
 
-        // Fix / Unfix, Hedge and the rates (an unpriced opening keeps no rate); the Karat Rates switch is
-        // not stored and opens connected, as on Edit Bill
+        // Fix / Unfix, Hedge and the rates (an unpriced opening keeps no rate)
         $data['openingtype'] = OpeningPricing::type($data['openingtype'] ?? null);
         $data['openinghedgetype'] = OpeningPricing::hedge($data['openingtype'], $data['openinghedgetype'] ?? null);
         foreach (['metalozrate', 'metalgrate'] as $rate) {
             $data[$rate] = (float) ($data[$rate] ?? 0) > 0 ? (float) $data[$rate] : null;
         }
         $data['metalexchangerate'] = (float) ($data['metalexchangerate'] ?? 0) > 0 ? (float) $data['metalexchangerate'] : (float) cfg('usd_aed_rate');
-        $data[KaratPricing::SWITCH] = true;
 
         $lines = [];
         foreach (DB::table('tbl_opening_details')->where('opening_id', $id)->orderBy('id')->get() as $d) {
@@ -184,7 +181,7 @@ class EditOpening extends EditRecord
             }
 
             // Fix / Hedge: price the lines again and re-raise the hedge fixings (App\Support\OpeningPricing)
-            OpeningPricing::sync($id, KaratPricing::linked($data));
+            OpeningPricing::sync($id);
 
             recordOpeningAudit($id, 'Edited', Legacy::userId(), $before);
         });

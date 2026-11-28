@@ -8,7 +8,6 @@ use App\Filament\Resources\Openings\Schemas\OpeningForm;
 use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
-use App\Filament\Support\KaratPricing;
 use App\Models\Opening;
 use App\Support\Legacy;
 use App\Support\OpeningPricing;
@@ -70,7 +69,7 @@ class CreateOpening extends CreateRecord
             }
 
             // Fix / Hedge: the metal value of the lines and the hedge fixings (App\Support\OpeningPricing)
-            OpeningPricing::sync((int) $id, KaratPricing::linked($data));
+            OpeningPricing::sync((int) $id);
 
             recordOpeningAudit($id, 'Added', Legacy::userId());
 

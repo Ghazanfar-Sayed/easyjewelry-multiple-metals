@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Filament\Support\KaratPricing;
 use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\Metal;
@@ -19,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  * invoices do); for a branch that trades more than one metal the form also totals each metal.
  *
  * Added with Fix / Unfix (App\Support\OpeningPricing): Enter Bill's Type / Hedge selects and Rate (Ounce)
- * with the Karat Rates switch. The server prices the lines again from what was posted (sync()).
+ * (Gold priced at it, never at the Karat Rates). The server prices the lines again from what was posted (sync()).
  */
 class OpenmetalController extends PageController
 {
@@ -183,7 +182,7 @@ class OpenmetalController extends PageController
             }
 
             // the metal value of a Fix / hedged opening and its hedge fixings
-            OpeningPricing::sync((int) $opening_id, KaratPricing::linked(['karatrates' => $request->input('karatrates')]));
+            OpeningPricing::sync((int) $opening_id);
 
             recordOpeningAudit($opening_id, 'Added', $userid);
         });

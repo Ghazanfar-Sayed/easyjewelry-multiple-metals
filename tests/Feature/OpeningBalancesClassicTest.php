@@ -255,11 +255,11 @@ class OpeningBalancesClassicTest extends TestCase
         $lines = fn ($id) => DB::table('tbl_opening_details')->where('opening_id', $id)->orderBy('item_id')->get(['item_id', 'gweight', 'pweight', 'totalmaking', 'metalvalue'])->map(fn ($r) => (array) $r)->all();
         $fixings = fn ($id) => DB::table('tbl_fix_metal')->where('opening_id', $id)->count();
 
-        foreach ([[2, 2, false], [1, 1, true]] as [$type, $hedge, $karat]) {
-            $this->panel()->set('stockInputs', $inputs)->set('stockType', $type)->set('stockHedge', $hedge)->set('stockRate', '2400')->set('stockKarat', $karat)
+        foreach ([[2, 2], [1, 1]] as [$type, $hedge]) {
+            $this->panel()->set('stockInputs', $inputs)->set('stockType', $type)->set('stockHedge', $hedge)->set('stockRate', '2400')
                 ->callAction('post', ['closing_password' => null], ['tab' => 'stock'])->assertHasNoActionErrors();
             $panel = $latest();
-            $this->classic(['post' => 'stock', 'stockInputs' => $inputs, 'stockType' => (string) $type, 'stockHedge' => (string) $hedge, 'stockRate' => '2400', 'stockKarat' => $karat ? '1' : '0'])
+            $this->classic(['post' => 'stock', 'stockInputs' => $inputs, 'stockType' => (string) $type, 'stockHedge' => (string) $hedge, 'stockRate' => '2400'])
                 ->assertSessionHas('swal', fn ($s) => $s['icon'] === 'success');
             $classic = $latest();
 
@@ -275,7 +275,7 @@ class OpeningBalancesClassicTest extends TestCase
         // the Stock tab shows the settings; a Fix preview says what the shareholder is owed
         $this->get('/openingbalances?tab=stock&branch='.$this->branch)->assertSee('name="stockType"', false)->assertSee('Rate (Ounce) $');
         $r = $this->postJson('/openingbalances', ['do' => 'preview', 'preview' => 'stock', 'branch' => $this->branch, 'shareholder' => $this->shareholder,
-            'stockInputs' => $inputs, 'stockType' => '2', 'stockRate' => '2400', 'stockKarat' => '0'])->assertOk()->json();
+            'stockInputs' => $inputs, 'stockType' => '2', 'stockRate' => '2400'])->assertOk()->json();
         $this->assertStringContainsString('Fix: the metal value', $r['html']);
         $this->assertNotSame('0.0000', $r['rate_g']);
     }

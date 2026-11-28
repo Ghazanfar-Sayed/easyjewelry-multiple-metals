@@ -38,7 +38,7 @@ use Throwable;
  *   Accounts           Screen::postAccounts()  → AccountOpeningAction::save() / PartyOpeningAction::save()
  *   Customers/Vendors  Screen::postParties()   → PartyOpeningAction::save()
  *   Stock              Screen::postStock()     → OpeningForm::validate(isNew) + closing date + CreateOpening::store(),
- *                      with the tab's Fix / Unfix, Hedge, Rate (Ounce) and Karat Rates (App\Support\OpeningPricing)
+ *                      with the tab's Fix / Unfix, Hedge and Rate (Ounce) (App\Support\OpeningPricing)
  *   Delete             the panel's Delete: a party / account opening set to zero through its save, a metal
  *                      opening deleted by LegacyDeleter type 14; the reason kept by Register::keepReason()
  *
@@ -127,17 +127,14 @@ class OpeningbalancesController extends PageController
         ];
         $screen->stockInputs = $this->typed($input['stockInputs'] ?? []);
 
-        // the Stock tab's Fix / Unfix, Hedge, Rate (Ounce) and Karat Rates switch (App\Support\OpeningPricing);
-        // not sent = the panel's defaults (Unfix, W/O Hedge, today's gold rate, Karat Rates on)
+        // the Stock tab's Fix / Unfix, Hedge and Rate (Ounce) (App\Support\OpeningPricing);
+        // not sent = the panel's defaults (Unfix, W/O Hedge, today's gold rate)
         if (array_key_exists('stockType', $input)) {
             $screen->stockType = OpeningPricing::type($input['stockType']);
             $screen->stockHedge = OpeningPricing::hedge($screen->stockType, $input['stockHedge'] ?? OpeningPricing::NO_HEDGE);
         }
         if (array_key_exists('stockRate', $input) && is_scalar($input['stockRate'])) {
             $screen->stockRate = trim((string) $input['stockRate']);
-        }
-        if (array_key_exists('stockKarat', $input)) {
-            $screen->stockKarat = (bool) $input['stockKarat'];
         }
     }
 
