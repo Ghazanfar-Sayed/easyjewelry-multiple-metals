@@ -224,7 +224,13 @@ class InvoiceForm
                 ->default(fn ($livewire) => $wholesale ? self::wholesaleType(self::pageBranch($livewire)) : 2)
                 ->live()
                 // a Fix invoice is priced already: Hedge is for Unfix gold only (App\Support\HedgeFixing)
-                ->afterStateUpdated(fn ($state, Set $set) => (int) $state === HedgeFixing::FIX ? $set('invoicehedgetype', HedgeFixing::WITHOUT) : null),
+                // ... and a hedged Unfix invoice's VAT is on the making only: the lines follow the type
+                ->afterStateUpdated(function ($state, Get $get, Set $set) use ($math) {
+                    if ((int) $state === HedgeFixing::FIX) {
+                        $set('invoicehedgetype', HedgeFixing::WITHOUT);
+                    }
+                    self::recomputeAll($get, $set, $math);
+                }),
 
             'invoicehedgetype' => Select::make('invoicehedgetype')
                 ->label('Hedge')
@@ -236,7 +242,9 @@ class InvoiceForm
                 ->helperText(fn (Get $get) => (int) $get('invoicetype') === HedgeFixing::FIX
                     ? 'Hedge is for Unfix gold only'
                     : 'Hedge fixes the gold at the Rate (Ounce): the customer owes its price instead of grams')
-                ->default(fn ($livewire) => $wholesale ? self::wholesaleHedge(self::pageBranch($livewire)) : 2),
+                ->default(fn ($livewire) => $wholesale ? self::wholesaleHedge(self::pageBranch($livewire)) : 2)
+                // Unfix + Hedge: the VAT of every line on its making only (InvoiceMath, header 'hedged')
+                ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
 
             'invoicetax' => Select::make('invoicetax')
                 ->label('Taxation')
@@ -448,6 +456,8 @@ class InvoiceForm
                     'exchangerate' => $get('exchangerate'),
                     'invoicetax' => $get('invoicetax'),
                     KaratPricing::SWITCH => $get(KaratPricing::SWITCH),
+                    'invoicetype' => $get('invoicetype'),
+                    'invoicehedgetype' => $get('invoicehedgetype'),
                 ]), $math)),
             ])
             ->columnSpanFull();
@@ -743,6 +753,8 @@ class InvoiceForm
             'exchangerate' => $get('exchangerate'),
             'invoicetax' => $get('invoicetax'),
             KaratPricing::SWITCH => $get(KaratPricing::SWITCH),
+            'invoicetype' => $get('invoicetype'),
+            'invoicehedgetype' => $get('invoicehedgetype'),
         ]);
 
         $set('items', InvoiceMath::recomputeLines($get('items') ?? [], $header, $math));
@@ -756,6 +768,8 @@ class InvoiceForm
             'exchangerate' => $get('../../exchangerate'),
             'invoicetax' => $get('../../invoicetax'),
             KaratPricing::SWITCH => $get('../../'.KaratPricing::SWITCH),
+            'invoicetype' => $get('../../invoicetype'),
+            'invoicehedgetype' => $get('../../invoicehedgetype'),
         ]);
     }
 

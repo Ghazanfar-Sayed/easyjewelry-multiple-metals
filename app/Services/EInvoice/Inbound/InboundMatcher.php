@@ -637,7 +637,9 @@ class InboundMatcher
         } else {
             $vat = "(case when h.{$taxColumn} = 1 then (case when h.{$fixColumn} = 2 then h.total - h.subtotal + h.roundoff else h.totalmaking - h.subtotalmaking end) else 0 end)";
             $ref = 'h.'.self::REF_COLUMNS[$type];
-            $q->selectRaw("h.total - {$vat} as m_net, {$vat} as m_vat, h.total as m_total, {$ref} as m_ref");
+            // Fix: its total; Unfix: its total making (a hedged one's metal value is in its fixing: App\Support\HedgeFixing)
+            $total = "(case when h.{$fixColumn} = 2 then h.total else h.totalmaking end)";
+            $q->selectRaw("{$total} - {$vat} as m_net, {$vat} as m_vat, {$total} as m_total, {$ref} as m_ref");
         }
         if ($type === PostedDocument::INVOICE) {
             $q->where(fn ($w) => $w->whereNull('h.debit_note_of')->orWhere('h.debit_note_of', 0)); // not a debit note

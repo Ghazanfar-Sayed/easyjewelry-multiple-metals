@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Support\BalanceCache;
 use App\Support\HedgeFixing;
+use App\Support\TaxCodeOverride;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -13,9 +14,11 @@ use Illuminate\Support\Facades\DB;
  * of Unfix gold, so a hedged Unfix purchase bill should carry one Buy fixing (type 0) and a hedged Unfix
  * sales invoice one Sell fixing (type 1), at a rate above 0, and a Fix document should not be hedged.
  * The old code raised the other direction (the party's grams were doubled and its money turned the
- * wrong way) and also hedged Fix documents. A hedged Unfix document is also taxed like Fix: on a taxed
- * one the total making carries the document's whole VAT (HedgeFixing::totalMaking()); one saved before
- * that charges the party only the VAT on the making and is listed too.
+ * wrong way) and also hedged Fix documents. A hedged Unfix document is taxed on its making only, like any
+ * Unfix document (decision 2026-11-28): each line's VAT = the VAT rate on its making, the total making =
+ * making + that VAT. One saved under the 2026-11-27 "taxed like Fix" rule carries the VAT on the metal
+ * value too (its VAT and total making are too big) and is listed with the VAT it has and the VAT on
+ * its making it gets when saved again.
  *
  * Lists every hedged document (and every W/O Hedge document that still has a fixing) that breaks the
  * rule, with what the document and its fixing post to the party now and what they would post saved
@@ -26,7 +29,7 @@ class HedgeAudit extends Command
 {
     protected $signature = 'ej:hedge-audit {--branch= : only the documents of this branch}';
 
-    protected $description = 'List hedged bills / invoices whose metal fixing goes the wrong way, that are Fix + Hedge or miss the VAT on the metal value (read-only)';
+    protected $description = 'List hedged bills / invoices whose metal fixing goes the wrong way, that are Fix + Hedge or whose VAT includes the metal value (read-only)';
 
     public function handle(): int
     {
@@ -77,6 +80,8 @@ class HedgeAudit extends Command
         $right = HedgeFixing::type($kind);
 
         $fixings = DB::table('tbl_fix_metal')->where($link, '>', 0)->orderBy('id')->get()->groupBy($link);
+        $detailTable = $bill ? 'tbl_bill_details' : 'tbl_invoice_details';
+        $vatRate = (float) cfg('vat_rate', 0);
         $documents = DB::table($table)
             ->where(fn ($q) => $q->where($hedgeColumn, HedgeFixing::HEDGE)->orWhereIn('id', $fixings->keys()->all()))
             ->when($this->option('branch'), fn ($q, $branch) => $q->where('branch', (int) $branch))
@@ -92,9 +97,18 @@ class HedgeAudit extends Command
             $own = $fixings->get($document->id, collect());
             $type = (int) $document->{$typeColumn};
             $hedged = (int) $document->{$hedgeColumn} === HedgeFixing::HEDGE;
-            // the total making the fixed pages store: the making + the whole VAT on a taxed Unfix + Hedge document
-            $ruleMaking = HedgeFixing::totalMaking($type, $document->{$hedgeColumn}, $document->{$bill ? 'billtax' : 'invoicetax'},
-                (float) $document->subtotalmaking, (float) $document->totalmaking, $document->total, $document->subtotal, $document->roundoff);
+            // what the fixed pages store on a taxed Unfix + Hedge document: each line's VAT on its making only
+            // (none on a line without VAT), the total making = making + that VAT (App\Support\MakingVat)
+            $ruleMaking = (float) $document->totalmaking;
+            $ruleVat = (float) $document->vat;
+            $lineCount = 1;
+            if ($hedged && $type === HedgeFixing::UNFIX && (int) $document->{$bill ? 'billtax' : 'invoicetax'} === 1) {
+                $lines = DB::table($detailTable)->where($link, $document->id)->get(['totalmaking', 'vat']);
+                $ruleMaking = TaxCodeOverride::totalMaking($lines, (float) $document->subtotalmaking, true);
+                $lineCount = max(1, $lines->count());
+                $ruleVat = (float) $lines->sum(fn ($l) => abs((float) $l->vat) >= 0.005 ? round((float) $l->totalmaking * $vatRate / 100, 2) : 0.0);
+            }
+            $vatOnMetal = abs($ruleMaking - (float) $document->totalmaking) >= 0.005 || abs($ruleVat - (float) $document->vat) >= 0.01 * $lineCount;
 
             $problem = match (true) {
                 ! $hedged => 'W/O Hedge but has a fixing',
@@ -103,7 +117,7 @@ class HedgeAudit extends Command
                 $own->contains(fn ($f) => (int) $f->type !== $right) => 'Unfix + Hedge, '.$this->typeName(1 - $right).' fixing (should be '.$this->typeName($right).')',
                 $own->count() > 1 => 'Unfix + Hedge with '.$own->count().' fixings',
                 ! ((float) $document->metalozrate > 0) || ! ((float) $own->first()->amount > 0) => 'Unfix + Hedge at rate 0 (no price fixed)',
-                abs($ruleMaking - (float) $document->totalmaking) >= 0.005 => 'Unfix + Hedge without the VAT on the metal value',
+                $vatOnMetal => 'Unfix + Hedge with the VAT on the metal value (2026-11-27 rule)',
                 default => null,
             };
             if ($problem === null) {
@@ -139,7 +153,8 @@ class HedgeAudit extends Command
                 $this->g((float) $document->totalpweight),
                 $this->m((float) $document->metalozrate),
                 $own->isEmpty() ? '-' : $own->map(fn ($f) => '#'.$f->id.' '.$this->typeName((int) $f->type).' '.$this->g((float) $f->pweight).' g '.$this->m((float) $f->amount))->implode('; '),
-                $problem,
+                $problem.($vatOnMetal && str_contains($problem, 'VAT') ? ': VAT '.$this->m((float) $document->vat).' → '.$this->m($ruleVat)
+                    .', total making '.$this->m((float) $document->totalmaking).' → '.$this->m($ruleMaking) : ''),
                 $this->g($now[0]).' / '.$this->m($now[1]),
                 ($reraise || ! $hedged || $type === HedgeFixing::FIX ? '' : 'refused until a rate is given; W/O Hedge: ').$this->g($new[0]).' / '.$this->m($new[1]),
                 $this->g((float) $balance[1]).' / '.$this->m((float) $balance[2]).' → '.$this->g($after[0]).' / '.$this->m($after[1]),

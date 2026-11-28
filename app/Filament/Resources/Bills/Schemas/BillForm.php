@@ -86,8 +86,14 @@ class BillForm
                             ->default($wholesale ? 1 : 2)
                             ->required()
                             ->live()
-                            // a Fix bill is priced already: Hedge is for Unfix gold only (App\Support\HedgeFixing)
-                            ->afterStateUpdated(fn ($state, Set $set) => (int) $state === HedgeFixing::FIX ? $set('billhedgetype', HedgeFixing::WITHOUT) : null),
+                            // a Fix bill is priced already: Hedge is for Unfix gold only (App\Support\HedgeFixing);
+                            // a hedged Unfix bill's VAT is on the making only: the lines follow the type
+                            ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant) {
+                                if ((int) $state === HedgeFixing::FIX) {
+                                    $set('billhedgetype', HedgeFixing::WITHOUT);
+                                }
+                                self::recomputeAllLines($get, $set, $variant, $operation);
+                            }),
 
                         Select::make('billhedgetype')
                             ->label('Hedge')
@@ -99,7 +105,9 @@ class BillForm
                             ->validationMessages(['in' => HedgeFixing::error(HedgeFixing::FIX, HedgeFixing::HEDGE, 0, 'bill')])
                             ->helperText(fn (Get $get) => (int) $get('billtype') === HedgeFixing::FIX
                                 ? 'Hedge is for Unfix gold only'
-                                : 'Hedge fixes the gold at the Rate (Ounce): the supplier is owed its price instead of grams'),
+                                : 'Hedge fixes the gold at the Rate (Ounce): the supplier is owed its price instead of grams')
+                            // Unfix + Hedge: the VAT of every line on its making only (BillMath, header 'hedged')
+                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
 
                         Select::make('billtax')
                             ->label('Taxation')
@@ -389,7 +397,8 @@ class BillForm
             // FTA plan R1.1: change the tax code of one line (with a reason)
             ->extraItemActions([
                 LineTaxCode::action('bill', function (array $items, Get $get, Repeater $component) use ($variant) {
-                    $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true)];
+                    $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
+            'hedged' => HedgeFixing::raises($get('billtype'), $get('billhedgetype'))];
                     $divide = self::dividesMetalByExchangeRate($variant, (string) $component->getContainer()->getOperation());
                     foreach ($items as $key => $line) {
                         if (is_array($line)) {
@@ -518,9 +527,8 @@ class BillForm
                             return;
                         }
                         // legacy .ptotal handler: subtotal = total / (1 + rate/100), vat = total - subtotal
-                        $rate = BillMath::effectiveVatRate($get('../../billtax'), $get('taxable'));
-                        $set('subtotal', BillMath::retailFromTotal($state, $rate)['subtotal']);
-                        self::recomputeLine($get, $set, $variant, $operation);
+                        // (Unfix + Hedge: solved with the VAT on the making only, BillMath::recomputeLine)
+                        self::recomputeLine($get, $set, $variant, $operation, 'total');
                     }),
 
                 Hidden::make('taxable')->dehydrated(),
@@ -616,9 +624,10 @@ class BillForm
      * Recompute the derived columns of the current line (called from inside the item,
      * so plain names address the line and "/name" the header).
      */
-    public static function recomputeLine(Get $get, Set $set, string $variant, string $operation): void
+    public static function recomputeLine(Get $get, Set $set, string $variant, string $operation, ?string $trigger = null): void
     {
         $line = self::computeLine([
+            'total' => $get('total'),
             'purity' => $get('purity'),
             'quantity' => $get('quantity'),
             'gweight' => $get('gweight'),
@@ -632,7 +641,8 @@ class BillForm
             'metalozrate' => $get('../../metalozrate'),
             'exchangerate' => $get('../../exchangerate'),
             'karatrates' => (bool) ($get('../../karatrates') ?? true),
-        ], $variant, self::dividesMetalByExchangeRate($variant, $operation));
+            'hedged' => HedgeFixing::raises($get('../../billtype'), $get('../../billhedgetype')),
+        ], $variant, self::dividesMetalByExchangeRate($variant, $operation), $trigger);
 
         foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {
             $set($key, $line[$key]);
@@ -642,7 +652,8 @@ class BillForm
     /** Header change (rates, tax, party): recompute every line from the root. */
     public static function recomputeAllLines(Get $get, Set $set, string $variant, string $operation): void
     {
-        $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true)];
+        $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
+            'hedged' => HedgeFixing::raises($get('billtype'), $get('billhedgetype'))];
         $divide = self::dividesMetalByExchangeRate($variant, $operation);
 
         foreach ((array) $get('details') as $key => $line) {
@@ -666,9 +677,9 @@ class BillForm
     }
 
     /** @return array<string, mixed> */
-    public static function computeLine(array $line, array $header, string $variant, bool $divide): array
+    public static function computeLine(array $line, array $header, string $variant, bool $divide, ?string $trigger = null): array
     {
-        return BillMath::recomputeLine($line, $header, $variant, $divide);
+        return BillMath::recomputeLine($line, $header, $variant, $divide, $trigger);
     }
 
     /**

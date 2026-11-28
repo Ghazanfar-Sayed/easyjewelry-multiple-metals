@@ -31,6 +31,13 @@ use App\Support\TaxCodeOverride;
  *                  USD -> AED-scaled gramsPerOunce(), which made the gram rate $/AED times too big)
  *   totalmaking  = subtotalmaking * (1 + vat_rate/100) when billtax = 1 (store() did this)
  *   total        = sum(line total) - roundoff
+ *
+ * Unfix + Hedge (App\Support\HedgeFixing, header 'hedged'): the VAT is on the making only, as on any
+ * Unfix bill (decision 2026-11-28); the hedge's Buy fixing prices the gold VAT-free:
+ *   retail       vat = totalmaking * rate/100 ; total = subtotal + vat
+ *                (typing "total": subtotal = (total + rate/100 * metalvalue) / (1 + rate/100))
+ *   wholesale    vat = (totalmaking / exchangerate) * rate/100 ; total = subtotal + vat
+ *                (the making is in the base currency, as the wholesale invoice page taxes it)
  */
 final class BillMath
 {
@@ -209,11 +216,14 @@ final class BillMath
      * quantity, gweight and — retail: subtotal / wholesale: totalmaking).
      *
      * @param  array<string, mixed>  $line
-     * @param  array<string, mixed>  $header  billtax, metalozrate, exchangerate, karatrates (bool, default true)
+     * @param  array<string, mixed>  $header  billtax, metalozrate, exchangerate, karatrates (bool, default true),
+     *                                        hedged (Unfix + Hedge: VAT on the making only, default false)
+     * @param  string|null  $trigger  'total' = the retail line's total was typed (its subtotal is solved from it)
      * @return array<string, mixed>
      */
-    public static function recomputeLine(array $line, array $header, string $variant, bool $divideMetalByExchangeRate): array
+    public static function recomputeLine(array $line, array $header, string $variant, bool $divideMetalByExchangeRate, ?string $trigger = null): array
     {
+        $hedged = (bool) ($header['hedged'] ?? false);
         $line['purity'] = self::w(self::n($line['purity'] ?? 0));
         $line['quantity'] = (int) self::n($line['quantity'] ?? 0);
         $line['gweight'] = self::w(self::n($line['gweight'] ?? 0));
@@ -238,7 +248,23 @@ final class BillMath
             $line['totalmaking'] = self::a(self::n($line['totalmaking'] ?? 0));
             $line['unitmaking'] = self::wholesaleUnitMaking($line['totalmaking'], $line['gweight']);
             $line = array_merge($line, self::wholesaleAmounts($line['totalmaking'], $metalvalue, $header['exchangerate'] ?? 1, $rate));
+            if ($hedged) {
+                // Unfix + Hedge: the VAT on the making only, in the document currency
+                $line['vat'] = self::a(self::div($line['totalmaking'], self::n($header['exchangerate'] ?? 1)) * ($rate / 100));
+                $line['total'] = self::a($line['subtotal'] + $line['vat']);
+            }
+        } elseif ($hedged) {
+            // Unfix + Hedge: the VAT on the making only (see the class comment)
+            $line['subtotal'] = $trigger === 'total'
+                ? self::a((self::n($line['total'] ?? 0) + ($rate / 100) * $metalvalue) / (1 + $rate / 100))
+                : self::a(self::n($line['subtotal'] ?? 0));
+            $line = array_merge($line, self::retailMaking($line['subtotal'], $metalvalue, $line['gweight']));
+            $line['vat'] = self::a(self::n($line['totalmaking']) * ($rate / 100));
+            $line['total'] = self::a($line['subtotal'] + $line['vat']);
         } else {
+            if ($trigger === 'total') {
+                $line['subtotal'] = self::retailFromTotal($line['total'] ?? 0, $rate)['subtotal'];
+            }
             $line['subtotal'] = self::a(self::n($line['subtotal'] ?? 0));
             $line = array_merge($line, self::retailFromSubtotal($line['subtotal'], $rate));
             $line = array_merge($line, self::retailMaking($line['subtotal'], $metalvalue, $line['gweight']));

@@ -229,11 +229,6 @@ class TaxCodeStamper
         $taxable = (int) ($document->{$taxColumn} ?? 1) === 1;
         $subtotalmaking = (float) ($document->subtotalmaking ?? $rows->sum(fn ($row) => (float) ($row->totalmaking ?? 0)));
         $totalmaking = TaxCodeOverride::totalMaking($rows, $subtotalmaking, $taxable);
-        // Unfix + Hedge is taxed like Fix: the making plus the document's whole VAT (App\Support\HedgeFixing)
-        if (($hedgeColumn = HedgeFixing::COLUMNS[$kind] ?? null) !== null) {
-            $totalmaking = HedgeFixing::totalMaking($document->{$kind.'type'} ?? null, $document->{$hedgeColumn} ?? null, $document->{$taxColumn} ?? 1,
-                $subtotalmaking, $totalmaking, $document->total ?? 0, $document->subtotal ?? 0, $document->roundoff ?? 0);
-        }
 
         if (abs($totalmaking - (float) ($document->totalmaking ?? 0)) >= 0.0001) {
             DB::table($header)->where('id', (int) $document->id)->update(['totalmaking' => $totalmaking]);

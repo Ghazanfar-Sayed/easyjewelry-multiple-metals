@@ -28,8 +28,8 @@ use Tests\TestCase;
  * ZR = a non-taxable item coded ZR, making 300; 100 g each.
  *
  * Both UIs (classic POST, Filament panel), bills and invoices; a classic sales return and the panel return
- * maths; a hedged Unfix document is still taxed like Fix (making + its whole VAT); a Fix document keeps
- * making × 1.05. Rolled back:
+ * maths; a hedged Unfix document is taxed the same way, on the making of its SR lines only (decision
+ * 2026-11-28, App\Support\HedgeFixing); a Fix document keeps making × 1.05. Rolled back:
  *
  *   APP_ENV=testing vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Feature/ZeroRatedMakingVatTest.php
  */
@@ -127,24 +127,26 @@ class ZeroRatedMakingVatTest extends TestCase
         }
     }
 
-    public function test_a_hedged_unfix_document_is_still_taxed_like_fix_and_a_fix_document_is_unchanged(): void
+    public function test_a_hedged_unfix_document_is_taxed_on_its_sr_making_only_and_a_fix_document_is_unchanged(): void
     {
         $v = $this->value;
         $srVat = round(($v + 500) * 0.05, 2);
         foreach (['bill', 'invoice'] as $kind) {
             foreach (['classic', 'panel'] as $ui) {
-                // hedged, mixed lines: the making plus the document's whole VAT (5% of V + 500 on the SR line only)
+                // hedged, mixed lines: the making plus 5% of the SR line's making only (the gold is in the VAT-free fixing)
                 $label = "{$kind} {$ui} Hedge mixed";
                 $doc = $this->create($kind, $ui, HedgeFixing::UNFIX, HedgeFixing::HEDGE, ['SR', 'ZR'], $this->party($kind, $label));
                 $this->assertNotNull($doc, $label.' is saved');
-                $this->assertEqualsWithDelta($srVat, (float) $doc->vat, 0.005, $label.': VAT on the SR line\'s whole subtotal');
-                $this->assertEqualsWithDelta(800 + $srVat, (float) $doc->totalmaking, 0.01, $label.': total making = making + whole VAT');
+                $this->assertEqualsWithDelta(25.0, (float) $doc->vat, 0.005, $label.': VAT on the SR line\'s making only');
+                $this->assertEqualsWithDelta(825.0, (float) $doc->totalmaking, 0.01, $label.': total making = making + VAT on the SR making');
+                $this->assertEqualsWithDelta(2 * $v + 825, (float) $doc->total, 0.01, $label.': total = the metal value of both lines + making + VAT');
 
                 // hedged, zero rated only: no VAT at all
                 $label = "{$kind} {$ui} Hedge zero only";
                 $doc = $this->create($kind, $ui, HedgeFixing::UNFIX, HedgeFixing::HEDGE, ['ZR'], $this->party($kind, $label));
                 $this->assertNotNull($doc, $label.' is saved');
                 $this->assertEqualsWithDelta(300.0, (float) $doc->totalmaking, 0.01, $label.': total making = making');
+                $this->assertEqualsWithDelta(0.0, (float) $doc->vat, 0.005, $label.': no VAT');
 
                 // Fix, mixed lines: total making as before (out of scope of this fix)
                 $label = "{$kind} {$ui} Fix mixed";
@@ -226,7 +228,8 @@ class ZeroRatedMakingVatTest extends TestCase
         foreach ($codes as $code) {
             $making = self::MAKING[$code];
             $subtotal = $rate > 0 ? $this->value + $making : (float) $making;
-            $vat = $code === 'SR' ? round($subtotal * 0.05, 2) : 0.0;
+            // what the pages show: a hedged Unfix line's VAT on its making only
+            $vat = $code === 'SR' ? round(($type === HedgeFixing::UNFIX && $hedge === HedgeFixing::HEDGE ? $making : $subtotal) * 0.05, 2) : 0.0;
             $lines[] = ['item' => $this->items[$code], 'making' => $making, 'subtotal' => $subtotal, 'vat' => $vat, 'taxable' => $code === 'SR' ? 1 : 2];
         }
         $col = fn (string $key) => array_column($lines, $key);

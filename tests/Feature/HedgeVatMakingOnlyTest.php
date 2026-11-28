@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\Bills\Pages\CreateBill;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
+use App\Filament\Support\BillMath;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Models\User;
@@ -18,31 +19,35 @@ use App\Support\HedgeFixing;
 use App\Support\SupplierCredit;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * A hedged Unfix bill / invoice (App\Support\HedgeFixing) is taxed exactly like the Fix document it
- * amounts to: VAT on (metal value + making) per line by the same tax codes, posted once on the document
- * (its total making = making + the whole VAT), the fixing VAT-free. One case = a fresh party, 100 g pure,
- * making 500, Rate (Ounce) 2,000 (metal value V = 23,624.35):
+ * A hedged Unfix bill / invoice (App\Support\HedgeFixing) is taxed on its making only, like any Unfix
+ * document (decision 2026-11-28, reversing the 2026-11-27 "taxed like Fix" rule): each line's VAT = 5% of
+ * its making (none on a zero-rated line), the document VAT is their sum, its total making = making + VAT,
+ * and the fixing carries the metal value VAT-free. One case = a fresh party, 100 g pure, making 500,
+ * Rate (Ounce) 2,000 (metal value V = 23,624.35):
  *
- *   SR  taxed document, taxable item           VAT = 5% × (V + 500)  (unhedged Unfix: 5% × 500)
+ *   SR  taxed document, taxable item           VAT = 5% × 500 (a Fix document: 5% × (V + 500))
  *   ZR  taxed document, item coded ZR, not taxable  VAT 0
  *   RC  tax-free document between registered dealers (bill: Settings "reverse charge on gold
- *       purchases"; invoice: the buyer's declaration)  VAT 0, boxes 3 / 10 or 1
+ *       purchases"; invoice: the buyer's declaration)  VAT 0
  *
- * For every case, both documents and both UIs (classic POST, Filament panel): the document VAT, the
- * party's money and grams, the line codes, the Trial Balance VAT Payable, the VAT registers, the VAT
- * return boxes, the FTA Audit File rows and the e-invoicing register (the e-invoice payload's net / VAT
- * / total) of the hedged document equal those of the Fix one; an Unfix document without a hedge keeps
- * VAT on its making. Supplier credit may settle a hedged bill in full. Rolled back:
+ * For every case, both documents and both UIs (classic POST, Filament panel): the stored line / header
+ * VAT, the party's money and grams, the line codes, the Trial Balance VAT Payable, the VAT registers,
+ * the VAT return boxes, the FTA Audit File rows and the e-invoicing register of the hedged document
+ * equal those of the same Unfix document without a hedge, except that its party is owed / owes the
+ * metal value instead of the grams; a Fix document is unchanged. The demo's Bill #2 (1,000 g at
+ * 500 AED/g, making 20,000) comes out at VAT 1,000, total making 21,000, the supplier credited 521,000
+ * and 0 g. Supplier credit may settle a hedged bill in full (V + making + VAT). Rolled back:
  *
- *   APP_ENV=testing vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Feature/HedgeVatLikeFixTest.php
+ *   APP_ENV=testing vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Feature/HedgeVatMakingOnlyTest.php
  */
-class HedgeVatLikeFixTest extends TestCase
+class HedgeVatMakingOnlyTest extends TestCase
 {
     use InsertsLegacyRows;
 
@@ -100,7 +105,7 @@ class HedgeVatLikeFixTest extends TestCase
         foreach (['bill', 'invoice'] as $kind) {
             foreach (['classic', 'panel'] as $ui) {
                 foreach (['SR', 'ZR', 'RC'] as $vat) {
-                    foreach (['Fix', 'Hedge', 'Unfix', 'Credit'] as $doc) {
+                    foreach (['Fix', 'Hedge', 'Unfix', 'Credit', 'Demo'] as $doc) {
                         $key = "{$kind} {$ui} {$vat} {$doc}";
                         $registered = $vat === 'RC' || $kind === 'bill';
                         $this->parties[$key] = $this->row('tbl_party', ['party_name' => 'HVF '.$key.' '.uniqid(), 'type' => $kind === 'bill' || $vat === 'RC' ? 2 : 1,
@@ -124,7 +129,7 @@ class HedgeVatLikeFixTest extends TestCase
 
     // ------------------------------------------------------------------ the VAT of every case
 
-    public function test_a_hedged_unfix_document_is_taxed_like_the_fix_document_in_both_uis(): void
+    public function test_a_hedged_unfix_document_is_taxed_on_its_making_only_in_both_uis(): void
     {
         $v = $this->value;
         $m = self::MAKING;
@@ -160,47 +165,170 @@ class HedgeVatLikeFixTest extends TestCase
                     $this->assertEqualsWithDelta($sign * ($v + $m + $tax), $fix['money'], 0.01, $label.' Fix: party money');
                     $this->assertSame([$vat], $fix['codes'], $label.' Fix: line code');
 
-                    // the hedged document: the same VAT everywhere, posted once
-                    $this->assertEqualsWithDelta($tax, $hedge['vat'], 0.005, $label.' Hedge: tbl_*.vat');
-                    $this->assertEqualsWithDelta($tax, $hedge['docvat'], 0.005, $label.' Hedge: document VAT (totalmaking − subtotalmaking)');
-                    $this->assertEqualsWithDelta($sign * ($v + $m + $tax), $hedge['money'], 0.01, $label.' Hedge: party money = V + making + VAT');
+                    // the hedged document: VAT on the making only, everywhere
+                    $this->assertEqualsWithDelta($makingTax, $hedge['vat'], 0.005, $label.' Hedge: tbl_*.vat');
+                    $this->assertEqualsWithDelta($makingTax, $hedge['linevat'], 0.005, $label.' Hedge: the line VAT');
+                    $this->assertEqualsWithDelta($makingTax, $hedge['docvat'], 0.005, $label.' Hedge: document VAT (totalmaking − subtotalmaking)');
+                    $this->assertEqualsWithDelta($m + $makingTax, $hedge['totalmaking'], 0.01, $label.' Hedge: total making = making + VAT');
+                    $this->assertEqualsWithDelta($v + $m + $makingTax, $hedge['total'], 0.01, $label.' Hedge: document total = V + making + VAT');
+                    $this->assertEqualsWithDelta($sign * ($v + $m + $makingTax), $hedge['money'], 0.01, $label.' Hedge: party money = V + making + VAT on the making');
                     $this->assertEqualsWithDelta(0.0, $hedge['grams'], 0.001, $label.' Hedge: no grams left');
                     $this->assertEqualsWithDelta($v, $hedge['fixing'], 0.01, $label.' Hedge: the fixing carries the metal value only');
-                    $this->assertEqualsWithDelta($vatSign * $tax, $hedge['tbvat'], 0.005, $label.' Hedge: Trial Balance VAT Payable');
-                    foreach (['vat', 'docvat', 'money', 'grams', 'codes', 'tbvat', 'register', 'zerorated', 'return', 'faf', 'einvoice'] as $fact) {
-                        $this->assertEqualsWithDelta($fix[$fact], $hedge[$fact], 0.01, $label.': '.$fact.' of the hedged document = the Fix document');
+                    $this->assertEqualsWithDelta($vatSign * $makingTax, $hedge['tbvat'], 0.005, $label.' Hedge: Trial Balance VAT Payable');
+                    foreach (['vat', 'docvat', 'codes', 'tbvat', 'register', 'zerorated', 'return', 'faf', 'einvoice'] as $fact) {
+                        $this->assertEqualsWithDelta($unfix[$fact], $hedge[$fact], 0.01, $label.': '.$fact.' of the hedged document = the unhedged Unfix document');
                     }
-                    if ($kind !== 'bill' || $vat !== 'ZR') {   // a zero-rated purchase is in no box
-                        $this->assertNotEmpty($hedge['return'], $label.' Hedge: in the VAT return');
+                    foreach ($hedge['return'] as $box => [$amount, $boxVat]) {
+                        $this->assertEqualsWithDelta($m, $amount, 0.01, $label.' Hedge: box '.$box.' counts the making');
                     }
-                    $this->assertNotEmpty($hedge['faf'], $label.' Hedge: in the FTA Audit File');
+                    if ($hedge['faf'] !== []) {
+                        $this->assertEqualsWithDelta($m, $hedge['faf'][0], 0.01, $label.' Hedge: the audit file values the making');
+                        $this->assertEqualsWithDelta($makingTax, $hedge['faf'][1], 0.01, $label.' Hedge: the audit file VAT');
+                    }
 
-                    // an Unfix document without a hedge: VAT on the making only (none on a zero-rated line's
-                    // making: App\Support\MakingVat), grams owed
+                    // an Unfix document without a hedge: VAT on the making only, grams owed (unchanged)
                     $this->assertEqualsWithDelta($makingTax, $unfix['docvat'], 0.005, $label.' Unfix: VAT on the making');
                     $this->assertEqualsWithDelta($sign * ($m + $makingTax), $unfix['money'], 0.01, $label.' Unfix: party money');
                     $this->assertEqualsWithDelta($vatSign * $makingTax, $unfix['tbvat'], 0.005, $label.' Unfix: Trial Balance VAT Payable');
                     $this->assertEqualsWithDelta($sign * self::GRAMS, $unfix['grams'], 0.001, $label.' Unfix: grams owed');
                     $this->assertSame([$vat], $unfix['codes'], $label.' Unfix: line code');
-                    foreach ($unfix['return'] as $box => [$amount]) {
-                        $this->assertEqualsWithDelta($m, $amount, 0.01, $label.' Unfix: box '.$box.' counts the making');
-                    }
-                    $this->assertEqualsWithDelta($m, $unfix['faf'][0], 0.01, $label.' Unfix: the audit file values the making');
-                    $this->assertNotEmpty($hedge['register'] ?: $hedge['zerorated'] ?: ($kind === 'bill' && $vat !== 'SR' ? ['n/a'] : []), $label.' Hedge: on a VAT register');
                 }
             }
 
-            // the box of each case
-            $this->assertEqualsWithDelta($v + $m, $facts["{$kind} panel SR Hedge"]['return'][$kind === 'bill' ? '9' : '1b'][0], 0.01, $kind.' SR: box amount = V + making');
-            $this->assertEqualsWithDelta(round(($v + $m) * 0.05, 2), $facts["{$kind} panel SR Hedge"]['return'][$kind === 'bill' ? '9' : '1b'][1], 0.01, $kind.' SR: box VAT');
+            // the box of the standard-rated case: the making and its VAT
+            $this->assertEqualsWithDelta($m, $facts["{$kind} panel SR Hedge"]['return'][$kind === 'bill' ? '9' : '1b'][0], 0.01, $kind.' SR: box amount = making');
+            $this->assertEqualsWithDelta(round($m * 0.05, 2), $facts["{$kind} panel SR Hedge"]['return'][$kind === 'bill' ? '9' : '1b'][1], 0.01, $kind.' SR: box VAT = 5% of the making');
         }
-        $this->assertEqualsWithDelta($v + $m, $facts['invoice classic ZR Hedge']['return']['4'][0], 0.01, 'ZR sale: box 4 = V + making');
-        $this->assertSame([], $facts['bill classic ZR Hedge']['return'], 'a zero-rated purchase is in no box');
-        $this->assertEqualsWithDelta($v + $m, $facts['bill classic RC Hedge']['return']['3'][0], 0.01, 'RC purchase: box 3 = V + making');
-        $this->assertEqualsWithDelta(round(($v + $m) * 0.05, 2), $facts['bill classic RC Hedge']['return']['3'][1], 0.01, 'RC purchase: self-accounted VAT in box 3');
-        $this->assertEqualsWithDelta(round(($v + $m) * 0.05, 2), $facts['bill classic RC Hedge']['return']['10'][1], 0.01, '… and recovered in box 10');
 
         $this->assertTrialBalanceBalanced();
+    }
+
+    /** The demo's Bill #2: Unfix + Hedge, 1,000 g, the gold 500,000, making 20,000 (both UIs: invoice mirror too). */
+    public function test_the_demo_bill_2_figures(): void
+    {
+        foreach (['bill', 'invoice'] as $kind) {
+            $party = $this->parties["{$kind} classic SR Demo"];
+            $sign = $kind === 'bill' ? -1 : 1;
+            $table = $kind === 'bill' ? 'tbl_bill' : 'tbl_invoice';
+            $lines = $kind === 'bill' ? 'tbl_bill_details' : 'tbl_invoice_details';
+            // the Rate (Ounce) that values 1,000 g at 500,000 by the invoice page's formula (pure g / grams_per_ounce_rate × oz)
+            $rate = 500 * InvoiceMath::gramsPerOunceRate();
+            $common = [
+                'date' => date('d/m/Y'), 'party' => $party, 'currency' => 1, 'metalozrate' => $rate, 'metalgrate' => 500, 'metalexchangerate' => 3.6725,
+                'roundingamount' => 0, 'totalquantityshow' => 1, 'totalgweightshow' => 1000, 'totalpweightshow' => 1000,
+                // what the page shows now (window.ejHedgeMakingVat): VAT 5% of the making
+                'subtotalamountshow' => 520000, 'vatamountshow' => 1000, 'totalamountshow' => 521000,
+                'item_id' => [$this->items['SR']], 'productdesc' => ['Demo bar'], 'productpurity' => [1], 'productqty' => [1], 'productgweight' => [1000],
+                'productpweight' => [1000], 'productunitmaking' => [20], 'producttotalmaking' => [20000],
+                'productsubtotal' => [520000], 'productvat' => [1000], 'producttotal' => [521000], 'productbarcodeable' => [2],
+            ];
+            if ($kind === 'bill') {
+                $this->post('/enterbill?branch='.$this->home, $common + [
+                    'saveenterbill' => 1, 'enterbillbranch' => $this->home, 'exchangerateenterbill' => 1, 'billnumber' => (int) DB::table('tbl_bill')->max('id') + 1,
+                    'billtype' => HedgeFixing::UNFIX, 'billhedgetype' => HedgeFixing::HEDGE, 'billtax' => 1, 'billrefnumber' => 'HVF-D-'.uniqid(), 'billpurchaser' => (int) $this->admin->userid,
+                ]);
+            } else {
+                $this->post('/createinvoice?branch='.$this->home, $common + [
+                    'savecreateinvoice' => '', 'createinvoicebranch' => $this->home, 'exchangeratecreateinvoice' => 1,
+                    'invoicetype' => HedgeFixing::UNFIX, 'invoicehedgetype' => HedgeFixing::HEDGE, 'invoicetax' => 1, 'invoiceterm' => 1, 'invoicesalesman' => $this->salesman,
+                    'productdetailsid' => [0],
+                ]);
+            }
+
+            $doc = DB::table($table)->where('party', $party)->first();
+            $this->assertNotNull($doc, $kind.' demo is saved');
+            $line = DB::table($lines)->where($kind.'_id', $doc->id)->first();
+            $this->assertEqualsWithDelta(1000.0, (float) $line->vat, 0.005, $kind.': line VAT = 5% × 20,000');
+            $this->assertEqualsWithDelta(521000.0, (float) $line->total, 0.005, $kind.': line total');
+            $this->assertEqualsWithDelta(1000.0, (float) $doc->vat, 0.005, $kind.': document VAT');
+            $this->assertEqualsWithDelta(21000.0, (float) $doc->totalmaking, 0.005, $kind.': total making = 20,000 + 1,000');
+            $this->assertEqualsWithDelta(521000.0, (float) $doc->total, 0.005, $kind.': total');
+            $this->assertEqualsWithDelta(500000.0, (float) DB::table('tbl_fix_metal')->where($kind.'_id', $doc->id)->sum('amount'), 0.01, $kind.': the fixing carries 500,000');
+            BalanceCache::flush();
+            $balance = fetchpartbal($party);
+            $this->assertEqualsWithDelta($sign * 521000, (float) $balance[2], 0.01, $kind.': party 500,000 + 21,000');
+            $this->assertEqualsWithDelta(0.0, (float) $balance[1], 0.001, $kind.': and 0 g');
+
+            $return = app(VatReturnService::class)->compute($this->today, $this->today);
+            $boxVat = 0.0;
+            foreach ($return['lines'] as $rows) {
+                foreach ($rows as $row) {
+                    if ($row['kind'] === $kind && $row['id'] === (int) $doc->id) {
+                        $boxVat += $row['vat'];
+                    }
+                }
+            }
+            $this->assertEqualsWithDelta(1000.0, abs($boxVat), 0.01, $kind.': the VAT return shows 1,000');
+        }
+    }
+
+    /** The wholesale pages: their making is typed (base currency), a hedged line's VAT is 5% of it. */
+    public function test_a_hedged_wholesale_document_is_taxed_on_its_making_only(): void
+    {
+        $v = $this->value;
+        $m = self::MAKING;
+
+        // the shared line maths (Filament wholesale bill / invoice and their savers)
+        $header = ['billtax' => 1, 'metalozrate' => self::RATE, 'exchangerate' => 1, 'karatrates' => false];
+        $line = ['purity' => 1, 'quantity' => 1, 'gweight' => self::GRAMS, 'totalmaking' => $m, 'taxable' => 1, 'karat' => ''];
+        $plain = BillMath::recomputeLine($line, $header, BillMath::WHOLESALE, false);
+        $hedged = BillMath::recomputeLine($line, $header + ['hedged' => true], BillMath::WHOLESALE, false);
+        $this->assertEqualsWithDelta(round(($v + $m) * 0.05, 2), $plain['vat'], 0.01, 'a Fix wholesale bill line: VAT on V + making');
+        $this->assertEqualsWithDelta(25.0, $hedged['vat'], 0.005, 'a hedged wholesale bill line: VAT on the making');
+        $this->assertEqualsWithDelta($plain['subtotal'] + 25, $hedged['total'], 0.01, '… total = subtotal + that VAT');
+        $retail = BillMath::recomputeLine(['subtotal' => $v + $m] + $line, $header + ['hedged' => true], BillMath::RETAIL, true);
+        $this->assertEqualsWithDelta(25.0, $retail['vat'], 0.005, 'a hedged retail bill line: VAT on the making');
+        $typed = BillMath::recomputeLine(['total' => $v + $m + 25] + $line, $header + ['hedged' => true], BillMath::RETAIL, true, 'total');
+        $this->assertEqualsWithDelta($v + $m, $typed['subtotal'], 0.01, 'a typed total solves the subtotal with the VAT on the making');
+        $invoice = InvoiceMath::recomputeLine(['purity' => 1, 'gweight' => self::GRAMS, 'unitmaking' => $m / self::GRAMS, 'taxable' => 1, 'karat' => ''],
+            ['metalozrate' => self::RATE, 'metalexchangerate' => 3.6725, 'exchangerate' => 1, 'invoicetax' => 1, 'hedged' => true], InvoiceMath::WHOLESALE);
+        $this->assertEqualsWithDelta(25.0, (float) $invoice['vat'], 0.005, 'a hedged wholesale invoice line: VAT on the making');
+
+        // the classic wholesale bill page
+        $party = $this->parties['bill classic SR Credit'];
+        $subtotal = $plain['subtotal'];
+        $this->post('/enterbillwholesale?branch='.$this->home, [
+            'date' => date('d/m/Y'), 'party' => $party, 'currency' => 1, 'metalozrate' => self::RATE,
+            'metalgrate' => InvoiceMath::ounceRateToGramRate(self::RATE, 3.6725), 'metalexchangerate' => 3.6725, 'roundingamount' => 0,
+            'totalquantityshow' => 1, 'totalgweightshow' => self::GRAMS, 'totalpweightshow' => self::GRAMS,
+            // the old page figure (VAT on the subtotal): the server works it out again
+            'subtotalamountshow' => $subtotal, 'vatamountshow' => round($subtotal * 0.05, 2), 'totalamountshow' => $subtotal + round($subtotal * 0.05, 2),
+            'item_id' => [$this->items['SR']], 'productdesc' => ['HVF wholesale'], 'productpurity' => [1], 'productqty' => [1], 'productgweight' => [self::GRAMS],
+            'productpweight' => [self::GRAMS], 'productunitmaking' => [$m / self::GRAMS], 'producttotalmaking' => [$m],
+            'productsubtotal' => [$subtotal], 'productvat' => [round($subtotal * 0.05, 2)], 'producttotal' => [$subtotal + round($subtotal * 0.05, 2)], 'productbarcodeable' => [2],
+            'saveenterbill' => 1, 'enterbillbranch' => $this->home, 'exchangerateenterbill' => 1, 'billnumber' => (int) DB::table('tbl_bill')->max('id') + 1,
+            'billtype' => HedgeFixing::UNFIX, 'billhedgetype' => HedgeFixing::HEDGE, 'billtax' => 1, 'billrefnumber' => 'HVF-W-'.uniqid(), 'billpurchaser' => (int) $this->admin->userid,
+        ]);
+        $bill = DB::table('tbl_bill')->where('party', $party)->first();
+        $this->assertNotNull($bill, 'the wholesale bill is saved');
+        $this->assertEqualsWithDelta(25.0, (float) $bill->vat, 0.005, 'wholesale bill: VAT on the making');
+        $this->assertEqualsWithDelta(525.0, (float) $bill->totalmaking, 0.01, 'wholesale bill: total making');
+        BalanceCache::flush();
+        $this->assertEqualsWithDelta(-($subtotal + 25), (float) fetchpartbal($party)[2], 0.01, 'wholesale bill: the supplier is owed V + making + VAT');
+    }
+
+    /** A hedged document saved under the 2026-11-27 rule (VAT on V + making) is listed by ej:hedge-audit; nothing is written. */
+    public function test_the_audit_lists_a_hedged_document_whose_vat_includes_the_metal_value(): void
+    {
+        $party = $this->parties['bill panel SR Credit'];
+        $id = $this->create('bill', 'classic', 'SR', 'Hedge', $party);
+        $this->assertNotNull($id);
+        $this->assertSame(0, Artisan::call('ej:hedge-audit'));
+        $this->assertStringNotContainsString('Bill #'.$id.' ', Artisan::output(), 'a bill saved under the new rule is fine');
+
+        // what the old rule stored: VAT on V + making on the line and the header, the total making carrying it
+        $old = round(($this->value + self::MAKING) * 0.05, 2);
+        DB::table('tbl_bill_details')->where('bill_id', $id)->update(['vat' => $old, 'total' => $this->value + self::MAKING + $old]);
+        DB::table('tbl_bill')->where('id', $id)->update(['vat' => $old, 'total' => $this->value + self::MAKING + $old, 'totalmaking' => self::MAKING + $old]);
+        $checksum = fn () => [DB::selectOne('checksum table tbl_bill')->Checksum, DB::selectOne('checksum table tbl_bill_details')->Checksum, DB::selectOne('checksum table tbl_fix_metal')->Checksum];
+        $before = $checksum();
+
+        $this->assertSame(0, Artisan::call('ej:hedge-audit'));
+        $output = Artisan::output();
+        $this->assertStringContainsString('Bill #'.$id, $output);
+        $this->assertStringContainsString('with the VAT on the metal value', $output);
+        $this->assertStringContainsString('VAT '.number_format($old, 2).' → 25.00', $output);
+        $this->assertSame($before, $checksum(), 'the audit writes nothing');
     }
 
     // ------------------------------------------------------------------ supplier credit
@@ -208,7 +336,7 @@ class HedgeVatLikeFixTest extends TestCase
     public function test_supplier_credit_may_settle_a_hedged_bill_in_full_in_both_uis(): void
     {
         $v = $this->value;
-        $total = round($v + self::MAKING + round(($v + self::MAKING) * 0.05, 2), 2);
+        $total = round($v + self::MAKING + round(self::MAKING * 0.05, 2), 2);
         $cash = $this->row('tbl_account', ['name' => 'HVF Cash', 'type' => 1, 'parentcategory' => 1, 'currency' => 1, 'branch' => $this->home]);
 
         foreach (['classic', 'panel'] as $ui) {
@@ -252,7 +380,8 @@ class HedgeVatLikeFixTest extends TestCase
         $before = DB::table($table)->where('party', $party)->max('id');
 
         $subtotal = $rate > 0 ? $this->value + self::MAKING : (float) self::MAKING;
-        $lineVat = $tax === 1 && $vat === 'SR' ? round($subtotal * 0.05, 2) : 0.0;
+        // what the pages show: a hedged Unfix line's VAT on its making only (window.ejHedgeMakingVat / InvoiceMath)
+        $lineVat = $tax === 1 && $vat === 'SR' ? round(($doc === 'Hedge' ? self::MAKING : $subtotal) * 0.05, 2) : 0.0;
         $taxable = $vat === 'ZR' ? 2 : 1;
 
         if ($ui === 'classic') {
@@ -353,6 +482,9 @@ class HedgeVatLikeFixTest extends TestCase
 
             $facts[$case] = [
                 'vat' => (float) $header->vat,
+                'linevat' => (float) DB::table($lines)->where($kind.'_id', $id)->sum('vat'),
+                'totalmaking' => (float) $header->totalmaking,
+                'total' => (float) $header->total,
                 'docvat' => $taxed ? ($fix ? (float) $header->total - (float) $header->subtotal + (float) $header->roundoff : (float) $header->totalmaking - (float) $header->subtotalmaking) : 0.0,
                 'money' => (float) $balance[2],
                 'grams' => (float) $balance[1],

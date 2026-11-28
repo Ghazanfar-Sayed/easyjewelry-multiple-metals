@@ -38,6 +38,12 @@ use App\Support\TaxCodeOverride;
  * vat% is 0 when the invoice is tax-free (invoicetax = 2) or the item is non-taxable
  * (tbl_item.taxable = 2), otherwise cfg('vat_rate').
  *
+ * Unfix + Hedge (App\Support\HedgeFixing, header 'hedged'): the VAT is on the making only, as on any
+ * Unfix invoice (decision 2026-11-28) — the hedge's Sell fixing prices the gold VAT-free. Retail:
+ *   vat          = totalmaking × vat% ; total = subtotal + vat            (typing subtotal)
+ *   subtotal     = (total + vat% × metalvalue) / (1 + vat%)               (typing total)
+ * The wholesale formula already taxes the making only.
+ *
  * Metal rate conversion (both pages): metalgrate = (metalozrate / grams_per_ounce) ×
  * metalexchangerate and the reverse, with the plain 31.1035 (cfg('grams_per_ounce')):
  * grams_per_ounce_rate already holds the USD → AED conversion, so the legacy JS that divided by
@@ -272,6 +278,8 @@ class InvoiceMath
             'invoicetax' => $data['invoicetax'] ?? 1,
             // the form's "Karat Rates" switch (KaratPricing::linked); absent = on, as before it existed
             KaratPricing::SWITCH => KaratPricing::linked($data),
+            // Unfix + Hedge: VAT on the making only (App\Support\HedgeFixing)
+            'hedged' => HedgeFixing::raises($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
         ];
     }
 
@@ -312,6 +320,16 @@ class InvoiceMath
                 $totalmaking, $pweight, $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1, $vatPercent,
                 KaratPricing::forDocument($row, $header, null, $pweight)
             );
+        } elseif ($header['hedged'] ?? false) {
+            // Unfix + Hedge: the VAT on the making only (see the class comment)
+            $metalvalue = KaratPricing::forDocument($row, $header, $header['exchangerate'] ?? 1, $pweight)
+                ?? self::retailMetalValue($pweight, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1);
+            $subtotal = $trigger === 'total'
+                ? self::amount((self::num($row['total'] ?? 0) + $vatPercent / 100 * $metalvalue) / (1 + $vatPercent / 100))
+                : self::amount($row['subtotal'] ?? 0);
+            [$unitmaking, $totalmaking] = self::retailMaking($subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $metalvalue);
+            $vat = self::amount($totalmaking * ($vatPercent / 100));
+            $total = self::amount($subtotal + $vat);
         } else {
             [$subtotal, $vat, $total] = $trigger === 'total'
                 ? self::amountsFromTotal($row['total'] ?? 0, $vatPercent)
@@ -459,11 +477,9 @@ class InvoiceMath
             // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
             ? TaxCodeOverride::totalMaking($items, $totals['subtotalmaking'], (int) ($data['invoicetax'] ?? 1) === 1)
             : self::invoiceTotalMaking($totals['subtotalmaking'], $data['invoicetax'] ?? 1);
-        // an Unfix invoice's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
+        // an Unfix invoice's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat);
+        // a hedged one too, its lines carry the VAT on their making only (header 'hedged')
         $data['totalmaking'] = MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $totals['subtotalmaking'], (float) $data['totalmaking']);
-        // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the invoice (App\Support\HedgeFixing::totalMaking)
-        $data['totalmaking'] = HedgeFixing::totalMaking($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null, $data['invoicetax'] ?? 1,
-            (float) $totals['subtotalmaking'], (float) $data['totalmaking'], $data['total'], $data['subtotal'], $data['roundingamount']);
 
         if ($mode !== self::WHOLESALE) {
             $data['credit'] = self::amount($data['credit'] ?? 0);

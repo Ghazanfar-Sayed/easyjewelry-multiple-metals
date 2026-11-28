@@ -2710,6 +2710,71 @@ $(document).ready(function(){
     return $hedge.length > 0 && String($hedge.val()) === '1';
   };
 
+  // Unfix + Hedge (App\Support\HedgeFixing): the VAT is on the making only, as on any Unfix document
+  // (decision 2026-11-28) — the hedge's fixing prices the gold VAT-free. The retail bill / invoice pages
+  // work a line's VAT out of its subtotal (metal value + making), so their totalcalc() loop calls this
+  // first: on a hedged Unfix document each line's VAT = its making x the VAT rate (none on a tax-free
+  // document or a line without VAT), its total = subtotal + that VAT — what the server stores
+  // (ClassicDocumentInput / InvoiceMath). A total being typed keeps its figure: the subtotal is solved
+  // from it (subtotal = (total + rate x metal value) / (1 + rate)), the making follows.
+  window.ejHedgeMakingVat = function (taxField, vatRate, accuracy) {
+    var hedged = window.ejIsUnfix() && window.ejIsHedged();
+    // switched away from Unfix + Hedge: the lines go back to the page's own VAT (subtotal x rate) once
+    var restore = ! hedged && window.ejHedgeMakingVatOn === true;
+    window.ejHedgeMakingVatOn = hedged;
+    if (! hedged && ! restore) {
+      return;
+    }
+    var factor = Math.pow(10, accuracy);
+    var round = function (v) { return Math.round((Number(v) + Number.EPSILON) * factor) / factor; };
+    var put = function ($input, value) {
+      if (! $input.length || Math.abs(window.ejNum($input.val()) - value) < 0.5 / factor) {
+        return;
+      }
+      var element = AutoNumeric.getAutoNumericElement($input[0]);
+      element ? element.set(value) : $input.val(value);
+    };
+
+    $('.pvat').each(function () {
+      var $row = $(this).closest('tr');
+      var $subtotal = $row.find('.psubtotal');
+      var $making = $row.find('.ptotalmaking');
+      var $total = $row.find('.ptotal');
+      if (! $subtotal.length || ! $making.length) {
+        return;
+      }
+      var rate = (String($('#' + taxField).val()) === '2' || String($row.find('.ptaxable').val()) === '2') ? 0 : Number(vatRate) / 100;
+      var subtotal = window.ejNum($subtotal.val());
+      var making = window.ejNum($making.val());
+
+      if (restore) {
+        var standard = round(subtotal * rate);
+        put($(this), standard);
+        put($total, round(subtotal + standard));
+        return;
+      }
+
+      if ($total.is(':focus') && ! $total.prop('readonly')) {
+        var total = window.ejNum($total.val());
+        var metal = subtotal - making;
+        subtotal = round((total + rate * metal) / (1 + rate));
+        making = round(subtotal - metal);
+        put($subtotal, subtotal);
+        put($making, making);
+        var grams = window.ejNum($row.find('.pgweight').val());
+        if (grams) {
+          put($row.find('.punitmaking'), making / grams);
+        }
+        put($(this), round(total - subtotal));
+        return;
+      }
+
+      var vat = round(making * rate);
+      put($(this), vat);
+      put($total, round(subtotal + vat));
+    });
+  };
+
   // Hedge only on Unfix. initial = the page has just opened: a saved Fix + Hedge document (made before
   // the rule) is left as it is, with the reason shown, so the user chooses what to save it as.
   window.ejApplyHedgeRule = function (initial) {
