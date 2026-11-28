@@ -231,7 +231,7 @@
                             </div>
                             <input type="text" class="form-control autonumericamount amount" id="amount" name="amount"  autocomplete="off" readonly>
                             <div class="input-group-append">
-                                <span class="input-group-text currency_abbchange" id="to_currency_abbchange"><b>AED</b></span>
+                                <span class="input-group-text currency_abbchange" id="to_currency_abbchange"><b>{{ fetchcurrencyabb(($roweditfixmetal->currency ?? 0) ?: 1) }}</b></span>
                 </div>
 
             </div>
@@ -426,6 +426,9 @@ $(document).ready (function (){
     AutoNumeric.getAutoNumericElement('#metalgrate').set({{ (float) ($roweditfixmetal->metalgrate ?? 0) }} );
     {{-- a row saved before the $/AED rate was stored would zero both metalgrate and the amount --}}
     AutoNumeric.getAutoNumericElement('#metalexchangerate').set({{ (float) ($roweditfixmetal->metalexchangerate ?? 0) ?: (float) $usd_aed_rate }} );
+    {{-- the party's exchange rate the fixing was saved at: the input starts at 1, so a non-AED fixing came back at 1 and
+         every recomputed amount (and the saved rate) was in AED, not the party's currency --}}
+    AutoNumeric.getAutoNumericElement('#exchangeratefixmetal').set({{ (float) ($roweditfixmetal->exchangerate ?? 0) ?: 1 }} );
 
     $('#date').val("{{ $roweditfixmetal ? date('d/m/Y', strtotime($roweditfixmetal->date)) : '' }} ");
     $('.party').data('selectize').setValue({{ (int) ($roweditfixmetal->party ?? 0) }},1);
