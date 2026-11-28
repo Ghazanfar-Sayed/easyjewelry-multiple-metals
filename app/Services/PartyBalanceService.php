@@ -327,6 +327,133 @@ class PartyBalanceService
     }
 
     /**
+     * When the balance of each party last changed ("Last change" of Party Balances): the latest moment
+     * one of the entries compute() sums for it was saved — the same tables, party columns, filters and
+     * date range (1970 → $todate, by the entry's own date), worked out in ONE grouped UNION ALL query per
+     * 1,000 parties.
+     *
+     * The moment of an entry, best source first:
+     *   - invoices, bills, sales / purchase returns, metal vouchers (both sides), fixings, money vouchers,
+     *     journals (both sides): the later of created_at and edited_at (MySQL fills created_at on insert
+     *     and edited_at ON UPDATE), else the document date;
+     *   - a Metal Opening (tbl_opening, its "From" party): its last Added / Edited audit (tbl_opening_audit),
+     *     else its date;
+     *   - the party's own opening, and a party / account opening taken from it as shareholder: the last
+     *     Added / Edited opening audit (tbl_party_opening_audit / tbl_account_opening_audit), else
+     *     opening_edit_date (a date) — an opening counts on every date, so $todate does not limit it;
+     *   - positions, closed positions and Credit Party cheques (tbl_expense): their date only (no time
+     *     column).
+     *
+     * 'timed' is false when the latest moment is a date without a time (shown as a date alone). A deleted
+     * document leaves no row, so a deletion does not move the date. A party with no entry has no key.
+     *
+     * @param  iterable<int|string>  $partyids
+     * @return array<int, array{at: string, timed: bool}> party id => 'Y-m-d H:i:s'
+     */
+    public static function lastChanges(iterable $partyids, ?string $todate = null): array
+    {
+        $ids = [];
+        foreach ($partyids as $id) {
+            $ids[(int) $id] = (int) $id;
+        }
+        $ids = array_values($ids);
+        $range = ['1970-01-01', todbdate($todate, date('Y-m-d'))];
+        $saved = ['Added', 'Edited'];
+
+        // the timestamp of a document (null when it has none) and its moment (that, else its date)
+        $stamp = fn (string $a): string => "coalesce(greatest({$a}.created_at, {$a}.edited_at), {$a}.edited_at, {$a}.created_at)";
+        $document = function (string $table, string $party, array $chunk, ?callable $extra = null) use ($stamp, $range) {
+            $q = DB::table($table.' as d')
+                ->selectRaw('d.'.$party.' as pid, max(cast(coalesce('.$stamp('d').', d.date) as datetime)) as at, max(cast('.$stamp('d').' as datetime)) as tat')
+                ->whereBetween('d.date', $range)
+                ->whereIn('d.'.$party, $chunk)
+                ->groupBy('d.'.$party);
+            if ($extra) {
+                $extra($q);
+            }
+
+            return $q;
+        };
+        // the last Added / Edited of an audit table, by the record it is about
+        $audit = fn (string $table, string $key) => DB::table($table)
+            ->selectRaw($key.' as rid, max(event_at) as ev')
+            ->whereIn('action', $saved)
+            ->groupBy($key);
+
+        $result = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $parts = [
+                $document('tbl_invoice', 'party', $chunk),
+                $document('tbl_bill', 'party', $chunk),
+                $document('tbl_sales_return', 'party', $chunk),
+                $document('tbl_purchase_return', 'party', $chunk),
+                $document('tbl_transaction_metal', 'party', $chunk),
+                $document('tbl_transaction_metal', 'to_party', $chunk),
+                $document('tbl_fix_metal', 'party', $chunk),
+                // as compute(): a scheme receipt only once its tbl_scheme_details row has status 1
+                $document('tbl_transaction_currency', 'party', $chunk, fn ($q) => $q
+                    ->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'd.schemedetailsidpaid')
+                    ->where(fn ($w) => $w->where('d.type', 1)
+                        ->orWhere(fn ($w) => $w->where('d.type', 2)->where(fn ($w) => $w->where('d.schemedetailsidpaid', 0)->orWhere('sd.status', 1))))),
+                $document('tbl_journal', 'to_account', $chunk, fn ($q) => $q->where('d.to_party', 1)),
+                $document('tbl_journal', 'from_account', $chunk, fn ($q) => $q->where('d.from_party', 1)),
+                // no time column: the date
+                DB::table('tbl_position')->selectRaw('party as pid, max(cast(date as datetime)) as at, cast(null as datetime) as tat')
+                    ->whereBetween('date', $range)->whereIn('party', $chunk)->groupBy('party'),
+                DB::table('tbl_closed_position as c')->join('tbl_position as p', 'p.id', '=', 'c.positionid')
+                    ->selectRaw('p.party as pid, max(cast(c.date as datetime)) as at, cast(null as datetime) as tat')
+                    ->whereBetween('c.date', $range)->whereIn('p.party', $chunk)->groupBy('p.party'),
+                DB::table('tbl_expense')->selectRaw('party as pid, max(cast(date as datetime)) as at, cast(null as datetime) as tat')
+                    ->where('payment_mode', ChequePayment::CREDIT_PARTY)
+                    ->whereBetween('date', $range)->whereIn('party', $chunk)->groupBy('party'),
+                // a Metal Opening credits its "From": its last save, else its date
+                DB::table('tbl_opening as o')->leftJoinSub($audit('tbl_opening_audit', 'opening_id'), 'a', 'a.rid', '=', 'o.id')
+                    ->selectRaw('o.from_party as pid, max(cast(coalesce(a.ev, o.date) as datetime)) as at, max(cast(a.ev as datetime)) as tat')
+                    ->whereBetween('o.date', $range)->whereIn('o.from_party', $chunk)->groupBy('o.from_party'),
+                // the party's own opening (no date: it counts on every date)
+                DB::table('tbl_party as t')->leftJoinSub($audit('tbl_party_opening_audit', 'party_id'), 'a', 'a.rid', '=', 't.id')
+                    ->selectRaw('t.id as pid, max(cast(coalesce(a.ev, t.opening_edit_date) as datetime)) as at, max(cast(a.ev as datetime)) as tat')
+                    ->whereIn('t.id', $chunk)
+                    ->where(fn ($w) => $w->where('t.metal_opening_balance', '<>', 0)->orWhere('t.currency_opening_balance', '<>', 0))
+                    ->groupBy('t.id'),
+                // a party or account opening taken from this shareholder (Party::openingsFrom())
+                DB::table('tbl_party as t')->leftJoinSub($audit('tbl_party_opening_audit', 'party_id'), 'a', 'a.rid', '=', 't.id')
+                    ->selectRaw('t.opening_from_party as pid, max(cast(coalesce(a.ev, t.opening_edit_date) as datetime)) as at, max(cast(a.ev as datetime)) as tat')
+                    ->whereIn('t.opening_from_party', $chunk)
+                    ->where(fn ($w) => $w->where('t.metal_opening_balance', '<>', 0)->orWhere('t.currency_opening_balance', '<>', 0))
+                    ->groupBy('t.opening_from_party'),
+                DB::table('tbl_account as t')->leftJoinSub($audit('tbl_account_opening_audit', 'account_id'), 'a', 'a.rid', '=', 't.id')
+                    ->selectRaw('t.opening_from_party as pid, max(cast(coalesce(a.ev, t.opening_edit_date) as datetime)) as at, max(cast(a.ev as datetime)) as tat')
+                    ->whereIn('t.opening_from_party', $chunk)
+                    ->where('t.currency_opening_balance', '<>', 0)
+                    ->groupBy('t.opening_from_party'),
+            ];
+
+            $union = array_shift($parts);
+            foreach ($parts as $part) {
+                $union->unionAll($part);
+            }
+
+            $rows = DB::query()->fromSub($union, 'u')
+                ->selectRaw('pid, max(at) as at, max(tat) as tat')
+                ->whereNotNull('at')
+                ->groupBy('pid')
+                ->get();
+
+            foreach ($rows as $row) {
+                $at = substr((string) $row->at, 0, 19);
+                $tat = $row->tat !== null ? substr((string) $row->tat, 0, 19) : null;
+                // a timed entry wins a tie with a date-only one of the same moment
+                $result[(int) $row->pid] = $tat !== null && $tat >= $at
+                    ? ['at' => $tat, 'timed' => true]
+                    : ['at' => $at, 'timed' => false];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * The movements of the metals other than Gold in the unfix balance, signed as compute() adds them
      * up: party id => [creator => [metal => pure grams]] (the parties' own openings are compute()'s).
      * Nothing to read while Gold is the only metal.

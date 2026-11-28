@@ -170,8 +170,8 @@ class PartyBalancesMetalTabsTest extends TestCase
         $this->assertSame(1, substr_count($table, 'TOTAL'));
         $this->assertMatchesRegularExpression('~<tfoot>\s*<tr>\s*<th></th>\s*<th>GRAND TOTAL</th>\s*<th>'.preg_quote($this->w(-30), '~').' <b>g</b></th>\s*<th>'.preg_quote($this->w(-61), '~').' <b>g</b></th>\s*<th>'.preg_quote(number_format(500, (int) cfg('amount_accuracy')), '~').' <b>~', $table);
         $this->assertStringContainsString('footer : true', $all->getContent());
-        // Export / Print: every column but View (Type, Name, Gold, Silver, Currency)
-        $this->assertStringContainsString('var columns = [0,1,2,3,4];', $all->getContent());
+        // Export: every column but the actions (Type, Name, Gold, Silver, Currency, Last change)
+        $this->assertStringContainsString('var columns = [0,1,2,3,4,5];', $all->getContent());
 
         $silver = $this->get('/partybalances?metal=metal-'.$this->silver)->assertOk()->assertSee('Party Balances — PBT Silver');
         $table = $this->reportTable($silver->getContent());

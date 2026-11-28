@@ -35,6 +35,18 @@
   $canReminder = LegacyAccess::can('reminder.create');
   $canMoney = LegacyAccess::allows('entertransactionc');
   $canMetal = LegacyAccess::allows('entertransactionm');
+  $canStatement = LegacyAccess::allows('partystatement');
+
+  // a party's statement keeps the report's dates and the open metal tab (a metal tab of the statement: grams only)
+  $statementQuery = array_filter([
+      'fromdate' => $getfromdate,
+      'todate' => $gettodate,
+      'metal' => $metalTabs->show() ? $metalTabs->current : null,
+  ], fn ($v) => $v !== null && $v !== '');
+  $statementOf = fn (int $party): string => url('/partystatement').'?'.http_build_query(['id' => $party] + $statementQuery);
+
+  // on paper (partials.party-balances-print-head): as of the To date, today without one
+  $asOf = date('d/M/Y', strtotime((string) todbdate($gettodate, date('Y-m-d'))));
 @endphp
 
 @section('content')
@@ -53,6 +65,8 @@
 
     <!-- Main content -->
     <section class="content ej-pb">
+
+      @include('partials.party-balances-print-head', ['title' => $metalTabs->title('Party Balances'), 'tab' => $metalTabs->label(), 'asOf' => $asOf, 'showZero' => $showzero != 0, 'printedBy' => $rowuser->username ?? null])
 
       <!-- Default box -->
       <div class="card ej-pb-card">
@@ -129,6 +143,7 @@
                     <th>{{ $metallabel }} Balance (g)</th>
                     @endforeach
                     <th>Currency Balance</th>
+                    <th>Last change</th>
                     <th><span class="ej-pb-sr">Actions</span></th>
                 </tr>
             </thead>
@@ -140,7 +155,7 @@
                       $party = (string) $rowparty->party_name;
                       $context = PB::context((float) $r['currency'], array_values($metalsOf($r['metals'], (float) $r['metal'])), $amount_accuracy, $weight_accuracy);
                       $moneyDirection = PB::direction((float) $r['currency'], $amount_accuracy);
-                      $statementUrl = url('/partystatement?id='.$rowparty->id);
+                      $statementUrl = $statementOf((int) $rowparty->id);
                       // money: Enter Transaction with Receive (2) / Pay (1) and the party's branch preset; metal: Enter Transaction (metal)
                       $paymentUrl = fn (int $type): ?string => $context['source'] === 'metal'
                           ? ($canMetal ? url('/entertransactionm').'?'.http_build_query(['branch' => (int) $rowparty->branch]) : null)
@@ -157,6 +172,7 @@
                         @endforeach
                         <td>{!! $moneyCell((float) $r['currency'], $r['currencyabb'], PB::speech($moneyDirection, number_format(abs((float) $r['currency']), $amount_accuracy), (string) $r['currencyabb'], $party),
                             $moneyDirection !== PB::SETTLED || $context['direction'] === PB::SETTLED) !!}</td>
+                        <td class="ej-pb-last" data-order="{{ PB::lastChangeKey($r['lastchange']) }}">{{ PB::lastChange($r['lastchange']) }}</td>
                         <td>
                           <div class="ej-pb-actions">
                             @if ($context['direction'] === PB::RECEIVE)
@@ -170,8 +186,10 @@
                               @if ($url = $paymentUrl(1))
                                 <a class="ej-pb-btn ej-pb-btn--primary" href="{{ $url }}" aria-label="Record a payment to {{ $party }}">Record Payment</a>
                               @endif
-                            @else
-                              <a class="ej-pb-link" href="{{ $statementUrl }}" aria-label="View the ledger of {{ $party }}">View Ledger</a>
+                            @endif
+                            {{-- every row: the party's statement (on a settled row it is the only action, where View Ledger was) --}}
+                            @if ($canStatement)
+                              <a class="ej-pb-btn ej-pb-btn--secondary" href="{{ $statementUrl }}" aria-label="Statement of {{ $party }}">Statement</a>
                             @endif
                             <a class="ej-pb-icon-link" href="{{ url('/partystatement1?id='.$rowparty->id) }}" title="Compact statement" aria-label="Compact statement of {{ $party }}"><i class="fas fa-file-alt" aria-hidden="true"></i></a>
                           </div>
@@ -195,6 +213,7 @@
                     @endforeach
                     <th>{{ number_format($totalcurrencybalance, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
                     <th></th>
+                    <th class="ej-pb-actions-col"></th>
                 </tr>
                 <tr class="ej-pb-total-row">
                     <th></th>
@@ -210,6 +229,7 @@
                     @php($dir = PB::direction((float) $totalcurrencybalance, $amount_accuracy))
                     <th>{!! PB::amount((float) $totalcurrencybalance, $amount_accuracy, (string) $basecurrencyabb, '', 'Net balance of all parties: '.PB::label($dir).' '.number_format(abs((float) $totalcurrencybalance), $amount_accuracy).' '.$basecurrencyabb) !!}</th>
                     <th></th>
+                    <th class="ej-pb-actions-col"></th>
                 </tr>
             </tfoot>
 
@@ -233,12 +253,13 @@
 $(document).ready (function (){
 
     // the title names the open metal tab; "All metals" has a gram column per metal (App\Support\MetalTabs).
-    // every column but the actions
+    // every column but the actions (Last change included)
     var title = @json($metalTabs->title('Party Balances'));
-    var columns = {!! json_encode(range(0, 2 + ($showmetal ? 1 : 0) + count($metalcolumns))) !!};
-    // the amount columns (after Type and Name) and the actions column (the last)
+    var columns = {!! json_encode(range(0, 3 + ($showmetal ? 1 : 0) + count($metalcolumns))) !!};
+    // the amount columns (after Type and Name), Last change (sorts on its data-order, Y-m-d H:i:s) and the actions column (the last)
     var amounts = {!! json_encode(range(2, 1 + ($showmetal ? 1 : 0) + count($metalcolumns) + 1)) !!};
-    var actions = {{ 3 + ($showmetal ? 1 : 0) + count($metalcolumns) }};
+    var lastchange = {{ 3 + ($showmetal ? 1 : 0) + count($metalcolumns) }};
+    var actions = {{ 4 + ($showmetal ? 1 : 0) + count($metalcolumns) }};
     // the dates and Show Zero keep the open tab
     var metal = @json($metalTabs->show() ? '&metal='.urlencode($metalTabs->current) : '');
 
@@ -267,6 +288,7 @@ $(document).ready (function (){
         columnDefs: [
             { targets: 1, render: legacyCell },
             { targets: amounts, render: legacyCell, className: 'ej-pb-num-col' },
+            { targets: lastchange, className: 'ej-pb-last-col' },
             { targets: actions, orderable: false, searchable: false, className: 'ej-pb-actions-col' }
         ],
         language: {
@@ -287,11 +309,19 @@ $(document).ready (function (){
     { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: exportOptions, title : title, footer : true   },
     { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: exportOptions, title : title, footer : true  },
     { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: exportOptions, title : title, footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: exportOptions, title : title, footer : true   }
+    // Print: the page itself as it stands (open tab, dates, Show Zero, search and sort) with the company
+    // header of partials.party-balances-print-head and the @media print rules of ej-party-balances.css —
+    // the same sheet Ctrl+P prints
+    { text: 'Print', className: 'btn btn-primary glyphicon glyphicon-print ej-pb-print-btn', action: function () { window.print(); } }
 ]
     });
 
     table.column(0).visible(false)
+
+    // ?print=1 opens the print dialog once the table is drawn (as the other Classic reports)
+    @if (request()->boolean('print'))
+    window.setTimeout(function () { window.print(); }, 600);
+    @endif
 
 
     $('#fromdate,#todate').datepicker({
