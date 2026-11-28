@@ -30,6 +30,11 @@
     $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
     // Only in the FTA tax-invoice print (?format=fta); the everyday print is the existing bill layout
     $selfBilled = \App\Support\TaxInvoice::ftaLayout() && ($tax?->selfBilled ?? false);
+    // A hedged Unfix bill prints what the party ledger holds (App\Support\HedgePrint): making +
+    // fixing amount in money, the un-hedged grams in metal; anything else prints as before.
+    $hedge = \App\Support\HedgePrint::for('bill', $rowbill);
+    $partymoney = $hedge?->money ?? (float) $rowbill->totalmaking;
+    $partygrams = $hedge?->grams ?? (float) $rowbill->totalpweight;
 @endphp
 
 @push('head')
@@ -252,7 +257,7 @@
             <div class="column" style="margin-inline-start:12%;margin-top:0%">
 
                 <br>
-                <i class="fa fa-receipt" aria-hidden="true"></i> | <b>{{ pt('Type') }}</b> : {{ pt($typeuf) }}
+                <i class="fa fa-receipt" aria-hidden="true"></i> | <b>{{ pt('Type') }}</b> : {{ $hedge ? $hedge->typeLabel($typeuf) : pt($typeuf) }}
                 <br>
                 <br>
                 <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>{{ $selfBilled ? pt('Self-Billed Invoice #') : pt($title1.' #') }}</b> : {{ $selfBilled ? \App\Support\TaxInvoice::selfBilledNumber($rowbill) : $rowbill->id }}
@@ -360,7 +365,7 @@
 
                     <tr style="border:0px">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Party Amount') }} </strong></td>
-                    <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
+                    <td colspan="1" style="border-bottom:1px solid black;">{{ number_format($partymoney, $amountaccuracy) }} {{ $currencyabb }}</td>
                     </tr>
 
                     <tr style="border:0px">
@@ -374,15 +379,21 @@
 
                     <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited :currency', ['currency' => $currencyabb]) }} </strong></td>
-                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking, $amountaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalmaking)) }}</td>
+                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format($partymoney, $amountaccuracy) }}</td>
+                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format($partymoney)) }}</td>
                     </tr>
 
                     <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited Metal (g)') }}</strong></td>
-                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalpweight)) }}</td>
+                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format($partygrams, $weightaccuracy) }}</td>
+                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format($partygrams)) }}</td>
                     </tr>
+
+                @if ($hedge)
+                <tr style="border:0px;border-top: 1px solid black">
+                    <td colspan="10" style="border-bottom:1px solid black; border-inline-start: 1px solid black;">{!! $hedge->rateHtml('classic') !!}</td>
+                </tr>
+                @endif
 
                     @else
 

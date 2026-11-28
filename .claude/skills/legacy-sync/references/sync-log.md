@@ -26,6 +26,15 @@ and `print/template/body` (invoice templates: figure only, layout unchanged). A 
 `voucherm.php` / `invoicewholesale.php` / `hedgevoucher.php` must keep `PrintGoldRate::gram()`.
 Grep marker: `PrintGoldRate::gram`. Test `tests/Feature/PrintGoldRateTest.php`.
 
+Same day, same branch: **a hedged Unfix bill / invoice printed the plain Unfix figures** (Credited AED =
+making only, Credited Metal = all the grams) although its hedge fixing (tbl_fix_metal.bill_id /
+invoice_id) left the party owed money and no grams. `App\Support\HedgePrint::for()` now gives the ledger
+figures (totalmaking + fixing amounts, totalpweight − fixing grams, each fixing in its ledger direction);
+the type reads "… Unfix — Hedged" and a row "Hedged at $ x/Oz, AED y/g (Fixing #n)" follows. Classic
+`pages/{bill,billwholesale,invoicewholesale}`, Filament `print/{bill,bill-wholesale,invoice-wholesale}`,
+`print/template/{body,words}`. Un-hedged Unfix and Fix print as before; returns carry no hedge.
+Grep marker: `HedgePrint::for`. Test `tests/Feature/HedgedPrintTest.php`.
+
 ## 2026-11-23 — REMOVED ON PURPOSE: X Report, Making PnL, Sold Out (do NOT port again)
 
 Source: the user's request ("I don't want these reports"). These three legacy pages were ported and
