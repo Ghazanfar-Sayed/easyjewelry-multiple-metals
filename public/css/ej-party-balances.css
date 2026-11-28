@@ -198,6 +198,18 @@ body.dark-mode {
   color: var(--ej-pb-ink);
 }
 
+/* Last change: when the balance was last saved — a quiet L3 figure */
+.ej-pb-last {
+  font-size: var(--ej-pb-fs-name);
+  color: var(--ej-pb-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ej-pb-table .ej-pb-last-col { white-space: nowrap; }
+
+/* the print header (partials.party-balances-print-head): paper only */
+.ej-pb-print-head { display: none; }
+
 /* focus rings, hit areas (44 × 44 around a 32px control) */
 .ej-pb a:focus-visible, .ej-pb button:focus-visible,
 .ej-pb-party:focus-visible, .ej-pb-action:focus-visible {
@@ -460,10 +472,53 @@ table.dataTable.ej-pb-table tr.dtrg-group.dtrg-level-0 td, table.dataTable.ej-pb
   .ej-pb-chip, .ej-pb-btn, .ej-pb-toggle, .ej-pb-icon-link, .ej-pb-table tbody tr, .fi-ta-row.ej-pb-row { transition: none; }
 }
 
+/*
+ * On paper (the Print button, or Ctrl+P): the print header, then the table as it stands (open tab, filters,
+ * search, sort) with Last change and the GRAND TOTAL — no app chrome, filters, tabs, summary strip, buttons,
+ * row actions or chips. Without the chips a figure says its direction by its sign, as in the exports:
+ * a figure you'll pay prints with a minus.
+ */
 @media print {
+  @page { margin: 12mm; }
+
+  /* paper is white: the light tokens, also when the screen is dark */
+  :root, .dark, body.dark-mode {
+    --ej-pb-ink: #111827; --ej-pb-muted: #4b5563; --ej-pb-line: #e5e7eb; --ej-pb-line-strong: #9ca3af;
+    --ej-pb-surface: #ffffff; --ej-pb-subtle: #f9fafb;
+    --ej-pb-receive: #15803d; --ej-pb-pay: #b91c1c; --ej-pb-settled: #4b5563;
+  }
+  body, .fi-body, .fi-main-ctn, .content-wrapper, .fi-ta-ctn, .fi-ta-content-ctn, .fi-ta-table,
+  .fi-ta-row, .fi-ta-cell, .fi-ta-header-cell, .ej-pb-card, .ej-pb-table th, .ej-pb-table td {
+    background: #fff !important; color: #111827 !important;
+  }
+  .fi-ta-header-cell, .fi-ta-cell { border-color: #e5e7eb !important; }
+
   .ej-pb-actions, .ej-pb-actions-col, .ej-pb-action, .ej-pb-toggle, .ej-pb-filters,
-  .dt-buttons, .dataTables_filter, .dataTables_info { display: none !important; }
-  .ej-pb-summary { margin: 0 0 var(--ej-pb-s-2); }
-  .ej-pb-hero, .ej-pb-tile, .ej-pb-metal { padding: var(--ej-pb-s-1) var(--ej-pb-s-2); break-inside: avoid; }
-  .ej-pb-chip { border-color: currentColor; background: transparent; }
+  .dt-buttons, .dataTables_filter, .dataTables_info, .ej-pb-summary, .metal-tabs, .ej-pb-chip { display: none !important; }
+
+  /* Classic (AdminLTE): the page is the report */
+  .main-header, .main-sidebar, .main-footer, .content-header, .ej-pb-card > .card-header { display: none !important; }
+  .content-wrapper { margin-left: 0 !important; padding: 0 !important; background: #fff !important; min-height: 0 !important; }
+  section.content.ej-pb, .ej-pb-card > .card-body { padding: 0 !important; }
+  .ej-pb-card { border: 0 !important; box-shadow: none !important; }
+  .ej-pb-scroll { overflow: visible !important; }
+  .ej-pb-table { width: 100% !important; }
+  .ej-pb-table.table td, .ej-pb-table.table tfoot th { padding: 6px var(--ej-pb-s-1); }
+  .ej-pb-table.table tr.dtrg-group td { padding: var(--ej-pb-s-2) var(--ej-pb-s-1) 4px; }
+  table.dataTable.ej-pb-table thead th::before, table.dataTable.ej-pb-table thead th::after { display: none !important; }
+
+  /* Filament: the page heading is the print header's title */
+  .fi-header, .fi-ta-actions-header-cell { display: none !important; }
+  .fi-ta-ctn { border: 0 !important; box-shadow: none !important; }
+
+  .ej-pb-print-head { display: block; margin: 0 0 var(--ej-pb-s-2); color: #111827; }
+  .ej-pb-print-company { font-size: 1.05rem; font-weight: 600; letter-spacing: 0.02em; }
+  .ej-pb-print-trn { font-size: var(--ej-pb-fs-small); color: #4b5563; }
+  .ej-pb-print-title { margin-top: var(--ej-pb-s-1); font-size: 1.25rem; font-weight: 700; }
+  .ej-pb-print-meta, .ej-pb-print-legend { font-size: var(--ej-pb-fs-small); color: #4b5563; }
+
+  table .ej-pb-amt--pay .ej-pb-num::before { content: '-'; }
+  .ej-pb-table tr, .fi-ta-row { break-inside: avoid; }
+  .ej-pb-table thead { display: table-header-group; }
+  .ej-pb-party { color: #111827 !important; text-decoration: none !important; }
 }

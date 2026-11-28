@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Support\HasMetalTabs;
+use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Reminders\ReminderResource;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
@@ -16,12 +17,14 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Url;
 use UnitEnum;
 
 /**
@@ -54,10 +57,49 @@ use UnitEnum;
  * value with a direction chip (positive = the party owes us = You'll receive), a summary strip above the
  * table and per-row actions (Send Reminder / Record Payment / View Ledger) linking to existing screens.
  * The figures, rows() and the Export file are exactly as before (exportSheets() exports the plain cells).
+ *
+ * Added: a sortable "Last change" column (when the party's balance was last saved,
+ * PartyBalanceService::lastChanges(); the GRAND TOTAL stays last whatever the sort), a Statement action
+ * on every party row (the Filament Party Statement with the report's dates and metal tab, for a user who
+ * may open it; on a settled row it takes the place of View Ledger) and Print (PrintsReport: window.print()
+ * with the print header partials.party-balances-print-head; ?print=1 keeps the tab, filters and ?sort=).
  */
 class PartyBalances extends ReportPage
 {
     use HasMetalTabs;
+    use PrintsReport {
+        printUrl as protected tabbedPrintUrl;
+    }
+
+    protected string $view = 'filament.pages.reports.filtered-table-page';
+
+    /** The table sort in the URL (?sort=last_change:desc), so Print and a bookmark keep it. */
+    #[Url(as: 'sort', except: null)]
+    public ?string $tableSort = null;
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->printAction(), $this->exportAction()];
+    }
+
+    protected function extraPrintQuery(): array
+    {
+        return ['sort' => $this->tableSort];
+    }
+
+    /** PrintsReport::printUrl(), without ?metal= when the branch trades one metal (no tab bar, no tab to keep). */
+    public function printUrl(): string
+    {
+        $url = $this->tabbedPrintUrl();
+        if ($this->metalTabs()->show()) {
+            return $url;
+        }
+
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        unset($query['metal']);
+
+        return static::getUrl().'?'.http_build_query($query);
+    }
 
     protected static ?string $navigationLabel = 'Party Balances';
 
@@ -97,15 +139,75 @@ class PartyBalances extends ReportPage
     {
         return $schema
             ->components([
-                View::make('filament.pages.reports.report-tabs')
-                    ->viewData(fn (): array => ['tabs' => $this->metalTabLinks()])
-                    ->visible(fn (): bool => $this->metalTabs()->show()),
-                EmbeddedSchema::make('filtersForm'),
-                // look only: the open tab's figures at a glance (App\Support\PartyBalanceDisplay::summary())
-                View::make('partials.party-balances-summary')
-                    ->viewData(fn (): array => $this->summaryData()),
+                // paper only: company, report, tab and date
+                View::make('partials.party-balances-print-head')
+                    ->viewData(fn (): array => $this->printHeadData()),
+                // the screen around the table, never on paper
+                Group::make([
+                    View::make('filament.pages.reports.report-tabs')
+                        ->viewData(fn (): array => ['tabs' => $this->metalTabLinks()])
+                        ->visible(fn (): bool => $this->metalTabs()->show()),
+                    EmbeddedSchema::make('filtersForm'),
+                    // look only: the open tab's figures at a glance (App\Support\PartyBalanceDisplay::summary())
+                    View::make('partials.party-balances-summary')
+                        ->viewData(fn (): array => $this->summaryData()),
+                ])->extraAttributes(['class' => 'ej-no-print']),
                 EmbeddedTable::make(),
             ]);
+    }
+
+    /** @return array<string, mixed> the data of partials.party-balances-print-head */
+    protected function printHeadData(): array
+    {
+        $todate = is_string($this->filter('todate')) && $this->filter('todate') !== '' ? $this->filter('todate') : null;
+
+        return [
+            'title' => (string) $this->getTitle(),
+            'tab' => $this->metalTabs()->label(),
+            'asOf' => date('d/M/Y', strtotime((string) todbdate($todate, date('Y-m-d')))),
+            'showZero' => (bool) $this->filter('showzero'),
+            'printedBy' => auth()->user()?->username,
+        ];
+    }
+
+    /**
+     * The Party Statement of a party (the Filament page) with the report's dates and open metal tab
+     * (a metal tab of the statement shows that metal's grams only).
+     */
+    public function statementUrl(int $party): string
+    {
+        // the date of a date picker's state ("2026-11-01" or "2026-11-01 00:00:00")
+        $day = fn (string $name): ?string => is_string($this->filter($name)) && $this->filter($name) !== '' ? substr($this->filter($name), 0, 10) : null;
+
+        return PartyStatement::getUrl(array_filter([
+            'party' => $party,
+            'fromdate' => $day('fromdate'),
+            'todate' => $day('todate'),
+            'metal' => $this->metalTabs()->show() ? $this->metalTabs()->current : null,
+        ], fn ($v) => $v !== null && $v !== ''));
+    }
+
+    /**
+     * records() in the table's sort: "Last change" sorts the parties by when their balance was last saved
+     * (a party with none first ascending), the GRAND TOTAL always last; no sort keeps the report order.
+     *
+     * @return array<array<string, mixed>>
+     */
+    protected function sortedRecords(?string $column, ?string $direction): array
+    {
+        $rows = $this->records();
+        if ($column !== 'last_change' || $direction === null) {
+            return $rows;
+        }
+
+        $parties = array_values(array_filter($rows, fn (array $r): bool => isset($r['_id'])));
+        $totals = array_values(array_filter($rows, fn (array $r): bool => ! isset($r['_id'])));
+        usort($parties, fn (array $a, array $b): int => [$a['_fig']['last_change_at'], $a['_id']] <=> [$b['_fig']['last_change_at'], $b['_id']]);
+        if ($direction === 'desc') {
+            $parties = array_reverse($parties);
+        }
+
+        return [...$parties, ...$totals];
     }
 
     /** The cells as they always were (the legacy HTML), not the chips: while an Export file is made. */
@@ -308,6 +410,8 @@ class PartyBalances extends ReportPage
         $nometals = array_fill_keys(array_keys($metalcolumns), 0.0);
         // (on "All metals" too: a party still holding grams of any metal is no zero party)
         $metalbalances = $metal !== null || $all ? PartyBalanceService::metalBalances($parties->pluck('id'), $todate) : [];
+        // "Last change": when each party's balance (as of the To date) was last saved, one grouped query
+        $lastchanges = PartyBalanceService::lastChanges($parties->pluck('id'), $todate);
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
         $branchnames = DB::table('tbl_branch')->pluck('name', 'id');
 
@@ -354,7 +458,9 @@ class PartyBalances extends ReportPage
                 'metal' => self::weight($metalbalance),
                 ...self::metalCells($partymetals),
                 'currency' => self::amount($currencybalance, $amountAccuracy, $currencyabb),
+                'last_change' => PartyBalanceDisplay::lastChange($lastchanges[(int) $rowparty->id] ?? null),
                 '_fig' => [
+                    'last_change_at' => PartyBalanceDisplay::lastChangeKey($lastchanges[(int) $rowparty->id] ?? null),
                     'party' => (string) $rowparty->party_name,
                     'contact' => (string) $rowparty->contact_number,
                     'branch' => (string) ($branchnames[(int) $rowparty->branch] ?? ''),
@@ -376,6 +482,7 @@ class PartyBalances extends ReportPage
             'metal' => self::bold(self::weight($totalmetalbalance)),
             ...self::metalCells($totalmetals, true),
             'currency' => self::bold(self::baseMoney($totalcurrencybalance)),
+            'last_change' => '',
             '_fig' => [
                 'total' => true,
                 'abb' => (string) fetchcurrencyabb(1),
@@ -441,8 +548,10 @@ class PartyBalances extends ReportPage
             ? TransactionMetalResource::createUrl()
             : TransactionCurrencyResource::getUrl('index', ['action' => 'create', 'actionArguments' => ['type' => $type, 'branch' => $record['_fig']['branch_id']]]);
 
+        $canStatement = PartyStatement::canAccess();
+
         return $table
-            ->records(fn (): array => $this->records())
+            ->records(fn (?string $sortColumn, ?string $sortDirection): array => $this->sortedRecords($sortColumn, $sortDirection))
             ->paginated(false)
             ->striped()
             ->recordClasses(fn (array $record): string => isset($record['_id'])
@@ -470,12 +579,20 @@ class PartyBalances extends ReportPage
 
                         // the party (its statement) first, then branch · number · currency, quiet
                         return new HtmlString('<span class="ej-pb-export" hidden>'.$state.'</span>'
-                            .'<a class="ej-pb-party" href="'.e(url('/partystatement?id='.$record['_id'])).'">'.e($fig['party']).'</a>'
+                            .'<a class="ej-pb-party" href="'.e($livewire->statementUrl((int) $record['_id'])).'">'.e($fig['party']).'</a>'
                             .'<span class="ej-pb-meta">'.e(implode(' · ', array_filter([$fig['branch'], $fig['contact'], $fig['abb']], 'strlen'))).'</span>');
                     }),
                 // "All metals": a gram column per metal; a metal tab names its metal
                 ...$this->amountMetalColumns($tabs),
                 $this->amountColumn('currency', 'Currency Balance', 'currency'),
+                // when the party's balance was last saved (PartyBalanceService::lastChanges()); sorted by sortedRecords()
+                TextColumn::make('last_change')
+                    ->label('Last change')
+                    ->sortable()
+                    ->html()
+                    ->formatStateUsing(fn ($state, self $livewire): HtmlString => new HtmlString($livewire->plainCells
+                        ? e((string) $state)
+                        : '<span class="ej-pb-last">'.e((string) $state).'</span>')),
             ])
             ->recordActions([
                 // owed to us: a reminder first, then the receipt
@@ -505,14 +622,17 @@ class PartyBalances extends ReportPage
                     ->extraAttributes(['class' => 'ej-pb-action'])
                     ->url(fn (array $record): string => $paymentUrl($record, 1))
                     ->visible(fn (array $record): bool => $direction($record) === PartyBalanceDisplay::PAY && $mayPay($record)),
-                // settled: the party statement (the link the report always had; elsewhere the party's name)
+                // every party: its statement with the report's dates and tab (on a settled row the only
+                // action, where View Ledger was)
                 Action::make('statement')
-                    ->label('View Ledger')
-                    ->link()
+                    ->label('Statement')
+                    ->button()
+                    ->outlined()
                     ->size('sm')
+                    ->color('gray')
                     ->extraAttributes(['class' => 'ej-pb-action'])
-                    ->url(fn (array $record) => url('/partystatement?id='.$record['_id']))
-                    ->visible(fn (array $record) => ($record['_id'] ?? null) !== null && $direction($record) === PartyBalanceDisplay::SETTLED),
+                    ->url(fn (array $record): string => $this->statementUrl((int) $record['_id']))
+                    ->visible(fn (array $record): bool => $canStatement && ($record['_id'] ?? null) !== null),
             ]);
     }
 }

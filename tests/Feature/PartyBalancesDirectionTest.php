@@ -117,7 +117,9 @@ class PartyBalancesDirectionTest extends TestCase
         $settled = $row('PBD SETTLED');
         $this->assertStringStartsWith('settled|', $settled);
         $this->assertStringContainsString('ej-pb-chip--settled', $settled);
-        $this->assertStringContainsString('View Ledger', $settled);
+        // the statement where View Ledger was
+        $this->assertStringContainsString('>Statement</a>', $settled);
+        $this->assertStringNotContainsString('View Ledger', $settled);
         $this->assertStringNotContainsString('Record Payment', $settled);
 
         // the export source: the orthogonal "export" data reads the legacy cell, the legacy total row is unchanged
@@ -141,7 +143,7 @@ class PartyBalancesDirectionTest extends TestCase
             ->assertSee('You will pay '.$this->money(250).' AED to PBD PAY')
             ->assertSee('Settled with PBD SETTLED: '.$this->money(0).' AED')
             ->assertSeeHtml('<span class="ej-pb-export" hidden>'.$this->money(-250).' <b>AED</b></span>')
-            ->assertSeeInOrder(['PBD RECEIVE', 'Send Reminder', 'Record Payment', 'PBD PAY', 'Record Payment', 'PBD SETTLED', 'View Ledger'])
+            ->assertSeeInOrder(['PBD RECEIVE', 'Send Reminder', 'Record Payment', 'PBD PAY', 'Record Payment', 'PBD SETTLED', 'Statement'])
             ->assertSee('Net balance: You\'ll receive '.$this->money(750).' AED');
     }
 

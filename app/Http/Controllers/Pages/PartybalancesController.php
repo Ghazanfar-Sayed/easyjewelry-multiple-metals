@@ -23,6 +23,10 @@ use Illuminate\Support\Facades\DB;
  * Deviation (user's request): no TOTAL row per party type — the parties stay ordered by type, and the one
  * overall total (the <tfoot>: currency + each metal column on its own) closes the table, on screen, in
  * every export (DataTables buttons, footer: true) and in Print.
+ * Added: a "Last change" column (when the party's balance was last saved, PartyBalanceService::lastChanges()),
+ * a Statement button per row (the party's Party Statement with the report's dates and metal tab, for a
+ * user who may open it) and a Print button (window.print() with the print header of
+ * partials.party-balances-print-head; Ctrl+P prints the same).
  * Twin: App\Filament\Pages\Reports\PartyBalances.
  */
 class PartybalancesController extends PageController
@@ -58,6 +62,8 @@ class PartybalancesController extends PageController
         $nometals = array_fill_keys(array_keys($metalcolumns), 0.0);
         // (on "All metals" too: a party still holding grams of any metal is no zero party)
         $metalbalances = $metalTabs->show() ? PartyBalanceService::metalBalances($parties->pluck('id'), $gettodate) : [];
+        // "Last change": when each party's balance (as of the To date) was last saved, one grouped query
+        $lastchanges = PartyBalanceService::lastChanges($parties->pluck('id'), $gettodate);
         $currencies = DB::table('tbl_currency')->get()->keyBy('id');
         $branchnames = DB::table('tbl_branch')->pluck('name', 'id');
 
@@ -112,6 +118,7 @@ class PartybalancesController extends PageController
                 'metal' => $metalbalance,
                 'metals' => $partymetals,
                 'currency' => $currencybalance,
+                'lastchange' => $lastchanges[(int) $rowparty->id] ?? null,
                 // look only (the summary strip): the balance in the base currency, as the overall total adds it
                 'currency_base' => $currencybalance * (float) number_format((float) ($currencies[(int) $rowparty->currency]->exchange_rate ?? 0), $amount_accuracy),
             ];

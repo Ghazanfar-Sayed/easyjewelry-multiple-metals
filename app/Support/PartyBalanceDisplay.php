@@ -126,6 +126,31 @@ final class PartyBalanceDisplay
         return ['direction' => self::SETTLED, 'source' => 'currency'];
     }
 
+    /** "Last change" cell when the party has no entry. */
+    public const NO_CHANGE = '—';
+
+    /**
+     * The "Last change" cell of a party (PartyBalanceService::lastChanges()): the app's report date and
+     * time, "28/Nov/2026 10:42 AM" (report_datetime()); the date alone when the latest entry has no
+     * time; "—" when the party has no entry.
+     *
+     * @param  array{at: string, timed: bool}|null  $change
+     */
+    public static function lastChange(?array $change): string
+    {
+        if ($change === null || ($change['at'] ?? '') === '') {
+            return self::NO_CHANGE;
+        }
+
+        return report_datetime($change['at'], $change['timed'] ? $change['at'] : null);
+    }
+
+    /** What "Last change" sorts on: 'Y-m-d H:i:s', '' for a party with no entry (first ascending). */
+    public static function lastChangeKey(?array $change): string
+    {
+        return (string) ($change['at'] ?? '');
+    }
+
     /** A short figure for the summary strip (1.28M); the full one goes in its title and aria-label. */
     public static function compact(float $value, int $accuracy): string
     {
