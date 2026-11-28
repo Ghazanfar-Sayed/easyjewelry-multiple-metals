@@ -193,8 +193,9 @@ class AjaxController extends Controller
 
     /**
      * Edit lock of an edit form (App\Support\EditGuard; partials/edit-guard, GuardsEditConflict,
-     * EditGuardField) — one request per event, nothing runs in the background:
+     * EditGuardField):
      *  - claim: an edit modal was opened; answers locked (+ banner text) or the claim code
+     *  - touch: the open form renews its claim every EditGuard::HEARTBEAT seconds ('claim' = its code)
      *  - leave: the form was closed / the page left ('claim' = that page's code)
      */
     public function ajaxeditpresence(Request $request)
@@ -208,6 +209,10 @@ class AjaxController extends Controller
             EditGuard::leave($token['doc'], $token['id'], null, $request->filled('claim') ? (string) $request->input('claim') : null);
 
             return response()->json(['locked' => false, 'text' => null, 'claim' => null]);
+        }
+
+        if ($request->boolean('touch')) {
+            return response()->json(['alive' => EditGuard::touch($token['doc'], $token['id'], null, (string) $request->input('claim'))]);
         }
 
         return response()->json(EditGuard::claim($token['doc'], $token['id']));

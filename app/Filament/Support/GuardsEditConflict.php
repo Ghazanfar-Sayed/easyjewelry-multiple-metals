@@ -110,7 +110,11 @@ trait GuardsEditConflict
         $leave = 'const c = document.querySelector(\'meta[name="csrf-token"]\'); if (! $wire.editClaim || ! c || ! navigator.sendBeacon) { return; } '
             .'const d = new FormData(); d.append(\'_token\', c.content); d.append(\'token\', $wire.editToken); d.append(\'claim\', $wire.editClaim); d.append(\'leave\', \'1\'); '
             .'navigator.sendBeacon('.json_encode(url('/ajax/ajaxeditpresence')).', d);';
-        $html = '<span x-data x-on:pagehide.window="'.e($leave).'"></span>';
+        // while the page holds the claim it renews it (EditGuard::touch()), so it does not go stale
+        $touch = 'setInterval(() => { const c = document.querySelector(\'meta[name="csrf-token"]\'); if (! $wire.editClaim || ! c) { return; } '
+            .'const d = new FormData(); d.append(\'_token\', c.content); d.append(\'token\', $wire.editToken); d.append(\'claim\', $wire.editClaim); d.append(\'touch\', \'1\'); '
+            .'fetch('.json_encode(url('/ajax/ajaxeditpresence')).', { method: \'POST\', body: d, credentials: \'same-origin\' }); }, '.(EditGuard::HEARTBEAT * 1000).')';
+        $html = '<span x-data x-init="'.e($touch).'" x-on:pagehide.window="'.e($leave).'"></span>';
 
         if ($this->editLocked && ($status = EditGuard::status($doc, $this->editGuardId()))['locked']) {
             $html .= EditGuardField::bannerStyle().'<span class="eg-banner eg-locked" role="status">'.e($status['text']).'</span>';
