@@ -21,7 +21,10 @@ use Throwable;
  */
 final class HedgePrint
 {
-    /** @param  list<object>  $fixings  tbl_fix_metal rows (id, metalozrate, metalgrate, metalexchangerate) */
+    /** App\Support\Metal of the metal-type branches; absent on main, where a document has one fixing. */
+    private const METAL = 'App\Support\Metal';
+
+    /** @param  list<object>  $fixings  the tbl_fix_metal rows the document raised */
     private function __construct(
         public readonly float $money,
         public readonly float $grams,
@@ -42,7 +45,7 @@ final class HedgePrint
         }
 
         $fixings = DB::table('tbl_fix_metal')->where($document.'_id', (int) $row->id)->orderBy('id')
-            ->get(['id', 'type', 'metalozrate', 'metalgrate', 'metalexchangerate', 'pweight', 'amount'])->all();
+            ->get()->all();
         if ($fixings === []) {
             return null;
         }
@@ -83,7 +86,11 @@ final class HedgePrint
                 $number = '<a href="'.e($url).'" style="color:inherit;text-decoration:none">'.$number.'</a>';
             }
 
-            $parts[] = e(pt('Hedged at').' $ '.number_format((float) $fixing->metalozrate, $amount).'/'.pt('Oz').', '
+            // a document of several metals raises one fixing per metal (metal types, DocumentFixing): name it
+            $metal = count($this->fixings) > 1 && isset($fixing->metal_type_id) && class_exists(self::METAL)
+                ? e((self::METAL)::label($fixing->metal_type_id)).' ' : '';
+
+            $parts[] = $metal.e(pt('Hedged at').' $ '.number_format((float) $fixing->metalozrate, $amount).'/'.pt('Oz').', '
                 .pt('AED').' '.number_format(PrintGoldRate::gram($fixing), $amount).'/'.pt('g').' (').$number.')';
         }
 
