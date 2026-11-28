@@ -1859,17 +1859,9 @@
                   @endif
                   @if ($page(['partyopenings', 'accountopenings']))
                   <li class="nav-item">
-                    <a href="{{ url('/customeropeningbalances') }}" class="nav-link">
+                    <a href="{{ url('/partiesopeningbalances') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Customer Opening Balances</p>
-                    </a>
-                  </li>
-                  @endif
-                  @if ($page(['partyopenings', 'accountopenings']))
-                  <li class="nav-item">
-                    <a href="{{ url('/vendoropeningbalances') }}" class="nav-link">
-                      <i class="far fa-circle nav-icon"></i>
-                      <p>Vendor Opening Balances</p>
+                      <p>Parties Opening Balances</p>
                     </a>
                   </li>
                   @endif

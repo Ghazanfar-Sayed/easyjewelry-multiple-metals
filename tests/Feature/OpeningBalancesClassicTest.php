@@ -8,10 +8,12 @@ use App\Models\PartyType;
 use App\Models\User;
 use App\Services\OpeningBalances;
 use App\Support\BalanceCache;
+use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
@@ -136,8 +138,7 @@ class OpeningBalancesClassicTest extends TestCase
         $expect = [
             'dashboard' => 'Opening balances at a glance',
             'accounts' => 'Opening debit',
-            'customers' => 'Opening amount they owe you',
-            'vendors' => 'Opening amount you owe them',
+            'parties' => '<th class="text-right">Metal we owe</th>',
             'stock' => 'Pieces (g each) / Qty',
             'posted' => 'OPEN-P-',
             'audit' => '<th>When</th><th>User</th><th>Area</th>',
@@ -151,28 +152,43 @@ class OpeningBalancesClassicTest extends TestCase
             $this->assertMatchesRegularExpression('~aria-selected="true" data-ob-tab="'.$tab.'"~', $html, $tab.' is the open tab');
         }
 
+        // the Customers / Vendors tabs of the first version redirect to the Parties tab, keeping the Settings
+        foreach (['customers', 'vendors'] as $old) {
+            $this->get('/openingbalances?tab='.$old.'&branch='.$this->branch)
+                ->assertRedirect(url('/openingbalances').'?'.http_build_query(['tab' => 'parties', 'branch' => $this->branch]));
+        }
+        $this->get('/openingbalances?branch='.$this->branch)->assertDontSee('data-ob-tab="vendors"', false)->assertDontSee('data-ob-tab="customers"', false);
+
         // the sidebar links the page first in Openings
         $html = $this->get('/openingbalances')->getContent();
         $this->assertNotFalse($at = strpos($html, '/openingbalances"'));
         $this->assertLessThan(strpos($html, '/partyopenings"'), $at);
     }
 
-    public function test_customers_and_vendors_write_what_the_filament_page_writes(): void
+    public function test_parties_write_what_the_filament_page_writes(): void
     {
-        foreach (['customers' => [1500, 20], 'vendors' => [300, 5]] as $tab => [$money, $grams]) {
-            $panel = $this->party('PANEL '.$tab);
-            $classic = $this->party('CLASSIC '.$tab);
-            $input = ['money' => (string) $money, 'metal' => (string) $grams, 'metal_type' => (string) $this->silver];
+        // a debit (the party owes us) and a credit (we owe the party: what the Vendors tab took), of two party types
+        foreach (['owes us' => [['debit' => '1500', 'metal_debit' => '20'], PartyType::RETAIL], 'we owe' => [['credit' => '300', 'metal_credit' => '5'], PartyType::BUSINESS]] as $side => [$figures, $type]) {
+            $panel = $this->party('PANEL '.$side, ['type' => $type]);
+            $classic = $this->party('CLASSIC '.$side, ['type' => $type]);
+            $input = $figures + ['metal_type' => (string) $this->silver];
 
-            $this->panel()->set('partyInputs.'.$tab.'.'.$panel, $input)->callAction('post', [], ['tab' => $tab])->assertHasNoActionErrors();
-            $this->classic(['post' => $tab, 'tab' => $tab, 'partyInputs' => [$tab => [$classic => $input]]])
+            $this->panel()->set('partyInputs.'.$panel, $input)->callAction('post', [], ['tab' => 'parties'])->assertHasNoActionErrors();
+            $this->classic(['post' => 'parties', 'tab' => 'parties', 'partyInputs' => [$classic => $input]])
                 ->assertRedirect()->assertSessionHas('swal', fn ($s) => $s['icon'] === 'success');
 
-            $this->assertEquals($this->partyOpening($panel), $this->partyOpening($classic), $tab.': the same columns');
+            $this->assertEquals($this->partyOpening($panel), $this->partyOpening($classic), $side.': the same columns');
+            $this->assertSame($side === 'owes us' ? 1 : 0, (int) $this->partyOpening($classic)['currency_opening_creditdebit']);
             $this->assertSame($this->shareholder, (int) $this->partyOpening($classic)['opening_from_party']);
             $this->assertCount(1, $this->partyAudit($classic));
-            $this->assertEquals($this->partyAudit($panel), $this->partyAudit($classic), $tab.': the same audit row');
+            $this->assertEquals($this->partyAudit($panel), $this->partyAudit($classic), $side.': the same audit row');
         }
+
+        // the grid lists both party types, with their type
+        $this->get('/openingbalances?tab=parties&branch='.$this->branch.'&search=CLASSIC')->assertOk()
+            ->assertSee('CLASSIC owes us')->assertSee('CLASSIC we owe')
+            ->assertSee('name="partyInputs['.$classic.'][credit]"', false)
+            ->assertSee(PartyType::name(PartyType::RETAIL))->assertSee(PartyType::name(PartyType::BUSINESS));
     }
 
     public function test_accounts_write_what_the_filament_page_writes(): void
@@ -209,13 +225,13 @@ class OpeningBalancesClassicTest extends TestCase
         $customer = $this->party('OBC REFUSED');
         $before = DB::table('tbl_party_opening_audit')->count();
 
-        $this->classic(['post' => 'customers', 'partyInputs' => ['customers' => [$customer => ['money' => 'abc']]]])
-            ->assertRedirect()->assertSessionHas('swal', fn ($s) => $s['icon'] === 'error' && str_contains($s['text'], 'enter the amount as a number'))
-            ->assertSessionHasInput('partyInputs.customers.'.$customer.'.money', 'abc');
+        $this->classic(['post' => 'parties', 'partyInputs' => [$customer => ['debit' => 'abc']]])
+            ->assertRedirect()->assertSessionHas('swal', fn ($s) => $s['icon'] === 'error' && str_contains($s['text'], 'enter the amount as a positive number'))
+            ->assertSessionHasInput('partyInputs.'.$customer.'.debit', 'abc');
         $this->assertSame($before, DB::table('tbl_party_opening_audit')->count());
 
         // the next page shows it again in the grid
-        $this->get('/openingbalances?tab=customers&branch='.$this->branch)->assertSee('value="abc"', false);
+        $this->get('/openingbalances?tab=parties&branch='.$this->branch)->assertSee('value="abc"', false);
     }
 
     public function test_stock_posts_one_metal_opening_like_the_filament_page(): void
@@ -325,7 +341,7 @@ class OpeningBalancesClassicTest extends TestCase
         $this->account('OBC DASH BANK', ['currency_opening_balance' => 777, 'opening_from_party' => $this->shareholder, 'opening_editor' => 1, 'opening_edit_date' => '2026-01-01']);
 
         $view = $this->get('/openingbalances?branch='.$this->branch)->assertOk()->viewData('analysis');
-        $svc = new OpeningBalances(\App\Support\Legacy::sessionBranch());
+        $svc = new OpeningBalances(Legacy::sessionBranch());
         $this->assertEquals($svc->analysis(), $view);
 
         $t = $view['totals'];
@@ -335,7 +351,10 @@ class OpeningBalancesClassicTest extends TestCase
             ->assertSee($home.' '.number_format($t['debit'], $amt))
             ->assertSee($home.' '.number_format($t['credit'], $amt))
             ->assertSee($home.' '.number_format($t['shareholders'], $amt))
-            ->assertSee($home.' '.number_format($t['receivable'], $amt));
+            ->assertSee($home.' '.number_format($t['receivable'], $amt))
+            ->assertSee($home.' '.number_format($t['payable'], $amt))
+            ->assertSee('Parties owe us')->assertSee('We owe parties')
+            ->assertDontSee('Customers owed us')->assertDontSee('We owed vendors');
     }
 
     public function test_permissions_are_the_filament_pages(): void
@@ -357,7 +376,7 @@ class OpeningBalancesClassicTest extends TestCase
         // neither opening page: no access
         $as('viewinvoices.php');
         $this->get('/openingbalances')->assertRedirect('/');
-        $this->post('/openingbalances', ['post' => 'customers', 'branch' => $this->branch, 'partyInputs' => ['customers' => [$customer => ['money' => '5']]]])->assertRedirect('/');
+        $this->post('/openingbalances', ['post' => 'parties', 'branch' => $this->branch, 'partyInputs' => [$customer => ['debit' => '5']]])->assertRedirect('/');
         $this->assertEquals(0, (float) DB::table('tbl_party')->where('id', $customer)->value('currency_opening_balance'));
 
         // Party Openings only: no Accounts grid, no account posting; parties post with party.edit
@@ -365,11 +384,11 @@ class OpeningBalancesClassicTest extends TestCase
         $this->get('/openingbalances?tab=accounts&branch='.$this->branch)->assertOk()
             ->assertSee('Account openings need the Account Openings page in your role.')
             ->assertDontSee('name="accountInputs[', false)
-            ->assertSee('Opening amount they owe you');
+            ->assertSee('name="partyInputs['.$customer.'][debit]"', false);
         $this->post('/openingbalances', ['post' => 'accounts', 'branch' => $this->branch, 'shareholder' => $this->shareholder, 'accountInputs' => ['a'.$account => ['debit' => '100']]])
             ->assertSessionHas('swal', fn ($s) => $s['icon'] === 'error');
         $this->assertEquals(0, (float) DB::table('tbl_account')->where('id', $account)->value('currency_opening_balance'));
-        $this->post('/openingbalances', ['post' => 'customers', 'branch' => $this->branch, 'shareholder' => $this->shareholder, 'partyInputs' => ['customers' => [$customer => ['money' => '5']]]])
+        $this->post('/openingbalances', ['post' => 'parties', 'branch' => $this->branch, 'shareholder' => $this->shareholder, 'partyInputs' => [$customer => ['debit' => '5']]])
             ->assertSessionHas('swal', fn ($s) => $s['icon'] === 'success');
         $this->assertEquals(5, (float) DB::table('tbl_party')->where('id', $customer)->value('currency_opening_balance'));
         // no Open Metal: the Stock tab says so
@@ -388,14 +407,14 @@ class OpeningBalancesClassicTest extends TestCase
     public function test_a_second_post_of_the_same_form_saves_nothing(): void
     {
         $customer = $this->party('OBC ONCE');
-        $token = (string) \Illuminate\Support\Str::uuid();
-        $data = ['post' => 'customers', '_once' => $token, 'partyInputs' => ['customers' => [$customer => ['money' => '250']]]];
+        $token = (string) Str::uuid();
+        $data = ['post' => 'parties', '_once' => $token, 'partyInputs' => [$customer => ['debit' => '250']]];
 
         $this->classic($data)->assertSessionHas('swal', fn ($s) => $s['icon'] === 'success');
         $this->assertCount(1, $this->partyAudit($customer));
 
         // the same form again (a double click) with another figure: nothing is saved
-        $data['partyInputs']['customers'][$customer]['money'] = '999';
+        $data['partyInputs'][$customer]['debit'] = '999';
         $this->classic($data)->assertSessionHas('swal', fn ($s) => $s['title'] === 'Already saved');
         $this->assertEquals(250, (float) DB::table('tbl_party')->where('id', $customer)->value('currency_opening_balance'));
         $this->assertCount(1, $this->partyAudit($customer));
@@ -404,8 +423,8 @@ class OpeningBalancesClassicTest extends TestCase
     public function test_the_post_bar_preview_is_the_panels(): void
     {
         $customer = $this->party('OBC PREVIEW');
-        $r = $this->postJson('/openingbalances', ['do' => 'preview', 'preview' => 'customers', 'branch' => $this->branch, 'shareholder' => $this->shareholder,
-            'date' => date('Y').'-01-01', 'partyInputs' => ['customers' => [$customer => ['money' => '1,000']]]])->assertOk()->json();
+        $r = $this->postJson('/openingbalances', ['do' => 'preview', 'preview' => 'parties', 'branch' => $this->branch, 'shareholder' => $this->shareholder,
+            'date' => date('Y').'-01-01', 'partyInputs' => [$customer => ['debit' => '1,000']]])->assertOk()->json();
         $this->assertTrue($r['can']);
         $this->assertStringContainsString('<strong>1</strong> balance entered', $r['html']);
         $this->assertStringContainsString('is credited to shareholder', $r['html']);

@@ -1,4 +1,4 @@
-{{-- Report Center > Opening Balances: one of the six opening balance reports (Pages\OpeningbalancereportsController,
+{{-- Report Center > Opening Balances: one of the five opening balance reports (Pages\OpeningbalancereportsController,
      App\Services\OpeningBalanceReports; the panel's Reports > Opening Balances shows the same). --}}
 @extends('layouts.app')
 
@@ -46,6 +46,15 @@
             <input type="date" name="fromdate" value="{{ $fromdate }}" class="form-control mr-3">
             <label class="mr-2">to</label>
             <input type="date" name="todate" value="{{ $todate }}" class="form-control mr-3">
+            @if (($partyTypes ?? []) !== [])
+              <label class="mr-2" for="obr-party-type">Party type</label>
+              <select name="party_type" id="obr-party-type" class="form-control mr-3">
+                <option value="">All party types</option>
+                @foreach ($partyTypes as $id => $name)
+                  <option value="{{ $id }}" @selected($partyType === (int) $id)>{{ $name }}</option>
+                @endforeach
+              </select>
+            @endif
             <button type="submit" class="btn btn-warning mr-2">Filter</button>
             <a href="{{ url('/'.$path) }}" class="btn btn-default">Clear</a>
           </form>

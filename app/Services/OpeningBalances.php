@@ -47,11 +47,11 @@ final class OpeningBalances
     /** Kinds of balance (QuickBooks opening-balance-analysis openingCategories), in its order. */
     public const CATEGORIES = [
         'bank' => 'Bank & cash',
-        'receivable' => 'Customers (receivable)',
+        'receivable' => 'Parties who owe us (receivable)',
         'stock' => 'Stock (metal openings: making + Fix metal value)',
         'fixed' => 'Fixed assets',
         'asset' => 'Other assets',
-        'payable' => 'Vendors (payable)',
+        'payable' => 'Parties we owe (payable)',
         'liability' => 'Liabilities & loans',
         'equity' => 'Shareholders\' own openings',
         'other' => 'Other accounts',
@@ -67,8 +67,7 @@ final class OpeningBalances
     public const REPORTS = [
         'opening-balance-summary' => ['Opening Balance Summary', 'Every kind of balance against the shareholders'],
         'opening-balances-by-account' => ['Opening Balances by Account', 'Opening debit and credit of each account'],
-        'customer-opening-balances' => ['Customer Opening Balances', 'What each customer owed at the opening date'],
-        'vendor-opening-balances' => ['Vendor Opening Balances', 'What was owed to each vendor at the opening date'],
+        'parties-opening-balances' => ['Parties Opening Balances', 'What each party owed us, or we owed it, at the opening date'],
         'opening-stock' => ['Opening Stock', 'Metal openings by metal and karat: grams and making'],
         'opening-balance-register' => ['Opening Balance Register', 'Every posted opening, by date'],
     ];
@@ -546,8 +545,8 @@ final class OpeningBalances
      *                 [count, amount] (a From that is not a partner — a warning), no_shareholder (metal
      *                 openings without a shareholder: they post no money), balanced (net equals the three
      *                 sides), clean (no warning), documents, parties, accounts, metal_openings,
-     *                 first_date, last_date, receivable, payable (positive: what we owe), customers,
-     *                 vendors (counts), stock_making, stock_metal_value (Fix metal openings), stock_pieces
+     *                 first_date, last_date, receivable, payable (positive: what we owe), receivable_parties,
+     *                 payable_parties (counts: parties with a debit / a credit opening), stock_making, stock_metal_value (Fix metal openings), stock_pieces
      *   categories    list of [key, label, debit, credit, net], only the kinds that have an amount
      *   largest       the 8 largest party / account openings: [name, kind, net, reference]
      *   branches      [name, documents, amount] (amount: the gross side of each opening)
@@ -575,7 +574,7 @@ final class OpeningBalances
         $totals = [
             'debit' => 0.0, 'credit' => 0.0, 'shareholders' => 0.0, 'equity' => 0.0, 'own_capital' => 0.0,
             'from_less' => ['count' => 0, 'amount' => 0.0], 'other_party' => ['count' => 0, 'amount' => 0.0],
-            'no_shareholder' => 0, 'receivable' => 0.0, 'payable' => 0.0, 'customers' => 0, 'vendors' => 0,
+            'no_shareholder' => 0, 'receivable' => 0.0, 'payable' => 0.0, 'receivable_parties' => 0, 'payable_parties' => 0,
             'stock_making' => 0.0, 'stock_metal_value' => 0.0, 'stock_pieces' => 0.0, 'parties' => 0, 'accounts' => 0, 'metal_openings' => 0,
         ];
         $dates = [];
@@ -631,10 +630,10 @@ final class OpeningBalances
             if ($e['kind'] === self::PARTY && ! $e['partner']) {
                 if ($e['base'] > 0) {
                     $totals['receivable'] += $e['base'];
-                    $totals['customers']++;
+                    $totals['receivable_parties']++;
                 } elseif ($e['base'] < 0) {
                     $totals['payable'] -= $e['base'];
-                    $totals['vendors']++;
+                    $totals['payable_parties']++;
                 }
             }
             if ($e['metal'] !== null) {
@@ -676,7 +675,7 @@ final class OpeningBalances
         usort($largest, fn ($a, $b) => abs($b['base']) <=> abs($a['base']));
         $largest = array_map(fn (array $e) => [
             'name' => $e['name'],
-            'kind' => $e['kind'] === self::ACCOUNT ? $e['type_label'] : ($e['partner'] ? 'Shareholder' : ($e['base'] > 0 ? 'Customer' : 'Vendor').' · '.$e['type_label']),
+            'kind' => $e['kind'] === self::ACCOUNT ? $e['type_label'] : ($e['partner'] ? 'Shareholder' : 'Party · '.$e['type_label'].' · '.($e['base'] > 0 ? 'owes us' : 'we owe')),
             'net' => (float) $e['base'],
             'reference' => $e['reference'],
         ], array_slice($largest, 0, 8));
