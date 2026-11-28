@@ -38,7 +38,12 @@ use Throwable;
  * Edit lock (tbl_edit_presence): opening an edit form saves a row — which document, which id, which
  * user, when (claim()). Closing the tab or going to another page removes it (leave(), sent by the page).
  * Opening a document another user's row is on gives a read-only page ("This invoice is opened by Ali")
- * and its save / delete is refused; nothing is checked in the background — the user reloads the page.
+ * and its save / delete is refused; the read-only user reloads the page to check again.
+ *
+ * While the form stays open the page renews its row every HEARTBEAT seconds (touch(), seen_at). A row not
+ * renewed for config('legacy.edit_lock_minutes') minutes — a crashed browser, a closed laptop, a goodbye
+ * that never arrived — no longer holds the document (holder() skips it, the next claim() removes it), so a
+ * forgotten row cannot lock a document for ever. A save is still checked against the token's fingerprint.
  */
 class EditGuard
 {
@@ -47,6 +52,9 @@ class EditGuard
 
     /** How long a save waits for another save of the same document. */
     public const LOCK_WAIT = 15;
+
+    /** Seconds between two renewals (touch()) of an open edit form's claim. */
+    public const HEARTBEAT = 300;
 
     /**
      * Document => table, key (default id), noun, ref column, the columns that make up its state
@@ -281,6 +289,10 @@ class EditGuard
             $code = Str::random(32);
             $now = now()->format('Y-m-d H:i:s');
 
+            // rows nobody renewed any more go first: a stale row of this user counts as a new claim,
+            // after whoever claimed the document in the meantime
+            DB::table('tbl_edit_presence')->where('doc', $doc)->where('doc_id', (int) $id)->where('seen_at', '<', self::staleBefore())->delete();
+
             if (DB::table('tbl_edit_presence')->where($key)->exists()) {
                 DB::table('tbl_edit_presence')->where($key)->update(['claim' => $code, 'seen_at' => $now]);
             } elseif (self::holder($doc, $id) === null) {
@@ -310,7 +322,8 @@ class EditGuard
     public static function holder(string $doc, int|string $id): ?array
     {
         try {
-            $row = DB::table('tbl_edit_presence')->where('doc', $doc)->where('doc_id', (int) $id)->orderBy('opened_at')->orderBy('id')->first();
+            $row = DB::table('tbl_edit_presence')->where('doc', $doc)->where('doc_id', (int) $id)
+                ->where('seen_at', '>=', self::staleBefore())->orderBy('opened_at')->orderBy('id')->first();
         } catch (Throwable $e) {
             Log::warning('EditGuard lock failed: '.$e->getMessage());
 
@@ -350,6 +363,43 @@ class EditGuard
 
         return ['locked' => true, 'text' => 'This '.mb_strtolower(self::noun($doc)).' is opened by '.$by['name'].' (since '.self::when($by['opened_at']).'). '
             .'It is read-only for you: reload the page once they have closed it.'];
+    }
+
+    /**
+     * The open form of $userId is still there: renew its claim ($claim = that page's code). Only a claim
+     * that has not gone stale is renewed — once stale, somebody else may have claimed the document since.
+     * Returns whether the claim was renewed.
+     */
+    public static function touch(string $doc, int|string $id, ?int $userId = null, ?string $claim = null): bool
+    {
+        $userId ??= Legacy::userId();
+        if (! self::has($doc) || (int) $id <= 0 || $userId <= 0 || $claim === null || $claim === '') {
+            return false;
+        }
+
+        try {
+            $row = fn () => DB::table('tbl_edit_presence')->where(['doc' => $doc, 'doc_id' => (int) $id, 'user_id' => $userId, 'claim' => $claim])
+                ->where('seen_at', '>=', self::staleBefore());
+
+            // MySQL counts only changed rows: a renewal in the same second as the claim changes nothing
+            return $row()->update(['seen_at' => now()->format('Y-m-d H:i:s')]) > 0 || $row()->exists();
+        } catch (Throwable $e) {
+            Log::warning('EditGuard lock failed: '.$e->getMessage());
+
+            return false;
+        }
+    }
+
+    /** Minutes an edit form's claim holds without being renewed (config legacy.edit_lock_minutes, at least 2 heartbeats). */
+    public static function ttlMinutes(): int
+    {
+        return max((int) ceil(2 * self::HEARTBEAT / 60), (int) config('legacy.edit_lock_minutes', 30));
+    }
+
+    /** A claim last seen before this moment has gone stale. */
+    public static function staleBefore(): string
+    {
+        return now()->subMinutes(self::ttlMinutes())->format('Y-m-d H:i:s');
     }
 
     /**
