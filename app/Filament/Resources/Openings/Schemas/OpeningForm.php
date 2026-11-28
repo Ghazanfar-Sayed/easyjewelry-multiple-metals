@@ -6,8 +6,6 @@ use App\Filament\Resources\ExchangeMetals\Schemas\ExchangeMetalForm;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\ExchangeItemPicker;
 use App\Filament\Support\ExchangeMath;
-use App\Filament\Support\KaratPricing;
-use App\Filament\Support\KaratRatesToggle;
 use App\Models\Opening;
 use App\Models\Party;
 use App\Support\Legacy;
@@ -48,8 +46,9 @@ use Illuminate\Validation\ValidationException;
  * hold more than one metal, the weight totals are given per metal (never one gram total of metals).
  *
  * Added with Fix / Unfix (App\Support\OpeningPricing): Enter Bill's header controls - Type (Unfix, the
- * default / Fix), Hedge (Unfix only), Rate (Ounce) with the Karat Rates switch, Rate (g) and the hidden
- * $/AED rate. Unfix W/O Hedge carries no rate (the opening of before); Fix prices the metal so the
+ * default / Fix), Hedge (Unfix only), Rate (Ounce), Rate (g) and the hidden $/AED rate (no Karat Rates
+ * switch: an opening's Gold is always priced at its own Rate (Ounce), OpeningPricing::lineValue()).
+ * Unfix W/O Hedge carries no rate (the opening of before); Fix prices the metal so the
  * shareholder is owed money instead of grams; Unfix With Hedge raises a fixing per metal at the rate.
  * The metal value is worked out again on the server when the opening is saved (OpeningPricing::sync()).
  */
@@ -126,8 +125,9 @@ class OpeningForm
     }
 
     /**
-     * Enter Bill's header controls (BillForm): Type, Hedge (Unfix only), Rate (Ounce) + the Karat Rates
-     * switch, Rate (g) and the hidden $/AED rate. The rates are only shown (and required) on a priced
+     * Enter Bill's header controls (BillForm): Type, Hedge (Unfix only), Rate (Ounce), Rate (g) and the
+     * hidden $/AED rate (no Karat Rates switch: the opening's Gold is priced at its own Rate (Ounce)).
+     * The rates are only shown (and required) on a priced
      * opening: Fix, or Unfix With Hedge.
      *
      * @return list<mixed>
@@ -185,9 +185,6 @@ class OpeningForm
                 ->live(onBlur: true)
                 ->afterStateUpdated(fn ($state, Get $get, Set $set) => $set('metalgrate', BillMath::gramRateFromOzRate($state, $get('metalexchangerate')))),
 
-            // Enter Bill's switch: on, a Gold line is priced at its karat's rate; off, from the Rate (Ounce) above
-            KaratRatesToggle::make(fn () => null)->visible($priced),
-
             TextInput::make('metalgrate')
                 ->label('Rate (g)')
                 ->numeric()
@@ -211,13 +208,12 @@ class OpeningForm
             return 0.0;
         }
         $header = ['metalozrate' => $get('metalozrate'), 'exchangerate' => OpeningPricing::partyRate((int) $get('from_party'))];
-        $linked = KaratPricing::linked([KaratPricing::SWITCH => $get(KaratPricing::SWITCH)]);
         $total = 0.0;
         foreach ((array) $get('lines') as $line) {
             if ((int) ($line['item_id'] ?? 0) === 0) {
                 continue;
             }
-            $total += OpeningPricing::lineValue(ExchangeMath::normaliseLine($line), $header, $linked);
+            $total += OpeningPricing::lineValue(ExchangeMath::normaliseLine($line), $header);
         }
 
         return $total;

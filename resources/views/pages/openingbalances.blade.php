@@ -445,13 +445,7 @@
                     <small class="form-text text-muted">Rate (g) AED <span id="ob-stock-rate-g">{{ $gramRate }}</span></small>
                   </div>
                   <div class="col-sm-6 form-group">
-                    <label class="d-block">Karat Rates</label>
-                    <input type="hidden" name="stockKarat" value="0">
-                    <div class="custom-control custom-checkbox mt-2">
-                      <input type="checkbox" class="custom-control-input" name="stockKarat" value="1" id="ob-stock-karat" @checked($screen->stockKarat) aria-label="Karat Rates">
-                      <label class="custom-control-label font-weight-normal" for="ob-stock-karat"><span id="ob-stock-karat-text" data-on="Gold lines at the Karat Rates" data-off="Manual: Gold lines from the Rate (Ounce)">{{ $screen->stockKarat ? 'Gold lines at the Karat Rates' : 'Manual: Gold lines from the Rate (Ounce)' }}</span></label>
-                    </div>
-                    <small class="form-text text-muted">Other metals at their Metal Types rate.</small>
+                    <small class="form-text text-muted mt-4">Gold at this rate per pure gram; other metals at their Metal Types rate.</small>
                   </div>
                 </div>
               </div>
@@ -797,7 +791,7 @@ $(function () {
   });
   $('#ob-date, #ob-shareholder').on('change', function () { $.each(gridTabs, function (i, tab) { if ($('[data-ob-bar="' + tab + '"]').length) { preview(tab); } }); });
 
-  // ---------------------------------------------------------------- Stock: Fix / Unfix, Hedge, Rate (Ounce), Karat Rates (as the panel shows them)
+  // ---------------------------------------------------------------- Stock: Fix / Unfix, Hedge, Rate (Ounce) (as the panel shows them)
   function pricing() {
     var fix = $('#ob-stock-type').val() === @json((string) \App\Support\OpeningPricing::FIX);
     var hedged = $('#ob-stock-hedge').val() === @json((string) \App\Support\OpeningPricing::HEDGE);
@@ -806,10 +800,8 @@ $(function () {
     $('#ob-stock-priced').prop('hidden', !(fix || hedged));
     var $hint = $('#ob-stock-type-hint');
     $hint.text($hint.data(fix ? 'fix' : 'unfix'));
-    var $k = $('#ob-stock-karat-text');
-    $k.text($k.data($('#ob-stock-karat').is(':checked') ? 'on' : 'off'));
   }
-  $('#ob-stock-type, #ob-stock-hedge, #ob-stock-karat').on('change', pricing);
+  $('#ob-stock-type, #ob-stock-hedge').on('change', pricing);
 
   // ---------------------------------------------------------------- post (one confirmation, then the form, saved once)
   var posting = null;

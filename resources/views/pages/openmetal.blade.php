@@ -103,7 +103,7 @@
 
           </div>
 
-        {{-- Rate (Ounce) of a Fix / hedged opening, Karat Rates switch, Rate (g), the metal value preview --}}
+        {{-- Rate (Ounce) of a Fix / hedged opening, Rate (g), the metal value preview --}}
         @include('partials.opening-pricing-rates', ['opening' => null, 'branch' => $branch])
 
         <br>

@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Filament\Support\BillMath;
-use App\Filament\Support\KaratPricing;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -13,13 +12,16 @@ use Illuminate\Support\Facades\DB;
  *   Unfix (default, every opening before this)  the shareholder is owed the GRAMS of each metal and
  *                                                the making in money; the stock comes in. No rate.
  *   Fix                                          the metal is priced at the opening's rate — Gold at
- *                                                its Rate (Ounce) (or the Karat Rates while the
- *                                                "Karat Rates" switch is on, exactly as Enter Bill
- *                                                prices a line: KaratPricing::forDocument(), else
- *                                                BillMath::metalValue()), any other metal at its Metal
- *                                                Types rate per pure gram (Metal::rate()) — so the
- *                                                shareholder is owed MONEY (metal value + making) and
- *                                                no grams.
+ *                                                its own Rate (Ounce): pure weight × Rate (g)
+ *                                                (BillMath::metalValue(), the formula of Enter Bill's
+ *                                                Manual Rate and of the Metal Fixing page), any other
+ *                                                metal at its Metal Types rate per pure gram
+ *                                                (Metal::rate()) — so the shareholder is owed MONEY
+ *                                                (metal value + making) and no grams. Never at the
+ *                                                navbar Karat Rates: they are a price per GROSS gram
+ *                                                of today, while the opening stores and shows only its
+ *                                                own Rate (Ounce) / Rate (g), and a hedge fixing's
+ *                                                amount must be its pure weight × its rate.
  *   Unfix + Hedge                                as Unfix, plus one Metal Fixing per metal for the
  *                                                shareholder (App\Support\DocumentFixing, linked by
  *                                                tbl_fix_metal.opening_id) at the same rates, so the
@@ -150,23 +152,26 @@ final class OpeningPricing
     }
 
     /**
-     * The metal value of one line at the opening's rate, in the shareholder's currency: Enter Bill's
-     * line price (a Gold line at its karat's rate while the Karat Rates are connected, else from the
-     * Rate (Ounce); another metal at its own rate per pure gram), divided by the shareholder's rate.
+     * The metal value of one line at the opening's rate, in the shareholder's currency: a Gold line at
+     * pure weight / grams_per_ounce_rate × Rate (Ounce) (= pure weight × Rate (g), as Enter Bill's Manual
+     * Rate and the Metal Fixing page price it), another metal at pure weight × its own rate per pure
+     * gram; divided by the shareholder's rate. The karat rates never price an opening (see the class).
      *
-     * @param  array<string, mixed>  $line  item_id, gweight, pweight, purity (karat read from the item)
+     * @param  array<string, mixed>  $line  item_id, pweight
      * @param  array<string, mixed>  $header  metalozrate, exchangerate
      */
-    public static function lineValue(array $line, array $header, bool $karatRates = true): float
+    public static function lineValue(array $line, array $header): float
     {
         $ozrate = BillMath::n($header['metalozrate'] ?? 0);
         if (! ($ozrate > 0)) {
             return 0.0;
         }
 
-        $line['karat'] ??= (string) DB::table('tbl_item')->where('id', (int) ($line['item_id'] ?? 0))->value('karat');
-        $base = KaratPricing::forDocument($line, ['metalozrate' => $ozrate, KaratPricing::SWITCH => $karatRates], null, $line['pweight'] ?? null)
-            ?? BillMath::metalValue($line['pweight'] ?? 0, $ozrate, 1, false);
+        $pweight = BillMath::n($line['pweight'] ?? 0);
+        $metal = Metal::ofItem($line['item_id'] ?? 0);
+        $base = $metal === Metal::GOLD
+            ? BillMath::metalValue($pweight, $ozrate, 1, false)
+            : Metal::value($metal, 0.0, $pweight);
         $rate = BillMath::n($header['exchangerate'] ?? 1);
 
         return BillMath::a($rate > 0 ? $base / $rate : $base);
@@ -177,7 +182,7 @@ final class OpeningPricing
      * the header's totalmetalvalue, then the fixings (raiseHedge()). Run inside the save's transaction,
      * after the lines are written and before the audit snapshot.
      */
-    public static function sync(int $openingId, bool $karatRates = true): void
+    public static function sync(int $openingId): void
     {
         $opening = DB::table('tbl_opening')->where('id', $openingId)->first();
         if ($opening === null) {
@@ -189,7 +194,7 @@ final class OpeningPricing
         $total = 0.0;
 
         foreach (DB::table('tbl_opening_details')->where('opening_id', $openingId)->orderBy('id')->get() as $d) {
-            $value = $priced ? self::lineValue((array) $d, $header, $karatRates) : 0.0;
+            $value = $priced ? self::lineValue((array) $d, $header) : 0.0;
             $total += $value;
             if ((float) ($d->metalvalue ?? 0) != $value) {
                 DB::table('tbl_opening_details')->where('id', $d->id)->update(['metalvalue' => $value]);

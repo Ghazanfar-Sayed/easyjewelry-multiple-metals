@@ -438,13 +438,7 @@
                                         <x-filament::input id="ob-stock-rate" inputmode="decimal" wire:model.live.debounce.500ms="stockRate" aria-label="Rate (Ounce)" />
                                     </x-filament::input.wrapper>
                                     <span class="fi-sc-text">Rate (g) AED {{ number_format(\App\Filament\Support\BillMath::gramRateFromOzRate($this->stockRate, cfg('usd_aed_rate')), (int) cfg('exchange_rate_accuracy', 4)) }}</span>
-                                </x-filament-forms::field-wrapper>
-                                <x-filament-forms::field-wrapper label="Karat Rates" id="ob-stock-karat" :has-errors="false">
-                                    <label class="fi-fo-field-label">
-                                        <x-filament::input.checkbox id="ob-stock-karat" wire:model.live="stockKarat" aria-label="Karat Rates" />
-                                        <span class="fi-fo-field-label-content">{{ $this->stockKarat ? 'Gold lines at the Karat Rates' : 'Manual: Gold lines from the Rate (Ounce)' }}</span>
-                                    </label>
-                                    <span class="fi-sc-text">Other metals at their Metal Types rate.</span>
+                                    <span class="fi-sc-text">Gold at this rate per pure gram; other metals at their Metal Types rate.</span>
                                 </x-filament-forms::field-wrapper>
                             @endif
                         </div>

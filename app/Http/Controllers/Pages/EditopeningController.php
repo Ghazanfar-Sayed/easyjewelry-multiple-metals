@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Filament\Resources\Openings\Tables\OpeningsTable;
-use App\Filament\Support\KaratPricing;
 use App\Http\Controllers\Pages\Concerns\EditsLockedOpeningPieces;
 use App\Models\Party;
 use App\Services\OpeningPieceEditor;
@@ -270,7 +269,7 @@ class EditopeningController extends PageController
             }
 
             // the metal value of a Fix / hedged opening, its hedge fixings raised again
-            OpeningPricing::sync($id, KaratPricing::linked(['karatrates' => $request->input('karatrates')]));
+            OpeningPricing::sync($id);
 
             recordOpeningAudit($id, 'Edited', Legacy::userId(), $before);
         });

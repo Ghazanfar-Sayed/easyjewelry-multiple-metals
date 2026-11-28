@@ -12,7 +12,6 @@ use App\Filament\Resources\Openings\Tables\OpeningsTable;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\ExchangeMath;
-use App\Filament\Support\KaratPricing;
 use App\Models\Account;
 use App\Models\Opening;
 use App\Models\Party;
@@ -143,9 +142,6 @@ class OpeningBalances extends Page
 
     /** Stock tab: Rate (Ounce) of a Fix / hedged opening stock ($). */
     public string $stockRate = '';
-
-    /** Stock tab: the Karat Rates switch (on: a Gold line at its karat's rate; off: from the Rate (Ounce)). */
-    public bool $stockKarat = true;
 
     public static function canAccess(): bool
     {
@@ -619,7 +615,7 @@ class OpeningBalances extends Page
             $total = ExchangeMath::totalMaking($unit, $gweight);
             $metal = Metal::normalise($item->metal_type_id, $options);
             // Fix / Hedge: the line at the tab's rate, as Open Metal prices it (OpeningPricing::lineValue())
-            $value = $priced ? OpeningPricing::lineValue(['item_id' => (int) $item->id, 'karat' => (string) $item->karat, 'gweight' => $gweight, 'pweight' => $pweight, 'purity' => $purity], $header, $this->stockKarat) : 0.0;
+            $value = $priced ? OpeningPricing::lineValue(['item_id' => (int) $item->id, 'pweight' => $pweight], $header) : 0.0;
             $lines[] = [
                 'item_id' => (int) $item->id, 'item' => (string) $item->item_code,
                 'description' => (string) ($item->description ?: $item->item_code),
@@ -1037,7 +1033,6 @@ class OpeningBalances extends Page
             'openinghedgetype' => OpeningPricing::hedge($this->stockType, $this->stockHedge),
             'metalozrate' => $this->stockRate,
             'metalexchangerate' => (float) cfg('usd_aed_rate'),
-            KaratPricing::SWITCH => $this->stockKarat,
         ];
 
         try {
