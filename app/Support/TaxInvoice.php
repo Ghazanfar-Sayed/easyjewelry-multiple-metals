@@ -110,8 +110,8 @@ class TaxInvoice
 
         $tax = new self;
         $config = app(SiteConfig::class);
-        // Fix, or Unfix + Hedge (taxed like Fix: HedgeFixing): the lines are taxed on their subtotal
-        $fix = HedgeFixing::priced($document->{$typeColumn} ?? 2, $document->{HedgeFixing::COLUMNS[$kind] ?? '-'} ?? null);
+        // Fix: the lines are taxed on their subtotal; Unfix (hedged or not: HedgeFixing) on their making
+        $fix = (int) ($document->{$typeColumn} ?? 2) === 2;
 
         // codes as stamped at save; a line saved before the codes existed gets today's rule
         $computed = $lines->contains(fn ($line) => data_get($line, 'vat_code') === null)
@@ -121,7 +121,7 @@ class TaxInvoice
         foreach ($lines as $line) {
             $line = (object) $line;
             $code = (string) ($line->vat_code ?? ($computed[(int) ($line->id ?? 0)] ?? ''));
-            // the taxable amount: a Fix (or hedged Unfix) line's subtotal, an Unfix line's making (its VAT is on the making)
+            // the taxable amount: a Fix line's subtotal, an Unfix (or hedged Unfix) line's making (its VAT is on the making)
             $base = (float) ($fix ? ($line->subtotal ?? 0) : ($line->totalmaking ?? 0));
             $vat = (float) ($line->vat ?? 0);
             $quantity = (float) ($line->quantity ?? 0);

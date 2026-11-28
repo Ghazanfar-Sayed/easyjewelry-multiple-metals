@@ -19,7 +19,11 @@ use Illuminate\Support\Facades\Log;
  *    non-taxable item), rounded to the amount accuracy; its total = subtotal + VAT; the document's
  *    subtotal, VAT and total = the sums (total less the rounding, as every page does). The taxable amount
  *    is the line's subtotal — on the purchase-return edit page the making converted by the exchange rate,
- *    as that page always taxed (VAT_ON_MAKING). A typed VAT / total that only differs by rounding is kept.
+ *    as that page always taxed (VAT_ON_MAKING). An Unfix + Hedge bill is taxed on the making only, like
+ *    any Unfix document (App\Support\HedgeFixing, decision 2026-11-28): the line's making as the retail
+ *    pages show it, converted by the exchange rate on the wholesale pages (their making is in the base
+ *    currency, as the wholesale invoice page has always taxed it). A typed VAT / total that only differs
+ *    by rounding is kept.
  *    The line's pricing (weights, making, subtotal) stays as entered: it is not tax.
  */
 class ClassicDocumentInput
@@ -108,10 +112,13 @@ class ClassicDocumentInput
      * Work the VAT and totals out and put them in the request (see the class comment).
      *
      * @param  bool  $vatOnMaking  the purchase-return edit page: the making is the taxable amount
+     * @param  bool  $wholesale  the wholesale bill pages: their making is in the base currency
      */
-    public static function normalize(Request $request, string $kind, string $rateField, bool $vatOnMaking = false): void
+    public static function normalize(Request $request, string $kind, string $rateField, bool $vatOnMaking = false, bool $wholesale = false): void
     {
-        [, $taxField] = self::KINDS[$kind];
+        [$typeField, $taxField] = self::KINDS[$kind];
+        // Unfix + Hedge: VAT on the making only, the hedge's fixing prices the gold VAT-free (HedgeFixing)
+        $hedged = $kind === 'bill' && HedgeFixing::raises($request->input($typeField), $request->input('billhedgetype'));
         $documentTax = (int) $request->input($taxField, 1);
         $exchangeRate = InvoiceMath::num($request->input($rateField, 1)) ?: 1.0;
         $tolerance = 1.5 / (10 ** InvoiceMath::amountAccuracy());
@@ -130,7 +137,11 @@ class ClassicDocumentInput
             $rate = $documentTax === 2 || (int) ($taxable[(int) $id] ?? 1) === 2 ? 0.0 : InvoiceMath::vatRate();
             $rate = TaxCodeOverride::vatPercent($codes[$i] ?? null, $rate, $documentTax !== 2);
             $subtotal = InvoiceMath::amount($subtotals[$i] ?? 0);
-            $base = $vatOnMaking ? InvoiceMath::num($makings[$i] ?? 0) / $exchangeRate : $subtotal;
+            $base = match (true) {
+                $vatOnMaking, $hedged && $wholesale => InvoiceMath::num($makings[$i] ?? 0) / $exchangeRate,
+                $hedged => InvoiceMath::num($makings[$i] ?? 0),
+                default => $subtotal,
+            };
             $vat = InvoiceMath::amount($base * $rate / 100);
             $total = InvoiceMath::amount($subtotal + $vat);
 

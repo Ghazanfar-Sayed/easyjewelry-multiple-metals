@@ -66,11 +66,9 @@ class Createinvoice1Controller extends PageController
         if ((int) $request->input('invoicetax') == 1) {
             $totalmaking = $totalmaking * (1 + ($vat_rate / 100));
         }
-        // an Unfix document's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
+        // an Unfix document's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat);
+        // a hedged one is taxed the same way, on the making only (App\Support\HedgeFixing)
         $totalmaking = MakingVat::fromRequest($request, 'invoicetype', 'invoicetax', (float) $subtotalmaking, (float) $totalmaking);
-        // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the invoice (App\Support\HedgeFixing::totalMaking)
-        $totalmaking = HedgeFixing::totalMaking($request->input('invoicetype'), $request->input('invoicehedgetype'), $request->input('invoicetax'), (float) $subtotalmaking, (float) $totalmaking,
-            $request->input('totalamountshow', 0), $request->input('subtotalamountshow', 0), $request->input('roundingamount', 0));
 
         try {
             DB::transaction(function () use ($request, $branch, $userid, &$invoice_id, $createinvoicebranch, $date, $subtotalmaking, $totalmaking, $producttotalmaking) {

@@ -51,6 +51,8 @@ final class BillWriter
             'metalozrate' => BillMath::n($data['metalozrate'] ?? 0),
             'exchangerate' => BillMath::n($data['exchangerate'] ?? 1),
             'karatrates' => (bool) ($data['karatrates'] ?? true),
+            // Unfix + Hedge: the lines' VAT on the making only (App\Support\HedgeFixing)
+            'hedged' => HedgeFixing::raises($data['billtype'] ?? null, $data['billhedgetype'] ?? null),
         ];
         unset($data['karatrates']);   // a form switch for this save only, not a tbl_bill column
         $divide = BillForm::dividesMetalByExchangeRate($variant, $operation);
@@ -76,15 +78,13 @@ final class BillWriter
             // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
             ? TaxCodeOverride::totalMaking($details, $totals['subtotalmaking'], $header['billtax'] === 1)
             : BillMath::headerTotalMaking($totals['subtotalmaking'], $header['billtax']);
-        // an Unfix bill's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
+        // an Unfix bill's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat);
+        // a hedged one is taxed the same way, its lines carry the VAT on their making only (header 'hedged')
         $data['totalmaking'] = MakingVat::total($data['billtype'] ?? null, $header['billtax'], $details, (float) $totals['subtotalmaking'], (float) $data['totalmaking']);
         $data['subtotal'] = $totals['subtotal'];
         $data['vat'] = $totals['vat'];
         $data['roundoff'] = BillMath::n($data['roundoff'] ?? 0);
         $data['total'] = $totals['total'];
-        // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the bill (App\Support\HedgeFixing::totalMaking)
-        $data['totalmaking'] = HedgeFixing::totalMaking($data['billtype'] ?? null, $data['billhedgetype'] ?? null, $header['billtax'], (float) $data['subtotalmaking'],
-            (float) $data['totalmaking'], $data['total'], $data['subtotal'], $data['roundoff']);
         $data['metalozrate'] = $header['metalozrate'];
         $data['metalgrate'] = BillMath::n($data['metalgrate'] ?? 0);
         $data['metalexchangerate'] = BillMath::n($data['metalexchangerate'] ?? 0);

@@ -14,9 +14,9 @@ use Illuminate\Http\Request;
  * charged — and its reports showed — 5% on its making (TaxCodeOverride::totalMaking() did it line by line
  * only when a line's code was overridden).
  *
- * A Fix document keeps the total making its caller worked out. Unfix + Hedge is taxed like Fix:
- * HedgeFixing::totalMaking(), which every caller applies after this, replaces the figure with the making plus
- * the document's whole VAT.
+ * A Fix document keeps the total making its caller worked out. Unfix + Hedge is an Unfix document like any
+ * other (decision 2026-11-28, App\Support\HedgeFixing): its lines carry the VAT on their making only, and
+ * this works its total making out the same way.
  */
 final class MakingVat
 {

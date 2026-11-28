@@ -320,12 +320,9 @@ class InvoiceSaver
         $totalmaking = TaxCodeOverride::anyIn($items)
             ? TaxCodeOverride::totalMaking($items, $subtotalmaking, (int) ($data['invoicetax'] ?? 1) === 1)
             : InvoiceMath::invoiceTotalMaking($subtotalmaking, $data['invoicetax'] ?? 1);
-        // an Unfix invoice's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
-        $totalmaking = MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $subtotalmaking, (float) $totalmaking);
-
-        // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the invoice (App\Support\HedgeFixing::totalMaking)
-        return [$subtotalmaking, HedgeFixing::totalMaking($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null, $data['invoicetax'] ?? 1, (float) $subtotalmaking,
-            (float) $totalmaking, $data['total'] ?? 0, $data['subtotal'] ?? 0, $data['roundingamount'] ?? 0)];
+        // an Unfix invoice's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat);
+        // a hedged one is taxed the same way, on the making only (App\Support\HedgeFixing)
+        return [$subtotalmaking, MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $subtotalmaking, (float) $totalmaking)];
     }
 
     protected static function insertLines(int $invoiceId, array $items, int $branch): void
