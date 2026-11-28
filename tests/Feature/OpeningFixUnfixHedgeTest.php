@@ -9,6 +9,7 @@ use App\Filament\Resources\Openings\Pages\CreateOpening;
 use App\Filament\Resources\Openings\Pages\EditOpening;
 use App\Filament\Resources\Openings\Pages\ListOpenings;
 use App\Filament\Support\BillMath;
+use App\Filament\Support\TransactionMath;
 use App\Models\Party;
 use App\Models\User;
 use App\Services\Deletion\LegacyDeleter;
@@ -505,6 +506,76 @@ class OpeningFixUnfixHedgeTest extends TestCase
         app(LegacyDeleter::class)->deleteOpening($id, $this->admin->userid);
         $this->assertSame(0, DB::table('tbl_fix_metal')->where('opening_id', $id)->count());
         $this->assertSame(0, DB::table('tbl_fix_metal')->whereIn('id', $again->pluck('id'))->count());
+    }
+
+    public function test_a_22k_opening_at_4232_9205_is_45800_pure_and_the_making_is_added(): void
+    {
+        // 100 g gross of 22K at purity 0.916 = 91.6 g pure × 500.00 = 45,800.00; making 5 / g = 500
+        $post = fn (array $pricing) => $this->post('/openmetal?branch='.$this->branch, $pricing + [
+            'saveopenmetal' => '1', 'openmetalbranch' => $this->branch, 'date' => '01/02/2026', 'from_party' => $this->shareholder,
+            'metalozrate' => self::OZ_500, 'metalexchangerate' => self::USD_AED,
+            'totalquantityshow' => 1, 'totalgweightshow' => 100, 'totalpweightshow' => 91.6,
+            'item_id' => [$this->gold], 'productqty' => [1], 'productgweight' => [100], 'productpweight' => [91.6],
+            'productunitmaking' => [5], 'producttotalmaking' => [500], 'productbarcodeable' => [2], 'productdesc' => ['OFX 22K'], 'productpurity' => [0.916],
+        ])->assertRedirect();
+
+        $post(['openingtype' => 2]);
+        $fix = (int) DB::table('tbl_opening')->where('branch', $this->branch)->max('id');
+        $this->assertEqualsWithDelta(45800.0, (float) DB::table('tbl_opening')->where('id', $fix)->value('totalmetalvalue'), 0.005);
+        $this->assertEqualsWithDelta(-46300.0, fetchpartbal($this->shareholder)[2], 0.005, 'owed: metal value + making');
+
+        $post(['openingtype' => 1, 'openinghedgetype' => 1]);
+        $hedged = (int) DB::table('tbl_opening')->where('branch', $this->branch)->max('id');
+        $fixing = DB::table('tbl_fix_metal')->where('opening_id', $hedged)->first();
+        $this->assertEqualsWithDelta(91.6, (float) $fixing->pweight, 0.0001);
+        $this->assertEqualsWithDelta(45800.0, (float) $fixing->amount, 0.005);
+        $this->assertEqualsWithDelta(500.0, (float) $fixing->metalgrate, 0.0001);
+        $this->assertEqualsWithDelta(TransactionMath::fixMetalAmount($fixing->pweight, $fixing->metalozrate, $fixing->exchangerate), (float) $fixing->amount, 0.005);
+    }
+
+    public function test_a_non_aed_shareholder_is_owed_the_metal_value_in_their_currency(): void
+    {
+        $usd = $this->row('tbl_currency', ['currency_abbreviation' => 'OFXUSD', 'exchange_rate' => 3.6725, 'primary_currency' => 0]);
+        DB::table('tbl_party')->where('id', $this->shareholder)->update(['currency' => $usd]);
+
+        $id = $this->classicBarPost($this->bar(), ['openingtype' => 1, 'openinghedgetype' => 1, 'metalozrate' => self::OZ_500]);
+        $usdValue = round(50000 / 3.6725, 2); // 13,614.70
+
+        $this->assertEqualsWithDelta(3.6725, (float) DB::table('tbl_opening')->where('id', $id)->value('exchangerate'), 1e-9);
+        $this->assertEqualsWithDelta($usdValue, (float) DB::table('tbl_opening')->where('id', $id)->value('totalmetalvalue'), 0.005);
+        $fixing = DB::table('tbl_fix_metal')->where('opening_id', $id)->first();
+        $this->assertSame($usd, (int) $fixing->currency);
+        $this->assertEqualsWithDelta(3.6725, (float) $fixing->exchangerate, 1e-9);
+        $this->assertEqualsWithDelta($usdValue, (float) $fixing->amount, 0.005);
+        // Edit Fixing recomputes the same amount from the fixing's own figures
+        $this->assertEqualsWithDelta(TransactionMath::fixMetalAmount($fixing->pweight, $fixing->metalozrate, $fixing->exchangerate), (float) $fixing->amount, 0.005);
+    }
+
+    public function test_a_silver_only_hedged_opening_fixes_at_the_silver_rate_not_the_gold_rate(): void
+    {
+        Livewire::test(CreateOpening::class)
+            ->fillForm(['branch' => $this->branch, 'date' => '2026-02-01', 'from_party' => $this->shareholder, 'openingtype' => 1, 'openinghedgetype' => 1,
+                'metalozrate' => self::OZ_500, 'metalexchangerate' => self::USD_AED,
+                'lines' => [$this->line($this->silverItem, 1000, 0.925, 0.2)]])
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $id = (int) DB::table('tbl_opening')->where('branch', $this->branch)->max('id');
+
+        $fixings = DB::table('tbl_fix_metal')->where('opening_id', $id)->get();
+        $this->assertCount(1, $fixings);
+        $fixing = $fixings->first();
+        $this->assertSame($this->silver, (int) $fixing->metal_type_id);
+        $this->assertEqualsWithDelta(925.0, (float) $fixing->pweight, 0.0001);
+        $this->assertEqualsWithDelta(3237.5, (float) $fixing->amount, 0.005, '925 g pure × 3.5');
+        // its rate is the silver rate (it carried the opening's gold Rate (Ounce) / Rate (g) of 500.00)
+        $this->assertEqualsWithDelta(3.5, (float) $fixing->metalgrate, 0.0001);
+        $this->assertEqualsWithDelta(TransactionMath::gToOz(3.5, self::USD_AED), (float) $fixing->metalozrate, 0.0001);
+        $this->assertEqualsWithDelta(3237.5, TransactionMath::fixMetalAmount($fixing->pweight, $fixing->metalozrate, $fixing->exchangerate), 0.05);
+
+        // the Classic Edit Fixing page follows the opening's metal (no Metal select that re-prices it), as the panel does
+        $this->get('/editfixing?id='.$fixing->id)->assertOk()
+            ->assertSee('Metal: Follows Opening #'.$id)
+            ->assertDontSee('id="metalfixmetal"', false);
     }
 
     public function test_the_classic_pages_show_and_save_the_settings(): void

@@ -283,6 +283,10 @@ class MetalFixingPerMetalTest extends TestCase
         $this->assertCount(1, $silver);
         $this->assertSame($this->silver, (int) $silver[0]->metal_type_id);
         $this->assertEqualsWithDelta(245.0, (float) $silver[0]->amount, 1e-6);
+        // at the silver rate, not the bill's gold Rate (Ounce): its amount is its pure weight at its own Rate (g)
+        $this->assertEqualsWithDelta(3.5, (float) $silver[0]->metalgrate, 1e-9);
+        $this->assertEqualsWithDelta(TransactionMath::gToOz(3.5, self::USD_AED), (float) $silver[0]->metalozrate, 1e-9);
+        $this->assertEqualsWithDelta(245.0, TransactionMath::fixMetalAmount($silver[0]->pweight, $silver[0]->metalozrate, $silver[0]->exchangerate), 0.01);
     }
 
     // ------------------------------------------------------------------ reading them

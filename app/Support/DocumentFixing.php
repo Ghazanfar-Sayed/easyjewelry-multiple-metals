@@ -53,10 +53,12 @@ final class DocumentFixing
         $parts = self::parts($lines);
 
         if (count($parts) < 2) {
-            // one metal (or no line at all): the fixing of before, now with its metal
+            // one metal (or no line at all): the fixing of before, now with its metal — and, for a metal
+            // other than Gold, that metal's own rate: the document's Rate (Ounce) is the gold rate, so a
+            // Silver-only document's fixing read pure weight × the gold rate (in Edit Fixing too)
             $row['metal_type_id'] = array_key_first($parts) ?? Metal::GOLD;
 
-            return [(int) DB::table('tbl_fix_metal')->insertGetId($row)];
+            return [(int) DB::table('tbl_fix_metal')->insertGetId(self::metalRates($row, $row['metal_type_id']))];
         }
 
         $first = array_key_first($parts);
@@ -165,8 +167,21 @@ final class DocumentFixing
         $row['amount'] = TransactionMath::roundAmount($amount);
         $row['memo'] = trim((string) ($row['memo'] ?? '')).' · '.Metal::label($metal);
 
+        return self::metalRates($row, $metal);
+    }
+
+    /**
+     * The rates of a fixing of $metal: Gold keeps the document's Rate (Ounce) / Rate (g); another metal
+     * takes its own rate per pure gram (Metal::rate(), the rate its lines were priced at) as Rate (g) and
+     * that in $ per ounce as Rate (Ounce) — 0 on a document that prices no metal (Rate (Ounce) 0) — so
+     * the fixing's amount is its pure weight at its own Rate (g), as Edit Fixing works it out.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private static function metalRates(array $row, int $metal): array
+    {
         if ($metal !== Metal::GOLD) {
-            // the metal's own rate per pure gram, the rate its lines were priced at
             $grate = (float) ($row['metalozrate'] ?? 0) > 0 ? Metal::rate($metal) : 0.0;
             $row['metalgrate'] = $grate;
             $row['metalozrate'] = TransactionMath::gToOz($grate, $row['metalexchangerate'] ?? 0);
