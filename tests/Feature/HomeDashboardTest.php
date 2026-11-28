@@ -15,10 +15,14 @@ use App\Filament\Pages\Reports\TradingProfitAndLoss;
 use App\Filament\Pages\Reports\TrialBalance;
 use App\Filament\Pages\Reports\VatReturn;
 use App\Filament\Pages\TransferMetal;
+use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Barcodes\BarcodeResource;
 use App\Filament\Resources\FixMetals\FixMetalResource;
+use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
+use App\Filament\Resources\Parties\PartyResource;
+use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Widgets\Home\AlertsReminders;
 use App\Filament\Widgets\Home\CashBank;
 use App\Filament\Widgets\Home\GoldStock;
@@ -119,9 +123,9 @@ class HomeDashboardTest extends TestCase
             $this->assertSame(['bill', 'pay'], array_column($centers['vendors']['flow'], 'key'), $ui);
             $this->assertSame(['purchasereturn', 'fixbills', 'suppliers', 'supplierbalances'], array_column($centers['vendors']['extras'], 'key'), $ui);
             $this->assertSame(['invoice', 'receive'], array_column($centers['customers']['flow'], 'key'), $ui);
-            $this->assertSame(['salesreturn', 'customers', 'partybalances'], array_column($centers['customers']['extras'], 'key'), $ui);
+            $this->assertSame(['invoicewholesale', 'salesreturn', 'metaltransactions', 'party', 'invoices', 'customers', 'partybalances'], array_column($centers['customers']['extras'], 'key'), $ui);
             $this->assertSame(['expense', 'transfer', 'journal'], array_column($centers['banking']['flow'], 'key'), $ui);
-            $this->assertSame(['bankaccounts', 'chartofaccounts', 'dailyreport'], array_column($centers['banking']['extras'], 'key'), $ui);
+            $this->assertSame(['account', 'viewaccounts', 'bankaccounts', 'chartofaccounts', 'dailyreport'], array_column($centers['banking']['extras'], 'key'), $ui);
             $this->assertSame(['opening', 'fixing', 'revaluation'], array_column($centers['metal']['flow'], 'key'), $ui);
             $this->assertSame(['exchange', 'fixings', 'fixingreport', 'metalposition'], array_column($centers['metal']['extras'], 'key'), $ui);
             $this->assertSame(['item', 'transfermetal', 'stocktaking'], array_column($centers['inventory']['flow'], 'key'), $ui);
@@ -162,7 +166,7 @@ class HomeDashboardTest extends TestCase
         }
 
         $classic = QuickActions::centers(QuickActions::CLASSIC);
-        $this->assertStringEndsWith('/chartofaccounts?accounttype=1', $classic['banking']['extras'][0]['url']);
+        $this->assertStringEndsWith('/chartofaccounts?accounttype=1', $classic['banking']['extras'][2]['url']);
         $this->assertStringEndsWith('/purchasereportfixbills', $classic['vendors']['extras'][1]['url']);
         $this->assertStringContainsString('tab=fixinvoices', QuickActions::centers(QuickActions::FILAMENT)['vendors']['extras'][1]['url']);
 
@@ -208,7 +212,8 @@ class HomeDashboardTest extends TestCase
             $centers = QuickActions::centers($ui);
             $this->assertSame(['customers'], array_keys($centers), $ui);
             $this->assertSame(['invoice'], array_column($centers['customers']['flow'], 'key'), $ui);
-            $this->assertSame([], $centers['customers']['extras'], $ui);
+            // View Invoices (viewinvoices.php); Add Party only in Classic, as above
+            $this->assertSame($ui === QuickActions::CLASSIC ? ['party', 'invoices'] : ['invoices'], array_column($centers['customers']['extras'], 'key'), $ui);
             $this->assertNull($centers['customers']['url'], $ui); // may not open the parties list
         }
 
@@ -266,6 +271,118 @@ class HomeDashboardTest extends TestCase
         $this->actingAs($this->lowUser('viewparties.php', []));
         $this->assertSame(['transactionsearch'], array_column(QuickActions::centers(QuickActions::CLASSIC)['company']['extras'], 'key'));
         $this->assertSame(['transactionsearch'], array_column(QuickActions::centers(QuickActions::FILAMENT)['company']['extras'], 'key'));
+    }
+
+    public function test_the_customer_center_links_wholesale_invoice_view_invoices_add_party_and_metal_transactions(): void
+    {
+        $item = fn (string $ui, string $key) => array_column(QuickActions::centers($ui)['customers']['extras'] ?? [], null, 'key')[$key] ?? null;
+
+        // the super admin: the sidebar's pages in Classic (Add Party as its global modal), the panel's pages
+        $this->assertSame(url('/createinvoicewholesale').'?branch=0', $item(QuickActions::CLASSIC, 'invoicewholesale')['url']);
+        $this->assertSame(url('/viewinvoices'), $item(QuickActions::CLASSIC, 'invoices')['url']);
+        $this->assertSame(url('/viewtransactionsm'), $item(QuickActions::CLASSIC, 'metaltransactions')['url']);
+        $this->assertSame('addpartymodal', $item(QuickActions::CLASSIC, 'party')['modal']);
+        $this->assertNull($item(QuickActions::CLASSIC, 'party')['url']);
+        $filament = [
+            'invoicewholesale' => InvoiceResource::getUrl('create-wholesale'), 'invoices' => InvoiceResource::getUrl('index'),
+            'metaltransactions' => TransactionMetalResource::getUrl('index'), 'party' => PartyResource::getUrl('create'),
+        ];
+        foreach ($filament as $key => $url) {
+            $this->assertSame($url, $item(QuickActions::FILAMENT, $key)['url'], $key);
+        }
+
+        // drawn in the Customer Center of both home pages, and every target opens
+        $html = (string) $this->get('/home')->assertOk()->getContent();
+        $card = substr($html, strpos($html, 'ej-hc-customers'));
+        $card = substr($card, 0, strpos($card, '</section>'));
+        foreach (['Wholesale Invoice', 'View Invoices', 'Add Party', 'Metal Transactions', 'href="'.url('/createinvoicewholesale').'?branch=0"',
+            'href="'.url('/viewinvoices').'"', 'href="'.url('/viewtransactionsm').'"', 'data-target="#addpartymodal"'] as $needle) {
+            $this->assertStringContainsString($needle, $card);
+        }
+        $this->assertStringContainsString('id="addpartymodal"', $html);
+        $this->get('/admin')->assertOk()->assertSee(['Wholesale Invoice', 'View Invoices', 'Add Party', 'Metal Transactions', ...array_values($filament)]);
+        foreach (['/createinvoicewholesale?branch=0', '/viewinvoices', '/viewtransactionsm', ...array_values($filament)] as $url) {
+            $this->get($url)->assertOk();
+        }
+    }
+
+    public function test_the_bank_center_links_add_account_and_view_accounts(): void
+    {
+        $item = fn (string $ui, string $key) => array_column(QuickActions::centers($ui)['banking']['extras'] ?? [], null, 'key')[$key] ?? null;
+
+        // the super admin: the sidebar's Accounts > Add Account modal and View Accounts in Classic, the panel's pages
+        $this->assertSame('addaccountmodal', $item(QuickActions::CLASSIC, 'account')['modal']);
+        $this->assertNull($item(QuickActions::CLASSIC, 'account')['url']);
+        $this->assertSame(url('/viewaccounts'), $item(QuickActions::CLASSIC, 'viewaccounts')['url']);
+        $this->assertSame(AccountResource::getUrl('create'), $item(QuickActions::FILAMENT, 'account')['url']);
+        $this->assertSame(AccountResource::getUrl('index'), $item(QuickActions::FILAMENT, 'viewaccounts')['url']);
+
+        $html = (string) $this->get('/home')->assertOk()->getContent();
+        $card = substr($html, strpos($html, 'ej-hc-banking'));
+        $card = substr($card, 0, strpos($card, '</section>'));
+        foreach (['Add Account', 'View Accounts', 'data-target="#addaccountmodal"', 'href="'.url('/viewaccounts').'"'] as $needle) {
+            $this->assertStringContainsString($needle, $card);
+        }
+        $this->assertStringContainsString('id="addaccountmodal"', $html);
+        $this->get('/admin')->assertOk()->assertSee(['Add Account', 'View Accounts', AccountResource::getUrl('create'), AccountResource::getUrl('index')]);
+        foreach (['/viewaccounts', AccountResource::getUrl('index'), AccountResource::getUrl('create')] as $url) {
+            $this->get($url)->assertOk();
+        }
+
+        // hidden without their page / permission: a role with the Chart of Accounts only
+        $this->flushSession();
+        $this->actingAs($this->lowUser('chartofaccounts.php', []));
+        foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
+            $this->assertSame(['bankaccounts', 'chartofaccounts'], array_column(QuickActions::centers($ui)['banking']['extras'], 'key'), $ui);
+        }
+        $card = substr($html = (string) $this->get('/home')->assertOk()->getContent(), (int) strpos($html, 'ej-hc-banking'));
+        $this->assertStringNotContainsString('data-target="#addaccountmodal"', $card);
+        $this->assertStringNotContainsString(url('/viewaccounts'), $card);
+        $html = (string) $this->get('/admin')->assertOk()->assertSee('Bank Center')->getContent();
+        $card = substr($html, strpos($html, 'ej-hc-banking'));
+        $this->assertStringNotContainsString('View Accounts', $card);
+        $this->assertStringNotContainsString(AccountResource::getUrl('index').'"', $card);
+
+        // each follows its own rule: Add Account by account.create (Classic modal), View Accounts by viewaccounts.php
+        $this->flushSession();
+        $this->actingAs($this->lowUser('viewaccounts.php', ['account.create']));
+        $this->assertSame(['account', 'viewaccounts'], array_column(QuickActions::centers(QuickActions::CLASSIC)['banking']['extras'], 'key'));
+        $this->assertContains('viewaccounts', array_column(QuickActions::centers(QuickActions::FILAMENT)['banking']['extras'], 'key'));
+    }
+
+    public function test_the_customer_center_hides_those_links_from_a_role_without_their_pages(): void
+    {
+        $item = fn (string $ui, string $key) => array_column(QuickActions::centers($ui)['customers']['extras'] ?? [], null, 'key')[$key] ?? null;
+
+        // a role that may only create retail invoices and list the parties sees none of the four
+        $this->actingAs($this->lowUser('createinvoice.php,viewparties.php', ['invoice.create']));
+        foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
+            $this->assertSame(['customers'], array_column(QuickActions::centers($ui)['customers']['extras'], 'key'), $ui);
+            foreach (['invoicewholesale', 'invoices', 'party', 'metaltransactions'] as $key) {
+                $this->assertNull($item($ui, $key), $ui.' '.$key);
+            }
+        }
+        $html = (string) $this->get('/home')->assertOk()->getContent();
+        foreach (['/createinvoicewholesale', '/viewinvoices', '/viewtransactionsm', 'data-target="#addpartymodal"'] as $needle) {
+            $this->assertStringNotContainsString($needle, substr($html, (int) strpos($html, 'ej-hc-customers')), $needle);
+        }
+        $this->get('/admin')->assertOk()->assertSee('Customer Center')->assertDontSee(['Wholesale Invoice', 'Metal Transactions', InvoiceResource::getUrl('create-wholesale')]);
+
+        // each link follows its own page: wholesale entry without the invoice list opens in Classic only (the
+        // panel's wholesale page belongs to the invoice resource, which needs viewinvoices.php), the metal list alone
+        $this->flushSession();
+        $this->actingAs($this->lowUser('createinvoicewholesale.php,viewtransactionsm.php', ['invoice.create']));
+        $this->assertSame(['invoicewholesale', 'metaltransactions'], array_column(QuickActions::centers(QuickActions::CLASSIC)['customers']['extras'], 'key'));
+        $this->assertSame(['metaltransactions'], array_column(QuickActions::centers(QuickActions::FILAMENT)['customers']['extras'], 'key'));
+        $this->get('/createinvoicewholesale?branch=0')->assertOk();
+        $this->get(InvoiceResource::getUrl('create-wholesale'))->assertForbidden();
+
+        $this->flushSession();
+        $this->actingAs($this->lowUser('createinvoicewholesale.php,viewinvoices.php', ['invoice.create']));
+        foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
+            $this->assertSame(['invoicewholesale', 'invoices'], array_column(QuickActions::centers($ui)['customers']['extras'], 'key'), $ui);
+        }
+        $this->get(InvoiceResource::getUrl('create-wholesale'))->assertOk();
     }
 
     public function test_the_button_hides_when_nothing_is_allowed(): void

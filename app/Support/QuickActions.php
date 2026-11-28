@@ -36,6 +36,7 @@ use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\Reminders\ReminderResource;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
+use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Http\Middleware\EnsureAllowedUrl;
 
@@ -92,12 +93,13 @@ class QuickActions
         'customers' => [
             'title' => 'Customer Center', 'header' => 'customers', 'arrows' => true,
             'flow' => ['invoice' => 'Create Invoice', 'receive' => 'Receive Payment'],
-            'extras' => ['salesreturn' => 'Sales Return', 'customers' => 'Customers', 'partybalances' => 'Party Balances'],
+            'extras' => ['invoicewholesale' => 'Wholesale Invoice', 'salesreturn' => 'Sales Return', 'metaltransactions' => 'Metal Transactions',
+                'party' => 'Add Party', 'invoices' => 'View Invoices', 'customers' => 'Customers', 'partybalances' => 'Party Balances'],
         ],
         'banking' => [
             'title' => 'Bank Center', 'header' => 'chartofaccounts', 'arrows' => false,
             'flow' => ['expense' => 'Expense / Cheque', 'transfer' => 'Transfer', 'journal' => 'Journal'],
-            'extras' => ['bankaccounts' => 'Bank Accounts', 'chartofaccounts' => 'Chart of Accounts', 'dailyreport' => 'Daily Report'],
+            'extras' => ['account' => 'Add Account', 'viewaccounts' => 'View Accounts', 'bankaccounts' => 'Bank Accounts', 'chartofaccounts' => 'Chart of Accounts', 'dailyreport' => 'Daily Report'],
         ],
         // no arrows from here on: separate documents, not one leading to the next
         'metal' => [
@@ -196,6 +198,14 @@ class QuickActions
             'customers' => $parties('Customers', 'fas fa-users', 'heroicon-o-users'),
             'supplierbalances' => $balances('Supplier Balances'),
             'partybalances' => $balances('Party Balances'),
+            // Customer Center: the sidebar's Metal Sales > Create Invoice Wholesale and View Invoices, and its
+            // Metal Transactions > View Transactions; the panel's wholesale page also needs the invoice list (its resource)
+            'invoicewholesale' => self::link('Create Invoice Wholesale', 'fas fa-boxes', 'heroicon-o-inbox-stack',
+                ['page' => 'createinvoicewholesale', 'query' => ['branch' => Legacy::branch()]], [InvoiceResource::class, 'create-wholesale'], 'createinvoicewholesale'),
+            'invoices' => self::link('View Invoices', 'fas fa-folder-open', 'heroicon-o-folder-open', ['page' => 'viewinvoices'], [InvoiceResource::class, 'index']),
+            'metaltransactions' => self::link('Metal Transactions', 'fas fa-coins', 'heroicon-o-circle-stack', ['page' => 'viewtransactionsm'], [TransactionMetalResource::class, 'index']),
+            // Bank Center: the sidebar's Accounts > View Accounts (Add Account is the "+ New" action)
+            'viewaccounts' => self::link('View Accounts', 'fas fa-list-ul', 'heroicon-o-list-bullet', ['page' => 'viewaccounts'], [AccountResource::class, 'index']),
             'fixbills' => self::link('Fix / Unfix Bills', 'fas fa-file-contract', 'heroicon-o-document-chart-bar',
                 ['page' => 'purchasereportfixbills', 'allow' => 'purchasereportbyitem'], [PurchaseReport::class, null, ['tab' => 'fixinvoices']], 'purchasereportbyitem'),
             'chartofaccounts' => self::link('Chart of Accounts', 'fas fa-sitemap', 'heroicon-o-queue-list', ['page' => 'chartofaccounts'], [ChartOfAccounts::class]),
