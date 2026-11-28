@@ -251,7 +251,7 @@ class PartystatementController extends PageController
         // Metal Fixing type 0 (buy: metal debit, currency credit)
         foreach (DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', 0)->where('party', $id)->get() as $rowfixmetal) {
             $add([
-                'date' => $rowfixmetal->date, 'time' => $rowfixmetal->created_at, 'type' => 'Metal Fixing', 'id' => $rowfixmetal->id, 'reference' => $rowfixmetal->transactionrefnumber ?? '', // column does not exist in tbl_fix_metal (legacy notice -> blank)
+                'date' => $rowfixmetal->date, 'time' => $rowfixmetal->created_at, 'type' => 'Metal Fixing', 'id' => $rowfixmetal->id, 'reference' => fixing_reference($rowfixmetal), // its fixingrefnumber ("Bill #2"), else Fixing #id
                 'metal_debit' => (float) $rowfixmetal->pweight,
                 'g_metal_debit' => (float) ($rowfixmetal->gweight ?? 0),
                 'currency_credit' => (float) $rowfixmetal->amount,
@@ -262,7 +262,7 @@ class PartystatementController extends PageController
         // Metal Fixing type 1 (sell: metal credit, currency debit)
         foreach (DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', 1)->where('party', $id)->get() as $rowfixmetal) {
             $add([
-                'date' => $rowfixmetal->date, 'time' => $rowfixmetal->created_at, 'type' => 'Metal Fixing', 'id' => $rowfixmetal->id, 'reference' => $rowfixmetal->transactionrefnumber ?? '', // column does not exist in tbl_fix_metal (legacy notice -> blank)
+                'date' => $rowfixmetal->date, 'time' => $rowfixmetal->created_at, 'type' => 'Metal Fixing', 'id' => $rowfixmetal->id, 'reference' => fixing_reference($rowfixmetal), // its fixingrefnumber ("Bill #2"), else Fixing #id
                 'metal_credit' => (float) $rowfixmetal->pweight,
                 'g_metal_credit' => (float) ($rowfixmetal->gweight ?? 0),
                 'currency_debit' => (float) $rowfixmetal->amount,

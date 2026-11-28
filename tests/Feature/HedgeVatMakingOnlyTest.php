@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Resources\Bills\Pages\CreateBill;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Support\BillMath;
@@ -305,6 +306,29 @@ class HedgeVatMakingOnlyTest extends TestCase
         $this->assertEqualsWithDelta(525.0, (float) $bill->totalmaking, 0.01, 'wholesale bill: total making');
         BalanceCache::flush();
         $this->assertEqualsWithDelta(-($subtotal + 25), (float) fetchpartbal($party)[2], 0.01, 'wholesale bill: the supplier is owed V + making + VAT');
+    }
+
+    /** The Party Statement's Metal Fixing row shows the fixing's reference ("Bill #N"), in both UIs and the prints. */
+    public function test_the_party_statement_shows_the_reference_of_a_hedge_fixing(): void
+    {
+        $party = $this->parties['bill panel ZR Credit'];
+        $id = $this->create('bill', 'classic', 'SR', 'Hedge', $party);
+        $this->assertNotNull($id);
+        $day = date('d/m/Y');
+
+        $rows = collect(PartyStatement::build($party, $day, $day)['rows'])->where('type', 'Metal Fixing')->values();
+        $this->assertCount(1, $rows, 'the hedge fixing is on the statement');
+        $this->assertSame('Bill #'.$id, $rows[0]['reference'], 'panel: the fixing row says which bill raised it');
+
+        $cell = '<td>Bill #'.$id.'</td>';
+        $this->assertStringContainsString($cell, $this->get('/partystatement?id='.$party.'&fromdate='.$day.'&todate='.$day)->assertOk()->getContent(), 'classic statement');
+        $this->assertStringContainsString($cell, $this->get('/admin/print/party-statement/'.$party.'?fromdate='.$day.'&todate='.$day)->assertOk()->getContent(), 'panel print');
+
+        // a fixing without a reference falls back to its number
+        DB::table('tbl_fix_metal')->where('bill_id', $id)->update(['fixingrefnumber' => '']);
+        $fixing = (int) DB::table('tbl_fix_metal')->where('bill_id', $id)->value('id');
+        $rows = collect(PartyStatement::build($party, $day, $day)['rows'])->where('type', 'Metal Fixing')->values();
+        $this->assertSame('Fixing #'.$fixing, $rows[0]['reference']);
     }
 
     /** A hedged document saved under the 2026-11-27 rule (VAT on V + making) is listed by ej:hedge-audit; nothing is written. */

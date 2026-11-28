@@ -564,8 +564,8 @@ class PartyStatement extends Page implements HasTable
         foreach (DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', 0)->where('party', $id)->get() as $rowfixmetal) {
             $add([
                 'date' => $rowfixmetal->date, 'time' => $rowfixmetal->created_at, 'type' => 'Metal Fixing', 'doc_id' => $rowfixmetal->id,
-                // tbl_fix_metal has no transactionrefnumber column (legacy notice -> blank)
-                'reference' => $rowfixmetal->transactionrefnumber ?? '',
+                // its fixingrefnumber ("Bill #2", "Opening #5"), else Fixing #id (fixing_reference())
+                'reference' => fixing_reference($rowfixmetal),
                 'metal_debit' => (float) $rowfixmetal->pweight,
                 'g_metal_debit' => (float) ($rowfixmetal->gweight ?? 0),
                 'currency_credit' => (float) $rowfixmetal->amount,
@@ -577,7 +577,7 @@ class PartyStatement extends Page implements HasTable
         foreach (DB::table('tbl_fix_metal')->whereBetween('date', $range)->where('type', 1)->where('party', $id)->get() as $rowfixmetal) {
             $add([
                 'date' => $rowfixmetal->date, 'time' => $rowfixmetal->created_at, 'type' => 'Metal Fixing', 'doc_id' => $rowfixmetal->id,
-                'reference' => $rowfixmetal->transactionrefnumber ?? '',
+                'reference' => fixing_reference($rowfixmetal),
                 'metal_credit' => (float) $rowfixmetal->pweight,
                 'g_metal_credit' => (float) ($rowfixmetal->gweight ?? 0),
                 'currency_debit' => (float) $rowfixmetal->amount,

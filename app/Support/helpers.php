@@ -1464,3 +1464,17 @@ if (! function_exists('pdate')) {
         return PrintLocale::date($value, $format);
     }
 }
+
+if (! function_exists('fixing_reference')) {
+    /**
+     * The Reference a statement shows for a metal fixing (tbl_fix_metal): its fixingrefnumber ("Bill #2",
+     * "Invoice #7", "Opening #5" for the fixings documents raise), else "Fixing #<id>". The legacy statement
+     * read transactionrefnumber, which tbl_fix_metal does not have, so the column was always blank.
+     */
+    function fixing_reference(object $fixing): string
+    {
+        $ref = trim((string) ($fixing->fixingrefnumber ?? ''));
+
+        return $ref !== '' ? $ref : 'Fixing #'.($fixing->id ?? '');
+    }
+}
