@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Support\HedgeFixing;
+use App\Support\MakingVat;
 use App\Support\TaxCodeOverride;
 
 /**
@@ -456,6 +457,8 @@ class InvoiceMath
             // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
             ? TaxCodeOverride::totalMaking($items, $totals['subtotalmaking'], (int) ($data['invoicetax'] ?? 1) === 1)
             : self::invoiceTotalMaking($totals['subtotalmaking'], $data['invoicetax'] ?? 1);
+        // an Unfix invoice's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
+        $data['totalmaking'] = MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $totals['subtotalmaking'], (float) $data['totalmaking']);
         // Unfix + Hedge is taxed like Fix: the VAT on the metal value too, posted on the invoice (App\Support\HedgeFixing::totalMaking)
         $data['totalmaking'] = HedgeFixing::totalMaking($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null, $data['invoicetax'] ?? 1,
             (float) $totals['subtotalmaking'], (float) $data['totalmaking'], $data['total'], $data['subtotal'], $data['roundingamount']);

@@ -62,14 +62,22 @@
 
   /**
    * what the bill still owes after its payment rows: Fix = total, Unfix = total making (with VAT on a tax
-   * bill), Unfix + Hedge = total like Fix (the hedge prices the gold: App\Support\SupplierCredit::amountOf)
+   * bill), Unfix + Hedge = total like Fix (the hedge prices the gold: App\Support\SupplierCredit::amountOf).
+   * The VAT on an Unfix bill's making follows each line: none on a zero-rated line (App\Support\MakingVat).
    */
   function owedAfterPayments() {
     var amount = number($('#totalamountshow').val());
     if ($('#billtype').val() == 1 && $('#billhedgetype').val() != 1) {
       var making = 0;
-      $('.ptotalmaking').each(function () { making += number($(this).val()); });
-      amount = $('#billtax').val() == 1 ? making * (1 + vatRate / 100) : making;
+      $('.ptotalmaking').each(function () {
+        var lineMaking = number($(this).val());
+        var lineVat = number($(this).closest('tbody').find('.pvat').val());
+        making += lineMaking;
+        if ($('#billtax').val() == 1 && Math.abs(lineVat) >= 0.005) {
+          making += lineMaking * vatRate / 100;
+        }
+      });
+      amount = making;
     }
     var paid = 0;
     $('.paymentamount').each(function () { paid += number($(this).val()); });

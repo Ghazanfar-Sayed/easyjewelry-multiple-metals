@@ -57,7 +57,7 @@ final class SalesReturnWriter
     /** The tbl_sales_return columns store() took from $_POST (creator / branch added by the caller). */
     public static function headerColumns(array $data): array
     {
-        $totals = ReturnMath::totals((array) ($data['details'] ?? []), $data['roundoff'] ?? 0, $data['salesreturntax'] ?? 1);
+        $totals = ReturnMath::totals((array) ($data['details'] ?? []), $data['roundoff'] ?? 0, $data['salesreturntax'] ?? 1, $data['salesreturntype'] ?? null);
 
         return [
             'salesreturntype' => (int) ($data['salesreturntype'] ?? 0),
