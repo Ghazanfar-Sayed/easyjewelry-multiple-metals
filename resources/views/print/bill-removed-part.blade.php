@@ -178,7 +178,7 @@
 
         <br>
         <div style="text-align: center;">
-            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowbill->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ $rowbill->metalgrate }}/{{ pt('g') }}</strong></span>
+            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowbill->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format(\App\Support\PrintGoldRate::gram($rowbill), $amountaccuracy) }}/{{ pt('g') }}</strong></span>
         </div>
         <br>
 
@@ -403,7 +403,7 @@
 
         <br>
         <div style="text-align: center;">
-            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowbill->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ $rowbill->metalgrate }}/{{ pt('g') }}</strong></span>
+            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowbill->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format(\App\Support\PrintGoldRate::gram($rowbill), $amountaccuracy) }}/{{ pt('g') }}</strong></span>
         </div>
         <br>
 

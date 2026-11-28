@@ -20,11 +20,10 @@
     // As on the sales sheet: $totalrow = 8, the 8th row carries the bottom border.
     $detailcount = count($billdetails);
     $fillerrows = max(0, 8 - $detailcount);
-    // Same figure as the sales wholesale sheet: metalgrate / usd_aed_rate under an "AED" prefix,
-    // although metalgrate is already the AED gram rate (so the figure is really USD/g). Kept
-    // identical to that sheet on purpose — the two must not print different gold rates. A 0 rate
-    // would be a fatal division in PHP 8, hence the guard.
-    $gramrate = (float) $usd_aed_rate != 0.0 ? (float) $rowbill->metalgrate / (float) $usd_aed_rate : 0.0;
+    // The gold-rate line's AED per pure gram, from the bill's own stored rates (App\Support\PrintGoldRate).
+    // Same figure as the sales wholesale sheet. It used to be metalgrate / usd_aed_rate, which is US$
+    // per gram printed under "AED".
+    $gramrate = \App\Support\PrintGoldRate::gram($rowbill);
     // FTA plan F9: a bill under a self-billing agreement is a Self-Billed Tax Invoice (App\Support\TaxInvoice)
     $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
     // Only in the FTA tax-invoice print (?format=fta); the everyday print is the existing bill layout

@@ -16,10 +16,9 @@
     // Legacy: $count = 1; $totalrow = 8; the 8th row carries the bottom border.
     $detailcount = count($invoicedetails);
     $fillerrows = max(0, 8 - $detailcount);
-    // Legacy: $rowinvoice->metalgrate / $usd_aed_rate, printed with an "AED" prefix although
-    // metalgrate is already the AED gram rate (so the figure is really USD/g). Kept as legacy
-    // prints it; a 0 rate would be a fatal division in PHP 8, hence the guard.
-    $gramrate = (float) $usd_aed_rate != 0.0 ? (float) $rowinvoice->metalgrate / (float) $usd_aed_rate : 0.0;
+    // The gold-rate line's AED per pure gram, from the invoice's own stored rates (App\Support\PrintGoldRate).
+    // Legacy printed metalgrate / usd_aed_rate, which is US$ per gram, under "AED".
+    $gramrate = \App\Support\PrintGoldRate::gram($rowinvoice);
     // FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars)
     $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null);
     $fta = \App\Support\TaxInvoice::ftaLayout(); // ?format=fta: the FTA tax-invoice print; without it the existing layout
