@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\Pages\Reports\OpeningBalances\PartiesOpeningBalances;
 use App\Filament\Pages\Reports\Vat\VatOnSales;
 use App\Filament\Pages\Reports\Vat\VatRegisterPage;
 use App\Http\Controllers\Ai;
@@ -12,6 +13,7 @@ use App\Http\Controllers\BackupController;
 use App\Http\Controllers\Modals;
 use App\Http\Controllers\Pages;
 use App\Http\Controllers\WebhookController;
+use App\Services\OpeningBalanceReports;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -381,8 +383,10 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         // Report Center > Opening Balances (phase 3; allowed by Party / Account Openings, Opening Stock by Open Metal: EnsureAllowedUrl::ANY_OF)
         Route::get('/openingbalancesummary', [Pages\OpeningbalancereportsController::class, 'summary'])->name('openingbalancesummary');
         Route::get('/openingbalancesbyaccount', [Pages\OpeningbalancereportsController::class, 'accounts'])->name('openingbalancesbyaccount');
-        Route::get('/customeropeningbalances', [Pages\OpeningbalancereportsController::class, 'customers'])->name('customeropeningbalances');
-        Route::get('/vendoropeningbalances', [Pages\OpeningbalancereportsController::class, 'vendors'])->name('vendoropeningbalances');
+        Route::get('/partiesopeningbalances', [Pages\OpeningbalancereportsController::class, 'parties'])->name('partiesopeningbalances');
+        // the Customer / Vendor Opening Balances of the first version are Parties Opening Balances now (bookmarks)
+        Route::get('/customeropeningbalances', [Pages\OpeningbalancereportsController::class, 'oldParties'])->name('customeropeningbalances');
+        Route::get('/vendoropeningbalances', [Pages\OpeningbalancereportsController::class, 'oldParties'])->name('vendoropeningbalances');
         Route::get('/openingstock', [Pages\OpeningbalancereportsController::class, 'stock'])->name('openingstock');
         Route::get('/openingbalanceregister', [Pages\OpeningbalancereportsController::class, 'register'])->name('openingbalanceregister');
         Route::get('/partystatement', [Pages\PartystatementController::class, 'index'])->name('partystatement');
@@ -584,6 +588,10 @@ Route::get('/admin/reports/vat-registers', fn () => redirect(
     VatRegisterPage::urlFor((string) request()->query('tab', 'sales'), (array) request()->query('filters', []))
         ?? VatOnSales::getUrl()
 ));
+
+// Opening Balances: the Customer / Vendor Opening Balances reports became Parties Opening Balances (bookmarks).
+Route::get('/admin/{report}', fn () => redirect(PartiesOpeningBalances::getUrl(request()->query()), 301))
+    ->whereIn('report', OpeningBalanceReports::OLD_SLUGS);
 
 // ---- Legacy *.php URLs (bookmarks, old links) ----
 Route::any('/ajax/{name}.php', fn (string $name) => redirect('/ajax/'.$name.(request()->getQueryString() ? '?'.request()->getQueryString() : '')));

@@ -2,12 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\PartyType;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The six opening balance reports (QuickBooks lib/opening-balance-reports.ts: Report Center → Opening
+ * The five opening balance reports (QuickBooks lib/opening-balance-reports.ts: Report Center → Opening
  * Balances), READ-ONLY over App\Services\OpeningBalances: the same entries, valued exactly as the Trial
  * Balance values an opening (base currency at today's rates), so every total ties to the Trial Balance's
  * opening lines. Shared by both UIs: the Classic page (Pages\OpeningbalancereportsController,
@@ -18,16 +19,20 @@ use Illuminate\Support\Facades\DB;
  *                                (a shareholder's own opening; an opening that names no shareholder) and a
  *                                From that is not a shareholder, each its own line; then the check line
  *   opening-balances-by-account  every account the openings post to (both sides), debit / credit / net
- *   customer-opening-balances    non-partner parties whose opening is a debit (they owed us): money by its own
- *                                side, metal grams by the metal side, one gram column per metal
- *   vendor-opening-balances      the same for a credit (we owed them)
+ *   parties-opening-balances     every non-partner party opening, of every party type (the app has no customer /
+ *                                vendor flag): money in an Owes us (debit) or a We owe (credit) column, metal
+ *                                grams signed by their side, one gram column per metal; filter: a party type
  *   opening-stock                the metal openings' lines of ONE metal (a tab per metal, no "All metals":
  *                                it is a gram report), grouped by karat (the item's karat, else the purity)
  *   opening-balance-register     every opening, oldest first
  *
  * Filters: a branch (null / 0 / 'branch' = every branch), the opening date From / To (an empty date means every
- * opening; with a date, an opening that was never dated is left out, as in QuickBooks) and a search over the
- * reference, name, memo, shareholder, type, branch and currency. Grams are never added across metals.
+ * opening; with a date, an opening that was never dated is left out, as in QuickBooks), a search over the
+ * reference, name, memo, shareholder, type, branch and currency, and (Parties Opening Balances) a party type.
+ * Grams are never added across metals.
+ *
+ * The Customer and Vendor Opening Balances of the first version are one report now: their old URLs
+ * (OLD_CLASSIC / OLD_SLUGS) redirect to Parties Opening Balances.
  *
  * A report is ['columns' => list of [key, label, type], 'rows' => list of rows, 'notes' => list of strings];
  * a row carries '_kind' (row | section | subtotal | total | check) and its values by column key (floats,
@@ -39,9 +44,7 @@ final class OpeningBalanceReports
 
     public const ACCOUNTS = 'opening-balances-by-account';
 
-    public const CUSTOMERS = 'customer-opening-balances';
-
-    public const VENDORS = 'vendor-opening-balances';
+    public const PARTIES = 'parties-opening-balances';
 
     public const STOCK = 'opening-stock';
 
@@ -51,11 +54,16 @@ final class OpeningBalanceReports
     public const CLASSIC = [
         self::SUMMARY => 'openingbalancesummary',
         self::ACCOUNTS => 'openingbalancesbyaccount',
-        self::CUSTOMERS => 'customeropeningbalances',
-        self::VENDORS => 'vendoropeningbalances',
+        self::PARTIES => 'partiesopeningbalances',
         self::STOCK => 'openingstock',
         self::REGISTER => 'openingbalanceregister',
     ];
+
+    /** The Classic URLs of the removed Customer / Vendor Opening Balances: they redirect to Parties Opening Balances. */
+    public const OLD_CLASSIC = ['customeropeningbalances', 'vendoropeningbalances'];
+
+    /** The panel slugs of the removed Customer / Vendor Opening Balances: they redirect to Parties Opening Balances. */
+    public const OLD_SLUGS = ['customer-opening-balances', 'vendor-opening-balances'];
 
     /** The legacy pages that open a report, any one of them (the Opening Balances page's rule). */
     public const PAGES = ['partyopenings', 'accountopenings'];
@@ -71,11 +79,15 @@ final class OpeningBalanceReports
 
     private ?string $search;
 
+    /** Parties Opening Balances: one party type (tbl_party.type), null = every type. */
+    private ?int $partyType;
+
     /** @var list<array<string, mixed>>|null */
     private ?array $entries = null;
 
-    public function __construct(int|string|null $branch = null, ?string $from = null, ?string $to = null, ?string $search = null)
+    public function __construct(int|string|null $branch = null, ?string $from = null, ?string $to = null, ?string $search = null, int|string|null $partyType = null)
     {
+        $this->partyType = is_numeric($partyType) && (int) $partyType > 0 ? (int) $partyType : null;
         $this->service = new OpeningBalances($branch);
         $this->from = self::day($from);
         $this->to = self::day($to);
@@ -155,8 +167,7 @@ final class OpeningBalanceReports
         return match ($slug) {
             self::SUMMARY => $this->summary(),
             self::ACCOUNTS => $this->byAccount(),
-            self::CUSTOMERS => $this->parties(true),
-            self::VENDORS => $this->parties(false),
+            self::PARTIES => $this->parties(),
             self::STOCK => $this->stock($metal),
             default => $this->register(),
         };
@@ -164,29 +175,30 @@ final class OpeningBalanceReports
 
     /**
      * The columns of a report: list of [key, label, type]. They never depend on the filters (a Filament
-     * table builds its columns before a Livewire update is applied); the customer / vendor gram columns
-     * are the metals of the visible branches (partyMetals()).
+     * table builds its columns before a Livewire update is applied); the party gram columns are the
+     * metals of the visible branches (partyMetals()).
      *
      * @return list<array{0: string, 1: string, 2: string}>
      */
     public static function columns(string $slug): array
     {
-        $customers = $slug === self::CUSTOMERS;
-        $metals = $customers || $slug === self::VENDORS ? self::partyMetals(Legacy::sessionBranch()) : [];
+        $metals = $slug === self::PARTIES ? self::partyMetals(Legacy::sessionBranch()) : [];
 
         return match ($slug) {
             self::SUMMARY => [['kind', 'Kind of balance', 'text'], ['debit', 'Opening debit', 'money'], ['credit', 'Opening credit', 'money'], ['net', 'Net (debit less credit)', 'money']],
             self::ACCOUNTS => [['account', 'Account', 'text'], ['type', 'Type', 'text'], ['currency', 'Account currency', 'text'], ['openings', 'Openings', 'count'],
                 ['debit', 'Opening debit', 'money'], ['credit', 'Opening credit', 'money'], ['net', 'Net (debit less credit)', 'money']],
-            self::CUSTOMERS, self::VENDORS => [
-                ['name', $customers ? 'Customer' : 'Vendor', 'text'],
-                ['account', $customers ? 'Receivable account' : 'Payable account', 'text'],
+            self::PARTIES => [
+                ['name', 'Party', 'text'],
+                ['party_type', 'Party type', 'text'],
+                ['account', 'Account', 'text'],
                 ['branch', 'Branch', 'text'],
                 ['reference', 'Reference', 'text'],
                 ['date', 'Date', 'date'],
                 ['entered', 'Entered in', 'entered'],
-                ['owed', $customers ? 'Opening balance owed to us' : 'Opening balance we owe', 'money'],
-                ...array_map(fn (int $id, string $label): array => ['metal_'.$id, $label.($customers ? ' owed to us (g)' : ' we owe (g)'), 'grams'],
+                ['debit', 'Owes us (debit)', 'money'],
+                ['credit', 'We owe (credit)', 'money'],
+                ...array_map(fn (int $id, string $label): array => ['metal_'.$id, $label.' (g)', 'side_grams'],
                     array_keys($metals), $metals),
                 ['from', 'Balanced by', 'text'],
             ],
@@ -312,79 +324,93 @@ final class OpeningBalanceReports
                 $e['kind'] === OpeningBalances::ACCOUNT => ['a'.$e['id'], (string) $e['name'], (string) $e['type_label'], (string) ($e['currency_abb'] ?: $home)],
                 $e['kind'] === OpeningBalances::METAL => ['m:'.$line['account'], (string) $line['account'], $line['account'] === 'Metal Stock Making (Metal Openings)' ? 'Stock (metal openings: making)' : 'Stock (metal openings: Fix metal value)', $home],
                 (bool) $e['partner'] => ['s'.$e['id'], 'Shareholders · '.$e['name'], 'Shareholders (capital)', $home],
-                default => ['t'.$e['party_type'], (string) $line['account'], 'Customers & vendors', 'Party currencies'],
+                default => ['t'.$e['party_type'], (string) $line['account'], 'Parties', 'Party currencies'],
             };
         }
 
         return match ($e['balanced_by']) {
             'shareholder' => ['s'.$e['from'], 'Shareholders · '.$e['from_name'], 'Shareholders (capital)', $home],
-            'party' => ['f'.$e['from'], $line['account'].' · '.$e['from_name'], 'Customers & vendors', 'Party currencies'],
+            'party' => ['f'.$e['from'], $line['account'].' · '.$e['from_name'], 'Parties', 'Party currencies'],
             default => ['obe', (string) $line['account'], 'Equity', $home],
         };
     }
 
     /**
-     * Customer (debit: they owed us) or Vendor (credit: we owed them) Opening Balances: the money by its own
-     * side, the grams by the metal side, in that metal's column; a shareholder's own opening is equity, not here.
+     * Parties Opening Balances: every party opening of every party type (the app has no customer / vendor flag:
+     * a jeweller buys from and sells to the same party), the money in its side's column (Owes us = a debit, We
+     * owe = a credit) and the grams in that metal's column, signed by their side (positive: the party owes us
+     * the grams; the total is the net per metal). A shareholder's own opening is equity, not here.
      */
-    public function parties(bool $customers): array
+    public function parties(): array
     {
         $metals = self::partyMetals(Legacy::sessionBranch());
         $rows = [];
-        $owed = 0.0;
+        $debit = 0.0;
+        $credit = 0.0;
         $grams = array_fill_keys(array_keys($metals), 0.0);
 
         foreach ($this->entries() as $e) {
             if ($e['kind'] !== OpeningBalances::PARTY || $e['partner']) {
                 continue;
             }
-            $base = (float) $e['base'];
-            $metal = $e['metal'];
-            $money = $customers ? $base > 0 : $base < 0;
-            $gold = $metal !== null && ($customers ? $metal['grams'] > 0 : $metal['grams'] < 0);
-            if (! $money && ! $gold) {
+            if ($this->partyType !== null && (int) $e['party_type'] !== $this->partyType) {
                 continue;
             }
+            $base = (float) $e['base'];
+            $metal = $e['metal'];
 
             $row = [
                 '_kind' => 'row',
                 'name' => (string) $e['name'],
+                'party_type' => (string) $e['type_label'],
                 'account' => 'Parties — '.$e['type_label'],
                 'branch' => (string) $e['branch_name'],
                 'reference' => (string) $e['reference'],
                 'date' => $e['date'],
-                'entered' => $money ? abs((float) $e['amount']) : null,
+                'entered' => (float) $e['amount'] != 0 ? abs((float) $e['amount']) : null,
                 'entered_unit' => (string) ($e['currency_abb'] ?: $this->homeCurrency()),
-                'owed' => $money ? abs($base) : null,
+                'debit' => $base > 0 ? $base : null,
+                'credit' => $base < 0 ? -$base : null,
                 'from' => $this->balancedBy($e),
             ];
             foreach ($metals as $id => $label) {
                 $row['metal_'.$id] = null;
             }
-            if ($money) {
-                $owed += abs($base);
-            }
-            if ($gold) {
+            $debit += $base > 0 ? $base : 0.0;
+            $credit += $base < 0 ? -$base : 0.0;
+            if ($metal !== null) {
                 // partyMetals() holds every metal a visible party has an opening in
                 $id = (int) $metal['id'];
-                $row['metal_'.$id] = abs((float) $metal['grams']);
-                $grams[$id] = ($grams[$id] ?? 0.0) + abs((float) $metal['grams']);
+                $row['metal_'.$id] = (float) $metal['grams'];
+                $grams[$id] = ($grams[$id] ?? 0.0) + (float) $metal['grams'];
             }
             $rows[] = $row;
         }
         usort($rows, fn ($x, $y) => strnatcasecmp($x['name'], $y['name']) ?: strcmp($x['reference'], $y['reference']));
 
-        $total = ['_kind' => 'total', 'name' => 'Total', 'account' => null, 'branch' => null, 'reference' => null, 'date' => null, 'entered' => null, 'entered_unit' => null, 'owed' => $owed, 'from' => null];
+        $total = ['_kind' => 'total', 'name' => 'Total', 'party_type' => null, 'account' => null, 'branch' => null, 'reference' => null, 'date' => null,
+            'entered' => null, 'entered_unit' => null, 'debit' => $debit, 'credit' => $credit, 'from' => null];
         foreach ($metals as $id => $label) {
             $total['metal_'.$id] = $grams[$id] ?? 0.0;
         }
         $rows[] = $total;
 
-        return ['columns' => self::columns($customers ? self::CUSTOMERS : self::VENDORS), 'rows' => $rows, 'notes' => [], 'metals' => $metals];
+        return ['columns' => self::columns(self::PARTIES), 'rows' => $rows, 'notes' => [], 'metals' => $metals];
     }
 
     /**
-     * The gram columns of the customer / vendor reports: the metals $branch trades (Party Balances' "All
+     * The party types the Parties Opening Balances filter offers: every type but the partners (a shareholder's
+     * own opening is equity, not in the report).
+     *
+     * @return array<int, string>
+     */
+    public static function partyTypeOptions(): array
+    {
+        return array_diff_key(PartyType::options(), array_flip(PartyType::partnerIds()));
+    }
+
+    /**
+     * The gram columns of Parties Opening Balances: the metals $branch trades (Party Balances' "All
      * metals" columns), then any other metal a visible party has an opening in.
      *
      * @return array<int, string> metal id => name
@@ -573,6 +599,8 @@ final class OpeningBalanceReports
             $type === 'money' => number_format((float) $value, (int) cfg('amount_accuracy')).' <b>'.e($home).'</b>',
             $type === 'entered' => number_format((float) $value, (int) cfg('amount_accuracy')).' <b>'.e((string) ($row[$key.'_unit'] ?? '')).'</b>',
             $type === 'grams' => number_format((float) $value, (int) cfg('weight_accuracy')).' <b>g</b>',
+            // a party's grams by their side: positive = the party owes us the grams
+            $type === 'side_grams' => number_format(abs((float) $value), (int) cfg('weight_accuracy')).' <b>g</b> '.((float) $value >= 0 ? 'owes us' : 'we owe'),
             $type === 'count' => number_format((float) $value, floor((float) $value) == (float) $value ? 0 : 3),
             $type === 'purity' => number_format((float) $value, 3),
             $type === 'date' => e(date('d/m/Y', strtotime((string) $value))),
@@ -585,6 +613,6 @@ final class OpeningBalanceReports
     /** Whether a column holds figures (aligned right). */
     public static function numeric(string $type): bool
     {
-        return in_array($type, ['money', 'entered', 'grams', 'count', 'purity'], true);
+        return in_array($type, ['money', 'entered', 'grams', 'side_grams', 'count', 'purity'], true);
     }
 }

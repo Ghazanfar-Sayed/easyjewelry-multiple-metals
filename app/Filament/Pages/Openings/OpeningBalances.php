@@ -52,8 +52,11 @@ use UnitEnum;
  *   Accounts           AccountOpeningAction::save() (Edit Account Opening): signed currency_opening_balance,
  *                      "As of" = the Opening date, From = the balancing shareholder; a partner party is a
  *                      row here too (its own opening, PartyOpeningAction::save(), no From)
- *   Customers/Vendors  PartyOpeningAction::save() (Edit Party Opening): currency + metal opening (one metal),
- *                      From = the balancing shareholder; stamped with today, as that modal does
+ *   Parties            PartyOpeningAction::save() (Edit Party Opening): currency + metal opening (one metal),
+ *                      each as "owes us" (debit) or "we owe" (credit), From = the balancing shareholder; stamped
+ *                      with today, as that modal does. Every party type is on it (the app has no customer /
+ *                      vendor flag); the Customers and Vendors tabs of the first version are this tab now
+ *                      (?tab=customers / ?tab=vendors open it, OLD_TABS)
  *   Stock              CreateOpening::store() (Open Metal): ONE metal opening dated the Opening date, From =
  *                      the balancing shareholder, after OpeningForm::validate() and the closing-date guard;
  *                      with the Stock tab's own Fix / Unfix, Hedge and Rate (Ounce) (+ Karat Rates switch),
@@ -88,12 +91,14 @@ class OpeningBalances extends Page
     public const TABS = [
         'dashboard' => 'Dashboard',
         'accounts' => 'Accounts',
-        'customers' => 'Customers',
-        'vendors' => 'Vendors',
+        'parties' => 'Parties',
         'stock' => 'Stock',
         'posted' => 'Posted openings',
         'audit' => 'Audit log',
     ];
+
+    /** The tabs of the first version (bookmarks, old links) => the tab that replaced them. */
+    public const OLD_TABS = ['customers' => 'parties', 'vendors' => 'parties'];
 
     /** Rows a party grid lists at most; the search narrows it. */
     public const GRID_LIMIT = 200;
@@ -122,8 +127,13 @@ class OpeningBalances extends Page
     /** @var array<string, array{debit?: string, credit?: string}> 'a{id}' (account) / 'p{id}' (partner party) */
     public array $accountInputs = [];
 
-    /** @var array<string, array<int|string, array{money?: string, metal?: string, metal_type?: int|string}>> tab => party id => input */
-    public array $partyInputs = ['customers' => [], 'vendors' => []];
+    /**
+     * Parties tab, party id => input: debit / credit = the money the party owes us / we owe it, metal_debit /
+     * metal_credit = the grams likewise, metal_type = the ONE metal of its metal opening.
+     *
+     * @var array<int|string, array{debit?: string, credit?: string, metal_debit?: string, metal_credit?: string, metal_type?: int|string}>
+     */
+    public array $partyInputs = [];
 
     /** @var array<int|string, array{weights?: string, qty?: string, gweight?: string, purity?: string, making?: string}> item id => input */
     public array $stockInputs = [];
@@ -150,14 +160,20 @@ class OpeningBalances extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Opening balances for accounts, customers, vendors and stock (metal openings), with an audit log';
+        return 'Opening balances for accounts, parties and stock (metal openings), with an audit log';
+    }
+
+    /** A tab id, the first version's Customers / Vendors as Parties; an unknown one is the Dashboard. */
+    public static function tabId(string $tab): string
+    {
+        $tab = self::OLD_TABS[$tab] ?? $tab;
+
+        return array_key_exists($tab, self::TABS) ? $tab : 'dashboard';
     }
 
     public function mount(): void
     {
-        if (! array_key_exists($this->tab, self::TABS)) {
-            $this->tab = 'dashboard';
-        }
+        $this->tab = self::tabId($this->tab);
         $branches = ExchangeMetalForm::branchOptions();
         if ($this->branch === null || ! array_key_exists($this->branch, $branches)) {
             $this->branch = ExchangeMetalForm::defaultBranch() ?? (int) array_key_first($branches);
@@ -188,21 +204,19 @@ class OpeningBalances extends Page
         }
         $this->shareholder = Party::defaultShareholder($this->branch);
         $this->accountInputs = [];
-        $this->partyInputs = ['customers' => [], 'vendors' => []];
+        $this->partyInputs = [];
         $this->stockInputs = [];
     }
 
     public function updatedTab(): void
     {
-        if (! array_key_exists($this->tab, self::TABS)) {
-            $this->tab = 'dashboard';
-        }
+        $this->tab = self::tabId($this->tab);
         $this->search = '';
     }
 
     public function setTab(string $tab): void
     {
-        $this->tab = array_key_exists($tab, self::TABS) ? $tab : 'dashboard';
+        $this->tab = self::tabId($tab);
         $this->search = '';
     }
 
@@ -357,9 +371,9 @@ class OpeningBalances extends Page
     }
 
     /**
-     * Customers / Vendors grid: the branch's parties that are not partners. The app has no customer /
-     * vendor flag (a jeweller buys from and sells to the same party), so both tabs list every party:
-     * Customers takes what they owe you, Vendors what you owe them.
+     * Parties grid: the branch's parties that are not partners, of every party type. The app has no
+     * customer / vendor flag (a jeweller buys from and sells to the same party), so ONE tab lists every
+     * party: what it owes us (a debit) or what we owe it (a credit), in money and in grams.
      *
      * @return array{rows: list<array<string, mixed>>, total: int}
      */
@@ -380,12 +394,10 @@ class OpeningBalances extends Page
             $grams = ((int) $p->metal_opening_creditdebit === 0 ? -1 : 1) * (float) $p->metal_opening_balance + 0.0;
             $metal = Metal::normalise($p->metal_opening_metal_type_id, $options);
             // the Metal select starts on the party's own metal
-            foreach (['customers', 'vendors'] as $tab) {
-                $this->partyInputs[$tab][(int) $p->id]['metal_type'] ??= (string) $metal;
-            }
+            $this->partyInputs[(int) $p->id]['metal_type'] ??= (string) $metal;
             $rows[] = [
                 'id' => (int) $p->id, 'name' => trim((string) $p->party_name), 'contact' => (string) $p->contact_number,
-                'type' => PartyType::name($p->type),
+                'type' => PartyType::name($p->type), 'type_id' => (int) $p->type,
                 'currency' => $register->currencyAbb($p->currency), 'rate' => $register->rate($p->currency),
                 'money' => $money, 'grams' => $grams, 'metal' => $metal, 'metal_name' => $options[$metal] ?? Metal::label($metal),
             ];
@@ -516,15 +528,37 @@ class OpeningBalances extends Page
     }
 
     /**
-     * A party tab's typed rows: money signed debit-positive (Customers: what they owe you; Vendors: what
-     * you owe them; a negative figure is the other side), grams signed the same way, ONE metal.
+     * One side pair of the Parties grid (Owes us / We owe), signed debit-positive: null when both are empty
+     * (not changed), a string when the input is wrong (the error).
+     */
+    private static function sidePair(array $input, string $debitKey, string $creditKey, string $name, string $what): float|string|null
+    {
+        $debit = self::parseAmount($input[$debitKey] ?? '');
+        $credit = self::parseAmount($input[$creditKey] ?? '');
+        if ($debit === null && $credit === null) {
+            return null;
+        }
+        if (is_nan((float) $debit) || is_nan((float) $credit) || ($debit ?? 0) < 0 || ($credit ?? 0) < 0) {
+            return $name.': enter the '.$what.' as a positive number, in "owes us" or "we owe".';
+        }
+        if (($debit ?? 0) != 0 && ($credit ?? 0) != 0) {
+            return $name.': enter the '.$what.' in "owes us" or in "we owe", not both.';
+        }
+
+        return (float) ($debit ?? 0) - (float) ($credit ?? 0) + 0.0;
+    }
+
+    /**
+     * The Parties tab's typed rows: money signed debit-positive (Owes us = a debit, We owe = a credit; both
+     * empty keeps the stored opening), grams signed the same way, ONE metal.
      *
      * @return array{rows: list<array<string, mixed>>, error: ?string}
      */
-    public function typedParties(string $tab): array
+    public function typedParties(): array
     {
-        $side = $tab === 'vendors' ? -1 : 1;
-        $inputs = array_filter($this->partyInputs[$tab] ?? [], fn ($i) => trim((string) ($i['money'] ?? '')) !== '' || trim((string) ($i['metal'] ?? '')) !== '');
+        $typed = fn ($i, string $key) => trim((string) ($i[$key] ?? '')) !== '';
+        $inputs = array_filter($this->partyInputs, fn ($i) => is_array($i)
+            && ($typed($i, 'debit') || $typed($i, 'credit') || $typed($i, 'metal_debit') || $typed($i, 'metal_credit')));
         if ($inputs === []) {
             return ['rows' => [], 'error' => null];
         }
@@ -539,10 +573,12 @@ class OpeningBalances extends Page
                 continue;
             }
             $name = trim((string) $party->party_name);
-            $money = self::parseAmount($input['money'] ?? '');
-            $grams = self::parseAmount($input['metal'] ?? '');
-            if (($money !== null && is_nan($money)) || ($grams !== null && is_nan($grams))) {
-                return ['rows' => [], 'error' => $name.': enter the amount as a number.'];
+            $money = self::sidePair($input, 'debit', 'credit', $name, 'amount');
+            $grams = self::sidePair($input, 'metal_debit', 'metal_credit', $name, 'metal grams');
+            foreach ([$money, $grams] as $error) {
+                if (is_string($error)) {
+                    return ['rows' => [], 'error' => $error];
+                }
             }
             $metal = (int) ($input['metal_type'] ?? 0);
             if ($grams !== null && ! isset($metals[$metal])) {
@@ -552,9 +588,9 @@ class OpeningBalances extends Page
             $rows[] = [
                 'id' => (int) $party->id, 'name' => $name, 'party' => $party,
                 'currency' => $register->currencyAbb($party->currency), 'rate' => $rate,
-                'money' => $money !== null ? $side * $money + 0.0 : null,
-                'base' => $money !== null ? $side * $money * $rate : 0.0,
-                'grams' => $grams !== null ? $side * $grams + 0.0 : null,
+                'money' => $money,
+                'base' => $money !== null ? $money * $rate : 0.0,
+                'grams' => $grams,
                 'metal' => $grams !== null ? $metal : null,
                 'metal_name' => $grams !== null ? ($metals[$metal] ?? Metal::label($metal)) : null,
             ];
@@ -642,7 +678,7 @@ class OpeningBalances extends Page
     public function postBar(string $tab): array
     {
         $bar = ['count' => 0, 'debit' => 0.0, 'credit' => 0.0, 'net' => 0.0, 'own' => 0.0, 'metals' => [], 'error' => null];
-        $typed = $tab === 'accounts' ? $this->typedAccounts() : $this->typedParties($tab);
+        $typed = $tab === 'accounts' ? $this->typedAccounts() : $this->typedParties();
         $bar['error'] = $typed['error'];
 
         foreach ($typed['rows'] as $row) {
@@ -783,7 +819,7 @@ class OpeningBalances extends Page
 
     // ------------------------------------------------------------------ posting
 
-    /** The grids' post button (Accounts / Customers / Vendors / Stock): one confirmation, then the save. */
+    /** The grids' post button (Accounts / Parties / Stock): one confirmation, then the save. */
     public function postAction(): Action
     {
         return Action::make('post')
@@ -800,7 +836,7 @@ class OpeningBalances extends Page
                 $tab = (string) ($arguments['tab'] ?? '');
                 $done = match ($tab) {
                     'accounts' => $this->postAccounts(),
-                    'customers', 'vendors' => $this->postParties($tab),
+                    'parties' => $this->postParties(),
                     'stock' => $this->postStock($data['closing_password'] ?? null),
                     default => null,
                 };
@@ -814,7 +850,7 @@ class OpeningBalances extends Page
     {
         return match ($tab) {
             'accounts' => self::canPostAccounts() && $this->postBar('accounts')['count'] > 0,
-            'customers', 'vendors' => self::canPostParties() && $this->postBar($tab)['count'] > 0,
+            'parties' => self::canPostParties() && $this->postBar('parties')['count'] > 0,
             'stock' => self::canStock() && $this->typedStock()['lines'] !== [] && $this->shareholder !== null,
             default => false,
         };
@@ -906,13 +942,13 @@ class OpeningBalances extends Page
         });
     }
 
-    /** Customers / Vendors tab: PartyOpeningAction::save() per party. */
-    public function postParties(string $tab): ?int
+    /** Parties tab: PartyOpeningAction::save() per party. */
+    public function postParties(): ?int
     {
         if (! self::canPostParties()) {
             return $this->fail('You may not edit party openings.');
         }
-        $typed = $this->typedParties($tab);
+        $typed = $this->typedParties();
         if ($typed['error'] !== null) {
             return $this->fail($typed['error']);
         }
@@ -938,8 +974,8 @@ class OpeningBalances extends Page
             $saves[] = fn () => PartyOpeningAction::save($party, $data);
         }
 
-        return $this->runSaves($saves, function () use ($tab) {
-            $this->partyInputs[$tab] = [];
+        return $this->runSaves($saves, function () {
+            $this->partyInputs = [];
         });
     }
 

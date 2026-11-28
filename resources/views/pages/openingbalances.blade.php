@@ -23,7 +23,7 @@
   $branches = $screen->branchOptions();
   $shareholders = $screen->shareholderOptions();
   $branchName = $branches[$screen->branch] ?? '';
-  $gridTabs = ['accounts', 'customers', 'vendors', 'stock'];
+  $gridTabs = ['accounts', 'parties', 'stock'];
   $t = $analysis['totals'];
   $a = $analysis;
   $summaryUrl = $reports[0]['url'] ?? null;
@@ -41,7 +41,7 @@
         <div class="row mb-2">
           <div class="col-sm-12">
             <h1>Opening Balances</h1>
-            <p class="text-muted mb-0">Opening balances for accounts, customers, vendors and stock (metal openings), with an audit log</p>
+            <p class="text-muted mb-0">Opening balances for accounts, parties and stock (metal openings), with an audit log</p>
           </div>
         </div>
       </div>
@@ -122,7 +122,7 @@
                 @if ($t['documents'] > 0)
                   {{ $t['documents'] }} posted {{ $t['documents'] === 1 ? 'opening' : 'openings' }}@if ($t['first_date']), dated {{ date('d/m/Y', strtotime($t['first_date'])) }}@if ($t['last_date'] !== $t['first_date']) to {{ date('d/m/Y', strtotime($t['last_date'])) }}@endif @endif · amounts in {{ $home }} at today's rates (as the Trial Balance values them), {{ Legacy::branch() === 0 ? 'every branch' : $branchName }}
                 @else
-                  Nothing has been posted yet. Enter the opening amounts in the Accounts, Customers, Vendors and Stock tabs.
+                  Nothing has been posted yet. Enter the opening amounts in the Accounts, Parties and Stock tabs.
                 @endif
               </p>
             </div>
@@ -165,11 +165,11 @@
           {{-- the totals: AdminLTE small-boxes, as View Journals / VAT Report; each opens its tab --}}
           <div class="row" aria-label="Opening balance totals">
             @foreach ([
-              ['bg-success', 'fa-money-bill-wave', 'Opening debits', $money($t['debit']), 'Bank, customers, stock making and other assets', 'posted'],
-              ['bg-danger', 'fa-university', 'Opening credits', $money($t['credit']), 'Vendors, loans, liabilities', 'posted'],
+              ['bg-success', 'fa-money-bill-wave', 'Opening debits', $money($t['debit']), 'Bank, parties who owe us, stock making and other assets', 'posted'],
+              ['bg-danger', 'fa-university', 'Opening credits', $money($t['credit']), 'Parties we owe, loans, liabilities', 'posted'],
               [$alert ? 'bg-warning' : 'bg-info', 'fa-balance-scale', 'Shareholders\' side', $money($t['shareholders']), $t['documents'] ? ($t['clean'] ? 'Matches debits less credits' : 'Openings without a shareholder: see above') : 'The other side of every opening', 'posted'],
-              ['bg-primary', 'fa-users', 'Customers owed us', $money($t['receivable']), $t['customers'].' '.($t['customers'] === 1 ? 'party' : 'parties').' with a debit opening', 'customers'],
-              ['bg-orange', 'fa-truck', 'We owed vendors', $money($t['payable']), $t['vendors'].' '.($t['vendors'] === 1 ? 'party' : 'parties').' with a credit opening', 'vendors'],
+              ['bg-primary', 'fa-users', 'Parties owe us', $money($t['receivable']), $t['receivable_parties'].' '.($t['receivable_parties'] === 1 ? 'party' : 'parties').' with a debit opening', 'parties'],
+              ['bg-orange', 'fa-truck', 'We owe parties', $money($t['payable']), $t['payable_parties'].' '.($t['payable_parties'] === 1 ? 'party' : 'parties').' with a credit opening', 'parties'],
               ['bg-secondary', 'fa-cube', 'Opening stock', $money($t['stock_making']), (int) $t['stock_pieces'].' pcs in '.$t['metal_openings'].' metal '.($t['metal_openings'] === 1 ? 'opening' : 'openings').' · making', 'stock'],
             ] as [$color, $icon, $label, $value, $hint, $go])
               <div class="col-xl-4 col-md-6">
@@ -228,13 +228,13 @@
               <div class="card card-outline card-secondary" aria-label="Largest opening balances">
                 <div class="card-header"><h3 class="card-title">Largest opening balances</h3></div>
                 <div class="card-body">
-                  <p class="text-muted small">Accounts, customers and vendors, largest first. Check these against the old system.</p>
+                  <p class="text-muted small">Accounts and parties, largest first. Check these against the old system.</p>
                   <table class="table table-sm mb-0"><tbody>
                     @forelse ($a['largest'] as $row)
                       <tr><td>{{ $row['name'] }}<small class="d-block text-muted">{{ $row['kind'] }}</small></td>
                         <td class="text-right">{!! $screen->chip($row['net'], $amt, $home) !!}</td></tr>
                     @empty
-                      <tr><td class="text-muted text-center py-4">No account, customer or vendor openings yet.</td></tr>
+                      <tr><td class="text-muted text-center py-4">No account or party openings yet.</td></tr>
                     @endforelse
                   </tbody></table>
                 </div>
@@ -347,65 +347,69 @@
                 <tr data-ob-nomatch hidden><td colspan="6" class="text-muted text-center py-4">No accounts match.</td></tr>
               </tbody>
             </table></div>
-            <p class="text-muted small">Balance-sheet accounts only (Bank, assets, liabilities, loans) and any account that already has an opening: customer and vendor balances are entered by party, and stock by item. Assets and bank balances are normally debits; liabilities and loans are credits. A shareholder row is the partner's own opening, kept on the party. Each amount replaces the opening saved on the account, "As of" the Opening date, from the balancing shareholder — what Edit Account Opening saves.</p>
+            <p class="text-muted small">Balance-sheet accounts only (Bank, assets, liabilities, loans) and any account that already has an opening: party balances are entered on the Parties tab, and stock by item. Assets and bank balances are normally debits; liabilities and loans are credits. A shareholder row is the partner's own opening, kept on the party. Each amount replaces the opening saved on the account, "As of" the Opening date, from the balancing shareholder — what Edit Account Opening saves.</p>
             {!! $postBar('accounts') !!}
           @endif
         </div>
 
-        {{-- ============================================================ Customers / Vendors --}}
-        @foreach (['customers', 'vendors'] as $ptab)
-          @php $customers = $ptab === 'customers'; @endphp
-          <div role="tabpanel" id="ob-pane-{{ $ptab }}" aria-labelledby="ob-tab-{{ $ptab }}" data-ob-pane="{{ $ptab }}" @if ($tab !== $ptab) hidden @endif>
-            @if (! $screen::canParties())
-              {!! $empty('Party openings need the Party Openings page in your role.') !!}
-            @else
-              @php $metalOptions = $screen->metalOptions(); @endphp
-              {!! $postBar($ptab) !!}
-              <div class="table-responsive"><table class="table table-bordered table-sm table-hover" style="min-width: 960px">
-                <thead><tr>
-                  <th>{{ $customers ? 'Customer' : 'Vendor' }}</th><th>Branch</th><th>Currency</th><th class="text-right">Current opening</th>
-                  <th class="text-right">{{ $customers ? 'Opening amount they owe you' : 'Opening amount you owe them' }}</th>
-                  <th class="text-right">{{ $customers ? 'Metal they owe you' : 'Metal you owe them' }}</th>
-                </tr></thead>
-                <tbody>
-                  @forelse ($parties['rows'] as $row)
-                    @php $in = $screen->partyInputs[$ptab][$row['id']] ?? []; @endphp
-                    <tr data-ob-row data-search="{{ mb_strtolower($row['name'].' '.$row['contact']) }}">
-                      <td>{{ $row['name'] }}<small class="d-block text-muted">{{ $row['type'] }} · {{ $row['contact'] }}</small></td>
-                      <td>{{ $branchName }}</td>
-                      <td>{{ $row['currency'] }}</td>
-                      <td class="text-right">
-                        @if (round($row['money'], $amt) != 0 || round($row['grams'], $wt) == 0){!! $screen->chip($row['money'], $amt, $row['currency']) !!}@endif
-                        @if (round($row['grams'], $wt) != 0)<div>{!! $screen->chip($row['grams'], $wt, 'g', $row['metal_name']) !!}</div>@endif
-                      </td>
-                      <td style="width:10rem"><input class="form-control form-control-sm text-right" inputmode="decimal" placeholder="0.00" aria-label="Opening amount for {{ $row['name'] }}" name="partyInputs[{{ $ptab }}][{{ $row['id'] }}][money]" value="{{ $in['money'] ?? '' }}" @disabled(! $screen::canPostParties())></td>
-                      <td style="width:16rem"><div class="input-group input-group-sm">
-                        <input class="form-control text-right" inputmode="decimal" placeholder="0.000 g" aria-label="Metal opening in grams for {{ $row['name'] }}" name="partyInputs[{{ $ptab }}][{{ $row['id'] }}][metal]" id="ob-g-{{ $ptab }}-{{ $row['id'] }}" value="{{ $in['metal'] ?? '' }}" @disabled(! $screen::canPostParties())>
-                        <select class="custom-select" aria-label="Metal for {{ $row['name'] }}" name="partyInputs[{{ $ptab }}][{{ $row['id'] }}][metal_type]" data-ob-metal-for="ob-g-{{ $ptab }}-{{ $row['id'] }}" @disabled(! $screen::canPostParties())>
-                          @foreach ($metalOptions as $id => $name)
-                            <option value="{{ $id }}" @selected((string) $id === (string) ($in['metal_type'] ?? ''))>{{ $name }}</option>
-                          @endforeach
-                        </select>
-                      </div></td>
-                    </tr>
-                  @empty
-                    <tr><td colspan="6" class="text-muted text-center py-4">No {{ $customers ? 'customers' : 'vendors' }} match.</td></tr>
-                  @endforelse
-                  <tr data-ob-nomatch hidden><td colspan="6" class="text-muted text-center py-4">No {{ $customers ? 'customers' : 'vendors' }} match.</td></tr>
-                </tbody>
-              </table></div>
-              <p class="text-muted small">
-                @if ($parties['total'] > count($parties['rows']))<strong>Showing {{ count($parties['rows']) }} of {{ $parties['total'] }} parties — search to find the others.</strong> @endif
-                {{ $customers
-                    ? 'Debits the party and credits the balancing shareholder. Enter a negative amount for a party who has a credit with you.'
-                    : 'Credits the party and debits the balancing shareholder. Enter a negative amount for a party who owes you.' }}
-                Amounts are in the party's own currency; the metal is in grams of ONE metal per party (its metal opening). Each figure replaces the party's opening (a field left empty keeps it) — what Edit Party Opening saves.
-                The app has no customer / vendor flag (a jeweller buys from and sells to the same party), so every party is on both tabs.
-              </p>
-              {!! $postBar($ptab) !!}
-            @endif
-          </div>
-        @endforeach
+        {{-- ============================================================ Parties --}}
+        <div role="tabpanel" id="ob-pane-parties" aria-labelledby="ob-tab-parties" data-ob-pane="parties" @if ($tab !== 'parties') hidden @endif>
+          @if (! $screen::canParties())
+            {!! $empty('Party openings need the Party Openings page in your role.') !!}
+          @else
+            @php $metalOptions = $screen->metalOptions(); $off = ! $screen::canPostParties(); @endphp
+            {!! $postBar('parties') !!}
+            <div class="table-responsive"><table class="table table-bordered table-sm table-hover" style="min-width: 1180px">
+              <thead><tr>
+                <th>Party</th><th>Party type</th><th>Branch</th><th>Currency</th><th class="text-right">Current opening</th>
+                <th class="text-right">Owes us</th><th class="text-right">We owe</th>
+                <th class="text-right">Metal owes us</th><th class="text-right">Metal we owe</th><th>Metal</th>
+              </tr></thead>
+              <tbody>
+                @forelse ($parties['rows'] as $row)
+                  @php
+                    $in = $screen->partyInputs[$row['id']] ?? [];
+                    $fields = [
+                      'debit' => ['0.00', 'Opening amount '.$row['name'].' owes us'],
+                      'credit' => ['0.00', 'Opening amount we owe '.$row['name']],
+                      'metal_debit' => ['0.000 g', 'Metal in grams '.$row['name'].' owes us'],
+                      'metal_credit' => ['0.000 g', 'Metal in grams we owe '.$row['name']],
+                    ];
+                  @endphp
+                  <tr data-ob-row data-search="{{ mb_strtolower($row['name'].' '.$row['contact'].' '.$row['type']) }}">
+                    <td>{{ $row['name'] }}@if ($row['contact'] !== '')<small class="d-block text-muted">{{ $row['contact'] }}</small>@endif</td>
+                    <td>{{ $row['type'] }}</td>
+                    <td>{{ $branchName }}</td>
+                    <td>{{ $row['currency'] }}</td>
+                    <td class="text-right">
+                      @if (round($row['money'], $amt) != 0 || round($row['grams'], $wt) == 0){!! $screen->chip($row['money'], $amt, $row['currency']) !!}@endif
+                      @if (round($row['grams'], $wt) != 0)<div>{!! $screen->chip($row['grams'], $wt, 'g', $row['metal_name']) !!}</div>@endif
+                    </td>
+                    @foreach ($fields as $field => [$placeholder, $label])
+                      <td style="width:8.5rem"><input class="form-control form-control-sm text-right" inputmode="decimal" placeholder="{{ $placeholder }}" aria-label="{{ $label }}" name="partyInputs[{{ $row['id'] }}][{{ $field }}]" @if (str_starts_with($field, 'metal_')) id="ob-g-{{ $field }}-{{ $row['id'] }}" @endif value="{{ $in[$field] ?? '' }}" @disabled($off)></td>
+                    @endforeach
+                    <td style="width:8rem">
+                      <select class="custom-select custom-select-sm" aria-label="Metal for {{ $row['name'] }}" name="partyInputs[{{ $row['id'] }}][metal_type]" data-ob-metal-for="ob-g-metal_debit-{{ $row['id'] }} ob-g-metal_credit-{{ $row['id'] }}" @disabled($off)>
+                        @foreach ($metalOptions as $id => $name)
+                          <option value="{{ $id }}" @selected((string) $id === (string) ($in['metal_type'] ?? ''))>{{ $name }}</option>
+                        @endforeach
+                      </select>
+                    </td>
+                  </tr>
+                @empty
+                  <tr><td colspan="10" class="text-muted text-center py-4">No parties match.</td></tr>
+                @endforelse
+                <tr data-ob-nomatch hidden><td colspan="10" class="text-muted text-center py-4">No parties match.</td></tr>
+              </tbody>
+            </table></div>
+            <p class="text-muted small">
+              @if ($parties['total'] > count($parties['rows']))<strong>Showing {{ count($parties['rows']) }} of {{ $parties['total'] }} parties — search to find the others.</strong> @endif
+              Every party of every party type is here (the app has no customer / vendor flag: a jeweller buys from and sells to the same party). "Owes us" debits the party and credits the balancing shareholder; "We owe" credits the party and debits the shareholder.
+              Amounts are in the party's own currency; the metal is in grams of ONE metal per party (its metal opening). Each figure replaces the party's opening (a pair left empty keeps it; 0 clears it) — what Edit Party Opening saves.
+            </p>
+            {!! $postBar('parties') !!}
+          @endif
+        </div>
 
         {{-- ============================================================ Stock --}}
         <div role="tabpanel" id="ob-pane-stock" aria-labelledby="ob-tab-stock" data-ob-pane="stock" @if ($tab !== 'stock') hidden @endif>
@@ -756,12 +760,18 @@ $(function () {
     $('[data-ob-pane="' + tab + '"]').find('input[name], select[name]').each(function () {
       if (this.type === 'checkbox' && !this.checked) { return; }
       if ($(this).data('ob-metal-for')) {
-        var g = document.getElementById($(this).data('ob-metal-for'));
-        if (!g || $.trim(g.value) === '') { return; }
+        if (!metalTyped(this, false)) { return; }
       } else if ($.trim(this.value) === '') { return; }
       data.push({ name: this.name, value: this.value });
     });
     return data;
+  }
+  // a Metal select is sent only with the grams it is for (data-ob-metal-for: the ids of its gram inputs)
+  function metalTyped(select, sending) {
+    return String($(select).data('ob-metal-for')).split(' ').some(function (id) {
+      var g = document.getElementById(id);
+      return g && !(sending && g.disabled) && $.trim(g.value) !== '';
+    });
   }
   function preview(tab) {
     clearTimeout(timers[tab]);
@@ -821,8 +831,7 @@ $(function () {
     // only what was typed is sent (a grid can have hundreds of empty fields)
     $form.find('[data-ob-pane] table input[name]').each(function () { if ($.trim(this.value) === '') { this.disabled = true; } });
     $form.find('[data-ob-pane] select[data-ob-metal-for]').each(function () {
-      var g = document.getElementById($(this).data('ob-metal-for'));
-      if (!g || g.disabled || $.trim(g.value) === '') { this.disabled = true; }
+      if (!metalTyped(this, true)) { this.disabled = true; }
     });
     $('[data-ob-post], #ob-confirm-go').prop('disabled', true);
     $form[0].submit();

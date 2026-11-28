@@ -104,6 +104,8 @@ class EnsureAllowedUrl
         'openingbalances' => ['partyopenings', 'accountopenings'],
         'openingbalancesummary' => ['partyopenings', 'accountopenings'],
         'openingbalancesbyaccount' => ['partyopenings', 'accountopenings'],
+        'partiesopeningbalances' => ['partyopenings', 'accountopenings'],
+        // the removed Customer / Vendor Opening Balances: they redirect to Parties Opening Balances
         'customeropeningbalances' => ['partyopenings', 'accountopenings'],
         'vendoropeningbalances' => ['partyopenings', 'accountopenings'],
         'openingbalanceregister' => ['partyopenings', 'accountopenings'],

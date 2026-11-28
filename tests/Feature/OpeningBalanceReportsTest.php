@@ -3,12 +3,11 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Openings\OpeningBalances as OpeningBalancesPage;
-use App\Filament\Pages\Reports\OpeningBalances\CustomerOpeningBalances;
 use App\Filament\Pages\Reports\OpeningBalances\OpeningBalanceRegister;
 use App\Filament\Pages\Reports\OpeningBalances\OpeningBalancesByAccount;
 use App\Filament\Pages\Reports\OpeningBalances\OpeningBalanceSummary;
 use App\Filament\Pages\Reports\OpeningBalances\OpeningStock;
-use App\Filament\Pages\Reports\OpeningBalances\VendorOpeningBalances;
+use App\Filament\Pages\Reports\OpeningBalances\PartiesOpeningBalances;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\User;
@@ -22,15 +21,17 @@ use App\Support\Metal;
 use App\Support\MetalTabs;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * Report Center > Opening Balances (phase 3): the six opening balance reports in both UIs
+ * Report Center > Opening Balances (phase 3): the five opening balance reports in both UIs
  * (App\Services\OpeningBalanceReports, Pages\OpeningbalancereportsController, App\Filament\Pages\Reports\OpeningBalances).
- * Their totals are the service's analysis() and therefore the Trial Balance's opening lines; customers and
- * vendors split by side (money by its side, grams by the metal side); Opening Stock never adds grams of two metals.
+ * Their totals are the service's analysis() and therefore the Trial Balance's opening lines; Parties Opening
+ * Balances lists every party opening (money by its side, grams signed by their side, a party type filter) and the
+ * removed Customer / Vendor Opening Balances URLs redirect to it; Opening Stock never adds grams of two metals.
  *
  *   APP_ENV=testing APP_CONFIG_CACHE=<scratch>/c.php APP_ROUTES_CACHE=<scratch>/r.php APP_EVENTS_CACHE=<scratch>/e.php \
  *     vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Feature/OpeningBalanceReportsTest.php
@@ -42,8 +43,7 @@ class OpeningBalanceReportsTest extends TestCase
     private const PAGES = [
         Reports::SUMMARY => OpeningBalanceSummary::class,
         Reports::ACCOUNTS => OpeningBalancesByAccount::class,
-        Reports::CUSTOMERS => CustomerOpeningBalances::class,
-        Reports::VENDORS => VendorOpeningBalances::class,
+        Reports::PARTIES => PartiesOpeningBalances::class,
         Reports::STOCK => OpeningStock::class,
         Reports::REGISTER => OpeningBalanceRegister::class,
     ];
@@ -245,37 +245,71 @@ class OpeningBalanceReportsTest extends TestCase
         $this->assertEqualsWithDelta($a['totals']['debit'] + $a['totals']['credit'], $total['debit'], 0.001);
     }
 
-    public function test_customers_and_vendors_split_by_side_with_a_gram_column_per_metal(): void
+    public function test_parties_list_every_party_opening_by_side_with_a_gram_column_per_metal(): void
     {
         $a = $this->reports()->analysis();
-        $customers = $this->reports()->parties(true);
-        $vendors = $this->reports()->parties(false);
+        $parties = $this->reports()->parties();
 
-        $this->assertSame(['OBR CUST', 'OBR GOLD CUST', 'OBR MIXED', 'OBR NO FROM'], array_column($this->rowsOf($customers), 'name'));
-        $this->assertSame(['OBR MIXED', 'OBR USD VENDOR'], array_column($this->rowsOf($vendors), 'name'));
+        // every party opening, of both sides (the former Customer and Vendor reports), never the partner's own
+        $this->assertSame(['OBR CUST', 'OBR GOLD CUST', 'OBR MIXED', 'OBR NO FROM', 'OBR USD VENDOR'], array_column($this->rowsOf($parties), 'name'));
 
-        $ct = $this->rowsOf($customers, 'total')[0];
-        $vt = $this->rowsOf($vendors, 'total')[0];
-        $this->assertEqualsWithDelta($a['totals']['receivable'], $ct['owed'], 0.001);
-        $this->assertEqualsWithDelta($a['totals']['payable'], $vt['owed'], 0.001);
-        $this->assertEqualsWithDelta(200 * 3.6725, $vt['owed'], 0.001);
-        // grams by the metal side, each metal in its own column, never added together
-        $this->assertEqualsWithDelta(20, $ct['metal_'.Metal::GOLD], 0.0001);
-        $this->assertEqualsWithDelta(0, $ct['metal_'.$this->silver], 0.0001);
-        $this->assertEqualsWithDelta(57, $vt['metal_'.$this->silver], 0.0001);
-        $this->assertEqualsWithDelta($a['party_metals'][$this->silver]['pay'], $vt['metal_'.$this->silver], 0.0001);
-        $this->assertEqualsWithDelta($a['party_metals'][Metal::GOLD]['receive'], $ct['metal_'.Metal::GOLD], 0.0001);
+        $total = $this->rowsOf($parties, 'total')[0];
+        // the same figures as the dashboard's "Parties owe us" / "We owe parties"
+        $this->assertEqualsWithDelta($a['totals']['receivable'], $total['debit'], 0.001);
+        $this->assertEqualsWithDelta($a['totals']['payable'], $total['credit'], 0.001);
+        $this->assertEqualsWithDelta(200 * 3.6725, $total['credit'], 0.001);
+        // grams signed by their side, each metal in its own column, never added together
+        $this->assertEqualsWithDelta(20, $total['metal_'.Metal::GOLD], 0.0001);
+        $this->assertEqualsWithDelta(-57, $total['metal_'.$this->silver], 0.0001);
+        $this->assertEqualsWithDelta($a['party_metals'][$this->silver]['receive'] - $a['party_metals'][$this->silver]['pay'], $total['metal_'.$this->silver], 0.0001);
 
-        $mixedCustomer = collect($this->rowsOf($customers))->firstWhere('name', 'OBR MIXED');
-        $mixedVendor = collect($this->rowsOf($vendors))->firstWhere('name', 'OBR MIXED');
-        $this->assertEqualsWithDelta(300, $mixedCustomer['owed'], 0.001);
-        $this->assertNull($mixedCustomer['metal_'.$this->silver]);
-        $this->assertNull($mixedVendor['owed']);
-        $this->assertEqualsWithDelta(7, $mixedVendor['metal_'.$this->silver], 0.0001);
-        $this->assertSame('Opening Balance Equity', collect($this->rowsOf($customers))->firstWhere('name', 'OBR NO FROM')['from']);
-        $labels = array_column(Reports::columns(Reports::CUSTOMERS), 1);
-        $this->assertContains('Gold owed to us (g)', $labels);
-        $this->assertContains('Silver owed to us (g)', $labels);
+        $rows = collect($this->rowsOf($parties))->keyBy('name');
+        $this->assertEqualsWithDelta(300, $rows['OBR MIXED']['debit'], 0.001);
+        $this->assertNull($rows['OBR MIXED']['credit']);
+        $this->assertEqualsWithDelta(-7, $rows['OBR MIXED']['metal_'.$this->silver], 0.0001);
+        $this->assertEqualsWithDelta(200 * 3.6725, $rows['OBR USD VENDOR']['credit'], 0.001);
+        $this->assertNull($rows['OBR USD VENDOR']['debit']);
+        $this->assertSame(PartyType::name(PartyType::BUSINESS), $rows['OBR CUST']['party_type']);
+        $this->assertSame('Opening Balance Equity', $rows['OBR NO FROM']['from']);
+        $this->assertSame('7.000 <b>g</b> we owe', Reports::cell($rows['OBR MIXED'], 'metal_'.$this->silver, 'side_grams', 'AED'));
+
+        $labels = array_column(Reports::columns(Reports::PARTIES), 1);
+        foreach (['Party', 'Party type', 'Owes us (debit)', 'We owe (credit)', 'Gold (g)', 'Silver (g)'] as $label) {
+            $this->assertContains($label, $labels);
+        }
+    }
+
+    public function test_the_party_type_filter_narrows_parties_opening_balances_in_both_uis(): void
+    {
+        $this->party('OBR RETAIL ONE', ['type' => PartyType::RETAIL, 'currency_opening_balance' => 55, 'currency_opening_creditdebit' => 0]);
+        $names = fn (?int $type) => array_column($this->rowsOf((new Reports($this->branch, null, null, null, $type))->parties()), 'name');
+
+        $this->assertSame(['OBR RETAIL ONE'], $names(PartyType::RETAIL));
+        $this->assertNotContains('OBR RETAIL ONE', $names(PartyType::BUSINESS));
+        $this->assertContains('OBR RETAIL ONE', $names(null));
+        $this->assertArrayNotHasKey(PartyType::PARTNERS, Reports::partyTypeOptions());
+
+        $this->get('/partiesopeningbalances?branch='.$this->branch.'&party_type='.PartyType::RETAIL)->assertOk()
+            ->assertSee('OBR RETAIL ONE')->assertSee('All party types');
+        $html = $this->get('/partiesopeningbalances?branch='.$this->branch.'&party_type='.PartyType::RETAIL)->getContent();
+        $this->assertSame(1, substr_count($html, '>OPEN-P-'), 'only the Retail party (the page modals list every party)');
+        Livewire::test(PartiesOpeningBalances::class, ['filters' => ['branch' => $this->branch, 'party_type' => (string) PartyType::RETAIL]])
+            ->assertSee('OBR RETAIL ONE')->assertDontSee('OBR USD VENDOR');
+    }
+
+    public function test_the_removed_customer_and_vendor_reports_redirect_to_parties_opening_balances(): void
+    {
+        foreach (Reports::OLD_CLASSIC as $path) {
+            $this->get('/'.$path.'?branch='.$this->branch.'&fromdate=2026-03-01')
+                ->assertRedirect(url('/partiesopeningbalances').'?branch='.$this->branch.'&fromdate=2026-03-01');
+        }
+        foreach (Reports::OLD_SLUGS as $slug) {
+            $this->get('/admin/'.$slug)->assertRedirect(PartiesOpeningBalances::getUrl());
+            $this->assertFalse(Route::has('filament.admin.pages.'.$slug), $slug.' is no page any more');
+        }
+        $this->assertArrayNotHasKey('vendor-opening-balances', OpeningBalances::REPORTS);
+        $this->assertArrayNotHasKey('customer-opening-balances', OpeningBalances::REPORTS);
+        $this->assertSame('Parties Opening Balances', Reports::title(Reports::PARTIES));
     }
 
     public function test_opening_stock_is_one_metal_per_tab_grouped_by_karat(): void
@@ -327,26 +361,26 @@ class OpeningBalanceReportsTest extends TestCase
         // dd/mm/yyyy too (the Classic boxes)
         $this->assertSame(['OBR USD VENDOR'], $names($this->reports('01/03/2026', '31/03/2026')));
 
-        $html = $this->get('/vendoropeningbalances?branch='.$this->branch.'&fromdate=2026-03-01')->assertOk()->assertSee('OBR USD VENDOR')->getContent();
-        $this->assertSame(1, substr_count($html, '>OPEN-P-'), 'only the vendor dated in March (OBR MIXED is dated February)');
-        Livewire::test(CustomerOpeningBalances::class, ['filters' => ['branch' => $this->branch, 'search' => 'GOLD CUST']])
+        $html = $this->get('/partiesopeningbalances?branch='.$this->branch.'&fromdate=2026-03-01')->assertOk()->assertSee('OBR USD VENDOR')->getContent();
+        $this->assertSame(1, substr_count($html, '>OPEN-P-'), 'only the party dated in March (the others are dated February)');
+        Livewire::test(PartiesOpeningBalances::class, ['filters' => ['branch' => $this->branch, 'search' => 'GOLD CUST']])
             ->assertSee('OBR GOLD CUST')->assertDontSee('OBR MIXED');
     }
 
     public function test_export_holds_the_rows_and_the_total(): void
     {
-        $component = Livewire::test(CustomerOpeningBalances::class, ['filters' => ['branch' => $this->branch]])->callAction('exportCsv');
+        $component = Livewire::test(PartiesOpeningBalances::class, ['filters' => ['branch' => $this->branch]])->callAction('exportCsv');
         $csv = base64_decode($component->effects['download']['content'] ?? '');
-        $this->assertStringContainsString('Customer Opening Balances', $csv);
-        $this->assertStringContainsString('Customer', $csv);
-        $this->assertStringContainsString('"Gold owed to us (g)"', $csv);
+        $this->assertStringContainsString('Parties Opening Balances', $csv);
+        $this->assertStringContainsString('Party type', $csv);
+        $this->assertStringContainsString('"Gold (g)"', $csv);
         $this->assertStringContainsString('OBR GOLD CUST', $csv);
+        $this->assertStringContainsString('OBR USD VENDOR', $csv);
         $this->assertStringContainsString('Total', $csv);
-        $this->assertStringNotContainsString('OBR USD VENDOR', $csv);
 
         $summary = Livewire::test(OpeningBalanceSummary::class, ['filters' => ['branch' => $this->branch]])->callAction('exportXlsx');
         $this->assertNotEmpty($summary->effects['download']['content'] ?? null);
-        $this->assertTrue(DB::table('tbl_change_log')->where('action', 'Exported')->where('label', 'like', 'Report: Customer Opening Balances%')->exists());
+        $this->assertTrue(DB::table('tbl_change_log')->where('action', 'Exported')->where('label', 'like', 'Report: Parties Opening Balances%')->exists());
     }
 
     public function test_access_follows_the_opening_balances_page(): void
@@ -362,19 +396,21 @@ class OpeningBalanceReportsTest extends TestCase
 
         $as('accountopenings.php');
         $this->assertTrue(OpeningBalanceSummary::canAccess());
-        $this->assertTrue(CustomerOpeningBalances::canAccess());
+        $this->assertTrue(PartiesOpeningBalances::canAccess());
         $this->assertFalse(OpeningStock::canAccess());
         $this->get('/openingbalancesummary')->assertOk();
         $this->get('/openingstock')->assertRedirect('/');
 
         $as('partyopenings.php');
         $this->assertTrue(OpeningBalanceRegister::canAccess());
-        $this->get('/customeropeningbalances')->assertOk();
+        $this->get('/partiesopeningbalances')->assertOk();
+        $this->get('/customeropeningbalances')->assertRedirect(url('/partiesopeningbalances'));
 
         $as('viewopeningsm.php');
         $this->assertTrue(OpeningStock::canAccess());
-        $this->assertFalse(VendorOpeningBalances::canAccess());
+        $this->assertFalse(PartiesOpeningBalances::canAccess());
         $this->get('/openingstock')->assertOk();
+        $this->get('/partiesopeningbalances')->assertRedirect('/');
         $this->get('/vendoropeningbalances')->assertRedirect('/');
 
         $as('viewinvoices.php');

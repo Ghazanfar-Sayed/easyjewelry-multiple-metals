@@ -36,7 +36,8 @@ use Throwable;
  * and save through the same code:
  *
  *   Accounts           Screen::postAccounts()  → AccountOpeningAction::save() / PartyOpeningAction::save()
- *   Customers/Vendors  Screen::postParties()   → PartyOpeningAction::save()
+ *   Parties            Screen::postParties()   → PartyOpeningAction::save() (every party type; ?tab=customers /
+ *                      ?tab=vendors of the first version redirect to ?tab=parties)
  *   Stock              Screen::postStock()     → OpeningForm::validate(isNew) + closing date + CreateOpening::store(),
  *                      with the tab's Fix / Unfix, Hedge and Rate (Ounce) (App\Support\OpeningPricing)
  *   Delete             the panel's Delete: a party / account opening set to zero through its save, a metal
@@ -55,8 +56,7 @@ class OpeningbalancesController extends PageController
     /** The grid tabs and the request key holding what was typed on each. */
     public const INPUTS = [
         'accounts' => 'accountInputs',
-        'customers' => 'partyInputs.customers',
-        'vendors' => 'partyInputs.vendors',
+        'parties' => 'partyInputs',
         'stock' => 'stockInputs',
     ];
 
@@ -66,6 +66,12 @@ class OpeningbalancesController extends PageController
     public function index(Request $request)
     {
         $this->authorizePage();
+
+        // the Customers / Vendors tabs of the first version are the Parties tab (bookmarks, old links)
+        $old = Screen::OLD_TABS[(string) $request->query('tab')] ?? null;
+        if ($old !== null) {
+            return redirect(url('/openingbalances').'?'.http_build_query(['tab' => $old] + $request->query()), 301);
+        }
 
         $screen = $this->screen($request);
         $this->fill($screen, (array) $request->old());
@@ -121,10 +127,7 @@ class OpeningbalancesController extends PageController
     private function fill(Screen $screen, array $input): void
     {
         $screen->accountInputs = $this->typed($input['accountInputs'] ?? []);
-        $screen->partyInputs = [
-            'customers' => $this->typed($input['partyInputs']['customers'] ?? []),
-            'vendors' => $this->typed($input['partyInputs']['vendors'] ?? []),
-        ];
+        $screen->partyInputs = $this->typed($input['partyInputs'] ?? []);
         $screen->stockInputs = $this->typed($input['stockInputs'] ?? []);
 
         // the Stock tab's Fix / Unfix, Hedge and Rate (Ounce) (App\Support\OpeningPricing);
@@ -227,7 +230,7 @@ class OpeningbalancesController extends PageController
         ];
     }
 
-    /** The six opening balance reports, each linked to its Classic page for a user who may open it. */
+    /** The five opening balance reports, each linked to its Classic page for a user who may open it. */
     private function reports(): array
     {
         $cards = [];
@@ -316,7 +319,7 @@ class OpeningbalancesController extends PageController
 
         [$result, $notes] = $this->capture(fn () => match ($tab) {
             'accounts' => $screen->postAccounts(),
-            'customers', 'vendors' => $screen->postParties($tab),
+            'parties' => $screen->postParties(),
             'stock' => $screen->postStock($request->input('closing_password')),
         });
 

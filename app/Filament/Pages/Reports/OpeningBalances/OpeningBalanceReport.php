@@ -18,7 +18,7 @@ use Filament\Tables\Table;
 use UnitEnum;
 
 /**
- * Report Center > Opening Balances: one of the six opening balance reports (QuickBooks
+ * Report Center > Opening Balances: one of the five opening balance reports (QuickBooks
  * lib/opening-balance-reports.ts), the panel twin of the classic /<OpeningBalanceReports::CLASSIC> page.
  * Read-only over App\Services\OpeningBalances through App\Services\OpeningBalanceReports (which both UIs
  * share): branch, opening date From / To, search, a totals row, Print and Export. The slug is the
@@ -70,6 +70,12 @@ abstract class OpeningBalanceReport extends ReportPage
         }
         $components[] = self::fromDatePicker('Opening date from');
         $components[] = self::toDatePicker('Opening date to');
+        if (static::report() === OpeningBalanceReports::PARTIES) {
+            $components[] = Select::make('party_type')
+                ->label('Party type')
+                ->options(OpeningBalanceReports::partyTypeOptions())
+                ->placeholder('All party types');
+        }
         if (static::searchable()) {
             $components[] = TextInput::make('search')
                 ->label('Search')
@@ -100,7 +106,10 @@ abstract class OpeningBalanceReport extends ReportPage
     {
         $text = fn (string $key): ?string => is_string($this->filter($key)) ? $this->filter($key) : null;
 
-        return new OpeningBalanceReports($this->branch(), $text('fromdate'), $text('todate'), $text('search'));
+        $partyType = $this->filter('party_type');
+
+        return new OpeningBalanceReports($this->branch(), $text('fromdate'), $text('todate'), $text('search'),
+            is_numeric($partyType) ? (int) $partyType : null);
     }
 
     /** @var array<string, array<string, mixed>> */

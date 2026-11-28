@@ -230,30 +230,97 @@ class OpeningBalancesTest extends TestCase
         return Livewire::test(OpeningBalancesPage::class, ['branch' => $this->branch]);
     }
 
-    public function test_posting_customers_and_vendors_writes_what_edit_party_opening_writes(): void
+    public function test_posting_parties_owes_us_and_we_owe_writes_what_edit_party_opening_writes(): void
     {
-        foreach (['customers' => [1500, 20, 1], 'vendors' => [300, 5, 0]] as $tab => [$money, $grams, $flag]) {
-            $grid = $this->party('GRID '.$tab);
-            $modal = $this->party('MODAL '.$tab);
+        // a debit (the party owes us) and a credit (we owe the party: what the Vendors tab took)
+        foreach (['owes us' => ['debit', 'metal_debit', 1500, 20, 1], 'we owe' => ['credit', 'metal_credit', 300, 5, 0]] as $side => [$money, $metal, $amount, $grams, $flag]) {
+            $grid = $this->party('GRID '.$side);
+            $modal = $this->party('MODAL '.$side);
 
             $this->page()
-                ->set('partyInputs.'.$tab.'.'.$grid, ['money' => (string) $money, 'metal' => (string) $grams, 'metal_type' => (string) $this->silver])
-                ->callAction('post', [], ['tab' => $tab])
+                ->set('partyInputs.'.$grid, [$money => (string) $amount, $metal => (string) $grams, 'metal_type' => (string) $this->silver])
+                ->callAction('post', [], ['tab' => 'parties'])
                 ->assertHasNoActionErrors();
 
             // the Classic Edit Party Opening modal with the same figures
             $this->post('/modals/modaleditpartyopening', [
-                'editpartyopeningid' => $modal, 'metalopeningbalance' => $grams, 'currencyopeningbalance' => $money,
+                'editpartyopeningid' => $modal, 'metalopeningbalance' => $grams, 'currencyopeningbalance' => $amount,
                 'currencypartyopening' => 1, 'currencyopeningcreditdebitpartyopening' => $flag, 'metalopeningcreditdebitpartyopening' => $flag,
                 'metalopeningmetalpartyopening' => $this->silver, 'openingfrompartyopening' => $this->shareholder,
             ]);
 
-            $this->assertEquals($this->partyOpening($modal), $this->partyOpening($grid), $tab.': the same columns');
+            $this->assertEquals($this->partyOpening($modal), $this->partyOpening($grid), $side.': the same columns');
             $this->assertSame($flag, (int) $this->partyOpening($grid)['currency_opening_creditdebit']);
+            $this->assertSame($flag, (int) $this->partyOpening($grid)['metal_opening_creditdebit']);
             $this->assertSame($this->shareholder, (int) $this->partyOpening($grid)['opening_from_party']);
             $this->assertCount(1, $this->partyAudit($grid));
-            $this->assertEquals($this->partyAudit($modal), $this->partyAudit($grid), $tab.': the same audit row');
+            $this->assertEquals($this->partyAudit($modal), $this->partyAudit($grid), $side.': the same audit row');
         }
+    }
+
+    public function test_the_parties_tab_lists_every_party_type_but_the_partners(): void
+    {
+        $retail = $this->party('OB TYPE RETAIL', ['type' => PartyType::RETAIL]);
+        $business = $this->party('OB TYPE BUSINESS', ['type' => PartyType::BUSINESS]);
+        $partner = $this->party('OB TYPE PARTNER', ['type' => PartyType::PARTNERS]);
+
+        $page = $this->page()->set('tab', 'parties')->set('search', 'OB TYPE');
+        $rows = collect($page->instance()->partyRows()['rows']);
+        $this->assertEqualsCanonicalizing([$retail, $business], $rows->pluck('id')->all());
+        $this->assertSame(PartyType::name(PartyType::RETAIL), $rows->firstWhere('id', $retail)['type']);
+        $page->assertOk()->assertSee('OB TYPE RETAIL')->assertSee('OB TYPE BUSINESS')
+            ->assertSee('Owes us')->assertSee('We owe')->assertSee('Party type');
+        $this->assertNotContains($partner, $rows->pluck('id')->all());
+    }
+
+    public function test_a_party_opening_takes_one_side_and_a_positive_number(): void
+    {
+        $party = $this->party('OB BOTH SIDES');
+        $before = DB::table('tbl_party_opening_audit')->count();
+
+        foreach ([['debit' => '10', 'credit' => '5'], ['metal_debit' => '1', 'metal_credit' => '2'], ['debit' => '-10'], ['credit' => 'abc']] as $input) {
+            $page = $this->page()->set('partyInputs.'.$party, $input);
+            $this->assertNotNull($page->instance()->postBar('parties')['error'], json_encode($input));
+            $this->assertFalse($page->instance()->canPost('parties'));
+        }
+        $this->assertSame($before, DB::table('tbl_party_opening_audit')->count());
+
+        // a credit with grams owed to us: each figure keeps its own side
+        $this->page()->set('partyInputs.'.$party, ['credit' => '250', 'metal_debit' => '3', 'metal_type' => (string) Metal::GOLD])
+            ->callAction('post', [], ['tab' => 'parties']);
+        $p = $this->partyOpening($party);
+        $this->assertEquals([250.0, 0, 3.0, 1], [(float) $p['currency_opening_balance'], (int) $p['currency_opening_creditdebit'], (float) $p['metal_opening_balance'], (int) $p['metal_opening_creditdebit']]);
+    }
+
+    public function test_the_old_customers_and_vendors_tabs_open_the_parties_tab(): void
+    {
+        foreach (['customers', 'vendors'] as $old) {
+            Livewire::withQueryParams(['tab' => $old])->test(OpeningBalancesPage::class, ['branch' => $this->branch])
+                ->assertSet('tab', 'parties')->assertOk();
+            $this->page()->call('setTab', $old)->assertSet('tab', 'parties');
+        }
+        $this->assertArrayNotHasKey('vendors', OpeningBalancesPage::TABS);
+        $this->assertArrayNotHasKey('customers', OpeningBalancesPage::TABS);
+        $this->assertSame('Parties', OpeningBalancesPage::TABS['parties']);
+    }
+
+    public function test_the_dashboard_shows_what_parties_owe_us_and_what_we_owe_them(): void
+    {
+        $this->party('OB DASH DEBIT', ['currency_opening_balance' => 700, 'currency_opening_creditdebit' => 1, 'opening_from_party' => $this->shareholder, 'opening_editor' => 1]);
+        $this->party('OB DASH CREDIT', ['currency_opening_balance' => 200, 'currency_opening_creditdebit' => 0, 'opening_from_party' => $this->shareholder, 'opening_editor' => 1]);
+        $t = (new OpeningBalances(null))->analysis()['totals'];
+        $entries = collect((new OpeningBalances(null))->entries())->where('kind', 'party')->where('partner', false);
+        // the same figures as before the tabs were merged: the debit and the credit party openings
+        $this->assertEqualsWithDelta($entries->where('base', '>', 0)->sum('base'), $t['receivable'], 0.001);
+        $this->assertEqualsWithDelta(-$entries->where('base', '<', 0)->sum('base'), $t['payable'], 0.001);
+        $this->assertSame($entries->where('base', '>', 0)->count(), $t['receivable_parties']);
+        $this->assertSame($entries->where('base', '<', 0)->count(), $t['payable_parties']);
+
+        $amt = (int) cfg('amount_accuracy', 2);
+        $home = (new OpeningBalances(null))->homeCurrency();
+        $this->page()->assertSee('Parties owe us')->assertSee('We owe parties')
+            ->assertSee($home.' '.number_format($t['receivable'], $amt))->assertSee($home.' '.number_format($t['payable'], $amt))
+            ->assertDontSee('Customers owed us')->assertDontSee('We owed vendors');
     }
 
     public function test_posting_accounts_writes_what_edit_account_opening_writes_dated_the_opening_date(): void
@@ -299,8 +366,8 @@ class OpeningBalancesTest extends TestCase
 
         $this->page()->assertSet('shareholder', $this->shareholder)
             ->set('shareholder', $second)
-            ->set('partyInputs.customers.'.$customer, ['money' => '100'])
-            ->callAction('post', [], ['tab' => 'customers']);
+            ->set('partyInputs.'.$customer, ['debit' => '100'])
+            ->callAction('post', [], ['tab' => 'parties']);
         $this->assertSame($second, (int) DB::table('tbl_party')->where('id', $customer)->value('opening_from_party'));
 
         $entry = (new OpeningBalances($this->branch))->entry('party', $customer);
@@ -311,8 +378,8 @@ class OpeningBalancesTest extends TestCase
         $other = (int) Party::defaultShareholder((int) DB::table('tbl_branch')->where('id', '!=', $this->branch)->value('id'));
         $before = DB::table('tbl_party_opening_audit')->count();
         $this->page()->set('shareholder', $other)
-            ->set('partyInputs.customers.'.$customer, ['money' => '999'])
-            ->callAction('post', [], ['tab' => 'customers']);
+            ->set('partyInputs.'.$customer, ['debit' => '999'])
+            ->callAction('post', [], ['tab' => 'parties']);
         $this->assertEquals(100, (float) DB::table('tbl_party')->where('id', $customer)->value('currency_opening_balance'));
         $this->assertSame($before, DB::table('tbl_party_opening_audit')->count());
     }
@@ -326,10 +393,10 @@ class OpeningBalancesTest extends TestCase
         $party0 = $this->partyOpening($party);
 
         $page = $this->page();
-        foreach (['accounts', 'customers', 'vendors', 'stock'] as $tab) {
+        foreach (['accounts', 'parties', 'stock'] as $tab) {
             $page->callAction('post', [], ['tab' => $tab]);
         }
-        $page->set('partyInputs.customers.'.$party, ['money' => '400'])->callAction('post', [], ['tab' => 'customers']);
+        $page->set('partyInputs.'.$party, ['debit' => '400'])->callAction('post', [], ['tab' => 'parties']);
         $page->set('accountInputs.a'.$account, ['debit' => '50'])->callAction('post', [], ['tab' => 'accounts']);
 
         $this->assertSame($before, $count());

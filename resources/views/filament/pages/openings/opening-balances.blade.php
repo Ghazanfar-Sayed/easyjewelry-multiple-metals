@@ -97,7 +97,7 @@
                 ? $t['documents'].' posted '.($t['documents'] === 1 ? 'opening' : 'openings')
                     .($t['first_date'] ? ', dated '.date('d/m/Y', strtotime($t['first_date'])).($t['last_date'] !== $t['first_date'] ? ' to '.date('d/m/Y', strtotime($t['last_date'])) : '') : '')
                     .' · amounts in '.$home.' at today\'s rates (as the Trial Balance values them), '.(Legacy::branch() === 0 ? 'every branch' : $branchName)
-                : 'Nothing has been posted yet. Enter the opening amounts in the Accounts, Customers, Vendors and Stock tabs.';
+                : 'Nothing has been posted yet. Enter the opening amounts in the Accounts, Parties and Stock tabs.';
         } else {
             $heading = $tabNames[$this->tab];
             $description = null;
@@ -137,11 +137,11 @@
                 $largestBar = max(1, ...array_map(fn ($c) => max($c['debit'], $c['credit']), $a['categories'] ?: [['debit' => 0, 'credit' => 0]]));
                 $alert = $t['documents'] && ! $t['clean'];
                 $tiles = [
-                    ['success', Heroicon::OutlinedBanknotes, 'Opening debits', $money($t['debit']), 'Bank, customers, stock making and other assets', 'posted'],
-                    ['danger', Heroicon::OutlinedBuildingLibrary, 'Opening credits', $money($t['credit']), 'Vendors, loans, liabilities', 'posted'],
+                    ['success', Heroicon::OutlinedBanknotes, 'Opening debits', $money($t['debit']), 'Bank, parties who owe us, stock making and other assets', 'posted'],
+                    ['danger', Heroicon::OutlinedBuildingLibrary, 'Opening credits', $money($t['credit']), 'Parties we owe, loans, liabilities', 'posted'],
                     [$alert ? 'warning' : 'info', Heroicon::OutlinedScale, 'Shareholders\' side', $money($t['shareholders']), $t['documents'] ? ($t['clean'] ? 'Matches debits less credits' : 'Openings without a shareholder: see above') : 'The other side of every opening', 'posted'],
-                    ['success', Heroicon::OutlinedUsers, 'Customers owed us', $money($t['receivable']), $t['customers'].' '.($t['customers'] === 1 ? 'party' : 'parties').' with a debit opening', 'customers'],
-                    ['danger', Heroicon::OutlinedTruck, 'We owed vendors', $money($t['payable']), $t['vendors'].' '.($t['vendors'] === 1 ? 'party' : 'parties').' with a credit opening', 'vendors'],
+                    ['success', Heroicon::OutlinedUsers, 'Parties owe us', $money($t['receivable']), $t['receivable_parties'].' '.($t['receivable_parties'] === 1 ? 'party' : 'parties').' with a debit opening', 'parties'],
+                    ['danger', Heroicon::OutlinedTruck, 'We owe parties', $money($t['payable']), $t['payable_parties'].' '.($t['payable_parties'] === 1 ? 'party' : 'parties').' with a credit opening', 'parties'],
                     ['gray', Heroicon::OutlinedCube, 'Opening stock', $money($t['stock_making']), (int) $t['stock_pieces'].' pcs in '.$t['metal_openings'].' metal '.($t['metal_openings'] === 1 ? 'opening' : 'openings').' · making', 'stock'],
                 ];
                 $stats = Schema::make($this)->components([
@@ -237,13 +237,13 @@
                             @endforelse
                         </div>
                     </x-filament::section>
-                    <x-filament::section heading="Largest opening balances" description="Accounts, customers and vendors, largest first. Check these against the old system." secondary aria-label="Largest opening balances">
+                    <x-filament::section heading="Largest opening balances" description="Accounts and parties, largest first. Check these against the old system." secondary aria-label="Largest opening balances">
                         <table class="ej-rt"><tbody>
                             @forelse ($a['largest'] as $row)
                                 <tr><td>{{ $row['name'] }}<br><span class="fi-sc-text">{{ $row['kind'] }}</span></td>
                                     <td class="num">{!! $this->chip($row['net'], $amt, $home) !!}</td></tr>
                             @empty
-                                <tr><td><span class="fi-sc-text">No account, customer or vendor openings yet.</span></td></tr>
+                                <tr><td><span class="fi-sc-text">No account or party openings yet.</span></td></tr>
                             @endforelse
                         </tbody></table>
                     </x-filament::section>
@@ -341,61 +341,65 @@
                             @endforelse
                         </tbody>
                     </table></div>
-                    <span class="fi-sc-text">Balance-sheet accounts only (Bank, assets, liabilities, loans) and any account that already has an opening: customer and vendor balances are entered by party, and stock by item. Assets and bank balances are normally debits; liabilities and loans are credits. A shareholder row is the partner's own opening, kept on the party. Each amount replaces the opening saved on the account, "As of" the Opening date, from the balancing shareholder — what Edit Account Opening saves.</span>
+                    <span class="fi-sc-text">Balance-sheet accounts only (Bank, assets, liabilities, loans) and any account that already has an opening: party balances are entered on the Parties tab, and stock by item. Assets and bank balances are normally debits; liabilities and loans are credits. A shareholder row is the partner's own opening, kept on the party. Each amount replaces the opening saved on the account, "As of" the Opening date, from the balancing shareholder — what Edit Account Opening saves.</span>
                     <x-filament::callout color="info"><x-slot name="footer"><div>{{ $this->postBarHtml('accounts') }}</div></x-slot><x-slot name="controls">{{ ($this->postAction)(['tab' => 'accounts']) }}</x-slot></x-filament::callout>
                 </div>
             @endif
         @endif
 
-        {{-- ============================================================ Customers / Vendors --}}
-        @if (in_array($this->tab, ['customers', 'vendors'], true))
-            @php $customers = $this->tab === 'customers'; $tab = $this->tab; @endphp
+        {{-- ============================================================ Parties --}}
+        @if ($this->tab === 'parties')
             @if (! $this::canParties())
                 <span class="fi-sc-text">Party openings need the Party Openings page in your role.</span>
             @else
                 @php $parties = $this->partyRows(); $metalOptions = $this->metalOptions(); $off = ! $this::canPostParties(); @endphp
                 <div class="ej-ob-stack">
-                    <x-filament::callout color="info"><x-slot name="footer"><div>{{ $this->postBarHtml($tab) }}</div></x-slot><x-slot name="controls">{{ ($this->postAction)(['tab' => $tab]) }}</x-slot></x-filament::callout>
+                    <x-filament::callout color="info"><x-slot name="footer"><div>{{ $this->postBarHtml('parties') }}</div></x-slot><x-slot name="controls">{{ ($this->postAction)(['tab' => 'parties']) }}</x-slot></x-filament::callout>
                     <div class="ej-ob-scroll"><table class="ej-rt">
                         <thead><tr>
-                            <th>{{ $customers ? 'Customer' : 'Vendor' }}</th><th>Branch</th><th>Currency</th><th class="num">Current opening</th>
-                            <th class="num">{{ $customers ? 'Opening amount they owe you' : 'Opening amount you owe them' }}</th>
-                            <th class="num">{{ $customers ? 'Metal they owe you' : 'Metal you owe them' }}</th>
+                            <th>Party</th><th>Party type</th><th>Branch</th><th>Currency</th><th class="num">Current opening</th>
+                            <th class="num">Owes us</th><th class="num">We owe</th>
+                            <th class="num">Metal owes us</th><th class="num">Metal we owe</th><th>Metal</th>
                         </tr></thead>
                         <tbody>
                             @forelse ($parties['rows'] as $row)
-                                <tr wire:key="{{ $tab }}-{{ $row['id'] }}">
-                                    <td>{{ $row['name'] }}<br><span class="fi-sc-text">{{ $row['type'] }} · {{ $row['contact'] }}</span></td>
+                                @php
+                                    $fields = [
+                                        'debit' => ['0.00', 'Opening amount '.$row['name'].' owes us'],
+                                        'credit' => ['0.00', 'Opening amount we owe '.$row['name']],
+                                        'metal_debit' => ['0.000 g', 'Metal in grams '.$row['name'].' owes us'],
+                                        'metal_credit' => ['0.000 g', 'Metal in grams we owe '.$row['name']],
+                                    ];
+                                @endphp
+                                <tr wire:key="parties-{{ $row['id'] }}">
+                                    <td>{{ $row['name'] }}@if ($row['contact'] !== '')<br><span class="fi-sc-text">{{ $row['contact'] }}</span>@endif</td>
+                                    <td>{{ $row['type'] }}</td>
                                     <td>{{ $branchName }}</td>
                                     <td>{{ $row['currency'] }}</td>
                                     <td class="num">
                                         @if (round($row['money'], $amt) != 0 || round($row['grams'], $wt) == 0){!! $this->chip($row['money'], $amt, $row['currency']) !!}@endif
                                         @if (round($row['grams'], $wt) != 0)<div>{!! $this->chip($row['grams'], $wt, 'g', $row['metal_name']) !!}</div>@endif
                                     </td>
-                                    <td class="num"><div @class(['fi-input-wrp', 'fi-disabled' => $off])><div class="fi-input-wrp-content-ctn"><input class="fi-input" inputmode="decimal" placeholder="0.00" aria-label="Opening amount for {{ $row['name'] }}" wire:model.live.debounce.400ms="partyInputs.{{ $tab }}.{{ $row['id'] }}.money" @disabled($off)></div></div></td>
-                                    <td class="num"><div class="ej-ob-pair">
-                                        <div @class(['fi-input-wrp', 'fi-disabled' => $off])><div class="fi-input-wrp-content-ctn"><input class="fi-input" inputmode="decimal" placeholder="0.000 g" aria-label="Metal opening in grams for {{ $row['name'] }}" wire:model.live.debounce.400ms="partyInputs.{{ $tab }}.{{ $row['id'] }}.metal" @disabled($off)></div></div>
-                                        <div @class(['fi-input-wrp', 'fi-disabled' => $off])><div class="fi-input-wrp-content-ctn"><select class="fi-select-input" aria-label="Metal for {{ $row['name'] }}" wire:model.live="partyInputs.{{ $tab }}.{{ $row['id'] }}.metal_type" @disabled($off)>
-                                            @foreach ($metalOptions as $id => $name)
-                                                <option value="{{ $id }}">{{ $name }}</option>
-                                            @endforeach
-                                        </select></div></div>
-                                    </div></td>
+                                    @foreach ($fields as $field => [$placeholder, $label])
+                                        <td class="num"><div @class(['fi-input-wrp', 'fi-disabled' => $off])><div class="fi-input-wrp-content-ctn"><input class="fi-input" inputmode="decimal" placeholder="{{ $placeholder }}" aria-label="{{ $label }}" wire:model.live.debounce.400ms="partyInputs.{{ $row['id'] }}.{{ $field }}" @disabled($off)></div></div></td>
+                                    @endforeach
+                                    <td><div @class(['fi-input-wrp', 'fi-disabled' => $off])><div class="fi-input-wrp-content-ctn"><select class="fi-select-input" aria-label="Metal for {{ $row['name'] }}" wire:model.live="partyInputs.{{ $row['id'] }}.metal_type" @disabled($off)>
+                                        @foreach ($metalOptions as $id => $name)
+                                            <option value="{{ $id }}">{{ $name }}</option>
+                                        @endforeach
+                                    </select></div></div></td>
                                 </tr>
                             @empty
-                                <tr><td colspan="6">No {{ $customers ? 'customers' : 'vendors' }} match.</td></tr>
+                                <tr><td colspan="10">No parties match.</td></tr>
                             @endforelse
                         </tbody>
                     </table></div>
                     <span class="fi-sc-text">
                         @if ($parties['total'] > count($parties['rows']))<strong>Showing {{ count($parties['rows']) }} of {{ $parties['total'] }} parties — search to find the others.</strong> @endif
-                        {{ $customers
-                            ? 'Debits the party and credits the balancing shareholder. Enter a negative amount for a party who has a credit with you.'
-                            : 'Credits the party and debits the balancing shareholder. Enter a negative amount for a party who owes you.' }}
-                        Amounts are in the party's own currency; the metal is in grams of ONE metal per party (its metal opening). Each figure replaces the party's opening (a field left empty keeps it) — what Edit Party Opening saves.
-                        The app has no customer / vendor flag (a jeweller buys from and sells to the same party), so every party is on both tabs.
+                        Every party of every party type is here (the app has no customer / vendor flag: a jeweller buys from and sells to the same party). "Owes us" debits the party and credits the balancing shareholder; "We owe" credits the party and debits the shareholder.
+                        Amounts are in the party's own currency; the metal is in grams of ONE metal per party (its metal opening). Each figure replaces the party's opening (a pair left empty keeps it; 0 clears it) — what Edit Party Opening saves.
                     </span>
-                    <x-filament::callout color="info"><x-slot name="footer"><div>{{ $this->postBarHtml($tab) }}</div></x-slot><x-slot name="controls">{{ ($this->postAction)(['tab' => $tab]) }}</x-slot></x-filament::callout>
+                    <x-filament::callout color="info"><x-slot name="footer"><div>{{ $this->postBarHtml('parties') }}</div></x-slot><x-slot name="controls">{{ ($this->postAction)(['tab' => 'parties']) }}</x-slot></x-filament::callout>
                 </div>
             @endif
         @endif

@@ -9,13 +9,16 @@ use App\Support\MetalTabs;
 use Illuminate\Http\Request;
 
 /**
- * Report Center > Opening Balances (added after the port, no legacy file): the six opening balance reports
+ * Report Center > Opening Balances (added after the port, no legacy file): the five opening balance reports
  * of QuickBooks (lib/opening-balance-reports.ts), read-only over App\Services\OpeningBalances through
  * App\Services\OpeningBalanceReports, which the panel twins (App\Filament\Pages\Reports\OpeningBalances)
  * share — the same rows, columns and totals in both UIs.
  *
- *   /openingbalancesummary     /openingbalancesbyaccount   /customeropeningbalances
- *   /vendoropeningbalances     /openingstock (?metal=, a tab per metal, no "All metals")   /openingbalanceregister
+ *   /openingbalancesummary     /openingbalancesbyaccount   /partiesopeningbalances (?party_type=)
+ *   /openingstock (?metal=, a tab per metal, no "All metals")   /openingbalanceregister
+ *
+ * The Customer and Vendor Opening Balances of the first version are one report now: /customeropeningbalances
+ * and /vendoropeningbalances redirect to /partiesopeningbalances, with their filters.
  *
  * Filters: ?branch= (a user of every branch; empty = all), ?fromdate= / ?todate= (the opening date; empty =
  * every opening), the DataTables search box; Copy / CSV / Excel / PDF / Print with the totals (footer).
@@ -34,14 +37,17 @@ class OpeningbalancereportsController extends PageController
         return $this->show($request, OpeningBalanceReports::ACCOUNTS);
     }
 
-    public function customers(Request $request)
+    public function parties(Request $request)
     {
-        return $this->show($request, OpeningBalanceReports::CUSTOMERS);
+        return $this->show($request, OpeningBalanceReports::PARTIES);
     }
 
-    public function vendors(Request $request)
+    /** /customeropeningbalances, /vendoropeningbalances (removed): Parties Opening Balances, with the same filters. */
+    public function oldParties(Request $request)
     {
-        return $this->show($request, OpeningBalanceReports::VENDORS);
+        $query = $request->getQueryString();
+
+        return redirect(url('/'.OpeningBalanceReports::CLASSIC[OpeningBalanceReports::PARTIES]).($query ? '?'.$query : ''), 301);
     }
 
     public function stock(Request $request)
@@ -66,10 +72,15 @@ class OpeningbalancereportsController extends PageController
         $fromdate = OpeningBalanceReports::day($request->query('fromdate'));
         $todate = OpeningBalanceReports::day($request->query('todate'));
 
+        // Parties Opening Balances: one party type, or every type
+        $partyTypes = $slug === OpeningBalanceReports::PARTIES ? OpeningBalanceReports::partyTypeOptions() : [];
+        $partyType = $request->query('party_type');
+        $partyType = is_numeric($partyType) && isset($partyTypes[(int) $partyType]) ? (int) $partyType : null;
+
         // Opening Stock: one tab per metal of the branch shown (a gram report: no "All metals")
         $metalTabs = $slug === OpeningBalanceReports::STOCK ? MetalTabs::make($branch, $request->query('metal')) : null;
 
-        $reports = new OpeningBalanceReports($branch, $fromdate, $todate);
+        $reports = new OpeningBalanceReports($branch, $fromdate, $todate, null, $partyType);
         $report = $reports->report($slug, $metalTabs?->metal());
         $title = OpeningBalanceReports::title($slug);
 
@@ -83,6 +94,8 @@ class OpeningbalancereportsController extends PageController
             'branches' => Legacy::branch() === 0 ? LegacyOptions::branches() : [],
             'fromdate' => $fromdate,
             'todate' => $todate,
+            'partyTypes' => $partyTypes,
+            'partyType' => $partyType,
             'metalTabs' => $metalTabs,
             'path' => OpeningBalanceReports::CLASSIC[$slug],
         ]);
