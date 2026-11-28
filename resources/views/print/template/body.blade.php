@@ -44,8 +44,6 @@
     // (App\Support\PrintGoldRate), the same figure as the built-in wholesale sheet. It used to be
     // metalgrate / usd_aed_rate, which is US$ per gram, under "AED".
     $gramrate = \App\Support\PrintGoldRate::gram($rowinvoice ?? null);
-    // A hedged Unfix invoice says so in its type (App\Support\HedgePrint); the sample preview has no id.
-    $hedgeprint = $wholesale && isset($rowinvoice->id) ? \App\Support\HedgePrint::for('invoice', $rowinvoice) : null;
 
     // FTA plan F6: the tax particulars (partials/tax-particulars), from the sheet's own lines so the
     // preview's sample invoice needs no database rows
@@ -82,7 +80,7 @@
             @if ($section('meta_block'))
                 <div class="tpl-col tpl-meta">
                     @if ($wholesale)
-                        | <b>{{ pt('Type') }}</b> : {{ $hedgeprint ? $hedgeprint->typeLabel($typeuf ?? '') : pt($typeuf ?? '') }}<br>
+                        | <b>{{ pt('Type') }}</b> : {{ pt($typeuf ?? '') }}<br>
                     @endif
                     | <b>{{ pt('Invoice #') }}</b> : {{ $shortcut.'-'.$rowinvoice->id }}<br>
                     | <b>{{ pt('Invoice Date') }}</b> : {{ pdate($rowinvoice->date, 'd/M/Y') }}<br>
