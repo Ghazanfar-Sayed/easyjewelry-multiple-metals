@@ -53,8 +53,9 @@
 
               {{-- Gold or Silver (App\Support\Metal); a fixing raised from an invoice / a bill follows that document's items --}}
               <div class="col-md-3">
-                @if ((int) ($roweditfixmetal->invoice_id ?? 0) > 0 || (int) ($roweditfixmetal->bill_id ?? 0) > 0)
-                  {{-- the document's only fixing follows its items; one of its per-metal fixings is of its own metal (App\Support\DocumentFixing) --}}
+                @if ((int) ($roweditfixmetal->invoice_id ?? 0) > 0 || (int) ($roweditfixmetal->bill_id ?? 0) > 0 || (int) ($roweditfixmetal->opening_id ?? 0) > 0)
+                  {{-- the document's only fixing follows its items; one of its per-metal fixings is of its own metal (App\Support\DocumentFixing);
+                       the hedge of a metal opening too (as the panel's Edit Fixing: FixMetalForm::linkedTo()) --}}
                   <span class="text-muted" style="line-height:38px">Metal: {{ \App\Support\DocumentFixing::linkLabel($roweditfixmetal) }}</span>
                 @else
                   <select class="form-control" name="metal" id="metalfixmetal" style="width:60%" required>
