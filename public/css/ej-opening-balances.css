@@ -11,6 +11,9 @@
 .ej-ob-grid > * { min-width: 0; }
 .ej-ob-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .ej-ob-scroll > .ej-rt { min-width: 860px; }
+/* Posted openings: the Actions column stays in view while a narrow screen scrolls the table sideways */
+.ej-ob-scroll .ej-ob-actions { position: sticky; right: 0; z-index: 1; background: #fff; box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.25); }
+.dark .ej-ob-scroll .ej-ob-actions { background: var(--gray-900); box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.6); }
 .ej-ob-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .ej-ob-tools .fi-input-wrp { width: 14rem; }
 

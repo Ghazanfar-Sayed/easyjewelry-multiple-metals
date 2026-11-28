@@ -58,6 +58,11 @@ return [
     'backup_enabled' => (bool) env('BACKUP_ENABLED', true),
     'shopify_sync_enabled' => (bool) env('SHOPIFY_SYNC_ENABLED', true),
 
+    // Edit lock (App\Support\EditGuard): an open edit form renews its claim every few minutes
+    // (seen_at); a claim not renewed for this many minutes (a closed laptop, a crashed browser, a
+    // goodbye that never arrived) no longer holds the document.
+    'edit_lock_minutes' => (int) env('EDIT_LOCK_MINUTES', 30),
+
     // Where uploaded attachments are stored (relative to storage/app).
     'attachments_dir' => 'attachments',
 

@@ -493,7 +493,7 @@
             @php $posted = $this->postedEntries(); @endphp
             <div class="ej-ob-stack">
                 <div class="ej-ob-scroll"><table class="ej-rt" style="min-width: 960px">
-                    <thead><tr><th><span class="fi-sr-only">Lines</span></th><th>Date</th><th>Reference</th><th>Description</th><th>Branch</th><th>Currency</th><th class="num">Amount ({{ $home }})</th><th class="num">Actions</th></tr></thead>
+                    <thead><tr><th><span class="fi-sr-only">Lines</span></th><th>Date</th><th>Reference</th><th>Description</th><th>Branch</th><th>Currency</th><th class="num">Amount ({{ $home }})</th><th class="num ej-ob-actions">Actions</th></tr></thead>
                     <tbody>
                         @forelse ($posted as $e)
                             @php $open = $this->expanded === $e['reference']; @endphp
@@ -512,7 +512,7 @@
                                     @if ($e['metal'] !== null)<div>{!! $this->chip($e['metal']['grams'], $wt, 'g', $e['metal']['name']) !!}</div>@endif
                                     @if ($e['kind'] === 'metal' && $e['base'] == 0)<span class="fi-sc-text">{{ $money($e['amount']) }} making</span>@endif
                                 </td>
-                                <td class="num"><div class="ej-ob-tools" style="justify-content:flex-end; flex-wrap:nowrap">
+                                <td class="num ej-ob-actions"><div class="ej-ob-tools" style="justify-content:flex-end; flex-wrap:nowrap">
                                     {{ ($this->viewOpeningAction)(['ref' => $e['reference']]) }}
                                     @if ($e['kind'] === 'party')
                                         {{ ($this->editPartyOpeningAction)(['id' => $e['id']]) }}
@@ -527,7 +527,13 @@
                                         @endif
                                     @endif
                                     @if ($this->canRemove($e))
-                                        {{ ($this->removeOpeningAction)(['ref' => $e['reference']]) }}
+                                        @php $removeBlock = $this->removeBlock($e); @endphp
+                                        @if ($removeBlock === null)
+                                            {{ ($this->removeOpeningAction)(['ref' => $e['reference']]) }}
+                                        @else
+                                            {{-- cannot be deleted now: the button stays, disabled, with why (hover / focus) --}}
+                                            <x-filament::button size="sm" color="danger" outlined :icon="Heroicon::OutlinedTrash" disabled :tooltip="$removeBlock" aria-label="Delete {{ $e['reference'] }}: {{ $removeBlock }}">Delete</x-filament::button>
+                                        @endif
                                     @endif
                                 </div></td>
                             </tr>
@@ -541,7 +547,7 @@
                         @endforelse
                     </tbody>
                 </table></div>
-                <span class="fi-sc-text">View shows an opening in full. Edit opens the existing Edit Party Opening / Edit Account Opening window, or a metal opening's edit page (closed while it is locked or its pieces were sold). Delete sets a party or account opening to zero, or deletes a metal opening with its pieces; a reason is required. Every change is recorded in the audit log.</span>
+                <span class="fi-sc-text">View shows an opening in full. Edit opens the existing Edit Party Opening / Edit Account Opening window, or a metal opening's edit page (closed while it is locked or its pieces were sold). Delete sets a party or account opening to zero, or deletes a metal opening with its pieces; a reason is required. A greyed-out Delete says why when you point at it (locked stock, pieces already sold, a closed period, or another user has it open). Every change is recorded in the audit log.</span>
             </div>
         @endif
 

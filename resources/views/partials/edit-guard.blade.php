@@ -1,11 +1,13 @@
 {{--
-  Edit lock (App\Support\EditGuard) of the edit forms (<x-edit-guard>). Nothing runs in the background:
+  Edit lock (App\Support\EditGuard) of the edit forms (<x-edit-guard>):
   - opening an edit page saved its record (document, id, user, time); when another user had it open
     the form is read-only (every field and button disabled, the submit blocked — EnsureFreshEdit refuses
     it too) and the user reloads the page to check again. Closing the tab or going to another page
     removes the record;
   - an edit modal saves its record once when it is opened (its token comes from ajaxedit), is
-    read-only while another user has it open, and removes the record when it is closed.
+    read-only while another user has it open, and removes the record when it is closed;
+  - while a form holds its record it renews it every EditGuard::HEARTBEAT seconds (touch); a record not
+    renewed for a while (a crashed browser, a closed laptop) stops locking the document.
 --}}
 <style>
   .edit-guard-banner { position: fixed; top: 64px; right: 16px; z-index: 1060; max-width: 440px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
@@ -115,6 +117,15 @@
     });
   });
   window.addEventListener('pagehide', function () { $('input[data-edit-modal]').each(function () { leave(this); }); });
+
+  // ---- heartbeat: every form holding a record (a page, or a modal that is open) renews it ----
+  setInterval(function () {
+    $('input[data-edit-guard]').each(function () {
+      var claim = this.getAttribute('data-edit-claim');
+      if (!this.value || !claim || (this.hasAttribute('data-edit-modal') && !modalOf(this).hasClass('show'))) { return; }
+      post(this, { touch: 1, claim: claim });
+    });
+  }, {{ \App\Support\EditGuard::HEARTBEAT * 1000 }});
 
   // a save / delete refused by the server (EnsureFreshEdit answers 409; a locked record adds the url
   // of the page it is changed from, e.g. the Corporate Tax provision journal)

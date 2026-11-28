@@ -6,7 +6,8 @@
   while another is looked at.
   Look: the app's standard AdminLTE / Bootstrap 4 only, as on Trial Balance / Party Openings / View Journals — cards,
   nav-tabs, small-boxes for the totals, callouts, table-bordered tables, badges, btn sizes, form-control inputs.
-  No page stylesheet; dark = AdminLTE body.dark-mode.
+  No page stylesheet (one rule: the Posted openings Actions column stays in view while a narrow screen scrolls the
+  table sideways); dark = AdminLTE body.dark-mode.
 --}}
 @extends('layouts.app')
 
@@ -509,7 +510,7 @@
             </div>
           @endif
           <div class="table-responsive"><table class="table table-bordered table-sm table-hover" style="min-width: 960px" id="ob-posted">
-            <thead><tr><th><span class="sr-only">Lines</span></th><th>Date</th><th>Reference</th><th>Description</th><th>Branch</th><th>Currency</th><th class="text-right">Amount ({{ $home }})</th><th class="text-right">Actions</th></tr></thead>
+            <thead><tr><th><span class="sr-only">Lines</span></th><th>Date</th><th>Reference</th><th>Description</th><th>Branch</th><th>Currency</th><th class="text-right">Amount ({{ $home }})</th><th class="text-right ob-actions">Actions</th></tr></thead>
             <tbody>
               @forelse ($entries as $i => $e)
                 @php $act = $posted[$e['reference']]; @endphp
@@ -528,7 +529,7 @@
                     @if ($e['metal'] !== null)<div>{!! $screen->chip($e['metal']['grams'], $wt, 'g', $e['metal']['name']) !!}</div>@endif
                     @if ($e['kind'] === 'metal' && $e['base'] == 0)<small class="d-block text-muted">{{ $money($e['amount']) }} making</small>@endif
                   </td>
-                  <td class="text-right text-nowrap">
+                  <td class="text-right text-nowrap ob-actions">
                     <button type="button" class="btn btn-primary btn-sm" data-ob-view="{{ $e['reference'] }}"><i class="far fa-eye mr-1" aria-hidden="true"></i>View</button>
                     @if ($e['kind'] === 'party')
                       @if ($screen::canPostParties())
@@ -543,8 +544,11 @@
                     @else
                       <span class="d-inline-block" tabindex="0" title="{{ $act['editTip'] }}"><button type="button" class="btn btn-warning btn-sm" disabled style="pointer-events:none"><i class="fas fa-edit mr-1" aria-hidden="true"></i>Edit</button></span>
                     @endif
-                    @if ($act['remove'])
+                    @if ($act['remove'] && $act['block'] === null)
                       <button type="button" class="btn btn-danger btn-sm" data-ob-delete="{{ $e['reference'] }}" data-kind="{{ $e['kind'] }}" data-password="{{ $act['password'] ?? '' }}"><i class="fas fa-trash-alt mr-1" aria-hidden="true"></i>Delete</button>
+                    @elseif ($act['remove'])
+                      {{-- cannot be deleted now: the button stays, disabled, with why (hover / focus) --}}
+                      <span class="d-inline-block" tabindex="0" title="{{ $act['block'] }}" aria-label="Delete {{ $e['reference'] }}: {{ $act['block'] }}"><button type="button" class="btn btn-danger btn-sm" disabled style="pointer-events:none"><i class="fas fa-trash-alt mr-1" aria-hidden="true"></i>Delete</button></span>
                     @endif
                   </td>
                 </tr>
@@ -557,7 +561,7 @@
               <tr data-ob-nomatch hidden><td colspan="8" class="text-muted text-center py-4">No opening balances have been posted in this branch.</td></tr>
             </tbody>
           </table></div>
-          <p class="text-muted small mb-0">View shows an opening in full. Edit opens the existing Edit Party Opening / Edit Account Opening window, or a metal opening's edit page (closed while it is locked or its pieces were sold). Delete sets a party or account opening to zero, or deletes a metal opening with its pieces; a reason is required. Every change is recorded in the audit log.</p>
+          <p class="text-muted small mb-0">View shows an opening in full. Edit opens the existing Edit Party Opening / Edit Account Opening window, or a metal opening's edit page (closed while it is locked or its pieces were sold). Delete sets a party or account opening to zero, or deletes a metal opening with its pieces; a reason is required. A greyed-out Delete says why when you point at it (locked stock, pieces already sold, a closed period, or another user has it open). Every change is recorded in the audit log.</p>
         </div>
 
         {{-- ============================================================ Audit log --}}
@@ -667,6 +671,13 @@
     </div>
   </div>
 @endsection
+
+@push('head')
+<style>
+  #ob-posted .ob-actions { position: sticky; right: 0; z-index: 1; background: #fff; box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .25); }
+  body.dark-mode #ob-posted .ob-actions { background: #343a40; }
+</style>
+@endpush
 
 @push('scripts')
 <script>

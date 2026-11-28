@@ -198,15 +198,17 @@ class EditGuardTest extends TestCase
         $this->assertNull(EditGuard::holder('journal', $id), 'the save gave the lock back');
     }
 
-    public function test_the_lock_never_expires_and_a_reload_keeps_it(): void
+    public function test_a_renewed_lock_holds_for_hours_and_a_reload_keeps_it(): void
     {
         $id = $this->journal();
         $first = EditGuard::claim('journal', $id, $this->ali->userid);
         $this->assertFalse($first['locked']);
 
-        // hours later, nothing has released it
+        // opened hours ago, its page still renewing it (heartbeat): it still holds
         DB::table('tbl_edit_presence')->where('doc', 'journal')->where('doc_id', $id)
-            ->update(['opened_at' => now()->subHours(9)->format('Y-m-d H:i:s'), 'seen_at' => now()->subHours(9)->format('Y-m-d H:i:s')]);
+            ->update(['opened_at' => now()->subHours(9)->format('Y-m-d H:i:s'), 'seen_at' => now()->subMinutes(2)->format('Y-m-d H:i:s')]);
+        $this->assertTrue(EditGuard::touch('journal', $id, $this->ali->userid, $first['claim']), 'the open page renews its claim');
+        $this->assertFalse(EditGuard::touch('journal', $id, $this->ali->userid, 'another page'), 'only with its own claim code');
         $this->assertTrue(EditGuard::claim('journal', $id, $this->sara->userid)['locked']);
         $this->assertNull(EditGuard::claimCode('journal', $id, $this->sara->userid), 'a locked form claims nothing');
 
@@ -216,6 +218,32 @@ class EditGuardTest extends TestCase
         $this->assertSame((int) $this->ali->userid, EditGuard::holder('journal', $id)['user_id']);
         EditGuard::leave('journal', $id, $this->ali->userid, $second['claim']);
         $this->assertNull(EditGuard::holder('journal', $id));
+    }
+
+    public function test_a_claim_nobody_renews_goes_stale_and_stops_locking(): void
+    {
+        $id = $this->journal();
+        $first = EditGuard::claim('journal', $id, $this->ali->userid);
+
+        // Ali's browser crashed: the goodbye never came and nothing renewed the row for longer than the timeout
+        $old = now()->subMinutes(EditGuard::ttlMinutes() + 1)->format('Y-m-d H:i:s');
+        DB::table('tbl_edit_presence')->where('doc', 'journal')->where('doc_id', $id)->update(['opened_at' => $old, 'seen_at' => $old]);
+        $this->assertNull(EditGuard::holder('journal', $id), 'a stale row holds nothing');
+        $this->assertNull(EditGuard::lockedBy('journal', $id, $this->sara->userid));
+        $this->assertFalse(EditGuard::touch('journal', $id, $this->ali->userid, $first['claim']), 'a stale claim is not revived');
+
+        // Sara opens it: hers, editable; the stale row is cleared away
+        $sara = EditGuard::claim('journal', $id, $this->sara->userid);
+        $this->assertFalse($sara['locked']);
+        $this->assertSame(1, DB::table('tbl_edit_presence')->where('doc', 'journal')->where('doc_id', $id)->count());
+
+        // Ali comes back and reloads: Sara holds it now, Ali's page is read-only
+        $this->assertTrue(EditGuard::claim('journal', $id, $this->ali->userid)['locked']);
+        $this->assertSame((int) $this->sara->userid, EditGuard::holder('journal', $id)['user_id']);
+
+        // the touch endpoint renews only the caller's own fresh claim
+        $this->actingAs($this->sara)->post('/ajax/ajaxeditpresence', ['token' => EditGuard::token('journal', $id), 'touch' => 1, 'claim' => $sara['claim']])
+            ->assertOk()->assertJson(['alive' => true]);
     }
 
     public function test_two_users_opening_at_the_same_moment_get_one_holder(): void
