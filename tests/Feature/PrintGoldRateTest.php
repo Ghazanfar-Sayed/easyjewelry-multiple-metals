@@ -168,6 +168,27 @@ class PrintGoldRateTest extends TestCase
         }
     }
 
+    /**
+     * User decision (awjb12's print is the model): a hedged Unfix bill prints its OWN figures — Credited
+     * AED = its total making, Credited Metal = its pure grams, type "Purchase Voucher Unfix", no hedge
+     * line. The hedge fixing is a separate document with its own print and statement row.
+     */
+    public function test_a_hedged_unfix_bill_prints_its_own_credit_not_the_hedge(): void
+    {
+        $id = $this->bill();
+        DB::table('tbl_bill')->where('id', $id)->update(['billhedgetype' => 1]);
+        $this->row('tbl_fix_metal', ['type' => 0, 'fixingrefnumber' => 'Bill #'.$id, 'metalozrate' => self::OZ, 'metalgrate' => 500, 'metalexchangerate' => self::FX,
+            'date' => '2026-11-28', 'party' => $this->supplier, 'currency' => 1, 'exchangerate' => 1, 'memo' => 'Bill #'.$id, 'pweight' => 1000, 'amount' => 500000,
+            'branch' => 1, 'bill_id' => $id]);
+
+        foreach (['/bill?id='.$id, '/bill?id='.$id.'&layout=wholesale', '/admin/print/bill/'.$id, '/admin/print/bill/'.$id.'?layout=wholesale'] as $url) {
+            $html = $this->get($url)->assertOk()->getContent();
+            $this->assertStringContainsString('Purchase Voucher Unfix', $html, $url);
+            $this->assertStringNotContainsString('Hedged', $html, $url);
+            $this->assertMatchesRegularExpression('~Credited AED\s*</strong></td>\s*<td[^>]*>20,000.00</td>\s*<td[^>]*>Twenty Thousand</td>~', $html, $url);
+            $this->assertMatchesRegularExpression('~Credited Metal \(g\)</strong></td>\s*<td[^>]*>1,000.0+</td>\s*<td[^>]*>One Thousand</td>~', $html, $url);        }
+    }
+
     public function test_the_metal_voucher_print_shows_aed_per_gram_in_both_uis(): void
     {
         $id = $this->metalVoucher();

@@ -17,11 +17,6 @@
     $tax = ($type ?? null) == 2 ? null : \App\Support\TaxInvoice::for('bill', $rowbill, $rowparty ?? null, $rowbranch ?? null);
     // Only in the FTA tax-invoice print (?format=fta); the everyday print is the existing bill layout
     $selfBilled = \App\Support\TaxInvoice::ftaLayout() && ($tax?->selfBilled ?? false);
-    // A hedged Unfix bill prints what the party ledger holds (App\Support\HedgePrint): making +
-    // fixing amount in money, the un-hedged grams in metal; anything else prints as before.
-    $hedge = \App\Support\HedgePrint::for('bill', $rowbill);
-    $partymoney = $hedge?->money ?? (float) $rowbill->totalmaking;
-    $partygrams = $hedge?->grams ?? (float) $rowbill->totalpweight;
 @endphp
 
 @section('title', $shortcut.'-'.$rowbill->id)
@@ -163,7 +158,7 @@
             <div class="column" style="margin-inline-start:8%;margin-top:0%">
 
                 <br>
-                | <b>{{ pt('Type') }}</b> : {{ $hedge ? $hedge->typeLabel($typeuf) : pt($typeuf) }}
+                | <b>{{ pt('Type') }}</b> : {{ pt($typeuf) }}
                 <br>
                 <br>
                 | <b>{{ $selfBilled ? pt('Self-Billed Invoice #') : pt($title1.' #') }}</b> : {{ $selfBilled ? \App\Support\TaxInvoice::selfBilledNumber($rowbill) : $rowbill->id }}
@@ -240,21 +235,15 @@
 
                 <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited :currency', ['currency' => $currencyabb]) }} </strong></td>
-                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format($partymoney, $amountaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format($partymoney)) }}</td>
+                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking, $amountaccuracy) }}</td>
+                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalmaking)) }}</td>
                 </tr>
 
                 <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited Metal (g)') }}</strong></td>
-                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format($partygrams, $weightaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format($partygrams)) }}</td>
+                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
+                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowbill->totalpweight)) }}</td>
                 </tr>
-
-                @if ($hedge)
-                <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="10" style="border-bottom:1px solid black; border-inline-start: 1px solid black;">{!! $hedge->rateHtml('panel') !!}</td>
-                </tr>
-                @endif
 
             @else
 
