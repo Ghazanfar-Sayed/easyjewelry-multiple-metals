@@ -204,7 +204,7 @@
 
         <br>
          <div style="text-align: center;">
-            <i class="fa fa-graph" aria-hidden="true"></i> | <span ><font size="-1"> <strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowtransaction->metalozrate, (int) $amount_accuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format((float) $rowtransaction->metalgrate / (float) $usd_aed_rate, (int) $amount_accuracy) }}/{{ pt('g') }}</font> </strong></span>
+            <i class="fa fa-graph" aria-hidden="true"></i> | <span ><font size="-1"> <strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowtransaction->metalozrate, (int) $amount_accuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format(\App\Support\PrintGoldRate::gram($rowtransaction), (int) $amount_accuracy) }}/{{ pt('g') }}</font> </strong></span>
         </div>
         <br>
 

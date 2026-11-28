@@ -8,7 +8,6 @@
     $widelogopic = asset('assets/logo/'.cfg('widelogopicid').'.png');
     $amountaccuracy = (int) cfg('amount_accuracy');
     $weightaccuracy = (int) cfg('weight_accuracy');
-    $usdaedrate = (float) cfg('usd_aed_rate');
 @endphp
 
 @section('title', $prefix.$rowtransaction->id)
@@ -165,7 +164,7 @@
 
         <br>
         <div style="text-align: center;">
-            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowtransaction->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format((float) $rowtransaction->metalgrate / $usdaedrate, $amountaccuracy) }}/{{ pt('g') }}</strong></span>
+            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowtransaction->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format(\App\Support\PrintGoldRate::gram($rowtransaction), $amountaccuracy) }}/{{ pt('g') }}</strong></span>
         </div>
         <br>
 

@@ -16,13 +16,17 @@
     // Legacy: $count = 1; $totalrow = 8; the 8th row carries the bottom border.
     $detailcount = count($invoicedetails);
     $fillerrows = max(0, 8 - $detailcount);
-    // Legacy: $rowinvoice->metalgrate / $usd_aed_rate, printed with an "AED" prefix although
-    // metalgrate is already the AED gram rate (so the figure is really USD/g). Kept as legacy
-    // prints it; a 0 rate would be a fatal division in PHP 8, hence the guard.
-    $gramrate = (float) $usd_aed_rate != 0.0 ? (float) $rowinvoice->metalgrate / (float) $usd_aed_rate : 0.0;
+    // The gold-rate line's AED per pure gram, from the invoice's own stored rates (App\Support\PrintGoldRate).
+    // Legacy printed metalgrate / usd_aed_rate, which is US$ per gram, under "AED".
+    $gramrate = \App\Support\PrintGoldRate::gram($rowinvoice);
     // FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars)
     $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null);
     $fta = \App\Support\TaxInvoice::ftaLayout(); // ?format=fta: the FTA tax-invoice print; without it the existing layout
+    // A hedged Unfix invoice prints what the party ledger holds (App\Support\HedgePrint): making +
+    // fixing amount in money, the un-hedged grams in metal; anything else prints as before.
+    $hedge = \App\Support\HedgePrint::for('invoice', $rowinvoice);
+    $partymoney = $hedge?->money ?? (float) $rowinvoice->totalmaking;
+    $partygrams = $hedge?->grams ?? (float) $rowinvoice->totalpweight;
 @endphp
 
 @section('title'){{ $shortcut.'-'.$rowinvoice->id }}@endsection
@@ -208,7 +212,7 @@
             <div class="column" style="margin-inline-start:12%;margin-top:0%">
 
                 <br>
-                | <b>{{ pt('Type') }}</b> : {{ pt($typeuf) }}
+                | <b>{{ pt('Type') }}</b> : {{ $hedge ? $hedge->typeLabel($typeuf) : pt($typeuf) }}
                 <br>
                 <br>
                 | <b>{{ pt('Invoice #') }}</b> : {{ $shortcut.'-'.$rowinvoice->id }}
@@ -322,7 +326,7 @@
 
             <tr style="border:0px">
                 <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Party Amount') }} </strong></td>
-                <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
+                <td colspan="1" style="border-bottom:1px solid black;">{{ number_format($partymoney, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
             <tr style="border:0px">
@@ -334,15 +338,21 @@
 
                 <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited :currency', ['currency' => $currencyabb]) }} </strong></td>
-                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalmaking, $amountaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalmaking)) }}</td>
+                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format($partymoney, $amountaccuracy) }}</td>
+                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format($partymoney)) }}</td>
                 </tr>
 
                 <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited GOLD(g)') }}</strong></td>
-                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalpweight, $weightaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalpweight)) }}</td>
+                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format($partygrams, $weightaccuracy) }}</td>
+                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format($partygrams)) }}</td>
                 </tr>
+
+                @if ($hedge)
+                <tr style="border:0px;border-top: 1px solid black">
+                    <td colspan="10" style="border-bottom:1px solid black; border-inline-start: 1px solid black;">{!! $hedge->rateHtml('panel') !!}</td>
+                </tr>
+                @endif
 
             @elseif (($rowinvoice->salesreturntype ?? null) == 1)
 
