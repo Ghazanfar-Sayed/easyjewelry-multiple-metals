@@ -89,6 +89,17 @@ class PrintGoldRateTest extends TestCase
         return $id;
     }
 
+    /** Hedge the document: its fixing row at the document's rates (what DocumentFixing raises). */
+    private function hedge(string $kind, int $id): void
+    {
+        $table = $kind === 'bill' ? 'tbl_bill' : 'tbl_invoice';
+        $row = DB::table($table)->where('id', $id)->first();
+        DB::table($table)->where('id', $id)->update([$kind.'hedgetype' => 1]);
+        $this->row('tbl_fix_metal', ['type' => $kind === 'bill' ? 0 : 1, 'party' => $row->party, 'pweight' => 1000, 'amount' => 500000, 'metalozrate' => $row->metalozrate,
+            'metalgrate' => $row->metalgrate, 'metalexchangerate' => $row->metalexchangerate, 'date' => $row->date, 'currency' => 1, 'exchangerate' => 1,
+            'memo' => ucfirst($kind).' #'.$id, 'fixingrefnumber' => ucfirst($kind).' #'.$id, 'branch' => 1, $kind.'_id' => $id]);
+    }
+
     private function metalVoucher(): int
     {
         $id = $this->row('tbl_transaction_metal_main', ['type' => 1, 'date' => '2026-11-28', 'party' => $this->supplier, 'branch' => 1,
@@ -139,6 +150,8 @@ class PrintGoldRateTest extends TestCase
 
         $this->assertAedGram('/billremovedpart?id='.$id);
         $this->assertAedGram('/admin/print/bill/'.$id.'/removed-part');
+        // the hedge voucher prints the fixing rows of a hedged bill (App\Support\DocumentHedgeVoucher)
+        $this->hedge('bill', $id);
         $this->assertAedGram('/billhedgevoucher?id='.$id);
         $this->assertAedGram('/admin/print/bill/'.$id.'/hedge-voucher');
     }
@@ -149,6 +162,7 @@ class PrintGoldRateTest extends TestCase
 
         $this->assertAedGram('/invoice?id='.$id.'&layout=wholesale');
         $this->assertAedGram('/admin/print/invoice/'.$id.'?layout=wholesale');
+        $this->hedge('invoice', $id);
         $this->assertAedGram('/hedgevoucher?id='.$id);
         $this->assertAedGram('/admin/print/invoice/'.$id.'/hedge-voucher');
     }

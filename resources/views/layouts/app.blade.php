@@ -2710,16 +2710,16 @@ $(document).ready(function(){
     return $hedge.length > 0 && String($hedge.val()) === '1';
   };
 
-  // Unfix + Hedge (App\Support\HedgeFixing): the VAT is on the making only, as on any Unfix document
-  // (decision 2026-11-28) — the hedge's fixing prices the gold VAT-free. The retail bill / invoice pages
-  // work a line's VAT out of its subtotal (metal value + making), so their totalcalc() loop calls this
-  // first: on a hedged Unfix document each line's VAT = its making x the VAT rate (none on a tax-free
-  // document or a line without VAT), its total = subtotal + that VAT — what the server stores
-  // (ClassicDocumentInput / InvoiceMath). A total being typed keeps its figure: the subtotal is solved
+  // Hedge, Unfix or Fix (App\Support\HedgeFixing::vatOnMaking()): the VAT is on the making only, as on any
+  // Unfix document (decisions 2026-11-28 / 2026-11-29) — the hedge's fixing carries the metal value VAT-free.
+  // The retail bill / invoice pages work a line's VAT out of its subtotal (metal value + making), so their
+  // totalcalc() loop calls this first: on a hedged document each line's VAT = its making x the VAT rate
+  // (none on a tax-free document or a line without VAT), its total = subtotal + that VAT — what the server
+  // stores (ClassicDocumentInput / InvoiceMath). A total being typed keeps its figure: the subtotal is solved
   // from it (subtotal = (total + rate x metal value) / (1 + rate)), the making follows.
   window.ejHedgeMakingVat = function (taxField, vatRate, accuracy) {
-    var hedged = window.ejIsUnfix() && window.ejIsHedged();
-    // switched away from Unfix + Hedge: the lines go back to the page's own VAT (subtotal x rate) once
+    var hedged = window.ejIsHedged();
+    // switched away from Hedge: the lines go back to the page's own VAT (subtotal x rate) once
     var restore = ! hedged && window.ejHedgeMakingVatOn === true;
     window.ejHedgeMakingVatOn = hedged;
     if (! hedged && ! restore) {

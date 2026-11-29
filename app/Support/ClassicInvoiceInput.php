@@ -173,7 +173,7 @@ class ClassicInvoiceInput
             'invoicetax' => $request->input('invoicetax', 1),
             // the page's "Karat Rates" / "Manual Rate" button (partials/karat-link); absent = connected
             KaratPricing::SWITCH => $request->input(KaratPricing::SWITCH, 1),
-            // Unfix + Hedge: the lines' VAT on the making only (App\Support\HedgeFixing)
+            // Hedge (Unfix or Fix): the lines' VAT on the making only (App\Support\HedgeFixing)
             'invoicetype' => $request->input('invoicetype'),
             'invoicehedgetype' => $request->input('invoicehedgetype'),
             'roundingamount' => $request->input('roundingamount', 0),

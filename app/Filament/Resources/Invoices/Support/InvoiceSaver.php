@@ -323,7 +323,7 @@ class InvoiceSaver
             : InvoiceMath::invoiceTotalMaking($subtotalmaking, $data['invoicetax'] ?? 1);
         // an Unfix invoice's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat);
         // a hedged one is taxed the same way, on the making only (App\Support\HedgeFixing)
-        return [$subtotalmaking, MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $subtotalmaking, (float) $totalmaking)];
+        return [$subtotalmaking, MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $subtotalmaking, (float) $totalmaking, $data['invoicehedgetype'] ?? null)];
     }
 
     protected static function insertLines(int $invoiceId, array $items, int $branch): void

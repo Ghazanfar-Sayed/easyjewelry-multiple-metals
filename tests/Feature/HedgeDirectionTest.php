@@ -196,24 +196,30 @@ class HedgeDirectionTest extends TestCase
         $this->assertTrue(HedgeFixing::raises(HedgeFixing::FIX, HedgeFixing::HEDGE));
         $this->assertTrue(HedgeFixing::raises(HedgeFixing::UNFIX, HedgeFixing::HEDGE));
         $this->assertFalse(HedgeFixing::raises(HedgeFixing::FIX, HedgeFixing::WITHOUT));
-        // VAT on the making only: Unfix + Hedge only, a hedged Fix document keeps its Fix VAT
-        $this->assertTrue(HedgeFixing::unfixHedged(HedgeFixing::UNFIX, HedgeFixing::HEDGE));
-        $this->assertFalse(HedgeFixing::unfixHedged(HedgeFixing::FIX, HedgeFixing::HEDGE));
+        // VAT on the making only: any hedged document, Unfix or Fix (2026-11-29); only Fix W/O Hedge on the subtotal
+        $this->assertTrue(HedgeFixing::vatOnMaking(HedgeFixing::UNFIX, HedgeFixing::HEDGE));
+        $this->assertTrue(HedgeFixing::vatOnMaking(HedgeFixing::FIX, HedgeFixing::HEDGE));
+        $this->assertFalse(HedgeFixing::vatOnMaking(HedgeFixing::FIX, HedgeFixing::WITHOUT));
+        $this->assertTrue(HedgeFixing::taxedOnSubtotal(HedgeFixing::FIX, HedgeFixing::WITHOUT));
+        $this->assertFalse(HedgeFixing::taxedOnSubtotal(HedgeFixing::FIX, HedgeFixing::HEDGE));
+        $this->assertFalse(HedgeFixing::taxedOnSubtotal(HedgeFixing::UNFIX, HedgeFixing::WITHOUT));
+        $this->assertTrue(HedgeFixing::taxedOnSubtotal(HedgeFixing::FIX, null), 'a return (no hedge column) keeps its Fix rule');
         $this->assertNull(HedgeFixing::problem(HedgeFixing::FIX, HedgeFixing::HEDGE, self::RATE, 'bill'));
     }
 
     /**
-     * The client's sample (Fix purchase + "Sales Fixing Hedge Voucher"): a big taxed Fix bill hedged. The
-     * bill keeps its Fix VAT (on the whole subtotal), the Sell fixing carries the metal value V without
-     * VAT, the supplier ends owed the grams and making + VAT in money. The mirror for a taxed Fix invoice.
+     * The client's sample (Fix purchase + "Sales Fixing Hedge Voucher"): a big taxed Fix bill hedged. Since
+     * 2026-11-29 the bill is taxed on its making only, like the legacy Tax Bill (MPF-1443: "Making Amount VAT
+     * (5%)"), the Sell fixing carries the metal value V without VAT, the supplier ends owed the grams and
+     * making + VAT in money. The mirror for a taxed Fix invoice.
      */
-    public function test_a_hedged_taxed_fix_document_keeps_its_fix_vat_in_both_uis(): void
+    public function test_a_hedged_taxed_fix_document_is_taxed_on_its_making_in_both_uis(): void
     {
         $grams = 540000.0;
         $making = 5400.0;
         $v = InvoiceMath::amount(InvoiceMath::retailMetalValue($grams, self::RATE, 1));
         $subtotal = $v + $making;
-        $vat = InvoiceMath::amount($subtotal * 0.05);
+        $vat = InvoiceMath::amount($making * 0.05);
 
         foreach (['classic', 'panel'] as $ui) {
             $supplier = $this->party(2);
@@ -222,7 +228,8 @@ class HedgeDirectionTest extends TestCase
                 : $this->panelBill($supplier, 2, 1, self::RATE, tax: 1, grams: $grams, making: $making)->call('create')->assertHasNoErrors();
             $bill = DB::table('tbl_bill')->where('party', $supplier)->first();
             $this->assertNotNull($bill, $ui.' bill saved');
-            $this->assertEqualsWithDelta($vat, (float) $bill->vat, 0.05, $ui.': the Fix VAT is on the whole subtotal');
+            $this->assertEqualsWithDelta($vat, (float) $bill->vat, 0.005, $ui.': the VAT is on the making only');
+            $this->assertEqualsWithDelta($making + $vat, (float) $bill->totalmaking, 0.005, $ui.': total making = making + VAT');
             $this->assertEqualsWithDelta($subtotal + $vat, (float) $bill->total, 0.05, $ui.': total');
             $fixings = DB::table('tbl_fix_metal')->where('bill_id', $bill->id)->get();
             $this->assertCount(1, $fixings, $ui.': one fixing');
@@ -253,7 +260,8 @@ class HedgeDirectionTest extends TestCase
                 : $this->panelInvoice($customer, 2, 1, self::RATE, tax: 1, grams: $grams, making: $making)->call('create')->assertHasNoErrors();
             $invoice = DB::table('tbl_invoice')->where('party', $customer)->first();
             $this->assertNotNull($invoice, $ui.' invoice saved');
-            $this->assertEqualsWithDelta($vat, (float) $invoice->vat, 0.05, $ui.': invoice Fix VAT');
+            $this->assertEqualsWithDelta($vat, (float) $invoice->vat, 0.005, $ui.': invoice VAT on the making only');
+            $this->assertEqualsWithDelta($making + $vat, (float) $invoice->totalmaking, 0.005, $ui.': invoice total making = making + VAT');
             $fixings = DB::table('tbl_fix_metal')->where('invoice_id', $invoice->id)->get();
             $this->assertCount(1, $fixings);
             $this->assertSame(HedgeFixing::BUY, (int) $fixings[0]->type, $ui.': a Buy fixing');

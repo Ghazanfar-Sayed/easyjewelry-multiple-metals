@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\Countries;
+use App\Support\HedgeFixing;
 use App\Support\ReturnNote;
 use App\Support\SoftwareIdentity;
 use App\Support\TaxCodeStamper;
@@ -243,14 +244,15 @@ class FafExportService
             ->selectRaw("h.id, h.date, h.{$typeColumn} as doctype, h.{$taxColumn} as tax, h.{$refColumn} as ref, h.exchangerate as rate,"
                 ." c.currency_abbreviation as currency, c.primary_currency as base{$customs}{$debit},"
                 .' p.party_name, p.trn, p.country,'
-                .' d.description, d.subtotal, d.totalmaking, d.vat, d.vat_code')
+                .' d.description, d.subtotal, d.totalmaking, d.vat, d.vat_code,'
+                .' case when '.HedgeFixing::taxedOnSubtotalSql('h', $typeColumn, HedgeFixing::COLUMNS[$header] ?? null).' then 1 else 0 end as onsubtotal')
             ->get();
 
         $lines = [];
         $lineNo = [];
         foreach ($rows as $r) {
-            // the value of a line: Fix its subtotal, Unfix (hedged or not: App\Support\HedgeFixing) its making
-            $fix = (int) $r->doctype === 2;
+            // the value of a line: Fix W/O Hedge its subtotal, Unfix or hedged (App\Support\HedgeFixing) its making
+            $fix = (int) $r->onsubtotal === 1;
             $rate = (float) $r->rate ?: 1.0;
             $fcy = (float) ($fix ? $r->subtotal : $r->totalmaking) * $sign;
             $vatFcy = ((int) $r->tax === 1 ? (float) $r->vat : 0.0) * $sign;

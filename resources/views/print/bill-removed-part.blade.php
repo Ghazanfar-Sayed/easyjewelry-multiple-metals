@@ -15,6 +15,9 @@
     $amountaccuracy = (int) cfg('amount_accuracy');
     $weightaccuracy = (int) cfg('weight_accuracy');
     $vatrate = (float) cfg('vat_rate');
+    // a hedged bill: its Hedge Voucher replaces the legacy 2nd page (App\Support\DocumentHedgeVoucher)
+    $hvPages = ($type ?? null) == 2 ? [] : \App\Support\DocumentHedgeVoucher::pages('bill', $rowbill);
+    $vatOnMaking = ! \App\Support\HedgeFixing::taxedOnSubtotal(($type ?? null) == 2 ? ($rowbill->purchasereturntype ?? null) : ($rowbill->billtype ?? null), ($type ?? null) == 2 ? null : ($rowbill->billhedgetype ?? null));
     $currencyabb = fetchcurrencyabb($rowbill->currency);
     // Legacy: $count = 1; $totalrow = 10; while ($count <= $totalrow) { ... }
     $fillerrows1 = max(0, 10 - count($billdetails));
@@ -207,8 +210,11 @@
                     <td>{{ number_format((float) $rowbilldetails->subtotal - (float) $rowbilldetails->totalmaking, $amountaccuracy) }}</td>
                     <td>{{ number_format((float) $rowbilldetails->unitmaking, $amountaccuracy) }}</td>
                     <td>{{ number_format((float) $rowbilldetails->totalmaking, $amountaccuracy) }}</td>
-                    <td>{{ number_format((float) $rowbilldetails->totalmaking * ($vatrate / 100), $amountaccuracy) }}</td>
-                    <td>{{ number_format(((float) $rowbilldetails->totalmaking * ($vatrate / 100)) + (float) $rowbilldetails->totalmaking, $amountaccuracy) }}</td>
+                    {{-- "Making Amount VAT": the line's stored VAT where the bill is taxed on its making (Unfix, or hedged:
+                             App\Support\HedgeFixing), so it agrees with the totals; the legacy making x rate on a Fix bill W/O Hedge --}}
+                    @php($linevat = $vatOnMaking ? (float) $rowbilldetails->vat : (float) $rowbilldetails->totalmaking * ($vatrate / 100))
+                    <td>{{ number_format($linevat, $amountaccuracy) }}</td>
+                    <td>{{ number_format($linevat + (float) $rowbilldetails->totalmaking, $amountaccuracy) }}</td>
                 </tr>
             @endforeach
 
@@ -335,6 +341,11 @@
     </div>
 
     {{-- second page: hedge voucher --}}
+@if ($hvPages !== [])
+    {{-- a hedged bill: the Hedge Voucher of its fixing rows (App\Support\DocumentHedgeVoucher) replaces the legacy page,
+         which printed the bill's own figures as a "Sale Hedge Voucher" whatever the direction --}}
+    @include('print.partials.hedge-voucher', ['hvKind' => 'bill', 'hvDocument' => $rowbill, 'hvParty' => $rowparty ?? null, 'hvBranch' => $rowbranch ?? null, 'hvDueDate' => $duedatecalc ?? null, 'hvPages' => $hvPages])
+@else
     <div class="page">
 
         <div class="row" style="height:115px">
@@ -510,6 +521,8 @@
         </div>
 
     </div>
+
+@endif
 
     {{-- third page: purchase bill (metal amount only) --}}
     <div class="page">

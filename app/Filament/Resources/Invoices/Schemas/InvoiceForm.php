@@ -226,8 +226,8 @@ class InvoiceForm
                 ->helperText('Fix = priced now · Unfix = metal weight owed')
                 ->default(fn ($livewire) => $wholesale ? self::wholesaleType(self::pageBranch($livewire)) : 2)
                 ->live()
-                // a hedged Unfix invoice's VAT is on the making only, a hedged Fix one keeps its Fix VAT
-                // (App\Support\HedgeFixing): the lines follow the type
+                // a hedged invoice's VAT (Unfix or Fix) is on the making only, a Fix one W/O Hedge on its
+                // subtotal (App\Support\HedgeFixing): the lines follow the type
                 ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
 
             'invoicehedgetype' => Select::make('invoicehedgetype')
@@ -241,7 +241,7 @@ class InvoiceForm
                     ? 'Hedge buys the metal back at the Rate (Ounce): the customer owes the grams instead of its price'
                     : 'Hedge fixes the gold at the Rate (Ounce): the customer owes its price instead of grams')
                 ->default(fn ($livewire) => $wholesale ? self::wholesaleHedge(self::pageBranch($livewire)) : 2)
-                // Unfix + Hedge: the VAT of every line on its making only (InvoiceMath, header 'hedged')
+                // Hedge (Unfix or Fix): the VAT of every line on its making only (InvoiceMath, header 'hedged')
                 ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
 
             'invoicetax' => Select::make('invoicetax')

@@ -358,7 +358,9 @@ class PostingService
             // VatRegisterService::documentVat(): Fix total − subtotal + roundoff, Unfix totalmaking − subtotalmaking, taxable documents only
             $vat = "(case when h.{$taxColumn} = 1 then (case when h.{$fixColumn} = 2 then h.total - h.subtotal + h.roundoff else h.totalmaking - h.subtotalmaking end) else 0 end) * h.exchangerate";
             // the money of the document: Fix its total, Unfix its total making (making + VAT; a hedged one's
-            // metal value is in its VAT-free fixing, not in the document: App\Support\HedgeFixing)
+            // metal value is in its VAT-free fixing, not in the document: App\Support\HedgeFixing). A hedged Fix
+            // document is its total too (the Tax Bill's "Total Bill Amount"); its VAT, total − subtotal, is the VAT
+            // on its making since 2026-11-29, so its net holds the metal value untaxed
             $total = "(case when h.{$fixColumn} = 2 then h.total else h.totalmaking end) * h.exchangerate";
             $query->selectRaw("{$vat} as vat, {$total} - {$vat} as net, {$total} as total");
         }

@@ -715,9 +715,9 @@ $.ajax({
 
 
                         var subtotal = (Number(totalmaking) + Number(metalvalue)) / Number($('#exchangerateeditbill').val().replace(/,/g,''));
-                        // Unfix + Hedge: the VAT is on the making only (in the document currency, as the wholesale
+                        // Hedge (Unfix or Fix): the VAT is on the making only (in the document currency, as the wholesale
                         // invoice page always did), the hedge's fixing prices the gold VAT-free (App\Support\HedgeFixing)
-                        var vat = (window.ejIsUnfix() && window.ejIsHedged()
+                        var vat = (window.ejIsHedged()
                           ? Number(totalmaking) / Number($('#exchangerateeditbill').val().replace(/,/g,''))
                           : subtotal) *  (vat_rate/100);
                         var total = subtotal + vat;
