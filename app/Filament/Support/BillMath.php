@@ -32,8 +32,8 @@ use App\Support\TaxCodeOverride;
  *   totalmaking  = subtotalmaking * (1 + vat_rate/100) when billtax = 1 (store() did this)
  *   total        = sum(line total) - roundoff
  *
- * Unfix + Hedge (App\Support\HedgeFixing, header 'hedged'): the VAT is on the making only, as on any
- * Unfix bill (decision 2026-11-28); the hedge's Buy fixing prices the gold VAT-free:
+ * Hedge, Unfix or Fix (App\Support\HedgeFixing, header 'hedged'): the VAT is on the making only, as on any
+ * Unfix bill (decisions 2026-11-28 / 2026-11-29); the hedge's fixing carries the metal value VAT-free:
  *   retail       vat = totalmaking * rate/100 ; total = subtotal + vat
  *                (typing "total": subtotal = (total + rate/100 * metalvalue) / (1 + rate/100))
  *   wholesale    vat = (totalmaking / exchangerate) * rate/100 ; total = subtotal + vat
@@ -217,7 +217,7 @@ final class BillMath
      *
      * @param  array<string, mixed>  $line
      * @param  array<string, mixed>  $header  billtax, metalozrate, exchangerate, karatrates (bool, default true),
-     *                                        hedged (Unfix + Hedge: VAT on the making only, default false)
+     *                                        hedged (Hedge, Unfix or Fix: VAT on the making only, default false)
      * @param  string|null  $trigger  'total' = the retail line's total was typed (its subtotal is solved from it)
      * @return array<string, mixed>
      */
@@ -249,12 +249,12 @@ final class BillMath
             $line['unitmaking'] = self::wholesaleUnitMaking($line['totalmaking'], $line['gweight']);
             $line = array_merge($line, self::wholesaleAmounts($line['totalmaking'], $metalvalue, $header['exchangerate'] ?? 1, $rate));
             if ($hedged) {
-                // Unfix + Hedge: the VAT on the making only, in the document currency
+                // Hedge (Unfix or Fix): the VAT on the making only, in the document currency
                 $line['vat'] = self::a(self::div($line['totalmaking'], self::n($header['exchangerate'] ?? 1)) * ($rate / 100));
                 $line['total'] = self::a($line['subtotal'] + $line['vat']);
             }
         } elseif ($hedged) {
-            // Unfix + Hedge: the VAT on the making only (see the class comment)
+            // Hedge (Unfix or Fix): the VAT on the making only (see the class comment)
             $line['subtotal'] = $trigger === 'total'
                 ? self::a((self::n($line['total'] ?? 0) + ($rate / 100) * $metalvalue) / (1 + $rate / 100))
                 : self::a(self::n($line['subtotal'] ?? 0));

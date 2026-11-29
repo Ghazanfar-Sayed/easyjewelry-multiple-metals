@@ -27,8 +27,9 @@ use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * A hedged Unfix bill / invoice (App\Support\HedgeFixing) is taxed on its making only, like any Unfix
- * document (decision 2026-11-28, reversing the 2026-11-27 "taxed like Fix" rule): each line's VAT = 5% of
+ * A hedged bill / invoice, Unfix (decision 2026-11-28, reversing the 2026-11-27 "taxed like Fix" rule) or Fix
+ * (2026-11-29, the legacy Tax Bill), is taxed on its making only (App\Support\HedgeFixing), like any Unfix
+ * document: each line's VAT = 5% of
  * its making (none on a zero-rated line), the document VAT is their sum, its total making = making + VAT,
  * and the fixing carries the metal value VAT-free. One case = a fresh party, 100 g pure, making 500,
  * Rate (Ounce) 2,000 (metal value V = 23,624.35):
@@ -42,7 +43,8 @@ use Tests\TestCase;
  * VAT, the party's money and grams, the line codes, the Trial Balance VAT Payable, the VAT registers,
  * the VAT return boxes, the FTA Audit File rows and the e-invoicing register of the hedged document
  * equal those of the same Unfix document without a hedge, except that its party is owed / owes the
- * metal value instead of the grams; a Fix document is unchanged. The demo's Bill #2 (1,000 g at
+ * metal value instead of the grams; a hedged Fix document ("FixHedge") has the same VAT everywhere, its party
+ * owes / is owed the grams and making + VAT; a Fix document W/O Hedge is unchanged. The demo's Bill #2 (1,000 g at
  * 500 AED/g, making 20,000) comes out at VAT 1,000, total making 21,000, the supplier credited 521,000
  * and 0 g. Supplier credit may settle a hedged bill in full (V + making + VAT). Rolled back:
  *
@@ -106,7 +108,7 @@ class HedgeVatMakingOnlyTest extends TestCase
         foreach (['bill', 'invoice'] as $kind) {
             foreach (['classic', 'panel'] as $ui) {
                 foreach (['SR', 'ZR', 'RC'] as $vat) {
-                    foreach (['Fix', 'Hedge', 'Unfix', 'Credit', 'Demo'] as $doc) {
+                    foreach (['Fix', 'Hedge', 'FixHedge', 'Unfix', 'Credit', 'Demo'] as $doc) {
                         $key = "{$kind} {$ui} {$vat} {$doc}";
                         $registered = $vat === 'RC' || $kind === 'bill';
                         $this->parties[$key] = $this->row('tbl_party', ['party_name' => 'HVF '.$key.' '.uniqid(), 'type' => $kind === 'bill' || $vat === 'RC' ? 2 : 1,
@@ -130,7 +132,7 @@ class HedgeVatMakingOnlyTest extends TestCase
 
     // ------------------------------------------------------------------ the VAT of every case
 
-    public function test_a_hedged_unfix_document_is_taxed_on_its_making_only_in_both_uis(): void
+    public function test_a_hedged_document_unfix_or_fix_is_taxed_on_its_making_only_in_both_uis(): void
     {
         $v = $this->value;
         $m = self::MAKING;
@@ -138,7 +140,7 @@ class HedgeVatMakingOnlyTest extends TestCase
         foreach (['bill', 'invoice'] as $kind) {
             foreach (['classic', 'panel'] as $ui) {
                 foreach (['SR', 'ZR', 'RC'] as $vat) {
-                    foreach (['Fix', 'Hedge', 'Unfix'] as $doc) {
+                    foreach (['Fix', 'Hedge', 'FixHedge', 'Unfix'] as $doc) {
                         $key = "{$kind} {$ui} {$vat} {$doc}";
                         $created[$key] = $this->create($kind, $ui, $vat, $doc, $this->parties[$key]);
                         $this->assertNotNull($created[$key], $key.' is saved');
@@ -157,6 +159,7 @@ class HedgeVatMakingOnlyTest extends TestCase
                     $fix = $facts["{$kind} {$ui} {$vat} Fix"];
                     $hedge = $facts["{$kind} {$ui} {$vat} Hedge"];
                     $unfix = $facts["{$kind} {$ui} {$vat} Unfix"];
+                    $fixHedge = $facts["{$kind} {$ui} {$vat} FixHedge"];
                     $label = "{$kind} {$ui} {$vat}";
                     $tax = $vat === 'SR' ? round(($v + $m) * 0.05, 2) : 0.0;
                     $makingTax = $vat === 'SR' ? round($m * 0.05, 2) : 0.0;
@@ -185,6 +188,26 @@ class HedgeVatMakingOnlyTest extends TestCase
                     if ($hedge['faf'] !== []) {
                         $this->assertEqualsWithDelta($m, $hedge['faf'][0], 0.01, $label.' Hedge: the audit file values the making');
                         $this->assertEqualsWithDelta($makingTax, $hedge['faf'][1], 0.01, $label.' Hedge: the audit file VAT');
+                    }
+
+                    // a hedged Fix document (2026-11-29): VAT on the making only, everywhere; the party owes / is owed the
+                    // grams (its fixing books the metal back) and making + VAT in money
+                    $this->assertEqualsWithDelta($makingTax, $fixHedge['vat'], 0.005, $label.' FixHedge: tbl_*.vat');
+                    $this->assertEqualsWithDelta($makingTax, $fixHedge['linevat'], 0.005, $label.' FixHedge: the line VAT');
+                    $this->assertEqualsWithDelta($makingTax, $fixHedge['docvat'], 0.005, $label.' FixHedge: document VAT (total − subtotal + roundoff)');
+                    $this->assertEqualsWithDelta($m + $makingTax, $fixHedge['totalmaking'], 0.01, $label.' FixHedge: total making = making + VAT');
+                    $this->assertEqualsWithDelta($v + $m + $makingTax, $fixHedge['total'], 0.01, $label.' FixHedge: total = V + making + VAT');
+                    $this->assertEqualsWithDelta($sign * ($m + $makingTax), $fixHedge['money'], 0.01, $label.' FixHedge: party money = making + VAT');
+                    $this->assertEqualsWithDelta($sign * self::GRAMS, $fixHedge['grams'], 0.001, $label.' FixHedge: the grams owed');
+                    $this->assertEqualsWithDelta($v, $fixHedge['fixing'], 0.01, $label.' FixHedge: the fixing carries the metal value only');
+                    $this->assertEqualsWithDelta($vatSign * $makingTax, $fixHedge['tbvat'], 0.005, $label.' FixHedge: Trial Balance VAT Payable');
+                    foreach (['vat', 'docvat', 'codes', 'tbvat', 'zerorated', 'return', 'faf'] as $fact) {
+                        $this->assertEqualsWithDelta($unfix[$fact], $fixHedge[$fact], 0.01, $label.': '.$fact.' of the hedged Fix document = the Unfix document');
+                    }
+                    $this->assertEqualsWithDelta(array_slice($unfix['register'], 0, 2), array_slice($fixHedge['register'], 0, 2), 0.01, $label.' FixHedge: register taxable amount + VAT');
+                    if ($fixHedge['einvoice'] !== []) {
+                        $this->assertEqualsWithDelta($makingTax, $fixHedge['einvoice'][1], 0.01, $label.' FixHedge: e-invoicing register VAT');
+                        $this->assertEqualsWithDelta($v + $m + $makingTax, $fixHedge['einvoice'][2], 0.01, $label.' FixHedge: e-invoicing register total = the document total');
                     }
 
                     // an Unfix document without a hedge: VAT on the making only, grams owed (unchanged)
@@ -395,8 +418,8 @@ class HedgeVatMakingOnlyTest extends TestCase
     /** Saves one document; returns its id, or null when it was refused. */
     private function create(string $kind, string $ui, string $vat, string $doc, int $party, ?float $credit = null): ?int
     {
-        $type = $doc === 'Fix' ? HedgeFixing::FIX : HedgeFixing::UNFIX;
-        $hedge = $doc === 'Hedge' ? HedgeFixing::HEDGE : HedgeFixing::WITHOUT;
+        $type = in_array($doc, ['Fix', 'FixHedge'], true) ? HedgeFixing::FIX : HedgeFixing::UNFIX;
+        $hedge = in_array($doc, ['Hedge', 'FixHedge'], true) ? HedgeFixing::HEDGE : HedgeFixing::WITHOUT;
         $rate = $doc === 'Unfix' ? 0 : self::RATE;
         $tax = $vat === 'RC' ? 2 : 1;
         $item = $this->items[$vat];
@@ -404,8 +427,8 @@ class HedgeVatMakingOnlyTest extends TestCase
         $before = DB::table($table)->where('party', $party)->max('id');
 
         $subtotal = $rate > 0 ? $this->value + self::MAKING : (float) self::MAKING;
-        // what the pages show: a hedged Unfix line's VAT on its making only (window.ejHedgeMakingVat / InvoiceMath)
-        $lineVat = $tax === 1 && $vat === 'SR' ? round(($doc === 'Hedge' ? self::MAKING : $subtotal) * 0.05, 2) : 0.0;
+        // what the pages show: a hedged line's VAT on its making only (window.ejHedgeMakingVat / InvoiceMath)
+        $lineVat = $tax === 1 && $vat === 'SR' ? round(($hedge === HedgeFixing::HEDGE ? self::MAKING : $subtotal) * 0.05, 2) : 0.0;
         $taxable = $vat === 'ZR' ? 2 : 1;
 
         if ($ui === 'classic') {

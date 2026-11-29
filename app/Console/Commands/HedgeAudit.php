@@ -15,11 +15,12 @@ use Illuminate\Support\Facades\DB;
  * hedged Fix one a Sell fixing (type 1, the legacy direction), a hedged Unfix sales invoice a Sell fixing
  * and a hedged Fix one a Buy fixing (the legacy direction), at a rate above 0 — one fixing, or one per
  * metal (tbl_fix_metal.metal_type_id). The old code raised the Fix direction on Unfix documents too (the
- * party's grams were doubled and its money turned the wrong way). A hedged Unfix document is taxed on its making only, like any
- * Unfix document (decision 2026-11-28): each line's VAT = the VAT rate on its making, the total making =
- * making + that VAT. One saved under the 2026-11-27 "taxed like Fix" rule carries the VAT on the metal
- * value too (its VAT and total making are too big) and is listed with the VAT it has and the VAT on
- * its making it gets when saved again.
+ * party's grams were doubled and its money turned the wrong way). A hedged document, Unfix or Fix, is taxed on
+ * its making only, like any Unfix document (decisions 2026-11-28 / 2026-11-29): each line's VAT = the VAT rate
+ * on its making, the total making = making + that VAT. A hedged Unfix one saved under the 2026-11-27 "taxed
+ * like Fix" rule, or a hedged Fix one saved before 2026-11-29 (Fix VAT on the whole subtotal), carries the VAT
+ * on the metal value too (its VAT — and total making — are too big) and is listed with the VAT it has and the
+ * VAT on its making it gets when saved again.
  *
  * Lists every hedged document (and every W/O Hedge document that still has a fixing) that breaks the
  * rule, with what the document and its fixing post to the party now and what they would post saved
@@ -100,12 +101,12 @@ class HedgeAudit extends Command
             // Unfix bill Buy, Fix bill Sell, Unfix invoice Sell, Fix invoice Buy
             $right = HedgeFixing::type($kind, $type);
             $name = ($type === HedgeFixing::FIX ? 'Fix' : 'Unfix').' + Hedge';
-            // what the fixed pages store on a taxed Unfix + Hedge document: each line's VAT on its making only
-            // (none on a line without VAT), the total making = making + that VAT (App\Support\MakingVat)
+            // what the fixed pages store on a taxed hedged document (Unfix or Fix): each line's VAT on its making
+            // only (none on a line without VAT), the total making = making + that VAT (App\Support\MakingVat)
             $ruleMaking = (float) $document->totalmaking;
             $ruleVat = (float) $document->vat;
             $lineCount = 1;
-            if ($hedged && $type === HedgeFixing::UNFIX && (int) $document->{$bill ? 'billtax' : 'invoicetax'} === 1) {
+            if (HedgeFixing::vatOnMaking($type, $document->{$hedgeColumn}) && (int) $document->{$bill ? 'billtax' : 'invoicetax'} === 1) {
                 $lines = DB::table($detailTable)->where($link, $document->id)->get(['totalmaking', 'vat']);
                 $ruleMaking = TaxCodeOverride::totalMaking($lines, (float) $document->subtotalmaking, true);
                 $lineCount = max(1, $lines->count());
@@ -120,7 +121,9 @@ class HedgeAudit extends Command
                 // one fixing per metal is right (a document with lines of several metals)
                 $own->count() > 1 && $own->pluck('metal_type_id')->unique()->count() < $own->count() => $name.' with '.$own->count().' fixings',
                 ! ((float) $document->metalozrate > 0) || ! ((float) $own->sum('amount') > 0) => $name.' at rate 0 (no price fixed)',
-                $vatOnMetal => 'Unfix + Hedge with the VAT on the metal value (2026-11-27 rule)',
+                $vatOnMetal => $type === HedgeFixing::FIX
+                    ? 'Fix + Hedge with the VAT on the metal value (Fix VAT, before 2026-11-29)'
+                    : 'Unfix + Hedge with the VAT on the metal value (2026-11-27 rule)',
                 default => null,
             };
             if ($problem === null) {
@@ -134,14 +137,16 @@ class HedgeAudit extends Command
             ], [0.0, 0.0]);
             $now = [$docGrams + $fixGrams, $docMoney + $fixMoney];
 
-            // saved again through the fixed pages: a hedged document = the document + its fixing the right
-            // way at the document's metal value (subtotal − making); otherwise the document alone
-            // (a hedge at rate 0 is refused until a rate is given)
+            // saved again through the fixed pages: a hedged document = the document (its VAT on the making:
+            // an Unfix one moves the party by its total making, a Fix one by its total, both by the change of
+            // VAT) + its fixing the right way at the document's metal value (subtotal − making); otherwise the
+            // document alone (a hedge at rate 0 is refused until a rate is given)
             $reraise = $hedged && (float) $document->metalozrate > 0;
             $amount = (float) $document->subtotal - (float) $document->subtotalmaking;
+            $vatChange = $type === HedgeFixing::FIX ? $ruleVat - (float) $document->vat : $ruleMaking - (float) $document->totalmaking;
             $new = $reraise
                 ? [$docGrams + ($right === HedgeFixing::BUY ? 1 : -1) * (float) $document->totalpweight,
-                    $docMoney + ($bill ? -1 : 1) * ($ruleMaking - (float) $document->totalmaking) + ($right === HedgeFixing::BUY ? -1 : 1) * $amount]
+                    $docMoney + ($bill ? -1 : 1) * $vatChange + ($right === HedgeFixing::BUY ? -1 : 1) * $amount]
                 : [$docGrams, $docMoney];
 
             $balance = $balances[(int) $document->party] ?? [null, 0.0, 0.0];

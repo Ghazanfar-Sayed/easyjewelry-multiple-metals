@@ -772,7 +772,7 @@ $.ajax({
 
 
           function totalcalc() {
-                      // Unfix + Hedge: each line's VAT on its making only, as the server stores it (layouts/app.blade.php)
+                      // Hedge (Unfix or Fix): each line's VAT on its making only, as the server stores it (layouts/app.blade.php)
                       window.ejHedgeMakingVat('billtax', {{ (float) $vat_rate }}, {{ (int) cfg('amount_accuracy') }});
 
 

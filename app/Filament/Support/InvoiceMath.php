@@ -38,8 +38,8 @@ use App\Support\TaxCodeOverride;
  * vat% is 0 when the invoice is tax-free (invoicetax = 2) or the item is non-taxable
  * (tbl_item.taxable = 2), otherwise cfg('vat_rate').
  *
- * Unfix + Hedge (App\Support\HedgeFixing, header 'hedged'): the VAT is on the making only, as on any
- * Unfix invoice (decision 2026-11-28) — the hedge's Sell fixing prices the gold VAT-free. Retail:
+ * Hedge, Unfix or Fix (App\Support\HedgeFixing, header 'hedged'): the VAT is on the making only, as on any
+ * Unfix invoice (decisions 2026-11-28 / 2026-11-29) — the hedge's fixing carries the metal value VAT-free. Retail:
  *   vat          = totalmaking × vat% ; total = subtotal + vat            (typing subtotal)
  *   subtotal     = (total + vat% × metalvalue) / (1 + vat%)               (typing total)
  * The wholesale formula already taxes the making only.
@@ -276,8 +276,8 @@ class InvoiceMath
             'metalexchangerate' => $data['metalexchangerate'] ?? 0,
             'exchangerate' => $data['exchangerate'] ?? 1,
             'invoicetax' => $data['invoicetax'] ?? 1,
-            // Unfix + Hedge: VAT on the making only (App\Support\HedgeFixing)
-            'hedged' => HedgeFixing::unfixHedged($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
+            // Hedge (Unfix or Fix): VAT on the making only (App\Support\HedgeFixing)
+            'hedged' => HedgeFixing::vatOnMaking($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
         ];
     }
 
@@ -319,7 +319,7 @@ class InvoiceMath
                 KaratPricing::metalValue($row, $header['metalozrate'] ?? 0)
             );
         } elseif ($header['hedged'] ?? false) {
-            // Unfix + Hedge: the VAT on the making only (see the class comment)
+            // Hedge (Unfix or Fix): the VAT on the making only (see the class comment)
             $metalvalue = KaratPricing::metalValue($row, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1)
                 ?? self::retailMetalValue($pweight, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1);
             $subtotal = $trigger === 'total'
@@ -477,7 +477,7 @@ class InvoiceMath
             : self::invoiceTotalMaking($totals['subtotalmaking'], $data['invoicetax'] ?? 1);
         // an Unfix invoice's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat);
         // a hedged one too, its lines carry the VAT on their making only (header 'hedged')
-        $data['totalmaking'] = MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $totals['subtotalmaking'], (float) $data['totalmaking']);
+        $data['totalmaking'] = MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $totals['subtotalmaking'], (float) $data['totalmaking'], $data['invoicehedgetype'] ?? null);
 
         if ($mode !== self::WHOLESALE) {
             $data['credit'] = self::amount($data['credit'] ?? 0);

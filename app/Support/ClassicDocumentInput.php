@@ -117,8 +117,8 @@ class ClassicDocumentInput
     public static function normalize(Request $request, string $kind, string $rateField, bool $vatOnMaking = false, bool $wholesale = false): void
     {
         [$typeField, $taxField] = self::KINDS[$kind];
-        // Unfix + Hedge: VAT on the making only, the hedge's fixing prices the gold VAT-free; Fix + Hedge keeps its Fix VAT (HedgeFixing)
-        $hedged = $kind === 'bill' && HedgeFixing::unfixHedged($request->input($typeField), $request->input('billhedgetype'));
+        // Hedge (Unfix or Fix): VAT on the making only, the hedge's fixing carries the metal value VAT-free (HedgeFixing)
+        $hedged = $kind === 'bill' && HedgeFixing::vatOnMaking($request->input($typeField), $request->input('billhedgetype'));
         $documentTax = (int) $request->input($taxField, 1);
         $exchangeRate = InvoiceMath::num($request->input($rateField, 1)) ?: 1.0;
         $tolerance = 1.5 / (10 ** InvoiceMath::amountAccuracy());

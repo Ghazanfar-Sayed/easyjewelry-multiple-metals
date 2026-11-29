@@ -34,6 +34,10 @@
     @endif
 
     @include('print.template.body')
+    {{-- A hedged invoice: its Hedge Voucher (the fixing rows, App\Support\DocumentHedgeVoucher) is the next page --}}
+    @if (! ($preview ?? false))
+        @include('print.partials.hedge-voucher', ['hvKind' => 'invoice', 'hvDocument' => $rowinvoice, 'hvParty' => $rowparty ?? null, 'hvBranch' => $rowbranch ?? null, 'hvDueDate' => $duedatecalc ?? null, 'hvSheet' => true])
+    @endif
 @endsection
 
 @push('scripts')

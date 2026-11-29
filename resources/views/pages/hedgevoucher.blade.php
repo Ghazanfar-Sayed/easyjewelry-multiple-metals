@@ -1,9 +1,12 @@
-{{-- Port of hedgevoucher.php (stand-alone print page) --}}
+{{-- Port of hedgevoucher.php (stand-alone print page). Since 2026-11-29 the voucher prints the figures of the
+     invoice's hedge fixing rows and the type of their direction (App\Support\DocumentHedgeVoucher):
+     the same page a hedged invoice's own print carries after its first page (print.partials.hedge-voucher).
+     The legacy page printed the invoice's own figures under a fixed "Purchase Hedge Voucher" title. --}}
 @extends('layouts.print')
-@use('App\Support\PrintLocale')
 @section('print-document', '1')
 
-@section('title'){{ $shortcut.'-'.$rowinvoice->id }}@endsection
+@php($hvPages = \App\Support\DocumentHedgeVoucher::pages('invoice', $rowinvoice))
+@section('title'){{ $hvPages[0]['number'] ?? $shortcut.'-'.$rowinvoice->id }}@endsection
 @section('body-class', '')
 
 @push('head')
@@ -31,7 +34,6 @@
         box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
     }
 
-
     @page {
         size: A4;
         margin: 0;
@@ -53,46 +55,6 @@
         display: none !important;
         }
     }
-
-    .column {
-        float: inline-start;
-    }
-
-    .columntype {
-        float: inline-start;
-        width: 39%;
-        text-align:center;
-    	font-size:20px;
-    	font-weight:bold;
-    }
-
-    .row:after {
-        content: "";
-        display: table;
-        clear: both;
-    }
-
-    hr{
-        height: 5px;
-        border: 2px solid black;
-        border-radius: 10px;
-        background: linear-gradient(to right , silver , black );
-    }
-
-    table{
-        border: 1px solid black;
-        width:100%;
-        border-collapse: collapse;
-        font-size:75%;
-        text-align:center;
-        line-height:20px;
-    }
-    td{
-        border-inline-start : 1px solid black;
-    }
-
-
-
 </style>
 <!-- Font Awesome -->
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css">
@@ -100,257 +62,22 @@
 
 @section('content')
 
-
-
     <div class="book">
 
-
-
-
-    <div class="page">
-
-    <div class="controls no-print">
+    <div class="controls no-print" style="width:210mm;margin:10mm auto 0">
         <button  style="float:inline-start;background-color:#DBD8D6" onclick=location.href='{{ url('/viewinvoices') }}' ><i class="fas fa-arrow-circle-left fa-2x"></i></button>
         <button style="float:inline-end;background-color:#DBD8D6" onclick=window.print()><i class="fas fa-print fa-2x"></i></button>
         <br><br>
     </div>
 
-
-
-
-        <div class="row">
-
-                <div class="column" style="width:60%">
-
-                    <font size="+2"><b>{{ $company_name }}</b></font></br>
-                        <div style="text-align:center">
-                            <font size="-1">{{ $rowbranch->address ?? '' }}</br>
-                            {{ $rowbranch->mobile_number ?? '' }}</br>
-                            @if (PrintLocale::vat()){{ $trn }}</br>@endif
-                            </font>
-
-                        </div>
-                </div>
-
-                <div class="columntype" style >
-
-
-
-		            <div>{{ pt('Hedge Voucher') }}</div>
-
-                </div>
-
-
-
+    @if ($hvPages === [])
+        <div class="page">
+            <p style="text-align:center;margin-top:40mm">{{ pt('This invoice is not hedged: it has no hedge voucher.') }}</p>
         </div>
-
-        <hr>
-        <br>
-
-        <div class="row">
-
-            <div class="column" style="width:49%;border: 1px solid black;border-radius:2%;height:17%;padding:1%" cellpadding="5%">
-
-            <span >
-                <b>{{ pt('Bill To') }}</b>
-            </span>
-
-            <hr style="width:95%">
-            <div >
-                <span >{{ $rowparty->party_name ?? '' }}<br></span>
-                <span >{{ $rowparty->contact_number ?? '' }}<br></span>
-
-                <span >@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
-
-                <span >@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
-            </div>
-
-
-            </div>
-
-            <div class="column" style="margin-inline-start:8%;margin-top:0%">
-
-                <br>
-                <i class="fa fa-receipt" aria-hidden="true"></i> | <b>{{ pt('Type') }}</b> : {{ pt($typeuf) }}
-                <br>
-                <br>
-                <i class="fa fa-list-ol" aria-hidden="true"></i> | <b>{{ pt('Hedge Voucher #') }}</b> : {{ $shortcut.'-'.$rowinvoice->id }}
-                <br>
-                <br>
-                <i class="fa fa-calendar" aria-hidden="true"></i> | <b>{{ pt('Hedge Voucher Date') }}</b> : {{ pdate($rowinvoice->date, 'd/M/Y') }}
-                <br>
-                <br>
-                <i class="fa fa-calendar" aria-hidden="true"></i> | <b>{{ pt('Due Date') }}</b> :  {{ $duedatecalc }}
-                <br>
-
-
-
-
-            </div>
-
-        </div>
-
-        <br>
-        <div style="text-align: center;">
-            <i class="fa fa-graph" aria-hidden="true"></i> | <span ><font size="-1"> <strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowinvoice->metalozrate, (int) $amount_accuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format(\App\Support\PrintGoldRate::gram($rowinvoice), (int) $amount_accuracy) }}/{{ pt('g') }}</font> </strong></span>
-        </div>
-        <br>
-
-
-            <table >
-
-                <tr style="border-bottom :1px solid black;background-color:grey">
-                <td ><strong>{{ pt('S/N') }}</strong></td>
-                <td ><strong>{{ pt('Desc') }}</strong></td>
-                <td ><strong>{{ pt('Pure Weight') }}</strong></td>
-                <td ><strong>{{ pt('Metal Amount') }}</strong></td>
-                </tr>
-
-@php($count = 1)
-@php($totalrow = 10)
-@foreach ($rows as $r)
-@php($rowinvoicedetails = $r['detail'])
-@php($rowitem = $r['item'])
-@if ($count == $totalrow)
-<tr style="border-bottom :1px solid black">
-@else
-<tr>
-@endif
-
-                        <td >{{ $count }}</td>
-                        <td >{{ $rowinvoicedetails->description }}</td>
-                        <td >{{ number_format((float) $rowinvoicedetails->pweight, (int) $weight_accuracy) }}</td>
-                        <td >{{ number_format((float) $rowinvoicedetails->subtotal - (float) $rowinvoicedetails->totalmaking, (int) $amount_accuracy) }}</td>
-                        </tr>
-
-@php($count++)
-@endforeach
-@while ($count <= $totalrow)
-@if ($count == $totalrow)
-<tr style="border-bottom :1px solid black;">
-@else
-<tr>
-@endif
-
-                        <td >&nbsp;</td>
-                        <td ></td>
-                        <td ></td>
-                        <td ></td>
-
-                        </tr>
-
-@php($count++)
-@endwhile
-
-                       <tr style="border-bottom :1px solid black;background-color:grey">
-                        <td colspan="2"><strong>{{ pt('Total') }}</strong></td>
-
-                        <td >{{ number_format((float) $rowinvoice->totalpweight, (int) $weight_accuracy) }}</td>
-                        <td >{{ number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking, (int) $amount_accuracy) }}</td>
-
-                        </tr>
-
-
-
-                    <tr style="border:0px">
-                        <td colspan="7" rowspan="4" style="width:60%;padding:1%;font-size:8px;line-height: 15px;">
-                            {{-- FTA plan F6: the reverse-charge statement of the tax invoice (Cabinet Decision No. 127 of 2024), only on a UAE
-                                 print of a document with a reverse-charge line (the old Cabinet Decision No. 25 of 2018 text is gone) --}}
-                            @if (PrintLocale::vat() && \App\Support\TaxInvoice::hasReverseCharge((($type ?? null) == 2 ? 'salesreturn' : 'invoice'), $rowinvoice, array_column($rows, 'detail')))
-                                @include('print.partials.reverse-charge-statement')
-                            @endif
-                        </td>
-                    </tr>
-
-
-
-                  </table>
-                  <table>
-
-@if (($rowinvoice->invoicetype ?? null) == 1 or ($rowinvoice->salesreturntype ?? null) == 1)
-
-                       <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited :currency', ['currency' => fetchcurrencyabb($rowinvoice->currency)]) }} </strong></td>
-                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalmaking, (int) $amount_accuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords(numfmt_format($fmt, (float) $rowinvoice->totalmaking)) }}</td>
-
-
-                    </tr>
-
-                     <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited GOLD(g)') }}</strong></td>
-                    <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalpweight, (int) $weight_accuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords(numfmt_format($fmt, (float) $rowinvoice->totalpweight)) }}</td>
-
-
-                    </tr>
-
-
-@else
-                       <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited GOLD(g)') }}</strong></td>
-                    <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalpweight, (int) $weight_accuracy) }}</td>
-                    <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords(numfmt_format($fmt, (float) $rowinvoice->totalpweight)) }}</td>
-
-
-                    </tr>
-
-                      <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited :currency', ['currency' => fetchcurrencyabb($rowinvoice->currency)]) }} </strong></td>
-                     <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking, (int) $amount_accuracy) }}</td>
-                    <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords(numfmt_format($fmt, (float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking)) }}</td>
-
-
-                    </tr>
-@endif
-
-
-
-
-            </table>
-
-
-        <br>
-        <br>
-        <br>
-        <br>
-        <br>
-
-
-
-
-
-        <div class="row">
-            <div class="column" style="width:49%;text-align:center">
-            <span style="float:inline-start">
-                &nbsp;--------------------------------------------------
-                <br>
-                <strong>{{ pt('Customer Signature') }}</strong>
-                </span>
-            </div>
-
-            <div class="column" style="width:50%;text-align:center">
-                <span style="float:inline-end">
-                --------------------------------------------------
-                <br>
-                <strong>{{ pt('Authorized Signatory') }}</strong>
-
-                </span>
-            </div>
-        </div>
-
-
-
-
-
-
-
-
-
-
-
-
-    </div>
+    @else
+        @include('print.partials.hedge-voucher', ['hvKind' => 'invoice', 'hvDocument' => $rowinvoice, 'hvParty' => $rowparty, 'hvBranch' => $rowbranch,
+            'hvDueDate' => $duedatecalc, 'hvHeader' => 'text', 'hvBreak' => false, 'hvPages' => $hvPages])
+    @endif
 
     </div>
 @endsection

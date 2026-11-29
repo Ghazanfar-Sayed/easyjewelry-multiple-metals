@@ -28,13 +28,13 @@ use App\Filament\Support\InvoiceMath;
  * the same rate. The Unfix directions were corrected on 2026-11-27 (the legacy raised a Sell on an Unfix
  * bill too, doubling the supplier's grams); the Fix directions are the legacy ones.
  *
- * VAT. A Fix document keeps its Fix VAT (on the whole subtotal), hedged or not: the fixing carries no VAT.
- * A hedged Unfix document (decision 2026-11-28, reversing the "taxed like Fix" rule of 2026-11-27) is an
- * Unfix document, taxed on its making only, like any Unfix document (unfixHedged()). Each line's VAT is the
- * VAT rate on its making (none on a line without VAT: App\Support\MakingVat), the header VAT is their sum
- * and the total making (tbl_bill / tbl_invoice.totalmaking, the money the document itself charges the party)
- * is the making plus that VAT. The fixing carries the metal value (subtotal − making), VAT-free like every
- * fixing:
+ * VAT. Any hedged document — Unfix or Fix — is taxed on its making only (decision 2026-11-28 for Unfix,
+ * reversing the "taxed like Fix" rule of 2026-11-27; extended to Fix + Hedge on 2026-11-29, as the legacy
+ * Tax Bill prints it: "Making Amount VAT (5%)" on the making, the metal value in the hedge voucher). Each
+ * line's VAT is the VAT rate on its making (none on a line without VAT: App\Support\MakingVat), the header
+ * VAT is their sum and the total making (tbl_bill / tbl_invoice.totalmaking, the money the party is left
+ * with besides the fixing) is the making plus that VAT (vatOnMaking()). The fixing carries the metal value
+ * (subtotal − making), VAT-free like every fixing:
  *
  *   sales invoice   Dr Customer   making + VAT    Cr Sales — Making  making    Cr VAT Payable  VAT
  *   its Sell fixing Dr Customer   V               Cr Metal Fixing — Sell  V
@@ -42,16 +42,20 @@ use App\Filament\Support\InvoiceMath;
  *   its Buy fixing  Dr Metal Fixing — Buy  V       Cr Supplier  V
  *
  * so the party ends with V + making + VAT (on the making) and 0 g; the document total (subtotal + VAT) is
- * that same figure. A hedged Fix bill: Cr Supplier total (V + making + VAT), its Sell fixing Dr Supplier V
- * and the supplier's grams credited: the supplier is owed the grams and making + VAT in money. The VAT
- * registers, VAT return, e-invoicing register, FTA Audit File and Tax Invoice take an Unfix line's (hedged
- * or not) taxable amount as its making, a Fix line's (hedged or not) as its subtotal. Where the lines are
- * worked out: ClassicDocumentInput / ClassicInvoiceInput::normalize(), BillMath / InvoiceMath (header
- * 'hedged' = unfixHedged()), the Classic pages' window.ejHedgeMakingVat() (layouts/app.blade.php).
+ * that same figure. A hedged Fix bill (legacy MPF-1443: metal 500,000.56, making 20,000, VAT 1,000):
+ * Cr Supplier total (V + making + VAT on the making), its Sell fixing Dr Supplier V and the supplier's
+ * grams credited: the supplier is owed the grams and making + VAT in money (21,000). A hedged Fix invoice
+ * mirrors it (its Buy fixing: the customer owes the grams and making + VAT). Only a Fix document W/O Hedge
+ * is taxed on its whole subtotal (taxedOnSubtotal()): the VAT registers, VAT return, e-invoicing register,
+ * FTA Audit File and Tax Invoice take that line's taxable amount as its subtotal, every other line's
+ * (Unfix, or hedged) as its making. Where the lines are worked out: ClassicDocumentInput /
+ * ClassicInvoiceInput::normalize(), BillMath / InvoiceMath (header 'hedged' = vatOnMaking()), the Classic
+ * pages' window.ejHedgeMakingVat() (layouts/app.blade.php).
  *
  * Fixings saved before these rules are not changed; `php artisan ej:hedge-audit` lists the ones that
- * go the other way (and hedged Unfix documents saved under the 2026-11-27 rule, whose VAT includes the metal
- * value), and saving such a document again raises its fixing and works its VAT out the way above.
+ * go the other way (and hedged documents whose VAT includes the metal value: Unfix ones saved under the
+ * 2026-11-27 rule, Fix ones saved before 2026-11-29), and saving such a document again raises its fixing
+ * and works its VAT out the way above.
  */
 final class HedgeFixing
 {
@@ -103,12 +107,29 @@ final class HedgeFixing
     }
 
     /**
-     * Unfix + Hedge: the document's VAT is on the making only (the 'hedged' header of BillMath /
-     * InvoiceMath). A hedged Fix document keeps its Fix VAT, so this is false for it.
+     * Any hedged document (Unfix or Fix): its VAT is on the making only (the 'hedged' header of BillMath /
+     * InvoiceMath, App\Support\MakingVat); the metal value is in its VAT-free fixing.
      */
-    public static function unfixHedged(mixed $documentType, mixed $hedge): bool
+    public static function vatOnMaking(mixed $documentType, mixed $hedge): bool
     {
-        return (int) $hedge === self::HEDGE && (int) $documentType === self::UNFIX;
+        return self::raises($documentType, $hedge);
+    }
+
+    /** A Fix document W/O Hedge: the one kind whose lines are taxed on their whole subtotal. */
+    public static function taxedOnSubtotal(mixed $documentType, mixed $hedge): bool
+    {
+        return (int) $documentType === self::FIX && (int) $hedge !== self::HEDGE;
+    }
+
+    /**
+     * taxedOnSubtotal() as SQL on a header row: "{alias}.{type} = 2" and, for a bill / invoice ($hedgeColumn,
+     * self::COLUMNS), not hedged. Sales and purchase returns carry no hedge: their Fix lines keep the subtotal.
+     */
+    public static function taxedOnSubtotalSql(string $alias, string $typeColumn, ?string $hedgeColumn): string
+    {
+        $fix = "{$alias}.{$typeColumn} = 2";
+
+        return $hedgeColumn === null ? $fix : "({$fix} and coalesce({$alias}.{$hedgeColumn}, 0) <> 1)";
     }
 
     /** Why the document cannot be hedged, or null; $field = 'hedge' or 'rate' says which input is at fault. */

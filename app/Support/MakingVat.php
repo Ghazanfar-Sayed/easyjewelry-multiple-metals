@@ -14,19 +14,21 @@ use Illuminate\Http\Request;
  * charged — and its reports showed — 5% on its making (TaxCodeOverride::totalMaking() did it line by line
  * only when a line's code was overridden).
  *
- * A Fix document keeps the total making its caller worked out. Unfix + Hedge is an Unfix document like any
- * other (decision 2026-11-28, App\Support\HedgeFixing): its lines carry the VAT on their making only, and
- * this works its total making out the same way.
+ * A Fix document W/O Hedge keeps the total making its caller worked out. A hedged document, Unfix
+ * (decision 2026-11-28) or Fix (2026-11-29), is taxed like an Unfix one (App\Support\HedgeFixing): its lines
+ * carry the VAT on their making only, and this works its total making out the same way.
  */
 final class MakingVat
 {
     /**
      * @param  iterable<object|array>  $lines  with totalmaking and vat (the line's VAT as saved)
-     * @param  float  $totalmaking  what the caller worked out (kept for a Fix document)
+     * @param  float  $totalmaking  what the caller worked out (kept for a Fix document W/O Hedge)
+     * @param  mixed  $hedge  tbl_bill.billhedgetype / tbl_invoice.invoicehedgetype: a hedged Fix document's lines
+     *                        carry the VAT on their making too (App\Support\HedgeFixing::vatOnMaking())
      */
-    public static function total(mixed $documentType, mixed $tax, iterable $lines, float $subtotalmaking, float $totalmaking): float
+    public static function total(mixed $documentType, mixed $tax, iterable $lines, float $subtotalmaking, float $totalmaking, mixed $hedge = null): float
     {
-        if ((int) $documentType !== HedgeFixing::UNFIX) {
+        if ((int) $documentType !== HedgeFixing::UNFIX && ! HedgeFixing::vatOnMaking($documentType, $hedge)) {
             return $totalmaking;
         }
 
@@ -39,7 +41,11 @@ final class MakingVat
      */
     public static function fromRequest(Request $request, string $typeField, string $taxField, float $subtotalmaking, float $totalmaking): float
     {
-        return self::total($request->input($typeField), $request->input($taxField), self::requestLines($request), $subtotalmaking, $totalmaking);
+        // billtype → billhedgetype, invoicetype → invoicehedgetype (returns carry no hedge)
+        $hedgeField = HedgeFixing::COLUMNS[str_replace('type', '', $typeField)] ?? null;
+
+        return self::total($request->input($typeField), $request->input($taxField), self::requestLines($request), $subtotalmaking, $totalmaking,
+            $hedgeField === null ? null : $request->input($hedgeField));
     }
 
     /** @return list<array{totalmaking: float, vat: float}> */

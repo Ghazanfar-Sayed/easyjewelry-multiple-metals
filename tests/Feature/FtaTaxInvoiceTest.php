@@ -140,7 +140,9 @@ class FtaTaxInvoiceTest extends TestCase
         }
 
         // the hedge vouchers (Classic + panel) carry the same statement under the same rule, never the
-        // old "Cabinet Decesion No.(25) of 2018" text
+        // old "Cabinet Decesion No.(25) of 2018" text (a hedged invoice's voucher: its fixing rows)
+        $this->hedge($rc);
+        $this->hedge($retail);
         foreach (['/hedgevoucher?id=%d', '/admin/print/invoice/%d/hedge-voucher'] as $url) {
             $this->actingAs($this->admin)->get(sprintf($url, $rc))->assertOk()
                 ->assertSee('Cabinet Decision No. 127 of 2024')->assertDontSee('Decesion')->assertDontSee('No.(25) of 2018');
@@ -262,6 +264,7 @@ class FtaTaxInvoiceTest extends TestCase
             ->assertSee('Taxable Amount')->assertSee('Date of Supply')->assertSee('Cabinet Decision No. 127 of 2024');
 
         // the hedge vouchers are a separate document: the same statement in both prints
+        $this->hedge($rc);
         foreach ([false, true] as $fta) {
             foreach (['/hedgevoucher?id=%d', '/admin/print/invoice/%d/hedge-voucher'] as $url) {
                 $url = sprintf($url, $rc);
@@ -464,6 +467,16 @@ class FtaTaxInvoiceTest extends TestCase
     }
 
     /** $lines = [[quantity, subtotal, vat]]; a Fix invoice. */
+    /** Hedge an invoice: the hedge vouchers print its fixing rows (App\Support\DocumentHedgeVoucher, since 2026-11-29). */
+    private function hedge(int $invoice): void
+    {
+        $row = DB::table('tbl_invoice')->where('id', $invoice)->first();
+        DB::table('tbl_invoice')->where('id', $invoice)->update(['invoicehedgetype' => 1]);
+        $this->row('tbl_fix_metal', ['type' => 0, 'party' => $row->party, 'pweight' => 4.58, 'amount' => (float) $row->subtotal, 'metalozrate' => 2000,
+            'metalgrate' => 236.15, 'metalexchangerate' => 3.6725, 'date' => $row->date, 'currency' => 1, 'exchangerate' => 1, 'memo' => 'Invoice #'.$invoice,
+            'fixingrefnumber' => 'Invoice #'.$invoice, 'branch' => $row->branch, 'invoice_id' => $invoice]);
+    }
+
     private function invoice(int $party, int $tax, array $lines, array $header = []): int
     {
         $subtotal = array_sum(array_column($lines, 1));

@@ -52,7 +52,7 @@ final class BillWriter
             'exchangerate' => BillMath::n($data['exchangerate'] ?? 1),
             'karatrates' => (bool) ($data['karatrates'] ?? true),
             // Unfix + Hedge: the lines' VAT on the making only (App\Support\HedgeFixing)
-            'hedged' => HedgeFixing::unfixHedged($data['billtype'] ?? null, $data['billhedgetype'] ?? null),
+            'hedged' => HedgeFixing::vatOnMaking($data['billtype'] ?? null, $data['billhedgetype'] ?? null),
         ];
         unset($data['karatrates']);   // a form switch for this save only, not a tbl_bill column
         $divide = BillForm::dividesMetalByExchangeRate($variant, $operation);
@@ -80,7 +80,7 @@ final class BillWriter
             : BillMath::headerTotalMaking($totals['subtotalmaking'], $header['billtax']);
         // an Unfix bill's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat);
         // a hedged one is taxed the same way, its lines carry the VAT on their making only (header 'hedged')
-        $data['totalmaking'] = MakingVat::total($data['billtype'] ?? null, $header['billtax'], $details, (float) $totals['subtotalmaking'], (float) $data['totalmaking']);
+        $data['totalmaking'] = MakingVat::total($data['billtype'] ?? null, $header['billtax'], $details, (float) $totals['subtotalmaking'], (float) $data['totalmaking'], $data['billhedgetype'] ?? null);
         $data['subtotal'] = $totals['subtotal'];
         $data['vat'] = $totals['vat'];
         $data['roundoff'] = BillMath::n($data['roundoff'] ?? 0);

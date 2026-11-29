@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Filament\Support\LegacyOptions;
 use App\Models\VatCode;
+use App\Support\HedgeFixing;
 use App\Support\PaymentRate;
 use App\Support\VoidedDocument;
 use Illuminate\Support\Facades\DB;
@@ -34,9 +35,10 @@ use Illuminate\Support\Facades\DB;
  * Standard rated or zero rated is decided per line: a line that carries VAT is standard rated, one
  * that carries none (a non-taxable item, or any line of a tax-free document) is zero rated, so a
  * mixed invoice is on both registers with its own part on each. A line's taxable value is its
- * VAT-free subtotal on a Fix document and its making on an Unfix one (the gold of an Unfix document
- * is not priced yet; an Unfix + Hedge document too: its fixing prices the gold VAT-free and the
- * document is taxed on its making, App\Support\HedgeFixing). The roundoff stays out of the amounts.
+ * VAT-free subtotal on a Fix document W/O Hedge and its making on any other (the gold of an Unfix
+ * document is not priced yet; a hedged document, Unfix or Fix: its fixing carries the metal value
+ * VAT-free and the document is taxed on its making, App\Support\HedgeFixing). The roundoff stays out
+ * of the amounts.
  *
  * The line VAT is the `vat` column of the line; where the lines of a document do not add up to its
  * VAT (the roundoff of a Fix document), the line view adds one adjustment row, so both views have
@@ -434,8 +436,8 @@ class VatRegisterService
         foreach ($kinds as $kind) {
             [$header, $details, $parent, $type, $tax, $sign, $label, $ref] = self::DOCUMENTS[$kind];
             $sign = $signed ? $sign : 1;
-            // the taxable amount: a Fix line's subtotal, an Unfix line's making (a hedged one too: App\Support\HedgeFixing)
-            $base = "case when h.{$type} = 2 then d.subtotal else d.totalmaking end";
+            // the taxable amount: a Fix line's subtotal, an Unfix or hedged line's making (App\Support\HedgeFixing)
+            $base = 'case when '.HedgeFixing::taxedOnSubtotalSql('h', $type, HedgeFixing::COLUMNS[$header] ?? null).' then d.subtotal else d.totalmaking end';
 
             // a voided document (all zero) is left out, as in the VAT return (decision 2026-11-18)
             $query = VoidedDocument::notVoided(DB::table($header.' as h'), 'h')
@@ -505,6 +507,7 @@ class VatRegisterService
                 ])
                 ->selectRaw(self::LINE_CODE.' as vatcode')
                 ->selectRaw($this->documentVat($type, 'h', false).' as docvat')
+                ->selectRaw('case when '.HedgeFixing::taxedOnSubtotalSql('h', $type, HedgeFixing::COLUMNS[$header] ?? null).' then 1 else 0 end as onsubtotal')
                 ->orderBy('h.id')
                 ->orderBy('d.id');
 
@@ -512,7 +515,7 @@ class VatRegisterService
             foreach (branch_scope($query, 'h.branch', $branch)->get() as $line) {
                 $taxable = (int) $line->tax === 1;
                 $rate = (float) $line->rate * $sign;
-                $base = (int) $line->doctype === 2 ? (float) $line->subtotal : (float) $line->totalmaking;
+                $base = (int) $line->onsubtotal === 1 ? (float) $line->subtotal : (float) $line->totalmaking;
                 $standardRated = $taxable && (float) $line->vat != 0;
                 $standard = $standardRated ? $base * $rate : 0.0;
                 $vat = $standardRated ? (float) $line->vat * $rate : 0.0;
