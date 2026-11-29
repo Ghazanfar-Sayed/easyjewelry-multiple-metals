@@ -104,6 +104,8 @@ class ViewInvoice extends ViewRecord
                 ->visible(! $isDebitNote)
                 ->disabled($taxFree)
                 ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : TaxInvoice::FTA_PRINT_TOOLTIP),
+            // the Sales / Purchase Fixing Hedge Voucher of the fixings this invoice's hedge raised
+            DocumentViewActions::hedgeVoucher('invoice', (int) $record->getKey()),
             EditAction::make()->color('warning')->visible(! $isDebitNote && ! $voided && ! $posted),
             VoidActions::void(LegacyDeleter::INVOICE, $isDebitNote ? 'debit note' : 'invoice')->after(fn ($livewire) => $livewire->redirect(url()->previous())),
             $this->debitNoteAction()->visible(! $isDebitNote && ! $voided),

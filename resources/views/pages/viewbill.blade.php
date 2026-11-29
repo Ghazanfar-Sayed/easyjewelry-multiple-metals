@@ -28,6 +28,7 @@
               @include('partials.print-choice', ['printUrl' => url('/bill?id='.(int) request()->query('id')), 'kind' => 'bill',
                   'showFta' => \App\Support\TaxInvoice::billSelfBilled($roweditbill)])
             @endif
+            @include('partials.hedge-voucher-button', ['source' => 'bill', 'id' => (int) request()->query('id')])
             @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/billaudit') }}?bill={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
             @endif

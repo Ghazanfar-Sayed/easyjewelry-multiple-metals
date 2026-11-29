@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Bills\Schemas;
 
+use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
@@ -204,6 +205,9 @@ class BillForm
                         Placeholder::make('party_currency_balance')
                             ->label('Party Currency Balance')
                             ->content(fn (Get $get) => ($b = BillItemPicker::partyBalance($get('party'))) ? BillMath::fmt((float) $b[2], $aa).' '.$b[4] : '-'),
+
+                        // the customer message of the hedge voucher (only while Hedge is chosen)
+                        HedgeVoucherMessageField::make('billhedgetype'),
                     ]),
 
                 // FTA plan F5 (App\Support\BillImport): the customs details of an imported purchase

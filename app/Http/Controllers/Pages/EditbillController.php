@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Exceptions\SupplierCreditException;
 use App\Support\BillImport;
 use App\Support\BillReference;
@@ -301,6 +302,8 @@ class EditbillController extends PageController
             // legacy: a failed update skipped the rest and re-rendered the page
             return back();
         }
+
+        HedgeVoucherMessage::storeFromRequest('tbl_bill', $bill_id, $request); // the hedge voucher message only
 
         if (count($dproductid) > 0) {
             $type = 1;

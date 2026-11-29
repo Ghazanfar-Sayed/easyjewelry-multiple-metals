@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Bills\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Resources\Bills\Support\BillWriter;
@@ -218,6 +219,7 @@ class CreateBill extends CreateRecord
     {
         $result = DB::transaction(fn () => BillWriter::create($data, Legacy::userId()));
         AiDrafts::saved($this->aiDraft, 'tbl_bill', $result['id']);
+        HedgeVoucherMessage::storeFromState('tbl_bill', $result['id'], $this->data); // only print_message
 
         $this->createdBarcodes = $result['barcodes'];
 

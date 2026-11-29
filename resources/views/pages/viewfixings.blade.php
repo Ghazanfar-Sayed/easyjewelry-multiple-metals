@@ -2,6 +2,7 @@
 @extends('layouts.app')
 
 @section('content')
+@php($canPrintHedge = \App\Support\HedgeFixingVoucher::canPrint('fixing'))
   <!-- Content Wrapper. Contains page content -->
   <div class="content-wrapper">
     <!-- Content Header (Page header) -->
@@ -85,6 +86,9 @@
                     {{-- Action Buttons --}}
                     <td>
                     <a type="button" href="{{ url('/viewfixing?id='.$rowfixmetal->id) }}" class="btn btn-primary btnviewviewfixing" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                    @if ($canPrintHedge)
+                    <a type="button" href="{{ \App\Support\HedgeFixingVoucher::classicUrl('fixing', $rowfixmetal->id) }}" target="_blank" class="btn btn-success mt-1 btnprinthedgevoucher" style="width:100%" title="Print hedge voucher"><i style="color:#ffffff" class="fas fa-print"></i></a>
+                    @endif
                     @if ($role == 1)
                     <a type="button" href="{{ url('/fixmetalaudit?fixing='.$rowfixmetal->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
                     @endif

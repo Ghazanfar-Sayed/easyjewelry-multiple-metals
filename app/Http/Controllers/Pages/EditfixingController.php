@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Illuminate\Http\Request;
@@ -63,6 +64,7 @@ class EditfixingController extends PageController
             'creator' => Legacy::userId(),
         ]);
         recordFixMetalAudit($id, 'Edited', Legacy::userId(), $before);
+        HedgeVoucherMessage::storeFromRequest('tbl_fix_metal', $id, $request); // the hedge voucher message only
 
         return redirect('/viewfixings');
     }

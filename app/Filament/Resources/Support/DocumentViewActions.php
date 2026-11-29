@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Support;
 
+use App\Support\HedgeFixingVoucher;
 use App\Support\TaxInvoice;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
@@ -30,6 +31,23 @@ class DocumentViewActions
             ->color('success')
             ->url($url, shouldOpenInNewTab: true)
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
+    }
+
+    /**
+     * "Print hedge voucher": the Sales / Purchase Fixing Hedge Voucher (App\Support\HedgeFixingVoucher)
+     * of a fixing, or of the fixings a hedged invoice / bill / opening raised. Shown only when there is
+     * a fixing; needs the print permission of the source (fix_metal / invoice / bill / opening .print).
+     */
+    public static function hedgeVoucher(string $source, int|string $id): Action
+    {
+        return Action::make('printHedgeVoucher')
+            ->label('Print hedge voucher')
+            ->icon(Heroicon::OutlinedPrinter)
+            ->color('success')
+            ->outlined()
+            ->url(HedgeFixingVoucher::url($source, $id), shouldOpenInNewTab: true)
+            ->visible(fn (): bool => HedgeFixingVoucher::exists($source, $id))
+            ->authorize(fn (): bool => HedgeFixingVoucher::canPrint($source));
     }
 
     /**

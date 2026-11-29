@@ -12,6 +12,7 @@ use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\PasswordPolicy;
 use App\Support\PostedDocument;
+use App\Support\HedgeVoucherMessage;
 use App\Support\PrintLocale;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxProfile;
@@ -49,7 +50,7 @@ class GeneralsetController extends PageController
         'ct_trn' => 'tax', 'ct_year_start_month' => 'tax', 'einvoice_start_date' => 'tax', 'einvoice_iban' => 'tax', 'einvoice_payment_means' => 'tax', 'einvoice_payment_terms' => 'tax',
         'einvoice_unit_gram' => 'tax', 'einvoice_unit_piece' => 'tax', 'einvoice_unit_carat' => 'tax', 'einvoice_send_b2c' => 'tax', 'einvoice_taxpayer_id' => 'tax', 'einvoice_grant_id' => 'tax', 'tax_agency_name' => 'tax', 'tan' => 'tax', 'tax_agent_name' => 'tax', 'taan' => 'tax',
         'logo' => 'branding', 'widelogo' => 'branding', 'arwidelogo' => 'branding', 'favicon' => 'branding', 'stamp' => 'branding',
-        'print_language' => 'branding', 'country' => 'branding',
+        'print_language' => 'branding', 'country' => 'branding', 'hedge_voucher_message' => 'branding',
         'closing_date' => 'accounting', 'closing_password_new' => 'accounting', 'closing_password_confirm' => 'accounting', 'closing_password_current' => 'accounting',
         'exchange_rate_accuracy' => 'accounting', 'weight_accuracy' => 'accounting', 'amount_accuracy' => 'accounting',
         'grams_per_ounce_rate' => 'accounting', 'usd_aed_rate' => 'accounting',
@@ -184,6 +185,10 @@ class GeneralsetController extends PageController
                 'einvoice_start_date' => $einvoiceStart,
                 'print_language' => array_key_exists((string) $request->input('print_language'), PrintLocale::LANGUAGES) ? (string) $request->input('print_language') : PrintLocale::language(),
                 'country' => array_key_exists((string) $request->input('country'), PrintLocale::COUNTRIES) ? (string) $request->input('country') : PrintLocale::country(),
+                // the hedge voucher's default message; a form without the field keeps the stored one
+                'hedge_voucher_message' => $request->exists('hedge_voucher_message')
+                    ? HedgeVoucherMessage::settingValue($request->input('hedge_voucher_message'))
+                    : (cfg('hedge_voucher_message') ?: null),
             ]);
 
             Connection::save($einvoiceConnection);

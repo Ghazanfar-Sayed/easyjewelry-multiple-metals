@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Openings\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Openings\Schemas\OpeningForm;
@@ -87,6 +88,7 @@ class EditOpening extends EditRecord
         if (str_starts_with((string) ($data['date'] ?? ''), '0000-00-00')) {
             $data['date'] = null;
         }
+        $data[HedgeVoucherMessage::FIELD] = HedgeVoucherMessage::fill($data[HedgeVoucherMessage::FIELD] ?? null);
 
         // 0 = an opening from before "From" existed
         $data['from_party'] = (int) ($data['from_party'] ?? 0) ?: null;
@@ -185,6 +187,7 @@ class EditOpening extends EditRecord
 
             recordOpeningAudit($id, 'Edited', Legacy::userId(), $before);
         });
+        HedgeVoucherMessage::storeFromState('tbl_opening', $id, $this->data); // only print_message
 
         return $record->refresh();
     }

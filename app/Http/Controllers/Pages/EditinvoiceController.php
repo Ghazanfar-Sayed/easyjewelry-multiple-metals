@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Exceptions\BranchStockPullException;
 use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
@@ -290,6 +291,8 @@ class EditinvoiceController extends PageController
 
             recordInvoiceAudit($invoice_id, 'Edited', $userId, $invoiceAuditBefore);
         });
+
+        HedgeVoucherMessage::storeFromRequest('tbl_invoice', $id, $request); // the hedge voucher message only
 
         return redirect('/invoice?id='.$id);
     }

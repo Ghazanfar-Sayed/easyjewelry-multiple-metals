@@ -97,6 +97,9 @@ class SiteConfig
             // vars() is a dumb column map; InvoiceTemplate decodes, validates and caches.
             'invoice_retail_template' => $r->invoice_retail_template ?? null,
             'invoice_wholesale_template' => $r->invoice_wholesale_template ?? null,
+            // Settings > Printing: the default message of the Sales / Purchase Fixing Hedge Voucher
+            // (App\Support\HedgeVoucherMessage); a fixing / hedged document may override it.
+            'hedge_voucher_message' => (string) ($r->hedge_voucher_message ?? ''),
             'branch_limit' => (int) config('legacy.branch_limit', 4),
             'access_token' => (string) config('legacy.shopify.access_token'),
             'store_id' => (string) config('legacy.shopify.store_id'),

@@ -20,6 +20,7 @@
               @include('partials.print-choice', ['printUrl' => url('/invoice?id='.(int) $id), 'kind' => 'invoice',
                   'disabled' => (int) $roweditinvoice->invoicetax === 2 ? 'Tax-free invoices cannot be printed' : null])
             @endif
+            @include('partials.hedge-voucher-button', ['source' => 'invoice', 'id' => (int) $id])
             {{-- Port-era (FTA plan F8): a tax debit note on this invoice, or the print of this debit note --}}
             @if (\App\Support\DebitNote::isDebitNote($roweditinvoice))
               <a class="btn btn-default" href="{{ url('/debitnoteprint?id='.(int) $id) }}" target="_blank"><i class="fas fa-print"></i> Debit note {{ \App\Support\DebitNote::number($roweditinvoice) }}</a>

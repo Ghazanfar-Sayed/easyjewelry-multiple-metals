@@ -2,9 +2,12 @@
 
 namespace App\Filament\Resources\FixMetals\Schemas;
 
+use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Support\TransactionMath;
 use App\Models\FixMetal;
 use App\Support\DocumentFixing;
+use App\Support\HedgeFixingVoucher;
+use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Filament\Forms\Components\DatePicker;
@@ -187,6 +190,11 @@ class FixMetalForm
                             ->maxLength(500)
                             ->columnSpanFull(),
 
+                        // the customer message of this fixing's hedge voucher; a fixing raised by an invoice /
+                        // bill / opening prints the document's message, entered on that document
+                        HedgeVoucherMessageField::make()
+                            ->visible(fn (?FixMetal $record): bool => $record === null || HedgeFixingVoucher::linkedDocument($record) === null),
+
                         TextInput::make('pweight')
                             ->label('Pure Weight')
                             ->numeric()
@@ -228,7 +236,9 @@ class FixMetalForm
             'memo' => (string) ($data['memo'] ?? ''),
             'pweight' => TransactionMath::roundWeight($data['pweight'] ?? 0),
             'amount' => TransactionMath::roundAmount($data['amount'] ?? 0),
-        ] + (array_key_exists('metal_type_id', $data) ? ['metal_type_id' => Metal::normalise($data['metal_type_id'])] : []);
+        ] + (array_key_exists('metal_type_id', $data) ? ['metal_type_id' => Metal::normalise($data['metal_type_id'])] : [])
+            // a stand-alone fixing's hedge voucher message (the field is not on a document fixing's form)
+            + (array_key_exists(HedgeVoucherMessage::FIELD, $data) ? [HedgeVoucherMessage::FIELD => HedgeVoucherMessage::toStored($data[HedgeVoucherMessage::FIELD])] : []);
         // no Metal select on a fixing raised from a document: its stored metal is left alone
     }
 

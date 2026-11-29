@@ -17,6 +17,9 @@
           <div class="col-sm-6">
             <h1>Metal Fixing</h1>
           </div>
+          <div class="col-sm-6 text-right">
+            @include('partials.hedge-voucher-button', ['source' => 'fixing', 'id' => (int) $id])
+          </div>
         </div>
       </div><!-- /.container-fluid -->
     </section>
@@ -259,6 +262,12 @@
 
         </div>
         <!-- /.card-body -->
+
+        {{-- the customer message of this fixing's hedge voucher; a fixing raised by an invoice / bill /
+             opening prints the document's message, entered on that document --}}
+        @if ($roweditfixmetal && \App\Support\HedgeFixingVoucher::linkedDocument($roweditfixmetal) === null)
+        <div class="px-3">@include('partials.hedge-voucher-message', ['stored' => $roweditfixmetal->print_message ?? null])</div>
+        @endif
 
         <div class="card-footer">
         <button type="submit" class="btn btn-success btn-flat" id="saveeditfixmetal" name="saveeditfixmetal" style="float:right">Save</button>

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Invoices\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Support\DuplicateInvoiceNumberException;
@@ -224,6 +225,7 @@ class CreateInvoice extends CreateRecord
             $id = $this->saveTransferringOtherBranchLines($data, function (array $data) {
                 $id = InvoiceSaver::create($data, $this->mathMode());
                 AiDrafts::saved($this->aiDraft, 'tbl_invoice', $id);
+                HedgeVoucherMessage::storeFromState('tbl_invoice', $id, $this->data); // only print_message
 
                 return $id;
             });

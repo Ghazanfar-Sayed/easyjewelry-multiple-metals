@@ -254,6 +254,9 @@
         </div>
         <!-- /.card-body -->
 
+        {{-- the customer message of this fixing's hedge voucher --}}
+        <div class="px-3">@include('partials.hedge-voucher-message', ['stored' => null])</div>
+
         <div class="card-footer">
         <button type="submit" class="btn btn-success btn-flat" id="savefixmetal" name="savefixmetal" style="float:right">Save</button>
 

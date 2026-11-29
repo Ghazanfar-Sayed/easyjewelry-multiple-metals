@@ -332,6 +332,9 @@
         </div>
         <!-- /.card-body -->
 
+        {{-- the customer message of this document's hedge voucher (only while Hedge is chosen) --}}
+        <div class="px-3">@include('partials.hedge-voucher-message', ['hedge' => '#invoicehedgetype', 'stored' => $roweditinvoice->print_message ?? null])</div>
+
         <div class="card-footer">
           <button type="submit" class="btn btn-success btn-flat" id="saveeditinvoice" name="saveeditinvoice" style="float:right">Save</button>
         </div>

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Invoices\Schemas;
 
+use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
@@ -138,6 +139,8 @@ class InvoiceForm
                 ->rows(3)
                 ->maxLength(1000)
                 ->default(''),
+            // the customer message of the hedge voucher (only while Hedge is chosen)
+            HedgeVoucherMessageField::make('invoicehedgetype'),
         ];
         if (! $wholesale) {
             $bottomLeft[] = Section::make('Payments received')

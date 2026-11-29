@@ -6,6 +6,7 @@ use App\Filament\Resources\FixMetalAudits\FixMetalAuditResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\FixMetal;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\HedgeFixingVoucher;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\MetalListing;
@@ -120,6 +121,9 @@ class FixMetalsTable
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (FixMetal $record) => FixMetalAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
+                // the Sales / Purchase Fixing Hedge Voucher (App\Support\HedgeFixingVoucher), fix_metal.print
+                LegacyList::printLink(fn (FixMetal $record) => HedgeFixingVoucher::url('fixing', $record->id))
+                    ->tooltip('Print hedge voucher'),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning'),
                 LegacyList::deleteAction(LegacyDeleter::FIX_METAL, 'fixing')

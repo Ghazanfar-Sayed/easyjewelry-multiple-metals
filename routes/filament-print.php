@@ -16,6 +16,7 @@
 use App\Filament\Pages\Reports\AccountStatement;
 use App\Filament\Pages\Reports\PartyStatement;
 use App\Http\Controllers\Print\BillController;
+use App\Http\Controllers\Print\FixingHedgeVoucherController;
 use App\Http\Controllers\Print\HedgeVoucherController;
 use App\Http\Controllers\Print\InvoiceController;
 use App\Http\Controllers\Print\InvoiceTemplatePreviewController;
@@ -39,6 +40,11 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
         ->whereNumber('id')->name('bill.hedge-voucher');
     Route::get('/bill/{id}', [BillController::class, 'show'])
         ->whereNumber('id')->name('bill');
+
+    // ---- Sales / Purchase Fixing Hedge Voucher (port-era): a fixing, or every fixing of a hedged
+    // invoice / bill / opening as one voucher (App\Support\HedgeFixingVoucher) ----
+    Route::get('/hedge-voucher/{source}/{id}', [FixingHedgeVoucherController::class, 'show'])
+        ->whereIn('source', \App\Support\HedgeFixingVoucher::SOURCES)->whereNumber('id')->name('hedge-fixing-voucher');
 
     // ---- Metal Sales Return -> (Tax) Credit Note, Metal Purchase Return -> Debit Note ----
     // (replace invoice/{id}?type=2 and bill/{id}?type=2, which now redirect here)

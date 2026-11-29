@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Openings\Schemas;
 
+use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Resources\ExchangeMetals\Schemas\ExchangeMetalForm;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\ExchangeItemPicker;
@@ -95,6 +96,9 @@ class OpeningForm
                             ->required(),
 
                         ...self::pricingFields(),
+
+                        // the customer message of the hedge voucher (only while Hedge is chosen)
+                        HedgeVoucherMessageField::make('openinghedgetype'),
                     ]),
 
                 Section::make('Items')

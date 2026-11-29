@@ -16,11 +16,12 @@
           <div class="col-sm-6">
             <h1>Metal Fixing</h1>
           </div>
-          @if ($role == 1)
           <div class="col-sm-6 text-right">
+            @include('partials.hedge-voucher-button', ['source' => 'fixing', 'id' => (int) request()->query('id')])
+            @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/fixmetalaudit') }}?fixing={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
+            @endif
           </div>
-          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>

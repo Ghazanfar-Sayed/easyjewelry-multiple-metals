@@ -400,6 +400,9 @@
         </div>
         <!-- /.card-body -->
 
+        {{-- the customer message of this document's hedge voucher (only while Hedge is chosen) --}}
+        <div class="px-3">@include('partials.hedge-voucher-message', ['hedge' => '#invoicehedgetype', 'stored' => null])</div>
+
         <div class="card-footer">
         <button type="submit" class="btn btn-success btn-flat" id="savecreateinvoice" name="savecreateinvoice" style="float:right">Save</button>
         {{-- FTA plan R1.1: change the tax code of a line, with a reason --}}

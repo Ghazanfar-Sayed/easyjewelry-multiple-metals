@@ -95,6 +95,8 @@ class ViewBill extends ViewRecord
             // a bill under a self-billing agreement: the Self-Billed Tax Invoice (SBI-n, ?format=fta)
             DocumentViewActions::ftaPrint(url('/admin/print/bill/'.$record->getKey()), 'bill')
                 ->visible(TaxInvoice::billSelfBilled((object) $record->getAttributes())),
+            // the Sales / Purchase Fixing Hedge Voucher of the fixings this bill's hedge raised
+            DocumentViewActions::hedgeVoucher('bill', (int) $record->getKey()),
             Action::make('edit')
                 ->label('Edit')
                 ->icon(Heroicon::OutlinedPencilSquare)

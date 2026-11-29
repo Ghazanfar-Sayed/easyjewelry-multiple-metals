@@ -4,9 +4,11 @@ namespace App\Filament\Resources\FixMetals\Pages;
 
 use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\FixMetals\Schemas\FixMetalForm;
+use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\TransactionMath;
+use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Filament\Resources\Pages\EditRecord;
@@ -42,6 +44,7 @@ class EditFixMetal extends EditRecord
         $data['party'] = (int) ($data['party'] ?? 0);
         $data['type'] = (int) ($data['type'] ?? 0);
         $data['metal_type_id'] = Metal::normalise($data['metal_type_id'] ?? null);
+        $data[HedgeVoucherMessage::FIELD] = HedgeVoucherMessage::fill($data[HedgeVoucherMessage::FIELD] ?? null);
 
         return $data;
     }
@@ -62,6 +65,13 @@ class EditFixMetal extends EditRecord
 
             return $record;
         });
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            DocumentViewActions::hedgeVoucher('fixing', (int) $this->getRecord()->getKey()),
+        ];
     }
 
     /** Legacy redirected to viewfixings.php. */
