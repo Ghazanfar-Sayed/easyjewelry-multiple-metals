@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Models\Party;
 use App\Support\Legacy;
 use App\Support\Metal;
@@ -186,6 +187,8 @@ class OpenmetalController extends PageController
 
             recordOpeningAudit($opening_id, 'Added', $userid);
         });
+
+        HedgeVoucherMessage::storeFromRequest('tbl_opening', $opening_id, $request); // the hedge voucher message only
 
         if (count($dproductid) > 0) {
             $type = 4;

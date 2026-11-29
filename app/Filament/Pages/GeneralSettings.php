@@ -18,6 +18,7 @@ use App\Support\Emirates;
 use App\Support\LegacyAccess;
 use App\Support\PasswordPolicy;
 use App\Support\PostedDocument;
+use App\Support\HedgeVoucherMessage;
 use App\Support\PrintLocale;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxProfile;
@@ -150,6 +151,7 @@ class GeneralSettings extends Page
             'usd_aed_rate' => $r->usd_aed_rate ?? 3.674,
             'print_language' => PrintLocale::language(),
             'country' => PrintLocale::country(),
+            'hedge_voucher_message' => (string) ($r->hedge_voucher_message ?? ''),
             'closing_date' => ClosingDate::dayMonth($r->closing_date ?? null), // stored MM-DD -> dd/mm
             'closing_password_new' => null,
             'closing_password_confirm' => null,
@@ -376,6 +378,14 @@ class GeneralSettings extends Page
                 ->schema([
                     Select::make('print_language')->label('Print Language')->options(PrintLocale::LANGUAGES)->native(false)->selectablePlaceholder(false)->required(),
                     Select::make('country')->label('Country')->options(PrintLocale::COUNTRIES)->native(false)->selectablePlaceholder(false)->required(),
+                    // PORT-ERA ADDITION: the default customer message of the Sales / Purchase Fixing Hedge
+                    // Voucher (App\Support\HedgeVoucherMessage); the classic Branding & Printing tab has it too
+                    Textarea::make('hedge_voucher_message')
+                        ->label('Message on hedge vouchers')
+                        ->rows(3)
+                        ->maxLength(1000)
+                        ->helperText('Printed in a box above the signatures of every Sales / Purchase Fixing Hedge Voucher. A fixing, invoice, bill or opening can change it for its own voucher. Empty = no box.')
+                        ->columnSpanFull(),
                     // PORT-ERA ADDITION (no legacy counterpart): the classic Branding & Printing tab has
                     // the same button. Keep both on any re-port of generalset.php.
                     Actions::make([
@@ -682,6 +692,7 @@ class GeneralSettings extends Page
             ...$einvoiceSettings,
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
+            'hedge_voucher_message' => HedgeVoucherMessage::settingValue($data['hedge_voucher_message'] ?? null),
         ]);
 
         Connection::save($einvoiceConnection);

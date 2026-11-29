@@ -186,6 +186,11 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/modalviewdetails', [Modals\ModalviewdetailsController::class, 'store'])->name('modalviewdetails');
     });
 
+    // ---- Port-era print (no legacy file): the Sales / Purchase Fixing Hedge Voucher. Not behind
+    // allowed.url — the controller checks the print permission of ?source= (fix_metal / invoice / bill /
+    // opening .print) and the creator, like every print sheet (App\Support\HedgeFixingVoucher). ----
+    Route::get('/fixinghedgevoucher', [Pages\FixinghedgevoucherController::class, 'index'])->name('fixinghedgevoucher');
+
     // ---- Pages (one controller per legacy *.php file) ----
     Route::middleware(['allowed.url', 'closing.date'])->group(function () {
         Route::get('/accountbalances', [Pages\AccountbalancesController::class, 'index'])->name('accountbalances');

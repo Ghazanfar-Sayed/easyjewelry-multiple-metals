@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Exceptions\SupplierCreditException;
 use App\Models\BillNumber;
 use App\Support\BillImport;
@@ -308,6 +309,8 @@ class EnterbillwholesaleController extends PageController
         FormOnce::done('Bill #'.$bill_id, $to);
 
         // e-invoicing W3: a bill made from a received e-invoice is linked to it
+        HedgeVoucherMessage::storeFromRequest('tbl_bill', $bill_id, $request); // the hedge voucher message only
+
         return EInvoiceReceivedForm::classicLinked($request, 'bill', (int) $bill_id, redirect($to));
     }
 }

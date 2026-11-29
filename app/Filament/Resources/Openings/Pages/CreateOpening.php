@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Openings\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Openings\Schemas\OpeningForm;
@@ -39,6 +40,7 @@ class CreateOpening extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         [$id, $this->createdBarcodes] = self::store($data);
+        HedgeVoucherMessage::storeFromState('tbl_opening', $id, $this->data); // only print_message
 
         return Opening::query()->findOrFail($id);
     }

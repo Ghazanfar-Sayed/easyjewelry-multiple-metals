@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Exceptions\SupplierCreditException;
 use App\Support\BillImport;
 use App\Support\BillReference;
@@ -373,6 +374,8 @@ class EditbillwholesaleController extends PageController
         } catch (SupplierCreditException $e) {
             return swal_redirect(SupplierCreditException::TITLE, $e->getMessage())->withInput();
         }
+
+        HedgeVoucherMessage::storeFromRequest('tbl_bill', $id, $request); // the hedge voucher message only
 
         if (count($dproductid) > 0) {
             $type = 1;

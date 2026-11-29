@@ -66,6 +66,7 @@ class ViewFixMetal extends ViewRecord
     {
         return [
             EditAction::make()->color('warning'),
+            DocumentViewActions::hedgeVoucher('fixing', (int) $this->getRecord()->getKey()),
             Action::make('log')
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)

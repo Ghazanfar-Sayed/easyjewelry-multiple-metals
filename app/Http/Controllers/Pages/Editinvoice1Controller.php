@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Filament\Support\InvoiceMath;
 use App\Support\ClassicInvoiceInput;
 use App\Support\DocumentFixing;
@@ -366,6 +367,8 @@ class Editinvoice1Controller extends PageController
         }
 
         recordInvoiceAudit($invoice_id, 'Edited', $userid, $invoiceAuditBefore);
+
+        HedgeVoucherMessage::storeFromRequest('tbl_invoice', $invoice_id, $request); // the hedge voucher message only
 
         return redirect('/invoice?id='.$invoice_id);
     }

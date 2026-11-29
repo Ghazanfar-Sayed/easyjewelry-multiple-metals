@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Exceptions\SupplierCreditException;
 use App\Models\BillNumber;
 use App\Support\BillImport;
@@ -274,6 +275,8 @@ class Enterbill1Controller extends PageController
 
             return swal_redirect('Bill not saved', 'The bill could not be saved and nothing was changed. Please enter it again; if this keeps happening, tell your administrator.');
         }
+
+        HedgeVoucherMessage::storeFromRequest('tbl_bill', $bill_id, $request); // the hedge voucher message only
 
         $to = '/viewbills';
         if (count($dproductid) > 0) {

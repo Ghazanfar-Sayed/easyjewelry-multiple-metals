@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Invoices\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
@@ -113,6 +114,7 @@ class EditInvoice extends EditRecord
         $data['roundingamount'] = InvoiceMath::fmtAmount($data['roundoff'] ?? 0);
         $data['credit'] = InvoiceMath::fmtAmount($data['credit'] ?? 0);
         $data['metalozrate'] = InvoiceMath::fmtRate($data['metalozrate'] ?? 0);
+        $data[HedgeVoucherMessage::FIELD] = HedgeVoucherMessage::fill($data[HedgeVoucherMessage::FIELD] ?? null);
         $data['metalgrate'] = InvoiceMath::fmtRate($data['metalgrate'] ?? 0);
         $data['metalexchangerate'] = InvoiceMath::fmtRate($data['metalexchangerate'] ?? 0);
         $data['exchangerate'] = InvoiceMath::fmtRate($data['exchangerate'] ?? 1);
@@ -197,7 +199,10 @@ class EditInvoice extends EditRecord
         }
 
         // PORT-ERA ADDITION: barcodes of another branch are transferred here first, once the user agrees
-        $this->saveTransferringOtherBranchLines($data, fn (array $data) => InvoiceSaver::update($record, $data));
+        $this->saveTransferringOtherBranchLines($data, function (array $data) use ($record) {
+            InvoiceSaver::update($record, $data);
+            HedgeVoucherMessage::storeFromState('tbl_invoice', $record->getKey(), $this->data); // only print_message
+        });
 
         return $record->refresh();
     }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Bills\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Bills\Schemas\BillForm;
@@ -79,6 +80,8 @@ class EditBill extends EditRecord
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
+        $data[HedgeVoucherMessage::FIELD] = HedgeVoucherMessage::fill($data[HedgeVoucherMessage::FIELD] ?? null);
+
         return $data + BillWriter::load((int) $data['id']);
     }
 
@@ -100,6 +103,7 @@ class EditBill extends EditRecord
         }
 
         $result = DB::transaction(fn () => BillWriter::update((int) $record->getKey(), $data, Legacy::userId()));
+        HedgeVoucherMessage::storeFromState('tbl_bill', $record->getKey(), $this->data); // only print_message
 
         $this->savedBarcodes = $result['barcodes'];
 

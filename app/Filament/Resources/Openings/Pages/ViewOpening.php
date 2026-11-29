@@ -77,6 +77,8 @@ class ViewOpening extends ViewRecord
 
         return [
             EditAction::make()->color('warning')->disabled($locked)->tooltip($tip),
+            // the Fixing Hedge Voucher of the fixings this opening's hedge raised
+            DocumentViewActions::hedgeVoucher('opening', (int) $record->getKey()),
             Action::make('barcodes')
                 ->label('Barcode items')
                 ->icon(Heroicon::OutlinedQrCode)

@@ -162,6 +162,8 @@ class Permissions
             'create' => ['fixmetal'],
             'edit' => ['editfixing'],
             'delete' => [],
+            // the Sales / Purchase Fixing Hedge Voucher (/fixinghedgevoucher, /admin/print/hedge-voucher/...)
+            'print' => [],
         ]],
         'sold_metal_fixing' => ['Sales Fixings', 'Metal Fixings', [
             'view' => ['salesfixings', 'salesfixings1', 'salesfixing2', 'salesfixings3'],
@@ -239,6 +241,8 @@ class Permissions
             'create' => ['openmetal'],
             'edit' => ['editopening'],
             'delete' => [],
+            // the Purchase / Sales Fixing Hedge Voucher of a hedged opening
+            'print' => [],
         ]],
         'account' => ['Accounts & Sub Accounts', 'Accounts', [
             'view' => ['viewaccounts'],

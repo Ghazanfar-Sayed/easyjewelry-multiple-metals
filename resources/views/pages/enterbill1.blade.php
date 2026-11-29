@@ -389,6 +389,9 @@
 
         <!-- /.card-body -->
 
+        {{-- the customer message of this document's hedge voucher (only while Hedge is chosen) --}}
+        <div class="px-3">@include('partials.hedge-voucher-message', ['hedge' => '#billhedgetype', 'stored' => null])</div>
+
         <div class="card-footer">
         <button type="button" class="btn btn-success btn-flat" id="nextopenentersubdetails" name="nextopenentersubdetails" style="float:right">Next</button>
         {{-- FTA plan R1.1: change the tax code of a line, with a reason --}}

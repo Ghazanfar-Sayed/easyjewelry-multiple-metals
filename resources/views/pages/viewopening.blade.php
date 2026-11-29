@@ -21,6 +21,7 @@
           </div>
           @if ($role == 1)
           <div class="col-sm-6 text-right">
+            @include('partials.hedge-voucher-button', ['source' => 'opening', 'id' => (int) $id])
             <a class="btn btn-info" href="{{ url('/metalopeningaudit') }}?opening={{ (int) $id }}"><i class="fas fa-history"></i> Audit Log</a>
           </div>
           @endif

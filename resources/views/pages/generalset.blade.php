@@ -414,6 +414,14 @@
                 </div>
               </div>
 
+              {{-- PORT-ERA ADDITION: the default customer message of the Sales / Purchase Fixing Hedge Voucher
+                   (App\Support\HedgeVoucherMessage); the panel's Settings > Printing has it too --}}
+              <div class="form-group">
+                <label for="hedge_voucher_message">Message on hedge vouchers</label>
+                <textarea class="form-control" name="hedge_voucher_message" id="hedge_voucher_message" rows="3" maxlength="1000">{{ old('hedge_voucher_message', (string) cfg('hedge_voucher_message', '')) }}</textarea>
+                <small class="gs-help">Printed in a box above the signatures of every Sales / Purchase Fixing Hedge Voucher. A fixing, invoice, bill or opening can change it for its own voucher. Empty = no box.</small>
+              </div>
+
               {{-- PORT-ERA ADDITION (no legacy counterpart): the Invoice Template designer, /invoicetemplate.
                    LegacyAccess is used directly because the layout's $page / $can closures are not in
                    scope inside a child view's @section. --}}

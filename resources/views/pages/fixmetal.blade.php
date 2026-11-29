@@ -254,6 +254,9 @@
         </div>
         <!-- /.card-body -->
 
+        {{-- the customer message of this fixing's hedge voucher --}}
+        <div class="px-3">@include('partials.hedge-voucher-message', ['stored' => null])</div>
+
         <div class="card-footer">
         {{-- PORT-ERA ADDITION: Save & Close / Save & New (App\Support\SaveAndNew) in place of the legacy Save --}}
         @include('partials.save-buttons', ['name' => 'savefixmetal', 'value' => '1', 'id' => 'savefixmetal'])

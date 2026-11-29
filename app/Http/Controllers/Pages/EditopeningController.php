@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Filament\Resources\Openings\Tables\OpeningsTable;
 use App\Http\Controllers\Pages\Concerns\EditsLockedOpeningPieces;
 use App\Models\Party;
@@ -273,6 +274,8 @@ class EditopeningController extends PageController
 
             recordOpeningAudit($id, 'Edited', Legacy::userId(), $before);
         });
+
+        HedgeVoucherMessage::storeFromRequest('tbl_opening', $id, $request); // the hedge voucher message only
 
         if (count($dproductid) > 0) {
             $type = 4;

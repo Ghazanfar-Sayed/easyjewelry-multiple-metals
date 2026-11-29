@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\SaveAndNew;
@@ -50,6 +51,7 @@ class FixmetalController extends PageController
             'creator' => Legacy::userId(),
         ]);
         recordFixMetalAudit($id, 'Added', Legacy::userId());
+        HedgeVoucherMessage::storeFromRequest('tbl_fix_metal', $id, $request); // the hedge voucher message only
 
         // PORT-ERA ADDITION: Save & New opens the form again (same ?branch=), Save & Close goes to the list as before.
         return SaveAndNew::redirect($request, '/fixmetal?branch='.$branch, 'Fixing #'.$id.' saved', url('/viewfixing?id='.$id))
