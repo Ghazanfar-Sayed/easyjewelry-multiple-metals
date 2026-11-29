@@ -160,7 +160,7 @@
 
         <br>
         <div style="text-align: center;">
-            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowinvoice->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ $rowinvoice->metalgrate }}/{{ pt('g') }}</strong></span>
+            | <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowinvoice->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format(\App\Support\PrintGoldRate::gram($rowinvoice), $amountaccuracy) }}/{{ pt('g') }}</strong></span>
         </div>
         <br>
 

@@ -40,12 +40,10 @@
         'totalgweight' => $totalgweight ?? ($rowinvoice->totalgweight ?? 0),
     ];
 
-    // Legacy: metalgrate is already the AED gram rate, yet the built-in wholesale sheet divides it
-    // by usd_aed_rate under an "AED" prefix (so the printed figure is really USD/g). Reproduced
-    // here so a custom sheet shows the same number as the built-in one; the guard keeps a zero
-    // rate from being a division by zero.
-    $usdaed = (float) cfg('usd_aed_rate');
-    $gramrate = $usdaed != 0.0 ? (float) ($rowinvoice->metalgrate ?? 0) / $usdaed : 0.0;
+    // The gold-rate line's AED per pure gram, from the document's own stored rates
+    // (App\Support\PrintGoldRate), the same figure as the built-in wholesale sheet. It used to be
+    // metalgrate / usd_aed_rate, which is US$ per gram, under "AED".
+    $gramrate = \App\Support\PrintGoldRate::gram($rowinvoice ?? null);
 
     // FTA plan F6: the tax particulars (partials/tax-particulars), from the sheet's own lines so the
     // preview's sample invoice needs no database rows
