@@ -279,7 +279,7 @@ class InvoiceMath
             // the form's "Karat Rates" switch (KaratPricing::linked); absent = on, as before it existed
             KaratPricing::SWITCH => KaratPricing::linked($data),
             // Unfix + Hedge: VAT on the making only (App\Support\HedgeFixing)
-            'hedged' => HedgeFixing::raises($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
+            'hedged' => HedgeFixing::unfixHedged($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
         ];
     }
 

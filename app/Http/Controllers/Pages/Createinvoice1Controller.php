@@ -194,8 +194,8 @@ class Createinvoice1Controller extends PageController
                     }
                 }
 
-                // Hedge fixes the price of the Unfix gold at the invoice's rate: a Sell, so the customer's grams
-                // become money owed to us (App\Support\HedgeFixing; a Fix invoice is refused before this)
+                // Hedge turns the invoice to the other side at its rate (App\Support\HedgeFixing::type()): an Unfix
+                // invoice Sells (the customer owes its price), a Fix one Buys as the legacy page did (owes the grams)
                 if (HedgeFixing::raises($request->input('invoicetype'), $request->input('invoicehedgetype'))) {
 
                     $amount = (float) $request->input('subtotalamountshow') - $subtotalmaking;
@@ -216,7 +216,7 @@ class Createinvoice1Controller extends PageController
                         'branch' => $createinvoicebranch,
                         'creator' => $userid,
                         'invoice_id' => $invoice_id,
-                    ], DocumentFixing::requestLines($request));
+                    ], DocumentFixing::requestLines($request), $request->input('invoicetype'));
                 }
 
                 $paymentmethod = (array) $request->input('paymentmethod', []);

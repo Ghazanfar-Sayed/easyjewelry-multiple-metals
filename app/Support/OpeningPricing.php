@@ -46,7 +46,7 @@ final class OpeningPricing
 
     public const NO_HEDGE = 2;
 
-    /** tbl_fix_metal.type of a hedge fixing: 0 = Buy (Currency to Metal), as App\Support\HedgeFixing::type('opening') */
+    /** tbl_fix_metal.type of a hedge fixing: 0 = Buy (Currency to Metal), as App\Support\HedgeFixing::type('opening', Unfix) */
     public const HEDGE_FIXING_TYPE = HedgeFixing::BUY;
 
     public const TYPES = [self::UNFIX => 'Unfix', self::FIX => 'Fix'];
@@ -254,7 +254,7 @@ final class OpeningPricing
             'opening_id' => $openingId,
             'branch' => (int) $opening->branch,
             'creator' => (int) $opening->creator,
-        ], $lines);
+        ], $lines, HedgeFixing::UNFIX);   // only an Unfix opening is hedged (hedge())
     }
 
     /** Remove the hedge fixings of an opening (its delete, or an edit before they are raised again). */

@@ -86,14 +86,9 @@ class BillForm
                             ->default($wholesale ? 1 : 2)
                             ->required()
                             ->live()
-                            // a Fix bill is priced already: Hedge is for Unfix gold only (App\Support\HedgeFixing);
-                            // a hedged Unfix bill's VAT is on the making only: the lines follow the type
-                            ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant) {
-                                if ((int) $state === HedgeFixing::FIX) {
-                                    $set('billhedgetype', HedgeFixing::WITHOUT);
-                                }
-                                self::recomputeAllLines($get, $set, $variant, $operation);
-                            }),
+                            // a hedged Unfix bill's VAT is on the making only, a hedged Fix one keeps its Fix VAT
+                            // (App\Support\HedgeFixing): the lines follow the type
+                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
 
                         Select::make('billhedgetype')
                             ->label('Hedge')
@@ -101,10 +96,10 @@ class BillForm
                             ->default(2)
                             ->required()
                             ->live()
-                            ->disableOptionWhen(fn ($value, Get $get) => (int) $value === HedgeFixing::HEDGE && (int) $get('billtype') === HedgeFixing::FIX)
-                            ->validationMessages(['in' => HedgeFixing::error(HedgeFixing::FIX, HedgeFixing::HEDGE, 0, 'bill')])
+                            // Hedge turns the bill to the other side (App\Support\HedgeFixing::type()): Unfix → a Buy fixing,
+                            // Fix → a Sell fixing (the legacy Sales Fixing Hedge Voucher)
                             ->helperText(fn (Get $get) => (int) $get('billtype') === HedgeFixing::FIX
-                                ? 'Hedge is for Unfix gold only'
+                                ? 'Hedge sells the metal back at the Rate (Ounce): the supplier is owed the grams instead of its price'
                                 : 'Hedge fixes the gold at the Rate (Ounce): the supplier is owed its price instead of grams')
                             // Unfix + Hedge: the VAT of every line on its making only (BillMath, header 'hedged')
                             ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
@@ -361,14 +356,15 @@ class BillForm
             ]);
     }
 
-    /** The bill's money (Fix and Unfix + Hedge = total, Unfix = total making) less its payment rows, from the form. */
+    /** The bill's money (Fix and Unfix + Hedge = total, Fix + Hedge = total − metal value, Unfix = total making) less its payment rows, from the form. */
     protected static function owedAfterPayments(Get $get): float
     {
         $totals = BillMath::totals((array) ($get('details') ?? []), $get('roundoff'), (array) ($get('payments') ?? []));
         // an Unfix bill's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
         $totalmaking = MakingVat::total($get('billtype'), $get('billtax'), array_filter((array) ($get('details') ?? []), 'is_array'), (float) $totals['subtotalmaking'],
             BillMath::headerTotalMaking($totals['subtotalmaking'], $get('billtax')));
-        $amount = SupplierCredit::amountOf((int) $get('billtype'), $totals['total'], $totalmaking, $get('billhedgetype'));
+        $amount = SupplierCredit::amountOf((int) $get('billtype'), $totals['total'], $totalmaking, $get('billhedgetype'),
+            (float) $totals['subtotal'] - (float) $totals['subtotalmaking']);
 
         return max(0.0, $amount - $totals['totalpayment']);
     }
@@ -398,7 +394,7 @@ class BillForm
             ->extraItemActions([
                 LineTaxCode::action('bill', function (array $items, Get $get, Repeater $component) use ($variant) {
                     $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
-            'hedged' => HedgeFixing::raises($get('billtype'), $get('billhedgetype'))];
+            'hedged' => HedgeFixing::unfixHedged($get('billtype'), $get('billhedgetype'))];
                     $divide = self::dividesMetalByExchangeRate($variant, (string) $component->getContainer()->getOperation());
                     foreach ($items as $key => $line) {
                         if (is_array($line)) {
@@ -641,7 +637,7 @@ class BillForm
             'metalozrate' => $get('../../metalozrate'),
             'exchangerate' => $get('../../exchangerate'),
             'karatrates' => (bool) ($get('../../karatrates') ?? true),
-            'hedged' => HedgeFixing::raises($get('../../billtype'), $get('../../billhedgetype')),
+            'hedged' => HedgeFixing::unfixHedged($get('../../billtype'), $get('../../billhedgetype')),
         ], $variant, self::dividesMetalByExchangeRate($variant, $operation), $trigger);
 
         foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {
@@ -653,7 +649,7 @@ class BillForm
     public static function recomputeAllLines(Get $get, Set $set, string $variant, string $operation): void
     {
         $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
-            'hedged' => HedgeFixing::raises($get('billtype'), $get('billhedgetype'))];
+            'hedged' => HedgeFixing::unfixHedged($get('billtype'), $get('billhedgetype'))];
         $divide = self::dividesMetalByExchangeRate($variant, $operation);
 
         foreach ((array) $get('details') as $key => $line) {

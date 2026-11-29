@@ -102,7 +102,7 @@ class ClassicDocumentInput
         [$typeField, $taxField, $noun] = self::KINDS[$kind];
 
         return self::check($request, $typeField, $taxField, $rateField, $noun)
-            // Hedge fixes the price of Unfix gold only, at the bill's rate (App\Support\HedgeFixing)
+            // a hedged bill needs a rate: its fixing is priced at it (App\Support\HedgeFixing)
             ?? ($kind === 'bill' ? HedgeFixing::error($request->input('billtype'), $request->input('billhedgetype'), $request->input('metalozrate', 0), $noun) : null)
             // FTA plan R1.1: a tax code chosen for a line (permission, an active code, a reason)
             ?? TaxCodeOverride::requestError($request, $kind, (int) $request->input($taxField, 1) !== 2);
@@ -117,8 +117,8 @@ class ClassicDocumentInput
     public static function normalize(Request $request, string $kind, string $rateField, bool $vatOnMaking = false, bool $wholesale = false): void
     {
         [$typeField, $taxField] = self::KINDS[$kind];
-        // Unfix + Hedge: VAT on the making only, the hedge's fixing prices the gold VAT-free (HedgeFixing)
-        $hedged = $kind === 'bill' && HedgeFixing::raises($request->input($typeField), $request->input('billhedgetype'));
+        // Unfix + Hedge: VAT on the making only, the hedge's fixing prices the gold VAT-free; Fix + Hedge keeps its Fix VAT (HedgeFixing)
+        $hedged = $kind === 'bill' && HedgeFixing::unfixHedged($request->input($typeField), $request->input('billhedgetype'));
         $documentTax = (int) $request->input($taxField, 1);
         $exchangeRate = InvoiceMath::num($request->input($rateField, 1)) ?: 1.0;
         $tolerance = 1.5 / (10 ** InvoiceMath::amountAccuracy());

@@ -40,16 +40,18 @@ final class DocumentFixing
 {
     /**
      * Insert the fixing(s) of a hedged document. Every row (one per metal) takes its Buy / Sell type
-     * from App\Support\HedgeFixing::type($document): a bill or an opening Buys, an invoice Sells.
+     * from App\Support\HedgeFixing::type($document, $documentType): an Unfix bill or an opening Buys, a
+     * Fix bill Sells, an Unfix invoice Sells, a Fix invoice Buys.
      *
      * @param  string  $document  'bill', 'invoice' or 'opening'
      * @param  array<string, mixed>  $row  the one row the document raised before (every column but type and metal_type_id)
      * @param  iterable<array<string, mixed>>  $lines  each line's item_id, pweight, subtotal and totalmaking
+     * @param  mixed  $documentType  billtype / invoicetype / openingtype (1 = Unfix, 2 = Fix)
      * @return list<int> the tbl_fix_metal ids, first metal first
      */
-    public static function raise(string $document, array $row, iterable $lines): array
+    public static function raise(string $document, array $row, iterable $lines, mixed $documentType): array
     {
-        $row['type'] = HedgeFixing::type($document);
+        $row['type'] = HedgeFixing::type($document, $documentType);
         $parts = self::parts($lines);
 
         if (count($parts) < 2) {

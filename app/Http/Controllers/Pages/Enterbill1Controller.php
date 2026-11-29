@@ -213,8 +213,8 @@ class Enterbill1Controller extends PageController
                     }
                 }
 
-                // Hedge fixes the price of the Unfix gold at the bill's rate: a Buy, so the supplier's grams
-                // become money owed to them (App\Support\HedgeFixing; a Fix bill is refused before this)
+                // Hedge turns the bill to the other side at its rate (App\Support\HedgeFixing::type()): an Unfix bill
+                // Buys (the supplier is owed its price), a Fix bill Sells as the legacy page did (owed the grams)
                 if (HedgeFixing::raises($request->input('billtype'), $request->input('billhedgetype'))) {
                     $amount = (float) $request->input('subtotalamountshow', 0) - array_sum($producttotalmaking);
                     $memo = 'Bill #'.$bill_id;
@@ -234,7 +234,7 @@ class Enterbill1Controller extends PageController
                         'branch' => $enterbillbranch,
                         'creator' => $userid,
                         'bill_id' => $bill_id,
-                    ], DocumentFixing::requestLines($request));
+                    ], DocumentFixing::requestLines($request), $request->input('billtype'));
                 }
 
                 if (count($paymentmethod) > 0) {

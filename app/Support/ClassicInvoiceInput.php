@@ -114,7 +114,7 @@ class ClassicInvoiceInput
             return $dueError;
         }
 
-        // Hedge fixes the price of Unfix gold only, at the invoice's rate (App\Support\HedgeFixing)
+        // a hedged invoice needs a rate: its fixing is priced at it (App\Support\HedgeFixing)
         if (($hedgeError = HedgeFixing::error($request->input('invoicetype'), $request->input('invoicehedgetype'), $request->input('metalozrate', 0), 'invoice')) !== null) {
             return $hedgeError;
         }

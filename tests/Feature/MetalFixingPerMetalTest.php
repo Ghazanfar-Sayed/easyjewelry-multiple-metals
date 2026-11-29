@@ -247,7 +247,8 @@ class MetalFixingPerMetalTest extends TestCase
 
     public function test_every_per_metal_fixing_takes_the_hedge_direction_of_its_document(): void
     {
-        // App\Support\HedgeFixing is the one source of the direction: bill and opening Buy, invoice Sells
+        // App\Support\HedgeFixing is the one source of the direction: Unfix bill and opening Buy, Unfix invoice
+        // Sells; a Fix bill Sells and a Fix invoice Buys (the legacy Fix + Hedge, restored 2026-11-29)
         $lines = [
             ['item_id' => $this->item['gold'], 'pweight' => 30, 'subtotal' => 9000, 'totalmaking' => 500],
             ['item_id' => $this->item['silver'], 'pweight' => 70, 'subtotal' => 345, 'totalmaking' => 100],
@@ -256,10 +257,15 @@ class MetalFixingPerMetalTest extends TestCase
             'metalexchangerate' => self::USD_AED, 'date' => '2026-04-10', 'party' => $this->party, 'currency' => 1, 'exchangerate' => 1,
             'memo' => 'FPM-DIR', 'pweight' => 100, 'amount' => 8745, 'invoice_id' => 0, 'bill_id' => 0, 'branch' => $this->branch, 'creator' => 1];
 
-        foreach (['bill' => HedgeFixing::BUY, 'invoice' => HedgeFixing::SELL, 'opening' => HedgeFixing::BUY] as $document => $type) {
-            $ids = DocumentFixing::raise($document, $row, $lines);
-            $this->assertCount(2, $ids, $document.': one fixing per metal');
-            $this->assertSame([$type, $type], DB::table('tbl_fix_metal')->whereIn('id', $ids)->orderBy('id')->pluck('type')->map(fn ($t) => (int) $t)->all(), $document);
+        $cases = [
+            ['bill', HedgeFixing::UNFIX, HedgeFixing::BUY], ['invoice', HedgeFixing::UNFIX, HedgeFixing::SELL], ['opening', HedgeFixing::UNFIX, HedgeFixing::BUY],
+            ['bill', HedgeFixing::FIX, HedgeFixing::SELL], ['invoice', HedgeFixing::FIX, HedgeFixing::BUY],
+        ];
+        foreach ($cases as [$document, $documentType, $type]) {
+            $ids = DocumentFixing::raise($document, $row, $lines, $documentType);
+            $label = $document.' '.($documentType === HedgeFixing::FIX ? 'Fix' : 'Unfix');
+            $this->assertCount(2, $ids, $label.': one fixing per metal');
+            $this->assertSame([$type, $type], DB::table('tbl_fix_metal')->whereIn('id', $ids)->orderBy('id')->pluck('type')->map(fn ($t) => (int) $t)->all(), $label);
         }
     }
 

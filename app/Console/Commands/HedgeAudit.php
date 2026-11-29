@@ -10,11 +10,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * READ-ONLY review of the hedge fixings saved before App\Support\HedgeFixing: "Hedge" fixes the price
- * of Unfix gold, so a hedged Unfix purchase bill should carry one Buy fixing (type 0) and a hedged Unfix
- * sales invoice one Sell fixing (type 1), at a rate above 0, and a Fix document should not be hedged.
- * The old code raised the other direction (the party's grams were doubled and its money turned the
- * wrong way) and also hedged Fix documents. A hedged Unfix document is taxed on its making only, like any
+ * READ-ONLY review of the hedge fixings saved before App\Support\HedgeFixing: "Hedge" turns the document
+ * to the other side at its rate, so a hedged Unfix purchase bill should carry a Buy fixing (type 0), a
+ * hedged Fix one a Sell fixing (type 1, the legacy direction), a hedged Unfix sales invoice a Sell fixing
+ * and a hedged Fix one a Buy fixing (the legacy direction), at a rate above 0 — one fixing, or one per
+ * metal (tbl_fix_metal.metal_type_id). The old code raised the Fix direction on Unfix documents too (the
+ * party's grams were doubled and its money turned the wrong way). A hedged Unfix document is taxed on its making only, like any
  * Unfix document (decision 2026-11-28): each line's VAT = the VAT rate on its making, the total making =
  * making + that VAT. One saved under the 2026-11-27 "taxed like Fix" rule carries the VAT on the metal
  * value too (its VAT and total making are too big) and is listed with the VAT it has and the VAT on
@@ -29,7 +30,7 @@ class HedgeAudit extends Command
 {
     protected $signature = 'ej:hedge-audit {--branch= : only the documents of this branch}';
 
-    protected $description = 'List hedged bills / invoices whose metal fixing goes the wrong way, that are Fix + Hedge or whose VAT includes the metal value (read-only)';
+    protected $description = 'List hedged bills / invoices whose metal fixing goes the wrong way or is missing, or whose VAT includes the metal value (read-only)';
 
     public function handle(): int
     {
@@ -49,7 +50,7 @@ class HedgeAudit extends Command
         }
 
         if ($rows === []) {
-            $this->info('No hedged bill or invoice breaks the rule: every hedge is an Unfix document with a fixing in the right direction.');
+            $this->info('No hedged bill or invoice breaks the rule: every hedged document has its fixing in the right direction.');
 
             return self::SUCCESS;
         }
@@ -65,7 +66,7 @@ class HedgeAudit extends Command
         foreach ($counts as $problem => $count) {
             $this->line('  '.$count.' × '.$problem);
         }
-        $this->line('Signs: grams / money > 0 = the party owes us. Nothing was changed: saving a document again on its edit page raises its fixing the new way (a Fix + Hedge document must be saved W/O Hedge or as Unfix, an Unfix + Hedge one needs a rate above 0).');
+        $this->line('Signs: grams / money > 0 = the party owes us. Nothing was changed: saving a document again on its edit page raises its fixing the new way (a hedged one needs a rate above 0).');
 
         return self::SUCCESS;
     }
@@ -77,7 +78,6 @@ class HedgeAudit extends Command
         [$table, $typeColumn, $hedgeColumn, $link, $label] = $bill
             ? ['tbl_bill', 'billtype', 'billhedgetype', 'bill_id', 'Bill']
             : ['tbl_invoice', 'invoicetype', 'invoicehedgetype', 'invoice_id', 'Invoice'];
-        $right = HedgeFixing::type($kind);
 
         $fixings = DB::table('tbl_fix_metal')->where($link, '>', 0)->orderBy('id')->get()->groupBy($link);
         $detailTable = $bill ? 'tbl_bill_details' : 'tbl_invoice_details';
@@ -97,6 +97,9 @@ class HedgeAudit extends Command
             $own = $fixings->get($document->id, collect());
             $type = (int) $document->{$typeColumn};
             $hedged = (int) $document->{$hedgeColumn} === HedgeFixing::HEDGE;
+            // Unfix bill Buy, Fix bill Sell, Unfix invoice Sell, Fix invoice Buy
+            $right = HedgeFixing::type($kind, $type);
+            $name = ($type === HedgeFixing::FIX ? 'Fix' : 'Unfix').' + Hedge';
             // what the fixed pages store on a taxed Unfix + Hedge document: each line's VAT on its making only
             // (none on a line without VAT), the total making = making + that VAT (App\Support\MakingVat)
             $ruleMaking = (float) $document->totalmaking;
@@ -112,11 +115,11 @@ class HedgeAudit extends Command
 
             $problem = match (true) {
                 ! $hedged => 'W/O Hedge but has a fixing',
-                $type === HedgeFixing::FIX => 'Fix + Hedge (Hedge is for Unfix gold only)',
-                $own->isEmpty() => 'Unfix + Hedge without a fixing',
-                $own->contains(fn ($f) => (int) $f->type !== $right) => 'Unfix + Hedge, '.$this->typeName(1 - $right).' fixing (should be '.$this->typeName($right).')',
-                $own->count() > 1 => 'Unfix + Hedge with '.$own->count().' fixings',
-                ! ((float) $document->metalozrate > 0) || ! ((float) $own->first()->amount > 0) => 'Unfix + Hedge at rate 0 (no price fixed)',
+                $own->isEmpty() => $name.' without a fixing',
+                $own->contains(fn ($f) => (int) $f->type !== $right) => $name.', '.$this->typeName(HedgeFixing::opposite($right)).' fixing (should be '.$this->typeName($right).')',
+                // one fixing per metal is right (a document with lines of several metals)
+                $own->count() > 1 && $own->pluck('metal_type_id')->unique()->count() < $own->count() => $name.' with '.$own->count().' fixings',
+                ! ((float) $document->metalozrate > 0) || ! ((float) $own->sum('amount') > 0) => $name.' at rate 0 (no price fixed)',
                 $vatOnMetal => 'Unfix + Hedge with the VAT on the metal value (2026-11-27 rule)',
                 default => null,
             };
@@ -131,10 +134,10 @@ class HedgeAudit extends Command
             ], [0.0, 0.0]);
             $now = [$docGrams + $fixGrams, $docMoney + $fixMoney];
 
-            // saved again through the fixed pages: Unfix + Hedge = the document + one fixing the right
+            // saved again through the fixed pages: a hedged document = the document + its fixing the right
             // way at the document's metal value (subtotal − making); otherwise the document alone
-            // (Fix + Hedge must become W/O Hedge; a hedge at rate 0 is refused until a rate is given)
-            $reraise = $hedged && $type === HedgeFixing::UNFIX && (float) $document->metalozrate > 0;
+            // (a hedge at rate 0 is refused until a rate is given)
+            $reraise = $hedged && (float) $document->metalozrate > 0;
             $amount = (float) $document->subtotal - (float) $document->subtotalmaking;
             $new = $reraise
                 ? [$docGrams + ($right === HedgeFixing::BUY ? 1 : -1) * (float) $document->totalpweight,
@@ -156,7 +159,7 @@ class HedgeAudit extends Command
                 $problem.($vatOnMetal && str_contains($problem, 'VAT') ? ': VAT '.$this->m((float) $document->vat).' → '.$this->m($ruleVat)
                     .', total making '.$this->m((float) $document->totalmaking).' → '.$this->m($ruleMaking) : ''),
                 $this->g($now[0]).' / '.$this->m($now[1]),
-                ($reraise || ! $hedged || $type === HedgeFixing::FIX ? '' : 'refused until a rate is given; W/O Hedge: ').$this->g($new[0]).' / '.$this->m($new[1]),
+                ($reraise || ! $hedged ? '' : 'refused until a rate is given; W/O Hedge: ').$this->g($new[0]).' / '.$this->m($new[1]),
                 $this->g((float) $balance[1]).' / '.$this->m((float) $balance[2]).' → '.$this->g($after[0]).' / '.$this->m($after[1]),
             ]];
         }
