@@ -221,24 +221,19 @@ class InvoiceForm
                 ->helperText('Fix = priced now · Unfix = metal weight owed')
                 ->default(fn ($livewire) => $wholesale ? self::wholesaleType(self::pageBranch($livewire)) : 2)
                 ->live()
-                // a Fix invoice is priced already: Hedge is for Unfix gold only (App\Support\HedgeFixing)
-                // ... and a hedged Unfix invoice's VAT is on the making only: the lines follow the type
-                ->afterStateUpdated(function ($state, Get $get, Set $set) use ($math) {
-                    if ((int) $state === HedgeFixing::FIX) {
-                        $set('invoicehedgetype', HedgeFixing::WITHOUT);
-                    }
-                    self::recomputeAll($get, $set, $math);
-                }),
+                // a hedged Unfix invoice's VAT is on the making only, a hedged Fix one keeps its Fix VAT
+                // (App\Support\HedgeFixing): the lines follow the type
+                ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
 
             'invoicehedgetype' => Select::make('invoicehedgetype')
                 ->label('Hedge')
                 ->options([1 => 'Hedge', 2 => 'W/O Hedge'])
                 ->required()
                 ->live()
-                ->disableOptionWhen(fn ($value, Get $get) => (int) $value === HedgeFixing::HEDGE && (int) $get('invoicetype') === HedgeFixing::FIX)
-                ->validationMessages(['in' => HedgeFixing::error(HedgeFixing::FIX, HedgeFixing::HEDGE, 0, 'invoice')])
+                // Hedge turns the invoice to the other side (App\Support\HedgeFixing::type()): Unfix → a Sell fixing,
+                // Fix → a Buy fixing (as the legacy page did)
                 ->helperText(fn (Get $get) => (int) $get('invoicetype') === HedgeFixing::FIX
-                    ? 'Hedge is for Unfix gold only'
+                    ? 'Hedge buys the metal back at the Rate (Ounce): the customer owes the grams instead of its price'
                     : 'Hedge fixes the gold at the Rate (Ounce): the customer owes its price instead of grams')
                 ->default(fn ($livewire) => $wholesale ? self::wholesaleHedge(self::pageBranch($livewire)) : 2)
                 // Unfix + Hedge: the VAT of every line on its making only (InvoiceMath, header 'hedged')
@@ -804,13 +799,13 @@ class InvoiceForm
     }
 
     /**
-     * The wholesale page set its hedge select to the branch id, like its tax select. Branch 1 opens on a
-     * Fix invoice, and Hedge is for Unfix gold only (App\Support\HedgeFixing), so a Fix
-     * default opens W/O Hedge.
+     * The wholesale page set its hedge select to the branch id, like its tax select (legacy
+     * createinvoicewholesale.php: branch 1 opens Fix + Hedge, branch 2 Unfix + W/O Hedge). Restored
+     * 2026-11-29 with Hedge on Fix documents (App\Support\HedgeFixing).
      */
     public static function wholesaleHedge(int|string|null $branch): ?int
     {
-        return self::wholesaleType($branch) === HedgeFixing::FIX ? HedgeFixing::WITHOUT : self::wholesaleFlag($branch);
+        return self::wholesaleFlag($branch);
     }
 
     /** Wholesale set hedge and tax selects to the branch id (only 1 and 2 are valid options). */

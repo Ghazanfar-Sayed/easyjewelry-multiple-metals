@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Resources\Bills\Pages\CreateBill;
 use App\Filament\Resources\Bills\Pages\EditBill;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
+use App\Filament\Resources\Invoices\Pages\EditInvoice;
+use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Models\User;
@@ -12,6 +15,7 @@ use App\Services\SiteConfig;
 use App\Services\TrialBalanceService;
 use App\Support\BalanceCache;
 use App\Support\HedgeFixing;
+use App\Support\SupplierCredit;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -20,8 +24,9 @@ use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * "Hedge" on a purchase bill / sales invoice fixes the price of Unfix gold (App\Support\HedgeFixing):
- * the grams the document leaves owed are turned into money at the document's rate.
+ * "Hedge" on a purchase bill / sales invoice turns the document to the other side at its rate
+ * (App\Support\HedgeFixing): an Unfix document's grams become money owed, a Fix document's metal value
+ * becomes grams owed (the legacy Fix + Hedge, restored 2026-11-29).
  *
  * Sign convention of the party balance (App\Services\PartyBalanceService): grams > 0 = the party owes
  * us grams, money > 0 = the party owes us money. One case = a fresh party, 100 g pure, making 500,
@@ -30,11 +35,13 @@ use Tests\TestCase;
  *   purchase bill   Unfix              → supplier −100 g, −500
  *                   Fix                → supplier    0 g, −(V + 500)
  *                   Unfix + Hedge      → supplier    0 g, −(V + 500)   (Buy fixing, type 0, amount V)
- *                   Unfix + Hedge, rate 0 / Fix + Hedge → refused
+ *                   Fix + Hedge        → supplier −100 g, −500         (Sell fixing, type 1, amount V)
+ *                   Unfix + Hedge, rate 0 → refused
  *   sales invoice   Unfix              → customer +100 g, +500
  *                   Fix                → customer    0 g, +(V + 500)
  *                   Unfix + Hedge      → customer    0 g, +(V + 500)   (Sell fixing, type 1, amount V)
- *                   Unfix + Hedge, rate 0 / Fix + Hedge → refused
+ *                   Fix + Hedge        → customer +100 g, +500         (Buy fixing, type 0, amount V)
+ *                   Unfix + Hedge, rate 0 → refused
  *
  * Both UIs (classic POST and the Filament panel). Rolled back:
  *
@@ -112,22 +119,22 @@ class HedgeDirectionTest extends TestCase
             'bill classic Fix' => [0.0, -($v + $m), null],
             'bill classic Unfix+Hedge' => [0.0, -($v + $m), HedgeFixing::BUY],
             'bill classic Unfix+Hedge rate 0' => null,
-            'bill classic Fix+Hedge' => null,
+            'bill classic Fix+Hedge' => [-$g, -$m, HedgeFixing::SELL],
             'bill panel Unfix' => [-$g, -$m, null],
             'bill panel Fix' => [0.0, -($v + $m), null],
             'bill panel Unfix+Hedge' => [0.0, -($v + $m), HedgeFixing::BUY],
             'bill panel Unfix+Hedge rate 0' => null,
-            'bill panel Fix+Hedge' => null,
+            'bill panel Fix+Hedge' => [-$g, -$m, HedgeFixing::SELL],
             'invoice classic Unfix' => [(float) $g, (float) $m, null],
             'invoice classic Fix' => [0.0, $v + $m, null],
             'invoice classic Unfix+Hedge' => [0.0, $v + $m, HedgeFixing::SELL],
             'invoice classic Unfix+Hedge rate 0' => null,
-            'invoice classic Fix+Hedge' => null,
+            'invoice classic Fix+Hedge' => [(float) $g, (float) $m, HedgeFixing::BUY],
             'invoice panel Unfix' => [(float) $g, (float) $m, null],
             'invoice panel Fix' => [0.0, $v + $m, null],
             'invoice panel Unfix+Hedge' => [0.0, $v + $m, HedgeFixing::SELL],
             'invoice panel Unfix+Hedge rate 0' => null,
-            'invoice panel Fix+Hedge' => null,
+            'invoice panel Fix+Hedge' => [(float) $g, (float) $m, HedgeFixing::BUY],
         ];
 
         $actual = [];
@@ -157,28 +164,138 @@ class HedgeDirectionTest extends TestCase
 
     public function test_the_refusals_say_why(): void
     {
-        $bill = $this->classicBill($this->party(2), 2, 1, self::RATE);
-        $bill->assertSessionHas('swal', fn ($swal) => str_contains($swal['text'], 'Hedge fixes the price of Unfix gold'));
-
         $bill = $this->classicBill($this->party(2), 1, 1, 0);
         $bill->assertSessionHas('swal', fn ($swal) => str_contains($swal['text'], 'Rate (Ounce) above 0'));
 
-        $invoice = $this->classicInvoice($this->party(1), 2, 1, self::RATE);
-        $invoice->assertSessionHas('swal', fn ($swal) => str_contains($swal['text'], 'Hedge fixes the price of Unfix gold'));
+        $invoice = $this->classicInvoice($this->party(1), 1, 1, 0);
+        $invoice->assertSessionHas('swal', fn ($swal) => str_contains($swal['text'], 'Rate (Ounce) above 0'));
 
-        $this->panelBill($this->party(2), 2, 1, self::RATE)->call('create')->assertHasErrors(['data.billhedgetype']);
         $this->panelBill($this->party(2), 1, 1, 0)->call('create')->assertHasErrors(['data.metalozrate']);
-        $this->panelInvoice($this->party(1), 2, 1, self::RATE)->call('create')->assertHasErrors(['data.invoicehedgetype']);
         $this->panelInvoice($this->party(1), 1, 1, 0)->call('create')->assertHasErrors(['data.metalozrate']);
     }
 
-    public function test_the_panel_offers_no_hedge_on_a_fix_document(): void
+    public function test_the_panel_keeps_hedge_on_a_fix_document(): void
     {
         $page = Livewire::test(CreateBill::class, ['branch' => $this->home])->set('data.billtype', 1)->set('data.billhedgetype', 1);
-        $page->set('data.billtype', 2)->assertSet('data.billhedgetype', 2);
+        $page->set('data.billtype', 2)->assertSet('data.billhedgetype', 1);
 
         $page = Livewire::test(CreateInvoice::class)->set('data.branch', $this->home)->set('data.invoicetype', 1)->set('data.invoicehedgetype', 1);
-        $page->set('data.invoicetype', 2)->assertSet('data.invoicehedgetype', 2);
+        $page->set('data.invoicetype', 2)->assertSet('data.invoicehedgetype', 1);
+
+        // the wholesale invoice opens as the legacy page did: branch 1 Fix + Hedge, branch 2 Unfix + W/O Hedge
+        $this->assertSame(1, InvoiceForm::wholesaleHedge(1));
+        $this->assertSame(2, InvoiceForm::wholesaleHedge(2));
+    }
+
+    public function test_the_direction_table(): void
+    {
+        $this->assertSame(HedgeFixing::BUY, HedgeFixing::type('bill', HedgeFixing::UNFIX));
+        $this->assertSame(HedgeFixing::SELL, HedgeFixing::type('bill', HedgeFixing::FIX));
+        $this->assertSame(HedgeFixing::SELL, HedgeFixing::type('invoice', HedgeFixing::UNFIX));
+        $this->assertSame(HedgeFixing::BUY, HedgeFixing::type('invoice', HedgeFixing::FIX));
+        $this->assertTrue(HedgeFixing::raises(HedgeFixing::FIX, HedgeFixing::HEDGE));
+        $this->assertTrue(HedgeFixing::raises(HedgeFixing::UNFIX, HedgeFixing::HEDGE));
+        $this->assertFalse(HedgeFixing::raises(HedgeFixing::FIX, HedgeFixing::WITHOUT));
+        // VAT on the making only: Unfix + Hedge only, a hedged Fix document keeps its Fix VAT
+        $this->assertTrue(HedgeFixing::unfixHedged(HedgeFixing::UNFIX, HedgeFixing::HEDGE));
+        $this->assertFalse(HedgeFixing::unfixHedged(HedgeFixing::FIX, HedgeFixing::HEDGE));
+        $this->assertNull(HedgeFixing::problem(HedgeFixing::FIX, HedgeFixing::HEDGE, self::RATE, 'bill'));
+    }
+
+    /**
+     * The client's sample (Fix purchase + "Sales Fixing Hedge Voucher"): a big taxed Fix bill hedged. The
+     * bill keeps its Fix VAT (on the whole subtotal), the Sell fixing carries the metal value V without
+     * VAT, the supplier ends owed the grams and making + VAT in money. The mirror for a taxed Fix invoice.
+     */
+    public function test_a_hedged_taxed_fix_document_keeps_its_fix_vat_in_both_uis(): void
+    {
+        $grams = 540000.0;
+        $making = 5400.0;
+        $v = InvoiceMath::amount(InvoiceMath::retailMetalValue($grams, self::RATE, 1));
+        $subtotal = $v + $making;
+        $vat = InvoiceMath::amount($subtotal * 0.05);
+
+        foreach (['classic', 'panel'] as $ui) {
+            $supplier = $this->party(2);
+            $ui === 'classic'
+                ? $this->classicBill($supplier, 2, 1, self::RATE, tax: 1, grams: $grams, making: $making)->assertRedirect()
+                : $this->panelBill($supplier, 2, 1, self::RATE, tax: 1, grams: $grams, making: $making)->call('create')->assertHasNoErrors();
+            $bill = DB::table('tbl_bill')->where('party', $supplier)->first();
+            $this->assertNotNull($bill, $ui.' bill saved');
+            $this->assertEqualsWithDelta($vat, (float) $bill->vat, 0.05, $ui.': the Fix VAT is on the whole subtotal');
+            $this->assertEqualsWithDelta($subtotal + $vat, (float) $bill->total, 0.05, $ui.': total');
+            $fixings = DB::table('tbl_fix_metal')->where('bill_id', $bill->id)->get();
+            $this->assertCount(1, $fixings, $ui.': one fixing');
+            $this->assertSame(HedgeFixing::SELL, (int) $fixings[0]->type, $ui.': a Sell fixing');
+            $this->assertEqualsWithDelta($v, (float) $fixings[0]->amount, 0.05, $ui.': amount V, no VAT');
+            $this->assertEqualsWithDelta($grams, (float) $fixings[0]->pweight, 0.001, $ui.': the pure weight');
+            $this->assertSame('Bill #'.$bill->id, $fixings[0]->fixingrefnumber);
+            [$g, $m] = $this->balance($supplier);
+            $this->assertEqualsWithDelta(-$grams, $g, 0.001, $ui.': the supplier is owed the grams');
+            $this->assertEqualsWithDelta(-($making + $vat), $m, 0.05, $ui.': and the making + VAT in money');
+            // supplier credit can settle what the bill still owes in money: total − V
+            $this->assertEqualsWithDelta($making + $vat, SupplierCredit::billAmount($bill), 0.05, $ui.': supplier credit cap');
+
+            // the supplier's statement: the bill credits the money total, its fixing debits V and credits the grams
+            $statement = PartyStatement::build($supplier, date('Y-m-d'), date('Y-m-d'));
+            $purchase = collect($statement['rows'])->firstWhere('type', 'Metal Purchase');
+            $fixing = collect($statement['rows'])->firstWhere('type', 'Metal Fixing');
+            $this->assertEqualsWithDelta($subtotal + $vat, (float) $purchase['currency_credit'], 0.05, $ui.': statement bill row');
+            $this->assertEqualsWithDelta(0, (float) $purchase['metal_credit'], 0.001);
+            $this->assertEqualsWithDelta($v, (float) $fixing['currency_debit'], 0.05, $ui.': statement fixing debits V');
+            $this->assertEqualsWithDelta($grams, (float) $fixing['metal_credit'], 0.001, $ui.': and credits the grams');
+            $this->assertEqualsWithDelta(-($making + $vat), (float) collect($statement['rows'])->last()['currency_balance'], 0.05);
+            $this->assertEqualsWithDelta(-$grams, (float) collect($statement['rows'])->last()['metal_balance'], 0.001);
+
+            $customer = $this->party(1);
+            $ui === 'classic'
+                ? $this->classicInvoice($customer, 2, 1, self::RATE, tax: 1, grams: $grams, making: $making)->assertRedirect()
+                : $this->panelInvoice($customer, 2, 1, self::RATE, tax: 1, grams: $grams, making: $making)->call('create')->assertHasNoErrors();
+            $invoice = DB::table('tbl_invoice')->where('party', $customer)->first();
+            $this->assertNotNull($invoice, $ui.' invoice saved');
+            $this->assertEqualsWithDelta($vat, (float) $invoice->vat, 0.05, $ui.': invoice Fix VAT');
+            $fixings = DB::table('tbl_fix_metal')->where('invoice_id', $invoice->id)->get();
+            $this->assertCount(1, $fixings);
+            $this->assertSame(HedgeFixing::BUY, (int) $fixings[0]->type, $ui.': a Buy fixing');
+            $this->assertEqualsWithDelta($v, (float) $fixings[0]->amount, 0.05);
+            [$g, $m] = $this->balance($customer);
+            $this->assertEqualsWithDelta($grams, $g, 0.001, $ui.': the customer owes the grams');
+            $this->assertEqualsWithDelta($making + $vat, $m, 0.05, $ui.': and the making + VAT in money');
+        }
+
+        $this->assertTrialBalanceBalanced();
+    }
+
+    public function test_editing_switches_the_fixing_with_the_type_and_the_hedge(): void
+    {
+        $supplier = $this->party(2);
+        $this->classicBill($supplier, 2, 1, self::RATE)->assertRedirect();
+        $bill = DB::table('tbl_bill')->where('party', $supplier)->first();
+        $types = fn () => DB::table('tbl_fix_metal')->where('bill_id', $bill->id)->pluck('type')->map(fn ($t) => (int) $t)->all();
+        $this->assertSame([HedgeFixing::SELL], $types());
+
+        $this->post('/editbill?id='.$bill->id, $this->billForm($supplier, 1, 1, self::RATE, edit: true))->assertRedirect();
+        $this->assertSame([HedgeFixing::BUY], $types(), 'Fix → Unfix (hedged): a Buy');
+        $this->post('/editbill?id='.$bill->id, $this->billForm($supplier, 2, 1, self::RATE, edit: true))->assertRedirect();
+        $this->assertSame([HedgeFixing::SELL], $types(), 'Unfix → Fix (hedged): a Sell');
+        $this->post('/editbill?id='.$bill->id, $this->billForm($supplier, 2, 2, self::RATE, edit: true))->assertRedirect();
+        $this->assertSame([], $types(), 'W/O Hedge: no fixing');
+
+        // the panel: a Fix bill hedged on edit, then made Unfix
+        Livewire::test(EditBill::class, ['record' => $bill->id])->set('data.karatrates', false)->set('data.billhedgetype', 1)->call('save')->assertHasNoErrors();
+        $this->assertSame([HedgeFixing::SELL], $types());
+        Livewire::test(EditBill::class, ['record' => $bill->id])->set('data.karatrates', false)->set('data.billtype', 1)->call('save')->assertHasNoErrors();
+        $this->assertSame([HedgeFixing::BUY], $types());
+
+        $customer = $this->party(1);
+        $this->classicInvoice($customer, 2, 1, self::RATE)->assertRedirect();
+        $invoice = DB::table('tbl_invoice')->where('party', $customer)->first();
+        $invoiceTypes = fn () => DB::table('tbl_fix_metal')->where('invoice_id', $invoice->id)->pluck('type')->map(fn ($t) => (int) $t)->all();
+        $this->assertSame([HedgeFixing::BUY], $invoiceTypes());
+        Livewire::test(EditInvoice::class, ['record' => $invoice->id])->set('data.invoicetype', 1)->call('save')->assertHasNoErrors();
+        $this->assertSame([HedgeFixing::SELL], $invoiceTypes(), 'Fix → Unfix (hedged): a Sell');
+        Livewire::test(EditInvoice::class, ['record' => $invoice->id])->set('data.invoicehedgetype', 2)->call('save')->assertHasNoErrors();
+        $this->assertSame([], $invoiceTypes(), 'W/O Hedge: no fixing');
     }
 
     public function test_re_saving_an_old_hedged_bill_raises_its_fixing_the_new_way(): void
@@ -211,7 +328,7 @@ class HedgeDirectionTest extends TestCase
 
     public function test_the_audit_lists_wrong_hedge_fixings_and_writes_nothing(): void
     {
-        // an old Unfix + Hedge bill with a Sell fixing, and an old Fix + Hedge invoice with a Buy fixing
+        // an old Unfix + Hedge bill with a Sell fixing, and a Fix + Hedge invoice with a Sell fixing (should be Buy)
         $supplier = $this->party(2);
         $customer = $this->party(1);
         $this->classicBill($supplier, 1, 2, self::RATE)->assertRedirect();
@@ -224,9 +341,14 @@ class HedgeDirectionTest extends TestCase
         $this->classicInvoice($customer, 2, 2, self::RATE)->assertRedirect();
         $invoice = DB::table('tbl_invoice')->where('party', $customer)->first();
         DB::table('tbl_invoice')->where('id', $invoice->id)->update(['invoicehedgetype' => 1]);
-        $invoiceFixing = $this->row('tbl_fix_metal', ['type' => 0, 'party' => $customer, 'pweight' => self::GRAMS, 'amount' => $this->value,
+        $invoiceFixing = $this->row('tbl_fix_metal', ['type' => 1, 'party' => $customer, 'pweight' => self::GRAMS, 'amount' => $this->value,
             'metalozrate' => self::RATE, 'date' => date('Y-m-d'), 'currency' => 1, 'exchangerate' => 1, 'memo' => 'Invoice #'.$invoice->id,
             'fixingrefnumber' => 'Invoice #'.$invoice->id, 'branch' => $this->home, 'invoice_id' => $invoice->id]);
+
+        // a Fix + Hedge bill saved by the pages (a Sell fixing, the legacy direction) is right
+        $fixSupplier = $this->party(2);
+        $this->classicBill($fixSupplier, 2, 1, self::RATE)->assertRedirect();
+        $fixBill = DB::table('tbl_bill')->where('party', $fixSupplier)->first();
 
         $checksum = fn () => [
             DB::selectOne('checksum table tbl_fix_metal')->Checksum,
@@ -244,7 +366,8 @@ class HedgeDirectionTest extends TestCase
         $this->assertStringContainsString('#'.$billFixing, $output);
         $this->assertStringContainsString('#'.$invoiceFixing, $output);
         $this->assertStringContainsString('Unfix + Hedge, Sell fixing (should be Buy)', $output);
-        $this->assertStringContainsString('Fix + Hedge', $output);
+        $this->assertStringContainsString('Fix + Hedge, Sell fixing (should be Buy)', $output);
+        $this->assertStringNotContainsString('Bill #'.$fixBill->id.' ', $output);
         // the bill's supplier: −200 g / −500 now, 0 g / −(V + 500) the new way
         $this->assertStringContainsString(number_format(-2 * self::GRAMS, 3), $output);
         $this->assertStringContainsString(number_format(-($this->value + self::MAKING), 2), $output);
@@ -305,24 +428,30 @@ class HedgeDirectionTest extends TestCase
         return [(float) $row[1], (float) $row[2]];
     }
 
-    private function subtotal(int $rate): float
+    private function subtotal(int $rate, ?float $grams = null, ?float $making = null): float
     {
-        return $rate > 0 ? $this->value + self::MAKING : (float) self::MAKING;
+        $making ??= (float) self::MAKING;
+        $value = $grams === null ? $this->value : InvoiceMath::amount(InvoiceMath::retailMetalValue($grams, $rate, 1));
+
+        return $rate > 0 ? $value + $making : $making;
     }
 
-    private function billForm(int $party, int $type, int $hedge, int $rate, bool $edit = false): array
+    private function billForm(int $party, int $type, int $hedge, int $rate, bool $edit = false, int $tax = 2, ?float $grams = null, ?float $making = null): array
     {
-        $subtotal = $this->subtotal($rate);
+        $subtotal = $this->subtotal($rate, $grams, $making);
+        $grams ??= (float) self::GRAMS;
+        $making ??= (float) self::MAKING;
+        $vat = $tax === 1 ? InvoiceMath::amount($subtotal * 0.05) : 0;
         $form = [
             'billnumber' => (int) DB::table('tbl_bill')->max('id') + 1,
-            'billtype' => $type, 'billhedgetype' => $hedge, 'billtax' => 2, 'billrefnumber' => 'HDG-'.uniqid(),
+            'billtype' => $type, 'billhedgetype' => $hedge, 'billtax' => $tax, 'billrefnumber' => 'HDG-'.uniqid(),
             'metalozrate' => $rate, 'metalgrate' => $rate > 0 ? InvoiceMath::ounceRateToGramRate($rate, 3.6725) : 0, 'metalexchangerate' => 3.6725,
             'date' => date('d/m/Y'), 'party' => $party, 'currency' => 1, 'billpurchaser' => (int) $this->admin->userid, 'roundingamount' => 0,
-            'totalquantityshow' => 1, 'totalgweightshow' => self::GRAMS, 'totalpweightshow' => self::GRAMS,
-            'subtotalamountshow' => $subtotal, 'vatamountshow' => 0, 'totalamountshow' => $subtotal,
+            'totalquantityshow' => 1, 'totalgweightshow' => $grams, 'totalpweightshow' => $grams,
+            'subtotalamountshow' => $subtotal, 'vatamountshow' => $vat, 'totalamountshow' => $subtotal + $vat,
             'item_id' => [$this->item], 'productdesc' => ['HDG bar'], 'productpurity' => [1], 'productqty' => [1],
-            'productgweight' => [self::GRAMS], 'productpweight' => [self::GRAMS], 'productunitmaking' => [self::MAKING / self::GRAMS],
-            'producttotalmaking' => [self::MAKING], 'productsubtotal' => [$subtotal], 'productvat' => [0], 'producttotal' => [$subtotal],
+            'productgweight' => [$grams], 'productpweight' => [$grams], 'productunitmaking' => [$making / $grams],
+            'producttotalmaking' => [$making], 'productsubtotal' => [$subtotal], 'productvat' => [$vat], 'producttotal' => [$subtotal + $vat],
             'productbarcodeable' => [2],
         ];
 
@@ -331,47 +460,57 @@ class HedgeDirectionTest extends TestCase
             : $form + ['saveenterbill' => 1, 'enterbillbranch' => $this->home, 'exchangerateenterbill' => 1];
     }
 
-    private function classicBill(int $party, int $type, int $hedge, int $rate)
+    private function classicBill(int $party, int $type, int $hedge, int $rate, int $tax = 2, ?float $grams = null, ?float $making = null)
     {
-        return $this->post('/enterbill?branch='.$this->home, $this->billForm($party, $type, $hedge, $rate));
+        return $this->post('/enterbill?branch='.$this->home, $this->billForm($party, $type, $hedge, $rate, tax: $tax, grams: $grams, making: $making));
     }
 
-    private function classicInvoice(int $party, int $type, int $hedge, int $rate)
+    private function classicInvoice(int $party, int $type, int $hedge, int $rate, int $tax = 2, ?float $grams = null, ?float $making = null)
     {
-        $subtotal = $this->subtotal($rate);
+        $subtotal = $this->subtotal($rate, $grams, $making);
+        $grams ??= (float) self::GRAMS;
+        $making ??= (float) self::MAKING;
+        $vat = $tax === 1 ? InvoiceMath::amount($subtotal * 0.05) : 0;
 
         return $this->post('/createinvoice?branch='.$this->home, [
             'savecreateinvoice' => '', 'createinvoicebranch' => $this->home, 'date' => date('d/m/Y'), 'party' => $party, 'currency' => 1,
             'exchangeratecreateinvoice' => 1, 'metalozrate' => $rate, 'metalgrate' => $rate > 0 ? InvoiceMath::ounceRateToGramRate($rate, 3.6725) : 0,
-            'metalexchangerate' => 3.6725, 'invoicetype' => $type, 'invoicehedgetype' => $hedge, 'invoicetax' => 2, 'invoiceterm' => 1,
+            'metalexchangerate' => 3.6725, 'invoicetype' => $type, 'invoicehedgetype' => $hedge, 'invoicetax' => $tax, 'invoiceterm' => 1,
             'invoicesalesman' => $this->salesman, 'item_id' => [$this->item], 'productdetailsid' => [0], 'productbarcodeable' => [2],
-            'productdesc' => ['HDG bar'], 'productpurity' => [1], 'productqty' => [1], 'productgweight' => [self::GRAMS], 'productpweight' => [self::GRAMS],
-            'productunitmaking' => [self::MAKING / self::GRAMS], 'producttotalmaking' => [self::MAKING], 'productsubtotal' => [$subtotal],
-            'productvat' => [0], 'producttotal' => [$subtotal], 'subtotalamountshow' => $subtotal, 'vatamountshow' => 0, 'totalamountshow' => $subtotal,
-            'roundingamount' => 0, 'totalquantityshow' => 1, 'totalgweightshow' => self::GRAMS, 'totalpweightshow' => self::GRAMS,
+            'productdesc' => ['HDG bar'], 'productpurity' => [1], 'productqty' => [1], 'productgweight' => [$grams], 'productpweight' => [$grams],
+            'productunitmaking' => [$making / $grams], 'producttotalmaking' => [$making], 'productsubtotal' => [$subtotal],
+            'productvat' => [$vat], 'producttotal' => [$subtotal + $vat], 'subtotalamountshow' => $subtotal, 'vatamountshow' => $vat, 'totalamountshow' => $subtotal + $vat,
+            'roundingamount' => 0, 'totalquantityshow' => 1, 'totalgweightshow' => $grams, 'totalpweightshow' => $grams,
         ]);
     }
 
-    private function panelBill(int $party, int $type, int $hedge, int $rate)
+    private function panelBill(int $party, int $type, int $hedge, int $rate, int $tax = 2, ?float $grams = null, ?float $making = null)
     {
+        $subtotal = $this->subtotal($rate, $grams, $making);
+        $grams ??= (float) self::GRAMS;
+        $making ??= (float) self::MAKING;
+
         return Livewire::test(CreateBill::class, ['branch' => $this->home])
             ->set('data.party', $party)
             ->set('data.billtype', $type)
             ->set('data.billhedgetype', $hedge)
-            ->set('data.billtax', 2)
+            ->set('data.billtax', $tax)
             ->set('data.billrefnumber', 'HDG-P-'.uniqid())
             ->set('data.karatrates', false)
             ->set('data.metalozrate', $rate)
             ->set('data.details', ['l1' => [
-                'item_id' => $this->item, 'description' => 'HDG bar', 'purity' => 1, 'quantity' => 1, 'gweight' => self::GRAMS, 'taxable' => 1,
-                'karat' => '', 'subtotal' => $this->subtotal($rate), 'totalmaking' => self::MAKING, 'barcodeable' => 2, 'indetailsid' => null, 'tid' => 0, 'pieces' => [],
+                'item_id' => $this->item, 'description' => 'HDG bar', 'purity' => 1, 'quantity' => 1, 'gweight' => $grams, 'taxable' => 1,
+                'karat' => '', 'subtotal' => $subtotal, 'totalmaking' => $making, 'barcodeable' => 2, 'indetailsid' => null, 'tid' => 0, 'pieces' => [],
             ]])
             ->set('data.payments', []);
     }
 
-    private function panelInvoice(int $party, int $type, int $hedge, int $rate)
+    private function panelInvoice(int $party, int $type, int $hedge, int $rate, int $tax = 2, ?float $grams = null, ?float $making = null)
     {
-        $subtotal = (string) $this->subtotal($rate);
+        $subtotal = $this->subtotal($rate, $grams, $making);
+        $grams ??= (float) self::GRAMS;
+        $making ??= (float) self::MAKING;
+        $vat = $tax === 1 ? InvoiceMath::amount($subtotal * 0.05) : 0;
 
         return Livewire::test(CreateInvoice::class)
             ->set('data.branch', $this->home)
@@ -379,12 +518,12 @@ class HedgeDirectionTest extends TestCase
             ->set('data.salesman', $this->salesman)
             ->set('data.invoicetype', $type)
             ->set('data.invoicehedgetype', $hedge)
-            ->set('data.invoicetax', 2)
+            ->set('data.invoicetax', $tax)
             ->set('data.metalozrate', $rate)
             ->set('data.items', ['a' => [
                 'pid' => ItemPicker::encode(ItemPicker::NONBARCODE, $this->item), 'item_id' => $this->item, 'item_details_id' => $this->item, 'barcodeable' => 2, 'taxable' => 1, 'karat' => '',
-                'description' => 'HDG bar', 'purity' => '1', 'quantity' => 1, 'gweight' => (string) self::GRAMS, 'pweight' => (string) self::GRAMS,
-                'unitmaking' => '5.00', 'totalmaking' => (string) self::MAKING, 'subtotal' => $subtotal, 'vat' => '0', 'total' => $subtotal,
+                'description' => 'HDG bar', 'purity' => '1', 'quantity' => 1, 'gweight' => (string) $grams, 'pweight' => (string) $grams,
+                'unitmaking' => number_format($making / $grams, 2, '.', ''), 'totalmaking' => (string) $making, 'subtotal' => (string) $subtotal, 'vat' => (string) $vat, 'total' => (string) ($subtotal + $vat),
             ]])
             ->set('data.payments', []);
     }

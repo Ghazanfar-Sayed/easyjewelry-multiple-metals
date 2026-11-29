@@ -380,8 +380,8 @@ class InvoiceSaver
 
     protected static function insertFixMetal(int $invoiceId, array $data, array $items, string $date, int $currency, int $branch, int $userId): void
     {
-        // Hedge fixes the price of the Unfix gold at the invoice's rate: a Sell, so the customer's grams
-        // become money owed to us (App\Support\HedgeFixing; a Fix invoice is refused by guardHedge())
+        // Hedge turns the invoice to the other side at its rate (App\Support\HedgeFixing::type()): an Unfix
+        // invoice Sells (the customer owes its price), a Fix one Buys as the legacy page did (owes the grams)
         if (! HedgeFixing::raises($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null)) {
             return;
         }
@@ -390,7 +390,7 @@ class InvoiceSaver
         $memo = 'Invoice #'.$invoiceId;
 
         DB::table('tbl_fix_metal')->insert([
-            'type' => HedgeFixing::type('invoice'),
+            'type' => HedgeFixing::type('invoice', $data['invoicetype'] ?? null),
             'fixingrefnumber' => $memo,
             'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),
             'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),

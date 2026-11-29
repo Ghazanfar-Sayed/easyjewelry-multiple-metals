@@ -277,7 +277,7 @@ class InvoiceMath
             'exchangerate' => $data['exchangerate'] ?? 1,
             'invoicetax' => $data['invoicetax'] ?? 1,
             // Unfix + Hedge: VAT on the making only (App\Support\HedgeFixing)
-            'hedged' => HedgeFixing::raises($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
+            'hedged' => HedgeFixing::unfixHedged($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
         ];
     }
 

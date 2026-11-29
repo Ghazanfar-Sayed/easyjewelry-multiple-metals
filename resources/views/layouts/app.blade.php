@@ -2502,8 +2502,8 @@ $(document).ready(function(){
   //
   // Hedge (tbl_invoice.invoicehedgetype / tbl_bill.billhedgetype: 1 = Hedge, 2 = W/O Hedge) fixes
   // the price of that Unfix gold at the document's own rate (App\Support\HedgeFixing): the grams
-  // become money owed. So an Unfix + Hedge document keeps its Rate (Ounce) like a Fix one, and Hedge
-  // is not offered on a Fix document, which is priced already (the server refuses both mistakes).
+  // become money owed. So an Unfix + Hedge document keeps its Rate (Ounce) like a Fix one. On a Fix
+  // document Hedge books the metal back (legacy, restored 2026-11-29): see ejApplyHedgeRule().
   // ---------------------------------------------------------------------------
   window.ejDefaultOunceRate = {{ (float) fetchgoldrate() }};
 
@@ -2584,8 +2584,10 @@ $(document).ready(function(){
     });
   };
 
-  // Hedge only on Unfix. initial = the page has just opened: a saved Fix + Hedge document (made before
-  // the rule) is left as it is, with the reason shown, so the user chooses what to save it as.
+  // Hedge turns the document to the other side at its rate (App\Support\HedgeFixing::type()): on an Unfix
+  // document it fixes the gold (a bill Buys, an invoice Sells), on a Fix one it books the metal back as
+  // the legacy pages did (a bill Sells: the supplier is owed the grams; an invoice Buys: the customer owes
+  // the grams). Both are offered; the note under the select says which. initial = the page has just opened.
   window.ejApplyHedgeRule = function (initial) {
     var $type = $('#invoicetype, #billtype').first();
     var $hedge = $('#invoicehedgetype, #billhedgetype').first();
@@ -2595,21 +2597,18 @@ $(document).ready(function(){
     }
 
     var fix = String($type.val()) === '2';
-
-    if (fix && String($hedge.val()) === '1' && initial !== true) {
-      $hedge.val('2');
-    }
-
-    var stuck = fix && String($hedge.val()) === '1';   // only an old document, on opening
-    $hedge.find('option[value="1"]').prop('disabled', fix && ! stuck);
+    var bill = $type.attr('id') === 'billtype';
+    $hedge.find('option[value="1"]').prop('disabled', false);
 
     var $note = $hedge.siblings('.ej-hedge-note');
     if (! $note.length) {
-      $note = $('<small class="ej-hedge-note d-block"></small>').insertAfter($hedge);
+      $note = $('<small class="ej-hedge-note d-block text-muted"></small>').insertAfter($hedge);
     }
-    $note.toggleClass('text-danger', stuck).toggleClass('text-muted', ! stuck)
-      .text(stuck ? 'Hedge is for Unfix gold only: choose W/O Hedge, or make it Unfix.'
-        : (fix ? 'Hedge is for Unfix gold only' : 'Hedge fixes the gold at the Rate (Ounce)'));
+    $note.removeClass('text-danger').addClass('text-muted')
+      .text(fix
+        ? (bill ? 'Hedge sells the metal back at the Rate (Ounce): the supplier is owed the grams'
+          : 'Hedge buys the metal back at the Rate (Ounce): the customer owes the grams')
+        : 'Hedge fixes the gold at the Rate (Ounce)');
   };
 
   window.ejApplyFixType = function () {

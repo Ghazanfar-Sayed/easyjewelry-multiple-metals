@@ -52,7 +52,7 @@ final class BillWriter
             'exchangerate' => BillMath::n($data['exchangerate'] ?? 1),
             'karatrates' => (bool) ($data['karatrates'] ?? true),
             // Unfix + Hedge: the lines' VAT on the making only (App\Support\HedgeFixing)
-            'hedged' => HedgeFixing::raises($data['billtype'] ?? null, $data['billhedgetype'] ?? null),
+            'hedged' => HedgeFixing::unfixHedged($data['billtype'] ?? null, $data['billhedgetype'] ?? null),
         ];
         unset($data['karatrates']);   // a form switch for this save only, not a tbl_bill column
         $divide = BillForm::dividesMetalByExchangeRate($variant, $operation);
@@ -160,7 +160,8 @@ final class BillWriter
                 (int) $data['branch'],
                 (int) ($data['currency'] ?? 0),
                 (float) ($data['supplier_credit'] ?? 0),
-                SupplierCredit::amountOf((int) $data['billtype'], (float) $data['total'], (float) $data['totalmaking'], $data['billhedgetype'] ?? null),
+                SupplierCredit::amountOf((int) $data['billtype'], (float) $data['total'], (float) $data['totalmaking'], $data['billhedgetype'] ?? null,
+                    (float) ($data['subtotal'] ?? 0) - (float) ($data['subtotalmaking'] ?? 0)),
                 $paid,
                 $billId,
             );
@@ -350,13 +351,13 @@ final class BillWriter
             }
         }
 
-        // Hedge fixes the price of the Unfix gold at the bill's rate: a Buy, so the supplier's grams become
-        // money owed to them (App\Support\HedgeFixing; a Fix bill is refused by billColumns())
+        // Hedge turns the bill to the other side at its rate (App\Support\HedgeFixing::type()): an Unfix bill
+        // Buys (the supplier is owed its price), a Fix bill Sells as the legacy page did (owed the grams)
         if (HedgeFixing::raises($data['billtype'] ?? null, $data['billhedgetype'] ?? null)) {
             $memo = 'Bill #'.$billId;
 
             DB::table('tbl_fix_metal')->insert([
-                'type' => HedgeFixing::type('bill'),
+                'type' => HedgeFixing::type('bill', $data['billtype'] ?? null),
                 'fixingrefnumber' => $memo,
                 'metalozrate' => (float) $data['metalozrate'],
                 'metalgrate' => (float) $data['metalgrate'],
