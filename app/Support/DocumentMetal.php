@@ -19,9 +19,11 @@ use Illuminate\Validation\ValidationException;
  * ("Mixed"), which keeps the rules it was entered under (only the branch-traded check).
  * The metal is set when the document is created and never changes on an edit.
  *
- * Classic pages post the chosen metal as the hidden input `billmetal` (self::INPUT_BILL);
+ * Classic pages post the chosen metal as the hidden input `billmetal` (self::INPUT_BILL) on a
+ * bill, `invoicemetal` (self::INPUT_INVOICE) on a sales invoice (tbl_invoice.metal_type_id);
  * a post without it (an old form) falls back to the branch's only metal, then to the
- * metal of its lines.
+ * metal of its lines. A sales invoice's barcode lines count with their barcode's item
+ * (lineItemIds()), whatever item id the line posted.
  *
  * Like App\Support\Metal it has no state of its own beyond Metal's per-request cache.
  */
@@ -29,6 +31,9 @@ final class DocumentMetal
 {
     /** The hidden input of the classic bill pages that carries the bill's metal. */
     public const INPUT_BILL = 'billmetal';
+
+    /** The hidden input of the classic sales invoice pages that carries the invoice's metal. */
+    public const INPUT_INVOICE = 'invoicemetal';
 
     /** The label of a stored NULL: an old document of several metals. */
     public const MIXED = 'Mixed';
@@ -81,6 +86,26 @@ final class DocumentMetal
     public static function whereLineItems(Builder $query, ?int $metal, string $itemColumn = 'item_id'): Builder
     {
         return Metal::whereItemMetal($query, $metal, $itemColumn);
+    }
+
+    /**
+     * The items of a document's lines: $itemIds plus the item of every barcode of $barcodeIds (a sales
+     * invoice's barcode lines: the piece's own item decides its metal, whatever item id the line posted).
+     *
+     * @param  iterable<mixed>  $itemIds
+     * @param  iterable<mixed>  $barcodeIds  tbl_item_barcode ids
+     * @return list<int>
+     */
+    public static function lineItemIds(iterable $itemIds, iterable $barcodeIds = []): array
+    {
+        $ids = self::ids($itemIds);
+        $barcodes = self::ids($barcodeIds);
+
+        if ($barcodes !== []) {
+            $ids = array_merge($ids, DB::table('tbl_item_barcode')->whereIn('id', $barcodes)->pluck('item_id')->map(fn ($id) => (int) $id)->all());
+        }
+
+        return array_values(array_unique(array_filter($ids)));
     }
 
     /**

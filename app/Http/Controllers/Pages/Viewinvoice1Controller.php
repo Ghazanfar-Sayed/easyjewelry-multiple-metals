@@ -40,7 +40,7 @@ class Viewinvoice1Controller extends PageController
             'roweditinvoice' => $roweditinvoice,
             'editinvoicedetails' => $editinvoicedetails,
             'availableitems' => $availableitems,
-        ]);
+        ] + EditinvoiceController::invoiceMetalVars($roweditinvoice));
     }
 
     /** Port of the page-local getavailableitemseditinvoice($pdo, $id) (no branch filter in this variant). */

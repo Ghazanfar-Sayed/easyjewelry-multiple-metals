@@ -37,7 +37,7 @@ class ViewinvoiceController extends PageController
 
         $availableitems = $this->getavailableitemseditinvoice($id, $branch);
 
-        return view('pages.viewinvoice', compact('id', 'roweditinvoice', 'branch', 'details', 'payments', 'availableitems', 'sessionbranch'));
+        return view('pages.viewinvoice', compact('id', 'roweditinvoice', 'branch', 'details', 'payments', 'availableitems', 'sessionbranch') + EditinvoiceController::invoiceMetalVars($roweditinvoice));
     }
 
     /** Legacy getavailableitemseditinvoice($pdo,$id,$branch) defined inside viewinvoice.php. */

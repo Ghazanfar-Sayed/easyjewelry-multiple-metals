@@ -5,8 +5,10 @@ namespace App\Filament\Resources\Invoices\Support;
 use App\Filament\Support\InvoiceMath;
 use App\Models\Invoice;
 use App\Support\DocumentFixing;
+use App\Support\DocumentMetal;
 use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
+use App\Support\InvoiceMetalRate;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\MakingVat;
@@ -33,7 +35,9 @@ use RuntimeException;
  * $data uses the form field names (legacy $_POST names where they existed): items[] with
  * item_id, item_details_id, barcodeable, description, purity, quantity, gweight, pweight,
  * unitmaking, totalmaking, subtotal, vat, total; payments[] with method, bank_account,
- * amount; roundingamount → roundoff; salesman; branch.
+ * amount; roundingamount → roundoff; salesman; branch; metal_type_id (App\Support\DocumentMetal: the
+ * invoice's one metal, create only — an edit keeps the stored one); metal_rate (App\Support\InvoiceMetalRate:
+ * a non-gold invoice's price of one pure gram, NULL on Gold / Mixed).
  */
 class InvoiceSaver
 {
@@ -68,7 +72,10 @@ class InvoiceSaver
         $userId = Legacy::userId();
         $date = todbdate($data['date'] ?? null, date('Y-m-d'));
         $items = self::lines($data);
+        // App\Support\DocumentMetal: an invoice is for one metal — the page's (?metal=), else the branch's only metal, else its lines'
+        $data['metal_type_id'] = DocumentMetal::assertForNew($branch, $data['metal_type_id'] ?? null, self::itemIds($items), 'data.items', 'invoice');
         self::guardTaxCodes($items, $data, null);
+        self::guardMetalRate($data);
         self::guardHedge($data);
         $payments = $wholesale ? [] : self::payments($data);
         $currency = self::currency($data);
@@ -93,6 +100,8 @@ class InvoiceSaver
                     'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),
                     'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),
                     'metalexchangerate' => InvoiceMath::num($data['metalexchangerate'] ?? 0),
+                    'metal_type_id' => $data['metal_type_id'],
+                    InvoiceMetalRate::INPUT => self::metalRate($data),
                     'date' => $date,
                     // FTA plan F6: the date of supply, kept only when it differs from the invoice date
                     'supply_date' => self::supplyDate($data, $date),
@@ -143,7 +152,11 @@ class InvoiceSaver
         $userId = Legacy::userId();
         $date = todbdate($data['date'] ?? null, date('Y-m-d'));
         $items = self::lines($data);
+        // App\Support\DocumentMetal: the lines stay of the invoice's metal, which an edit never changes (a Mixed invoice, NULL, keeps today's rules)
+        $data['metal_type_id'] = DB::table('tbl_invoice')->where('id', $id)->value('metal_type_id');
+        DocumentMetal::assertForEdit($data['metal_type_id'], self::itemIds($items), 'data.items', 'invoice');
         self::guardTaxCodes($items, $data, $id);
+        self::guardMetalRate($data);
         self::guardHedge($data);
         $payments = self::payments($data);
         $currency = (int) ($data['currency'] ?? 0) ?: (int) $record->currency;
@@ -186,6 +199,7 @@ class InvoiceSaver
                 'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),
                 'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),
                 'metalexchangerate' => InvoiceMath::num($data['metalexchangerate'] ?? 0),
+                InvoiceMetalRate::INPUT => self::metalRate($data),
                 'date' => $date,
                 // FTA plan F6: the date of supply, kept only when it differs from the invoice date
                 'supply_date' => self::supplyDate($data, $date),
@@ -305,12 +319,46 @@ class InvoiceSaver
         }
     }
 
-    /** Hedge fixes the price of Unfix gold only, at the invoice's rate (App\Support\HedgeFixing). */
+    /**
+     * Hedge fixes the price of Unfix gold only, at the invoice's rate (App\Support\HedgeFixing) — a non-gold
+     * invoice's own metal rate (App\Support\InvoiceMetalRate::hedgeRate()).
+     */
     protected static function guardHedge(array $data): void
     {
-        if (($hedge = HedgeFixing::problem($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null, $data['metalozrate'] ?? 0, 'invoice')) !== null) {
-            throw ValidationException::withMessages([($hedge['field'] === 'rate' ? 'data.metalozrate' : 'data.invoicehedgetype') => $hedge['message']]);
+        $metal = $data['metal_type_id'] ?? null;
+        $rate = InvoiceMetalRate::hedgeRate($metal, $data[InvoiceMetalRate::INPUT] ?? null, $data['metalozrate'] ?? 0);
+        if (($hedge = HedgeFixing::problem($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null, $rate, 'invoice')) !== null) {
+            $rateField = InvoiceMetalRate::applies($metal) && InvoiceMetalRate::given($data[InvoiceMetalRate::INPUT] ?? null) ? 'data.'.InvoiceMetalRate::INPUT : 'data.metalozrate';
+            throw ValidationException::withMessages([($hedge['field'] === 'rate' ? $rateField : 'data.invoicehedgetype') => $hedge['message']]);
         }
+    }
+
+    /** A non-gold Fix or hedged invoice needs its metal rate above 0 (App\Support\InvoiceMetalRate::error()). */
+    protected static function guardMetalRate(array $data): void
+    {
+        $error = InvoiceMetalRate::error($data['metal_type_id'] ?? null, $data[InvoiceMetalRate::INPUT] ?? null, $data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null);
+        if ($error !== null) {
+            throw ValidationException::withMessages(['data.'.InvoiceMetalRate::INPUT => $error]);
+        }
+    }
+
+    /** tbl_invoice.metal_rate: a non-gold invoice's metal rate, NULL on a Gold / Mixed one (InvoiceMetalRate::forSave()). */
+    protected static function metalRate(array $data): ?float
+    {
+        return InvoiceMetalRate::forSave($data['metal_type_id'] ?? null, $data[InvoiceMetalRate::INPUT] ?? null);
+    }
+
+    /**
+     * The items of the lines (lines()): each line's item, and a barcode line's barcode's item (its metal decides,
+     * App\Support\DocumentMetal::lineItemIds()).
+     *
+     * @return list<int>
+     */
+    public static function itemIds(array $items): array
+    {
+        $barcodes = array_column(array_filter($items, fn (array $row) => (int) ($row['barcodeable'] ?? 0) === 1), 'item_details_id');
+
+        return DocumentMetal::lineItemIds(array_column($items, 'item_id'), $barcodes);
     }
 
     protected static function making(array $items, array $data): array
@@ -406,7 +454,9 @@ class InvoiceSaver
             'branch' => $branch,
             'creator' => $userId,
             'invoice_id' => $invoiceId,
-        ], $items, $data['invoicetype'] ?? null);
+        ], $items, $data['invoicetype'] ?? null,
+            // a non-gold invoice's fixing at the invoice's own metal rate (App\Support\InvoiceMetalRate)
+            InvoiceMetalRate::fixingRates($data['metal_type_id'] ?? null, self::metalRate($data)));
     }
 
     protected static function insertPayments(int $invoiceId, array $payments, array $data, string $date, int $currency, int $branch, int $userId): void

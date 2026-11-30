@@ -8,11 +8,13 @@ use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
 use App\Support\DocumentFixing;
+use App\Support\InvoiceMetalRate;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
 use App\Support\InvoiceNumber;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
@@ -62,7 +64,29 @@ class CreateinvoiceController extends PageController
         // e-invoicing W3: opened from a received self-billed invoice (VAT Filing › Received e-invoices › Create)
         $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'invoice');
 
-        return view('pages.createinvoice', compact('branch', 'sessionbranch', 'rowinvoiceid', 'taxfreeselected', 'invoicenumber', 'role', 'userid', 'receivedPrefill') + ['pagebranch' => $branch]);
+        return view('pages.createinvoice', compact('branch', 'sessionbranch', 'rowinvoiceid', 'taxfreeselected', 'invoicenumber', 'role', 'userid', 'receivedPrefill') + ['pagebranch' => $branch] + self::invoiceMetalVars($request, $branch));
+    }
+
+    /**
+     * The invoice's metal for the create pages (App\Support\DocumentMetal, from ?metal=): `invoicemetal` (int|null —
+     * null while it is still to be chosen), `invoicemetalneeded` (the branch trades several metals and none valid was
+     * given), `invoicemetaloptions` (id => name of the branch's metals) and `invoicemetalrate` (a non-gold metal's Metal
+     * Types rate, the invoice's metal rate to start from: App\Support\InvoiceMetalRate; null on Gold). Shared by
+     * createinvoice1 / createinvoice2 / createinvoicewholesale.
+     *
+     * @return array{invoicemetal: int|null, invoicemetalneeded: bool, invoicemetaloptions: array<int, string>, invoicemetalrate: float|null}
+     */
+    public static function invoiceMetalVars(Request $request, int|string|null $branch): array
+    {
+        $metal = $request->query('metal');
+        $invoicemetal = DocumentMetal::resolve($branch, $metal);
+
+        return [
+            'invoicemetal' => $invoicemetal,
+            'invoicemetalneeded' => DocumentMetal::needsChoosing($branch, $metal),
+            'invoicemetaloptions' => DocumentMetal::choices($branch),
+            'invoicemetalrate' => InvoiceMetalRate::default($invoicemetal),
+        ];
     }
 
     /** Legacy isset($_POST['savecreateinvoice']) block. */
@@ -81,12 +105,19 @@ class CreateinvoiceController extends PageController
         if (($untraded = Metal::untradedItems($request->input('createinvoicebranch'), (array) $request->input('item_id', []))) !== []) {
             return swal_redirect('Please try again !', Metal::untradedMessage($request->input('createinvoicebranch'), $untraded));
         }
+        // App\Support\DocumentMetal: an invoice is for one metal (posted as `invoicemetal`, else the branch's only metal, else
+        // its lines'; a barcode line counts with its barcode's item) — a non-gold one is priced at its own metal rate
+        // (posted as metal_rate, App\Support\InvoiceMetalRate)
+        [$invoicemetal, $invoicemetalrate, $metalError] = ClassicInvoiceInput::metal($request, $request->input('createinvoicebranch'));
+        if ($metalError !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
+        }
         // FTA plan F19: the post is checked, then its lines and totals are worked out again on the
         // server (App\Support\ClassicInvoiceInput) — the VAT never comes from the browser
-        if (($inputError = ClassicInvoiceInput::error($request, 'exchangeratecreateinvoice')) !== null) {
+        if (($inputError = ClassicInvoiceInput::error($request, 'exchangeratecreateinvoice', false, $invoicemetal)) !== null) {
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
-        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangeratecreateinvoice');
+        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangeratecreateinvoice', $invoicemetal);
 
         $userId = Legacy::userId();
         $vat_rate = (float) cfg('vat_rate');
@@ -153,7 +184,7 @@ class CreateinvoiceController extends PageController
         $failed = false;
 
         // a BranchStockPullException rolls everything back and renders as a SweetAlert
-        DB::transaction(function () use (
+        DB::transaction(function () use ($invoicemetal, $invoicemetalrate, 
             &$failed, $request, $branch, $userId, &$invoice_id, $invoiceDate, $invoiceCurrency, $subtotalmaking, $totalmaking,
             $createinvoicebranch, $itemIds, $productdetailsid, $productdesc, $productpurity, $productqty, $productgweight,
             $productpweight, $productunitmaking, $producttotalmaking, $productsubtotal, $productvat, $producttotal,
@@ -175,6 +206,8 @@ class CreateinvoiceController extends PageController
                     'metalozrate' => (float) $request->input('metalozrate'),
                     'metalgrate' => (float) $request->input('metalgrate'),
                     'metalexchangerate' => (float) $request->input('metalexchangerate'),
+                    'metal_type_id' => $invoicemetal, // App\Support\DocumentMetal (NULL = Mixed)
+                    InvoiceMetalRate::INPUT => $invoicemetalrate, // App\Support\InvoiceMetalRate (NULL on a Gold / Mixed invoice)
                     'date' => $invoiceDate,
                     // FTA plan R1.3: the date of supply (null: the invoice date)
                     'supply_date' => ClassicInvoiceInput::supplyDate($request, $invoiceDate),
@@ -285,7 +318,9 @@ class CreateinvoiceController extends PageController
                     'branch' => $createinvoicebranch,
                     'creator' => $userId,
                     'invoice_id' => $invoice_id,
-                ], DocumentFixing::requestLines($request), $request->input('invoicetype'));
+                ], DocumentFixing::requestLines($request), $request->input('invoicetype'),
+                    // a non-gold invoice's fixing at its own metal rate (App\Support\InvoiceMetalRate)
+                    InvoiceMetalRate::fixingRates($invoicemetal, $invoicemetalrate));
             }
 
             if (count($paymentmethod) > 0) {

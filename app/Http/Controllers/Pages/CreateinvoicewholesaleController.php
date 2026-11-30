@@ -8,6 +8,7 @@ use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
 use App\Support\DocumentFixing;
+use App\Support\InvoiceMetalRate;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceSettings;
@@ -41,7 +42,7 @@ class CreateinvoicewholesaleController extends PageController
         // e-invoicing W3: opened from a received self-billed invoice (VAT Filing › Received e-invoices › Create)
         $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'invoice');
 
-        return view('pages.createinvoicewholesale', compact('branch', 'rowinvoiceid', 'sessionbranch', 'entersubdetailstype', 'receivedPrefill') + ['pagebranch' => $branch]);
+        return view('pages.createinvoicewholesale', compact('branch', 'rowinvoiceid', 'sessionbranch', 'entersubdetailstype', 'receivedPrefill') + ['pagebranch' => $branch] + CreateinvoiceController::invoiceMetalVars($request, $branch));
     }
 
     /** Legacy isset($_POST['savecreateinvoice']) block. */
@@ -63,12 +64,19 @@ class CreateinvoicewholesaleController extends PageController
         if (($untraded = Metal::untradedItems($request->input('createinvoicebranch'), (array) $request->input('item_id', []))) !== []) {
             return swal_redirect('Please try again !', Metal::untradedMessage($request->input('createinvoicebranch'), $untraded));
         }
+        // App\Support\DocumentMetal: an invoice is for one metal (posted as `invoicemetal`, else the branch's only metal, else
+        // its lines'; a barcode line counts with its barcode's item) — a non-gold one is priced at its own metal rate
+        // (posted as metal_rate, App\Support\InvoiceMetalRate)
+        [$invoicemetal, $invoicemetalrate, $metalError] = ClassicInvoiceInput::metal($request, $request->input('createinvoicebranch'));
+        if ($metalError !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
+        }
         // FTA plan F19: the post is checked, then its lines and totals are worked out again on the
         // server (App\Support\ClassicInvoiceInput) — the VAT never comes from the browser
-        if (($inputError = ClassicInvoiceInput::error($request, 'exchangeratecreateinvoice', true)) !== null) {
+        if (($inputError = ClassicInvoiceInput::error($request, 'exchangeratecreateinvoice', true, $invoicemetal)) !== null) {
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
-        ClassicInvoiceInput::normalize($request, InvoiceMath::WHOLESALE, 'exchangeratecreateinvoice');
+        ClassicInvoiceInput::normalize($request, InvoiceMath::WHOLESALE, 'exchangeratecreateinvoice', $invoicemetal);
 
         $vat_rate = (float) cfg('vat_rate');
         $userid = Legacy::userId();
@@ -109,7 +117,7 @@ class CreateinvoicewholesaleController extends PageController
 
         // a BranchStockPullException rolls everything back and renders as a SweetAlert
         try {
-            DB::transaction(function () use (
+            DB::transaction(function () use ($invoicemetal, $invoicemetalrate, 
                 $request, $userid, $date, $createinvoicebranch, &$invoice_id, $subtotalmaking, $totalmaking,
                 $producttotalmaking, $item_ids, $productdetailsid, $productdesc, $productpurity, $productqty,
                 $productgweight, $productpweight, $productunitmaking, $productsubtotal, $productvat, $producttotal,
@@ -128,6 +136,8 @@ class CreateinvoicewholesaleController extends PageController
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                    'metal_type_id' => $invoicemetal, // App\Support\DocumentMetal (NULL = Mixed)
+                    InvoiceMetalRate::INPUT => $invoicemetalrate, // App\Support\InvoiceMetalRate (NULL on a Gold / Mixed invoice)
                     'date' => $date,
                     // FTA plan R1.3: the date of supply (null: the invoice date)
                     'supply_date' => ClassicInvoiceInput::supplyDate($request, $date),
@@ -239,7 +249,9 @@ class CreateinvoicewholesaleController extends PageController
                         'branch' => $createinvoicebranch,
                         'creator' => $userid,
                         'invoice_id' => $invoice_id,
-                    ], DocumentFixing::requestLines($request), $request->input('invoicetype'));
+                    ], DocumentFixing::requestLines($request), $request->input('invoicetype'),
+                    // a non-gold invoice's fixing at its own metal rate (App\Support\InvoiceMetalRate)
+                    InvoiceMetalRate::fixingRates($invoicemetal, $invoicemetalrate));
                 }
 
                 recordInvoiceAudit($invoice_id, 'Added', $userid);
