@@ -2,14 +2,26 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
-/** Port of viewinvoices.php — "Metal Sales" invoice list. */
+/**
+ * Port of viewinvoices.php — "Metal Sales" invoice list.
+ *
+ * Added with "one metal per sales invoice" (App\Support\DocumentMetal): a Metal column (the invoice's metal,
+ * "Mixed" for an old invoice of several metals) and a Metal filter (?metal=<metal type id> = the invoices of that
+ * metal, ?metal=mixed = the old Mixed ones; every invoice by default), shown only when more than one metal type
+ * exists — as View Bills (ViewbillsController).
+ */
 class ViewinvoicesController extends PageController
 {
+    /** The ?metal= value of the old invoices of several metals (tbl_invoice.metal_type_id NULL). */
+    public const MIXED = ViewbillsController::MIXED;
+
     public function index(Request $request)
     {
         $sessionbranch = Legacy::sessionBranch();
@@ -22,6 +34,22 @@ class ViewinvoicesController extends PageController
         // tbl_salesman id now, so a user's own invoices are the ones they entered (creator).
         $query = branch_scope(DB::table('tbl_invoice'), 'branch', $sessionbranch);
         $query = branch_scope($query, 'creator', $sessionroleforcreator);
+
+        // ?metal=: the invoices of one metal (tbl_invoice.metal_type_id), or the old Mixed ones (NULL)
+        $showmetal = count(Metal::all()) > 1;
+        $metals = Metal::options();
+        $asked = $request->query('metal');
+        $metal = null;
+        if ($showmetal && $asked === self::MIXED) {
+            $metal = self::MIXED;
+        } elseif ($showmetal && is_numeric($asked) && isset($metals[(int) $asked])) {
+            $metal = (int) $asked;
+        }
+        if ($metal === self::MIXED) {
+            $query->whereNull('metal_type_id');
+        } elseif ($metal !== null) {
+            $query->where('metal_type_id', $metal);
+        }
 
         $rows = [];
 
@@ -76,9 +104,10 @@ class ViewinvoicesController extends PageController
                 'salesmanname' => fetchsalesmanname($rowinvoice->salesman),
                 'creatorname' => fetchusername($rowinvoice->creator),
                 'branchname' => fetchbranchname($rowinvoice->branch),
+                'metal' => DocumentMetal::label($rowinvoice->metal_type_id ?? null),
             ];
         }
 
-        return view('pages.viewinvoices', compact('rows', 'role', 'weight_accuracy', 'amount_accuracy'));
+        return view('pages.viewinvoices', compact('rows', 'role', 'weight_accuracy', 'amount_accuracy', 'showmetal', 'metals', 'metal'));
     }
 }

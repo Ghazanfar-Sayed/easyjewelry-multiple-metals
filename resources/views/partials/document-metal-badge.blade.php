@@ -18,8 +18,9 @@
     $(document).ready(function () {
       $('.documentmetalchange').on('click', function (e) {
         e.preventDefault();
-        // the page opens with one empty line: ask only when a line already has an item
-        var entered = $('select[name="item_id[]"]').filter(function () { return !!$(this).val(); }).length;
+        // the page opens with one empty line: ask only when a line already has an item (a bill's item_id[],
+        // an invoice's productdetailsid[])
+        var entered = $('select[name="item_id[]"], select[name="productdetailsid[]"]').filter(function () { return !!$(this).val(); }).length;
         if (entered > 0
             && !confirm('Changing the metal reloads the page: the lines entered so far will be lost. Continue?')) {
           return;

@@ -17,7 +17,7 @@ use Tests\TestCase;
  * (modals/modalchoosebranchmetal) on Enter Bill / Enter Bill 1 / Enter Bill Wholesale, the "Metal: …"
  * badge (partials/document-metal-badge), the item list of the bill's metal (fetchselectitems()), the
  * read-only label on the edit pages, and the Metal column / filter of View Bills. A page that does not
- * opt in (invoices, expenses) keeps the plain choose-branch modal.
+ * opt in (expenses, ...) keeps the plain choose-branch modal.
  *
  * Runs against the development MySQL database (.env) inside a transaction that is always rolled back:
  *
@@ -225,12 +225,7 @@ class BillMetalClassicTest extends TestCase
 
     public function test_pages_that_do_not_opt_in_keep_the_choose_branch_modal(): void
     {
-        $this->get('/createinvoice')->assertOk()
-            ->assertDontSee('choosebranchmetalmodal', false)
-            ->assertDontSee('documentmetalbadge', false)
-            ->assertSee("$('#togopagemodalchoosebranch').val(\"".url('/createinvoice').'?branch=");', false)
-            ->assertSee('id="choosebranchmodal"', false);
-
+        // (the sales invoice pages opted in with phase B: InvoiceMetalClassicTest)
         $this->get('/enterexpense')->assertOk()
             ->assertDontSee('choosebranchmetalmodal', false)
             ->assertSee("$('#togopagemodalchoosebranch').val(\"".url('/enterexpense').'?branch=");', false);
