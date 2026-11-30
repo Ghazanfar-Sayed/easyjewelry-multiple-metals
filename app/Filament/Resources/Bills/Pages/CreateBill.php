@@ -216,6 +216,23 @@ class CreateBill extends CreateRecord
         return DocumentMetal::choices($this->branch);
     }
 
+    /** "Gold", "Silver", … for the form; "-" while the metal is still to be chosen. */
+    public function billMetalLabel(): string
+    {
+        return $this->billMetal === null ? '-' : DocumentMetal::label($this->billMetal);
+    }
+
+    /** ChoosesBranchFirst: the "Choose Branch" modal goes on to the metal cards (one metal per bill). */
+    public function choosesMetal(): bool
+    {
+        return true;
+    }
+
+    protected function choiceMetal(): ?int
+    {
+        return $this->billMetal;
+    }
+
     public function form(Schema $schema): Schema
     {
         return BillForm::configure($schema, static::$variant);
@@ -225,6 +242,9 @@ class CreateBill extends CreateRecord
     {
         if (Legacy::branch() !== 0) {
             $data['branch'] = Legacy::branch();
+        } elseif ($this->branch !== null) {
+            // the branch is chosen with the metal in the modal and locked on the form (BillForm)
+            $data['branch'] = (int) $this->branch;
         }
         validatepermission(Legacy::sessionBranch(), $data['branch'] ?? null);
 

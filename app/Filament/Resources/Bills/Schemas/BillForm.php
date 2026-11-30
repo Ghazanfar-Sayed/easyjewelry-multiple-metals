@@ -10,6 +10,7 @@ use App\Filament\Support\KaratRatesToggle;
 use App\Filament\Support\LineTaxCode;
 use App\Models\BillNumber;
 use App\Support\Countries;
+use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\MakingVat;
@@ -59,7 +60,8 @@ class BillForm
             ->columns(1)
             ->components([
                 Section::make(fn (string $operation) => ($operation === 'create' ? 'Enter Bill' : 'Edit Bill').($wholesale ? ' Wholesale' : ''))
-                    ->description(fn (Get $get) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-'))
+                    ->description(fn (Get $get, $livewire) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-')
+                        .(self::showsBillMetal($livewire) ? ' · Metal: '.$livewire->billMetalLabel() : ''))
                     ->columns(['default' => 2, 'lg' => 6])
                     ->components([
                         Select::make('branch')
@@ -67,14 +69,38 @@ class BillForm
                             ->options(fn () => BillItemPicker::branchOptions())
                             ->required()
                             ->live()
-                            // legacy: a branch user cannot pick another branch; the bill's branch cannot change on edit
-                            ->disabled(fn (string $operation) => $operation === 'edit' || Legacy::branch() !== 0)
+                            // legacy: a branch user cannot pick another branch; the bill's branch cannot change on edit.
+                            // NEW: the create page chooses the branch together with the bill's metal (ChoosesBranchFirst::
+                            // choosesMetal()), so it is locked here too; "Change" on the metal goes back to the cards.
+                            ->disabled(fn (string $operation, $livewire) => $operation === 'edit' || Legacy::branch() !== 0
+                                || (method_exists($livewire, 'choosesMetal') && $livewire->choosesMetal()))
                             ->dehydrated()
                             ->afterStateUpdated(function ($state, Set $set) {
                                 $set('id', self::nextBillNumber($state));
                                 $set('party', null);
                                 $set('currency', null);
                             }),
+
+                        // App\Support\DocumentMetal: the bill's one metal, read-only ("Mixed" for an old bill of several)
+                        Placeholder::make('bill_metal')
+                            ->label('Metal')
+                            ->visible(fn ($livewire) => self::showsBillMetal($livewire))
+                            ->content(fn ($livewire) => new HtmlString('<b>'.e($livewire->billMetalLabel()).'</b>'))
+                            ->hintAction(
+                                Action::make('changeBillMetal')
+                                    ->label('Change')
+                                    ->icon(Heroicon::OutlinedArrowPath)
+                                    ->visible(fn (string $operation, $livewire) => $operation === 'create'
+                                        && method_exists($livewire, 'openMetalChoice') && $livewire->choosesMetal()
+                                        && (Legacy::branch() === 0 || count(DocumentMetal::choices($livewire->branch)) > 1))
+                                    // another metal reloads the page: the lines already picked would be lost
+                                    ->modal(fn ($livewire) => self::hasPickedItems($livewire))
+                                    ->requiresConfirmation(fn ($livewire) => self::hasPickedItems($livewire))
+                                    ->modalHeading('Change the metal?')
+                                    ->modalDescription('The bill starts again for the metal you choose: the lines entered so far are cleared.')
+                                    ->modalSubmitActionLabel('Choose the metal')
+                                    ->action(fn ($livewire) => $livewire->openMetalChoice())
+                            ),
 
                         TextInput::make('id')
                             ->label('Bill #')
@@ -612,6 +638,18 @@ class BillForm
     }
 
     // ---- reactive helpers ---------------------------------------------------
+
+    /** The bill pages carry the bill's metal (CreateBill / EditBill $billMetal, billMetalLabel()). */
+    protected static function showsBillMetal(mixed $livewire): bool
+    {
+        return is_object($livewire) && property_exists($livewire, 'billMetal') && method_exists($livewire, 'billMetalLabel');
+    }
+
+    /** Whether a line of the form on the page already has its item. */
+    protected static function hasPickedItems(mixed $livewire): bool
+    {
+        return collect((array) ($livewire->data['details'] ?? []))->pluck('item_id')->filter()->isNotEmpty();
+    }
 
     /** The number the next bill of a branch gets (legacy $rowbillid->branch_N, skipping used ones). */
     public static function nextBillNumber(int|string|null $branch): ?int
