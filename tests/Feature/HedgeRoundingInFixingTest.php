@@ -247,7 +247,8 @@ class HedgeRoundingInFixingTest extends TestCase
         $ids = \App\Support\DocumentFixing::raise('bill', [
             'fixingrefnumber' => 'Bill #T', 'metalozrate' => 2500, 'metalgrate' => 500, 'metalexchangerate' => 3.6725, 'date' => date('Y-m-d'),
             'party' => $this->party(2), 'currency' => 1, 'exchangerate' => 1, 'memo' => 'Bill #T', 'pweight' => 1100,
-            'amount' => HedgeFixing::amount(552500.00 + 1050.00, 52500.00 + 1050.00), 'branch' => $this->home, 'creator' => 1, 'bill_id' => 999999,
+            // subtotal 551,500.82 + VAT 2,550 − rounding 0.82 = total 554,050.00; total making 53,550 (Gold 52,500 + Silver 1,050)
+            'amount' => HedgeFixing::amount(554050.00, 53550.00), 'branch' => $this->home, 'creator' => 1, 'bill_id' => 999999,
         ], [
             ['item_id' => $this->item, 'pweight' => 1000, 'subtotal' => 550000.52, 'totalmaking' => 50000],
             ['item_id' => $silverItem, 'pweight' => 100, 'subtotal' => 1500.30, 'totalmaking' => 1000],
