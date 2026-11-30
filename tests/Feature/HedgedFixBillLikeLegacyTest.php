@@ -34,8 +34,10 @@ use Tests\TestCase;
  *
  * The VAT of any hedged document is on its making only (App\Support\HedgeFixing::vatOnMaking()). The image's
  * Total Bill Amount 521,000.00 is 500,000.56 + 20,000 + 1,000 less a Rounding of 0.56 typed on the bill (the
- * legacy total = Σ line totals − roundoff; its hedge voucher keeps V = 500,000.56): with that rounding the
- * bill matches the image, without it the total is 521,000.56 and the supplier is credited 21,000.00.
+ * legacy total = Σ line totals − roundoff): with that rounding the bill matches the image, without it the
+ * total is 521,000.56. Either way the supplier is credited 21,000.00 (decision 2026-11-30: the rounding of a
+ * hedged document is absorbed by its fixing, App\Support\HedgeFixing::amount(), so the fixing and its
+ * voucher read 500,000.00 with the rounding, 500,000.56 without).
  *
  *   APP_ENV=testing vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Feature/HedgedFixBillLikeLegacyTest.php
  */
@@ -118,19 +120,20 @@ class HedgedFixBillLikeLegacyTest extends TestCase
             $fixing = DB::table('tbl_fix_metal')->where('bill_id', $bill->id)->get();
             $this->assertCount(1, $fixing);
             $this->assertSame(HedgeFixing::SELL, (int) $fixing[0]->type, 'a Sell fixing');
-            $this->assertEqualsWithDelta(500000.56, (float) $fixing[0]->amount, 0.005, $label.': the fixing = the metal amount, no VAT');
+            $this->assertEqualsWithDelta(500000.56 - $rounding, (float) $fixing[0]->amount, 0.005, $label.': the fixing = total − total making (the metal amount less the rounding), no VAT');
             $this->assertEqualsWithDelta(1000.001, (float) $fixing[0]->pweight, 0.0005);
 
-            // the supplier's statement: credited the grams and making + VAT (less the rounding)
+            // the supplier's statement: credited the grams and making + VAT exactly (the rounding is in the fixing)
             [$grams, $money] = $this->balance($supplier);
             $this->assertEqualsWithDelta(-1000.001, $grams, 0.0005, $label.': supplier credited 1,000.001 g');
-            $this->assertEqualsWithDelta(-(21000.00 - $rounding), $money, 0.005, $label.': supplier credited 21,000.00 − rounding');
+            $this->assertEqualsWithDelta(-21000.00, $money, 0.005, $label.': supplier credited 21,000.00');
             $statement = PartyStatement::build($supplier, date('d/m/Y'), date('d/m/Y'));
             $last = collect($statement['rows'])->last();
-            $this->assertEqualsWithDelta(-(21000.00 - $rounding), (float) $last['currency_balance'], 0.005);
+            $this->assertEqualsWithDelta(-21000.00, (float) $last['currency_balance'], 0.005);
             $this->assertEqualsWithDelta(-1000.001, (float) $last['metal_balance'], 0.0005);
-            // supplier credit may settle what the bill still owes in money: total − V
-            $this->assertEqualsWithDelta(21000.00 - $rounding, SupplierCredit::billAmount($bill), 0.005, $label.': supplier credit cap = making + VAT');
+            // supplier credit may settle what the bill still owes in money: total − the fixing = making + VAT
+            $this->assertEqualsWithDelta(21000.00, SupplierCredit::billAmount($bill), 0.005, $label.': supplier credit cap = making + VAT');
+            [$voucher, $words] = $rounding > 0 ? ['500,000.00', 'Five Hundred Thousand'] : ['500,000.56', 'Five Hundred Thousand Point Five Six'];
 
             // page 1 (the Tax Bill / wholesale sheets) and page 2 (the hedge voucher), both UIs
             $total = number_format(521000.56 - $rounding, 2);
@@ -144,7 +147,7 @@ class HedgedFixBillLikeLegacyTest extends TestCase
                     $this->assertStringContainsString($figure, $page1, $url.' page 1: '.$figure);
                 }
                 $this->assertStringNotContainsString('26,000', $page1, $url.': no VAT on the metal value');
-                $this->assertHedgeVoucher($page2, 'SHV-'.$bill->id, 'Sale Hedge Voucher', 'Credited GOLD(g)', 'Debited AED', $url);
+                $this->assertHedgeVoucher($page2, 'SHV-'.$bill->id, 'Sale Hedge Voucher', 'Credited GOLD(g)', 'Debited AED', $url, $voucher, $words);
             }
             // the Tax Bill: Making Amount VAT and Total Making of the line from the stored VAT
             $this->assertMatchesRegularExpression('~<td >1,000\.00</td>\s*<td >21,000\.00</td>~', $this->get('/billremovedpart?id='.$bill->id)->getContent());
@@ -152,7 +155,7 @@ class HedgedFixBillLikeLegacyTest extends TestCase
             // the stand-alone hedge voucher pages: the same voucher
             foreach (['/billhedgevoucher?id='.$bill->id, '/admin/print/bill/'.$bill->id.'/hedge-voucher'] as $url) {
                 $html = $this->get($url)->assertOk()->getContent();
-                $this->assertHedgeVoucher($html, 'SHV-'.$bill->id, 'Sale Hedge Voucher', 'Credited GOLD(g)', 'Debited AED', $url);
+                $this->assertHedgeVoucher($html, 'SHV-'.$bill->id, 'Sale Hedge Voucher', 'Credited GOLD(g)', 'Debited AED', $url, $voucher, $words);
             }
         }
     }
@@ -241,11 +244,12 @@ class HedgedFixBillLikeLegacyTest extends TestCase
 
     // ------------------------------------------------------------------ helpers
 
-    private function assertHedgeVoucher(string $html, string $number, string $type, string $metalLine, string $moneyLine, string $where): void
+    private function assertHedgeVoucher(string $html, string $number, string $type, string $metalLine, string $moneyLine, string $where,
+        string $amount = '500,000.56', string $words = 'Five Hundred Thousand Point Five Six'): void
     {
         $text = preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html)));
         foreach (['Hedge Voucher', 'Type : '.$type, 'Hedge Voucher # : '.$number, 'Hedge Voucher Date', 'Due Date', 'Gold Rate @', 'Pure Gold',
-            '1,000.001', '500,000.56', $metalLine.' 1,000.001 One Thousand Point Zero Zero One', $moneyLine.' 500,000.56 Five Hundred Thousand Point Five Six',
+            '1,000.001', $amount, $metalLine.' 1,000.001 One Thousand Point Zero Zero One', $moneyLine.' '.$amount.' '.$words,
             'Customer Signature', 'Authorized Signatory'] as $expected) {
             $this->assertStringContainsString($expected, $text, $where.': '.$expected);
         }

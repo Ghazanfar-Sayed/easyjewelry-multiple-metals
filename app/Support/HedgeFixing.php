@@ -19,7 +19,7 @@ use App\Filament\Support\InvoiceMath;
  *   Fix invoice       customer owes money (+V+…)      BUY  (type 0)    customer owes the grams + making (+VAT)
  *
  * (BUY: grams +g, money −amount; SELL: grams −g, money +amount.) The fixing amount V is the document's
- * metal value (subtotal − making) at its Rate (Ounce), its weight the document's pure weight, so a hedged
+ * metal value (subtotal − making; with a rounding, total − total making: see Rounding below) at its Rate (Ounce), its weight the document's pure weight, so a hedged
  * document needs a rate above 0. Sales and purchase returns carry no hedge.
  *
  * Fix + Hedge is the legacy behaviour (restored 2026-11-29; ../ej/enterbill.php inserts a type 1 fixing for
@@ -52,10 +52,21 @@ use App\Filament\Support\InvoiceMath;
  * ClassicInvoiceInput::normalize(), BillMath / InvoiceMath (header 'hedged' = vatOnMaking()), the Classic
  * pages' window.ejHedgeMakingVat() (layouts/app.blade.php).
  *
+ * Rounding (tbl_bill / tbl_invoice.roundoff). A hedged document's rounding is absorbed by its fixing, so
+ * the party's money for the document is the making + VAT exactly (the print's "Total Party Amount", the
+ * stored totalmaking) and the fixing's amount is the document total less that (amount(), in the
+ * document's currency, whatever the rounding's sign: the retail pages take it off the total, the
+ * wholesale invoice pages add it). Without rounding that is the metal value (subtotal − making) as
+ * before; a document W/O Hedge keeps its rounding in its own total. Demo Bill #1 (Fix + Hedge, taxed):
+ * subtotal 550,000.52, making 50,000, VAT 2,500, rounding 0.52, total 552,500.00 → fixing 500,000.00, the
+ * supplier credited the grams and 52,500.00 (the fixing was 500,000.52, leaving 52,499.48 in money).
+ * Openings carry no rounding.
+ *
  * Fixings saved before these rules are not changed; `php artisan ej:hedge-audit` lists the ones that
  * go the other way (and hedged documents whose VAT includes the metal value: Unfix ones saved under the
- * 2026-11-27 rule, Fix ones saved before 2026-11-29), and saving such a document again raises its fixing
- * and works its VAT out the way above.
+ * 2026-11-27 rule, Fix ones saved before 2026-11-29; and hedged documents whose fixing amount is not
+ * total − totalmaking, the rounding left outside the fixing before 2026-11-30), and saving such a
+ * document again raises its fixing and works its VAT out the way above.
  */
 final class HedgeFixing
 {
@@ -119,6 +130,17 @@ final class HedgeFixing
     public static function vatOnMaking(mixed $documentType, mixed $hedge): bool
     {
         return self::raises($documentType, $hedge);
+    }
+
+    /**
+     * The amount of a hedged document's fixing: its total less its total making (making + VAT on the
+     * making), rounded to the amount accuracy, so the document's rounding is absorbed by the fixing and the
+     * party is left with the making + VAT exactly (see the class comment). Without rounding this is
+     * subtotal − making, the amount of before.
+     */
+    public static function amount(mixed $total, mixed $totalmaking): float
+    {
+        return round(InvoiceMath::num($total) - InvoiceMath::num($totalmaking), InvoiceMath::amountAccuracy());
     }
 
     /** A Fix document W/O Hedge: the one kind whose lines are taxed on their whole subtotal. */

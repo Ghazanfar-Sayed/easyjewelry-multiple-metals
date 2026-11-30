@@ -360,15 +360,14 @@ class BillForm
             ]);
     }
 
-    /** The bill's money (Fix and Unfix + Hedge = total, Fix + Hedge = total − metal value = making + VAT, Unfix = total making) less its payment rows, from the form. */
+    /** The bill's money (Fix and Unfix + Hedge = total, Fix + Hedge = total making = making + VAT, Unfix = total making) less its payment rows, from the form. */
     protected static function owedAfterPayments(Get $get): float
     {
         $totals = BillMath::totals((array) ($get('details') ?? []), $get('roundoff'), (array) ($get('payments') ?? []));
         // an Unfix bill's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat)
         $totalmaking = MakingVat::total($get('billtype'), $get('billtax'), array_filter((array) ($get('details') ?? []), 'is_array'), (float) $totals['subtotalmaking'],
             BillMath::headerTotalMaking($totals['subtotalmaking'], $get('billtax')), $get('billhedgetype'));
-        $amount = SupplierCredit::amountOf((int) $get('billtype'), $totals['total'], $totalmaking, $get('billhedgetype'),
-            (float) $totals['subtotal'] - (float) $totals['subtotalmaking']);
+        $amount = SupplierCredit::amountOf((int) $get('billtype'), $totals['total'], $totalmaking, $get('billhedgetype'));
 
         return max(0.0, $amount - $totals['totalpayment']);
     }

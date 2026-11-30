@@ -20,7 +20,10 @@ use Illuminate\Support\Facades\DB;
  * on its making, the total making = making + that VAT. A hedged Unfix one saved under the 2026-11-27 "taxed
  * like Fix" rule, or a hedged Fix one saved before 2026-11-29 (Fix VAT on the whole subtotal), carries the VAT
  * on the metal value too (its VAT — and total making — are too big) and is listed with the VAT it has and the
- * VAT on its making it gets when saved again.
+ * VAT on its making it gets when saved again. A hedged document's rounding is absorbed by its fixing
+ * (decision 2026-11-30, App\Support\HedgeFixing::amount()): its fixing amount = total − total making, so the
+ * party keeps the making + VAT exactly; one saved before that (fixing = subtotal − making, the rounding left
+ * in the party's money: demo Bill #1 500,000.52 → 500,000.00) is listed with the amount it gets re-saved.
  *
  * Lists every hedged document (and every W/O Hedge document that still has a fixing) that breaks the
  * rule, with what the document and its fixing post to the party now and what they would post saved
@@ -31,7 +34,7 @@ class HedgeAudit extends Command
 {
     protected $signature = 'ej:hedge-audit {--branch= : only the documents of this branch}';
 
-    protected $description = 'List hedged bills / invoices whose metal fixing goes the wrong way or is missing, or whose VAT includes the metal value (read-only)';
+    protected $description = 'List hedged bills / invoices whose metal fixing goes the wrong way or is missing, or whose VAT includes the metal value, or whose rounding is outside the fixing (read-only)';
 
     public function handle(): int
     {
@@ -113,6 +116,12 @@ class HedgeAudit extends Command
                 $ruleVat = (float) $lines->sum(fn ($l) => abs((float) $l->vat) >= 0.005 ? round((float) $l->totalmaking * $vatRate / 100, 2) : 0.0);
             }
             $vatOnMetal = abs($ruleMaking - (float) $document->totalmaking) >= 0.005 || abs($ruleVat - (float) $document->vat) >= 0.01 * $lineCount;
+            // the fixing absorbs the rounding: amount = total − total making (HedgeFixing::amount()); saved again, the
+            // total moves by the change of VAT and the total making becomes $ruleMaking
+            $fixingAmount = round((float) $own->sum('amount'), 2);
+            $wantAmount = HedgeFixing::amount($document->total, $document->totalmaking);
+            $ruleAmount = HedgeFixing::amount((float) $document->total + $ruleVat - (float) $document->vat, $ruleMaking);
+            $roundingOut = abs($fixingAmount - $wantAmount) >= 0.005;
 
             $problem = match (true) {
                 ! $hedged => 'W/O Hedge but has a fixing',
@@ -124,6 +133,7 @@ class HedgeAudit extends Command
                 $vatOnMetal => $type === HedgeFixing::FIX
                     ? 'Fix + Hedge with the VAT on the metal value (Fix VAT, before 2026-11-29)'
                     : 'Unfix + Hedge with the VAT on the metal value (2026-11-27 rule)',
+                $roundingOut => $name.' with the rounding outside its fixing (amount '.$this->m($fixingAmount).', should be total − total making '.$this->m($wantAmount).')',
                 default => null,
             };
             if ($problem === null) {
@@ -139,10 +149,10 @@ class HedgeAudit extends Command
 
             // saved again through the fixed pages: a hedged document = the document (its VAT on the making:
             // an Unfix one moves the party by its total making, a Fix one by its total, both by the change of
-            // VAT) + its fixing the right way at the document's metal value (subtotal − making); otherwise the
+            // VAT) + its fixing the right way at total − total making (the rounding in the fixing); otherwise the
             // document alone (a hedge at rate 0 is refused until a rate is given)
             $reraise = $hedged && (float) $document->metalozrate > 0;
-            $amount = (float) $document->subtotal - (float) $document->subtotalmaking;
+            $amount = $ruleAmount;
             $vatChange = $type === HedgeFixing::FIX ? $ruleVat - (float) $document->vat : $ruleMaking - (float) $document->totalmaking;
             $new = $reraise
                 ? [$docGrams + ($right === HedgeFixing::BUY ? 1 : -1) * (float) $document->totalpweight,

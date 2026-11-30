@@ -20,16 +20,18 @@ use Illuminate\Support\Facades\DB;
  *   - a document with lines of several metals raises one row per metal, in Metal::all() order
  *     (Gold first):
  *       pweight  the pure weight of that metal's lines;
- *       amount   Σ (line subtotal − line making) of that metal's lines: the metal value the lines
- *                charged, the per-line form of the document's "subtotal − making";
+ *       amount   Σ (line subtotal − line making) of that metal's lines (the metal value the lines
+ *                charged), scaled to the document's fixing amount: a hedged document's rounding is
+ *                absorbed by its fixing (HedgeFixing::amount() = total − total making), shared pro rata,
+ *                the largest metal taking the cent the shares leave;
  *       rate     Gold keeps the document's Rate (Ounce) / Rate (g) / $-AED rate; another metal its
  *                own rate per pure gram (Metal::rate(), the rate its lines are priced at) as Rate (g)
  *                and that in $ per ounce as Rate (Ounce) — 0 on a document that prices no metal
  *                (Rate (Ounce) 0);
  *       memo     the document plus the metal ("Invoice #12 · Silver"); the Fixing Ref stays the
  *                document's ("Invoice #12"), the Fixing # is each row's own id as for any fixing.
- *     The first metal takes what is left of the document's weight and amount, so the rows always add
- *     up to the one fixing the document raised before (the currency side of the books is unchanged).
+ *     The first metal takes what is left of the document's weight, the largest what is left of its
+ *     amount, so the rows always add up to the one fixing the document raises.
  *
  * Every save of the document deletes and re-inserts its rows (as before); they belong to the
  * document's own audit log (FixMetalAuditService) and its edit guard covers them by invoice_id /
@@ -68,16 +70,31 @@ final class DocumentFixing
         $amount = (float) ($row['amount'] ?? 0);
         $rows = [];
 
+        // the amounts: each metal's share of the row's amount, pro rata of its lines' metal value — a hedged
+        // document's amount is total − total making (HedgeFixing::amount(), the rounding absorbed), so the
+        // metals carry the rounding in proportion; the largest takes what rounding the shares leaves, so they
+        // add up to the amount. Without rounding every metal keeps its lines' metal value exactly.
+        $values = array_map(fn (array $part) => $part['amount'], $parts);
+        $sum = array_sum($values);
+        $largest = array_search(max($values), $values, true);
+        $amounts = [];
+        foreach ($values as $metal => $value) {
+            if ($metal !== $largest) {
+                $amounts[$metal] = TransactionMath::roundAmount(abs($sum) > 1e-9 ? $value * $amount / $sum : $value);
+            }
+        }
+        $amounts[$largest] = $amount - array_sum($amounts);
+
         foreach ($parts as $metal => $part) {
             if ($metal === $first) {
                 continue;
             }
-            $rows[$metal] = self::metalRow($row, $metal, $part['pweight'], $part['amount']);
+            $rows[$metal] = self::metalRow($row, $metal, $part['pweight'], $amounts[$metal]);
             $pweight -= $rows[$metal]['pweight'];
-            $amount -= $rows[$metal]['amount'];
         }
 
-        $rows = [$first => self::metalRow($row, $first, $pweight, $amount)] + $rows;
+        // the first metal takes what is left of the weight
+        $rows = [$first => self::metalRow($row, $first, $pweight, $amounts[$first])] + $rows;
 
         return array_values(array_map(fn (array $metalRow) => (int) DB::table('tbl_fix_metal')->insertGetId($metalRow), $rows));
     }

@@ -266,7 +266,8 @@ class CreateinvoiceController extends PageController
             // Hedge turns the invoice to the other side at its rate (App\Support\HedgeFixing::type()): an Unfix
             // invoice Sells (the customer owes its price), a Fix one Buys as the legacy page did (owes the grams)
             if (HedgeFixing::raises($request->input('invoicetype'), $request->input('invoicehedgetype'))) {
-                $amount = (float) $request->input('subtotalamountshow') - array_sum($producttotalmaking);
+                // the document's rounding is absorbed by the fixing: the party keeps the making + VAT exactly (App\Support\HedgeFixing::amount())
+                $amount = HedgeFixing::amount($request->input('totalamountshow', 0), $totalmaking);
                 $memo = 'Invoice #'.$invoice_id;
 
                 DocumentFixing::raise('invoice', [
