@@ -22,6 +22,7 @@ use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies
 use App\Filament\Resources\TransactionMetals\Pages\ListTransactionMetals;
 use App\Filament\Support\BranchChooser;
 use App\Models\User;
+use App\Support\DocumentMetal;
 use App\Support\MetalTransactionKind;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
@@ -96,7 +97,8 @@ class ChooseBranchFirstTest extends TestCase
     #[DataProvider('createPages')]
     public function test_a_create_page_with_a_branch_goes_straight_to_the_form(string $page, string $field): void
     {
-        $component = Livewire::withQueryParams(['branch' => $this->branch])->test($page);
+        // a bill page also asks for its metal (one metal per bill, BillMetalFilamentTest); ?metal= means nothing elsewhere
+        $component = Livewire::withQueryParams(['branch' => $this->branch, 'metal' => array_key_first(DocumentMetal::choices($this->branch))])->test($page);
 
         $component->assertSet('defaultAction', null);
         $this->assertSame($this->branch, (int) $component->get('data.'.$field));

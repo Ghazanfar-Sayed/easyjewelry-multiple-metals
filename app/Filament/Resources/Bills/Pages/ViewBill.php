@@ -16,6 +16,7 @@ use App\Filament\Support\VoidActions;
 use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\ClosingDate;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\PostedDocument;
@@ -393,6 +394,9 @@ class ViewBill extends ViewRecord
                     ->components([
                         TextEntry::make('id')->label('Bill #')->weight('bold'),
                         TextEntry::make('billrefnumber')->label('Bill Ref')->placeholder('-'),
+                        // App\Support\DocumentMetal: the bill's one metal, "Mixed" for an old bill of several
+                        TextEntry::make('metal_type_id')->label('Metal')->badge()->color('gray')
+                            ->state(fn (Bill $record) => DocumentMetal::label($record->metal_type_id)),
                         TextEntry::make('billtype')->label('Type')->badge()
                             ->formatStateUsing(fn ($state) => (int) $state === 2 ? 'Fix' : 'Unfix')
                             ->color(fn ($state) => (int) $state === 2 ? 'success' : 'danger'),

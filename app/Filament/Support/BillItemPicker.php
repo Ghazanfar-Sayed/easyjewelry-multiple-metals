@@ -4,6 +4,7 @@ namespace App\Filament\Support;
 
 use App\Models\Account;
 use App\Support\AccountCodes;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Closure;
@@ -32,13 +33,24 @@ final class BillItemPicker
 
     /**
      * @return array<int, string> id => item_code — the items of the metals $branch trades (App\Support\Metal,
-     *                             every item for a user who sees all branches) plus the line's own item
+     *                             every item for a user who sees all branches), only those of $metal on a bill of
+     *                             one metal (App\Support\DocumentMetal; null = Mixed or not chosen yet: no filter),
+     *                             plus the line's own item
      */
-    public static function itemOptions(int|string|null $branch = null, mixed $current = null): array
+    public static function itemOptions(int|string|null $branch = null, mixed $current = null, ?int $metal = null): array
     {
-        return Metal::whereTraded(DB::table('tbl_item'), $branch)
+        $query = Metal::whereTraded(DB::table('tbl_item'), $branch);
+        DocumentMetal::whereItems($query, $metal);
+
+        return $query
             ->when((int) $current > 0, fn ($q) => $q->orWhere('id', (int) $current))
             ->orderBy('item_code')->pluck('item_code', 'id')->all();
+    }
+
+    /** The metal of the bill on the page (CreateBill / EditBill $billMetal); null for a Mixed bill or another page. */
+    public static function documentMetal(mixed $livewire): ?int
+    {
+        return is_object($livewire) && property_exists($livewire, 'billMetal') ? $livewire->billMetal : null;
     }
 
     public static function item(int|string|null $id): ?object
@@ -59,7 +71,7 @@ final class BillItemPicker
     {
         return Select::make($name)
             ->label('Item')
-            ->options(fn (Get $get, $state) => self::itemOptions($get('../../branch'), $state))
+            ->options(fn (Get $get, $state, $livewire) => self::itemOptions($get('../../branch'), $state, self::documentMetal($livewire)))
             ->searchable()
             ->required()
             ->live()
