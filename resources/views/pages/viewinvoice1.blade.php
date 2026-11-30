@@ -91,6 +91,7 @@
                 <div class="col-md-2">
                   <h3 class="card-title" style="float:right"><b><span class="branchnameeditinvoice">{{ fetchbranchname($branch) }}</span></b></h3>
                   <input style="display:none" name="editinvoicebranch" value="{{ $branch }}"/>
+                  @include('partials.document-metal-badge', ['metalLabel' => $invoicemetallabel, 'metalChangeable' => false])
                 </div>
 
                 </div>
@@ -118,27 +119,34 @@
 
           <div class="col-md-2">
 
-          <label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+          @include('partials.invoice-metal-rate', ['invoicemetal' => $invoicemetal ?? null, 'invoicemetalrate' => $invoicemetalrate ?? null, 'metalRateReadonly' => true])
+{{-- an invoice of a metal other than Gold: Rate (Ounce) stays, hidden, posting what it always did (App\Support\InvoiceMetalRate) --}}
+<div @if (\App\Support\InvoiceMetalRate::applies($invoicemetal ?? null)) style="display:none" @endif>
+<label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" required>
+                  <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" @unless (\App\Support\InvoiceMetalRate::applies($invoicemetal ?? null)) required @endunless>
 
                   <div class="input-group-append">
                     <span class="input-group-text"><b>$</b></span>
                   </div>
                 </div>
+</div>
 
           </div>
 
           <div class="col-md-2">
 
-              <label>Rate (g)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+              {{-- an invoice of a metal other than Gold: Rate (g) stays, hidden, posting what it always did (App\Support\InvoiceMetalRate) --}}
+<div @if (\App\Support\InvoiceMetalRate::applies($invoicemetal ?? null)) style="display:none" @endif>
+<label>Rate (g)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" required>
+                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" @unless (\App\Support\InvoiceMetalRate::applies($invoicemetal ?? null)) required @endunless>
 
                   <div class="input-group-append">
                     <span class="input-group-text"><b>AED</b></span>
                   </div>
                 </div>
+</div>
 
         </div>
 
@@ -336,6 +344,7 @@
 @endsection
 
 @push('scripts')
+@include('partials.document-metal-lines-js', ['lineMetal' => $invoicemetal, 'lineDocument' => 'invoice'])
 <script>
 $(document).ready (function (){
 
@@ -515,8 +524,9 @@ $.ajax({
 
                       url:"{{ url('/ajax/ajaxedit') }}",
                       method:"get",
-                      data:{id:pid,type:ptype},
+                      data:{id:pid,type:ptype,metal:ejDocumentMetal.id},
                       success:function(data){
+                        if (ejDocumentMetal.missing(data)) { ejDocumentMetal.refused(pid, ptype, $('.pid'+rowcount)); return; }   // App\Support\DocumentMetal: of another metal
 
                         tbody.find('.pdesc').val(data['description']);
                         AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['actual_purity']);
@@ -537,8 +547,9 @@ $.ajax({
 
                       url:"{{ url('/ajax/ajaxedit') }}",
                       method:"get",
-                      data:{id:pid,type:ptype},
+                      data:{id:pid,type:ptype,metal:ejDocumentMetal.id},
                       success:function(data){
+                        if (ejDocumentMetal.missing(data)) { ejDocumentMetal.refused(pid, ptype, $('.pid'+rowcount)); return; }   // App\Support\DocumentMetal: of another metal
 
                         tbody.find('.pdesc').val(data['description']);
                         AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['purity']);

@@ -118,6 +118,8 @@
             <div class="col-md-1">
               <h3 class="card-title" style="float:right"><b><span class="branchnamecreateinvoice">{{ fetchbranchname($pagebranch) }}</span></b></h3>
               <input style="display:none" name="createinvoicebranch" value="{{ $pagebranch }}"/>
+              <input type="hidden" name="{{ \App\Support\DocumentMetal::INPUT_INVOICE }}" value="{{ $invoicemetal ?? '' }}"/>{{-- DocumentMetal: the invoice's one metal (?metal=) --}}
+              @include('partials.document-metal-badge', ['metalLabel' => $invoicemetal !== null ? \App\Support\Metal::label($invoicemetal) : null, 'metalChangeable' => count($invoicemetaloptions) > 1])
             </div>
 
         </div>
@@ -159,7 +161,7 @@
 
               <label>Rate (g)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" required>
+                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" @unless (\App\Support\InvoiceMetalRate::applies($invoicemetal ?? null)) required @endunless>
 
                   <div class="input-group-append">
                     <span class="input-group-text"><b>AED</b></span>
@@ -186,15 +188,19 @@
 
           <div class="col-md-2">
 
+@include('partials.invoice-metal-rate', ['invoicemetal' => $invoicemetal ?? null, 'invoicemetalrate' => $invoicemetalrate ?? null])
+{{-- an invoice of a metal other than Gold: Rate (Ounce) stays, hidden, posting what it always did (App\Support\InvoiceMetalRate) --}}
+<div @if (\App\Support\InvoiceMetalRate::applies($invoicemetal ?? null)) style="display:none" @endif>
 <label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
       <div class="input-group">
-        <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" required>
+        <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" @unless (\App\Support\InvoiceMetalRate::applies($invoicemetal ?? null)) required @endunless>
 
         <div class="input-group-append">
           <span class="input-group-text"><b>$</b></span>
           @include('partials.karat-link')
         </div>
       </div>
+</div>
 
 </div>
 
@@ -380,28 +386,19 @@
   <!-- /.content-wrapper -->
 
 </form>
+{{-- App\Support\DocumentMetal: choose the branch, then the invoice's metal (?branch=&metal=) --}}
+@include('modals.modalchoosebranchmetal', ['wizardUrl' => url('/createinvoicewholesale'), 'wizardBranch' => $pagebranch, 'wizardMetalNeeded' => $invoicemetalneeded])
 @endsection
 
 @push('scripts')
+@include('partials.document-metal-lines-js', ['lineMetal' => $invoicemetal, 'lineDocument' => 'invoice'])
 @include('partials.pull-from-branch-js')
 <script>
 $(document).ready (function (){
 
   var branch = {{ $pagebranch != null ? $pagebranch : 0 }};
 
-  if(branch == 0){
-
-    $('#togopagemodalchoosebranch').val("{{ url('/createinvoicewholesale') }}?branch=");
-
-
-        $('#choosebranchmodal').modal({
-                backdrop: 'static',
-                keyboard: false
-            });
-
-
-
-  }
+  // no branch yet, or its metal still to be chosen: modals/modalchoosebranchmetal opens by itself (Branch, then Metal type)
 
 
 
@@ -521,7 +518,7 @@ $(document).ready (function (){
             html+='<tbody>';
 
             html+='<tr style="border-bottom:2px solid green">';
-            html+='<td><select class="form-control pid pid'+count+' " name="productdetailsid[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! getavailableitems($pagebranch) !!}</select></td>';
+            html+='<td><select class="form-control pid pid'+count+' " name="productdetailsid[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! getavailableitems($pagebranch, 0, $invoicemetal) !!}</select></td>';
             html+='<td><input type="text" class="form-control  pdesc " name="productdesc[]" autocomplete="off" placeholder="Description" required ></td>';
             html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required >';
             html+='<input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity" min="0" value="0" style="display:none"  required ></td>';
@@ -589,8 +586,9 @@ $(document).ready (function (){
 
                       url:"{{ url('/ajax/ajaxedit') }}",
                       method:"get",
-                      data:{id:pid,type:ptype},
+                      data:{id:pid,type:ptype,metal:ejDocumentMetal.id},
                       success:function(data){
+                        if (ejDocumentMetal.missing(data)) { ejDocumentMetal.refused(pid, ptype, $('.pid'+rowcount)); return; }   // App\Support\DocumentMetal: of another metal
 
                         tbody.find('.pdesc').val(data['description']);
                         AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['actual_purity']);
@@ -613,8 +611,9 @@ $(document).ready (function (){
 
                       url:"{{ url('/ajax/ajaxedit') }}",
                       method:"get",
-                      data:{id:pid,type:ptype},
+                      data:{id:pid,type:ptype,metal:ejDocumentMetal.id},
                       success:function(data){
+                        if (ejDocumentMetal.missing(data)) { ejDocumentMetal.refused(pid, ptype, $('.pid'+rowcount)); return; }   // App\Support\DocumentMetal: of another metal
 
                         tbody.find('.pdesc').val(data['description']);
                         AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['purity']);
