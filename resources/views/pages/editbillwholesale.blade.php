@@ -74,6 +74,7 @@
           <div class="col-md-2">
             <h3 class="card-title" style="float:right"><b><span class="branchnameeditbill">{{ fetchbranchname($pagebranch) }}</span></b></h3>
             <input style="display:none" name="editbillbranch" value="{{ $pagebranch }}"/>
+            @include('partials.document-metal-badge', ['metalLabel' => $billmetallabel, 'metalChangeable' => false])
           </div>
 
 
@@ -573,7 +574,7 @@ $.ajax({
             html+='<tbody>';
 
             html+='<tr style="border-bottom:2px solid green">';
-            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch) !!}</select></td>';
+            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch, $billmetal) !!}</select></td>';
             html+='<td><input type="text" class="form-control  pdesc pdesc'+count+'  " name="productdesc[]" autocomplete="off" placeholder="Description" required ></td>';
             html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required ></td>';
             html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity"  required ></td>';
