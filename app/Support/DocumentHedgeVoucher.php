@@ -100,9 +100,9 @@ final class DocumentHedgeVoucher
                 'currency' => (string) fetchcurrencyabb($first->currency ?? $document->currency ?? 1),
                 'ozrate' => (float) ($first->metalozrate ?? 0),
                 'gramrate' => PrintGoldRate::gram($first),
-                // a bill page of one metal other than Gold (a non-gold bill's hedge, App\Support\BillMetalRate) prints that metal's rate per pure gram,
-                // not a gold ounce rate: the metal's name, else null
-                'ratemetal' => $kind === 'bill' ? self::rateMetal($group) : null,
+                // a page of one metal other than Gold (a non-gold bill's / invoice's hedge, App\Support\DocumentMetalRate) prints that
+                // metal's rate per pure gram, not a gold ounce rate: the metal's name, else null
+                'ratemetal' => self::rateMetal($group),
                 'net' => $net,
             ];
         }

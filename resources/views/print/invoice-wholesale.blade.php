@@ -225,7 +225,8 @@
 
         <br>
         <div style="text-align: center;">
-            <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowinvoice->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format($gramrate, $amountaccuracy) }}/{{ pt('g') }}</strong></span>
+            {{-- a Gold / Mixed invoice: the gold rates as before; an invoice of one other metal: "<Metal> Rate @ AED x/pure g" (App\Support\InvoiceMetalRate) --}}
+            <span style="font-size:small"><strong> @include('print.partials.bill-rate-text', ['rateBill' => $rowinvoice, 'rateAccuracy' => $amountaccuracy, 'rateGram' => $gramrate])</strong></span>
         </div>
         <br>
 

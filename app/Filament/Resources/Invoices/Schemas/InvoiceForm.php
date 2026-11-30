@@ -13,6 +13,9 @@ use App\Filament\Support\KaratPricing;
 use App\Filament\Support\KaratRatesToggle;
 use App\Filament\Support\LineTaxCode;
 use App\Models\Account;
+use App\Support\DocumentMetal;
+use App\Support\InvoiceMetalRate;
+use App\Support\Metal;
 use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
 use App\Support\AccountCodes;
@@ -22,6 +25,7 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
@@ -39,7 +43,9 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\FontWeight;
 use Filament\Support\Enums\TextSize;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
 /**
@@ -97,11 +103,12 @@ class InvoiceForm
                     $f['branch'], $f['date'], $f['salesman'], $f['invoicerefnumber'],
                 ]),
                 Grid::make(['default' => 1, 'md' => 2, 'xl' => 4])->components(array_values(array_filter([
-                    $f['invoicetype'], $f['invoicehedgetype'], $f['invoicetax'], $f['metalozrate'], $f['karatrates'], $wholesale ? $f['exchangerate'] : null,
+                    $f['invoicetype'], $f['invoicehedgetype'], $f['invoicetax'], $f['metalozrate'], $f['karatrates'], $f['metal_rate'], $wholesale ? $f['exchangerate'] : null,
                 ]))),
             ])->columnSpan(['default' => 1, 'lg' => 2]),
 
-            Group::make(self::asideComponents($mode))->columnSpan(['default' => 1, 'lg' => 1]),
+            // the invoice's metal (one metal per invoice, App\Support\DocumentMetal) under its number, with "Change"
+            Group::make([...self::asideComponents($mode), $f['invoice_metal']])->columnSpan(['default' => 1, 'lg' => 1]),
         ]);
 
         $lines = Group::make([
@@ -162,7 +169,7 @@ class InvoiceForm
                 Section::make()->compact()->components([$lines]),
                 Section::make()->compact()->components([$bottom]),
                 // hidden legacy inputs
-                $f['invoiceterm'], $f['metalgrate'], $f['metalexchangerate'], $f['currency'],
+                $f['invoiceterm'], $f['metalgrate'], $f['metalexchangerate'], $f['currency'], $f['metal_type_id'],
                 $wholesale ? Hidden::make('_')->dehydrated(false) : $f['exchangerate'],
             ]);
     }
@@ -193,7 +200,10 @@ class InvoiceForm
                 ->required()
                 ->live()
                 // Branch users (and the edit page) cannot change the branch; the value is still saved.
-                ->disabled(fn () => $edit || Legacy::branch() !== 0)
+                // NEW: the create pages choose the branch together with the invoice's metal (ChoosesBranchFirst::
+                // choosesMetal()), so it is locked here too; "Change" on the metal goes back to the cards.
+                ->disabled(fn ($livewire) => $edit || Legacy::branch() !== 0
+                    || (method_exists($livewire, 'choosesMetal') && $livewire->choosesMetal()))
                 ->dehydrated()
                 ->default(fn ($livewire) => self::pageBranch($livewire))
                 ->afterStateUpdated(fn ($state, Get $get, Set $set) => self::applyBranch($state, $get, $set, $mode)),
@@ -237,9 +247,7 @@ class InvoiceForm
                 ->live()
                 // Hedge turns the invoice to the other side (App\Support\HedgeFixing::type()): Unfix → a Sell fixing,
                 // Fix → a Buy fixing (as the legacy page did)
-                ->helperText(fn (Get $get) => (int) $get('invoicetype') === HedgeFixing::FIX
-                    ? 'Hedge buys the metal back at the Rate (Ounce): the customer owes the grams instead of its price'
-                    : 'Hedge fixes the gold at the Rate (Ounce): the customer owes its price instead of grams')
+                ->helperText(fn (Get $get, $livewire) => self::hedgeHint((int) $get('invoicetype') === HedgeFixing::FIX, self::nonGoldMetal($livewire)))
                 ->default(fn ($livewire) => $wholesale ? self::wholesaleHedge(self::pageBranch($livewire)) : 2)
                 // Hedge (Unfix or Fix): the VAT of every line on its making only (InvoiceMath, header 'hedged')
                 ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
@@ -253,11 +261,16 @@ class InvoiceForm
                 ->default(fn ($livewire) => $wholesale ? self::wholesaleFlag(self::pageBranch($livewire)) : 1)
                 ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
 
+            // an invoice of a metal other than Gold has no ounce rate: Rate (Ounce) and the Karat Rates switch are
+            // hidden there but still saved with what they hold (App\Support\InvoiceMetalRate), and the invoice's own
+            // metal rate (metal_rate, below) prices its lines
             'metalozrate' => TextInput::make('metalozrate')
                 ->label('Rate (Ounce)')
                 ->numeric()
                 ->prefix('$')
-                ->required()
+                ->required(fn ($livewire) => self::nonGoldMetal($livewire) === null)
+                ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                ->dehydratedWhenHidden()
                 // Retail: read-only, preset from the 22K metal rate (fetchgoldrate()) — unless the
                 // "Karat Rates" switch is off, when the lines price from a rate typed here by hand.
                 ->readOnly(fn (Get $get) => $mode === self::RETAIL && KaratPricing::linked([KaratPricing::SWITCH => $get(KaratPricing::SWITCH)]))
@@ -272,7 +285,51 @@ class InvoiceForm
             // Added after the port, as on the bill form: connect / disconnect the navbar karat rates
             // (typed by hand or synced from the online feed) for this invoice only. Off ("Manual"),
             // every line prices from Rate (Ounce) above. Not stored on tbl_invoice.
-            'karatrates' => KaratRatesToggle::make(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
+            'karatrates' => KaratRatesToggle::make(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math))
+                ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                ->dehydratedWhenHidden(),
+
+            // NEW: the price of a non-gold invoice's metal, one pure gram in the base currency, pre-filled from
+            // Metal Types and editable per invoice (tbl_invoice.metal_rate, App\Support\InvoiceMetalRate)
+            'metal_rate' => TextInput::make(InvoiceMetalRate::INPUT)
+                ->label(fn ($livewire) => InvoiceMetalRate::label(self::nonGoldMetal($livewire)))
+                ->numeric()
+                ->minValue(0)
+                ->step(1 / (10 ** InvoiceMath::rateAccuracy()))
+                ->suffix(fn () => InvoiceMetalRate::currency().'/g')
+                ->visible(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                // a Fix invoice prices its metal at it, a hedged one fixes it at it
+                ->required(fn (Get $get) => (int) $get('invoicetype') === HedgeFixing::FIX || HedgeFixing::raises($get('invoicetype'), $get('invoicehedgetype')))
+                ->default(fn ($livewire) => $edit ? null : self::pageMetalRate($livewire))
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
+
+            // App\Support\DocumentMetal: the invoice's one metal, read-only ("Mixed" for an old invoice of several)
+            'invoice_metal' => Placeholder::make('invoice_metal')
+                ->label('Metal')
+                ->visible(fn ($livewire) => self::showsInvoiceMetal($livewire))
+                ->content(fn ($livewire) => new HtmlString('<b>'.e($livewire->invoiceMetalLabel()).'</b>'))
+                ->hintAction(
+                    Action::make('changeInvoiceMetal')
+                        ->label('Change')
+                        ->icon(Heroicon::OutlinedArrowPath)
+                        ->visible(fn ($livewire) => ! $edit
+                            && method_exists($livewire, 'openMetalChoice') && $livewire->choosesMetal()
+                            && (Legacy::branch() === 0 || count(DocumentMetal::choices(self::pageBranch($livewire))) > 1))
+                        // another metal reloads the page: the lines already picked would be lost
+                        ->modal(fn ($livewire) => self::hasPickedItems($livewire))
+                        ->requiresConfirmation(fn ($livewire) => self::hasPickedItems($livewire))
+                        ->modalHeading('Change the metal?')
+                        ->modalDescription('The invoice starts again for the metal you choose: the lines entered so far are cleared.')
+                        ->modalSubmitActionLabel('Choose the metal')
+                        ->action(fn ($livewire) => $livewire->openMetalChoice())
+                ),
+
+            // the invoice's metal in the form state, for the line maths (InvoiceMath::header() 'metalrate'): the page's
+            // ?metal= on create, the record's on edit; never posted (the pages set metal_type_id themselves)
+            'metal_type_id' => Hidden::make('metal_type_id')
+                ->default(fn ($livewire) => $edit ? null : self::pageProperty($livewire, 'invoiceMetal'))
+                ->dehydrated(false),
 
             'exchangerate' => $wholesale
                 ? TextInput::make('exchangerate')
@@ -333,10 +390,13 @@ class InvoiceForm
                     ItemPicker::TYPE_DEFAULT,
                     exclude: ItemPicker::values($get('../../items') ?? []),
                     includeBarcodeIds: $livewire instanceof EditInvoice ? $livewire->ownBarcodeIds() : [],
+                    // App\Support\DocumentMetal: only the invoice's metal (null = Mixed / not chosen: no filter)
+                    metal: self::documentMetal($livewire),
                 ) + ($livewire instanceof CreateInvoice || $livewire instanceof EditInvoice ? ItemPicker::searchOtherBranches(
                     $search,
                     $get('../../branch'),
                     ItemPicker::values($get('../../items') ?? [], kind: ItemPicker::OTHER_BRANCH),
+                    self::documentMetal($livewire),
                 ) : []))
                 ->afterStateUpdated(fn ($state, Get $get, Set $set) => self::applyItem($state, $get, $set, $mode))
                 ->rules([
@@ -449,6 +509,8 @@ class InvoiceForm
             // FTA plan R1.1: change the tax code of one line (with a reason)
             ->extraItemActions([
                 LineTaxCode::action('invoice', fn (array $items, Get $get) => InvoiceMath::recomputeLines($items, InvoiceMath::header([
+                    'metal_type_id' => $get('metal_type_id'),
+                    InvoiceMetalRate::INPUT => $get(InvoiceMetalRate::INPUT),
                     'metalozrate' => $get('metalozrate'),
                     'metalexchangerate' => $get('metalexchangerate'),
                     'exchangerate' => $get('exchangerate'),
@@ -746,6 +808,9 @@ class InvoiceForm
     public static function recomputeAll(Get $get, Set $set, string $math): void
     {
         $header = InvoiceMath::header([
+            // a non-gold invoice: its lines at its own metal rate (App\Support\InvoiceMetalRate; null on Gold / Mixed)
+            'metal_type_id' => $get('metal_type_id'),
+            InvoiceMetalRate::INPUT => $get(InvoiceMetalRate::INPUT),
             'metalozrate' => $get('metalozrate'),
             'metalexchangerate' => $get('metalexchangerate'),
             'exchangerate' => $get('exchangerate'),
@@ -761,6 +826,8 @@ class InvoiceForm
     protected static function headerFromRow(Get $get): array
     {
         return InvoiceMath::header([
+            'metal_type_id' => $get('../../metal_type_id'),
+            InvoiceMetalRate::INPUT => $get('../../'.InvoiceMetalRate::INPUT),
             'metalozrate' => $get('../../metalozrate'),
             'metalexchangerate' => $get('../../metalexchangerate'),
             'exchangerate' => $get('../../exchangerate'),
@@ -779,7 +846,9 @@ class InvoiceForm
         $row = [];
 
         $barcode = (int) self::pageProperty($livewire, 'presetBarcode');
-        if ($barcode > 0 && ($info = ItemPicker::describe(ItemPicker::encode(ItemPicker::BARCODE, $barcode)))) {
+        if ($barcode > 0 && ($info = ItemPicker::describe(ItemPicker::encode(ItemPicker::BARCODE, $barcode)))
+            // App\Support\DocumentMetal: a ?barcode= of another metal than the invoice's is not preset
+            && DocumentMetal::foreignItems(self::documentMetal($livewire), [$info['item_id']]) === []) {
             $row = [
                 'pid' => ItemPicker::encode(ItemPicker::BARCODE, $barcode),
                 'item_id' => $info['item_id'],
@@ -826,6 +895,59 @@ class InvoiceForm
     public static function wholesaleFlag(int|string|null $branch): ?int
     {
         return in_array((int) $branch, [1, 2], true) ? (int) $branch : null;
+    }
+
+    /** The invoice pages carry the invoice's metal (CreateInvoice / EditInvoice $invoiceMetal, invoiceMetalLabel()). */
+    protected static function showsInvoiceMetal(mixed $livewire): bool
+    {
+        return is_object($livewire) && property_exists($livewire, 'invoiceMetal') && method_exists($livewire, 'invoiceMetalLabel');
+    }
+
+    /** The metal of the invoice on the page (App\Support\DocumentMetal); null for a Mixed invoice, one still to be chosen or another page. */
+    public static function documentMetal(mixed $livewire): ?int
+    {
+        $metal = self::pageProperty($livewire, 'invoiceMetal');
+
+        return $metal === null ? null : (int) $metal;
+    }
+
+    /**
+     * The page's metal when it is not Gold: its invoice is priced by its own metal rate (App\Support\InvoiceMetalRate)
+     * and shows no ounce rate. Null on a Gold or Mixed invoice, or while the metal is still to be chosen.
+     */
+    public static function nonGoldMetal(mixed $livewire): ?int
+    {
+        $metal = self::documentMetal($livewire);
+
+        return InvoiceMetalRate::applies($metal) ? $metal : null;
+    }
+
+    /** The metal rate a new invoice of the page's metal starts from (CreateInvoice::invoiceMetalRate()). */
+    protected static function pageMetalRate(mixed $livewire): ?float
+    {
+        return is_object($livewire) && method_exists($livewire, 'invoiceMetalRate') ? $livewire->invoiceMetalRate() : null;
+    }
+
+    /** The note under Hedge: Rate (Ounce) on a Gold invoice, the metal's own rate on another metal's. */
+    public static function hedgeHint(bool $fix, ?int $nonGoldMetal): string
+    {
+        if ($nonGoldMetal !== null) {
+            $metal = Metal::label($nonGoldMetal);
+
+            return $fix
+                ? 'Hedge buys the '.strtolower($metal).' back at the '.$metal.' rate: the customer owes the grams instead of its price'
+                : 'Hedge fixes the '.strtolower($metal).' at the '.$metal.' rate: the customer owes its price instead of grams';
+        }
+
+        return $fix
+            ? 'Hedge buys the metal back at the Rate (Ounce): the customer owes the grams instead of its price'
+            : 'Hedge fixes the gold at the Rate (Ounce): the customer owes its price instead of grams';
+    }
+
+    /** Whether a line of the form on the page already has its item. */
+    protected static function hasPickedItems(mixed $livewire): bool
+    {
+        return collect((array) ($livewire->data['items'] ?? []))->pluck('item_id')->filter()->isNotEmpty();
     }
 
     protected static function math(string $mode): string
