@@ -63,16 +63,15 @@
   /**
    * what the bill still owes after its payment rows: Fix = total, Unfix = total making (with VAT on a tax
    * bill), Unfix + Hedge = total like Fix (the hedge prices the gold: App\Support\SupplierCredit::amountOf),
-   * Fix + Hedge = total less the metal value (subtotal − making: its Sell fixing books the metal back).
-   * The VAT on an Unfix bill's making follows each line: none on a zero-rated line (App\Support\MakingVat).
+   * Fix + Hedge = total making too (its Sell fixing books the metal back at total − total making, the
+   * rounding included: the supplier is owed the making + VAT exactly, App\Support\HedgeFixing::amount()).
+   * The VAT on an Unfix bill's making follows each line: none on a zero-rated line (App\Support\MakingVat);
+   * a hedged bill's lines carry the VAT on their making only (window.ejHedgeMakingVat), read the same way.
    */
   function owedAfterPayments() {
     var amount = number($('#totalamountshow').val());
-    if ($('#billtype').val() == 2 && $('#billhedgetype').val() == 1) {
-      var lineMakings = 0;
-      $('.ptotalmaking').each(function () { lineMakings += number($(this).val()); });
-      amount = Math.max(0, amount - (number($('#subtotalamountshow').val()) - lineMakings));
-    } else if ($('#billtype').val() == 1 && $('#billhedgetype').val() != 1) {
+    var fixHedged = $('#billtype').val() == 2 && $('#billhedgetype').val() == 1;
+    if (fixHedged || ($('#billtype').val() == 1 && $('#billhedgetype').val() != 1)) {
       var making = 0;
       $('.ptotalmaking').each(function () {
         var lineMaking = number($(this).val());

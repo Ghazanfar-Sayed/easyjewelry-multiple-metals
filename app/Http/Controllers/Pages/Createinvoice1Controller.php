@@ -191,7 +191,8 @@ class Createinvoice1Controller extends PageController
                 // invoice Sells (the customer owes its price), a Fix one Buys as the legacy page did (owes the grams)
                 if (HedgeFixing::raises($request->input('invoicetype'), $request->input('invoicehedgetype'))) {
 
-                    $amount = (float) $request->input('subtotalamountshow') - $subtotalmaking;
+                    // the document's rounding is absorbed by the fixing: the party keeps the making + VAT exactly (App\Support\HedgeFixing::amount())
+                    $amount = HedgeFixing::amount($request->input('totalamountshow', 0), $totalmaking);
                     $memo = 'Invoice #'.$invoice_id;
 
                     DB::table('tbl_fix_metal')->insert([

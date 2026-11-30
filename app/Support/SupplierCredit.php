@@ -38,23 +38,24 @@ final class SupplierCredit
     /**
      * The money a bill owes its supplier — the most supplier credit can settle: Fix = total, Unfix = total
      * making, Unfix + Hedge = total like Fix (the hedge's Buy fixing prices the gold, so the supplier is
-     * owed metal value + making + VAT: App\Support\HedgeFixing), Fix + Hedge = total less the metal value
-     * (its Sell fixing books the metal back: the supplier is owed the grams and the rest in money).
+     * owed metal value + making + VAT: App\Support\HedgeFixing), Fix + Hedge = total making (its Sell fixing
+     * books the metal back at total − total making, rounding included: the supplier is owed the grams and the
+     * making + VAT in money, HedgeFixing::amount()).
      */
     public static function billAmount(object $bill): float
     {
-        return self::amountOf((int) ($bill->billtype ?? 0), (float) ($bill->total ?? 0), (float) ($bill->totalmaking ?? 0), $bill->billhedgetype ?? null,
-            (float) ($bill->subtotal ?? 0) - (float) ($bill->subtotalmaking ?? 0));
+        return self::amountOf((int) ($bill->billtype ?? 0), (float) ($bill->total ?? 0), (float) ($bill->totalmaking ?? 0), $bill->billhedgetype ?? null);
     }
 
     /**
      * The money of a bill being entered: Fix = total, Unfix = total making, Unfix + Hedge = total,
-     * Fix + Hedge = total − $metalValue (the bill's subtotal − making, its Sell fixing's amount).
+     * Fix + Hedge = total making (= total − its Sell fixing's amount, HedgeFixing::amount(): the rounding
+     * is in the fixing, so the supplier is owed the making + VAT exactly).
      */
-    public static function amountOf(int $billtype, float $total, float $totalmaking, mixed $billhedgetype = null, float $metalValue = 0.0): float
+    public static function amountOf(int $billtype, float $total, float $totalmaking, mixed $billhedgetype = null): float
     {
         if ($billtype === HedgeFixing::FIX && HedgeFixing::raises($billtype, $billhedgetype)) {
-            return self::round(max(0.0, $total - $metalValue));
+            return self::round(max(0.0, $totalmaking));
         }
 
         return self::round($billtype === 1 && ! HedgeFixing::raises($billtype, $billhedgetype) ? $totalmaking : $total);
@@ -212,8 +213,8 @@ final class SupplierCredit
     /**
      * The classic bill pages (enterbill, enterbill1, enterbillwholesale, editbill, editbillwholesale):
      * the posted `suppliercredit`, checked by guard() against the post after
-     * ClassicDocumentInput::normalize() — the bill's money is its total (Fix, Unfix + Hedge), its total less the metal
-     * value (Fix + Hedge) or the total making the controller works out (Unfix), its payments the posted payment rows, and `suppliercreditparty`
+     * ClassicDocumentInput::normalize() — the bill's money is its total (Fix, Unfix + Hedge) or the total making the
+     * controller works out (Unfix, Fix + Hedge), its payments the posted payment rows, and `suppliercreditparty`
      * the supplier whose credit the page loaded. Call inside the saving transaction.
      *
      * @param  int  $branch  the bill's branch (the new bill's, or the stored one on an edit)
@@ -229,8 +230,7 @@ final class SupplierCredit
         }
 
         $paid = array_sum(array_map(fn ($v) => InvoiceMath::num($v), array_values((array) $request->input('paymentamount', []))));
-        $billAmount = self::amountOf((int) $request->input('billtype'), InvoiceMath::num($request->input('totalamountshow', 0)), $totalmaking, $request->input('billhedgetype'),
-            InvoiceMath::num($request->input('subtotalamountshow', 0)) - array_sum(array_map(fn ($v) => InvoiceMath::num($v), array_values((array) $request->input('producttotalmaking', [])))));
+        $billAmount = self::amountOf((int) $request->input('billtype'), InvoiceMath::num($request->input('totalamountshow', 0)), $totalmaking, $request->input('billhedgetype'));
 
         self::guard((int) $request->input('party'), $branch, (int) $request->input('currency'), $amount, $billAmount, $paid, $billId, $request->input('suppliercreditparty'));
 

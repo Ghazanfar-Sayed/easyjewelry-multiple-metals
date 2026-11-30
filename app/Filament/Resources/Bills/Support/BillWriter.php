@@ -160,8 +160,7 @@ final class BillWriter
                 (int) $data['branch'],
                 (int) ($data['currency'] ?? 0),
                 (float) ($data['supplier_credit'] ?? 0),
-                SupplierCredit::amountOf((int) $data['billtype'], (float) $data['total'], (float) $data['totalmaking'], $data['billhedgetype'] ?? null,
-                    (float) ($data['subtotal'] ?? 0) - (float) ($data['subtotalmaking'] ?? 0)),
+                SupplierCredit::amountOf((int) $data['billtype'], (float) $data['total'], (float) $data['totalmaking'], $data['billhedgetype'] ?? null),
                 $paid,
                 $billId,
             );
@@ -368,7 +367,8 @@ final class BillWriter
                 'exchangerate' => (float) $data['exchangerate'],
                 'memo' => $memo,
                 'pweight' => (float) $data['totalpweight'],
-                'amount' => (float) $data['subtotal'] - (float) $data['subtotalmaking'],
+                // the bill's rounding is absorbed by the fixing: the supplier keeps the making + VAT exactly
+                'amount' => HedgeFixing::amount($data['total'] ?? 0, $data['totalmaking'] ?? 0),
                 'branch' => $branch,
                 'creator' => $userId,
                 'bill_id' => $billId,

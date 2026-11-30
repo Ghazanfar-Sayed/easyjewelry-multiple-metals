@@ -386,7 +386,8 @@ class InvoiceSaver
             return;
         }
 
-        $amount = InvoiceMath::num($data['subtotal'] ?? 0) - array_sum(array_column($items, 'totalmaking'));
+        // the invoice's rounding is absorbed by the fixing: the customer keeps the making + VAT exactly
+        $amount = HedgeFixing::amount($data['total'] ?? 0, self::making($items, $data)[1]);
         $memo = 'Invoice #'.$invoiceId;
 
         DB::table('tbl_fix_metal')->insert([

@@ -210,7 +210,8 @@ class Enterbill1Controller extends PageController
                 // Hedge turns the bill to the other side at its rate (App\Support\HedgeFixing::type()): an Unfix bill
                 // Buys (the supplier is owed its price), a Fix bill Sells as the legacy page did (owed the grams)
                 if (HedgeFixing::raises($request->input('billtype'), $request->input('billhedgetype'))) {
-                    $amount = (float) $request->input('subtotalamountshow', 0) - array_sum($producttotalmaking);
+                    // the document's rounding is absorbed by the fixing: the party keeps the making + VAT exactly (App\Support\HedgeFixing::amount())
+                    $amount = HedgeFixing::amount($request->input('totalamountshow', 0), $totalmaking);
                     $memo = 'Bill #'.$bill_id;
                     $type = HedgeFixing::type('bill', $request->input('billtype'));
 
