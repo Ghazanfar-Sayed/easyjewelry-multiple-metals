@@ -15,6 +15,7 @@ use App\Support\FormOnce;
 use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\MakingVat;
+use App\Support\BillMetalRate;
 use App\Support\DocumentMetal;
 use App\Support\Metal;
 use App\Support\SupplierCredit;
@@ -47,18 +48,21 @@ class EnterbillController extends PageController
     /**
      * The bill's metal for the enter pages (App\Support\DocumentMetal, from ?metal=): `billmetal` (int|null —
      * null while it is still to be chosen), `billmetalneeded` (the branch trades several metals and none valid
-     * was given) and `billmetaloptions` (id => name of the branch's metals). Shared by enterbill1 / enterbillwholesale.
+     * was given), `billmetaloptions` (id => name of the branch's metals) and `billmetalrate` (a non-gold metal's Metal Types
+     * rate, the bill's metal rate to start from: App\Support\BillMetalRate; null on Gold). Shared by enterbill1 / enterbillwholesale.
      *
-     * @return array{billmetal: int|null, billmetalneeded: bool, billmetaloptions: array<int, string>}
+     * @return array{billmetal: int|null, billmetalneeded: bool, billmetaloptions: array<int, string>, billmetalrate: float|null}
      */
     public static function billMetalVars(Request $request, int|string|null $branch): array
     {
         $metal = $request->query('metal');
+        $billmetal = DocumentMetal::resolve($branch, $metal);
 
         return [
-            'billmetal' => DocumentMetal::resolve($branch, $metal),
+            'billmetal' => $billmetal,
             'billmetalneeded' => DocumentMetal::needsChoosing($branch, $metal),
             'billmetaloptions' => DocumentMetal::choices($branch),
+            'billmetalrate' => BillMetalRate::default($billmetal),
         ];
     }
 
@@ -86,9 +90,16 @@ class EnterbillController extends PageController
         if ($metalError !== null) {
             return swal_redirect('Please try again !', $metalError)->withInput();
         }
+        // App\Support\BillMetalRate: a bill of a metal other than Gold is priced at its own metal rate (posted as metal_rate)
+        $billmetalid = $billmetal;
+        if (($rateError = BillMetalRate::error($billmetalid, $request->input(BillMetalRate::INPUT), $request->input('billtype'), $request->input('billhedgetype'))) !== null) {
+            return swal_redirect('Please try again !', $rateError)->withInput();
+        }
+        $billmetalrate = BillMetalRate::forSave($billmetalid, $request->input(BillMetalRate::INPUT));
+
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
         // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
-        if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateenterbill')) !== null) {
+        if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateenterbill', BillMetalRate::hedgeRate($billmetalid, $request->input(BillMetalRate::INPUT), $request->input('metalozrate', 0)))) !== null) {
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
         ClassicDocumentInput::normalize($request, 'bill', 'exchangerateenterbill');
@@ -133,7 +144,7 @@ class EnterbillController extends PageController
 
         try {
             $bill_id = DB::transaction(function () use (
-                $request, $billmetal, $branch, $userid, $enterbillbranch, $date, $producttotalmaking, $totalmaking,
+                $billmetalid, $billmetalrate, $request, $billmetal, $branch, $userid, $enterbillbranch, $date, $producttotalmaking, $totalmaking,
                 $item_id, $productdesc, $productpurity, $productqty, $productgweight, $productpweight, $productunitmaking,
                 $productsubtotal, $productvat, $producttotal, $productbarcodeable, $dproductid, $countrowtypes,
                 $dgweight, $dgweighttag, $dremarks, $dlocation, $paymentmethod, $paymentbank, $paymentamount
@@ -152,6 +163,7 @@ class EnterbillController extends PageController
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                    BillMetalRate::INPUT => $billmetalrate, // App\Support\BillMetalRate (NULL on a Gold / Mixed bill)
                     'date' => $date,
                     'party' => $request->input('party'),
                     'currency' => $request->input('currency'),
@@ -270,7 +282,7 @@ class EnterbillController extends PageController
                         'branch' => $enterbillbranch,
                         'creator' => $userid,
                         'bill_id' => $bill_id,
-                    ], DocumentFixing::requestLines($request), $request->input('billtype'));
+                    ], DocumentFixing::requestLines($request), $request->input('billtype'), BillMetalRate::fixingRates($billmetalid, $billmetalrate));
                 }
 
                 if (count($paymentmethod) > 0) {

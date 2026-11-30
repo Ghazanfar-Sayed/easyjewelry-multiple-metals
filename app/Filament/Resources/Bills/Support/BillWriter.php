@@ -7,6 +7,7 @@ use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Support\BillMath;
 use App\Models\BillNumber;
 use App\Support\BillImport;
+use App\Support\BillMetalRate;
 use App\Support\BillReference;
 use App\Support\DocumentFixing;
 use App\Support\DocumentMetal;
@@ -35,6 +36,7 @@ use Illuminate\Validation\ValidationException;
  *   payments[]          paymentmethod[] paymentbank[] paymentamount[]
  *   supplier_credit     suppliercredit (App\Support\SupplierCredit: the part settled from the supplier's credit)
  *   metal_type_id       billmetal (App\Support\DocumentMetal: the bill's one metal; create only, an edit keeps the stored one)
+ *   metal_rate          metal_rate (App\Support\BillMetalRate: a non-gold bill's price of one pure gram; NULL on Gold / Mixed)
  */
 final class BillWriter
 {
@@ -56,7 +58,10 @@ final class BillWriter
             'karatrates' => (bool) ($data['karatrates'] ?? true),
             // Hedge (Unfix or Fix): the lines' VAT on the making only (App\Support\HedgeFixing)
             'hedged' => HedgeFixing::vatOnMaking($data['billtype'] ?? null, $data['billhedgetype'] ?? null),
+            // a non-gold bill's lines are priced at its own metal rate (App\Support\BillMetalRate; null on Gold / Mixed)
+            'metalrate' => BillMetalRate::forSave($data['metal_type_id'] ?? null, $data[BillMetalRate::INPUT] ?? null),
         ];
+        $data[BillMetalRate::INPUT] = $header['metalrate'];
         unset($data['karatrates']);   // a form switch for this save only, not a tbl_bill column
         $divide = BillForm::dividesMetalByExchangeRate($variant, $operation);
 
@@ -111,9 +116,18 @@ final class BillWriter
             throw ValidationException::withMessages(['data.details' => $taxError]);
         }
 
-        // Hedge fixes the price of Unfix gold only, at the bill's rate (App\Support\HedgeFixing)
-        if (($hedge = HedgeFixing::problem($data['billtype'] ?? null, $data['billhedgetype'] ?? null, $data['metalozrate'] ?? 0, 'bill')) !== null) {
-            throw ValidationException::withMessages([($hedge['field'] === 'rate' ? 'data.metalozrate' : 'data.billhedgetype') => $hedge['message']]);
+        // a non-gold Fix or hedged bill needs its metal rate (App\Support\BillMetalRate)
+        $metal = $data['metal_type_id'] ?? null;
+        $nonGold = BillMetalRate::applies($metal);
+        if (($rateError = BillMetalRate::error($metal, $data[BillMetalRate::INPUT] ?? null, $data['billtype'] ?? null, $data['billhedgetype'] ?? null)) !== null) {
+            throw ValidationException::withMessages(['data.'.BillMetalRate::INPUT => $rateError]);
+        }
+
+        // Hedge fixes the price of Unfix gold only, at the bill's rate (App\Support\HedgeFixing) — a non-gold bill's own metal rate
+        $hedgeRate = BillMetalRate::hedgeRate($metal, $data[BillMetalRate::INPUT] ?? null, $data['metalozrate'] ?? 0);
+        if (($hedge = HedgeFixing::problem($data['billtype'] ?? null, $data['billhedgetype'] ?? null, $hedgeRate, 'bill')) !== null) {
+            $rateField = $nonGold ? 'data.'.BillMetalRate::INPUT : 'data.metalozrate';
+            throw ValidationException::withMessages([($hedge['field'] === 'rate' ? $rateField : 'data.billhedgetype') => $hedge['message']]);
         }
 
         // FTA plan F5: the import details, with the classic pages' rules (the form validates them too)
@@ -130,6 +144,7 @@ final class BillWriter
             'metalozrate' => (float) $data['metalozrate'],
             'metalgrate' => (float) $data['metalgrate'],
             'metalexchangerate' => (float) $data['metalexchangerate'],
+            BillMetalRate::INPUT => BillMetalRate::forSave($metal, $data[BillMetalRate::INPUT] ?? null),
             'date' => $data['date'],
             'party' => (int) $data['party'],
             'currency' => (int) ($data['currency'] ?? 0),
@@ -186,6 +201,7 @@ final class BillWriter
 
         // App\Support\DocumentMetal: a bill is for one metal — the page's (?metal=), else the branch's only metal, else its lines'
         $metal = DocumentMetal::assertForNew($branch, $data['metal_type_id'] ?? null, self::itemIds($data));
+        $data['metal_type_id'] = $metal;
 
         // legacy posted the number shown at page load and failed on a duplicate; taking it under lock avoids that
         $billId = BillNumber::take($branch);
@@ -217,7 +233,8 @@ final class BillWriter
         $before = captureBillState($billId);
 
         // App\Support\DocumentMetal: the lines stay of the bill's metal, which an edit never changes (a Mixed bill, NULL, keeps today's rules)
-        DocumentMetal::assertForEdit(DB::table('tbl_bill')->where('id', $billId)->value('metal_type_id'), self::itemIds($data));
+        $data['metal_type_id'] = DB::table('tbl_bill')->where('id', $billId)->value('metal_type_id');
+        DocumentMetal::assertForEdit($data['metal_type_id'], self::itemIds($data));
 
         // before the rows are rewritten: the credit available leaves this bill's own effect out
         self::guardSupplierCredit($data, $billId);
@@ -387,7 +404,9 @@ final class BillWriter
                 'branch' => $branch,
                 'creator' => $userId,
                 'bill_id' => $billId,
-            ], (array) $data['details'], $data['billtype'] ?? null);
+            ], (array) $data['details'], $data['billtype'] ?? null,
+                // a non-gold bill's fixing at the bill's own metal rate (App\Support\BillMetalRate)
+                BillMetalRate::fixingRates($data['metal_type_id'] ?? null, BillMetalRate::forSave($data['metal_type_id'] ?? null, $data[BillMetalRate::INPUT] ?? null)));
         }
 
         foreach ((array) $data['payments'] as $payment) {

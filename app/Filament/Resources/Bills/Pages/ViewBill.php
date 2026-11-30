@@ -15,6 +15,7 @@ use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\BillMetalRate;
 use App\Support\ClosingDate;
 use App\Support\DocumentMetal;
 use App\Support\Legacy;
@@ -416,11 +417,18 @@ class ViewBill extends ViewRecord
                             ->state(fn (Bill $record) => fetchcurrencyabb($record->currency)),
                         TextEntry::make('exchangerate')->label('Exchange Rate')
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
+                        // a bill of a metal other than Gold shows its own metal rate instead of the gold rates (App\Support\BillMetalRate)
+                        TextEntry::make('metal_rate')->label(fn (Bill $record) => BillMetalRate::label($record->metal_type_id))
+                            ->visible(fn (Bill $record) => BillMetalRate::applies($record->metal_type_id))
+                            ->state(fn (Bill $record) => number_format((float) BillMetalRate::of($record), $rate).' '.BillMetalRate::currency().'/g'),
                         TextEntry::make('metalozrate')->label('Rate (Ounce)')
+                            ->hidden(fn (Bill $record) => BillMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' $'),
                         TextEntry::make('metalgrate')->label('Rate (g)')
+                            ->hidden(fn (Bill $record) => BillMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' AED'),
                         TextEntry::make('metalexchangerate')->label('Exchange Rate ($/AED)')
+                            ->hidden(fn (Bill $record) => BillMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
                         TextEntry::make('barcoding')->label('Barcoding Status')->badge()
                             ->state(fn (Bill $record) => str_contains(checkbarcodingstatusbyinid(BillsTable::IN_TYPE, $record->getKey()), 'In-complete') ? 'In-complete' : 'Complete')

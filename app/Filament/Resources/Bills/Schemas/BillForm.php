@@ -9,11 +9,13 @@ use App\Filament\Support\BillMath;
 use App\Filament\Support\KaratRatesToggle;
 use App\Filament\Support\LineTaxCode;
 use App\Models\BillNumber;
+use App\Support\BillMetalRate;
 use App\Support\Countries;
 use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\MakingVat;
+use App\Support\Metal;
 use App\Support\SupplierCredit;
 use Closure;
 use Filament\Actions\Action;
@@ -125,9 +127,7 @@ class BillForm
                             ->live()
                             // Hedge turns the bill to the other side (App\Support\HedgeFixing::type()): Unfix → a Buy fixing,
                             // Fix → a Sell fixing (the legacy Sales Fixing Hedge Voucher)
-                            ->helperText(fn (Get $get) => (int) $get('billtype') === HedgeFixing::FIX
-                                ? 'Hedge sells the metal back at the Rate (Ounce): the supplier is owed the grams instead of its price'
-                                : 'Hedge fixes the gold at the Rate (Ounce): the supplier is owed its price instead of grams')
+                            ->helperText(fn (Get $get, $livewire) => self::hedgeHint((int) $get('billtype') === HedgeFixing::FIX, self::nonGoldMetal($livewire)))
                             // Hedge (Unfix or Fix): the VAT of every line on its making only (BillMath, header 'hedged')
                             ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
 
@@ -152,13 +152,18 @@ class BillForm
                             ->label('Bill Ref')
                             ->maxLength(200),
 
+                        // a bill of a metal other than Gold has no ounce rate: Rate (Ounce), the Karat Rates switch
+                        // and Rate (g) are hidden there but still saved with what they hold (App\Support\BillMetalRate),
+                        // and the bill's own metal rate (metal_rate, below) prices its lines
                         TextInput::make('metalozrate')
                             ->label('Rate (Ounce)')
                             ->numeric()
                             ->minValue(0)
                             ->step(1 / (10 ** $ra))
                             ->suffix('$')
-                            ->required()
+                            ->required(fn ($livewire) => self::nonGoldMetal($livewire) === null)
+                            ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                            ->dehydratedWhenHidden()
                             ->default(function (string $operation) {
                                 $goldrate = $operation === 'create' ? fetchgoldrate() : 0;
 
@@ -174,7 +179,24 @@ class BillForm
                         // only. Off, every line prices from the Rate (Ounce) above, typed by hand
                         // (BillMath::recomputeLine, header 'karatrates'); not stored on tbl_bill.
                         // (shared with the invoice form: App\Filament\Support\KaratRatesToggle)
-                        KaratRatesToggle::make(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
+                        KaratRatesToggle::make(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation))
+                            ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                            ->dehydratedWhenHidden(),
+
+                        // NEW: the price of a non-gold bill's metal, one pure gram in the base currency, pre-filled from
+                        // Metal Types and editable per bill (tbl_bill.metal_rate, App\Support\BillMetalRate)
+                        TextInput::make(BillMetalRate::INPUT)
+                            ->label(fn ($livewire) => BillMetalRate::label(self::nonGoldMetal($livewire)))
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $ra))
+                            ->suffix(fn () => BillMetalRate::currency().'/g')
+                            ->visible(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                            // a Fix bill prices its metal at it, a hedged one fixes it at it
+                            ->required(fn (Get $get) => (int) $get('billtype') === HedgeFixing::FIX || HedgeFixing::raises($get('billtype'), $get('billhedgetype')))
+                            ->default(fn (string $operation, $livewire) => $operation === 'create' ? BillMetalRate::default(self::nonGoldMetal($livewire)) : null)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
 
                         // legacy: visibility:hidden but posted; computed from the ounce rate (and vice versa)
                         TextInput::make('metalgrate')
@@ -183,6 +205,8 @@ class BillForm
                             ->minValue(0)
                             ->step(1 / (10 ** $ra))
                             ->suffix('AED')
+                            ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                            ->dehydratedWhenHidden()
                             ->default(function (string $operation) {
                                 $goldrate = $operation === 'create' ? fetchgoldrate() : 0;
 
@@ -423,7 +447,7 @@ class BillForm
             ->extraItemActions([
                 LineTaxCode::action('bill', function (array $items, Get $get, Repeater $component) use ($variant) {
                     $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
-            'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype'))];
+            'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT))];
                     $divide = self::dividesMetalByExchangeRate($variant, (string) $component->getContainer()->getOperation());
                     foreach ($items as $key => $line) {
                         if (is_array($line)) {
@@ -645,6 +669,40 @@ class BillForm
         return is_object($livewire) && property_exists($livewire, 'billMetal') && method_exists($livewire, 'billMetalLabel');
     }
 
+    /**
+     * The page's metal when it is not Gold (CreateBill / EditBill $billMetal): its bill is priced by its own
+     * metal rate (App\Support\BillMetalRate) and shows no ounce rate. Null on a Gold or Mixed bill, or while
+     * the metal is still to be chosen.
+     */
+    public static function nonGoldMetal(mixed $livewire): ?int
+    {
+        $metal = self::showsBillMetal($livewire) ? $livewire->billMetal : null;
+
+        return BillMetalRate::applies($metal) ? (int) $metal : null;
+    }
+
+    /** The form's metal_rate as the line maths read it: null while there is none (a Gold / Mixed bill). */
+    protected static function metalRateState(mixed $state): mixed
+    {
+        return $state === null || $state === '' ? null : $state;
+    }
+
+    /** The note under Hedge: Rate (Ounce) on a Gold bill, the metal's own rate on another metal's. */
+    public static function hedgeHint(bool $fix, ?int $nonGoldMetal): string
+    {
+        if ($nonGoldMetal !== null) {
+            $metal = Metal::label($nonGoldMetal);
+
+            return $fix
+                ? 'Hedge sells the '.strtolower($metal).' back at the '.$metal.' rate: the supplier is owed the grams instead of its price'
+                : 'Hedge fixes the '.strtolower($metal).' at the '.$metal.' rate: the supplier is owed its price instead of grams';
+        }
+
+        return $fix
+            ? 'Hedge sells the metal back at the Rate (Ounce): the supplier is owed the grams instead of its price'
+            : 'Hedge fixes the gold at the Rate (Ounce): the supplier is owed its price instead of grams';
+    }
+
     /** Whether a line of the form on the page already has its item. */
     protected static function hasPickedItems(mixed $livewire): bool
     {
@@ -679,6 +737,8 @@ class BillForm
             'exchangerate' => $get('../../exchangerate'),
             'karatrates' => (bool) ($get('../../karatrates') ?? true),
             'hedged' => HedgeFixing::vatOnMaking($get('../../billtype'), $get('../../billhedgetype')),
+            // a non-gold bill: its lines at its own metal rate (App\Support\BillMetalRate; null on Gold / Mixed)
+            'metalrate' => self::metalRateState($get('../../'.BillMetalRate::INPUT)),
         ], $variant, self::dividesMetalByExchangeRate($variant, $operation), $trigger);
 
         foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {
@@ -690,7 +750,7 @@ class BillForm
     public static function recomputeAllLines(Get $get, Set $set, string $variant, string $operation): void
     {
         $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
-            'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype'))];
+            'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT))];
         $divide = self::dividesMetalByExchangeRate($variant, $operation);
 
         foreach ((array) $get('details') as $key => $line) {

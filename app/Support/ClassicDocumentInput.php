@@ -96,14 +96,19 @@ class ClassicDocumentInput
         return null;
     }
 
-    /** check() for a bill / return kind. */
-    public static function error(Request $request, string $kind, string $rateField): ?string
+    /**
+     * check() for a bill / return kind.
+     *
+     * @param  mixed  $hedgeRate  the rate a hedged bill's fixing is priced at, when it is not the posted Rate (Ounce):
+     *                            a non-gold bill's own metal rate (App\Support\BillMetalRate::hedgeRate())
+     */
+    public static function error(Request $request, string $kind, string $rateField, mixed $hedgeRate = null): ?string
     {
         [$typeField, $taxField, $noun] = self::KINDS[$kind];
 
         return self::check($request, $typeField, $taxField, $rateField, $noun)
             // a hedged bill needs a rate: its fixing is priced at it (App\Support\HedgeFixing)
-            ?? ($kind === 'bill' ? HedgeFixing::error($request->input('billtype'), $request->input('billhedgetype'), $request->input('metalozrate', 0), $noun) : null)
+            ?? ($kind === 'bill' ? HedgeFixing::error($request->input('billtype'), $request->input('billhedgetype'), $hedgeRate ?? $request->input('metalozrate', 0), $noun) : null)
             // FTA plan R1.1: a tax code chosen for a line (permission, an active code, a reason)
             ?? TaxCodeOverride::requestError($request, $kind, (int) $request->input($taxField, 1) !== 2);
     }

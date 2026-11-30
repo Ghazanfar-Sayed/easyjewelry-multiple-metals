@@ -157,7 +157,7 @@
 
               <label>Rate (g)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" required>
+                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" @unless (\App\Support\BillMetalRate::applies($billmetal ?? null)) required @endunless>
 
                   <div class="input-group-append">
                     <span class="input-group-text"><b>AED</b></span>
@@ -184,14 +184,18 @@
 
           <div class="col-md-2" >
 
+@include('partials.bill-metal-rate', ['billmetal' => $billmetal ?? null, 'billmetalrate' => $billmetalrate ?? null])
+{{-- a bill of a metal other than Gold: Rate (Ounce) stays, hidden, posting what it always did (App\Support\BillMetalRate) --}}
+<div @if (\App\Support\BillMetalRate::applies($billmetal ?? null)) style="display:none" @endif>
 <label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
       <div class="input-group">
-        <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" required>
+        <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" @unless (\App\Support\BillMetalRate::applies($billmetal ?? null)) required @endunless>
 
         <div class="input-group-append">
           <span class="input-group-text"><b>$</b></span>
         </div>
       </div>
+</div>
 
 </div>
 

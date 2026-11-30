@@ -11,6 +11,7 @@ use App\Filament\Support\BillMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\RefusesVoidedEdit;
+use App\Support\BillMetalRate;
 use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -92,6 +93,8 @@ class EditBill extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data[HedgeVoucherMessage::FIELD] = HedgeVoucherMessage::fill($data[HedgeVoucherMessage::FIELD] ?? null);
+        // a non-gold bill's metal rate: the stored one, else its metal's Metal Types rate (App\Support\BillMetalRate)
+        $data[BillMetalRate::INPUT] = BillMetalRate::of($this->getRecord());
 
         return $data + BillWriter::load((int) $data['id']);
     }
@@ -100,6 +103,8 @@ class EditBill extends EditRecord
     {
         $data['branch'] = (int) $this->getRecord()->branch;
         $data['id'] = (int) $this->getRecord()->getKey();
+        // the bill's metal (never changed by an edit): a non-gold bill's lines are priced at its metal rate
+        $data['metal_type_id'] = $this->getRecord()->metal_type_id;
 
         return BillWriter::normalize($data, static::$variant, 'edit');
     }

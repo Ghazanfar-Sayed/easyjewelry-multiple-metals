@@ -49,9 +49,12 @@ final class DocumentFixing
      * @param  array<string, mixed>  $row  the one row the document raised before (every column but type and metal_type_id)
      * @param  iterable<array<string, mixed>>  $lines  each line's item_id, pweight, subtotal and totalmaking
      * @param  mixed  $documentType  billtype / invoicetype / openingtype (1 = Unfix, 2 = Fix)
+     * @param  array<int, float>  $metalRates  metal => the document's own price of one pure gram of that metal,
+     *                                         in place of its Metal Types rate (a non-gold purchase bill's
+     *                                         metal_rate, App\Support\BillMetalRate::fixingRates())
      * @return list<int> the tbl_fix_metal ids, first metal first
      */
-    public static function raise(string $document, array $row, iterable $lines, mixed $documentType): array
+    public static function raise(string $document, array $row, iterable $lines, mixed $documentType, array $metalRates = []): array
     {
         $row['type'] = HedgeFixing::type($document, $documentType);
         $parts = self::parts($lines);
@@ -62,7 +65,7 @@ final class DocumentFixing
             // Silver-only document's fixing read pure weight × the gold rate (in Edit Fixing too)
             $row['metal_type_id'] = array_key_first($parts) ?? Metal::GOLD;
 
-            return [(int) DB::table('tbl_fix_metal')->insertGetId(self::metalRates($row, $row['metal_type_id']))];
+            return [(int) DB::table('tbl_fix_metal')->insertGetId(self::metalRates($row, $row['metal_type_id'], $metalRates))];
         }
 
         $first = array_key_first($parts);
@@ -89,12 +92,12 @@ final class DocumentFixing
             if ($metal === $first) {
                 continue;
             }
-            $rows[$metal] = self::metalRow($row, $metal, $part['pweight'], $amounts[$metal]);
+            $rows[$metal] = self::metalRow($row, $metal, $part['pweight'], $amounts[$metal], $metalRates);
             $pweight -= $rows[$metal]['pweight'];
         }
 
         // the first metal takes what is left of the weight
-        $rows = [$first => self::metalRow($row, $first, $pweight, $amounts[$first])] + $rows;
+        $rows = [$first => self::metalRow($row, $first, $pweight, $amounts[$first], $metalRates)] + $rows;
 
         return array_values(array_map(fn (array $metalRow) => (int) DB::table('tbl_fix_metal')->insertGetId($metalRow), $rows));
     }
@@ -178,15 +181,18 @@ final class DocumentFixing
         return array_intersect_key(array_replace(array_fill_keys(array_keys(Metal::all()), null), $sums), $sums);
     }
 
-    /** @param  array<string, mixed>  $row */
-    private static function metalRow(array $row, int $metal, float $pweight, float $amount): array
+    /**
+     * @param  array<string, mixed>  $row
+     * @param  array<int, float>  $metalRates  see raise()
+     */
+    private static function metalRow(array $row, int $metal, float $pweight, float $amount, array $metalRates = []): array
     {
         $row['metal_type_id'] = $metal;
         $row['pweight'] = TransactionMath::roundWeight($pweight);
         $row['amount'] = TransactionMath::roundAmount($amount);
         $row['memo'] = trim((string) ($row['memo'] ?? '')).' · '.Metal::label($metal);
 
-        return self::metalRates($row, $metal);
+        return self::metalRates($row, $metal, $metalRates);
     }
 
     /**
@@ -194,14 +200,21 @@ final class DocumentFixing
      * takes its own rate per pure gram (Metal::rate(), the rate its lines were priced at) as Rate (g) and
      * that in $ per ounce as Rate (Ounce) — 0 on a document that prices no metal (Rate (Ounce) 0) — so
      * the fixing's amount is its pure weight at its own Rate (g), as Edit Fixing works it out.
+     * A document that prices the metal at its own rate ($metalRates: a non-gold purchase bill's metal_rate,
+     * App\Support\BillMetalRate) gives the fixing that rate instead of Metal::rate().
      *
      * @param  array<string, mixed>  $row
+     * @param  array<int, float>  $metalRates  see raise()
      * @return array<string, mixed>
      */
-    private static function metalRates(array $row, int $metal): array
+    private static function metalRates(array $row, int $metal, array $metalRates = []): array
     {
         if ($metal !== Metal::GOLD) {
-            $grate = (float) ($row['metalozrate'] ?? 0) > 0 ? Metal::rate($metal) : 0.0;
+            $grate = match (true) {
+                array_key_exists($metal, $metalRates) => (float) $metalRates[$metal],
+                (float) ($row['metalozrate'] ?? 0) > 0 => Metal::rate($metal),
+                default => 0.0,
+            };
             $row['metalgrate'] = $grate;
             $row['metalozrate'] = TransactionMath::gToOz($grate, $row['metalexchangerate'] ?? 0);
         }

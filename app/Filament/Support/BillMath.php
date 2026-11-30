@@ -217,7 +217,9 @@ final class BillMath
      *
      * @param  array<string, mixed>  $line
      * @param  array<string, mixed>  $header  billtax, metalozrate, exchangerate, karatrates (bool, default true),
-     *                                        hedged (Hedge, Unfix or Fix: VAT on the making only, default false)
+     *                                        hedged (Hedge, Unfix or Fix: VAT on the making only, default false),
+     *                                        metalrate (a non-gold bill's own price of one pure gram, App\Support\BillMetalRate:
+     *                                        its lines are valued pweight × metalrate instead of Metal::rate(); null = Gold / Mixed)
      * @param  string|null  $trigger  'total' = the retail line's total was typed (its subtotal is solved from it)
      * @return array<string, mixed>
      */
