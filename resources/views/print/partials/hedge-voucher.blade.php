@@ -1,6 +1,7 @@
 {{-- The Hedge Voucher of a hedged bill / invoice (App\Support\DocumentHedgeVoucher): the legacy layout of
      billhedgevoucher.php / hedgevoucher.php (Al Othmaniy SHV-1443), with the figures of the document's
-     fixing rows and the type of their direction. Printed as the page after a hedged document's own page
+     fixing rows and the type of their direction; its Credited / Debited footer is the document's net effect
+     on the party (decision 2026-11-30). Printed as the page after a hedged document's own page
      (every bill / invoice print, Classic and panel) and by the stand-alone /billhedgevoucher, /hedgevoucher
      pages. Nothing is printed for a document W/O Hedge.
 
@@ -147,22 +148,20 @@
             </tr>
         </table>
 
-        <table class="hv-table">
-            @php
-                // a Sell fixing: the party's grams are credited and its money debited; a Buy fixing the other way round
-                $hvSell = $hv['type'] === \App\Support\HedgeFixing::SELL;
-            @endphp
-            @foreach ($hv['metals'] as $hvMetal)
+        {{-- the footer: the net effect of the whole document with its hedge on the party (DocumentHedgeVoucher::net()),
+             the figures its statement ends with for this document, not the fixing's own debit / credit --}}
+        <table class="hv-table" data-hedge-voucher-net>
+            @foreach ($hv['net']['metals'] as $hvMetal)
                 <tr style="border:0px;border-top: 1px solid black">
-                    <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt(($hvSell ? 'Credited ' : 'Debited ').$hvMetal['label']) }}</strong></td>
+                    <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt(($hvMetal['credited'] ? 'Credited ' : 'Debited ').$hvMetal['label']) }}</strong></td>
                     <td colspan="1" style="border-bottom:1px solid black;">{{ number_format($hvMetal['pweight'], $hvWeightAccuracy) }}</td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords((string) $hvWords->format(round($hvMetal['pweight'], $hvWeightAccuracy))) }}</td>
                 </tr>
             @endforeach
             <tr style="border:0px;border-top: 1px solid black">
-                <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt(($hvSell ? 'Debited' : 'Credited').' :currency', ['currency' => $hv['currency']]) }}</strong></td>
-                <td colspan="1" style="border-bottom:1px solid black;">{{ number_format($hv['amount'], $hvAmountAccuracy) }}</td>
-                <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords((string) $hvWords->format(round($hv['amount'], $hvAmountAccuracy))) }}</td>
+                <td colspan="1" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt(($hv['net']['money']['credited'] ? 'Credited' : 'Debited').' :currency', ['currency' => $hv['net']['currency']]) }}</strong></td>
+                <td colspan="1" style="border-bottom:1px solid black;">{{ number_format($hv['net']['money']['amount'], $hvAmountAccuracy) }}</td>
+                <td colspan="2" style="border-bottom:1px solid black;">{{ ucwords((string) $hvWords->format(round($hv['net']['money']['amount'], $hvAmountAccuracy))) }}</td>
             </tr>
         </table>
 

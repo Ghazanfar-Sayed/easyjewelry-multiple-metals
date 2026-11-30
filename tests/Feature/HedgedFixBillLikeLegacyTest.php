@@ -32,6 +32,11 @@ use Tests\TestCase;
  *                       Credited GOLD(g) 1,000.001 "One Thousand Point Zero Zero One",
  *                       Debited AED 500,000.56 "Five Hundred Thousand Point Five Six"
  *
+ * Decision 2026-11-30: page 2's footer is no longer the fixing's own debit (Debited AED 500,000.56) but the
+ * net effect of the whole document with its hedge on the party (App\Support\DocumentHedgeVoucher::net()):
+ * "Credited GOLD(g) 1,000.001" and "Credited AED 21,000.00 Twenty-one Thousand" (the total making); the
+ * table above it (Pure Gold 1,000.001, Metal Amount of the fixing) is unchanged.
+ *
  * The VAT of any hedged document is on its making only (App\Support\HedgeFixing::vatOnMaking()). The image's
  * Total Bill Amount 521,000.00 is 500,000.56 + 20,000 + 1,000 less a Rounding of 0.56 typed on the bill (the
  * legacy total = Σ line totals − roundoff): with that rounding the bill matches the image, without it the
@@ -133,7 +138,7 @@ class HedgedFixBillLikeLegacyTest extends TestCase
             $this->assertEqualsWithDelta(-1000.001, (float) $last['metal_balance'], 0.0005);
             // supplier credit may settle what the bill still owes in money: total − the fixing = making + VAT
             $this->assertEqualsWithDelta(21000.00, SupplierCredit::billAmount($bill), 0.005, $label.': supplier credit cap = making + VAT');
-            [$voucher, $words] = $rounding > 0 ? ['500,000.00', 'Five Hundred Thousand'] : ['500,000.56', 'Five Hundred Thousand Point Five Six'];
+            $voucher = $rounding > 0 ? '500,000.00' : '500,000.56';
 
             // page 1 (the Tax Bill / wholesale sheets) and page 2 (the hedge voucher), both UIs
             $total = number_format(521000.56 - $rounding, 2);
@@ -147,7 +152,7 @@ class HedgedFixBillLikeLegacyTest extends TestCase
                     $this->assertStringContainsString($figure, $page1, $url.' page 1: '.$figure);
                 }
                 $this->assertStringNotContainsString('26,000', $page1, $url.': no VAT on the metal value');
-                $this->assertHedgeVoucher($page2, 'SHV-'.$bill->id, 'Sale Hedge Voucher', 'Credited GOLD(g)', 'Debited AED', $url, $voucher, $words);
+                $this->assertHedgeVoucher($page2, 'SHV-'.$bill->id, 'Sale Hedge Voucher', $url, $voucher, self::FIX_BILL_FOOTER);
             }
             // the Tax Bill: Making Amount VAT and Total Making of the line from the stored VAT
             $this->assertMatchesRegularExpression('~<td >1,000\.00</td>\s*<td >21,000\.00</td>~', $this->get('/billremovedpart?id='.$bill->id)->getContent());
@@ -155,7 +160,7 @@ class HedgedFixBillLikeLegacyTest extends TestCase
             // the stand-alone hedge voucher pages: the same voucher
             foreach (['/billhedgevoucher?id='.$bill->id, '/admin/print/bill/'.$bill->id.'/hedge-voucher'] as $url) {
                 $html = $this->get($url)->assertOk()->getContent();
-                $this->assertHedgeVoucher($html, 'SHV-'.$bill->id, 'Sale Hedge Voucher', 'Credited GOLD(g)', 'Debited AED', $url, $voucher, $words);
+                $this->assertHedgeVoucher($html, 'SHV-'.$bill->id, 'Sale Hedge Voucher', $url, $voucher, self::FIX_BILL_FOOTER);
             }
         }
     }
@@ -204,31 +209,36 @@ class HedgedFixBillLikeLegacyTest extends TestCase
         $this->assertEqualsWithDelta(1000.001, $grams, 0.0005, 'the customer owes the grams');
         $this->assertEqualsWithDelta(21000.00, $money, 0.005, 'and making + VAT');
 
-        foreach (['/invoice?id='.$invoice->id, '/invoice?id='.$invoice->id.'&layout=wholesale', '/admin/print/invoice/'.$invoice->id,
-            '/admin/print/invoice/'.$invoice->id.'?layout=wholesale', '/hedgevoucher?id='.$invoice->id, '/admin/print/invoice/'.$invoice->id.'/hedge-voucher'] as $url) {
-            $html = $this->get($url)->assertOk()->getContent();
-            $this->assertSame(1, substr_count($html, 'data-hedge-voucher='), $url.': one hedge voucher');
-            $this->assertHedgeVoucher(substr($html, strpos($html, 'data-hedge-voucher=')), 'PHV-'.$invoice->id, 'Purchase Hedge Voucher', 'Debited GOLD(g)', 'Credited AED', $url);
-        }
+        // the customer is debited the grams and the making + VAT (the fixing's 500,000.56 is in the table only)
+        $this->assertVoucherPages('invoice', $invoice->id, 'PHV-'.$invoice->id, 'Purchase Hedge Voucher', '500,000.56',
+            ['Debited GOLD(g) 1,000.001 One Thousand Point Zero Zero One', 'Debited AED 21,000.00 Twenty-one Thousand']);
 
         // re-saved on the panel: unchanged
         Livewire::test(EditInvoice::class, ['record' => $invoice->id])->call('save')->assertHasNoErrors();
         $this->assertEqualsWithDelta(1000.00, (float) DB::table('tbl_invoice')->where('id', $invoice->id)->value('vat'), 0.005, 'panel re-save keeps VAT on the making');
 
-        // an Unfix + Hedge bill: a Buy fixing, a Purchase Hedge Voucher (unchanged VAT on the making)
+        // an Unfix + Hedge bill: a Buy fixing, a Purchase Hedge Voucher (unchanged VAT on the making); the grams
+        // net to zero and the supplier is credited the fixing + making + VAT
         $supplier = $this->party(2);
         $this->post('/enterbill?branch='.$this->home, $this->billForm($supplier, 1086.958, 0.92, 520000.56, 20000, 0, type: HedgeFixing::UNFIX))->assertRedirect();
         $bill = DB::table('tbl_bill')->where('party', $supplier)->first();
         $this->assertEqualsWithDelta(1000.00, (float) $bill->vat, 0.005);
-        $html = $this->get('/bill?id='.$bill->id)->assertOk()->getContent();
-        $this->assertHedgeVoucher(substr($html, strpos($html, 'data-hedge-voucher=')), 'PHV-'.$bill->id, 'Purchase Hedge Voucher', 'Debited GOLD(g)', 'Credited AED', 'Unfix bill');
+        $this->assertEqualsWithDelta(500000.56, (float) DB::table('tbl_fix_metal')->where('bill_id', $bill->id)->value('amount'), 0.005, 'Unfix bill: fixing = total - total making');
+        [$grams, $money] = $this->balance($supplier);
+        $this->assertEqualsWithDelta(0.0, $grams, 0.0005, 'Unfix + Hedge bill: the grams net to zero');
+        $this->assertEqualsWithDelta(-521000.56, $money, 0.005, 'and the supplier is credited 521,000.56');
+        $this->assertVoucherPages('bill', $bill->id, 'PHV-'.$bill->id, 'Purchase Hedge Voucher', '500,000.56',
+            ['Credited GOLD(g) 0.000 Zero', 'Credited AED 521,000.56 Five Hundred Twenty-one Thousand Point Five Six']);
 
-        // an Unfix + Hedge invoice: a Sell fixing, a Sale Hedge Voucher
+        // an Unfix + Hedge invoice: a Sell fixing, a Sale Hedge Voucher; the customer is debited fixing + making + VAT
         $customer = $this->party(1);
         $this->post('/createinvoice?branch='.$this->home, $this->invoiceForm($customer, HedgeFixing::UNFIX, 1086.958, 0.92, 520000.56, 20000))->assertRedirect();
         $invoice = DB::table('tbl_invoice')->where('party', $customer)->first();
-        $html = $this->get('/admin/print/invoice/'.$invoice->id)->assertOk()->getContent();
-        $this->assertHedgeVoucher(substr($html, strpos($html, 'data-hedge-voucher=')), 'SHV-'.$invoice->id, 'Sale Hedge Voucher', 'Credited GOLD(g)', 'Debited AED', 'Unfix invoice');
+        [$grams, $money] = $this->balance($customer);
+        $this->assertEqualsWithDelta(0.0, $grams, 0.0005, 'Unfix + Hedge invoice: the grams net to zero');
+        $this->assertEqualsWithDelta(521000.56, $money, 0.005, 'and the customer is debited 521,000.56');
+        $this->assertVoucherPages('invoice', $invoice->id, 'SHV-'.$invoice->id, 'Sale Hedge Voucher', '500,000.56',
+            ['Debited GOLD(g) 0.000 Zero', 'Debited AED 521,000.56 Five Hundred Twenty-one Thousand Point Five Six']);
 
         // a Fix bill W/O Hedge: VAT on the whole subtotal (unchanged), no hedge voucher anywhere
         $supplier = $this->party(2);
@@ -244,15 +254,58 @@ class HedgedFixBillLikeLegacyTest extends TestCase
 
     // ------------------------------------------------------------------ helpers
 
-    private function assertHedgeVoucher(string $html, string $number, string $type, string $metalLine, string $moneyLine, string $where,
-        string $amount = '500,000.56', string $words = 'Five Hundred Thousand Point Five Six'): void
+    /** A hedged Fix bill (MPF-1443): the supplier is credited the grams and the total making 21,000.00. */
+    private const FIX_BILL_FOOTER = ['Credited GOLD(g) 1,000.001 One Thousand Point Zero Zero One', 'Credited AED 21,000.00 Twenty-one Thousand'];
+
+    /**
+     * Page 2: the voucher's head, its table (the fixing: Pure Gold 1,000.001 g at $amount, unchanged) and its
+     * footer (the document's net effect on the party: exactly the $footer lines).
+     *
+     * @param  list<string>  $footer
+     */
+    private function assertHedgeVoucher(string $html, string $number, string $type, string $where, string $amount, array $footer): void
     {
-        $text = preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html)));
-        foreach (['Hedge Voucher', 'Type : '.$type, 'Hedge Voucher # : '.$number, 'Hedge Voucher Date', 'Due Date', 'Gold Rate @', 'Pure Gold',
-            '1,000.001', $amount, $metalLine.' 1,000.001 One Thousand Point Zero Zero One', $moneyLine.' '.$amount.' '.$words,
+        $text = $this->text($html);
+        foreach (['Hedge Voucher', 'Type : '.$type, 'Hedge Voucher # : '.$number, 'Hedge Voucher Date', 'Due Date', 'Gold Rate @',
+            'S/N Desc Pure Weight Metal Amount 1 Pure Gold 1,000.001 '.$amount, 'Total 1,000.001 '.$amount,
             'Customer Signature', 'Authorized Signatory'] as $expected) {
             $this->assertStringContainsString($expected, $text, $where.': '.$expected);
         }
+        $this->assertSame(implode(' ', $footer), $this->footer($html), $where.': the footer = the net effect on the party');
+    }
+
+    /**
+     * Every print carrying the document's hedge voucher, Classic and panel: one voucher page each, as assertHedgeVoucher().
+     *
+     * @param  list<string>  $footer
+     */
+    private function assertVoucherPages(string $kind, int $id, string $number, string $type, string $amount, array $footer): void
+    {
+        $urls = $kind === 'bill'
+            ? ['/bill?id='.$id, '/bill?id='.$id.'&layout=wholesale', '/billremovedpart?id='.$id, '/billhedgevoucher?id='.$id,
+                '/admin/print/bill/'.$id, '/admin/print/bill/'.$id.'?layout=wholesale', '/admin/print/bill/'.$id.'/removed-part', '/admin/print/bill/'.$id.'/hedge-voucher']
+            : ['/invoice?id='.$id, '/invoice?id='.$id.'&layout=wholesale', '/hedgevoucher?id='.$id,
+                '/admin/print/invoice/'.$id, '/admin/print/invoice/'.$id.'?layout=wholesale', '/admin/print/invoice/'.$id.'/hedge-voucher'];
+        foreach ($urls as $url) {
+            $html = $this->get($url)->assertOk()->getContent();
+            $this->assertSame(1, substr_count($html, 'data-hedge-voucher='), $url.': one hedge voucher');
+            $this->assertHedgeVoucher(substr($html, strpos($html, 'data-hedge-voucher=')), $number, $type, $url, $amount, $footer);
+        }
+    }
+
+    /** The footer text of the (first) hedge voucher in $html. */
+    private function footer(string $html): string
+    {
+        $start = strpos($html, 'data-hedge-voucher-net>');
+        $this->assertNotFalse($start, 'the voucher has its net footer');
+        $start += strlen('data-hedge-voucher-net>');
+
+        return $this->text(substr($html, $start, strpos($html, '</table>', $start) - $start));
+    }
+
+    private function text(string $html): string
+    {
+        return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html))));
     }
 
     private function assertDemoBill6(int $id, int $supplier, string $label): void

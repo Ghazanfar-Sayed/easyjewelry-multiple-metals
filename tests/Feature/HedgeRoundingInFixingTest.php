@@ -28,6 +28,9 @@ use Tests\TestCase;
  * Demo Bill #1: Fix + Hedge + Tax, subtotal 550,000.52, making 50,000, VAT 2,500, rounding 0.52, total
  * 552,500.00 → Sell fixing 1,000 g / 500,000.00 (it was 500,000.52), supplier −1,000 g and −52,500.00 (it was
  * −52,499.48). Documents W/O Hedge keep their rounding; without rounding the fixing is subtotal − making.
+ * Its page 2 (SHV-1) keeps the fixing in its table (Pure Gold 1,000.000, 500,000.00) and its footer shows the
+ * bill's net effect on the supplier (decision 2026-11-30): "Credited GOLD(g) 1,000.000 One Thousand",
+ * "Credited AED 52,500.00 Fifty-two Thousand Five Hundred".
  *
  *   APP_ENV=testing vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Feature/HedgeRoundingInFixingTest.php
  */
@@ -200,8 +203,12 @@ class HedgeRoundingInFixingTest extends TestCase
         [$grams, $money] = $this->balance($customer);
         $this->assertEqualsWithDelta(1000.001, $grams, 0.0005);
         $this->assertEqualsWithDelta(21000.00, $money, 0.005, 'panel: making + VAT exactly');
-        $html = $this->get('/admin/print/invoice/'.$invoice->id.'/hedge-voucher')->assertOk()->getContent();
-        $this->assertStringContainsString('Credited AED 500,000.00', preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html))), 'PHV page: the fixing amount');
+        foreach (['/hedgevoucher?id='.$invoice->id, '/admin/print/invoice/'.$invoice->id.'/hedge-voucher'] as $url) {
+            $html = $this->get($url)->assertOk()->getContent();
+            $this->assertStringContainsString('Total 1,000.001 500,000.00', $this->text($html), $url.': PHV table: the fixing amount');
+            $this->assertSame('Debited GOLD(g) 1,000.001 One Thousand Point Zero Zero One Debited AED 21,000.00 Twenty-one Thousand', $this->footer($html),
+                $url.': PHV footer: the customer owes the grams and making + VAT');
+        }
     }
 
     /** Without rounding the fixing is subtotal − making as before; W/O Hedge keeps its rounding in the total. */
@@ -260,6 +267,15 @@ class HedgeRoundingInFixingTest extends TestCase
         // pro rata of the lines' metal values (500,000.52 and 500.30), the cent on the largest
         $this->assertEqualsWithDelta(500.30 * 500500.00 / 500500.82, (float) $rows[$silver]->amount, 0.006);
         $this->assertEqualsWithDelta(500500.00 - round(500.30 * 500500.00 / 500500.82, 2), (float) $rows[1]->amount, 0.005);
+
+        // the voucher footer of such a (Fix + Hedge) bill: each metal's grams and the total making credited
+        $net = DocumentHedgeVoucher::net('bill', (object) ['id' => 999999, 'billtype' => HedgeFixing::FIX, 'total' => 554050.00,
+            'party' => (int) $rows[1]->party, 'currency' => 1]);
+        $this->assertSame([
+            ['label' => 'GOLD(g)', 'credited' => true, 'pweight' => 1000.0],
+            ['label' => strtoupper(DocumentHedgeVoucher::metalName($silver)).'(g)', 'credited' => true, 'pweight' => 100.0],
+        ], $net['metals'], 'footer: one credited row per metal');
+        $this->assertSame(['credited' => true, 'amount' => 53550.0], $net['money'], 'footer: credited the total making 53,550.00');
     }
 
     // ------------------------------------------------------------------ helpers
@@ -281,14 +297,34 @@ class HedgeRoundingInFixingTest extends TestCase
         $this->assertEqualsWithDelta(-1000.000, (float) $last['metal_balance'], 0.0005, $label.': statement 1,000 g');
         $this->assertEqualsWithDelta(52500.00, SupplierCredit::billAmount(DB::table('tbl_bill')->where('id', $id)->first()), 0.005, $label.': credit cap = total making');
 
-        // page 2 (hedge voucher) of both UIs' prints: the fixing's 500,000.00
+        // page 2 (hedge voucher) of both UIs' prints: the fixing's 500,000.00 in its table, the bill's net effect
+        // on the supplier in its footer (credited 1,000 g and the total making 52,500.00)
         foreach (['/bill?id='.$id.'&layout=wholesale', '/admin/print/bill/'.$id.'?layout=wholesale', '/billhedgevoucher?id='.$id, '/admin/print/bill/'.$id.'/hedge-voucher'] as $url) {
             $html = $this->get($url)->assertOk()->getContent();
             $voucher = substr($html, (int) strpos($html, 'data-hedge-voucher='));
-            $text = preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($voucher)));
-            $this->assertStringContainsString('Debited AED 500,000.00', $text, $label.' '.$url.': voucher amount');
+            $text = $this->text($voucher);
+            $this->assertStringContainsString('S/N Desc Pure Weight Metal Amount 1 Pure Gold 1,000.000 500,000.00', $text, $label.' '.$url.': voucher table');
+            $this->assertStringContainsString('Total 1,000.000 500,000.00', $text, $label.' '.$url.': voucher total');
+            $this->assertSame('Credited GOLD(g) 1,000.000 One Thousand Credited AED 52,500.00 Fifty-two Thousand Five Hundred', $this->footer($voucher),
+                $label.' '.$url.': footer = what the supplier is credited');
             $this->assertStringNotContainsString('500,000.52', $text, $label.' '.$url.': not the unrounded metal value');
+            $this->assertStringNotContainsString('Debited AED', $text, $label.' '.$url.': the supplier is not debited');
         }
+    }
+
+    /** The footer text of the (first) hedge voucher in $html: the document's net effect on the party. */
+    private function footer(string $html): string
+    {
+        $start = strpos($html, 'data-hedge-voucher-net>');
+        $this->assertNotFalse($start, 'the voucher has its net footer');
+        $start += strlen('data-hedge-voucher-net>');
+
+        return $this->text(substr($html, $start, strpos($html, '</table>', $start) - $start));
+    }
+
+    private function text(string $html): string
+    {
+        return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html))));
     }
 
     /** The Rate (Ounce) that values $pure g at $metal by the pages' formula, so a re-save keeps the figures. */
