@@ -106,8 +106,9 @@ class ChooseBranchFirstTest extends TestCase
 
     public function test_a_card_reloads_the_page_with_the_branch_and_keeps_the_rest_of_the_query(): void
     {
+        // (the invoice and bill pages go on to the metal cards, InvoiceMetalFilamentTest / BillMetalFilamentTest)
         $component = Livewire::withQueryParams(['party' => 7, 'branch' => 'nope', 'action' => BranchChooser::ACTION])
-            ->test(CreateInvoice::class)
+            ->test(CreateExpense::class)
             ->call('chooseBranch', $this->branch);
 
         $this->assertStringEndsWith('?party=7&branch='.$this->branch, $component->effects['redirect']);
@@ -127,7 +128,8 @@ class ChooseBranchFirstTest extends TestCase
         Auth::user()->branch = $this->branch;
 
         $this->assertFalse(BranchChooser::needed(null));
-        Livewire::test(CreateInvoice::class)->assertSet('defaultAction', null);
+        // (a branch user of several metals still picks the invoice's / bill's metal, InvoiceMetalFilamentTest)
+        Livewire::test(CreateExpense::class)->assertSet('defaultAction', null);
         Livewire::test(ListTransactionCurrencies::class)->mountAction('create')->assertActionMounted('create')
             ->assertSchemaStateSet(['branch' => $this->branch]);
     }

@@ -193,6 +193,29 @@ class CreateInvoice extends CreateRecord
         return DocumentMetal::choices($this->pageBranch);
     }
 
+    /** "Gold", "Silver", ... for the form; "-" while the metal is still to be chosen. */
+    public function invoiceMetalLabel(): string
+    {
+        return $this->invoiceMetal === null ? '-' : DocumentMetal::label($this->invoiceMetal);
+    }
+
+    /** ChoosesBranchFirst: the "Choose Branch" modal goes on to the metal cards (one metal per invoice). */
+    public function choosesMetal(): bool
+    {
+        return true;
+    }
+
+    /** ChoosesBranchFirst: the page keeps its branch in $pageBranch. */
+    protected function choiceBranch(): ?int
+    {
+        return $this->pageBranch ?: null;
+    }
+
+    protected function choiceMetal(): ?int
+    {
+        return $this->invoiceMetal;
+    }
+
     /** A non-gold invoice's metal rate to start from (its metal's Metal Types rate, App\Support\InvoiceMetalRate); null on Gold. */
     public function invoiceMetalRate(): ?float
     {
@@ -233,6 +256,10 @@ class CreateInvoice extends CreateRecord
         // App\Support\DocumentMetal: the page's metal (null = InvoiceSaver falls back to the branch's / the lines' one);
         // a non-gold invoice's lines are priced at its metal rate (App\Support\InvoiceMetalRate, InvoiceMath header 'metalrate')
         $data['metal_type_id'] ??= $this->invoiceMetal;
+        // the branch is chosen with the metal in the modal and locked on the form (InvoiceForm)
+        if (Legacy::branch() === 0 && $this->pageBranch !== null) {
+            $data['branch'] = $this->pageBranch;
+        }
         $data = InvoiceMath::recompute($data, $this->mathMode());
 
         // App\Support\Metal: a branch only takes the items of the metals it trades
