@@ -2,14 +2,26 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
-/** Port of viewbills.php — "Metal Purchases > View Bills" list with monthly/branch summaries. */
+/**
+ * Port of viewbills.php — "Metal Purchases > View Bills" list with monthly/branch summaries.
+ *
+ * Added with "one metal per purchase bill" (App\Support\DocumentMetal): a Metal column (the bill's metal,
+ * "Mixed" for an old bill of several metals) and a Metal filter (?metal=<metal type id> = the bills of that
+ * metal, ?metal=mixed = the old Mixed bills; every bill by default), shown only when more than one metal
+ * type exists.
+ */
 class ViewbillsController extends PageController
 {
+    /** The ?metal= value of the old bills of several metals (tbl_bill.metal_type_id NULL). */
+    public const MIXED = 'mixed';
+
     public function index(Request $request)
     {
         $sessionbranch = Legacy::sessionBranch();
@@ -19,6 +31,23 @@ class ViewbillsController extends PageController
         $query = DB::table('tbl_bill');
         branch_scope($query, 'creator', $sessionroleforcreator);
         branch_scope($query, 'branch', $sessionbranch);
+
+        // ?metal=: the bills of one metal (tbl_bill.metal_type_id), or the old Mixed ones (NULL)
+        $showmetal = count(Metal::all()) > 1;
+        $metals = Metal::options();
+        $asked = $request->query('metal');
+        $metal = null;
+        if ($showmetal && $asked === self::MIXED) {
+            $metal = self::MIXED;
+        } elseif ($showmetal && is_numeric($asked) && isset($metals[(int) $asked])) {
+            $metal = (int) $asked;
+        }
+        if ($metal === self::MIXED) {
+            $query->whereNull('metal_type_id');
+        } elseif ($metal !== null) {
+            $query->where('metal_type_id', $metal);
+        }
+
         $bills = $query->orderBy('date', 'desc')->orderBy('id', 'desc')->get();
 
         $type = 1;
@@ -79,9 +108,10 @@ class ViewbillsController extends PageController
                 'barcodingstatus' => checkbarcodingstatusbyinid($type, $rowbill->id),
                 'created' => date('d/M/Y h:i A', strtotime((string) $rowbill->created_at)),
                 'edited' => $edited,
+                'metal' => DocumentMetal::label($rowbill->metal_type_id ?? null),
             ];
         }
 
-        return view('pages.viewbills', compact('rows', 'type', 'weight_accuracy', 'amount_accuracy'));
+        return view('pages.viewbills', compact('rows', 'type', 'weight_accuracy', 'amount_accuracy', 'showmetal', 'metals', 'metal'));
     }
 }

@@ -241,12 +241,16 @@ if (! function_exists('fetchselectoption')) {
 if (! function_exists('fetchselectitems')) {
     /**
      * Added after the port: the item <option>s of a document's line picker — fetchselectoption('tbl_item',
-     * 'id', 'item_code') limited to the metals the branch trades (App\Support\Metal).
+     * 'id', 'item_code') limited to the metals the branch trades (App\Support\Metal), and to the one
+     * metal of the document when $metal is given (App\Support\DocumentMetal; null = a Mixed / not yet
+     * chosen document, no further filter).
      */
-    function fetchselectitems(int|string|null $branch): string
+    function fetchselectitems(int|string|null $branch, ?int $metal = null): string
     {
         $output = '';
-        foreach (Metal::whereTraded(DB::table('tbl_item'), $branch)->orderBy('id')->get(['id', 'item_code']) as $row) {
+        $query = Metal::whereTraded(DB::table('tbl_item'), $branch);
+        \App\Support\DocumentMetal::whereItems($query, $metal);
+        foreach ($query->orderBy('id')->get(['id', 'item_code']) as $row) {
             $output .= '<option value="'.$row->id.'">'.$row->item_code.'</option>';
         }
 
