@@ -3,9 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Eloquent model for the legacy `tbl_bill` table.
+ *
+ * metal_type_id (new): the one metal the bill is for (App\Support\DocumentMetal), NULL for an old
+ * bill of several metals ("Mixed"). Written by the save paths, never by mass assignment of a form.
  */
 class Bill extends Model
 {
@@ -18,4 +22,11 @@ class Bill extends Model
     public $timestamps = false;
 
     protected $guarded = [];
+
+    protected $casts = ['metal_type_id' => 'integer'];
+
+    public function metalType(): BelongsTo
+    {
+        return $this->belongsTo(MetalType::class, 'metal_type_id');
+    }
 }

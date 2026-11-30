@@ -13,6 +13,7 @@ use App\Filament\Support\CreatesFromReceivedEInvoice;
 use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Bill;
 use App\Services\Ai\AiDrafts;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
@@ -53,6 +54,16 @@ class CreateBill extends CreateRecord
 
     public int|string|null $branch = null;
 
+    /**
+     * The bill's one metal (App\Support\DocumentMetal) from ?metal=: a metal the branch trades, the branch's
+     * only metal, or null while it is still to be chosen ($billMetalNeeded). Saved as tbl_bill.metal_type_id
+     * (BillWriter::create() checks it again, so a tampered value is refused there).
+     */
+    public ?int $billMetal = null;
+
+    /** True while the branch trades several metals and ?metal= named none of them (the wizard asks). */
+    public bool $billMetalNeeded = false;
+
     /** Set by handleRecordCreation: legacy redirected to the barcode page when piece rows were posted. */
     public int $createdBarcodes = 0;
 
@@ -89,6 +100,8 @@ class CreateBill extends CreateRecord
         }
 
         $this->branch = $branch;
+        $this->billMetal = DocumentMetal::resolve($branch, request()->query('metal'));
+        $this->billMetalNeeded = DocumentMetal::needsChoosing($branch, request()->query('metal'));
 
         parent::mount();
     }
@@ -197,6 +210,12 @@ class CreateBill extends CreateRecord
             ->send();
     }
 
+    /** @return array<int, string> id => name of the metals the page's branch trades (DocumentMetal::choices()) */
+    public function billMetalOptions(): array
+    {
+        return DocumentMetal::choices($this->branch);
+    }
+
     public function form(Schema $schema): Schema
     {
         return BillForm::configure($schema, static::$variant);
@@ -211,6 +230,9 @@ class CreateBill extends CreateRecord
 
         // App\Support\Metal: a branch only takes the items of the metals it trades
         Metal::assertTradedAt($data['branch'] ?? null, array_column((array) ($data['details'] ?? []), 'item_id'));
+
+        // App\Support\DocumentMetal: the page's metal (null = BillWriter falls back to the branch's / the lines' one)
+        $data['metal_type_id'] ??= $this->billMetal;
 
         return BillWriter::normalize($data, static::$variant, 'create');
     }

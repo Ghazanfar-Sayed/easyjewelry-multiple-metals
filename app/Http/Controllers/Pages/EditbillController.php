@@ -8,6 +8,7 @@ use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
 use App\Support\DocumentFixing;
+use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\MakingVat;
@@ -37,6 +38,23 @@ class EditbillController extends PageController
         return [$sessionbranch, $id, $roweditbill, $branch];
     }
 
+    /**
+     * The bill's metal for the edit pages (App\Support\DocumentMetal): `billmetal` (int|null — null = Mixed, an old
+     * bill of several metals), `billmetalneeded` (always false: an edit never changes the metal), `billmetallabel`
+     * and `billmetaloptions` (id => name of the branch's metals). Shared by editbillwholesale.
+     *
+     * @return array{billmetal: int|null, billmetalneeded: bool, billmetallabel: string, billmetaloptions: array<int, string>}
+     */
+    public static function billMetalVars(object $roweditbill): array
+    {
+        return [
+            'billmetal' => DocumentMetal::stored($roweditbill->metal_type_id ?? null),
+            'billmetalneeded' => false,
+            'billmetallabel' => DocumentMetal::label($roweditbill->metal_type_id ?? null),
+            'billmetaloptions' => DocumentMetal::choices($roweditbill->branch ?? null),
+        ];
+    }
+
     public function index(Request $request)
     {
         [$sessionbranch, $id, $roweditbill, $branch] = $this->loadBill($request);
@@ -52,7 +70,7 @@ class EditbillController extends PageController
         $editpaymentdetails = DB::table('tbl_transaction_currency')->where('billidpaid', $id)->get();
 
         // 'branch' is clobbered by the global view composer (Legacy::vars()), so the bill branch travels as $pagebranch too
-        return view('pages.editbill', compact('sessionbranch', 'id', 'roweditbill', 'branch', 'entersubdetailstype', 'editbilldetails', 'editpaymentdetails') + ['pagebranch' => $branch]);
+        return view('pages.editbill', compact('sessionbranch', 'id', 'roweditbill', 'branch', 'entersubdetailstype', 'editbilldetails', 'editpaymentdetails') + ['pagebranch' => $branch] + self::billMetalVars($roweditbill));
     }
 
     public function store(Request $request)
@@ -70,6 +88,12 @@ class EditbillController extends PageController
 
         if (! $request->has('saveeditbill')) {
             return back();
+        }
+
+        // App\Support\DocumentMetal: the lines must be of the bill's metal, which an edit never changes
+        // (a Mixed bill — NULL, lines of several metals from before the rule — keeps today's rules)
+        if (($metalError = DocumentMetal::editError($roweditbill->metal_type_id ?? null, (array) $request->input('item_id', []))) !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
         }
 
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server

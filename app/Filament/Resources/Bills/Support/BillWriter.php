@@ -9,6 +9,7 @@ use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\DocumentFixing;
+use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
 use App\Support\MakingVat;
 use App\Support\SupplierCredit;
@@ -33,6 +34,7 @@ use Illuminate\Validation\ValidationException;
  *   details[].pieces[]  dproductid[] countrowtypes[] dgweight[] dgweighttag[] dremarks[] dlocation[] did[] dbarcode[] dnotavailable[]
  *   payments[]          paymentmethod[] paymentbank[] paymentamount[]
  *   supplier_credit     suppliercredit (App\Support\SupplierCredit: the part settled from the supplier's credit)
+ *   metal_type_id       billmetal (App\Support\DocumentMetal: the bill's one metal; create only, an edit keeps the stored one)
  */
 final class BillWriter
 {
@@ -182,6 +184,9 @@ final class BillWriter
 
         self::guardSupplierCredit($data, null);
 
+        // App\Support\DocumentMetal: a bill is for one metal — the page's (?metal=), else the branch's only metal, else its lines'
+        $metal = DocumentMetal::assertForNew($branch, $data['metal_type_id'] ?? null, self::itemIds($data));
+
         // legacy posted the number shown at page load and failed on a duplicate; taking it under lock avoids that
         $billId = BillNumber::take($branch);
 
@@ -189,6 +194,7 @@ final class BillWriter
             'id' => $billId,
             'creator' => $userId,
             'branch' => $branch,
+            'metal_type_id' => $metal,
         ] + self::billColumns($data));
 
         $barcodes = self::insertBody($billId, $data, $userId, $branch);
@@ -209,6 +215,9 @@ final class BillWriter
     {
         $branch = (int) $data['branch'];
         $before = captureBillState($billId);
+
+        // App\Support\DocumentMetal: the lines stay of the bill's metal, which an edit never changes (a Mixed bill, NULL, keeps today's rules)
+        DocumentMetal::assertForEdit(DB::table('tbl_bill')->where('id', $billId)->value('metal_type_id'), self::itemIds($data));
 
         // before the rows are rewritten: the credit available leaves this bill's own effect out
         self::guardSupplierCredit($data, $billId);
@@ -249,6 +258,12 @@ final class BillWriter
         recordBillAudit($billId, 'Edited', $userId, $before);
 
         return ['id' => $billId, 'barcodes' => $barcodes];
+    }
+
+    /** @return list<mixed> the item of every line of the form state */
+    private static function itemIds(array $data): array
+    {
+        return array_column(array_filter((array) ($data['details'] ?? []), 'is_array'), 'item_id');
     }
 
     /** Details, barcodes, non-barcode stock, hedge row and payments. Returns the number of piece rows handled. */

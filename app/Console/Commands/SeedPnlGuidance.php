@@ -513,6 +513,7 @@ class SeedPnlGuidance extends Command
             'purchaser' => $userId,
             'creator' => $userId,
             'branch' => $branch,
+            'metal_type_id' => \App\Support\Metal::ofItem($itemId), // App\Support\DocumentMetal: a bill's one metal
             'created_at' => $date.' 12:00:00',
         ]);
 

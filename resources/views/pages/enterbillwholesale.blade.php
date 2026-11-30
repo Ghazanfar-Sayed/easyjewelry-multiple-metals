@@ -106,6 +106,7 @@
           <div class="col-md-2">
             <h3 class="card-title" style="float:right"><b><span class="branchnameenterbill">{{ fetchbranchname($pagebranch) }}</span></b></h3>
             <input style="display:none" name="enterbillbranch" value="{{ $pagebranch }}"/>
+            <input type="hidden" name="billmetal" value="{{ $billmetal ?? '' }}"/>{{-- DocumentMetal: the bill's one metal (?metal=) --}}
           </div>
 
 

@@ -11,6 +11,7 @@ use App\Filament\Support\BillMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\RefusesVoidedEdit;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Notifications\Notification;
@@ -47,6 +48,9 @@ class EditBill extends EditRecord
     /** Set by handleRecordUpdate: legacy redirected to the barcode page when piece rows were posted. */
     public int $savedBarcodes = 0;
 
+    /** The bill's metal (tbl_bill.metal_type_id, App\Support\DocumentMetal); null = Mixed, an old bill of several metals. Never changed by an edit. */
+    public ?int $billMetal = null;
+
     public static function canAccess(array $parameters = []): bool
     {
         return LegacyAccess::allows(static::$legacyPage);
@@ -58,6 +62,7 @@ class EditBill extends EditRecord
         $this->refuseVoided('bill'); // FTA plan R1.6
 
         validatepermission(Legacy::sessionBranch(), $this->getRecord()->branch);
+        $this->billMetal = DocumentMetal::stored($this->getRecord()->metal_type_id);
 
         if ($this->isLocked()) {
             Notification::make()->danger()->title('Bill #'.$this->getRecord()->getKey().' cannot be edited')
@@ -71,6 +76,12 @@ class EditBill extends EditRecord
     protected function isLocked(): bool
     {
         return validateeditanddeletein(BillWriter::IN_TYPE, (int) $this->getRecord()->getKey());
+    }
+
+    /** "Gold", "Silver", … or "Mixed" (DocumentMetal::label()). */
+    public function billMetalLabel(): string
+    {
+        return DocumentMetal::label($this->billMetal);
     }
 
     public function form(Schema $schema): Schema

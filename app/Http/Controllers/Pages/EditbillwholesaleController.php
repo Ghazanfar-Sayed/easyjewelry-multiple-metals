@@ -8,6 +8,7 @@ use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
 use App\Support\DocumentFixing;
+use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\MakingVat;
@@ -72,7 +73,7 @@ class EditbillwholesaleController extends PageController
 
         $editpaymentdetails = DB::table('tbl_transaction_currency')->where('billidpaid', $id)->get();
 
-        return view('pages.editbillwholesale', $vars + compact('editbilldetails', 'editpaymentdetails'));
+        return view('pages.editbillwholesale', $vars + compact('editbilldetails', 'editpaymentdetails') + EditbillController::billMetalVars($vars['roweditbill']));
     }
 
     /** Legacy isset($_POST['saveeditbill']) block. */
@@ -93,6 +94,12 @@ class EditbillwholesaleController extends PageController
 
         if (! $request->has('saveeditbill')) {
             return back();
+        }
+
+        // App\Support\DocumentMetal: the lines must be of the bill's metal, which an edit never changes
+        // (a Mixed bill — NULL, lines of several metals from before the rule — keeps today's rules)
+        if (($metalError = DocumentMetal::editError($vars['roweditbill']->metal_type_id ?? null, (array) $request->input('item_id', []))) !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
         }
 
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server

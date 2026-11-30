@@ -138,13 +138,29 @@ class MetalFixingPerMetalTest extends TestCase
 
     private function postClassicBill(array $lines, string $ref): object
     {
+        // a new bill is for one metal (App\Support\DocumentMetal): a bill of several metals is an old one,
+        // metal_type_id NULL ("Mixed") — entered here with its first line, marked Mixed, then edited with every line
+        $mixed = count(array_unique(array_map(fn ($item) => Metal::ofItem($this->item[$item]), array_keys($lines)))) > 1;
+
         $this->actingAs($this->admin)
             ->from('/enterbill?branch='.$this->branch)
-            ->post('/enterbill?branch='.$this->branch, $this->classicBill($lines, $ref))
+            ->post('/enterbill?branch='.$this->branch, $this->classicBill($mixed ? array_slice($lines, 0, 1, true) : $lines, $ref))
             ->assertRedirect();
 
         $bill = DB::table('tbl_bill')->where('billrefnumber', $ref)->first();
         $this->assertNotNull($bill, 'the bill was saved');
+
+        if ($mixed) {
+            DB::table('tbl_bill')->where('id', $bill->id)->update(['metal_type_id' => null]);
+            $form = $this->classicBill($lines, $ref);
+            unset($form['saveenterbill'], $form['enterbillbranch'], $form['exchangerateenterbill']);
+            $this->actingAs($this->admin)
+                ->from('/editbill?id='.$bill->id)
+                ->post('/editbill?id='.$bill->id, $form + ['saveeditbill' => 1, 'editbillbranch' => $this->branch, 'exchangerateeditbill' => 1])
+                ->assertSessionMissing('swal')
+                ->assertRedirect();
+            $bill = DB::table('tbl_bill')->where('id', $bill->id)->first();
+        }
 
         return $bill;
     }
@@ -206,14 +222,19 @@ class MetalFixingPerMetalTest extends TestCase
             'item_id' => $this->item[$item], 'description' => 'FPM '.$item, 'purity' => 1, 'quantity' => 1, 'gweight' => $gweight,
             'taxable' => 1, 'totalmaking' => $making, 'unitmaking' => $making / $gweight, 'barcodeable' => 2, 'pieces' => [],
         ];
-        $data = BillWriter::normalize([
+        $raw = [
             'branch' => $this->branch, 'billtype' => 1, 'billhedgetype' => 1, 'billtax' => 2, 'billrefnumber' => 'FPM-PANEL',
             'metalozrate' => self::OZ_RATE, 'metalgrate' => $this->gRate(), 'metalexchangerate' => self::USD_AED, 'karatrates' => false,
             'date' => '10/04/2026', 'party' => $this->party, 'currency' => 1, 'exchangerate' => 1, 'purchaser' => 1, 'roundoff' => 0, 'payments' => [],
             'details' => [$line('gold', 30, 500), $line('silver', 70, 100)],
-        ], BillMath::WHOLESALE, 'create');
+        ];
+        $data = BillWriter::normalize($raw, BillMath::WHOLESALE, 'create');
 
-        $billId = BillWriter::create($data, 1)['id'];
+        // a new bill is for one metal (App\Support\DocumentMetal): a bill of several metals is an old one,
+        // metal_type_id NULL ("Mixed") — entered here with its gold line, marked Mixed, then saved with both lines
+        $billId = BillWriter::create(BillWriter::normalize(['details' => [$line('gold', 30, 500)]] + $raw, BillMath::WHOLESALE, 'create'), 1)['id'];
+        DB::table('tbl_bill')->where('id', $billId)->update(['metal_type_id' => null]);
+        BillWriter::update($billId, BillWriter::normalize(['id' => $billId] + $data, BillMath::WHOLESALE, 'edit'), 1);
         $fixings = $this->fixingsOfBill($billId);
         $this->assertSame([Metal::GOLD, $this->silver], array_keys($fixings));
 
