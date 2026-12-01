@@ -6,6 +6,7 @@ use App\Filament\Pages\Reports\Support\PaginatesRowArrays;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Services\VatRegisterService;
+use App\Support\Attachments;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\VoidedDocument;
@@ -194,7 +195,7 @@ class VatReportDetail extends ReportPage
             case 2: // Metal Purchase
                 foreach (chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_bill'))->whereBetween('date', $range)->where('billtax', 1)))->get() as $row) {
                     $vat_credit = 0;
-                    $attachmentbtncolor = self::attachmentBadge('bills', $row->id);
+                    $attachmentbtncolor = self::attachmentBadge(3, $row->id);
 
                     if ($row->billtype == 1) {
                         $vat_debit = ((float) $row->totalmaking - (float) $row->subtotalmaking + (float) $row->roundoff) * (float) $row->exchangerate;
@@ -217,7 +218,7 @@ class VatReportDetail extends ReportPage
             case 3: // Expense
                 foreach (chronological_order($scope(DB::table('tbl_expense_main')->whereBetween('date', $range)->where('taxtype', 1)))->get() as $row) {
                     $vat_credit = 0;
-                    $attachmentbtncolor = self::attachmentBadge('expenses', $row->id);
+                    $attachmentbtncolor = self::attachmentBadge(2, $row->id);
 
                     $vat_debit = ((float) $row->total - (float) $row->subtotal) * (float) $row->exchangerate;
                     $vatbalance += $vat_debit;
@@ -332,12 +333,13 @@ class VatReportDetail extends ReportPage
         ];
     }
 
-    /** The legacy "No Attachment" badge (glob over storage/app/attachments/<folder>/<id>). */
-    protected static function attachmentBadge(string $folder, int|string $id): string
+    /**
+     * The legacy "No Attachment" badge: none when the document has files (App\Support\Attachments,
+     * type 3 bills / 2 expenses, the same folders the attachment pages write to).
+     */
+    protected static function attachmentBadge(int $type, int|string $id): string
     {
-        $count = count(glob(storage_path('app/attachments/'.$folder.'/'.$id.'/*')) ?: []);
-
-        return $count == 0 ? "<span class='badge badge-danger'>No Attachment</span>" : '';
+        return Attachments::count($type, $id) === 0 ? "<span class='badge badge-danger'>No Attachment</span>" : '';
     }
 
     public function table(Table $table): Table

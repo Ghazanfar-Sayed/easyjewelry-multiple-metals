@@ -83,7 +83,7 @@ class VatreportdetailController extends PageController
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
-                    $attachmentcount = count(glob(storage_path('app/attachments/bills/'.$row->id.'/*')) ?: []);
+                    $attachmentcount = \App\Support\Attachments::count(3, $row->id); // the bill's files (attachments/bills/<id>)
                     $attachmentbtncolor = ($attachmentcount == 0) ? "<span class='badge badge-danger'>No Attachment</span>" : '';
 
                     if ($row->billtype == 1) {
@@ -117,7 +117,7 @@ class VatreportdetailController extends PageController
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
-                    $attachmentcount = count(glob(storage_path('app/attachments/expenses/'.$row->id.'/*')) ?: []);
+                    $attachmentcount = \App\Support\Attachments::count(2, $row->id); // the expense's files (attachments/expenses/<id>)
                     $attachmentbtncolor = ($attachmentcount == 0) ? "<span class='badge badge-danger'>No Attachment</span>" : '';
 
                     $vat_debit = ((float) $row->total - (float) $row->subtotal) * (float) $row->exchangerate;
