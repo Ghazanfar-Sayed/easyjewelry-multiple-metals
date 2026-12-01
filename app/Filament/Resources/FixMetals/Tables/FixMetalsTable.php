@@ -6,6 +6,7 @@ use App\Filament\Resources\FixMetalAudits\FixMetalAuditResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\FixMetal;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\DocumentFixing;
 use App\Support\HedgeFixingVoucher;
 use App\Support\Legacy;
 use App\Support\Metal;
@@ -30,6 +31,9 @@ use Illuminate\Support\HtmlString;
  *  - Delete disabled when validateeditanddeletein(19, id) is true (Edit stays enabled, as in legacy);
  *  - delete = ajaxdelete type 19.
  *
+ * A fixing raised by a bill / invoice / opening (DocumentFixing::owner()) has Edit and Delete off: it
+ * changes with that document only (its save, Unfix or delete).
+ *
  * Added with the metal types (App\Support\MetalListing), when the branch trades more than one metal:
  * a Metal column (the fixing's metal_type_id; the only fixing of a mixed invoice / bill raised before
  * per-metal fixings shows each metal with its part of the weight) and a Metal filter (the fixings of
@@ -44,6 +48,19 @@ class FixMetalsTable
         static $cache = [];
 
         return $cache[$record->id] ??= validateeditanddeletein(self::IN_TYPE, $record->id);
+    }
+
+    /** Why the fixing has no Edit / Delete (it belongs to a bill / invoice / opening), null when it is stand-alone. */
+    public static function ownerLock(FixMetal $record): ?string
+    {
+        static $cache = [];
+
+        if (! array_key_exists($record->id, $cache)) {
+            $owner = DocumentFixing::owner($record);
+            $cache[$record->id] = $owner !== null ? DocumentFixing::lockMessage($owner) : null;
+        }
+
+        return $cache[$record->id];
     }
 
     /** The fixing's pure weight and amount per metal (MetalListing::fixingParts()). */
@@ -125,10 +142,12 @@ class FixMetalsTable
                 LegacyList::printLink(fn (FixMetal $record) => HedgeFixingVoucher::url('fixing', $record->id))
                     ->tooltip('Print hedge voucher'),
                 ViewAction::make()->color('info'),
-                EditAction::make()->color('warning'),
+                EditAction::make()->color('warning')
+                    ->disabled(fn (FixMetal $record) => self::ownerLock($record) !== null)
+                    ->tooltip(fn (FixMetal $record) => self::ownerLock($record)),
                 LegacyList::deleteAction(LegacyDeleter::FIX_METAL, 'fixing')
-                    ->disabled(fn (FixMetal $record) => self::locked($record))
-                    ->tooltip(fn (FixMetal $record) => self::locked($record) ? 'Fixing is in use and cannot be deleted' : null),
+                    ->disabled(fn (FixMetal $record) => self::ownerLock($record) !== null || self::locked($record))
+                    ->tooltip(fn (FixMetal $record) => self::ownerLock($record) ?? (self::locked($record) ? 'Fixing is in use and cannot be deleted' : null)),
             ]);
     }
 }

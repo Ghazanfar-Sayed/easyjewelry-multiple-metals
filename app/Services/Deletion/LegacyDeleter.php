@@ -9,6 +9,7 @@ use App\Services\CorporateTaxService;
 use App\Services\JournalEntryService;
 use App\Services\MetalRevaluationWriter;
 use App\Support\ClosingDate;
+use App\Support\DocumentFixing;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
 use App\Support\MetalTransactionKind;
@@ -68,6 +69,7 @@ class LegacyDeleter
         $this->guardVoidReason($type);
         $this->guardVoided($type, $id, 'Not deleted !');
         $this->guardPosted($type, $id, 'Not deleted !');
+        $this->guardDocumentFixing($type, $id);
 
         DB::transaction(function () use ($type, $id, $userId) {
             match ($type) {
@@ -389,6 +391,16 @@ class LegacyDeleter
     {
         if (($error = PostedDocument::legacyTypeError($type, $id)) !== null) {
             Notification::make()->danger()->title($title)->body($error)->persistent()->send();
+
+            throw new Halt;
+        }
+    }
+
+    /** A fixing raised by a bill / invoice / opening goes with that document only (DocumentFixing::owner()). */
+    protected function guardDocumentFixing(int $type, int $id): void
+    {
+        if ($type === self::FIX_METAL && ($owner = DocumentFixing::ownerOf($id)) !== null) {
+            Notification::make()->danger()->title('Not deleted !')->body(DocumentFixing::lockMessage($owner))->persistent()->send();
 
             throw new Halt;
         }

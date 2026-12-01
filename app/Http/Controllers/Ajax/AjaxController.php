@@ -21,6 +21,7 @@ use App\Services\JournalEntryService;
 use App\Services\MetalRates;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
+use App\Support\DocumentFixing;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
 use App\Support\Legacy;
@@ -265,6 +266,10 @@ class AjaxController extends Controller
         // E-invoicing register: a posted invoice, debit note, bill, expense or return is final, for everyone
         if (($postedError = PostedDocument::legacyTypeError($type, $id)) !== null) {
             return response()->json(['title' => 'Not deleted !', 'message' => $postedError], 422);
+        }
+        // a fixing raised by a bill / invoice / opening goes with that document only
+        if ($type === LegacyDeleter::FIX_METAL && ($owner = DocumentFixing::ownerOf($id)) !== null) {
+            return response()->json(['title' => 'Not deleted !', 'message' => DocumentFixing::lockMessage($owner)], 422);
         }
         // FTA plan F16: an invoice, return or bill is voided with a reason (kept in tbl_voided_document)
         VoidRegister::setReason($request->input('void_reason'));

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\DocumentFixing;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\MetalListing;
@@ -47,6 +48,12 @@ class ViewfixingsController extends PageController
             if (function_exists('validateeditanddeletein') && validateeditanddeletein(19, $rowfixmetal->id) == 1) {
                 $disabled = 'disabled';
             }
+            // a fixing raised by a bill / invoice / opening changes with that document only: no Edit, no Delete
+            $owner = DocumentFixing::owner($rowfixmetal);
+            $locked = $owner !== null ? DocumentFixing::lockMessage($owner) : null;
+            if ($locked !== null) {
+                $disabled = 'disabled';
+            }
 
             // Check if edited timestamp is valid
             $edited_at = $rowfixmetal->edited_at ?? null;
@@ -75,6 +82,7 @@ class ViewfixingsController extends PageController
                 'fix' => $rowfixmetal,
                 'type' => $type,
                 'disabled' => $disabled,
+                'locked' => $locked,
                 'partyname' => fetchpartyname($rowfixmetal->party),
                 'currencyabb' => fetchcurrencyabb($rowfixmetal->currency),
                 'creator' => fetchusername($rowfixmetal->creator),

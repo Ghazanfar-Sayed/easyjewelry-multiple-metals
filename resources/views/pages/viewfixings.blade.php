@@ -94,10 +94,15 @@
                     @endif
                     </td>
                     <td>
+                    @if ($r['locked'])
+                    {{-- a fixing raised by a bill / invoice / opening: it changes with that document only --}}
+                    <span class="d-block" title="{{ $r['locked'] }}"><button type="button" class="btn btn-warning btneditviewfixing" style="width:100%" disabled><i style="color:#ffffff" class="fas fa-edit"></i></button></span>
+                    @else
                     <a type="button" href="{{ url('/editfixing?id='.$rowfixmetal->id) }}" class="btn btn-warning btneditviewfixing" style="width:100%"><i style="color:#ffffff" class="fas fa-edit"></i></a>
+                    @endif
                     </td>
                     <td>
-                    <button type="button" id="{{ $rowfixmetal->id }}" class="btn btn-danger btndeleteviewfixing" style="width:100%" {{ $r['disabled'] }}><i style="color:#ffffff" class="far fa-window-close"></i></button>
+                    <span class="d-block" @if ($r['locked']) title="{{ $r['locked'] }}" @endif><button type="button" id="{{ $rowfixmetal->id }}" class="btn btn-danger btndeleteviewfixing" style="width:100%" {{ $r['disabled'] }}><i style="color:#ffffff" class="far fa-window-close"></i></button></span>
                     </td>
                 </tr>
             @endforeach
@@ -157,6 +162,10 @@ $(document).ready (function (){
                     data: {id: pid, type: ptype},
                     success: function(data){
                         location.reload();
+                    },
+                    error: function(xhr){
+                        var r = xhr.responseJSON || {};
+                        swal(r.title || "Not deleted !", r.message || "The fixing was not deleted.", "error");
                     }
                 });
             }

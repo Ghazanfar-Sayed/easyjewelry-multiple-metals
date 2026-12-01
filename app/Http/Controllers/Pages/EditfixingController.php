@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\DocumentFixing;
 use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\Metal;
@@ -23,6 +24,11 @@ class EditfixingController extends PageController
 
         validatepermission(Legacy::sessionBranch(), $branch);
 
+        // a fixing raised by a bill / invoice / opening changes with that document only: its read-only page says so
+        if (DocumentFixing::owner($roweditfixmetal) !== null) {
+            return redirect('/viewfixing?id='.$id);
+        }
+
         // editfixing.php referenced $rowfixmetalid->Auto_increment without ever querying it (empty value)
         $rowfixmetalid = null;
 
@@ -41,6 +47,10 @@ class EditfixingController extends PageController
 
         if (! $request->has('saveeditfixmetal')) {
             return back();
+        }
+
+        if (($owner = DocumentFixing::owner($roweditfixmetal)) !== null) {
+            abort(403, DocumentFixing::lockMessage($owner));
         }
 
         $before = captureFixMetalState($id);

@@ -208,11 +208,11 @@ class MetalFixingPerMetalTest extends TestCase
         $this->assertEqualsWithDelta(100.0, (float) $gold->pweight + (float) $silver->pweight, 1e-9);
         $this->assertEqualsWithDelta(9345 - 600, (float) $gold->amount + (float) $silver->amount, 1e-6);
 
-        // the edit form names the metal and the document; no metal select
-        $this->actingAs($this->admin)->get('/editfixing?id='.$silver->id)
+        // the view page names the metal and the document; it is not edited on its own (DocumentFixingLockTest)
+        $this->actingAs($this->admin)->get('/viewfixing?id='.$silver->id)
             ->assertOk()
-            ->assertSee('Metal: FPM Silver · Bill #'.$bill->id)
-            ->assertDontSee('id="metalfixmetal"', false);
+            ->assertSee('Metal: FPM Silver · Bill #'.$bill->id);
+        $this->actingAs($this->admin)->get('/editfixing?id='.$silver->id)->assertRedirect('/viewfixing?id='.$silver->id);
         $this->assertSame('Gold · Bill #'.$bill->id, DocumentFixing::linkLabel($gold));
     }
 
@@ -252,14 +252,12 @@ class MetalFixingPerMetalTest extends TestCase
         $this->assertEqualsWithDelta((float) $data['subtotal'] - (float) $data['subtotalmaking'],
             (float) $fixings[Metal::GOLD]->amount + (float) $fixings[$this->silver]->amount, 0.01);
 
-        // the view and edit pages name each fixing's metal and its bill; the edit has no Metal select
+        // the view page names each fixing's metal and its bill; Edit sends it back there (DocumentFixingLockTest)
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $silverId = (int) $fixings[$this->silver]->id;
         Livewire::actingAs($this->admin)->test(ViewFixMetal::class, ['record' => $silverId])
             ->assertSee('FPM Silver · Bill #'.$billId);
-        Livewire::actingAs($this->admin)->test(EditFixMetal::class, ['record' => $silverId])
-            ->assertSee('FPM Silver · Bill #'.$billId)
-            ->assertFormFieldIsHidden('metal_type_id');
+        Livewire::actingAs($this->admin)->test(EditFixMetal::class, ['record' => $silverId])->assertRedirect();
 
         // a save of the bill rewrites them: still one per metal, no more
         BillWriter::update($billId, BillWriter::normalize(['id' => $billId] + $data, BillMath::WHOLESALE, 'edit'), 1);

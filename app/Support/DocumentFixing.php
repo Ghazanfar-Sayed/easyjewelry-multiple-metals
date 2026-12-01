@@ -159,6 +159,43 @@ final class DocumentFixing
     }
 
     /**
+     * The document a fixing belongs to ("Bill #5", "Invoice #12", "Opening #3"), when that document
+     * still exists; null for a stand-alone fixing (or a leftover whose document is gone).
+     *
+     * Such a fixing is raised, re-raised and removed by its document's own save / Unfix / delete,
+     * so it is never edited or deleted on its own (it would leave the document hedged without it).
+     */
+    public static function owner(?object $fixing): ?string
+    {
+        if ($fixing === null) {
+            return null;
+        }
+
+        foreach (['invoice_id' => ['tbl_invoice', 'Invoice'], 'bill_id' => ['tbl_bill', 'Bill'], 'opening_id' => ['tbl_opening', 'Opening']] as $column => [$table, $noun]) {
+            $id = (int) ($fixing->{$column} ?? 0);
+            if ($id > 0 && DB::table($table)->where('id', $id)->exists()) {
+                return $noun.' #'.$id;
+            }
+        }
+
+        return null;
+    }
+
+    /** owner() of the fixing with this id. */
+    public static function ownerOf(int $fixingId): ?string
+    {
+        return self::owner(DB::table('tbl_fix_metal')->where('id', $fixingId)->first(['invoice_id', 'bill_id', 'opening_id']));
+    }
+
+    /** Why the fixing cannot be edited / deleted on its own ($owner = owner()), for tooltips and refusals. */
+    public static function lockMessage(string $owner): string
+    {
+        $noun = strtolower(strtok($owner, ' '));
+
+        return 'This fixing belongs to '.$owner.'. It changes with the '.$noun.': Unfix, edit or delete the '.$noun.' instead.';
+    }
+
+    /**
      * Pure weight and metal value of the lines per metal, in Metal::all() order.
      *
      * @param  iterable<array<string, mixed>>  $lines
