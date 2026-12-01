@@ -29,10 +29,14 @@ class ClassicUiSwitchTest extends TestCase
 {
     private User $admin;
 
+    /** The setting before the test: put back even if something committed the transaction half-way. */
+    private ?int $before = null;
+
     protected function setUp(): void
     {
         parent::setUp();
 
+        $this->before = (int) (DB::table('tbl_config')->where('id', 1)->value('classic_ui') ?? 1);
         DB::beginTransaction();
         BalanceCache::flush();
         LegacyAccess::flush();
@@ -44,6 +48,10 @@ class ClassicUiSwitchTest extends TestCase
     protected function tearDown(): void
     {
         DB::rollBack();
+        // a statement that commits implicitly (DDL) must never leave the development site with Classic off
+        if ((int) DB::table('tbl_config')->where('id', 1)->value('classic_ui') !== $this->before) {
+            DB::table('tbl_config')->where('id', 1)->update(['classic_ui' => $this->before]);
+        }
         app(SiteConfig::class)->refresh();
 
         parent::tearDown();
