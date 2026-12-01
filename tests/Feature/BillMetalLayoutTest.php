@@ -8,6 +8,8 @@ use App\Filament\Resources\Bills\Pages\EditBill;
 use App\Filament\Resources\Bills\Pages\ViewBill;
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Resources\Bills\Support\BillWriter;
+use App\Filament\Resources\PurchaseReturns\Pages\CreatePurchaseReturn;
+use App\Filament\Resources\SalesReturns\Pages\CreateSalesReturn;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\TransactionMath;
 use App\Models\User;
@@ -208,7 +210,24 @@ class BillMetalLayoutTest extends TestCase
             ->set('data.metal_rate', 4)
             ->assertSet('data.details.'.$key.'.totalmaking', 63.2)
             ->set('data.metal_rate', 5)
-            ->assertSet('data.details.'.$key.'.totalmaking', 54.0);
+            ->assertSet('data.details.'.$key.'.totalmaking', 54.0)
+            // editing the line itself keeps its metal rate (it used to fall back to the hidden gold Rate (Ounce))
+            ->set('data.details.'.$key.'.subtotal', 120)
+            ->assertSet('data.details.'.$key.'.totalmaking', 74.0)
+            ->set('data.details.'.$key.'.gweight', 20)
+            ->assertSet('data.details.'.$key.'.totalmaking', 28.0);
+
+        // wholesale: the typed making + 1,000 pure g × 1.00 (the user's case: subtotal 2,000, not the gold price)
+        $wholesale = Livewire::withQueryParams(['branch' => $this->branch, 'metal' => $this->silver])->test(CreateBillWholesale::class);
+        $key = array_key_first($wholesale->get('data.details'));
+        $wholesale->set('data.metal_rate', 1)
+            ->set('data.details.'.$key.'.item_id', $this->item['silver'])
+            ->set('data.details.'.$key.'.purity', 1)
+            ->set('data.details.'.$key.'.gweight', 1000)
+            ->set('data.details.'.$key.'.totalmaking', 1000)
+            ->assertSet('data.details.'.$key.'.subtotal', 2000.0)
+            ->set('data.details.'.$key.'.unitmaking', 2)
+            ->assertSet('data.details.'.$key.'.subtotal', 3000.0);
 
         // a Gold bill is unchanged
         Livewire::withQueryParams(['branch' => $this->branch, 'metal' => Metal::GOLD])->test(CreateBill::class)
@@ -272,6 +291,29 @@ class BillMetalLayoutTest extends TestCase
     }
 
     // ------------------------------------------------------------------ Fix detection
+
+    public function test_a_silver_return_line_keeps_the_silver_rate_when_its_fields_change(): void
+    {
+        // a purchase return: 100 pure g of silver at the Metal Types rate 3.50 + 50 making, never the gold Rate (Ounce)
+        $purchase = Livewire::withQueryParams(['branch' => $this->branch])->test(CreatePurchaseReturn::class);
+        $key = array_key_first($purchase->get('data.details'));
+        $purchase->set('data.metalozrate', 4000)
+            ->set('data.details.'.$key.'.item_id', $this->item['silver'])
+            ->set('data.details.'.$key.'.purity', 1)
+            ->set('data.details.'.$key.'.gweight', 100)
+            ->set('data.details.'.$key.'.totalmaking', 50)
+            ->assertSet('data.details.'.$key.'.subtotal', 400.0);
+
+        // a sales return: subtotal 500 = 350 of silver + 150 making
+        $sales = Livewire::withQueryParams(['branch' => $this->branch])->test(CreateSalesReturn::class);
+        $key = array_key_first($sales->get('data.details'));
+        $sales->set('data.metalozrate', 4000)
+            ->set('data.details.'.$key.'.item_id', $this->item['silver'])
+            ->set('data.details.'.$key.'.purity', 1)
+            ->set('data.details.'.$key.'.gweight', 100)
+            ->set('data.details.'.$key.'.subtotal', 500)
+            ->assertSet('data.details.'.$key.'.totalmaking', 150.0);
+    }
 
     public function test_a_silver_fix_bill_is_still_a_fix_bill_in_the_purchase_reports(): void
     {

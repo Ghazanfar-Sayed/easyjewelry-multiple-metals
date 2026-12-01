@@ -657,6 +657,8 @@ class SalesReturnForm
         }
 
         $line = ReturnMath::recomputeSalesLine([
+            // the item decides the metal: a silver line is priced at its own rate, never by the gold formula (KaratPricing)
+            'item_id' => $get('item_id'),
             'purity' => $get('purity'),
             'quantity' => $get('quantity'),
             'gweight' => $get('gweight'),

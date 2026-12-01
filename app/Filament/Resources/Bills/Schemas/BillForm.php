@@ -722,6 +722,8 @@ class BillForm
     public static function recomputeLine(Get $get, Set $set, string $variant, string $operation, ?string $trigger = null): void
     {
         $line = self::computeLine([
+            // the item decides the metal: a silver line is priced at its own rate, never by the gold formula (KaratPricing)
+            'item_id' => $get('item_id'),
             'total' => $get('total'),
             'purity' => $get('purity'),
             'quantity' => $get('quantity'),
