@@ -148,7 +148,11 @@ final class DocumentHedgeVoucher
             $money += $sign * (float) ($stored->totalmaking ?? 0);
             $total = (float) ($stored->totalpweight ?? 0);
             $others = self::otherMetalGrams($kind, (int) $document->id);
-            $grams[self::GOLD] = $sign * ($total - array_sum($others));
+            // no "GOLD(g) 0.000" line on a document of only other metals (a silver invoice)
+            $gold = $total - array_sum($others);
+            if ($others === [] || round($gold, (int) cfg('weight_accuracy')) != 0) {
+                $grams[self::GOLD] = $sign * $gold;
+            }
             foreach ($others as $metal => $pweight) {
                 $grams[$metal] = $sign * $pweight;
             }

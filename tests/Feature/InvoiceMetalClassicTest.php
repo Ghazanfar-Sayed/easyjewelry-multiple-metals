@@ -349,6 +349,10 @@ class InvoiceMetalClassicTest extends TestCase
         // (its hedge voucher page prints the silver rate once DocumentHedgeVoucher sets 'ratemetal' for invoices: the Filament side's change)
         $this->get('/invoice?id='.$silver.'&layout=wholesale')->assertOk()
             ->assertSee(Metal::label($this->silver).' Rate @')->assertSee('AED 4.00/pure g', false);
+        // its hedge voucher (page 2) nets the silver to zero and has no "GOLD(g) 0.000" line
+        $this->get('/invoice?id='.$silver)->assertOk()
+            ->assertSee('Debited '.strtoupper(Metal::label($this->silver)).'(g)')
+            ->assertDontSee('GOLD(g)');
 
         // a gold Fix invoice: unchanged
         $this->classic([['gold', 9000]], ['invoicemetal' => Metal::GOLD])->assertSessionMissing('swal');
