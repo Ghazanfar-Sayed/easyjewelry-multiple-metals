@@ -263,6 +263,12 @@
                 <br>
                 <i class="fa fa-calendar" aria-hidden="true"></i> | <b>{{ pt('Due Date') }}</b> :  {{ $duedatecalc }}
                 <br>
+                {{-- the company's TRN (Settings > General); the FTA layout shows it in its tax particulars --}}
+                @if (! $fta && PrintLocale::vat() && trim((string) cfg('trn')) !== '')
+                <br>
+                <i class="fa fa-id-card" aria-hidden="true"></i> | <b>{{ pt('TRN') }}</b> : {{ cfg('trn') }}
+                <br>
+                @endif
 
             </div>
 

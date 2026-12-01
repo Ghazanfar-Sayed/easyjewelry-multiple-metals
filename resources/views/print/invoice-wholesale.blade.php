@@ -218,6 +218,12 @@
                 <br>
                 | <b>{{ pt('Due Date') }}</b> :  {{ $duedatecalc }}
                 <br>
+                {{-- the company's TRN (Settings > General); the FTA layout shows it in its tax particulars --}}
+                @if (! $fta && PrintLocale::vat() && trim((string) cfg('trn')) !== '')
+                <br>
+                | <b>{{ pt('TRN') }}</b> : {{ cfg('trn') }}
+                <br>
+                @endif
 
             </div>
 
