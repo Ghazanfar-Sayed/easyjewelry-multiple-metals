@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ClassicUiSwitch;
 use App\Http\Middleware\EnsureAllowedUrl;
 use App\Http\Middleware\EnsureFreshEdit;
 use App\Http\Middleware\EnsureIpAllowed;
@@ -10,6 +11,7 @@ use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureSingleSave;
 use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Http\Middleware\Housekeeping;
+use App\Support\ClassicUi;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -44,10 +46,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // FTA plan R1.6: a voided document is not edited (the classic edit pages of EnsureNotVoided::PATHS)
         $middleware->appendToGroup('web', EnsureNotVoided::class);
 
+        // Settings > General > Classic UI switched off: Classic pages go to their panel page (App\Support\ClassicUi)
+        $middleware->appendToGroup('web', ClassicUiSwitch::class);
+
         // Unauthenticated users go to the login page (index.php in the old app); a panel URL that
         // carries plain `auth` (the /admin/print/* sheets) to the panel's login, which brings the user
         // back to it (url.intended) once signed in.
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('admin', 'admin/*')
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('admin', 'admin/*') || ! ClassicUi::enabled()
             ? (string) Filament::getPanel('admin')->getLoginUrl()
             : '/');
         $middleware->redirectUsersTo(fn () => '/dailyreport');

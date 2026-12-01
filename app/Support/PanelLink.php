@@ -30,6 +30,7 @@ use Filament\Facades\Filament;
  * /admin/print/* sheets, which run outside the panel middleware) or when it is a Livewire update of a
  * panel page (X-Livewire, with the admin panel set up by Filament's persistent SetUpPanel middleware).
  * Code that already knows its UI (HomeDashboard, QuickActions) keeps passing it explicitly.
+ * With the Classic UI switched off (App\Support\ClassicUi) every request is the panel's.
  */
 class PanelLink
 {
@@ -44,7 +45,8 @@ class PanelLink
             return false;
         }
 
-        if ($request->is(self::PANEL, self::PANEL.'/*')) {
+        // the Classic UI switched off: everything is the panel's (home, sign-in, links of shared code)
+        if ($request->is(self::PANEL, self::PANEL.'/*') || ! ClassicUi::enabled()) {
             return true;
         }
 

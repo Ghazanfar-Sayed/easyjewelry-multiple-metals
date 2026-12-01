@@ -12,6 +12,7 @@ use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Services\SiteConfig;
 use App\Services\SystemAlerts;
+use App\Support\ClassicUi;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
@@ -367,9 +368,9 @@ class AdminPanelProvider extends PanelProvider
                 Action::make('classic-ui')
                     ->label('Classic UI')
                     // The classic landing page of the role (Legacy::homeRedirect()); hidden for roles that
-                    // may open no classic page.
+                    // may open no classic page, and for everyone when the Classic UI is switched off.
                     ->url(fn () => url('/'))
-                    ->visible(fn () => in_array(Legacy::role(), [1, 2, 3], true) || Permissions::landingPage() !== null)
+                    ->visible(fn () => ClassicUi::enabled() && (in_array(Legacy::role(), [1, 2, 3], true) || Permissions::landingPage() !== null))
                     ->icon(Heroicon::OutlinedArrowUturnLeft),
                 // FTA plan F1: the software name and version (App\Support\SoftwareIdentity), for information only.
                 Action::make('software-version')

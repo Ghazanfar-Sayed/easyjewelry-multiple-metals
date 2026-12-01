@@ -10,11 +10,13 @@ use App\Services\Ai\AiSettings;
 use App\Services\CorporateTaxService;
 use App\Services\EInvoice\Connection;
 use App\Services\SiteConfig;
+use App\Support\ClassicUi;
 use App\Support\ClosingDate;
 use App\Support\EInvoiceCodes;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceSettings;
 use App\Support\Emirates;
+use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\PasswordPolicy;
 use App\Support\PostedDocument;
@@ -132,6 +134,7 @@ class GeneralSettings extends Page
             'vat_tax_free_sales_code' => TaxCodeResolver::taxFreeSalesCode(),
             'vat_rc_purchases' => TaxCodeResolver::rcPurchases(),
             'ct_trn' => $r->ct_trn ?? '',
+            'classic_ui' => ClassicUi::enabled(),
             'ct_year_start_month' => min(12, max(1, (int) ($r->ct_year_start_month ?? 1))),
             'einvoice_start_date' => PostedDocument::startDate(),
             ...EInvoiceSettings::all(), // E-invoicing W0
@@ -492,6 +495,14 @@ class GeneralSettings extends Page
     protected function securityTab(): array
     {
         return [
+            // App\Support\ClassicUi: administrators only
+            Section::make('Classic UI')
+                ->description('The old screens (AdminLTE) at the root addresses. Switched off, everyone works in this panel: a Classic page or bookmark opens its panel page, and Classic forms no longer save.')
+                ->visible(fn (): bool => Legacy::role() === 1)
+                ->schema([
+                    Toggle::make('classic_ui')->label('Classic UI switched on')->inline(false),
+                ]),
+
             Section::make('Sign-in session')
                 ->schema([
                     Slider::make('cookie_lifetime')
@@ -693,7 +704,9 @@ class GeneralSettings extends Page
             'print_language' => array_key_exists($data['print_language'] ?? '', PrintLocale::LANGUAGES) ? $data['print_language'] : 'en',
             'country' => array_key_exists($data['country'] ?? '', PrintLocale::COUNTRIES) ? $data['country'] : 'AE',
             'hedge_voucher_message' => HedgeVoucherMessage::settingValue($data['hedge_voucher_message'] ?? null),
-        ]);
+        ] + (Legacy::role() === 1 && array_key_exists('classic_ui', $data) && property_exists($old, 'classic_ui')
+            ? ['classic_ui' => empty($data['classic_ui']) ? 0 : 1] // App\Support\ClassicUi, administrators only
+            : []));
 
         Connection::save($einvoiceConnection);
 
