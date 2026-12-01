@@ -15,6 +15,8 @@ use App\Filament\Support\ItemPicker;
 use App\Filament\Support\KaratPricing;
 use App\Filament\Support\RefusesVoidedEdit;
 use App\Support\DebitNote;
+use App\Support\DocumentMetal;
+use App\Support\InvoiceMetalRate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -53,6 +55,9 @@ class EditInvoice extends EditRecord
 
     protected ?array $ownBarcodeIds = null;
 
+    /** The invoice's metal (tbl_invoice.metal_type_id, App\Support\DocumentMetal); null = Mixed, an old invoice of several metals. Never changed by an edit. */
+    public ?int $invoiceMetal = null;
+
     public static function canAccess(array $parameters = []): bool
     {
         return LegacyAccess::allows('editinvoice');
@@ -71,6 +76,7 @@ class EditInvoice extends EditRecord
 
         parent::mount($record);
         $this->refuseVoided('invoice'); // FTA plan R1.6
+        $this->invoiceMetal = DocumentMetal::stored($this->getRecord()->metal_type_id);
 
         // FTA plan F8: a debit note is not edited — it is voided and issued again (its save is refused too)
         if (DebitNote::isDebitNote((object) $invoice->getAttributes())) {
@@ -82,6 +88,18 @@ class EditInvoice extends EditRecord
     public function getTitle(): string|Htmlable
     {
         return 'Edit Invoice #'.$this->getRecord()->id;
+    }
+
+    /** "Gold", "Silver", … or "Mixed" (DocumentMetal::label()). */
+    public function invoiceMetalLabel(): string
+    {
+        return DocumentMetal::label($this->invoiceMetal);
+    }
+
+    /** A non-gold invoice's metal rate: its stored one, else its metal's Metal Types rate (App\Support\InvoiceMetalRate); null on Gold / Mixed. */
+    public function invoiceMetalRate(): ?float
+    {
+        return InvoiceMetalRate::of($this->getRecord());
     }
 
     public function form(Schema $schema): Schema
@@ -118,6 +136,8 @@ class EditInvoice extends EditRecord
         $data['metalgrate'] = InvoiceMath::fmtRate($data['metalgrate'] ?? 0);
         $data['metalexchangerate'] = InvoiceMath::fmtRate($data['metalexchangerate'] ?? 0);
         $data['exchangerate'] = InvoiceMath::fmtRate($data['exchangerate'] ?? 1);
+        // a non-gold invoice's metal rate: the stored one, else its metal's Metal Types rate (App\Support\InvoiceMetalRate)
+        $data[InvoiceMetalRate::INPUT] = InvoiceMetalRate::of($this->getRecord());
         // the "Karat Rates" switch is not stored: a saved invoice opens connected, as every invoice
         // was priced before the switch existed (set here because the toggle's boolean cast turns a
         // missing value into false before its afterStateHydrated hook can see it)
@@ -175,6 +195,9 @@ class EditInvoice extends EditRecord
     /** Recompute every line and the totals on the server (the browser only previews them). */
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        // the invoice's metal (never changed by an edit): a non-gold invoice's lines are priced at its metal rate
+        $data['metal_type_id'] = $this->getRecord()->metal_type_id;
+
         return InvoiceMath::recompute($data, InvoiceMath::RETAIL);
     }
 

@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Support\HedgeFixing;
+use App\Support\InvoiceMetalRate;
 use App\Support\MakingVat;
 use App\Support\TaxCodeOverride;
 
@@ -268,7 +269,12 @@ class InvoiceMath
 
     // ---------------------------------------------------------------- lines
 
-    /** The header values the line formulas need, picked from the form state. */
+    /**
+     * The header values the line formulas need, picked from the form state. 'metalrate': a non-gold
+     * invoice's own price of one pure gram (App\Support\InvoiceMetalRate::pricing() of the state's
+     * metal_type_id and metal_rate): its lines are valued pweight × it instead of Metal::rate(), whatever
+     * Rate (Ounce) and the Karat Rates switch say; null on a Gold / Mixed invoice or when no rate is given.
+     */
     public static function header(array $data): array
     {
         return [
@@ -280,6 +286,7 @@ class InvoiceMath
             KaratPricing::SWITCH => KaratPricing::linked($data),
             // Hedge (Unfix or Fix): VAT on the making only (App\Support\HedgeFixing)
             'hedged' => HedgeFixing::vatOnMaking($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
+            'metalrate' => InvoiceMetalRate::pricing($data['metal_type_id'] ?? null, $data[InvoiceMetalRate::INPUT] ?? null),
         ];
     }
 

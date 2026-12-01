@@ -4,6 +4,7 @@ namespace App\Filament\Support;
 
 use App\Models\Account;
 use App\Support\AccountCodes;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
@@ -95,8 +96,11 @@ class LegacyOptions
         return DB::table('tbl_location')->orderBy('id')->pluck('code', 'id')->all();
     }
 
-    /** Base query of getavailableitems(): barcodes in stock that are not on layaway / Shopify. */
-    public static function availableBarcodeQuery(int|string|null $branch)
+    /**
+     * Base query of getavailableitems(): barcodes in stock that are not on layaway / Shopify; $metal (added):
+     * only the barcodes of that metal's items (App\Support\DocumentMetal; null = no filter).
+     */
+    public static function availableBarcodeQuery(int|string|null $branch, ?int $metal = null)
     {
         $query = DB::table('tbl_item_barcode')
             ->where('gweight', '!=', 0)->where('available', 0)->where('layaway', 0)->where('soldtoshopify', 0);
@@ -106,30 +110,33 @@ class LegacyOptions
             $query->whereIn('item_id', $traded);
         }
 
-        return $query;
+        return DocumentMetal::whereLineItems($query, $metal);
     }
 
-    /** getavailableitems($branch, 2): id => barcode. */
-    public static function availableBarcodes(int|string|null $branch): array
+    /** getavailableitems($branch, 2): id => barcode ($metal: see availableBarcodeQuery()). */
+    public static function availableBarcodes(int|string|null $branch, ?int $metal = null): array
     {
-        return self::availableBarcodeQuery($branch)->orderBy('id')->pluck('barcode', 'id')->all();
+        return self::availableBarcodeQuery($branch, $metal)->orderBy('id')->pluck('barcode', 'id')->all();
     }
 
-    /** Search helper for a searchable barcode Select (first 50 matches). */
-    public static function searchAvailableBarcodes(int|string|null $branch, ?string $search): array
+    /** Search helper for a searchable barcode Select (first 50 matches; $metal: see availableBarcodeQuery()). */
+    public static function searchAvailableBarcodes(int|string|null $branch, ?string $search, ?int $metal = null): array
     {
-        return self::availableBarcodeQuery($branch)
+        return self::availableBarcodeQuery($branch, $metal)
             ->when(filled($search), fn ($q) => $q->where('barcode', 'like', '%'.$search.'%')
                 // the exact barcode first: the limit must not leave it out
                 ->orderByRaw('barcode = ? desc', [$search]))
             ->orderBy('id')->limit(50)->pluck('barcode', 'id')->all();
     }
 
-    /** Non-barcodeable items as the legacy "00<id>" => "*code*" options (getavailableitems tail / getavailableitemsforloan). */
-    public static function nonBarcodeItems(string $prefix = '00', int|string|null $branch = null): array
+    /**
+     * Non-barcodeable items as the legacy "00<id>" => "*code*" options (getavailableitems tail / getavailableitemsforloan);
+     * $metal (added): only that metal's items (App\Support\DocumentMetal; null = no filter).
+     */
+    public static function nonBarcodeItems(string $prefix = '00', int|string|null $branch = null, ?int $metal = null): array
     {
         $out = [];
-        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->orderBy('id')->get() as $row) {
+        foreach (DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch), $metal)->orderBy('id')->get() as $row) {
             $out[$prefix.$row->id] = '*'.$row->item_code.'*';
         }
 

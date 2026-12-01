@@ -6,8 +6,10 @@ use App\Support\HedgeVoucherMessage;
 use App\Filament\Support\InvoiceMath;
 use App\Support\ClassicInvoiceInput;
 use App\Support\DocumentFixing;
+use App\Support\InvoiceMetalRate;
 use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
@@ -42,7 +44,8 @@ class Editinvoice1Controller extends PageController
 
         $editpaymentdetails = DB::table('tbl_transaction_currency')->where('invoiceidpaid', $id)->get();
 
-        $availableitems = $this->getavailableitemseditinvoice($id, $branch);
+        // App\Support\DocumentMetal: only the items of the invoice's metal are offered (a Mixed invoice: every traded metal)
+        $availableitems = $this->getavailableitemseditinvoice($id, $branch, DocumentMetal::stored($roweditinvoice->metal_type_id ?? null));
 
         return view('pages.editinvoice1', [
             'id' => $id,
@@ -51,11 +54,14 @@ class Editinvoice1Controller extends PageController
             'editinvoicedetails' => $editinvoicedetails,
             'editpaymentdetails' => $editpaymentdetails,
             'availableitems' => $availableitems,
-        ]);
+        ] + EditinvoiceController::invoiceMetalVars($roweditinvoice));
     }
 
-    /** Port of the page-local getavailableitemseditinvoice($pdo, $id, $branch). */
-    private function getavailableitemseditinvoice(int $id, int|string|null $branch): string
+    /**
+     * Port of the page-local getavailableitemseditinvoice($pdo, $id, $branch); $metal (added): only the barcodes /
+     * non-barcode items of the invoice's metal (App\Support\DocumentMetal; null = Mixed, no filter).
+     */
+    private function getavailableitemseditinvoice(int $id, int|string|null $branch, ?int $metal = null): string
     {
         $output = '';
 
@@ -65,13 +71,13 @@ class Editinvoice1Controller extends PageController
             $output .= '<option value="'.($rowitem->id ?? '').'">'.($rowitem->barcode ?? '').'</option>';
         }
 
-        $selectavailablebarcodes = DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)->where('branch', (int) $branch)->when(Metal::tradedItemIds($branch), fn ($q, $ids) => $q->whereIn('item_id', $ids))->get();
+        $selectavailablebarcodes = DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)->where('branch', (int) $branch)->when(Metal::tradedItemIds($branch), fn ($q, $ids) => $q->whereIn('item_id', $ids))->when($metal !== null, fn ($q) => DocumentMetal::whereLineItems($q, $metal))->get();
 
         foreach ($selectavailablebarcodes as $rowavailablebarcodes) {
             $output .= '<option value="'.$rowavailablebarcodes->id.'">'.$rowavailablebarcodes->barcode.'</option>';
         }
 
-        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->get() as $rownonbarcode) {
+        foreach (DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch), $metal)->get() as $rownonbarcode) {
             $output .= '<option value="0'.$rownonbarcode->id.'">*'.$rownonbarcode->item_code.'*</option>';
         }
 
@@ -121,16 +127,23 @@ class Editinvoice1Controller extends PageController
             return back();
         }
 
+        // App\Support\DocumentMetal: the lines must be of the invoice's metal, which an edit never changes (a Mixed
+        // invoice — NULL, lines of several metals from before the rule — keeps today's rules); a non-gold one is priced
+        // at its own metal rate (posted as metal_rate, App\Support\InvoiceMetalRate)
+        [$invoicemetal, $invoicemetalrate, $metalError] = ClassicInvoiceInput::metal($request, $branch, $roweditinvoice);
+        if ($metalError !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
+        }
         // FTA plan F19: the post is checked, then its lines and totals are worked out again on the
         // server (App\Support\ClassicInvoiceInput) — the VAT never comes from the browser
-        if (($inputError = ClassicInvoiceInput::error($request, 'exchangerateeditinvoice')) !== null) {
+        if (($inputError = ClassicInvoiceInput::error($request, 'exchangerateeditinvoice', false, $invoicemetal)) !== null) {
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
         // FTA plan R1.1: this page has no "Line tax codes" control, but its save re-creates the lines:
         // each line keeps the tax code a user chose for it (an override that no line takes is dropped
         // and the audit log says so)
         TaxCodeOverride::keepExisting($request, 'invoice', $id, (int) $request->input('invoicetax') === 1);
-        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangerateeditinvoice');
+        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangerateeditinvoice', $invoicemetal);
 
         $vat_rate = (float) cfg('vat_rate');
         $userid = Legacy::userId();
@@ -156,7 +169,7 @@ class Editinvoice1Controller extends PageController
         $invoice_id = $id;
 
         try {
-            DB::transaction(function () use ($request, $id, $invoice_id, $branch, $userid, $current_timestamp, $date, $editinvoicebranch, $subtotalmaking, $totalmaking, $producttotalmaking) {
+            DB::transaction(function () use ($invoicemetal, $invoicemetalrate, $request, $id, $invoice_id, $branch, $userid, $current_timestamp, $date, $editinvoicebranch, $subtotalmaking, $totalmaking, $producttotalmaking) {
 
                 foreach (DB::table('tbl_invoice_details')->where('invoice_id', $id)->get() as $rowinvoicedetail) {
 
@@ -203,6 +216,7 @@ class Editinvoice1Controller extends PageController
                     'metalozrate' => (float) $request->input('metalozrate'),
                     'metalgrate' => (float) $request->input('metalgrate'),
                     'metalexchangerate' => (float) $request->input('metalexchangerate'),
+                    InvoiceMetalRate::INPUT => $invoicemetalrate, // App\Support\InvoiceMetalRate (NULL on a Gold / Mixed invoice)
                     'date' => $date,
                     // FTA plan R1.3: the date of supply (null: the invoice date)
                     'supply_date' => ClassicInvoiceInput::supplyDate($request, $date),
@@ -330,7 +344,9 @@ class Editinvoice1Controller extends PageController
                         'creator' => $userid,
                         'invoice_id' => $invoice_id,
                         'edited_at' => $current_timestamp,
-                    ], DocumentFixing::requestLines($request), $request->input('invoicetype'));
+                    ], DocumentFixing::requestLines($request), $request->input('invoicetype'),
+                    // a non-gold invoice's fixing at its own metal rate (App\Support\InvoiceMetalRate)
+                    InvoiceMetalRate::fixingRates($invoicemetal, $invoicemetalrate));
                 }
 
                 $paymentmethod = (array) $request->input('paymentmethod', []);

@@ -334,9 +334,10 @@ class OpeningFixUnfixHedgeTest extends TestCase
         $id = $this->classicBarPost($bar, ['openingtype' => 1, 'openinghedgetype' => 1, 'metalozrate' => self::OZ_500]);
         $this->assertPricedAt500($id, true);
 
-        // the Edit Fixing page of the hedge fixing opens on the 500.00 rate and the 50,000.00 amount
+        // the (View) Fixing page of the hedge fixing opens on the 500.00 rate and the 50,000.00 amount; it is
+        // not edited on its own (DocumentFixingLockTest)
         $fixing = (int) DB::table('tbl_fix_metal')->where('opening_id', $id)->value('id');
-        $this->get('/editfixing?id='.$fixing)->assertOk()
+        $this->get('/viewfixing?id='.$fixing)->assertOk()
             ->assertSee("getAutoNumericElement('#amount').set(50000", false)
             ->assertSee("getAutoNumericElement('#metalgrate').set(500", false);
     }
@@ -572,10 +573,10 @@ class OpeningFixUnfixHedgeTest extends TestCase
         $this->assertEqualsWithDelta(TransactionMath::gToOz(3.5, self::USD_AED), (float) $fixing->metalozrate, 0.0001);
         $this->assertEqualsWithDelta(3237.5, TransactionMath::fixMetalAmount($fixing->pweight, $fixing->metalozrate, $fixing->exchangerate), 0.05);
 
-        // the Classic Edit Fixing page follows the opening's metal (no Metal select that re-prices it), as the panel does
-        $this->get('/editfixing?id='.$fixing->id)->assertOk()
-            ->assertSee('Metal: Follows Opening #'.$id)
-            ->assertDontSee('id="metalfixmetal"', false);
+        // the Classic Fixing page follows the opening's metal, as the panel does; Edit sends it back there
+        $this->get('/viewfixing?id='.$fixing->id)->assertOk()
+            ->assertSee('Metal: Follows Opening #'.$id);
+        $this->get('/editfixing?id='.$fixing->id)->assertRedirect('/viewfixing?id='.$fixing->id);
     }
 
     public function test_the_classic_pages_show_and_save_the_settings(): void

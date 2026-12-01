@@ -15,7 +15,9 @@ use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\BillMetalRate;
 use App\Support\ClosingDate;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\PostedDocument;
@@ -393,6 +395,9 @@ class ViewBill extends ViewRecord
                     ->components([
                         TextEntry::make('id')->label('Bill #')->weight('bold'),
                         TextEntry::make('billrefnumber')->label('Bill Ref')->placeholder('-'),
+                        // App\Support\DocumentMetal: the bill's one metal, "Mixed" for an old bill of several
+                        TextEntry::make('metal_type_id')->label('Metal')->badge()->color('gray')
+                            ->state(fn (Bill $record) => DocumentMetal::label($record->metal_type_id)),
                         TextEntry::make('billtype')->label('Type')->badge()
                             ->formatStateUsing(fn ($state) => (int) $state === 2 ? 'Fix' : 'Unfix')
                             ->color(fn ($state) => (int) $state === 2 ? 'success' : 'danger'),
@@ -412,11 +417,18 @@ class ViewBill extends ViewRecord
                             ->state(fn (Bill $record) => fetchcurrencyabb($record->currency)),
                         TextEntry::make('exchangerate')->label('Exchange Rate')
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
+                        // a bill of a metal other than Gold shows its own metal rate instead of the gold rates (App\Support\BillMetalRate)
+                        TextEntry::make('metal_rate')->label(fn (Bill $record) => BillMetalRate::label($record->metal_type_id))
+                            ->visible(fn (Bill $record) => BillMetalRate::applies($record->metal_type_id))
+                            ->state(fn (Bill $record) => number_format((float) BillMetalRate::of($record), $rate).' '.BillMetalRate::currency().'/g'),
                         TextEntry::make('metalozrate')->label('Rate (Ounce)')
+                            ->hidden(fn (Bill $record) => BillMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' $'),
                         TextEntry::make('metalgrate')->label('Rate (g)')
+                            ->hidden(fn (Bill $record) => BillMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' AED'),
                         TextEntry::make('metalexchangerate')->label('Exchange Rate ($/AED)')
+                            ->hidden(fn (Bill $record) => BillMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
                         TextEntry::make('barcoding')->label('Barcoding Status')->badge()
                             ->state(fn (Bill $record) => str_contains(checkbarcodingstatusbyinid(BillsTable::IN_TYPE, $record->getKey()), 'In-complete') ? 'In-complete' : 'Complete')

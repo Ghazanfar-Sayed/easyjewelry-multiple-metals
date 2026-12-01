@@ -53,7 +53,7 @@ final class DocumentHedgeVoucher
      * The voucher pages of a document: one per fixing direction (a hedge raises one direction, so normally one).
      *
      * @return list<array{type: int, title: string, prefix: string, number: string, rows: list<array{desc: string, metal: string, pweight: float, amount: float}>,
-     *     pweight: float, amount: float, metals: list<array{label: string, pweight: float}>, currency: string, ozrate: float, gramrate: float,
+     *     pweight: float, amount: float, metals: list<array{label: string, pweight: float}>, currency: string, ozrate: float, gramrate: float, ratemetal: string|null,
      *     net: array{metals: list<array{label: string, credited: bool, pweight: float}>, money: array{credited: bool, amount: float}, currency: string}}>
      */
     public static function pages(string $kind, ?object $document): array
@@ -100,11 +100,25 @@ final class DocumentHedgeVoucher
                 'currency' => (string) fetchcurrencyabb($first->currency ?? $document->currency ?? 1),
                 'ozrate' => (float) ($first->metalozrate ?? 0),
                 'gramrate' => PrintGoldRate::gram($first),
+                // a page of one metal other than Gold (a non-gold bill's / invoice's hedge, App\Support\DocumentMetalRate) prints that
+                // metal's rate per pure gram, not a gold ounce rate: the metal's name, else null
+                'ratemetal' => self::rateMetal($group),
                 'net' => $net,
             ];
         }
 
         return $pages;
+    }
+
+    /** The metal name of a voucher page whose fixings are all of one metal other than Gold, else null. */
+    private static function rateMetal(iterable $fixings): ?string
+    {
+        $metals = [];
+        foreach ($fixings as $fixing) {
+            $metals[(int) ($fixing->metal_type_id ?? self::GOLD) ?: self::GOLD] = true;
+        }
+
+        return count($metals) === 1 && ! isset($metals[self::GOLD]) ? self::metalName((int) array_key_first($metals)) : null;
     }
 
     /**

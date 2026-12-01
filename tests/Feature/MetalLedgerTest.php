@@ -373,12 +373,12 @@ class MetalLedgerTest extends TestCase
         ])->assertRedirect();
         $this->assertSame(Metal::GOLD, (int) DB::table('tbl_fix_metal')->where('id', $fixing->id)->value('metal_type_id'));
 
-        // a fixing raised from a document has no Metal select: an edit leaves its stored metal alone
+        // a fixing raised from a document is not edited on its own (DocumentFixingLockTest): its metal stays
         DB::table('tbl_fix_metal')->where('id', $fixing->id)->update(['bill_id' => $this->mixedBill, 'metal_type_id' => $this->silver]);
         $this->actingAs($admin)->post('/editfixing?id='.$fixing->id, [
             'saveeditfixmetal' => 1, 'typefixmetal' => 1, 'date' => '10/04/2026', 'party' => $party,
             'currency' => 1, 'exchangeratefixmetal' => 1, 'pweight' => 7, 'amount' => 70, 'fixmetalbranch' => $this->branch,
-        ])->assertRedirect();
+        ])->assertForbidden();
         $this->assertSame($this->silver, (int) DB::table('tbl_fix_metal')->where('id', $fixing->id)->value('metal_type_id'));
 
         // trading positions are Gold only: a silver one is refused, the form (no metal) stores Gold

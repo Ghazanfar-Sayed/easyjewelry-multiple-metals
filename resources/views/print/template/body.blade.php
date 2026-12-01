@@ -101,9 +101,14 @@
 
     @if ($wholesale && $section('gold_rate_line'))
         <div style="text-align:center;margin:8px 0">
+            @if (\App\Support\InvoiceMetalRate::applies($rowinvoice->metal_type_id ?? null))
+                {{-- an invoice of one metal other than Gold has no ounce rate: its own metal rate (App\Support\InvoiceMetalRate) --}}
+                <b>{{ \App\Support\Metal::label($rowinvoice->metal_type_id) }} {{ pt('Rate @') }} {{ \App\Support\InvoiceMetalRate::currency() }} {{ number_format((float) \App\Support\InvoiceMetalRate::of($rowinvoice), $aacc) }}/{{ pt('pure g') }}</b>
+            @else
             <b>$ {{ number_format((float) ($rowinvoice->metalozrate ?? 0), $aacc) }}/{{ pt('Oz') }}</b>
             &nbsp;&nbsp;
             <b>{{ pt('AED') }} {{ number_format($gramrate, $aacc) }}/{{ pt('g') }}</b>
+            @endif
         </div>
     @endif
 

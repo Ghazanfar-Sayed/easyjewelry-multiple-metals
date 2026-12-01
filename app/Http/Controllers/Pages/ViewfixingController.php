@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\DocumentFixing;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,9 @@ class ViewfixingController extends PageController
         // viewfixing.php referenced $rowfixmetalid->Auto_increment without ever querying it (empty value)
         $rowfixmetalid = null;
 
-        return view('pages.viewfixing', compact('id', 'roweditfixmetal', 'branch', 'rowfixmetalid') + ['pagebranch' => $branch]);
+        // a fixing raised by a bill / invoice / opening: why it has no Edit / Delete
+        $fixingOwner = DocumentFixing::owner($roweditfixmetal);
+
+        return view('pages.viewfixing', compact('id', 'roweditfixmetal', 'branch', 'rowfixmetalid', 'fixingOwner') + ['pagebranch' => $branch]);
     }
 }

@@ -65,7 +65,10 @@ class ViewFixMetal extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            EditAction::make()->color('warning'),
+            // a fixing raised by a bill / invoice / opening changes with that document only
+            EditAction::make()->color('warning')
+                ->disabled(fn () => DocumentFixing::owner($this->getRecord()) !== null)
+                ->tooltip(fn () => ($owner = DocumentFixing::owner($this->getRecord())) !== null ? DocumentFixing::lockMessage($owner) : null),
             DocumentViewActions::hedgeVoucher('fixing', (int) $this->getRecord()->getKey()),
             Action::make('log')
                 ->label('Audit Log')

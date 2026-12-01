@@ -230,7 +230,7 @@
 
         <br>
         <div style="text-align: center;">
-            <span style="font-size:small"><strong> {{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format((float) $rowbill->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format($gramrate, $amountaccuracy) }}/{{ pt('g') }}</strong></span>
+            <span style="font-size:small"><strong> @include('print.partials.bill-rate-text', ['rateBill' => $rowbill, 'rateAccuracy' => $amountaccuracy, 'rateGram' => $gramrate])</strong></span>
         </div>
         <br>
 

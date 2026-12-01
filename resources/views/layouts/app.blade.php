@@ -2574,6 +2574,12 @@ $(document).ready(function(){
   // value in the party's currency at that point and others in the base currency, so the page
   // passes its own exchange rate when — and only when — its own formula divides by one.
   window.ejKaratValue = function ($row, fallback, exchangerate) {
+    // a purchase bill / sales invoice of one non-gold metal prices it at its own rate box (#billmetalrate /
+    // #invoicemetalrate, App\Support\DocumentMetalRate), whatever its hidden gold Rate (Ounce) holds
+    if (window.ejDocumentMetalRateBox().length && ! window.ejIsGoldRow($row)) {
+      return window.ejMetalValue($row, fallback, arguments.length > 2 ? exchangerate : undefined);
+    }
+
     // Rate (Ounce) = 0 means this document is not pricing gold at all — an Unfix bill or
     // invoice, where only the making is charged and the metal stays an open position with the
     // party. The document says so explicitly, so the karat rate must not price it anyway.
@@ -2620,17 +2626,35 @@ $(document).ready(function(){
     return metal === undefined || metal === null || metal === '' || Number(metal) === window.ejGoldMetal;
   };
 
+  // A purchase bill / sales invoice of one metal other than Gold (App\Support\DocumentMetalRate) has its own
+  // rate box, .ej-document-metal-rate (#billmetalrate / #invoicemetalrate, partials/document-metal-rate): the
+  // price of one pure gram of its metal in the base currency, pre-filled from Metal Types and editable per
+  // document. Its lines are priced at it (0 = not priced: an Unfix document W/O Hedge, see ejApplyFixType())
+  // instead of the Metal Types rate.
+  window.ejDocumentMetalRateBox = function () {
+    return $('.ej-document-metal-rate').first();
+  };
+  window.ejBillMetalRateBox = window.ejDocumentMetalRateBox;
+
   window.ejMetalValue = function ($row, fallback, exchangerate) {
     if (window.ejIsGoldRow($row)) {
       return window.ejNum(fallback);
     }
 
-    var $ounce = $('#metalozrate');
-    if ($ounce.length && ! (window.ejNum($ounce.val()) > 0)) {
-      return window.ejNum(fallback); // Unfix: no metal is valued
+    var $billRate = window.ejDocumentMetalRateBox();
+    var rate;
+
+    if ($billRate.length) {
+      rate = window.ejNum($billRate.val());
+    } else {
+      var $ounce = $('#metalozrate');
+      if ($ounce.length && ! (window.ejNum($ounce.val()) > 0)) {
+        return window.ejNum(fallback); // Unfix: no metal is valued
+      }
+
+      rate = Number(window.ejMetalTypeRates[String($row.find('.pmetaltype').val())] || 0);
     }
 
-    var rate = Number(window.ejMetalTypeRates[String($row.find('.pmetaltype').val())] || 0);
     var value = window.ejNum($row.find('.ppweight').val()) * rate;
     var ex = exchangerate === undefined ? 0 : window.ejNum(exchangerate);
 
@@ -2795,11 +2819,14 @@ $(document).ready(function(){
     if (! $note.length) {
       $note = $('<small class="ej-hedge-note d-block text-muted"></small>').insertAfter($hedge);
     }
+    // a bill / invoice of a metal other than Gold hedges at its own metal rate (.ej-document-metal-rate data-metal="Silver")
+    var metal = window.ejDocumentMetalRateBox().data('metal');
+    var rateName = metal ? 'the ' + metal + ' rate' : 'the Rate (Ounce)';
     $note.removeClass('text-danger').addClass('text-muted')
       .text(fix
-        ? (bill ? 'Hedge sells the metal back at the Rate (Ounce): the supplier is owed the grams'
-          : 'Hedge buys the metal back at the Rate (Ounce): the customer owes the grams')
-        : 'Hedge fixes the gold at the Rate (Ounce)');
+        ? (bill ? 'Hedge sells the metal back at ' + rateName + ': the supplier is owed the grams'
+          : 'Hedge buys the metal back at ' + rateName + ': the customer owes the grams')
+        : 'Hedge fixes the ' + (metal ? String(metal).toLowerCase() : 'gold') + ' at ' + rateName);
   };
 
   window.ejApplyFixType = function () {
@@ -2828,10 +2855,33 @@ $(document).ready(function(){
     $('#metalozrate, #metalgrate').prop('readonly', unpriced).toggleClass('ej-rate-locked', unpriced);
     $('.ej-karat-link').prop('disabled', unpriced);   // an unpriced Unfix document prices no gold either way
 
+    // a non-gold bill's / invoice's own metal rate follows the same rule as Rate (Ounce): 0 and locked on an
+    // Unfix document W/O Hedge, back to the rate it had (else its Metal Types rate) on Fix / Hedge
+    var $metalRate = window.ejDocumentMetalRateBox();
+    if ($metalRate.length) {
+      var metalElement = AutoNumeric.getAutoNumericElement($metalRate[0]);
+      var setMetal = function (value) { metalElement ? metalElement.set(value) : $metalRate.val(value); };
+
+      if (unpriced) {
+        if (window.ejNum($metalRate.val()) > 0) {
+          $metalRate.data('ej-fix-rate', window.ejNum($metalRate.val()));
+        }
+        setMetal(0);
+      } else if (! (window.ejNum($metalRate.val()) > 0)) {
+        setMetal(window.ejNum($metalRate.data('ej-fix-rate')) || window.ejNum($metalRate.data('default')));
+      }
+      $metalRate.prop('readonly', unpriced).toggleClass('ej-rate-locked', unpriced);
+    }
+
     $oz.trigger('change');   // recomputes Rate (g) and every line of the document
   };
 
   $(document).on('change', '#invoicetype, #billtype, #salesreturntype, #purchasereturntype, #invoicehedgetype, #billhedgetype', window.ejApplyFixType);
+
+  // a non-gold bill's / invoice's metal rate typed: every line is priced again by the page's own handler (it listens to #metalozrate)
+  $(document).on('change keyup', '.ej-document-metal-rate', function () {
+    $('#metalozrate').trigger('change');
+  });
 
   // every page with a Hedge select (entry and edit) opens with the rule shown, after its own ready
   // handlers have filled the selects

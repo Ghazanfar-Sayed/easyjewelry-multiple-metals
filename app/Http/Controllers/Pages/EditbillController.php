@@ -8,6 +8,8 @@ use App\Support\BillImport;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
 use App\Support\DocumentFixing;
+use App\Support\BillMetalRate;
+use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\MakingVat;
@@ -37,6 +39,25 @@ class EditbillController extends PageController
         return [$sessionbranch, $id, $roweditbill, $branch];
     }
 
+    /**
+     * The bill's metal for the edit pages (App\Support\DocumentMetal): `billmetal` (int|null — null = Mixed, an old
+     * bill of several metals), `billmetalneeded` (always false: an edit never changes the metal), `billmetallabel`,
+     * `billmetaloptions` (id => name of the branch's metals) and `billmetalrate` (a non-gold bill's metal rate, its stored
+     * one else its metal's Metal Types rate: App\Support\BillMetalRate; null on Gold / Mixed). Shared by editbillwholesale and viewbill.
+     *
+     * @return array{billmetal: int|null, billmetalneeded: bool, billmetallabel: string, billmetaloptions: array<int, string>, billmetalrate: float|null}
+     */
+    public static function billMetalVars(object $roweditbill): array
+    {
+        return [
+            'billmetal' => DocumentMetal::stored($roweditbill->metal_type_id ?? null),
+            'billmetalneeded' => false,
+            'billmetallabel' => DocumentMetal::label($roweditbill->metal_type_id ?? null),
+            'billmetaloptions' => DocumentMetal::choices($roweditbill->branch ?? null),
+            'billmetalrate' => BillMetalRate::of($roweditbill),
+        ];
+    }
+
     public function index(Request $request)
     {
         [$sessionbranch, $id, $roweditbill, $branch] = $this->loadBill($request);
@@ -52,7 +73,7 @@ class EditbillController extends PageController
         $editpaymentdetails = DB::table('tbl_transaction_currency')->where('billidpaid', $id)->get();
 
         // 'branch' is clobbered by the global view composer (Legacy::vars()), so the bill branch travels as $pagebranch too
-        return view('pages.editbill', compact('sessionbranch', 'id', 'roweditbill', 'branch', 'entersubdetailstype', 'editbilldetails', 'editpaymentdetails') + ['pagebranch' => $branch]);
+        return view('pages.editbill', compact('sessionbranch', 'id', 'roweditbill', 'branch', 'entersubdetailstype', 'editbilldetails', 'editpaymentdetails') + ['pagebranch' => $branch] + self::billMetalVars($roweditbill));
     }
 
     public function store(Request $request)
@@ -72,9 +93,22 @@ class EditbillController extends PageController
             return back();
         }
 
+        // App\Support\DocumentMetal: the lines must be of the bill's metal, which an edit never changes
+        // (a Mixed bill — NULL, lines of several metals from before the rule — keeps today's rules)
+        if (($metalError = DocumentMetal::editError($roweditbill->metal_type_id ?? null, (array) $request->input('item_id', []))) !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
+        }
+
+        // App\Support\BillMetalRate: a bill of a metal other than Gold is priced at its own metal rate (posted as metal_rate)
+        $billmetalid = $roweditbill->metal_type_id ?? null;
+        if (($rateError = BillMetalRate::error($billmetalid, $request->input(BillMetalRate::INPUT), $request->input('billtype'), $request->input('billhedgetype'))) !== null) {
+            return swal_redirect('Please try again !', $rateError)->withInput();
+        }
+        $billmetalrate = BillMetalRate::forSave($billmetalid, $request->input(BillMetalRate::INPUT));
+
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
         // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
-        if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateeditbill')) !== null) {
+        if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateeditbill', BillMetalRate::hedgeRate($billmetalid, $request->input(BillMetalRate::INPUT), $request->input('metalozrate', 0)))) !== null) {
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
         ClassicDocumentInput::normalize($request, 'bill', 'exchangerateeditbill');
@@ -118,7 +152,7 @@ class EditbillController extends PageController
 
         try {
             DB::transaction(function () use (
-                $request, $id, $branch, $userid, $editbillbranch, $date, $producttotalmaking, $totalmaking, $bill_id,
+                $billmetalid, $billmetalrate, $request, $id, $branch, $userid, $editbillbranch, $date, $producttotalmaking, $totalmaking, $bill_id,
                 $item_id, $productdesc, $productpurity, $productqty, $productgweight, $productpweight, $productunitmaking,
                 $productsubtotal, $productvat, $producttotal, $productbarcodeable, $dproductid, $countrowtypes,
                 $dgweight, $dgweighttag, $dremarks, $dlocation, $paymentmethod, $paymentbank, $paymentamount
@@ -160,6 +194,7 @@ class EditbillController extends PageController
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                    BillMetalRate::INPUT => $billmetalrate, // App\Support\BillMetalRate (NULL on a Gold / Mixed bill)
                     'date' => $date,
                     'party' => $request->input('party'),
                     'currency' => $request->input('currency'),
@@ -275,7 +310,7 @@ class EditbillController extends PageController
                         'branch' => $editbillbranch,
                         'creator' => $userid,
                         'bill_id' => $bill_id,
-                    ], DocumentFixing::requestLines($request), $request->input('billtype'));
+                    ], DocumentFixing::requestLines($request), $request->input('billtype'), BillMetalRate::fixingRates($billmetalid, $billmetalrate));
                 }
 
                 if (count($paymentmethod) > 0) {

@@ -21,6 +21,7 @@ use App\Services\JournalEntryService;
 use App\Services\MetalRates;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
+use App\Support\DocumentFixing;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
 use App\Support\Legacy;
@@ -174,6 +175,13 @@ class AjaxController extends Controller
             $row->metal_type_id = Metal::normalise($item->metal_type_id ?? null);
         }
 
+        // added: a document of one metal (App\Support\DocumentMetal) asks with ?metal= — an item (7) or a barcode (8)
+        // of another metal is not found (null), as its pickers do not offer it
+        if ($row && ($type === 7 || $type === 8) && filled($request->input('metal'))
+            && Metal::normalise($type === 7 ? ($row->metal_type_id ?? null) : $row->metal_type_id) !== Metal::normalise($request->input('metal'))) {
+            $row = null;
+        }
+
         if ($row && $type === 6) {
             // the edit modal pre-selects the metals the branch trades
             $row->metal_types = DB::table('tbl_branch_metal_type')->where('branch_id', $row->id)->pluck('metal_type_id')->map(fn ($id) => (int) $id)->all();
@@ -258,6 +266,10 @@ class AjaxController extends Controller
         // E-invoicing register: a posted invoice, debit note, bill, expense or return is final, for everyone
         if (($postedError = PostedDocument::legacyTypeError($type, $id)) !== null) {
             return response()->json(['title' => 'Not deleted !', 'message' => $postedError], 422);
+        }
+        // a fixing raised by a bill / invoice / opening goes with that document only
+        if ($type === LegacyDeleter::FIX_METAL && ($owner = DocumentFixing::ownerOf($id)) !== null) {
+            return response()->json(['title' => 'Not deleted !', 'message' => DocumentFixing::lockMessage($owner)], 422);
         }
         // FTA plan F16: an invoice, return or bill is voided with a reason (kept in tbl_voided_document)
         VoidRegister::setReason($request->input('void_reason'));

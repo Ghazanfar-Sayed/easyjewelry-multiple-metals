@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Services\BranchStockPull;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\Metal;
 use Filament\Forms\Components\Select;
@@ -96,12 +97,20 @@ class ItemPicker
      * The search's exact barcode in stock in other branches, as T<id> options (BranchStockPull).
      *
      * @param  array<string>  $exclude  T<id> values already on other lines
+     * @param  int|null  $metal  only the barcodes of that metal's items (App\Support\DocumentMetal; null = no filter)
      * @return array<string, string>
      */
-    public static function searchOtherBranches(string $search, int|string|null $branch, array $exclude = []): array
+    public static function searchOtherBranches(string $search, int|string|null $branch, array $exclude = [], ?int $metal = null): array
     {
+        $rows = BranchStockPull::elsewhere($search, $branch);
+        $allowed = $metal === null || $rows->isEmpty() ? null
+            : DocumentMetal::whereLineItems(DB::table('tbl_item_barcode')->whereIn('id', $rows->pluck('id')->all()), $metal)->pluck('id')->map(fn ($id) => (int) $id)->all();
+
         $results = [];
-        foreach (BranchStockPull::elsewhere($search, $branch) as $row) {
+        foreach ($rows as $row) {
+            if ($allowed !== null && ! in_array((int) $row->id, $allowed, true)) {
+                continue;
+            }
             if (! in_array(self::OTHER_BRANCH.$row->id, $exclude, true)) {
                 $results[self::OTHER_BRANCH.$row->id] = BranchStockPull::label($row);
             }
@@ -139,8 +148,10 @@ class ItemPicker
      * @param  array<string>  $exclude  encoded values to leave out (already chosen in other rows)
      * @param  array<int>  $includeBarcodeIds  barcodes to offer even though they are no longer
      *                                          available (the ones already on the document being edited)
+     * @param  int|null  $metal  the document's one metal (App\Support\DocumentMetal): only that metal's barcodes and
+     *                           items; null = a Mixed / not yet chosen document, no further filter
      */
-    public static function search(string $search, int|string|null $branch, int $type = self::TYPE_DEFAULT, array $exclude = [], array $includeBarcodeIds = [], int $limit = 50): array
+    public static function search(string $search, int|string|null $branch, int $type = self::TYPE_DEFAULT, array $exclude = [], array $includeBarcodeIds = [], int $limit = 50, ?int $metal = null): array
     {
         $search = trim($search);
         $like = '%'.$search.'%';
@@ -177,6 +188,7 @@ class ItemPicker
         if (($traded = Metal::tradedItemIds($branch)) !== null) {
             $query->where(fn ($q) => $includeBarcodeIds === [] ? $q->whereIn('item_id', $traded) : $q->whereIn('item_id', $traded)->orWhereIn('id', $includeBarcodeIds));
         }
+        DocumentMetal::whereLineItems($query, $metal);
         if ($search !== '') {
             $query->where(fn ($q) => $q->where('barcode', 'like', $like)
                 ->orWhere('description', 'like', $like)
@@ -196,8 +208,8 @@ class ItemPicker
             return $results;
         }
 
-        $items = function (int $barcodeable, string $kind) use ($search, $like, $limit, $excludedItems, $branch) {
-            $query = Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', $barcodeable), $branch);
+        $items = function (int $barcodeable, string $kind) use ($search, $like, $limit, $excludedItems, $branch, $metal) {
+            $query = DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', $barcodeable), $branch), $metal);
             if ($search !== '') {
                 $query->where(fn ($q) => $q->where('item_code', 'like', $like)->orWhere('description', 'like', $like));
             }

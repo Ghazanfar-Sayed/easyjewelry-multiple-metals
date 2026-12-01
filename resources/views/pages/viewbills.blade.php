@@ -22,6 +22,7 @@
 @endpush
 
 @section('content')
+@php($metalcols = $showmetal ? 1 : 0)
   <!-- Content Wrapper. Contains page content -->
   <div class="content-wrapper">
     <!-- Content Header (Page header) -->
@@ -46,6 +47,20 @@
           <a type="button" class="btn btn-warning btn-flat" style="float:right;margin-right:2px" href="{{ url('/enterbillwholesale'.$branchgetid) }}">Enter Bill Wholesale</a>
         </div>
         <div class="card-body">
+
+        @if ($showmetal)
+          {{-- App\Support\DocumentMetal: the bills of one metal, or the old Mixed ones --}}
+          <form method="get" action="{{ url('/viewbills') }}" class="form-inline mb-3" id="billmetalfilter">
+            <label for="billmetal" class="mr-2"><b>Metal</b></label>
+            <select name="metal" id="billmetal" class="form-control" onchange="this.form.submit()">
+              <option value="">All metals</option>
+              @foreach ($metals as $metalid => $label)
+                <option value="{{ $metalid }}" @selected($metal === $metalid)>{{ $label }}</option>
+              @endforeach
+              <option value="{{ \App\Http\Controllers\Pages\ViewbillsController::MIXED }}" @selected($metal === \App\Http\Controllers\Pages\ViewbillsController::MIXED)>{{ \App\Support\DocumentMetal::MIXED }}</option>
+            </select>
+          </form>
+        @endif
 
         <!-- Numerical Filter Box -->
         <div class="row mb-3 p-3 bg-light border rounded">
@@ -99,6 +114,7 @@
                     <th>Purchaser</th>
                     <th>Creator</th>
                     <th>Branch</th>
+                    @if ($showmetal)<th>Metal</th>@endif
                     <th>Created</th>
                     <th>Edited</th>
                     <th>Attachment(s)</th>
@@ -130,6 +146,7 @@
                             <td><b>{{ fetchusername($rowbill->purchaser) }}</b></td>
                             <td>{{ fetchusername($rowbill->creator) }}</td>
                             <td><b>{{ $r['branch_name'] }}</b></td>
+                            @if ($showmetal)<td>{{ $r['metal'] }}</td>@endif
 
                             {{-- Created Date --}}
                             <td>{{ $r['created'] }}</td>
@@ -184,7 +201,7 @@
                     <td id="gt_pw">0.00 g</td>
                     <td id="gt_making">0.00</td>
                     <td id="gt_total">0.00</td>
-                    <td colspan="13"></td>
+                    <td colspan="{{ 13 + $metalcols }}"></td>
                 </tr>
             </tfoot>
 
@@ -324,17 +341,21 @@ $(document).ready (function (){
         return true;
     });
 
+    // the Metal column (after Branch) when more than one metal type exists
+    var metalcols = {{ $showmetal ? 1 : 0 }};
+    var exportcolumns = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].concat(metalcols ? [16] : []);
+
     var table = $('#table').DataTable( {
         "scrollX": true,
         "ordering": false,
         "paging": false,
         dom: 'Bfrtip',
         buttons: [
-            { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}, title : 'Metal Purchases' },
-            { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}, title : 'Metal Purchases'  },
-            { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}, title : 'Metal Purchases' },
-            { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}, title : 'Metal Purchases'  },
-            { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}, title : 'Metal Purchases'  }
+            { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: exportcolumns}, title : 'Metal Purchases' },
+            { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: exportcolumns}, title : 'Metal Purchases'  },
+            { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: exportcolumns}, title : 'Metal Purchases' },
+            { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: exportcolumns}, title : 'Metal Purchases'  },
+            { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: exportcolumns}, title : 'Metal Purchases'  }
         ],
         "drawCallback": function (settings) {
             var api = this.api();
@@ -401,12 +422,12 @@ $(document).ready (function (){
                             '<td>' + monthPW.toFixed(3) + ' g</td>' +
                             '<td>' + monthMaking.toFixed(2) + '</td>' +
                             '<td>' + monthTotal.toFixed(2) + '</td>' +
-                            '<td colspan="13"></td>' +
+                            '<td colspan="' + (13 + metalcols) + '"></td>' +
                         '</tr>').insertBefore(row);
                     }
 
                     $('<tr class="month-header-row bg-secondary text-white font-weight-bold">' +
-                        '<td colspan="23" style="font-size:15px;"><i class="fas fa-calendar-alt mr-2"></i>' + month + ' Purchases</td>' +
+                        '<td colspan="' + (23 + metalcols) + '" style="font-size:15px;"><i class="fas fa-calendar-alt mr-2"></i>' + month + ' Purchases</td>' +
                     '</tr>').insertBefore(row);
 
                     lastMonth = month;
@@ -427,7 +448,7 @@ $(document).ready (function (){
                         '<td>' + monthPW.toFixed(3) + ' g</td>' +
                         '<td>' + monthMaking.toFixed(2) + '</td>' +
                         '<td>' + monthTotal.toFixed(2) + '</td>' +
-                        '<td colspan="13"></td>' +
+                        '<td colspan="' + (13 + metalcols) + '"></td>' +
                     '</tr>').insertAfter(row);
                 }
             });

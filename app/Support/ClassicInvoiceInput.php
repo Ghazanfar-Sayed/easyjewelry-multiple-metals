@@ -21,6 +21,9 @@ use Illuminate\Support\Facades\Log;
  *    configured rate — never from the request. What the user typed is kept when it only differs by a
  *    rounding artefact (InvoiceMath::normalizeLine). The results replace the posted fields, so the
  *    controller stores the server's figures. A real difference is logged.
+ *  - metal(): one metal per invoice (App\Support\DocumentMetal, tbl_invoice.metal_type_id) and a
+ *    non-gold invoice's own metal rate (App\Support\InvoiceMetalRate, tbl_invoice.metal_rate); error()
+ *    and normalize() take that metal so a non-gold invoice's hedge check and lines use its rate.
  */
 class ClassicInvoiceInput
 {
@@ -50,8 +53,49 @@ class ClassicInvoiceInput
         'subtotalamountshow' => 'subtotal', 'vatamountshow' => 'vat', 'totalamountshow' => 'total', 'roundingamount' => 'roundingamount',
     ];
 
-    /** Why this post cannot be saved, or null. $rateField: the page's exchange-rate input. */
-    public static function error(Request $request, string $rateField, bool $dateMayBeBlank = false): ?string
+    /**
+     * One metal per invoice: [metal, metal rate, error] of a post.
+     *  - a new invoice ($invoice null): the posted `invoicemetal` when the branch trades it, else the branch's
+     *    only metal, else the one metal of its lines (DocumentMetal::forNew()); lines of another metal refused;
+     *  - an edit ($invoice: the stored tbl_invoice row): its stored metal, never changed; lines of another
+     *    metal refused, a Mixed invoice (NULL) keeps today's rules (DocumentMetal::editError()).
+     * A barcode line counts with its barcode's item (itemIds()). The rate is what tbl_invoice.metal_rate
+     * stores (InvoiceMetalRate::forSave(): NULL on a Gold / Mixed invoice); a non-gold Fix or hedged
+     * invoice that posts its rate needs it above 0 (InvoiceMetalRate::error()).
+     *
+     * @return array{0: int|null, 1: float|null, 2: string|null}
+     */
+    public static function metal(Request $request, int|string|null $branch, ?object $invoice = null): array
+    {
+        $items = self::itemIds($request);
+
+        if ($invoice === null) {
+            [$metal, $error] = DocumentMetal::forNew($branch, $request->input(DocumentMetal::INPUT_INVOICE), $items, 'invoice');
+        } else {
+            $metal = DocumentMetal::stored($invoice->metal_type_id ?? null);
+            $error = DocumentMetal::editError($invoice->metal_type_id ?? null, $items, 'invoice');
+        }
+
+        $rate = $request->input(InvoiceMetalRate::INPUT);
+        $error ??= InvoiceMetalRate::error($metal, $rate, $request->input('invoicetype'), $request->input('invoicehedgetype'));
+
+        return [$metal, $error === null ? InvoiceMetalRate::forSave($metal, $rate) : null, $error];
+    }
+
+    /** The items of the posted lines: item_id[] plus the item of every barcode line's productdetailsid[]. */
+    public static function itemIds(Request $request): array
+    {
+        $kinds = array_values((array) $request->input('productbarcodeable', []));
+        $barcodes = array_filter(array_values((array) $request->input('productdetailsid', [])), fn ($id, $i) => (int) ($kinds[$i] ?? 0) === 1, ARRAY_FILTER_USE_BOTH);
+
+        return DocumentMetal::lineItemIds((array) $request->input('item_id', []), $barcodes);
+    }
+
+    /**
+     * Why this post cannot be saved, or null. $rateField: the page's exchange-rate input. $metal: the
+     * invoice's metal (metal()): a non-gold invoice's hedge is checked against its own metal rate.
+     */
+    public static function error(Request $request, string $rateField, bool $dateMayBeBlank = false, mixed $metal = null): ?string
     {
         $party = (int) $request->input('party');
         // FTA plan F8: a debit note is not edited — it is voided and issued again
@@ -115,7 +159,9 @@ class ClassicInvoiceInput
         }
 
         // a hedged invoice needs a rate: its fixing is priced at it (App\Support\HedgeFixing)
-        if (($hedgeError = HedgeFixing::error($request->input('invoicetype'), $request->input('invoicehedgetype'), $request->input('metalozrate', 0), 'invoice')) !== null) {
+        // — a non-gold invoice's own metal rate (App\Support\InvoiceMetalRate)
+        $hedgeRate = InvoiceMetalRate::hedgeRate($metal, $request->input(InvoiceMetalRate::INPUT), $request->input('metalozrate', 0));
+        if (($hedgeError = HedgeFixing::error($request->input('invoicetype'), $request->input('invoicehedgetype'), $hedgeRate, 'invoice')) !== null) {
             return $hedgeError;
         }
 
@@ -142,8 +188,10 @@ class ClassicInvoiceInput
      * Work the lines and totals out again and put them in the request (see the class comment).
      *
      * @param  string  $mode  InvoiceMath::RETAIL or InvoiceMath::WHOLESALE
+     * @param  mixed  $metal  the invoice's metal (metal()): a non-gold invoice's lines are priced at its posted
+     *                        metal rate (InvoiceMath header 'metalrate'); null = Gold / Mixed, as before
      */
-    public static function normalize(Request $request, string $mode, string $rateField): void
+    public static function normalize(Request $request, string $mode, string $rateField, mixed $metal = null): void
     {
         $ids = array_values((array) $request->input('item_id', []));
         $catalogue = DB::table('tbl_item')->whereIn('id', array_map('intval', $ids))->get(['id', 'taxable', 'karat'])->keyBy('id');
@@ -158,7 +206,9 @@ class ClassicInvoiceInput
         $items = [];
         foreach ($ids as $i => $id) {
             $item = $catalogue[(int) $id] ?? null;
-            $row = ['taxable' => $item->taxable ?? 1, 'karat' => $item->karat ?? '', 'tax_code' => TaxCodeOverride::clean($codes[$i] ?? null)];
+            // the item tells the maths the line's metal (KaratPricing: only a Gold line takes a gold / karat rate,
+            // another metal its own rate per pure gram, as window.ejKaratValue() does on the page)
+            $row = ['item_id' => (int) $id, 'taxable' => $item->taxable ?? 1, 'karat' => $item->karat ?? '', 'tax_code' => TaxCodeOverride::clean($codes[$i] ?? null)];
             foreach (self::LINES as $field => $key) {
                 $row[$key] = $posted[$field][$i] ?? 0;
             }
@@ -179,6 +229,9 @@ class ClassicInvoiceInput
             'roundingamount' => $request->input('roundingamount', 0),
             'credit' => $request->input('credit', 0),
             'payments' => [],
+            // a non-gold invoice's own metal rate (App\Support\InvoiceMetalRate; not posted on a Gold / Mixed one)
+            'metal_type_id' => $metal,
+            InvoiceMetalRate::INPUT => $request->input(InvoiceMetalRate::INPUT),
         ], $mode);
 
         $merge = [];

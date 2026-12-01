@@ -11,6 +11,8 @@ use App\Filament\Support\BillMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\RefusesVoidedEdit;
+use App\Support\BillMetalRate;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Notifications\Notification;
@@ -47,6 +49,9 @@ class EditBill extends EditRecord
     /** Set by handleRecordUpdate: legacy redirected to the barcode page when piece rows were posted. */
     public int $savedBarcodes = 0;
 
+    /** The bill's metal (tbl_bill.metal_type_id, App\Support\DocumentMetal); null = Mixed, an old bill of several metals. Never changed by an edit. */
+    public ?int $billMetal = null;
+
     public static function canAccess(array $parameters = []): bool
     {
         return LegacyAccess::allows(static::$legacyPage);
@@ -58,6 +63,7 @@ class EditBill extends EditRecord
         $this->refuseVoided('bill'); // FTA plan R1.6
 
         validatepermission(Legacy::sessionBranch(), $this->getRecord()->branch);
+        $this->billMetal = DocumentMetal::stored($this->getRecord()->metal_type_id);
 
         if ($this->isLocked()) {
             Notification::make()->danger()->title('Bill #'.$this->getRecord()->getKey().' cannot be edited')
@@ -73,6 +79,12 @@ class EditBill extends EditRecord
         return validateeditanddeletein(BillWriter::IN_TYPE, (int) $this->getRecord()->getKey());
     }
 
+    /** "Gold", "Silver", … or "Mixed" (DocumentMetal::label()). */
+    public function billMetalLabel(): string
+    {
+        return DocumentMetal::label($this->billMetal);
+    }
+
     public function form(Schema $schema): Schema
     {
         return BillForm::configure($schema, static::$variant);
@@ -81,6 +93,8 @@ class EditBill extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data[HedgeVoucherMessage::FIELD] = HedgeVoucherMessage::fill($data[HedgeVoucherMessage::FIELD] ?? null);
+        // a non-gold bill's metal rate: the stored one, else its metal's Metal Types rate (App\Support\BillMetalRate)
+        $data[BillMetalRate::INPUT] = BillMetalRate::of($this->getRecord());
 
         return $data + BillWriter::load((int) $data['id']);
     }
@@ -89,6 +103,8 @@ class EditBill extends EditRecord
     {
         $data['branch'] = (int) $this->getRecord()->branch;
         $data['id'] = (int) $this->getRecord()->getKey();
+        // the bill's metal (never changed by an edit): a non-gold bill's lines are priced at its metal rate
+        $data['metal_type_id'] = $this->getRecord()->metal_type_id;
 
         return BillWriter::normalize($data, static::$variant, 'edit');
     }

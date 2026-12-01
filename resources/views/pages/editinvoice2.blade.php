@@ -77,6 +77,7 @@
                 <div class="col-md-1">
                   <h3 class="card-title" style="float:right"><b><span class="branchnameeditinvoice">{{ fetchbranchname($branch) }}</span></b></h3>
                   <input style="display:none" name="editinvoicebranch" value="{{ $branch }}"/>
+                  @include('partials.document-metal-badge', ['metalLabel' => $invoicemetallabel, 'metalChangeable' => false])
                 </div>
 
                 </div>
@@ -113,7 +114,7 @@
           <div class="col-md-2" style="visibility:hidden">
               <label>Rate (g)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)" autocomplete="off" required>
+                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)" autocomplete="off" @unless (\App\Support\InvoiceMetalRate::applies($invoicemetal ?? null)) required @endunless>
                   <div class="input-group-append">
                     <span class="input-group-text"><b>AED</b></span>
                   </div>
@@ -131,13 +132,17 @@
           </div>
 
           <div class="col-md-2">
-            <label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            @include('partials.invoice-metal-rate', ['invoicemetal' => $invoicemetal ?? null, 'invoicemetalrate' => $invoicemetalrate ?? null])
+{{-- an invoice of a metal other than Gold: Rate (Ounce) stays, hidden, posting what it always did (App\Support\InvoiceMetalRate) --}}
+<div @if (\App\Support\InvoiceMetalRate::applies($invoicemetal ?? null)) style="display:none" @endif>
+<label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)" autocomplete="off" required>
+                  <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)" autocomplete="off" @unless (\App\Support\InvoiceMetalRate::applies($invoicemetal ?? null)) required @endunless>
                   <div class="input-group-append">
                     <span class="input-group-text"><b>$</b></span>
                   </div>
                 </div>
+</div>
           </div>
 
           </div>

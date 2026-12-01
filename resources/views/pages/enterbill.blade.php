@@ -109,6 +109,8 @@
           <div class="col-md-2">
             <h3 class="card-title" style="float:right"><b><span class="branchnameenterbill">{{ fetchbranchname($branch) }}</span></b></h3>
             <input style="display:none" name="enterbillbranch" value="{{ $branch }}"/>
+            <input type="hidden" name="billmetal" value="{{ $billmetal ?? '' }}"/>{{-- DocumentMetal: the bill's one metal (?metal=) --}}
+            @include('partials.document-metal-badge', ['metalLabel' => $billmetal !== null ? \App\Support\Metal::label($billmetal) : null, 'metalChangeable' => count($billmetaloptions) > 1])
           </div>
 
 
@@ -158,7 +160,7 @@
 
               <label>Rate (g)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" required>
+                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" @unless (\App\Support\BillMetalRate::applies($billmetal ?? null)) required @endunless>
 
                   <div class="input-group-append">
                     <span class="input-group-text"><b>AED</b></span>
@@ -185,9 +187,12 @@
 
           <div class="col-md-2" >
 
+@include('partials.bill-metal-rate', ['billmetal' => $billmetal ?? null, 'billmetalrate' => $billmetalrate ?? null])
+{{-- a bill of a metal other than Gold: Rate (Ounce) stays, hidden, posting what it always did (App\Support\BillMetalRate) --}}
+<div @if (\App\Support\BillMetalRate::applies($billmetal ?? null)) style="display:none" @endif>
 <label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
       <div class="input-group">
-        <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" required>
+        <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" @unless (\App\Support\BillMetalRate::applies($billmetal ?? null)) required @endunless>
 
         <div class="input-group-append">
           <span class="input-group-text"><b>$</b></span>
@@ -195,6 +200,7 @@
           <button type="button" class="btn btn-success btn-sm ej-karat-link" style="white-space:nowrap"><i class="fas fa-link"></i> Karat Rates</button>
         </div>
       </div>
+</div>
 
 </div>
 
@@ -413,6 +419,8 @@
   </div>
   <!-- /.content-wrapper -->
 </form>
+{{-- App\Support\DocumentMetal: choose the branch, then the bill's metal (?branch=&metal=) --}}
+@include('modals.modalchoosebranchmetal', ['wizardUrl' => url('/enterbill'), 'wizardBranch' => $pagebranch, 'wizardMetalNeeded' => $billmetalneeded])
 @endsection
 
 @push('scripts')
@@ -423,19 +431,7 @@ $(document).ready (function (){
 
   var branch = {{ $branch != null ? (int) $branch : 0 }};
 
-  if(branch == 0){
-
-    $('#togopagemodalchoosebranch').val("{{ url('/enterbill') }}?branch=");
-
-
-        $('#choosebranchmodal').modal({
-                backdrop: 'static',
-                keyboard: false
-            });
-
-
-
-  }
+  // no branch yet, or its metal still to be chosen: modals/modalchoosebranchmetal opens by itself (Branch, then Metal type)
 
 
   $('#billpurchaser').val({{ $rowuser->userid }});
@@ -609,7 +605,7 @@ $.ajax({
             html+='<tbody>';
 
             html+='<tr style="border-bottom:2px solid green">';
-            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch) !!}</select></td>';
+            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch, $billmetal) !!}</select></td>';
             html+='<td><input type="text" class="form-control  pdesc " name="productdesc[]" autocomplete="off" placeholder="Description" required ></td>';
             html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required ></td>';
             html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity" required ></td>';

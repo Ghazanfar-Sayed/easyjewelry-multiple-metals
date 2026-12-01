@@ -14,6 +14,8 @@ use App\Models\Invoice;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\ClosingDate;
 use App\Support\DebitNote;
+use App\Support\DocumentMetal;
+use App\Support\InvoiceMetalRate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\PostedDocument;
@@ -297,6 +299,9 @@ class ViewInvoice extends ViewRecord
                     ->components([
                         TextEntry::make('id')->label('Invoice #')->weight('bold'),
                         TextEntry::make('invoicerefnumber')->label('Invoice Ref')->placeholder('-'),
+                        // App\Support\DocumentMetal: the invoice's one metal, "Mixed" for an old invoice of several
+                        TextEntry::make('metal_type_id')->label('Metal')->badge()->color('gray')
+                            ->state(fn (Invoice $record) => DocumentMetal::label($record->metal_type_id)),
                         TextEntry::make('invoicetype')->label('Type')->badge()
                             ->formatStateUsing(fn ($state) => (int) $state === 2 ? 'Fix' : 'Unfix')
                             ->color(fn ($state) => (int) $state === 2 ? 'success' : 'danger'),
@@ -318,11 +323,18 @@ class ViewInvoice extends ViewRecord
                             ->state(fn (Invoice $record) => fetchcurrencyabb($record->currency)),
                         TextEntry::make('exchangerate')->label('Exchange Rate')
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
+                        // an invoice of a metal other than Gold shows its own metal rate instead of the gold rates (App\Support\InvoiceMetalRate)
+                        TextEntry::make('metal_rate')->label(fn (Invoice $record) => InvoiceMetalRate::label($record->metal_type_id))
+                            ->visible(fn (Invoice $record) => InvoiceMetalRate::applies($record->metal_type_id))
+                            ->state(fn (Invoice $record) => number_format((float) InvoiceMetalRate::of($record), $rate).' '.InvoiceMetalRate::currency().'/g'),
                         TextEntry::make('metalozrate')->label('Rate (Ounce)')
+                            ->hidden(fn (Invoice $record) => InvoiceMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' $'),
                         TextEntry::make('metalgrate')->label('Rate (g)')
+                            ->hidden(fn (Invoice $record) => InvoiceMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' AED'),
                         TextEntry::make('metalexchangerate')->label('Exchange Rate ($/AED)')
+                            ->hidden(fn (Invoice $record) => InvoiceMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
                     ]),
 

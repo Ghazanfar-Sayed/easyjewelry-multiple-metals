@@ -110,7 +110,12 @@
 
         <br>
         <div style="text-align: center;">
+            @if (! empty($hv['ratemetal']))
+            {{-- the hedge of a bill of one metal other than Gold: that metal's rate per pure gram, no ounce rate (App\Support\BillMetalRate) --}}
+            | <span><font size="-1"><strong>{{ $hv['ratemetal'] }} {{ pt('Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; {{ \App\Support\BillMetalRate::currency() }} {{ number_format($hv['gramrate'], $hvAmountAccuracy) }}/{{ pt('pure g') }}</strong></font></span>
+            @else
             | <span><font size="-1"><strong>{{ pt('Gold Rate @') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$ {{ number_format($hv['ozrate'], $hvAmountAccuracy) }}/{{ pt('Oz') }} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AED {{ number_format($hv['gramrate'], $hvAmountAccuracy) }}/{{ pt('g') }}</strong></font></span>
+            @endif
         </div>
         <br>
 

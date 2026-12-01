@@ -28,6 +28,11 @@
 
     <!-- Main content -->
     <section class="content">
+      @if (! empty($fixingOwner))
+      <div class="container-fluid">
+        <div class="callout callout-info ej-fixing-owner">{{ \App\Support\DocumentFixing::lockMessage($fixingOwner) }}</div>
+      </div>
+      @endif
 
       <!-- Default box -->
       <div class="card">
@@ -44,6 +49,8 @@
               </div>
 
               <div class="col-md-8">
+                {{-- the fixing's metal; one raised from a document names it (App\Support\DocumentFixing), as Edit Fixing did --}}
+                <span class="text-muted">Metal: {{ \App\Support\DocumentFixing::linkLabel($roweditfixmetal) ?? \App\Support\Metal::label($roweditfixmetal->metal_type_id ?? null) }}</span>
               </div>
 
             <div class="col-md-2">

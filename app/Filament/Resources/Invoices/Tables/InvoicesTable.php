@@ -9,7 +9,10 @@ use App\Filament\Support\VoidActions;
 use App\Models\Invoice;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\DebitNote;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\MetalDocumentSplit;
 use App\Support\PostedDocument;
 use App\Support\VoidedDocument;
 use Filament\Actions\EditAction;
@@ -34,6 +37,9 @@ use Illuminate\Support\Facades\DB;
  */
 class InvoicesTable
 {
+    /** The Metal filter's value for the old invoices of several metals (metal_type_id NULL). */
+    public const MIXED_FILTER = 'mixed';
+
     /** Legacy: select * from tbl_invoice_details where invoice_id = ? group by item_id */
     public static function items(Invoice $invoice): string
     {
@@ -70,6 +76,11 @@ class InvoicesTable
                 VoidActions::statusColumn(),
                 TextColumn::make('invoicerefnumber')->label('Invoice Ref')->searchable(),
                 LegacyList::partyColumn(),
+                // App\Support\DocumentMetal: the invoice's one metal ("Mixed" for an old invoice of several), when the
+                // user's branch trades more than one metal (as the Metal column of Bills)
+                TextColumn::make('metal_type_id')->label('Metal')
+                    ->state(fn (Invoice $record) => DocumentMetal::label($record->metal_type_id))
+                    ->visible(fn () => MetalDocumentSplit::shown(Legacy::sessionBranch())),
                 TextColumn::make('items')->label('Items')->wrap()
                     ->state(fn (Invoice $record) => self::items($record)),
                 LegacyList::quantityColumn(),
@@ -93,6 +104,17 @@ class InvoicesTable
                 LegacyList::dateRangeFilter(),
                 SelectFilter::make('invoicetype')->label('Type')->options([1 => 'Unfix', 2 => 'Fix']),
                 SelectFilter::make('invoicetax')->label('Tax')->options([1 => 'Tax', 2 => 'Tax-Free']),
+                SelectFilter::make('metal_type_id')->label('Metal')
+                    ->options(fn () => Metal::options(Legacy::sessionBranch()) + [self::MIXED_FILTER => DocumentMetal::MIXED])
+                    ->visible(fn () => MetalDocumentSplit::shown(Legacy::sessionBranch()))
+                    ->query(function (Builder $query, array $data) {
+                        $value = $data['value'] ?? null;
+                        if ($value === self::MIXED_FILTER) {
+                            $query->whereNull('metal_type_id');
+                        } elseif (is_numeric($value)) {
+                            $query->where('metal_type_id', (int) $value);
+                        }
+                    }),
             ])
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (Invoice $record) => InvoiceAuditResource::urlForInvoice((int) $record->id), 'info', Heroicon::OutlinedClock)

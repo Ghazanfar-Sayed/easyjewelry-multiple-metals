@@ -241,12 +241,16 @@ if (! function_exists('fetchselectoption')) {
 if (! function_exists('fetchselectitems')) {
     /**
      * Added after the port: the item <option>s of a document's line picker — fetchselectoption('tbl_item',
-     * 'id', 'item_code') limited to the metals the branch trades (App\Support\Metal).
+     * 'id', 'item_code') limited to the metals the branch trades (App\Support\Metal), and to the one
+     * metal of the document when $metal is given (App\Support\DocumentMetal; null = a Mixed / not yet
+     * chosen document, no further filter).
      */
-    function fetchselectitems(int|string|null $branch): string
+    function fetchselectitems(int|string|null $branch, ?int $metal = null): string
     {
         $output = '';
-        foreach (Metal::whereTraded(DB::table('tbl_item'), $branch)->orderBy('id')->get(['id', 'item_code']) as $row) {
+        $query = Metal::whereTraded(DB::table('tbl_item'), $branch);
+        \App\Support\DocumentMetal::whereItems($query, $metal);
+        foreach ($query->orderBy('id')->get(['id', 'item_code']) as $row) {
             $output .= '<option value="'.$row->id.'">'.$row->item_code.'</option>';
         }
 
@@ -569,7 +573,12 @@ if (! function_exists('generatebarcode')) {
 }
 
 if (! function_exists('getavailableitems')) {
-    function getavailableitems(int|string|null $branch, int $type = 0): string
+    /**
+     * The legacy line <option>s (available barcodes, then item codes / non-barcode items by $type). Added after
+     * the port: only the metals the branch trades (App\Support\Metal), and only the one metal of the document
+     * when $metal is given (App\Support\DocumentMetal; null = a Mixed / not yet chosen document, no further filter).
+     */
+    function getavailableitems(int|string|null $branch, int $type = 0, ?int $metal = null): string
     {
         $output = '';
 
@@ -581,6 +590,7 @@ if (! function_exists('getavailableitems')) {
         if ($traded !== null) {
             $query->whereIn('item_id', $traded);
         }
+        \App\Support\DocumentMetal::whereLineItems($query, $metal);
         foreach ($query->get() as $row) {
             $output .= '<option value="'.$row->id.'">'.$row->barcode.'</option>';
         }
@@ -590,12 +600,12 @@ if (! function_exists('getavailableitems')) {
         }
 
         if ($type == 1) {
-            foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 1), $branch)->get() as $row) {
+            foreach (\App\Support\DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 1), $branch), $metal)->get() as $row) {
                 $output .= '<option  value="0'.$row->id.'">.'.$row->item_code.'.</option>';
             }
         }
 
-        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->get() as $row) {
+        foreach (\App\Support\DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch), $metal)->get() as $row) {
             $output .= '<option  value="00'.$row->id.'">*'.$row->item_code.'*</option>';
         }
 

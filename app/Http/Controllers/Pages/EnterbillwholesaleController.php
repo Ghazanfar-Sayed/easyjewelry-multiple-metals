@@ -15,6 +15,8 @@ use App\Support\FormOnce;
 use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\MakingVat;
+use App\Support\BillMetalRate;
+use App\Support\DocumentMetal;
 use App\Support\Metal;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
@@ -40,7 +42,7 @@ class EnterbillwholesaleController extends PageController
         // e-invoicing W3: opened from a received e-invoice (VAT Filing › Received e-invoices › Create)
         $receivedPrefill = EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'bill');
 
-        return view('pages.enterbillwholesale', compact('branch', 'sessionbranch', 'entersubdetailstype', 'receivedPrefill') + ['pagebranch' => $branch]);
+        return view('pages.enterbillwholesale', compact('branch', 'sessionbranch', 'entersubdetailstype', 'receivedPrefill') + ['pagebranch' => $branch] + EnterbillController::billMetalVars($request, $branch));
     }
 
     /** Legacy isset($_POST['saveenterbill']) block. */
@@ -71,9 +73,21 @@ class EnterbillwholesaleController extends PageController
         if (($untraded = Metal::untradedItems($request->input('enterbillbranch'), (array) $request->input('item_id', []))) !== []) {
             return swal_redirect('Please try again !', Metal::untradedMessage($request->input('enterbillbranch'), $untraded));
         }
+        // App\Support\DocumentMetal: a bill is for one metal (posted as `billmetal`, else the branch's only metal, else its lines')
+        [$billmetal, $metalError] = DocumentMetal::forNew($request->input('enterbillbranch'), $request->input(DocumentMetal::INPUT_BILL), (array) $request->input('item_id', []));
+        if ($metalError !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
+        }
+        // App\Support\BillMetalRate: a bill of a metal other than Gold is priced at its own metal rate (posted as metal_rate)
+        $billmetalid = $billmetal;
+        if (($rateError = BillMetalRate::error($billmetalid, $request->input(BillMetalRate::INPUT), $request->input('billtype'), $request->input('billhedgetype'))) !== null) {
+            return swal_redirect('Please try again !', $rateError)->withInput();
+        }
+        $billmetalrate = BillMetalRate::forSave($billmetalid, $request->input(BillMetalRate::INPUT));
+
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
         // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
-        if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateenterbill')) !== null) {
+        if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateenterbill', BillMetalRate::hedgeRate($billmetalid, $request->input(BillMetalRate::INPUT), $request->input('metalozrate', 0)))) !== null) {
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
         ClassicDocumentInput::normalize($request, 'bill', 'exchangerateenterbill', wholesale: true);
@@ -120,7 +134,7 @@ class EnterbillwholesaleController extends PageController
 
         try {
             $bill_id = DB::transaction(function () use (
-                $request, $userid, $date, $branch, $enterbillbranch, $subtotalmaking, $totalmaking,
+                $billmetalid, $billmetalrate, $request, $billmetal, $userid, $date, $branch, $enterbillbranch, $subtotalmaking, $totalmaking,
                 $producttotalmaking, $item_ids, $productdesc, $productpurity, $productqty, $productgweight,
                 $productpweight, $productunitmaking, $productsubtotal, $productvat, $producttotal, $productbarcodeable,
                 $dproductid, $countrowtypes, $dgweight, $dgweighttag, $dremarks, $dlocation,
@@ -140,6 +154,7 @@ class EnterbillwholesaleController extends PageController
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                    BillMetalRate::INPUT => $billmetalrate, // App\Support\BillMetalRate (NULL on a Gold / Mixed bill)
                     'date' => $date,
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $request->input('currency'),
@@ -157,6 +172,7 @@ class EnterbillwholesaleController extends PageController
                     'supplier_credit' => $suppliercredit,
                     'creator' => $userid,
                     'branch' => $enterbillbranch,
+                    'metal_type_id' => $billmetal,
                 ]);
 
                 for ($i = 0; $i < count($item_ids); $i++) {
@@ -258,7 +274,7 @@ class EnterbillwholesaleController extends PageController
                         'branch' => $enterbillbranch,
                         'creator' => $userid,
                         'bill_id' => $bill_id,
-                    ], DocumentFixing::requestLines($request), $request->input('billtype'));
+                    ], DocumentFixing::requestLines($request), $request->input('billtype'), BillMetalRate::fixingRates($billmetalid, $billmetalrate));
                 }
 
                 if (count($paymentmethod) > 0) {

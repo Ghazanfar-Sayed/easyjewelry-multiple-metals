@@ -9,8 +9,11 @@ use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
+use App\Support\MetalDocumentSplit;
 use App\Support\PostedDocument;
 use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
@@ -43,6 +46,9 @@ use Illuminate\Database\Eloquent\Builder;
 class BillsTable
 {
     public const IN_TYPE = 1;
+
+    /** The Metal filter's value for the old bills of several metals (metal_type_id NULL). */
+    public const MIXED_FILTER = 'mixed';
 
     public static function locked(Bill $record): bool
     {
@@ -140,6 +146,11 @@ class BillsTable
                 VoidActions::statusColumn(),
                 TextColumn::make('billrefnumber')->label('Bill Ref')->searchable(),
                 LegacyList::partyColumn(),
+                // App\Support\DocumentMetal: the bill's one metal ("Mixed" for an old bill of several), when the
+                // user's branch trades more than one metal (as the Metal column of Barcodes / Loans)
+                TextColumn::make('metal_type_id')->label('Metal')
+                    ->state(fn (Bill $record) => DocumentMetal::label($record->metal_type_id))
+                    ->visible(fn () => MetalDocumentSplit::shown(Legacy::sessionBranch())),
                 LegacyList::quantityColumn()
                     ->summarize(Sum::make()->label('Grand total')->numeric(decimalPlaces: 0)),
                 LegacyList::weightColumn('totalgweight', 'Total G.Weight')
@@ -163,6 +174,17 @@ class BillsTable
                 LegacyList::branchFilter(),
                 LegacyList::dateRangeFilter(),
                 SelectFilter::make('billtype')->label('Type')->options([1 => 'Unfix', 2 => 'Fix']),
+                SelectFilter::make('metal_type_id')->label('Metal')
+                    ->options(fn () => Metal::options(Legacy::sessionBranch()) + [self::MIXED_FILTER => DocumentMetal::MIXED])
+                    ->visible(fn () => MetalDocumentSplit::shown(Legacy::sessionBranch()))
+                    ->query(function (Builder $query, array $data) {
+                        $value = $data['value'] ?? null;
+                        if ($value === self::MIXED_FILTER) {
+                            $query->whereNull('metal_type_id');
+                        } elseif (is_numeric($value)) {
+                            $query->where('metal_type_id', (int) $value);
+                        }
+                    }),
                 self::numericFilter(),
             ])
             ->recordActions([

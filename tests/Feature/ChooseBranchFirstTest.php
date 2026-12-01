@@ -22,6 +22,7 @@ use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies
 use App\Filament\Resources\TransactionMetals\Pages\ListTransactionMetals;
 use App\Filament\Support\BranchChooser;
 use App\Models\User;
+use App\Support\DocumentMetal;
 use App\Support\MetalTransactionKind;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
@@ -96,7 +97,8 @@ class ChooseBranchFirstTest extends TestCase
     #[DataProvider('createPages')]
     public function test_a_create_page_with_a_branch_goes_straight_to_the_form(string $page, string $field): void
     {
-        $component = Livewire::withQueryParams(['branch' => $this->branch])->test($page);
+        // a bill page also asks for its metal (one metal per bill, BillMetalFilamentTest); ?metal= means nothing elsewhere
+        $component = Livewire::withQueryParams(['branch' => $this->branch, 'metal' => array_key_first(DocumentMetal::choices($this->branch))])->test($page);
 
         $component->assertSet('defaultAction', null);
         $this->assertSame($this->branch, (int) $component->get('data.'.$field));
@@ -104,8 +106,9 @@ class ChooseBranchFirstTest extends TestCase
 
     public function test_a_card_reloads_the_page_with_the_branch_and_keeps_the_rest_of_the_query(): void
     {
+        // (the invoice and bill pages go on to the metal cards, InvoiceMetalFilamentTest / BillMetalFilamentTest)
         $component = Livewire::withQueryParams(['party' => 7, 'branch' => 'nope', 'action' => BranchChooser::ACTION])
-            ->test(CreateInvoice::class)
+            ->test(CreateExpense::class)
             ->call('chooseBranch', $this->branch);
 
         $this->assertStringEndsWith('?party=7&branch='.$this->branch, $component->effects['redirect']);
@@ -125,7 +128,8 @@ class ChooseBranchFirstTest extends TestCase
         Auth::user()->branch = $this->branch;
 
         $this->assertFalse(BranchChooser::needed(null));
-        Livewire::test(CreateInvoice::class)->assertSet('defaultAction', null);
+        // (a branch user of several metals still picks the invoice's / bill's metal, InvoiceMetalFilamentTest)
+        Livewire::test(CreateExpense::class)->assertSet('defaultAction', null);
         Livewire::test(ListTransactionCurrencies::class)->mountAction('create')->assertActionMounted('create')
             ->assertSchemaStateSet(['branch' => $this->branch]);
     }
