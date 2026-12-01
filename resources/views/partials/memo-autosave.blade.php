@@ -6,12 +6,16 @@
      when the text really differs from what was last stored, so one memo edit is one audit entry.
 
      beforeprint / pagehide flush a pending edit when the user prints or leaves without
-     blurring first; `keepalive` lets that last request outlive the page. --}}
+     blurring first; `keepalive` lets that last request outlive the page.
+
+     The panel's print sheet (/admin/print/invoice/{id}) saves through the panel twin
+     /admin/ajax/ajaxupdateinvoicememo, the classic /invoice through /ajax/ajaxupdateinvoicememo
+     (both SharedAjaxController), so each UI keeps working with the other switched off. --}}
 @once
 @push('scripts')
 <script>
 (function () {
-    var url = @json(url('/ajax/ajaxupdateinvoicememo'));
+    var url = @json(request()->is('admin/*') ? route('admin.ajax.ajaxupdateinvoicememo') : url('/ajax/ajaxupdateinvoicememo'));
     var token = @json(csrf_token());
     var boxes = document.querySelectorAll('.memoinvoice');
 

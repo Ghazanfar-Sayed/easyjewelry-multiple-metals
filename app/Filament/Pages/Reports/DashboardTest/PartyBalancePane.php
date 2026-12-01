@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports\DashboardTest;
 
+use App\Filament\Pages\Reports\PartyStatement;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -70,7 +71,7 @@ abstract class PartyBalancePane extends Pane
                 ->label('Statement')
                 ->icon(Heroicon::OutlinedEye)
                 ->color('info')
-                ->url(fn (array $record) => url('/partystatement?id='.$record['_id']))
+                ->url(fn (array $record) => PartyStatement::getUrl(['party' => $record['_id']]))
                 ->visible(fn (array $record) => ($record['_id'] ?? null) !== null),
         ];
     }

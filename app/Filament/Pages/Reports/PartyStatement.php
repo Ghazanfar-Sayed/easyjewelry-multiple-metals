@@ -15,6 +15,7 @@ use App\Support\ChequePayment;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTabs;
+use App\Support\PanelLink;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -596,7 +597,8 @@ class PartyStatement extends Page implements HasTable
 
     /**
      * PartystatementController::ledgerRows() — every ledger row in the legacy emission order.
-     * `edit_url` replaces the legacy HTML edit button (still the classic edit pages).
+     * `edit_url` replaces the legacy HTML edit button: the record's panel page (PanelLink::panelPage();
+     * a fixing raised by a bill / invoice / opening opens its View page, it is not edited on its own).
      *
      * @param  array{0: string, 1: string}  $range
      * @return array<int, array<string, mixed>>
@@ -605,7 +607,8 @@ class PartyStatement extends Page implements HasTable
     {
         $rows = [];
 
-        $editUrl = fn (string $page, $rid): string => url('/'.$page.'?id='.$rid);
+        // the panel page of the record (App\Support\PanelLink): Classic is not linked from the panel
+        $editUrl = fn (string $page, $rid, ?object $fixing = null): ?string => PanelLink::panelPage($page, (int) $rid, $fixing);
 
         $add = function (array $r) use (&$rows) {
             $rows[] = array_merge([
@@ -736,7 +739,7 @@ class PartyStatement extends Page implements HasTable
                 'metal_debit' => (float) $rowfixmetal->pweight,
                 'g_metal_debit' => (float) ($rowfixmetal->gweight ?? 0),
                 'currency_credit' => (float) $rowfixmetal->amount,
-                'edit_url' => $editUrl('editfixing', $rowfixmetal->id),
+                'edit_url' => $editUrl('editfixing', $rowfixmetal->id, $rowfixmetal),
             ]);
         }
 
@@ -748,7 +751,7 @@ class PartyStatement extends Page implements HasTable
                 'metal_credit' => (float) $rowfixmetal->pweight,
                 'g_metal_credit' => (float) ($rowfixmetal->gweight ?? 0),
                 'currency_debit' => (float) $rowfixmetal->amount,
-                'edit_url' => $editUrl('editfixing', $rowfixmetal->id),
+                'edit_url' => $editUrl('editfixing', $rowfixmetal->id, $rowfixmetal),
             ]);
         }
 

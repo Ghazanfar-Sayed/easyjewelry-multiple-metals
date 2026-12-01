@@ -140,7 +140,7 @@ class AccountBalances extends ReportPage
                     ->label('Statement')
                     ->icon(Heroicon::OutlinedEye)
                     ->color('info')
-                    ->url(fn (array $record) => url('/accountstatement?id='.$record['_id']))
+                    ->url(fn (array $record) => AccountStatement::getUrl(['account' => $record['_id']]))
                     ->visible(fn (array $record) => ($record['_id'] ?? null) !== null),
             ]);
     }

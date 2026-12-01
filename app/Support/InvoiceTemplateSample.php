@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Filament\Pages\InvoiceTemplates;
+
 /**
  * The sample invoice the Settings > Invoice Templates preview is drawn on.
  *
@@ -41,7 +43,8 @@ class InvoiceTemplateSample
             'typeuf' => 'Sample Sales Voucher Unfix',
             'shortcut' => 'SAMPLE',
             'stamppath' => 'logo',
-            'backUrl' => url('/invoicetemplate?doc='.$doc),
+            // Back to the designer the preview was opened from: Classic's, or the panel's Invoice Templates
+            'backUrl' => PanelLink::to('/invoicetemplate?doc='.$doc, fn () => InvoiceTemplates::getUrl()),
             // Pre-resolved so the sheet never calls fetchcurrencyabb() / fetchsalesmanname(),
             // which would be DB lookups returning null on an empty database.
             'currencyabb' => 'AED',

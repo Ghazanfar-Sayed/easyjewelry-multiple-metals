@@ -2,13 +2,17 @@
 
 namespace App\Mail;
 
+use App\Services\SystemAlerts;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-/** FTA plan F21: a system alert e-mailed to the administrators (App\Services\SystemAlerts). */
+/**
+ * FTA plan F21: a system alert e-mailed to the administrators (App\Services\SystemAlerts). Its links open
+ * the panel (/admin), which works whether or not the Classic UI is switched on.
+ */
 class SystemAlertMail extends Mailable
 {
     use Queueable, SerializesModels;
@@ -25,11 +29,11 @@ class SystemAlertMail extends Mailable
     public function content(): Content
     {
         $a = $this->alert;
-        $link = $a->url ? '<br><br><a href="'.e(url($a->url)).'">Open it</a>' : '';
+        $link = $a->url ? '<br><br><a href="'.e((string) SystemAlerts::link($a->url, true)).'">Open it</a>' : '';
 
         return new Content(
             htmlString: 'Dear Admin,<br><br><strong>'.e($a->title).'</strong><br>'.nl2br(e((string) $a->message)).$link
-                .'<br><br><a href="'.e(url('/systemalerts')).'">All system alerts</a>'
+                .'<br><br><a href="'.e((string) SystemAlerts::link('/systemalerts', true)).'">All system alerts</a>'
                 .'<br><small>First seen '.e(date('d/m/Y H:i', strtotime((string) $a->first_at))).'</small>',
         );
     }

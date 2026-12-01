@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Services\AuditTrail;
+use App\Support\FileDownloads;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,25 +24,13 @@ class AuditlogController extends PageController
             return redirect('/');
         }
 
-        $period = array_key_exists((string) $request->query('period'), AuditTrail::PERIODS) ? (string) $request->query('period') : 'today';
-        [$from, $to] = AuditTrail::range($period, $request->query('from'), $request->query('to'));
+        [$period, $from, $to, $filters] = FileDownloads::auditLogFilter($request);
 
-        $filters = [
-            'sources' => array_filter([(string) $request->query('type', '')]),
-            'action' => (string) $request->query('action', ''),
-            'user' => (int) $request->query('user', 0),
-            'search' => (string) $request->query('search', ''),
-        ];
-
-        $query = AuditTrail::query($from, $to, $filters);
-
-        // FTA plan F17: the whole list as CSV, for auditors
+        // FTA plan F17: the whole list as CSV, for auditors (the panel's /admin/download/audit-log too)
         if ($request->query('export') === 'csv') {
-            return response(AuditTrail::csv($query->cursor()), 200, [
-                'Content-Type' => 'text/csv; charset=UTF-8',
-                'Content-Disposition' => 'attachment; filename="audit-log_'.$from.'_'.$to.'.csv"',
-            ]);
+            return FileDownloads::auditLogCsv($from, $to, $filters);
         }
+        $query = AuditTrail::query($from, $to, $filters);
         $counts = AuditTrail::counts($query);
         $total = array_sum(array_map('array_sum', $counts));
 

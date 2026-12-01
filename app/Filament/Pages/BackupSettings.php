@@ -34,7 +34,8 @@ use UnitEnum;
 /**
  * Filament replacement for generalbac.php ("Settings > Backup"): shows
  * tbl_backup.last_backup, edits tbl_config.backup_email / backup_frequency
- * (GeneralbacController::store()), links to /downloadbackupnow and can
+ * (GeneralbacController::store()), downloads through /admin/download/backup (the
+ * panel twin of the classic /downloadbackupnow, same BackupController) and can
  * e-mail a backup right away through App\Services\BackupService.
  *
  * @property-read Schema $form
@@ -156,7 +157,7 @@ class BackupSettings extends Page implements HasTable
                 ->label('Download a backup now')
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->color('warning')
-                ->url(url('/downloadbackupnow')),
+                ->url(route('admin.download.backup')),
             Action::make('sendNow')
                 ->label('Back up now')
                 ->icon(Heroicon::OutlinedCircleStack)
@@ -281,7 +282,7 @@ class BackupSettings extends Page implements HasTable
             ])
             ->recordActions([
                 Action::make('get')->label('Download')->icon(Heroicon::OutlinedArrowDownTray)->color('gray')
-                    ->url(fn (array $record) => url('/downloadbackupnow?id='.$record['id']))
+                    ->url(fn (array $record) => route('admin.download.backup', ['id' => $record['id']]))
                     ->visible(fn (array $record) => $record['removed_at'] === null),
                 Action::make('verify')->label('Verify')->icon(Heroicon::OutlinedShieldCheck)->color('gray')
                     ->visible(fn (array $record) => $record['removed_at'] === null)

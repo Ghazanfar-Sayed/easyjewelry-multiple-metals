@@ -71,7 +71,7 @@ class ViewTransactionMetal extends ViewRecord
             DocumentViewActions::print(url('/admin/print/voucher-metal/'.$record->getKey()))
                 ->visible((int) $record->to_party === 0),
             TransactionMetalActions::edit(),
-            DocumentViewActions::attachments(6, $record->getKey(), url('/viewtransactionsm')),
+            DocumentViewActions::attachments(6, $record->getKey()),
             \Filament\Actions\Action::make('log')
                 ->label('Audit Log')
                 ->icon(\Filament\Support\Icons\Heroicon::OutlinedClock)

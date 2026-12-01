@@ -83,7 +83,7 @@ class EditGuardField
         $alpine = '{ '
             .'send(extra) { const c = document.querySelector(\'meta[name="csrf-token"]\'); if (! c) { return Promise.resolve(); } '
             .'const d = new FormData(); d.append(\'_token\', c.content); d.append(\'token\', '.json_encode($token).'); Object.entries(extra).forEach(([k, v]) => d.append(k, v)); '
-            .'return fetch('.json_encode(url('/ajax/ajaxeditpresence')).', { method: \'POST\', body: d, credentials: \'same-origin\', keepalive: true }); }, '
+            .'return fetch('.json_encode(route('admin.ajax.ajaxeditpresence')).', { method: \'POST\', body: d, credentials: \'same-origin\', keepalive: true }); }, '
             .'leave() { if ('.json_encode($claim).') { this.send({ leave: 1, claim: '.json_encode($claim).' }); } }, '
             // while the modal is open it renews its claim (EditGuard::touch()), so it does not go stale
             .'beat() { const t = setInterval(() => { if (! this.$el.isConnected || ! this.$el.offsetParent) { clearInterval(t); return; } '

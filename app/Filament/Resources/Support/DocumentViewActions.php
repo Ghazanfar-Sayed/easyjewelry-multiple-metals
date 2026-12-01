@@ -2,12 +2,16 @@
 
 namespace App\Filament\Resources\Support;
 
+use App\Support\Attachments;
 use App\Support\HedgeFixingVoucher;
 use App\Support\TaxInvoice;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
+use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\UploadedFile;
+use InvalidArgumentException;
 
 /**
  * Header actions shared by the read-only document view pages (the Filament replacements of the
@@ -15,10 +19,9 @@ use Illuminate\Support\Facades\Storage;
  *
  *  - print()       : the legacy print page (voucherc.php / voucherm.php) in a new tab;
  *  - ftaPrint()    : the same print in the full FTA tax-invoice format (?format=fta, TaxInvoice::ftaLayout());
- *  - attachments() : modals/modalattachment.php as a read-only listing. The download links are the
- *                    ones ajax/ajaxgetattachmentpath.php produced
- *                    (/downloadattachment?file=<id>/<name>&type=<n>), and uploading / deleting stays
- *                    on the classic list page, which is linked from the modal footer.
+ *  - attachments() : modals/modalattachment.php: list, download (/admin/download/attachment/...),
+ *                    upload and delete the files of a record, in the classic folders
+ *                    (App\Support\Attachments).
  */
 class DocumentViewActions
 {
@@ -67,59 +70,88 @@ class DocumentViewActions
     }
 
     /**
-     * Files of one record, exactly like ajax/ajaxgetattachmentpath.php listed them.
+     * Files of one record, like ajax/ajaxgetattachmentpath.php listed them, with the panel download
+     * link (/admin/download/attachment/<type>/<id>/<name>).
      *
      * @return array<int, array{name: string, url: string, size: int}>
      */
     public static function files(int $type, int|string $id): array
     {
-        $folder = attachment_type_folder($type);
-        if (! $folder) {
-            return [];
-        }
-
-        $dir = config('legacy.attachments_dir').'/'.$folder.'/'.((int) $id);
-
-        try {
-            $paths = Storage::disk('local')->files($dir);
-        } catch (\Throwable) {
-            return [];
-        }
-
-        $files = [];
-        foreach ($paths as $path) {
-            $name = basename($path);
-            $files[] = [
-                'name' => $name,
-                'url' => url('/downloadattachment').'?file='.urlencode(((int) $id).'/'.$name).'&type='.urlencode((string) $type),
-                'size' => (int) (Storage::disk('local')->size($path) ?? 0),
-            ];
-        }
-
-        return $files;
+        return Attachments::files($type, $id);
     }
 
     /**
-     * The legacy "Attachment(s)" paper-clip button as a header action: a modal listing the files
-     * with their download links. $manageUrl is the classic list page that still uploads / deletes.
+     * modals/modalattachment.php as an action: a modal listing the record's files (download, delete)
+     * with an upload field. $id is the record id; leave it null for a table row action (the row's key).
+     * Same folders as the classic modal (App\Support\Attachments); needs the permission of the pages
+     * showing that attachment type (Attachments::canAccess()).
      */
-    public static function attachments(int $type, int|string $id, ?string $manageUrl = null): Action
+    public static function attachments(int $type, int|string|null $id = null): Action
     {
-        $files = fn (): array => self::files($type, $id);
+        $key = fn (?Model $record): int => (int) ($id ?? $record?->getKey());
 
         return Action::make('attachments')
             ->label('Attachment(s)')
             ->icon(Heroicon::OutlinedPaperClip)
-            ->color(fn (): string => $files() === [] ? 'gray' : 'success')
-            ->badge(fn (): ?int => count($files()) ?: null)
+            ->color(fn (?Model $record): string => Attachments::count($type, $key($record)) > 0 ? 'success' : 'gray')
+            ->badge(fn (?Model $record): ?int => Attachments::count($type, $key($record)) ?: null)
+            ->authorize(fn (): bool => Attachments::canAccess($type))
             ->modalHeading('Attachment(s)')
             ->modalIcon(Heroicon::OutlinedPaperClip)
-            ->modalContent(fn () => view('filament.documents.attachments', [
-                'files' => $files(),
-                'manageUrl' => $manageUrl,
+            ->modalContent(fn (Action $action, ?Model $record) => view('filament.documents.attachments', [
+                'files' => Attachments::files($type, $key($record)),
+                'action' => $action,
             ]))
-            ->modalSubmitAction(false)
-            ->modalCancelActionLabel('Close');
+            ->schema([
+                FileUpload::make('files')
+                    ->label('Upload')
+                    ->helperText('PDF, JPG, JPEG or PNG. A file with the name of an existing attachment replaces it.')
+                    ->multiple()
+                    ->required()
+                    ->storeFiles(false)
+                    ->acceptedFileTypes(Attachments::MIME_TYPES),
+            ])
+            ->modalSubmitActionLabel('Upload')
+            ->modalCancelActionLabel('Close')
+            ->action(function (array $data, ?Model $record, Action $action) use ($type, $key): void {
+                $stored = [];
+                foreach ((array) ($data['files'] ?? []) as $upload) {
+                    if (! $upload instanceof UploadedFile) {
+                        continue;
+                    }
+                    try {
+                        $stored[] = Attachments::store($type, $key($record), $upload);
+                    } catch (InvalidArgumentException $e) {
+                        Notification::make()->danger()->title('Attachment(s) upload not complete !')
+                            ->body($e->getMessage())->send();
+                        $action->halt();
+                    }
+                }
+
+                Notification::make()->success()
+                    ->title(count($stored) === 1 ? 'Attachment uploaded' : count($stored).' attachments uploaded')
+                    ->send();
+            })
+            ->registerModalActions([
+                Action::make('deleteAttachment')
+                    ->label('Delete')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->color('danger')
+                    ->iconButton()
+                    ->tooltip('Remove')
+                    ->authorize(fn (): bool => Attachments::canAccess($type))
+                    ->requiresConfirmation()
+                    ->modalHeading('Delete attachment')
+                    ->modalDescription(fn (array $arguments): string => 'Are you sure you want to delete '.($arguments['name'] ?? 'this attachment').' ?')
+                    ->modalSubmitActionLabel('Delete')
+                    ->action(function (array $arguments, ?Model $record) use ($type, $key): void {
+                        if (Attachments::deleteFile($type, $key($record), (string) ($arguments['name'] ?? ''))) {
+                            Notification::make()->success()->title('Attachment deleted')->send();
+                        } else {
+                            Notification::make()->warning()->title('Attachment not found')->send();
+                        }
+                    }),
+            ]);
     }
 
     /** Legacy d/m/Y with the 0000-00-00 / 1970-01-01 guards the legacy pages used. */

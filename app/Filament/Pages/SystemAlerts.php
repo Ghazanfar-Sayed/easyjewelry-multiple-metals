@@ -83,7 +83,7 @@ class SystemAlerts extends Page implements HasTable
                     ->color(fn ($state, array $record) => $record['resolved_at'] ? 'gray' : $state),
                 TextColumn::make('title')->label('Alert')->weight('medium')->wrap()
                     ->description(fn (array $record) => $record['message'])
-                    ->url(fn (array $record) => $record['url'] && ! $record['resolved_at'] ? url($record['url']) : null),
+                    ->url(fn (array $record) => $record['url'] && ! $record['resolved_at'] ? Alerts::link($record['url'], panel: true) : null),
                 TextColumn::make('first_at')->label('First seen')->dateTime('d/m/Y H:i'),
                 TextColumn::make('last_at')->label('Last seen')->dateTime('d/m/Y H:i')
                     ->description(fn (array $record) => $record['times'] > 1 ? $record['times'].' times' : null),

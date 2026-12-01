@@ -7,8 +7,8 @@
     Karat rates   one shared AED price per GROSS gram of every karat the items use
 
   Rendered into PanelsRenderHook::TOPBAR_START by App\Providers\Filament\AdminPanelProvider.
-  Filament pages are Livewire, not jQuery, so this posts with fetch(); the endpoints are the
-  same ones the classic navbar uses. Saving a rate here changes it for everyone, and the
+  Filament pages are Livewire, not jQuery, so this posts with fetch() to /admin/ajax/* — the panel
+  twins of the classic navbar's /ajax/* (same SharedAjaxController code). Saving a rate here changes it for everyone, and the
   classic entry pages pick it up on their next load.
 --}}
 @php
@@ -27,7 +27,7 @@
 
 <div
     class="ej-rates"
-    x-data="ejMetalRates({{ Illuminate\Support\Js::from($rates) }}, @js($primaryKarat), @js(csrf_token()), @js(url('/ajax')))"
+    x-data="ejMetalRates({{ Illuminate\Support\Js::from($rates) }}, @js($primaryKarat), @js(csrf_token()), @js(url('/admin/ajax')))"
     @if ($autoSync && $rates) x-init="syncRates({ auto: true })" @endif
 >
     <label class="ej-rates__field" title="Gold spot rate (USD per ounce)">

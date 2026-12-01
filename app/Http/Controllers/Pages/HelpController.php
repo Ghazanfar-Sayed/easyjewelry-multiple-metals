@@ -29,12 +29,7 @@ class HelpController extends PageController
     /** Every chapter, one after the other (print / save as PDF). */
     public function print(Request $request)
     {
-        $html = '';
-        foreach (array_keys(Manual::chapters()) as $slug) {
-            $html .= '<section class="manual-chapter">'.Manual::chapter($slug).'</section>';
-        }
-
-        return view('pages.helpprint', ['title' => 'User manual', 'html' => $html]);
+        return view('pages.helpprint', ['title' => 'User manual', 'html' => Manual::wholeManual()]);
     }
 
     public function auditor()

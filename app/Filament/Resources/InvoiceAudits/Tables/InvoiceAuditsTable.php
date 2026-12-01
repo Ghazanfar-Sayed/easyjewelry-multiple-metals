@@ -27,7 +27,7 @@ class InvoiceAuditsTable
     public const SERVICE = InvoiceAuditService::class;
 
     /** Print page of a document (id appended); null when the document has none. */
-    public const DOC_URL = '/invoice?id=';
+    public const DOC_URL = '/admin/print/invoice/';
 
     public const DOC_TABLE = 'tbl_invoice';
 

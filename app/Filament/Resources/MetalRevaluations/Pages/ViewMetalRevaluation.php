@@ -87,7 +87,15 @@ class ViewMetalRevaluation extends ViewRecord
                     && MetalRevaluationResource::permits('approve'))
                 ->action('postRevaluation'),
 
-            DocumentViewActions::print(url('/metalrevaluationreport?id='.$this->getRecord()->getKey())),
+            // a posted revaluation is immutable: it is corrected by entering a new one
+            Action::make('edit')
+                ->label('Edit')
+                ->icon(Heroicon::OutlinedPencilSquare)
+                ->color('warning')
+                ->visible(fn (): bool => ! $this->getRecord()->isPosted() && EditMetalRevaluation::mayEdit())
+                ->url(fn (): string => MetalRevaluationResource::editUrl($this->getRecord()->getKey())),
+
+            DocumentViewActions::print(route('admin.print.metal-revaluation', ['id' => $this->getRecord()->getKey()])),
 
             Action::make('log')
                 ->label('Audit Log')

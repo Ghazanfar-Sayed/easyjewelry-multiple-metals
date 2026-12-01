@@ -60,7 +60,7 @@
     </table>
 
     @if ($row->xml_path)
-        <div><x-filament::link :href="url('/einvoicereceivedxml?id='.$row->id)" icon="heroicon-o-code-bracket">Download XML</x-filament::link></div>
+        <div><x-filament::link :href="route('admin.download.received-e-invoice', $row->id)" icon="heroicon-o-code-bracket">Download XML</x-filament::link></div>
     @endif
 
     <div>

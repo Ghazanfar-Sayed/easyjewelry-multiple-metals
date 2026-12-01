@@ -27,15 +27,21 @@ class MetalrevaluationreportController extends PageController
 
         validatepermission(Legacy::sessionBranch(), (int) $row->branch);
 
-        return view('pages.metalrevaluationreport', [
+        return view('pages.metalrevaluationreport', self::data($row));
+    }
+
+    /** The sheet's data — shared with the panel's /admin/print/metal-revaluation/{id} (Print\MetalRevaluationController). */
+    public static function data(object $row): array
+    {
+        return [
             'row' => $row,
-            'lines' => DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $id)->orderBy('id')->get(),
+            'lines' => DB::table('tbl_metal_revaluation_details')->where('revaluation_id', $row->id)->orderBy('id')->get(),
             'posted' => (int) $row->status === W::STATUS_POSTED,
             'creator' => fetchusername($row->creator),
             'poster' => (int) $row->posted_by > 0 ? fetchusername($row->posted_by) : '',
             'branch_name' => fetchbranchname($row->branch),
             'weight_accuracy' => (int) cfg('weight_accuracy'),
             'amount_accuracy' => (int) cfg('amount_accuracy'),
-        ]);
+        ];
     }
 }

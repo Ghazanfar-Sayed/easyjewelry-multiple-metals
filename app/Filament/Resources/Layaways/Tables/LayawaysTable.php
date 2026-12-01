@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Layaways\Tables;
 
+use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Layaways\LayawayResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\LegacyActions;
@@ -95,7 +96,7 @@ class LayawaysTable
                     ->color('success')
                     ->disabled(fn (Layaway $record) => self::sold($record))
                     ->tooltip(fn (Layaway $record) => self::sold($record) ? 'Item already invoiced' : null)
-                    ->url(fn (Layaway $record) => url('/createinvoice?branch='.$record->branch.'&party='.$record->party.'&barcode='.$record->item_details_id)),
+                    ->url(fn (Layaway $record) => InvoiceResource::getUrl('create', ['branch' => $record->branch, 'party' => $record->party, 'barcode' => $record->item_details_id])),
                 LegacyActions::deleteAction(LegacyDeleter::LAYAWAY, 'layaway')
                     ->disabled(fn (Layaway $record) => self::paid($record) > 0)
                     ->tooltip(fn (Layaway $record) => self::paid($record) > 0 ? 'Layaways with payments cannot be deleted' : null),

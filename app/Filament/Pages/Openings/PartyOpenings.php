@@ -166,9 +166,7 @@ class PartyOpenings extends ReportPage
                     ->label('Edit')
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->color('warning')
-                    ->url(fn (array $record): string => array_key_exists('edit', PartyResource::getPages())
-                        ? PartyResource::getUrl('edit', ['record' => $record['_id']])
-                        : url('/viewparties')),
+                    ->url(fn (array $record): string => PartyResource::getUrl('edit', ['record' => $record['_id']])),
             ]);
     }
 }

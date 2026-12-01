@@ -2,11 +2,9 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Services\ChangeLog;
-use App\Services\VatReturnFile\VatReturnFile;
 use App\Services\VatReturnService;
+use App\Support\FileDownloads;
 use App\Support\Legacy;
-use App\Support\VatPeriods;
 use Illuminate\Http\Request;
 use RuntimeException;
 
@@ -74,39 +72,13 @@ class VatreturnController extends PageController
      */
     public function file(Request $request)
     {
-        [, , , $from, $to] = $this->period($request);
-        $format = (string) $request->query('format', 'xlsx');
-        if (! array_key_exists($format, VatReturnFile::FORMATS)) {
-            abort(404);
-        }
-
-        [$name, $type, $content] = app(VatReturnFile::class)->render($format, $from, $to);
-        ChangeLog::exported('VAT return file', $name, hash('sha256', $content)); // FTA plan F17
-
-        return response($content, 200, [
-            'Content-Type' => $type,
-            'Content-Disposition' => 'attachment; filename="'.$name.'"',
-            'Cache-Control' => 'no-store',
-        ]);
+        // the panel's /admin/download/vat-return-file gives the same file
+        return FileDownloads::vatReturnFile($request);
     }
 
     /** [year, period index, periods, from, to] of the request (default: the period today is in). */
     private function period(Request $request): array
     {
-        $year = (int) ($request->input('year') ?: date('Y'));
-        $periods = VatPeriods::periods(null, $year);
-        $period = $request->has('period') ? (int) $request->input('period') : null;
-        if ($period === null) {
-            $period = 0;
-            foreach ($periods as $i => [, $from, $to]) {
-                if (date('Y-m-d') >= $from && date('Y-m-d') <= $to) {
-                    $period = $i;
-                }
-            }
-        }
-        $period = array_key_exists($period, $periods) ? $period : 0;
-        [, $from, $to] = $periods[$period];
-
-        return [$year, $period, $periods, $from, $to];
+        return FileDownloads::vatPeriod($request);
     }
 }

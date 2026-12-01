@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Locations\Tables;
 use App\Filament\Pages\Locations\ChecksByLocation;
 use App\Filament\Pages\Locations\ItemsByLocation;
 use App\Filament\Pages\Locations\LocationChangeHistoryByInventory;
+use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
 use App\Models\Location;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -125,8 +126,9 @@ class LocationsTable
                     ->label('New stocktaking')
                     ->icon(Heroicon::OutlinedClipboardDocumentList)
                     ->color('gray')
-                    // tbl_location has no branch column: legacy passed an empty ?branch= too.
-                    ->url(fn (Location $record) => url('/newstocktaking?branch=&location='.$record->id)),
+                    // tbl_location has no branch column (legacy passed an empty ?branch=): the create
+                    // page asks for the branch first and keeps ?location= (ChoosesBranchFirst).
+                    ->url(fn (Location $record) => MetalStocktakingResource::getUrl('create', ['location' => $record->id])),
                 Action::make('report')
                     ->label('Report')
                     ->icon(Heroicon::OutlinedDocumentChartBar)

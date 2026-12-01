@@ -2,9 +2,16 @@
 
 namespace App\Services;
 
+use App\Filament\Pages\BackupSettings;
+use App\Filament\Pages\GeneralSettings;
+use App\Filament\Pages\Reports\FtaAuditFile;
+use App\Filament\Pages\Reports\VatReturn;
+use App\Filament\Pages\ReportSchedules;
+use App\Filament\Pages\SystemAlerts as SystemAlertsPage;
 use App\Mail\SystemAlertMail;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
+use App\Support\PanelLink;
 use App\Support\VatPeriods;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -247,6 +254,35 @@ class SystemAlerts
             ? self::resolve('faf')
             : self::raise('faf', 'warning', 'The FTA Audit File fails its self-check',
                 date('d/m/Y', strtotime($from)).' – '.date('d/m/Y', strtotime($to)).': '.implode(' ', $problems), '/ftaauditfile?fromdate='.$from.'&todate='.$to);
+    }
+
+    /**
+     * Where an alert's "Open it" goes. Alerts store the Classic path (/generalbac, /vatreturn, /generalset,
+     * /ftaauditfile?fromdate=…&todate=…, /reportschedules): Classic opens it as it is, the panel ($panel, or
+     * PanelLink::isPanel() when not given) opens its own page for it, with the same query string.
+     */
+    public static function link(?string $stored, ?bool $panel = null): ?string
+    {
+        if ($stored === null || $stored === '') {
+            return null;
+        }
+
+        if (! ($panel ?? PanelLink::isPanel())) {
+            return url($stored);
+        }
+
+        $path = '/'.ltrim((string) parse_url($stored, PHP_URL_PATH), '/');
+        parse_str((string) parse_url($stored, PHP_URL_QUERY), $query);
+
+        return match ($path) {
+            '/generalbac' => BackupSettings::getUrl($query),
+            '/vatreturn' => VatReturn::getUrl($query),
+            '/generalset' => GeneralSettings::getUrl($query),
+            '/ftaauditfile' => FtaAuditFile::getUrl($query),
+            '/reportschedules' => ReportSchedules::getUrl($query),
+            '/systemalerts' => SystemAlertsPage::getUrl($query),
+            default => url($stored),
+        };
     }
 
     /** May the current user see the alerts? (administrators) */

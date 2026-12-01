@@ -11,6 +11,7 @@ use App\Services\Reports\ReportCell;
 use App\Support\AccountCodes;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PanelLink;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -347,7 +348,8 @@ class AccountStatement extends Page implements HasTable
         $add = function (array $r) use (&$rows) {
             $rows[] = array_merge(['currency_debit' => 0.0, 'currency_credit' => 0.0, 'edit_url' => null, 'memo' => ''], $r);
         };
-        $editUrl = fn (string $page, $rid): ?string => ($rid === '' || $rid === null) ? null : url('/'.$page.'?id='.$rid);
+        // the panel page of the record (App\Support\PanelLink): Classic is not linked from the panel
+        $editUrl = fn (string $page, $rid): ?string => ($rid === '' || $rid === null) ? null : PanelLink::panelPage($page, (int) $rid);
 
         // Cheque (To): expense paid from this bank account
         foreach (DB::table('tbl_expense')->whereBetween('date', $range)->where('bank_account', $id)->get() as $rowexpense) {

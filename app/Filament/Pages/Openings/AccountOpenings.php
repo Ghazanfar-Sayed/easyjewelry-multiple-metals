@@ -178,9 +178,7 @@ class AccountOpenings extends ReportPage
                     ->label('Edit')
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->color('warning')
-                    ->url(fn (array $record): string => array_key_exists('edit', AccountResource::getPages())
-                        ? AccountResource::getUrl('edit', ['record' => $record['_id']])
-                        : url('/viewaccounts')),
+                    ->url(fn (array $record): string => AccountResource::getUrl('edit', ['record' => $record['_id']])),
             ]);
     }
 }

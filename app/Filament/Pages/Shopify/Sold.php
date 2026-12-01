@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Shopify;
 
+use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -110,7 +111,7 @@ class Sold extends ShopifyPage
                     ->icon(Heroicon::OutlinedBanknotes)
                     ->color('success')
                     ->disabled(fn (array $record) => (bool) ($record['disabledinvoice'] ?? false))
-                    ->url(fn (array $record) => url('/createinvoice?branch='.$record['branch'].'&shopify=1')),
+                    ->url(fn (array $record) => InvoiceResource::getUrl('create', ['branch' => $record['branch']])),
             ]);
     }
 }

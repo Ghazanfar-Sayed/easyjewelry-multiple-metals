@@ -74,7 +74,7 @@ class ViewExpense extends ViewRecord
                 ->visible(! PostedDocument::rowPosted($record)) // e-invoicing register: posted is final
                 ->disabled(fn () => ExpensesTable::locked($record))
                 ->tooltip(fn () => ExpensesTable::lockedTooltip($record)),
-            DocumentViewActions::attachments(2, $record->getKey(), url('/viewexpenses')),
+            DocumentViewActions::attachments(2, $record->getKey()),
             Action::make('log')
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)

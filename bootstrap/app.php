@@ -10,6 +10,7 @@ use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureSingleSave;
 use App\Http\Middleware\EnsureTwoFactorSetUp;
 use App\Http\Middleware\Housekeeping;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -43,8 +44,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // FTA plan R1.6: a voided document is not edited (the classic edit pages of EnsureNotVoided::PATHS)
         $middleware->appendToGroup('web', EnsureNotVoided::class);
 
-        // Unauthenticated users go to the login page (index.php in the old app).
-        $middleware->redirectGuestsTo(fn () => '/');
+        // Unauthenticated users go to the login page (index.php in the old app); a panel URL that
+        // carries plain `auth` (the /admin/print/* sheets) to the panel's login, which brings the user
+        // back to it (url.intended) once signed in.
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('admin', 'admin/*')
+            ? (string) Filament::getPanel('admin')->getLoginUrl()
+            : '/');
         $middleware->redirectUsersTo(fn () => '/dailyreport');
 
         // Shopify webhooks are signed with an HMAC, not a CSRF token.

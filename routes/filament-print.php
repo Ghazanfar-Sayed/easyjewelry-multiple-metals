@@ -21,8 +21,10 @@ use App\Http\Controllers\Print\HedgeVoucherController;
 use App\Http\Controllers\Print\InvoiceController;
 use App\Http\Controllers\Print\InvoiceTemplatePreviewController;
 use App\Http\Controllers\Print\ReturnNoteController;
+use App\Http\Controllers\Print\SheetController;
 use App\Http\Controllers\Print\VoucherCurrencyController;
 use App\Http\Controllers\Print\VoucherMetalController;
+use App\Http\Middleware\EnsureLegacyPageAllowed;
 use App\Support\Legacy;
 use Illuminate\Support\Facades\Route;
 
@@ -59,6 +61,10 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
     Route::get('/voucher-metal/{id}', [VoucherMetalController::class, 'show'])
         ->whereNumber('id')->name('voucher-metal');
 
+    // ---- metalrevaluationreport (port-era): the detail report of one metal revaluation ----
+    Route::get('/metal-revaluation/{id}', [\App\Http\Controllers\Print\MetalRevaluationController::class, 'show'])
+        ->whereNumber('id')->name('metal-revaluation');
+
     // ---- Settings > Invoice Templates: the designer's preview, drawn on sample data ----
     // Parameterless (?doc=retail|wholesale) on purpose: SmokeTest skips any URI containing "{",
     // so this way ej:smoke exercises the whole generic sheet on every run. Reads no invoice and
@@ -91,4 +97,27 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
 
         return view('filament.print.account-statement', $data);
     })->whereNumber('account')->name('account-statement');
+});
+
+// ---- Attachments: the panel's download link (downloadattachment.php for the Filament attachments
+// action, DocumentViewActions::attachments()). Same files as the classic /downloadattachment; the
+// controller asks that the user may open the pages showing that attachment type (App\Support\Attachments).
+Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/download')->name('admin.download.')->group(function () {
+    Route::get('/attachment/{type}/{id}/{name}', [\App\Http\Controllers\AttachmentController::class, 'panelDownload'])
+        ->whereNumber('type')->whereNumber('id')->where('name', '[^/]+')->name('attachment');
+});
+
+// ---- Sheets the Classic pages printed (/debitnoteprint, /corporatetaxprint, /help/print, /help/auditor):
+// same views and data (App\Http\Controllers\Print\SheetController); the page permission of the Classic
+// route through EnsureLegacyPageAllowed (403 instead of the Classic redirect). tax-debit-note is the FTA
+// tax debit note issued on an invoice; debit-note/{id} above is the purchase-return note.
+Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('admin.print.')->group(function () {
+    Route::get('/tax-debit-note/{id}', [SheetController::class, 'taxDebitNote'])
+        ->middleware(EnsureLegacyPageAllowed::class.':debitnoteprint')
+        ->whereNumber('id')->name('tax-debit-note');
+    Route::get('/corporate-tax', [SheetController::class, 'corporateTax'])
+        ->middleware(EnsureLegacyPageAllowed::class.':corporatetaxprint')->name('corporate-tax');
+    // the user manual is for every signed-in user, the auditor guide for administrators (checked in the controller)
+    Route::get('/help', [SheetController::class, 'manual'])->name('help');
+    Route::get('/auditor-guide', [SheetController::class, 'auditorGuide'])->name('auditor-guide');
 });

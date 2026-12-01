@@ -244,7 +244,7 @@ class FixingHedgeVoucherTest extends TestCase
         $id = $this->fixing(['creator' => $user->userid]);
 
         $this->actingAs($user)->get('/fixinghedgevoucher?source=fixing&id='.$id)->assertRedirect('/');
-        $this->actingAs($user)->get('/admin/print/hedge-voucher/fixing/'.$id)->assertRedirect('/');
+        $this->actingAs($user)->get('/admin/print/hedge-voucher/fixing/'.$id)->assertRedirect('/admin'); // the panel's print: back to the panel
 
         DB::table('tbl_role_permission')->insert(['role_id' => $user->role, 'permission' => 'fix_metal.print']);
         LegacyAccess::flush();

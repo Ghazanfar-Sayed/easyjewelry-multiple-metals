@@ -6,8 +6,10 @@ use App\Filament\Pages\FindTransactions;
 use App\Filament\Pages\Reports\PartyStatement;
 use App\Filament\Resources\Parties\Actions\PartyOpeningAction;
 use App\Filament\Resources\Parties\PartyResource;
+use App\Filament\Resources\Support\DocumentViewActions;
 use App\Models\Party;
 use App\Models\PartyType;
+use App\Support\Attachments;
 use App\Support\Countries;
 use App\Support\Emirates;
 use App\Support\Legacy;
@@ -25,7 +27,6 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 
 /**
@@ -35,14 +36,10 @@ use Illuminate\Support\HtmlString;
  */
 class PartiesTable
 {
-    /** legacy: count(glob("attachments/parties/<id>/*")) */
+    /** legacy: count(glob("attachments/parties/<id>/*")) (attachment type 4; refreshed after an upload / delete) */
     public static function attachmentCount(Party $party): int
     {
-        static $cache = [];
-
-        return $cache[$party->id] ??= count(
-            Storage::disk('local')->files(config('legacy.attachments_dir').'/parties/'.$party->id)
-        );
+        return Attachments::count(4, $party->id);
     }
 
     /** fetchpartbal() once per row: [name, unfix pweight bal, fix currency bal, currency id, abb, rate, unfix gweight bal] */
@@ -164,12 +161,10 @@ class PartiesTable
                 EditAction::make(),
                 PartyOpeningAction::make()
                     ->authorize(fn () => PartyResource::permits('edit')),
-                Action::make('attachments')
+                // modals/modalattachment.php (type 4, attachments/parties/<id>): list, download, upload, delete
+                DocumentViewActions::attachments(4)
                     ->label(fn (Party $record) => 'Attachments ('.self::attachmentCount($record).')')
-                    ->icon(Heroicon::OutlinedPaperClip)
-                    ->color(fn (Party $record) => self::attachmentCount($record) > 0 ? 'success' : 'gray')
-                    // The attachment modal (ajaxgetattachmentpath / upload) is still legacy-only.
-                    ->url(fn () => url('/viewparties')),
+                    ->badge(null),
                 DeleteAction::make()
                     ->disabled(fn (Party $record) => self::inUse($record))
                     ->tooltip(fn (Party $record) => self::deleteTip($record))

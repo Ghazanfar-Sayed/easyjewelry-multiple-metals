@@ -34,11 +34,28 @@ final class SalesReturnWriter
 
         foreach ((array) ($data['details'] ?? []) as $key => $line) {
             if (is_array($line)) {
-                $data['details'][$key] = ReturnMath::recomputeSalesLine($line, $header);
+                $data['details'][$key] = self::recomputeLine($line, $header, ! empty($data['making_entry']));
             }
         }
 
         return $data;
+    }
+
+    /**
+     * A line is priced from its making on the "Enter making" form (legacy entersalesreturn2.php) and when it
+     * was picked from the party's invoices (entersalesreturn1.php); otherwise from its subtotal (entersalesreturn.php).
+     */
+    public static function makingDriven(array $line, bool $makingEntry): bool
+    {
+        return $makingEntry || (int) ($line['previousinvoiceid'] ?? 0) > 0;
+    }
+
+    /** @param  array<string, mixed>  $header  tax, metalozrate, exchangerate */
+    public static function recomputeLine(array $line, array $header, bool $makingEntry): array
+    {
+        return self::makingDriven($line, $makingEntry)
+            ? ReturnMath::recomputeSalesLineFromMaking($line, $header)
+            : ReturnMath::recomputeSalesLine($line, $header);
     }
 
     /** FTA plan F7: a tax credit note names its original invoice and credits no more than it sold. */
@@ -172,7 +189,12 @@ final class SalesReturnWriter
 
                     $dgweight = ReturnMath::n($piece['dgweight'] ?? 0);
 
-                    $barcodeId = DB::table('tbl_item_barcode')->insertGetId([
+                    // entersalesreturn1.php: a line picked from an invoice remembers it, where the columns exist
+                    $previous = (int) ($line['previousinvoiceid'] ?? 0) > 0 && InvoicedItemPicker::hasPreviousColumns()
+                        ? ['previousbarcode' => (int) ($line['previousbarcode'] ?? 0), 'previousinvoiceid' => (int) $line['previousinvoiceid']]
+                        : [];
+
+                    $barcodeId = DB::table('tbl_item_barcode')->insertGetId($previous + [
                         'in_type' => SalesReturnForm::IN_TYPE,
                         'in_ref_id' => $salesreturnId,
                         'in_ref_details_id' => $detailsId,

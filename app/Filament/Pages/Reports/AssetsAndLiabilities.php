@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Openings\AccountOpenings;
+use App\Filament\Pages\Openings\PartyOpenings;
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PrintsReport;
@@ -191,7 +193,7 @@ class AssetsAndLiabilities extends Page
             $totalpartyopenings = 0;
         }
 
-        $openingrows[] = ['Parties', '-', '-', $money((float) $totalpartyopenings), url('/partyopenings')];
+        $openingrows[] = ['Parties', '-', '-', $money((float) $totalpartyopenings), PartyOpenings::getUrl()];
 
         // Legacy: "select opening_balance, currency from tbl_account" — same non-existent column.
         $totalaccountopenings = 0;
@@ -203,7 +205,7 @@ class AssetsAndLiabilities extends Page
             $totalaccountopenings = 0;
         }
 
-        $openingrows[] = ['Accounts', '-', '-', $money((float) $totalaccountopenings), url('/accountopenings')];
+        $openingrows[] = ['Accounts', '-', '-', $money((float) $totalaccountopenings), AccountOpenings::getUrl()];
 
         // Legacy: "select quantity, price from tbl_opening_details" — no "price" column either.
         $totalinventoryopenings = 0;

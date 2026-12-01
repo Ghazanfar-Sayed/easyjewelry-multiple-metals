@@ -105,7 +105,9 @@ class DailyReportTest extends TestCase
             ->assertSee('RV-DR-DRAFT')
             ->assertSee(MetalRevaluationResource::getUrl('view', ['record' => $this->draftId]), false)
             ->assertSee(MetalRevaluationResource::getUrl('view', ['record' => $this->postedId]), false)
-            ->assertSee(url('/metalrevaluation?id='.$this->draftId), false)
-            ->assertDontSee(url('/metalrevaluation?id='.$this->postedId), false);
+            // the panel's own edit page of the draft, no longer the classic /metalrevaluation?id=
+            ->assertSee(MetalRevaluationResource::getUrl('edit', ['record' => $this->draftId]), false)
+            ->assertDontSee(MetalRevaluationResource::getUrl('edit', ['record' => $this->postedId]), false)
+            ->assertDontSee(url('/metalrevaluation?id='), false);
     }
 }

@@ -59,9 +59,9 @@ class Help extends Page
     {
         return [
             Action::make('print')->label('Print the whole manual')->icon(Heroicon::OutlinedPrinter)
-                ->url(url('/help/print'), shouldOpenInNewTab: true),
+                ->url(route('admin.print.help'), shouldOpenInNewTab: true),
             Action::make('auditor')->label('Auditor guide')->icon(Heroicon::OutlinedBriefcase)->color('gray')
-                ->url(url('/help/auditor'), shouldOpenInNewTab: true)
+                ->url(route('admin.print.auditor-guide'), shouldOpenInNewTab: true)
                 ->visible(fn (): bool => Legacy::role() === 1),
         ];
     }

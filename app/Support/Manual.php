@@ -89,6 +89,17 @@ class Manual
         return null;
     }
 
+    /** Every chapter, one after the other (the printable manual of /help/print and /admin/print/help). */
+    public static function wholeManual(): string
+    {
+        $html = '';
+        foreach (array_keys(self::chapters()) as $slug) {
+            $html .= '<section class="manual-chapter">'.self::chapter($slug).'</section>';
+        }
+
+        return $html;
+    }
+
     public static function auditorGuide(): string
     {
         return self::render((string) @file_get_contents(resource_path(self::AUDITOR)));

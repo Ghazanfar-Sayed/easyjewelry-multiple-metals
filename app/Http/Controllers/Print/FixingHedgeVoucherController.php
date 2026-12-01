@@ -8,6 +8,7 @@ use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Support\HedgeFixingVoucher;
 use App\Support\Legacy;
+use App\Support\PanelLink;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 /**
@@ -25,7 +26,7 @@ class FixingHedgeVoucherController extends PrintController
         validatepermission(Legacy::sessionBranch(), $data['first']->branch);
 
         if (! HedgeFixingVoucher::allowed($source, $data['owner'])) {
-            throw new HttpResponseException(redirect('/'));
+            throw new HttpResponseException(redirect(PanelLink::home()));
         }
 
         return view('print.fixing-hedge-voucher', $data + [

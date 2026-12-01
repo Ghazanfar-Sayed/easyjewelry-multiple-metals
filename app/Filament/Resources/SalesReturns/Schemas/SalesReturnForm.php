@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\SalesReturns\Schemas;
 
+use App\Filament\Resources\SalesReturns\InvoicedItemPicker;
+use App\Filament\Resources\SalesReturns\SalesReturnWriter;
 use App\Filament\Support\KaratPricing;
 use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\LineTaxCode;
@@ -12,8 +14,10 @@ use App\Support\Legacy;
 use App\Support\PrintLocale;
 use App\Support\ReturnNote;
 use App\Support\TaxProfile;
+use App\Support\VoidedDocument;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -21,6 +25,8 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -97,6 +103,17 @@ class SalesReturnForm
                         TextInput::make('salesreturnrefnumber')
                             ->label('Sales Return Ref')
                             ->maxLength(200),
+
+                        // legacy entersalesreturn2.php: the making is typed and the subtotal worked out from it.
+                        // A form switch only (not stored); ?making=1 opens the page with it on.
+                        Toggle::make('making_entry')
+                            ->label('Enter making')
+                            ->helperText('Type Unit / Total Making; the subtotal is worked out.')
+                            ->default(fn () => (bool) request()->query('making'))
+                            ->visible(fn (string $operation) => $operation === 'create')
+                            ->dehydrated()
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAllLines($get, $set)),
 
                         TextInput::make('metalozrate')
                             ->label('Rate (Ounce)')
@@ -179,6 +196,8 @@ class SalesReturnForm
                     ]),
 
                 self::creditNoteSection(),
+
+                self::invoicedItemsActions(),
 
                 self::linesRepeater(),
 
@@ -268,10 +287,77 @@ class SalesReturnForm
 
     // ---- lines --------------------------------------------------------------
 
+    /**
+     * Legacy entersalesreturn1.php ("Select Item"): add lines for items already invoiced to the party at
+     * this branch (App\Filament\Resources\SalesReturns\InvoicedItemPicker). Create page only.
+     */
+    protected static function invoicedItemsActions(): Actions
+    {
+        return Actions::make([
+            Action::make('addInvoicedItems')
+                ->label('Add from invoiced items')
+                ->icon('heroicon-o-document-text')
+                ->color('gray')
+                ->disabled(fn (Get $get) => blank($get('party')))
+                ->tooltip(fn (Get $get) => blank($get('party')) ? 'Choose the party first' : null)
+                ->modalHeading('Select Item')
+                ->modalDescription('Barcoded items invoiced to this party at this branch. A picked line is priced from its making (none) at the Rate (Ounce) of this return; the invoiced total is shown for reference.')
+                ->modalSubmitActionLabel('Add')
+                ->modalWidth('3xl')
+                ->schema(fn (Get $get) => [
+                    CheckboxList::make('lines')
+                        ->hiddenLabel()
+                        ->options(InvoicedItemPicker::options($get('party'), $get('branch'), self::pickedInvoiceLines((array) $get('details'))))
+                        ->descriptions(InvoicedItemPicker::descriptions($get('party'), $get('branch')))
+                        ->helperText(fn (CheckboxList $component) => $component->getOptions() === [] ? 'No barcoded items invoiced to this party at this branch are left to pick.' : null)
+                        ->searchable()
+                        ->bulkToggleable()
+                        ->required(),
+                ])
+                ->action(function (array $data, Get $get, Set $set) {
+                    $picked = InvoicedItemPicker::lines((array) ($data['lines'] ?? []), $get('party'), $get('branch'), self::header($get, ''));
+                    if ($picked === []) {
+                        return;
+                    }
+
+                    // the empty line the form opens with goes; lines already entered stay
+                    $details = array_filter((array) $get('details'), fn ($line) => is_array($line) && filled($line['item_id'] ?? null));
+                    $set('details', $details + $picked);
+
+                    // the credit note names the original invoice when every picked line comes from one
+                    $invoices = array_values(array_unique(array_column($picked, 'previousinvoiceid')));
+                    if (blank($get('original_invoice_id')) && count($invoices) === 1 && ! VoidedDocument::isVoided('invoice', (int) $invoices[0])) {
+                        $set('original_invoice_id', (int) $invoices[0]);
+                    }
+                }),
+        ])
+            ->key('invoiced-items-actions')
+            ->visible(fn (string $operation) => $operation === 'create');
+    }
+
+    /** @return list<int> the invoice lines (item_details_id) already picked on this form */
+    protected static function pickedInvoiceLines(array $details): array
+    {
+        $out = [];
+        foreach ($details as $line) {
+            if (is_array($line) && (int) ($line['previousinvoiceid'] ?? 0) > 0) {
+                $out[] = (int) ($line['previousbarcode'] ?? 0);
+            }
+        }
+
+        return $out;
+    }
+
     protected static function linesRepeater(): Repeater
     {
         $wa = ReturnMath::weightAccuracy();
         $aa = ReturnMath::amountAccuracy();
+        // a line picked from the party's invoices (legacy entersalesreturn1.php): read-only, priced from its (blank) making
+        $fromInvoice = fn (Get $get): bool => (int) $get('previousinvoiceid') > 0;
+        // the subtotal is worked out from the making (entersalesreturn2.php, and the picked lines)
+        $makingDriven = fn (Get $get): bool => SalesReturnWriter::makingDriven(['previousinvoiceid' => $get('previousinvoiceid')], (bool) $get('../../making_entry'));
+        // the making is typed (entersalesreturn2.php)
+        $makingTyped = fn (Get $get): bool => (bool) $get('../../making_entry') && ! ((int) $get('previousinvoiceid') > 0);
 
         return Repeater::make('details')
             ->label('Items')
@@ -286,7 +372,7 @@ class SalesReturnForm
                     $header = self::header($get, '');
                     foreach ($items as $key => $line) {
                         if (is_array($line)) {
-                            $items[$key] = array_merge($line, array_intersect_key(ReturnMath::recomputeSalesLine($line, $header), array_flip(['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'])));
+                            $items[$key] = array_merge($line, array_intersect_key(SalesReturnWriter::recomputeLine($line, $header, (bool) $get('making_entry')), array_flip(['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'])));
                         }
                     }
 
@@ -301,6 +387,8 @@ class SalesReturnForm
                     ->searchable()
                     ->required()
                     ->live()
+                    ->disabled($fromInvoice)
+                    ->dehydrated()
                     ->columnSpan(2)
                     ->afterStateUpdated(function ($state, Get $get, Set $set) {
                         // legacy ajaxedit type 7
@@ -325,6 +413,7 @@ class SalesReturnForm
                     ->label('Description')
                     ->required()
                     ->maxLength(1000)
+                    ->readOnly($fromInvoice)
                     ->columnSpan(2),
 
                 TextInput::make('purity')
@@ -333,6 +422,7 @@ class SalesReturnForm
                     ->minValue(0)
                     ->step(1 / (10 ** $wa))
                     ->required()
+                    ->readOnly($fromInvoice)
                     ->live(onBlur: true)
                     ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set)),
 
@@ -343,6 +433,7 @@ class SalesReturnForm
                     ->required()
                     // legacy: AutoNumeric minimumValue 1 for barcodeable items, else 0
                     ->minValue(fn (Get $get) => (int) $get('barcodeable') === 1 ? 1 : 0)
+                    ->readOnly($fromInvoice)
                     ->live(onBlur: true)
                     ->afterStateUpdated(fn (Get $get, Set $set) => self::syncPieces($get, $set)),
 
@@ -353,8 +444,9 @@ class SalesReturnForm
                     ->step(1 / (10 ** $wa))
                     ->suffix('g')
                     ->required()
+                    ->readOnly($fromInvoice)
                     ->live(onBlur: true)
-                    ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set)),
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set, 'gweight')),
 
                 TextInput::make('pweight')
                     ->label('Pure Weight')
@@ -366,20 +458,27 @@ class SalesReturnForm
                 TextInput::make('unitmaking')
                     ->label('Unit Making')
                     ->numeric()
-                    ->readOnly()
-                    ->dehydrated(),
+                    ->step(1 / (10 ** $aa))
+                    ->readOnly(fn (Get $get) => ! $makingTyped($get))
+                    ->dehydrated()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set, 'unitmaking')),
 
                 TextInput::make('totalmaking')
                     ->label('Total Making')
                     ->numeric()
-                    ->readOnly()
-                    ->dehydrated(),
+                    ->step(1 / (10 ** $aa))
+                    ->readOnly(fn (Get $get) => ! $makingTyped($get))
+                    ->dehydrated()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set, 'totalmaking')),
 
                 TextInput::make('subtotal')
                     ->label('Subtotal')
                     ->numeric()
                     ->step(1 / (10 ** $aa))
                     ->required()
+                    ->readOnly($makingDriven)
                     ->live(onBlur: true)
                     ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set)),
 
@@ -394,10 +493,14 @@ class SalesReturnForm
                     ->numeric()
                     ->step(1 / (10 ** $aa))
                     ->required()
+                    ->readOnly($makingDriven)
                     ->live(onBlur: true)
                     ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeLine($get, $set, 'total')),
 
                 Hidden::make('taxable')->dehydrated(),
+                // legacy entersalesreturn1.php: the invoice line (item_details_id) and invoice a picked line came from
+                Hidden::make('previousbarcode')->dehydrated(),
+                Hidden::make('previousinvoiceid')->dehydrated(),
                 // the item's karat, so a line can be priced from its own karat rate (KaratPricing)
                 Hidden::make('karat')->dehydrated(),
                 // FTA plan R1.1: a tax code chosen for the line (blank: the rules decide)
@@ -506,6 +609,36 @@ class SalesReturnForm
     {
         $header = self::header($get, '../../');
 
+        // legacy entersalesreturn2.php (and the lines entersalesreturn1.php picks from invoices): the making drives
+        if (SalesReturnWriter::makingDriven(['previousinvoiceid' => $get('previousinvoiceid')], (bool) $get('../../making_entry'))) {
+            $unitmaking = $get('unitmaking');
+            $totalmaking = $get('totalmaking');
+            // .pgweight / .punitmaking: totalmaking = unitmaking × gweight; .ptotalmaking: unitmaking = totalmaking / gweight
+            if ($driver === 'totalmaking') {
+                $unitmaking = ReturnMath::purchaseUnitMaking($totalmaking, ReturnMath::w(ReturnMath::n($get('gweight'))));
+            } elseif (in_array($driver, ['unitmaking', 'gweight'], true) && filled($unitmaking)) {
+                $totalmaking = ReturnMath::purchaseTotalMaking($unitmaking, ReturnMath::w(ReturnMath::n($get('gweight'))));
+            }
+
+            $line = ReturnMath::recomputeSalesLineFromMaking([
+                'item_id' => $get('item_id'),
+                'purity' => $get('purity'),
+                'quantity' => $get('quantity'),
+                'gweight' => $get('gweight'),
+                'unitmaking' => $unitmaking,
+                'totalmaking' => $totalmaking,
+                'taxable' => $get('taxable'),
+                'karat' => $get('karat'),
+                'tax_code' => $get('tax_code'),
+            ], $header);
+
+            foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {
+                $set($key, $line[$key]);
+            }
+
+            return;
+        }
+
         if ($driver === 'total') {
             $rate = ReturnMath::effectiveVatRate($header['tax'], $get('taxable'), $get('tax_code'));
             $fromTotal = ReturnMath::salesFromTotal($get('total'), $rate);
@@ -542,12 +675,13 @@ class SalesReturnForm
     public static function recomputeAllLines(Get $get, Set $set): void
     {
         $header = self::header($get, '');
+        $makingEntry = (bool) $get('making_entry');
 
         foreach ((array) $get('details') as $key => $line) {
             if (! is_array($line)) {
                 continue;
             }
-            $line = ReturnMath::recomputeSalesLine($line, $header);
+            $line = SalesReturnWriter::recomputeLine($line, $header, $makingEntry);
             foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
                 $set("details.{$key}.{$field}", $line[$field]);
             }

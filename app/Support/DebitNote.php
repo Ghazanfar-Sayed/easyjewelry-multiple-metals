@@ -183,6 +183,25 @@ class DebitNote
     }
 
     /**
+     * The view data of print.debit-note (Classic /debitnoteprint?id=, panel /admin/print/tax-debit-note/{id});
+     * 404 when $id is no debit note. The caller checks the branch of $data['note'].
+     *
+     * @return array{note: object, tax: TaxInvoice, correction: array, original: ?object}
+     */
+    public static function printData(int $id): array
+    {
+        $note = DB::table('tbl_invoice')->where('id', $id)->first();
+        abort_if(! self::isDebitNote($note), 404);
+
+        return [
+            'note' => $note,
+            'tax' => TaxInvoice::for('invoice', $note),
+            'correction' => self::correction($note),
+            'original' => DB::table('tbl_invoice')->where('id', (int) $note->debit_note_of)->first(),
+        ];
+    }
+
+    /**
      * The correction block of the print: the original invoice, this debit note, and the corrected value
      * (the original plus every debit note up to this one).
      *

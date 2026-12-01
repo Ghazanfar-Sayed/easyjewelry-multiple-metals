@@ -1967,7 +1967,8 @@ class MetalRevaluationTest extends TestCase
             Livewire::test(ViewMetalRevaluation::class, ['record' => $draft['id']])
                 ->assertActionVisible('print')
                 ->assertActionHasLabel('print', 'Print')
-                ->assertActionHasUrl('print', $reportUrl)
+                // the panel prints through its own sheet (/admin/print/metal-revaluation/{id})
+                ->assertActionHasUrl('print', route('admin.print.metal-revaluation', ['id' => $draft['id']]))
                 ->assertActionShouldOpenUrlInNewTab('print');
 
             $this->get('/viewmetalrevaluation?id='.$draft['id'])

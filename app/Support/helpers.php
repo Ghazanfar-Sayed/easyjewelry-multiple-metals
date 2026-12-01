@@ -614,11 +614,14 @@ if (! function_exists('getavailableitems')) {
 }
 
 if (! function_exists('validatepermission')) {
-    /** Redirect to the login/home page when a branch-restricted user opens another branch. */
+    /**
+     * Redirect to the login/home page when a branch-restricted user opens another branch: Classic '/',
+     * the panel's home (/admin) on a panel request (App\Support\PanelLink::home()).
+     */
     function validatepermission(int|string|null $sessionbranch, int|string|null $branch): void
     {
         if ($sessionbranch != 'branch' && (string) $sessionbranch !== (string) $branch) {
-            throw new HttpResponseException(redirect('/'));
+            throw new HttpResponseException(redirect(\App\Support\PanelLink::home()));
         }
     }
 }

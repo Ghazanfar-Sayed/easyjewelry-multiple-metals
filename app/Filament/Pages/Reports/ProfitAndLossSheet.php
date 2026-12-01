@@ -2,10 +2,13 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\Openings\AccountOpenings;
+use App\Filament\Pages\Openings\PartyOpenings;
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
+use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Support\LegacyOptions;
 use App\Services\FifoProfitService;
 use App\Services\MetalPosition;
@@ -187,7 +190,7 @@ class ProfitAndLossSheet extends ReportPage
         // legacy: subtracted from the metal total although the row is printed positive
         $totalmetalamount -= $metalamount;
 
-        $rows[] = $row('Metal Opening', $metalamount, 0, url('/viewopeningsm'));
+        $rows[] = $row('Metal Opening', $metalamount, 0, OpeningResource::getUrl('index'));
 
         // ---------------- Party Opening ----------------
         $rowpartyopeningcurrency = branch_scope(DB::table('tbl_party'), 'branch', $branch)
@@ -199,7 +202,7 @@ class ProfitAndLossSheet extends ReportPage
         $totalmetalamount += $metalamount;
         $totalcurrencyamount += $currencyamount;
 
-        $rows[] = $row('Party Opening', $metalamount, $currencyamount, url('/partyopenings'));
+        $rows[] = $row('Party Opening', $metalamount, $currencyamount, PartyOpenings::getUrl());
 
         // ---------------- Account Opening ----------------
         $rowaccountopeningcurrency = branch_scope(DB::table('tbl_account'), 'branch', $branch)
@@ -210,7 +213,7 @@ class ProfitAndLossSheet extends ReportPage
         // legacy: subtracted from the currency total although the row is printed positive
         $totalcurrencyamount -= $currencyamount;
 
-        $rows[] = $row('Account Opening', 0, $currencyamount, url('/accountopenings'));
+        $rows[] = $row('Account Opening', 0, $currencyamount, AccountOpenings::getUrl());
 
         // ---------------- Metal Stock ----------------
         // the available barcodes + the non-barcoded stock left, by the metal of their items

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Print;
 use App\Http\Controllers\Controller;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PanelLink;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 /**
@@ -40,7 +41,7 @@ abstract class PrintController extends Controller
         $owner = $row->creator ?? null;
 
         if (! LegacyAccess::can($permission) || (Legacy::userId() != $owner && ! Legacy::seesAllUsers())) {
-            throw new HttpResponseException(redirect('/'));
+            throw new HttpResponseException(redirect(PanelLink::home()));
         }
     }
 

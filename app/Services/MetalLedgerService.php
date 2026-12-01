@@ -718,7 +718,8 @@ class MetalLedgerService
     /**
      * @param  float  $physical  signed pure grams into (+) or out of (−) the company
      * @param  float  $party  signed pure grams on the parties' metal account, In (+) / Out (−)
-     * @param  array{0: string, 1: ?int}|null  $link  classic page and id of the record
+     * @param  array{0: string, 1: ?int}|null  $link  classic page and id of the record (the partial turns it into
+     *                                               the panel's page on a panel request, App\Support\PanelLink::legacy())
      * @param  array<string, mixed>  $other  the other party of a P2P (['to' => id] / ['from' => id]) or a ['note']
      * @param  string|null  $time  the created_at of the record, for a table that has one
      */

@@ -61,19 +61,12 @@ class CorporatetaxController extends PageController
 
     public function print(Request $request)
     {
-        $service = app(CorporateTaxService::class);
-        $year = $this->year($request, $service);
-        $saved = $service->find($year);
-        $ct = $service->compute($year);
-
-        return view('pages.corporatetaxprint', compact('year', 'saved', 'ct'));
+        return view('pages.corporatetaxprint', app(CorporateTaxService::class)->printData((int) $request->input('year')));
     }
 
     private function year(Request $request, CorporateTaxService $service): int
     {
-        $year = (int) $request->input('year');
-
-        return $year >= 2023 && $year <= 2100 ? $year : $service->currentYear();
+        return $service->yearOrCurrent((int) $request->input('year'));
     }
 
     private function adjustments(Request $request): array

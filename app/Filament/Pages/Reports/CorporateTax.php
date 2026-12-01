@@ -168,7 +168,7 @@ class CorporateTax extends Page
                 ->label('Print')
                 ->icon(Heroicon::OutlinedPrinter)
                 ->color('gray')
-                ->url(fn (): string => url('/corporatetaxprint?year='.$this->year))
+                ->url(fn (): string => route('admin.print.corporate-tax', ['year' => $this->year]))
                 ->openUrlInNewTab(),
             $this->exportAction(),
 

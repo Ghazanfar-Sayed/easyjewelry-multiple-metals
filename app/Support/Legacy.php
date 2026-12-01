@@ -142,10 +142,15 @@ class Legacy
      * Route the user lands on after login (index.php). Port-era: everyone starts on the home
      * dashboard (Pages\HomeController — tiles and widgets filtered by the role); the legacy landing
      * pages (daily report for admins, Create Invoice for role 2, Shopify for role 3) stay in the
-     * menu. A role that may open no classic page at all still starts in the panel.
+     * menu. A role that may open no classic page at all still starts in the panel, and so does a
+     * request of the panel itself (PanelLink::isPanel()): the panel never sends its users to Classic.
      */
     public static function homeRedirect()
     {
+        if (PanelLink::isPanel()) {
+            return redirect(PanelLink::panelUrl());
+        }
+
         if (in_array(self::role(), [1, 2, 3], true) || Permissions::landingPage() !== null) {
             return redirect('/home');
         }

@@ -93,11 +93,9 @@ class BarcodeDocuments
      *
      * @param  class-string<\Filament\Resources\Resource>  $resource
      */
-    protected static function resourceUrl(string $resource, string $page, int|string $id, string $classic): string
+    protected static function resourceUrl(string $resource, string $page, int|string $id): string
     {
-        return array_key_exists($page, $resource::getPages())
-            ? $resource::getUrl($page, ['record' => $id])
-            : url($classic.'?id='.$id);
+        return $resource::getUrl($page, ['record' => $id]);
     }
 
     /** "In ID" link. Metal Transfer (5) has no single-document page, legacy had none either. */
@@ -112,12 +110,10 @@ class BarcodeDocuments
             // in_type 1 barcodes, and tbl_bill keeps no retail / wholesale flag (billtype is
             // Unfix 1 / Fix 2): the wholesale view opens any bill and adds the per-line unit
             // making and the count of pieces that can no longer be touched
-            1 => array_key_exists('view-wholesale', BillResource::getPages())
-                ? BillResource::getUrl('view-wholesale', ['record' => $id])
-                : url('/viewbillwholesale?id='.$id),
-            3 => self::resourceUrl(ExchangeMetalResource::class, 'view', $id, '/viewexchangemetal'),
-            4 => self::resourceUrl(OpeningResource::class, 'view', $id, '/viewopening'),
-            7 => self::resourceUrl(SalesReturnResource::class, 'view', $id, '/viewsalesreturn'),
+            1 => self::resourceUrl(BillResource::class, 'view-wholesale', $id),
+            3 => self::resourceUrl(ExchangeMetalResource::class, 'view', $id),
+            4 => self::resourceUrl(OpeningResource::class, 'view', $id),
+            7 => self::resourceUrl(SalesReturnResource::class, 'view', $id),
             default => null,
         };
     }
@@ -130,9 +126,9 @@ class BarcodeDocuments
         }
 
         return match ((int) $type) {
-            2 => self::resourceUrl(InvoiceResource::class, 'view', $id, '/viewinvoice'),
-            3 => self::resourceUrl(ExchangeMetalResource::class, 'view', $id, '/viewexchangemetal'),
-            6 => self::resourceUrl(PurchaseReturnResource::class, 'view', $id, '/viewpurchasereturn'),
+            2 => self::resourceUrl(InvoiceResource::class, 'view', $id),
+            3 => self::resourceUrl(ExchangeMetalResource::class, 'view', $id),
+            6 => self::resourceUrl(PurchaseReturnResource::class, 'view', $id),
             default => null,
         };
     }

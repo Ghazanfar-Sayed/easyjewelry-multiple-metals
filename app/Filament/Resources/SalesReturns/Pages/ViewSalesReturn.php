@@ -88,7 +88,9 @@ class ViewSalesReturn extends ViewRecord
                 ->tooltip($tip),
             VoidActions::void(LegacyDeleter::SALES_RETURN, 'sales return')->after(fn ($livewire) => $livewire->redirect(url()->previous()))
                 ->disabled($locked)->tooltip($tip),
-            DocumentViewActions::attachments(7, $record->getKey(), url('/viewsalesreturns')),
+            // own folder (attachment type 8): the legacy app had no sales-return attachments, and type 7
+            // (invoices) would show the files of the invoice with the same id
+            DocumentViewActions::attachments(8, $record->getKey()),
             Action::make('log')
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)

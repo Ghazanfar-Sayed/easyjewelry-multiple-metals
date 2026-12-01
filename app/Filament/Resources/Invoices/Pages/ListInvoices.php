@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Invoices\Pages;
 
+use App\Filament\Pages\Reports\SalesReport;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
@@ -12,11 +13,12 @@ class ListInvoices extends ListRecords
 {
     protected static string $resource = InvoiceResource::class;
 
-    /** The legacy card-header buttons: Sales By Item (still a legacy report) and the two entry forms. */
+    /** The legacy card-header buttons: Sales By Item (the Sales Report's By Item tab) and the two entry forms. */
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('sales_by_item')->label('Sales By Item')->color('warning')->url(url('/salesreportbyitem')),
+            Action::make('sales_by_item')->label('Sales By Item')->color('warning')->url(fn () => SalesReport::getUrl(['tab' => 'item']))
+                ->visible(fn () => LegacyAccess::allows('salesreportbyitem')),
             CreateAction::make()
                 ->label('Create Invoice')
                 ->color('warning')

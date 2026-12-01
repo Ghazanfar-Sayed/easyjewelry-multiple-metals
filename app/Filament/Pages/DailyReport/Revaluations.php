@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  *
  * The total row adds up the POSTED revaluations only: a draft has not moved any stock yet.
  * The weight difference per metal when more than one metal has some (DailyReportMetals), by each line's item.
- * Only a draft offers Edit, and the draft grid exists in the classic UI only (/metalrevaluation?id=).
+ * Only a draft offers Edit: the panel's edit page of its grid (MetalRevaluationResource::editUrl()).
  */
 class Revaluations extends ReportSection
 {
@@ -84,7 +84,7 @@ class Revaluations extends ReportSection
         return [
             self::open('View', fn (array $record) => MetalRevaluationResource::getUrl('view', ['record' => $record['_id']])),
             // a posted revaluation is immutable: it is corrected by entering a new one
-            self::open('Edit', fn (array $record) => url('/metalrevaluation?id='.$record['_id']))
+            self::open('Edit', fn (array $record) => MetalRevaluationResource::editUrl($record['_id']))
                 ->visible(fn (array $record) => ($record['_draft'] ?? false) === true),
         ];
     }

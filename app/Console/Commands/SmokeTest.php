@@ -71,6 +71,10 @@ class SmokeTest extends Command
             if (in_array($uri, ['/', 'lockscr', 'signout', 'index', 'up', 'downloadattachment', 'downloadbackupnow', 'initiatenewinventorylocationsystem', 'updateopening', 'multipletransfermetal'], true)) {
                 continue;
             }
+            // the panel's downloads that write on GET: a new backup, a kept FTA Audit File copy, an "exported" log entry
+            if (in_array($uri, ['admin/download/backup', 'admin/download/fta-audit-file', 'admin/download/vat-return-file'], true)) {
+                continue;
+            }
             if ($only && ! in_array($uri, $only, true)) {
                 continue;
             }

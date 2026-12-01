@@ -284,7 +284,7 @@ class ChartOfAccounts extends ReportPage
             $baseAbb = $this->cachedCurrencyAbb(1);
 
             $rows[] = [
-                '_url' => url('/vatreport'),
+                '_url' => VatReport::getUrl(),
                 'type' => self::bold('Federal Tax Authority'),
                 'subtype' => '-',
                 'account' => self::bold('-'),
@@ -352,7 +352,7 @@ class ChartOfAccounts extends ReportPage
                     ->label('View')
                     ->icon(Heroicon::OutlinedEye)
                     ->color('info')
-                    ->url(fn (array $record) => $record['_url'] ?? url('/accountstatement?id='.$record['_id']))
+                    ->url(fn (array $record) => $record['_url'] ?? AccountStatement::getUrl(['account' => $record['_id']]))
                     ->visible(fn (array $record) => ($record['_id'] ?? null) !== null || ($record['_url'] ?? null) !== null),
             ]);
     }

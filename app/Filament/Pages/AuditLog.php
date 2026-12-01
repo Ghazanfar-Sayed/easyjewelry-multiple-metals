@@ -142,17 +142,17 @@ class AuditLog extends ReportPage
         ]);
     }
 
-    /** FTA plan F17: every event of the filter as CSV (served by the classic /auditlog). */
+    /** FTA plan F17: every event of the filter as CSV (the panel's own /admin/download/audit-log). */
     protected function getHeaderActions(): array
     {
         return [
             Action::make('csv')
                 ->label('Export all (CSV)')
                 ->icon(Heroicon::OutlinedArrowDownTray)
-                ->url(fn (): string => url('/auditlog').'?'.http_build_query(array_filter([
+                ->url(fn (): string => route('admin.download.audit-log').'?'.http_build_query(array_filter([
                     'period' => $this->filter('period'), 'from' => $this->filter('from'), 'to' => $this->filter('to'),
                     'type' => $this->filter('type'), 'action' => $this->filter('action'), 'user' => $this->filter('user'),
-                    'search' => $this->filter('search'), 'export' => 'csv',
+                    'search' => $this->filter('search'),
                 ]))),
             $this->exportAction(),
         ];

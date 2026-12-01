@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Invoices\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Support\DuplicateInvoiceNumberException;
@@ -16,11 +15,13 @@ use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Services\Ai\AiDrafts;
 use App\Support\DocumentMetal;
+use App\Support\HedgeVoucherMessage;
 use App\Support\InvoiceMetalRate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Schema;
@@ -102,7 +103,7 @@ class CreateInvoice extends CreateRecord
 
         // validatepermission(): a branch user may not open another branch's page.
         if ($this->pageBranch !== null && Legacy::branch() !== 0 && Legacy::branch() !== $this->pageBranch) {
-            $this->redirect(url('/'));
+            $this->redirect(Filament::getUrl());
 
             return;
         }

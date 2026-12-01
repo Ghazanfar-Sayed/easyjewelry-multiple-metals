@@ -84,7 +84,7 @@ class Sales extends ReportSection
     {
         return [
             // legacy Print button -> the classic print view (no Filament print page yet)
-            self::open('Print', fn (array $record) => url('/invoice?id='.$record['_id']), newTab: true),
+            self::open('Print', fn (array $record) => url('/admin/print/invoice/'.$record['_id']), newTab: true),
             self::open('View', fn (array $record) => InvoiceResource::getUrl('view', ['record' => $record['_id']])),
             self::open('Edit', fn (array $record) => InvoiceResource::getUrl('edit', ['record' => $record['_id']])),
         ];

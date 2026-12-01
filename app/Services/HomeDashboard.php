@@ -406,7 +406,7 @@ class HomeDashboard
                     'level' => in_array($alert->level, ['danger', 'warning'], true) ? $alert->level : 'info',
                     'title' => (string) $alert->title,
                     'detail' => (string) $alert->message,
-                    'url' => $alert->url ? url($alert->url) : $this->link('/systemalerts', fn () => SystemAlertsPage::getUrl()),
+                    'url' => $alert->url ? SystemAlerts::link($alert->url, $this->ui === QuickActions::FILAMENT) : $this->link('/systemalerts', fn () => SystemAlertsPage::getUrl()),
                 ];
             }
         }

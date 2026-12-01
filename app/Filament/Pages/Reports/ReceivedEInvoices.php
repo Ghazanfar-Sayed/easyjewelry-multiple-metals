@@ -309,7 +309,7 @@ class ReceivedEInvoices extends Page implements HasTable
                     $this->unmatchAction(),
                     Action::make('downloadXml')->label('Download XML')->icon(Heroicon::OutlinedCodeBracket)
                         ->visible(fn (Model $r) => $r->xml_path !== null)
-                        ->url(fn (Model $r) => url('/einvoicereceivedxml?id='.$r->id)),
+                        ->url(fn (Model $r) => route('admin.download.received-e-invoice', $r->id)),
                 ]),
             ]);
     }

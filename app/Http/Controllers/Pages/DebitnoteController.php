@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Pages;
 use App\Support\DebitNote;
 use App\Support\Legacy;
 use App\Support\ReturnNote;
-use App\Support\TaxInvoice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -59,15 +58,9 @@ class DebitnoteController extends PageController
 
     public function print(Request $request)
     {
-        $note = DB::table('tbl_invoice')->where('id', (int) $request->query('id'))->first();
-        abort_if(! DebitNote::isDebitNote($note), 404);
-        validatepermission(Legacy::sessionBranch(), $note->branch);
+        $data = DebitNote::printData((int) $request->query('id'));
+        validatepermission(Legacy::sessionBranch(), $data['note']->branch);
 
-        return view('print.debit-note', [
-            'note' => $note,
-            'tax' => TaxInvoice::for('invoice', $note),
-            'correction' => DebitNote::correction($note),
-            'original' => DB::table('tbl_invoice')->where('id', (int) $note->debit_note_of)->first(),
-        ]);
+        return view('print.debit-note', $data);
     }
 }

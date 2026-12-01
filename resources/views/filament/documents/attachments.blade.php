@@ -1,7 +1,8 @@
 {{--
-    Read-only version of modals/modalattachment.php for the Filament document view pages.
-    $files come from App\Filament\Resources\Support\DocumentViewActions::files() and use the same
-    /downloadattachment?file=<id>/<name>&type=<n> links as ajax/ajaxgetattachmentpath.php.
+    modals/modalattachment.php for the Filament panel (DocumentViewActions::attachments()): the files of
+    the record, each with its download link (/admin/download/attachment/<type>/<id>/<name>) and a delete
+    button (the "deleteAttachment" modal action). The upload field is the action's form, below this list.
+    $files come from App\Support\Attachments::files() - the same folders as the classic modal.
 --}}
 <div class="space-y-3">
     @forelse ($files as $file)
@@ -16,16 +17,13 @@
                 <x-filament::link :href="$file['url']" icon="heroicon-o-arrow-down-tray" size="sm">
                     Download
                 </x-filament::link>
+                @if ($deleteAction = ($action ?? null)?->getModalAction('deleteAttachment'))
+                    {{-- invoked: a copy of the action carrying this file's name as its argument --}}
+                    {{ $deleteAction(['name' => $file['name']]) }}
+                @endif
             </div>
         </div>
     @empty
         <p class="text-sm text-gray-500 dark:text-gray-400">No attachment(s).</p>
     @endforelse
-
-    @if ($manageUrl)
-        <p class="text-xs text-gray-500 dark:text-gray-400">
-            Upload or remove attachments on the
-            <x-filament::link :href="$manageUrl" target="_blank">classic list page</x-filament::link>.
-        </p>
-    @endif
 </div>

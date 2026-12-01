@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports\DashboardTest;
 
+use App\Filament\Pages\Reports\AccountStatement;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -58,7 +59,7 @@ class BankAccounts extends Pane
                 ->label('Statement')
                 ->icon(Heroicon::OutlinedEye)
                 ->color('info')
-                ->url(fn (array $record) => url('/accountstatement?id='.$record['_id']))
+                ->url(fn (array $record) => AccountStatement::getUrl(['account' => $record['_id']]))
                 ->visible(fn (array $record) => ($record['_id'] ?? null) !== null),
         ];
     }

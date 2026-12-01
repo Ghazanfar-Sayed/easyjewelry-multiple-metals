@@ -127,7 +127,7 @@ class ViewBill extends ViewRecord
                 ->icon(Heroicon::OutlinedQrCode)
                 ->color('gray')
                 ->url(fn () => PrintBatch::getUrl(['type' => BillsTable::IN_TYPE, 'id' => $this->getRecord()->getKey()]), shouldOpenInNewTab: true),
-            DocumentViewActions::attachments(3, $record->getKey(), url('/viewbills')),
+            DocumentViewActions::attachments(3, $record->getKey()),
             $this->applySupplierCreditAction(),
             Action::make('log')
                 ->label('Audit Log')

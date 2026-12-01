@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Invoices\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
@@ -16,10 +15,12 @@ use App\Filament\Support\KaratPricing;
 use App\Filament\Support\RefusesVoidedEdit;
 use App\Support\DebitNote;
 use App\Support\DocumentMetal;
+use App\Support\HedgeVoucherMessage;
 use App\Support\InvoiceMetalRate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
@@ -69,7 +70,7 @@ class EditInvoice extends EditRecord
 
         // validatepermission(): a branch user may not edit another branch's invoice.
         if (Legacy::branch() !== 0 && Legacy::branch() !== (int) $invoice->branch) {
-            $this->redirect(url('/'));
+            $this->redirect(Filament::getUrl());
 
             return;
         }

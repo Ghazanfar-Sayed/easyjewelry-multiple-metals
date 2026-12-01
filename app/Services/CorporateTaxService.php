@@ -108,6 +108,25 @@ class CorporateTaxService
         return date('Y-m-d') > $this->period($year)[1] ? $year + 1 : $year;
     }
 
+    /** A tax year asked for (?year=) when it is plausible, else the current one. */
+    public function yearOrCurrent(int $year): int
+    {
+        return $year >= 2023 && $year <= 2100 ? $year : $this->currentYear();
+    }
+
+    /**
+     * The view data of the printed computation (pages.corporatetaxprint: Classic /corporatetaxprint,
+     * panel /admin/print/corporate-tax).
+     *
+     * @return array{year: int, saved: ?object, ct: array}
+     */
+    public function printData(int $year): array
+    {
+        $year = $this->yearOrCurrent($year);
+
+        return ['year' => $year, 'saved' => $this->find($year), 'ct' => $this->compute($year)];
+    }
+
     public function find(int $year): ?object
     {
         return DB::table('tbl_corporate_tax')->where('year', $year)->first();

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Orders\Tables;
 
+use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\Order;
 use App\Services\Deletion\LegacyDeleter;
@@ -25,7 +26,8 @@ use Illuminate\Support\HtmlString;
  *  - inline Status select = ajax/ajaxsetorderstatus.php
  *    (update tbl_order set status = ? where id = ?);
  *  - the legacy list only had Edit (no view page), so there is a single Edit action
- *    (now the Filament EditOrder page, replacing editorder.php);
+ *    (now the Filament EditOrder page, replacing editorder.php), plus the attachments
+ *    (DocumentViewActions::attachments(), same folders as the classic modal);
  *  - delete = ajaxdelete type 23.
  */
 class OrdersTable
@@ -65,6 +67,8 @@ class OrdersTable
             ])
             ->recordActions([
                 EditAction::make()->color('warning'),
+                // the legacy paper-clip button (modals/modalattachment.php, type 1, attachments/orders/<id>)
+                DocumentViewActions::attachments(1),
                 LegacyList::deleteAction(LegacyDeleter::ORDER, 'order'),
             ]);
     }

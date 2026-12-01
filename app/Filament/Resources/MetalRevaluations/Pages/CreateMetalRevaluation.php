@@ -144,6 +144,7 @@ class CreateMetalRevaluation extends Page
                                     $this->selected = [];
                                     $this->loaded = false;
                                 })
+                                ->disabled(fn (): bool => $this->filtersLocked())
                                 ->live(),
 
                             Select::make('karat')
@@ -151,6 +152,7 @@ class CreateMetalRevaluation extends Page
                                 ->placeholder('All karats')
                                 ->options(fn () => array_combine(MetalRates::karats(), MetalRates::karats()))
                                 ->afterStateUpdated(fn ($state) => $this->karat = (string) $state)
+                                ->disabled(fn (): bool => $this->filtersLocked())
                                 ->live(),
 
                             Select::make('itemId')
@@ -160,6 +162,7 @@ class CreateMetalRevaluation extends Page
                                 ->options(fn () => DB::table('tbl_item')->where('barcodeable', 1)
                                     ->orderBy('item_code')->pluck('item_code', 'id')->all())
                                 ->afterStateUpdated(fn ($state) => $this->itemId = (int) $state)
+                                ->disabled(fn (): bool => $this->filtersLocked())
                                 ->live(),
 
                             Select::make('location')
@@ -167,6 +170,7 @@ class CreateMetalRevaluation extends Page
                                 ->placeholder('All locations')
                                 ->options(fn () => DB::table('tbl_location')->orderBy('code')->pluck('code', 'id')->all())
                                 ->afterStateUpdated(fn ($state) => $this->location = (int) $state)
+                                ->disabled(fn (): bool => $this->filtersLocked())
                                 ->live(),
                         ]),
                 ])
@@ -239,14 +243,46 @@ class CreateMetalRevaluation extends Page
             return;
         }
 
+        $this->fillRows();
+    }
+
+    /** One editable entry per loaded piece (EditMetalRevaluation starts them from the draft's lines). */
+    protected function fillRows(): void
+    {
         foreach ($this->loadedRows() as $row) {
-            $this->rows[(int) $row->id] = [
-                'new_gweight' => '',
-                'new_gweighttag' => '',
-                'new_unitmaking' => '',
-                'new_amount' => '',
-            ];
+            $this->rows[(int) $row->id] = $this->initialRow($row);
         }
+    }
+
+    protected function initialRow(object $row): array
+    {
+        return [
+            'new_gweight' => '',
+            'new_gweighttag' => '',
+            'new_unitmaking' => '',
+            'new_amount' => '',
+        ];
+    }
+
+    /** Who may save the grid: create here, EditMetalRevaluation widens it to edit. */
+    protected function mayWrite(): bool
+    {
+        return MetalRevaluationResource::permits('create');
+    }
+
+    /** The filter is the draft's own on the edit page, so it cannot be changed there. */
+    protected function filtersLocked(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Stores the grid as a draft (a new one, or $existingId re-stored by the edit page).
+     * null = refused before anything was written (the edit page's edit-conflict check).
+     */
+    protected function writeDraft(array $header, ?int $existingId = null): ?array
+    {
+        return W::saveDraft($header, $this->rows, [], Legacy::userId(), $existingId);
     }
 
     /**
@@ -311,7 +347,7 @@ class CreateMetalRevaluation extends Page
     /** Step 4-6 happen per row; the writer recomputes everything server-side anyway. */
     public function save(?string $closingPassword = null): void
     {
-        abort_unless(MetalRevaluationResource::permits('create'), 403);
+        abort_unless($this->mayWrite(), 403);
 
         $state = $this->form->getState();
 
@@ -342,7 +378,11 @@ class CreateMetalRevaluation extends Page
             'filter_location' => (int) $this->location,
         ];
 
-        $result = W::saveDraft($header, $this->rows, [], Legacy::userId());
+        $result = $this->writeDraft($header);
+
+        if ($result === null) {
+            return;
+        }
 
         if ($result['over_cap']) {
             Notification::make()->warning()->title('Too many rows')

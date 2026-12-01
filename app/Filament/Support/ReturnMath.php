@@ -259,6 +259,39 @@ final class ReturnMath
     }
 
     /**
+     * A sales-return line priced from its making (legacy entersalesreturn2.php, and the lines
+     * entersalesreturn1.php picks from the party's invoices, whose making stays blank = 0):
+     *   totalmaking = unitmaking * gweight      (typing "totalmaking": unitmaking = totalmaking / gweight)
+     *   metalvalue  = (pweight / grams_per_ounce) * metalozrate   (a karat rate: KaratPricing, no exchange rate)
+     *   subtotal    = (totalmaking + metalvalue) / exchangerate
+     *   vat         = subtotal * rate/100,  total = subtotal + vat
+     * The page's own VAT on the making only is not what it saves: the server (App\Support\ClassicDocumentInput,
+     * FTA plan F19) taxes a sales return line's subtotal, so this does too. The making is kept as typed.
+     *
+     * @param  array<string, mixed>  $line
+     * @param  array<string, mixed>  $header  tax, metalozrate, exchangerate
+     * @return array<string, mixed>
+     */
+    public static function recomputeSalesLineFromMaking(array $line, array $header): array
+    {
+        $line['purity'] = self::w(self::n($line['purity'] ?? 0));
+        $line['quantity'] = (int) self::n($line['quantity'] ?? 0);
+        $line['gweight'] = self::w(self::n($line['gweight'] ?? 0));
+        $line['pweight'] = self::pureWeight($line['gweight'], $line['purity']);
+        $line['totalmaking'] = self::a(self::n($line['totalmaking'] ?? 0));
+        $line['unitmaking'] = ($line['unitmaking'] ?? null) === null || $line['unitmaking'] === ''
+            ? self::purchaseUnitMaking($line['totalmaking'], $line['gweight'])
+            : self::a(self::n($line['unitmaking']));
+
+        $rate = self::effectiveVatRate($header['tax'] ?? 1, $line['taxable'] ?? 0, $line['tax_code'] ?? null);
+        $metalvalue = KaratPricing::metalValue($line, $header['metalozrate'] ?? 0)
+            ?? self::purchaseMetalValue($line['pweight'], $header['metalozrate'] ?? 0);
+        $line['subtotal'] = self::a(self::div($line['totalmaking'] + $metalvalue, self::n($header['exchangerate'] ?? 1)));
+
+        return array_merge($line, self::salesFromSubtotal($line['subtotal'], $rate));
+    }
+
+    /**
      * Server-side recomputation of one purchase-return line from its inputs
      * (purity, quantity, gweight, totalmaking, taxable).
      *

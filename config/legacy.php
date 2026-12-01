@@ -63,7 +63,7 @@ return [
     // goodbye that never arrived) no longer holds the document.
     'edit_lock_minutes' => (int) env('EDIT_LOCK_MINUTES', 30),
 
-    // Where uploaded attachments are stored (relative to storage/app).
+    // Where uploaded attachments are stored (relative to the "local" disk, storage/app/private).
     'attachments_dir' => 'attachments',
 
     // Attachment type ids used by the legacy modals/ajax (attachmenttype field).
@@ -75,5 +75,8 @@ return [
         5 => 'transactionsc',
         6 => 'transactionsm',
         7 => 'invoices',
+        // port-era: sales returns (tbl_sales_return) had no attachments in the legacy app; their
+        // own folder, so a return never shows the files of the invoice with the same id
+        8 => 'salesreturns',
     ],
 ];

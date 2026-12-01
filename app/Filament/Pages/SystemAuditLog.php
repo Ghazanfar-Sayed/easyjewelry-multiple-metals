@@ -112,7 +112,7 @@ class SystemAuditLog extends ReportPage
         ]);
     }
 
-    /** Every event of the filter as CSV (served by the classic /systemauditlog). */
+    /** Every event of the filter as CSV (the panel's own /admin/download/system-audit-log). */
     protected function getHeaderActions(): array
     {
         return [
@@ -122,10 +122,10 @@ class SystemAuditLog extends ReportPage
                 ->url(function (): string {
                     $custom = $this->filter('period') === 'custom';
 
-                    return url('/systemauditlog').'?'.http_build_query(array_filter([
+                    return route('admin.download.system-audit-log').'?'.http_build_query(array_filter([
                         'period' => $this->filter('period'), 'from' => $custom ? $this->filter('from') : null, 'to' => $custom ? $this->filter('to') : null,
                         'area' => $this->filter('area'), 'action' => $this->filter('action'), 'user' => $this->filter('user'),
-                        'search' => $this->filter('search'), 'export' => 'csv',
+                        'search' => $this->filter('search'),
                     ]));
                 }),
             $this->exportAction(),

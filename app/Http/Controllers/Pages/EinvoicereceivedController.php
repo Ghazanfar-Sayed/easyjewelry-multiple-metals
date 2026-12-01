@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Services\EInvoice\Inbound\InboundMatcher;
 use App\Services\EInvoice\Inbound\InboundSync;
 use App\Support\EInvoiceReceivedUi;
+use App\Support\FileDownloads;
 use App\Support\Legacy;
 use App\Support\PostedDocument;
 use Illuminate\Http\Request;
@@ -199,15 +200,9 @@ class EinvoicereceivedController extends PageController
     /** GET /einvoicereceivedxml?id= — the stored XML of a received e-invoice. */
     public function xml(Request $request)
     {
-        $id = (int) $request->query('id');
-        $xml = InboundSync::xml($id);
-        if ($xml === null) {
-            return swal_redirect('No XML', 'The XML of this received e-invoice is not stored.');
-        }
-        $number = (string) DB::table('tbl_einvoice_inbound')->where('id', $id)->value('number');
-        $name = (preg_replace('/[^A-Za-z0-9._-]+/', '-', $number) ?: 'einvoice-'.$id).'.xml';
-
-        return response($xml, 200, ['Content-Type' => 'application/xml', 'Content-Disposition' => 'attachment; filename="'.$name.'"']);
+        // the panel's /admin/download/received-e-invoice/{id} gives the same file
+        return FileDownloads::receivedEInvoiceXml((int) $request->query('id'))
+            ?? swal_redirect('No XML', 'The XML of this received e-invoice is not stored.');
     }
 
     private function refuse()

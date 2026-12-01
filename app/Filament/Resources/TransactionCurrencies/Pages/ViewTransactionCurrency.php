@@ -72,7 +72,7 @@ class ViewTransactionCurrency extends ViewRecord
                 ->disabled($locked)
                 ->tooltip(TransactionCurrenciesTable::lockedTooltip($record)),
             TransactionCurrencyActions::edit(),
-            DocumentViewActions::attachments(5, $record->getKey(), url('/viewtransactionsc')),
+            DocumentViewActions::attachments(5, $record->getKey()),
             Action::make('log')
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)

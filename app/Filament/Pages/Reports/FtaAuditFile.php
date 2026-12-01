@@ -26,7 +26,7 @@ use UnitEnum;
 
 /**
  * "VAT Reports > FTA Audit File" (FTA plan F15): the period's FAF — what it holds, the self-check and
- * the download (served by the classic /ftaauditfile, which keeps a copy and its SHA-256).
+ * the download (/admin/download/fta-audit-file, which keeps a copy and its SHA-256 like the classic /ftaauditfile).
  */
 class FtaAuditFile extends Page implements HasTable
 {
@@ -85,7 +85,7 @@ class FtaAuditFile extends Page implements HasTable
             Action::make('download')
                 ->label('Download FAF (.csv)')
                 ->icon('heroicon-o-arrow-down-tray')
-                ->url(fn (): string => url('/ftaauditfile?fromdate='.$this->fromdate.'&todate='.$this->todate.'&download=1'))
+                ->url(fn (): string => route('admin.download.fta-audit-file', ['fromdate' => $this->fromdate, 'todate' => $this->todate]))
                 ->disabled(fn (): bool => $this->faf()[1] !== []),
             $this->exportAction(),
         ];

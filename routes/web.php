@@ -12,6 +12,7 @@ use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\Modals;
 use App\Http\Controllers\Pages;
+use App\Http\Controllers\SharedAjaxController;
 use App\Http\Controllers\WebhookController;
 use App\Services\OpeningBalanceReports;
 use Illuminate\Support\Facades\Route;
@@ -76,7 +77,7 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/ajaxvoid', [AjaxController::class, 'ajaxvoid'])->name('ajaxvoid'); // FTA plan R1.6
         Route::match(['get', 'post'], '/ajaxdeleteattachment', [AjaxController::class, 'ajaxdeleteattachment'])->name('ajaxdeleteattachment');
         Route::match(['get', 'post'], '/ajaxedit', [AjaxController::class, 'ajaxedit'])->name('ajaxedit');
-        Route::post('/ajaxeditpresence', [AjaxController::class, 'ajaxeditpresence'])->name('ajaxeditpresence');
+        Route::post('/ajaxeditpresence', [SharedAjaxController::class, 'ajaxeditpresence'])->name('ajaxeditpresence');
         Route::match(['get', 'post'], '/ajaxfetchbarcodedetails', [AjaxController::class, 'ajaxfetchbarcodedetails'])->name('ajaxfetchbarcodedetails');
         Route::get('/ajaxfindbarcodeelsewhere', [AjaxController::class, 'ajaxfindbarcodeelsewhere'])->name('ajaxfindbarcodeelsewhere');
         Route::match(['get', 'post'], '/ajaxgetattachmentpath', [AjaxController::class, 'ajaxgetattachmentpath'])->name('ajaxgetattachmentpath');
@@ -96,11 +97,11 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::match(['get', 'post'], '/ajaxsetpartymetalexchange', [AjaxController::class, 'ajaxsetpartymetalexchange'])->name('ajaxsetpartymetalexchange');
         Route::match(['get', 'post'], '/ajaxsetsessions', [AjaxController::class, 'ajaxsetsessions'])->name('ajaxsetsessions');
         Route::match(['get', 'post'], '/ajaxthemecolor', [AjaxController::class, 'ajaxthemecolor'])->name('ajaxthemecolor');
-        Route::match(['get', 'post'], '/ajaxupdateactualmetalrate', [AjaxController::class, 'ajaxupdateactualmetalrate'])->name('ajaxupdateactualmetalrate');
-        Route::match(['get', 'post'], '/ajaxupdateinvoicememo', [AjaxController::class, 'ajaxupdateinvoicememo'])->name('ajaxupdateinvoicememo');
+        Route::match(['get', 'post'], '/ajaxupdateactualmetalrate', [SharedAjaxController::class, 'ajaxupdateactualmetalrate'])->name('ajaxupdateactualmetalrate');
+        Route::match(['get', 'post'], '/ajaxupdateinvoicememo', [SharedAjaxController::class, 'ajaxupdateinvoicememo'])->name('ajaxupdateinvoicememo');
         Route::match(['get', 'post'], '/ajaxupdatemetalrate', [AjaxController::class, 'ajaxupdatemetalrate'])->name('ajaxupdatemetalrate');
-        Route::match(['get', 'post'], '/ajaxupdatekaratrate', [AjaxController::class, 'ajaxupdatekaratrate'])->name('ajaxupdatekaratrate');
-        Route::post('/ajaxsynckaratrates', [AjaxController::class, 'ajaxsynckaratrates'])->name('ajaxsynckaratrates');
+        Route::match(['get', 'post'], '/ajaxupdatekaratrate', [SharedAjaxController::class, 'ajaxupdatekaratrate'])->name('ajaxupdatekaratrate');
+        Route::post('/ajaxsynckaratrates', [SharedAjaxController::class, 'ajaxsynckaratrates'])->name('ajaxsynckaratrates');
         Route::match(['get', 'post'], '/ajaxupdateuserinfo', [AjaxController::class, 'ajaxupdateuserinfo'])->name('ajaxupdateuserinfo');
         Route::match(['get', 'post'], '/ajaxusernotes', [AjaxController::class, 'ajaxusernotes'])->name('ajaxusernotes');
         Route::match(['get', 'post'], '/ajaxviewtransactionsc1', [AjaxController::class, 'ajaxviewtransactionsc1'])->name('ajaxviewtransactionsc1');
@@ -604,3 +605,5 @@ Route::any('/{page}.php', fn (string $page) => redirect('/'.($page === 'index' ?
     ->where('page', '[a-z0-9]+');
 
 require __DIR__.'/filament-print.php';
+// the panel's own downloads (/admin/download/*) and background calls (/admin/ajax/*)
+require __DIR__.'/filament-downloads.php';

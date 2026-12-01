@@ -11,6 +11,7 @@ use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -64,14 +65,6 @@ class PrintBatch extends Page
         44 => ['tbl_opening', 'Opening', 'openings'],
         7 => ['tbl_sales_return', 'Sales Return', 'sales-returns'],
         77 => ['tbl_sales_return', 'Sales Return', 'sales-returns'],
-    ];
-
-    /** The classic page each document list lived at (fallback + parity reference). */
-    public const LIST_URLS = [
-        'bills' => '/viewbills',
-        'exchanges' => '/viewexchangesem',
-        'openings' => '/viewopeningsm',
-        'sales-returns' => '/viewsalesreturns',
     ];
 
     #[Url(as: 'type')]
@@ -295,11 +288,7 @@ class PrintBatch extends Page
             default => null,
         };
 
-        if ($resource !== null && array_key_exists('index', $resource::getPages())) {
-            return $resource::getUrl('index');
-        }
-
-        return url(self::LIST_URLS[$key] ?? '/');
+        return $resource !== null ? $resource::getUrl('index') : Filament::getUrl();
     }
 
     /** BarcodeitemsshowController::store / Barcodeitemsshow1Controller::store. */

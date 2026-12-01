@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Services\AuditTrail;
 use App\Services\ChangeLog;
+use App\Support\FileDownloads;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,22 +25,13 @@ class SystemauditlogController extends PageController
             return redirect('/');
         }
 
-        $period = array_key_exists((string) $request->query('period'), AuditTrail::PERIODS) ? (string) $request->query('period') : 'today';
-        [$from, $to] = AuditTrail::range($period, $request->query('from'), $request->query('to'));
-        $filters = [
-            'area' => (string) $request->query('area', ''),
-            'action' => (string) $request->query('action', ''),
-            'user' => (int) $request->query('user', 0),
-            'search' => (string) $request->query('search', ''),
-        ];
-        $query = ChangeLog::query($from, $to, $filters);
+        [$period, $from, $to, $filters] = FileDownloads::systemAuditLogFilter($request);
 
+        // the panel's /admin/download/system-audit-log gives the same file
         if ($request->query('export') === 'csv') {
-            return response(ChangeLog::csv($query->cursor()), 200, [
-                'Content-Type' => 'text/csv; charset=UTF-8',
-                'Content-Disposition' => 'attachment; filename="system-audit-log_'.$from.'_'.$to.'.csv"',
-            ]);
+            return FileDownloads::systemAuditLogCsv($from, $to, $filters);
         }
+        $query = ChangeLog::query($from, $to, $filters);
 
         $total = (clone $query)->count();
 

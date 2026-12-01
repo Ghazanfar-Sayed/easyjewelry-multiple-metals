@@ -97,7 +97,7 @@ class ViewInvoice extends ViewRecord
             EInvoiceActions::viewPageAction('invoice'), // e-invoicing register (B2): Post a draft (einvoice_post)
             // FTA plan F8: a debit note prints as a Tax Debit Note and is never edited
             $isDebitNote
-                ? DocumentViewActions::print(url('/debitnoteprint?id='.$record->getKey()))
+                ? DocumentViewActions::print(route('admin.print.tax-debit-note', $record->getKey()))
                 : DocumentViewActions::print(url('/admin/print/invoice/'.$record->getKey()))
                     ->disabled($taxFree)
                     ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : null),
@@ -112,7 +112,7 @@ class ViewInvoice extends ViewRecord
             VoidActions::void(LegacyDeleter::INVOICE, $isDebitNote ? 'debit note' : 'invoice')->after(fn ($livewire) => $livewire->redirect(url()->previous())),
             $this->debitNoteAction()->visible(! $isDebitNote && ! $voided),
             $this->memoAction()->visible(! $posted),
-            DocumentViewActions::attachments(7, $record->getKey(), url('/viewinvoices')),
+            DocumentViewActions::attachments(7, $record->getKey()),
             Action::make('log')
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)
@@ -168,7 +168,7 @@ class ViewInvoice extends ViewRecord
                     $action->halt();
                 }
                 Notification::make()->success()->title('Debit note '.DebitNote::number((object) ['id' => $id]).' issued')
-                    ->actions([Action::make('print')->label('Print')->url(url('/debitnoteprint?id='.$id), shouldOpenInNewTab: true)])
+                    ->actions([Action::make('print')->label('Print')->url(route('admin.print.tax-debit-note', $id), shouldOpenInNewTab: true)])
                     ->persistent()->send();
             });
     }

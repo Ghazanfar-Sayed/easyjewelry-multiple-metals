@@ -227,31 +227,21 @@ abstract class TabbedReportPage extends ReportPage
 
     // ---------------------------------------------------------------- document links
 
-    /**
-     * The legacy sales rows linked to invoice.php (the print page). The Filament
-     * "View Invoice" page replaces it when it exists, otherwise the classic page
-     * stays the target.
-     */
+    /** The legacy sales rows linked to invoice.php (the print page): the panel's View Invoice. */
     public static function invoiceUrl(int|string|null $id): string
     {
-        return array_key_exists('view', InvoiceResource::getPages())
-            ? InvoiceResource::getUrl('view', ['record' => $id])
-            : url('/invoice?id='.$id);
+        return InvoiceResource::getUrl('view', ['record' => $id]);
     }
 
     /** The "Edit" link of salesreportbyitem.php (editinvoice.php). */
     public static function invoiceEditUrl(int|string|null $id): string
     {
-        return array_key_exists('edit', InvoiceResource::getPages())
-            ? InvoiceResource::getUrl('edit', ['record' => $id])
-            : url('/editinvoice?id='.$id);
+        return InvoiceResource::getUrl('edit', ['record' => $id]);
     }
 
     /** The legacy purchase rows linked to viewbill.php. */
     public static function billUrl(int|string|null $id): string
     {
-        return array_key_exists('view', BillResource::getPages())
-            ? BillResource::getUrl('view', ['record' => $id])
-            : url('/viewbill?id='.$id);
+        return BillResource::getUrl('view', ['record' => $id]);
     }
 }

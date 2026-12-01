@@ -6,7 +6,8 @@
   running balance, in the frame of the currency sheet (partials/trial-balance).
 
   Expects: $ledger (MetalLedgerService::build()), $accuracy (weight accuracy) and $all (no dates
-  at all — "All Transactions"). Each record links to its classic page, as the party statement does.
+  at all — "All Transactions"). Each record links to its page, as the party statement does: the
+  Classic page on the Classic sheet, the panel page on the panel's (App\Support\PanelLink::legacy()).
 --}}
 <style>
     .ej-ml-wrap { --ej-tb-line: #1f2937; --ej-tb-title: #fff2cc; --ej-tb-total: #bdd7ee; --ej-tb-muted: #6b7280; --ej-ml-neg: #b91c1c; --ej-ml-phys: rgba(234, 179, 8, .10); --ej-ml-party: rgba(59, 130, 246, .07); width: 100%; overflow-x: auto; }
@@ -40,7 +41,8 @@
     $grams = fn (?float $v): string => $v === null ? '' : number_format($v, $accuracy);
     $signed = fn (float $v): string => '<span class="'.(round($v, $accuracy) < 0 ? 'ej-ml-neg' : '').'">'.e(number_format($v, $accuracy)).'</span>';
     $day = fn (string $d): string => date('j M Y', strtotime($d));
-    $link = fn (?array $link): ?string => $link === null ? null : url('/'.$link[0].($link[1] !== null ? '?id='.$link[1] : ''));
+    // Classic's page for Classic, the matching panel page when the sheet renders in the panel
+    $link = fn (?array $link): ?string => $link === null ? null : \App\Support\PanelLink::legacy($link[0], $link[1]);
     $metal = strtolower($ledger['label']);
 
     if ($all) {
