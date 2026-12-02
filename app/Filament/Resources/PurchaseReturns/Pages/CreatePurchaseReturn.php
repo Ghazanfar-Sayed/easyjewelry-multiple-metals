@@ -18,6 +18,7 @@ use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Locked;
 
 /**
  * "Enter Purchase Return" (legacy enterpurchasereturn.php).
@@ -42,10 +43,37 @@ class CreatePurchaseReturn extends CreateRecord
     /** True while the branch trades several metals and ?metal= named none of them (the page asks). */
     public bool $purchaseReturnMetalNeeded = false;
 
+    /** The page's branch from ?branch= (a branch user: their own), kept for the Branch → Metal wizard (ChoosesBranchFirst). */
+    #[Locked]
+    public ?int $pageBranch = null;
+
     /** @return array<int, string> id => name of the metals the page's branch trades (DocumentMetal::choices()) */
     public function purchaseReturnMetalOptions(): array
     {
         return DocumentMetal::choices($this->data['branch'] ?? request()->query('branch', Legacy::branch()));
+    }
+
+    /** "Gold", "Silver", ... for the form; "-" while the metal is still to be chosen. */
+    public function purchaseReturnMetalLabel(): string
+    {
+        return $this->purchaseReturnMetal === null ? '-' : DocumentMetal::label($this->purchaseReturnMetal);
+    }
+
+    /** ChoosesBranchFirst: the "Choose Branch" modal goes on to the metal cards (one metal per return, App\Support\ReturnMetal). */
+    public function choosesMetal(): bool
+    {
+        return true;
+    }
+
+    /** ChoosesBranchFirst: the page keeps its branch in $pageBranch. */
+    protected function choiceBranch(): ?int
+    {
+        return $this->pageBranch ?: null;
+    }
+
+    protected function choiceMetal(): ?int
+    {
+        return $this->purchaseReturnMetal;
     }
 
     /** A non-gold return's metal rate to start from (its metal's Metal Types rate, App\Support\PurchaseReturnMetalRate); null on Gold. */
@@ -74,6 +102,7 @@ class CreatePurchaseReturn extends CreateRecord
         validatepermission(Legacy::sessionBranch(), (int) request()->query('branch', Legacy::branch()));
 
         $branch = request()->query('branch', Legacy::branch());
+        $this->pageBranch = ((int) $branch) ?: null;
         $this->purchaseReturnMetal = DocumentMetal::resolve($branch, request()->query('metal'));
         $this->purchaseReturnMetalNeeded = DocumentMetal::needsChoosing($branch, request()->query('metal'));
 
@@ -89,6 +118,11 @@ class CreatePurchaseReturn extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
+        // the branch is chosen with the metal in the modal and locked on the form (ChoosesBranchFirst::choosesMetal())
+        if (Legacy::branch() === 0 && $this->pageBranch !== null) {
+            $data['branch'] = $this->pageBranch;
+        }
+
         // App\Support\ReturnMetal: the page's metal (null = the branch's / the lines' one), worked out before the lines are
         // priced: a non-gold return's lines at its metal rate (ReturnMath header 'metalrate'); PurchaseReturnWriter::create() checks it again
         $data['metal_type_id'] ??= $this->purchaseReturnMetal;

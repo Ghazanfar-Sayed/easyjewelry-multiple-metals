@@ -7,12 +7,14 @@ use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\LineTaxCode;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
+use App\Support\DocumentMetal;
 use App\Support\EInvoiceCodes;
 use App\Support\Legacy;
 use App\Support\PurchaseReturnMetalRate;
 use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use Closure;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -25,6 +27,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
@@ -55,7 +58,8 @@ class PurchaseReturnForm
             ->columns(1)
             ->components([
                 Section::make(fn (string $operation) => $operation === 'create' ? 'Enter Purchase Return Debit Note' : 'Edit Purchase Return Debit Note')
-                    ->description(fn (Get $get) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-'))
+                    ->description(fn (Get $get, $livewire) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-')
+                        .(self::showsMetal($livewire) ? ' · Metal: '.$livewire->purchaseReturnMetalLabel() : ''))
                     ->columns(['default' => 2, 'lg' => 6])
                     ->components([
                         Select::make('branch')
@@ -64,14 +68,42 @@ class PurchaseReturnForm
                             ->default(fn (string $operation) => $operation === 'create' ? (((int) request()->query('branch', Legacy::branch())) ?: null) : null)
                             ->required()
                             ->live()
-                            // legacy: a branch user cannot pick another branch; the return's branch cannot change on edit
-                            ->disabled(fn (string $operation) => $operation === 'edit' || Legacy::branch() !== 0)
+                            // legacy: a branch user cannot pick another branch; the return's branch cannot change on edit.
+                            // NEW: the create page chooses the branch together with the return's metal (ChoosesBranchFirst::
+                            // choosesMetal()), so it is locked here too; "Change" on the metal goes back to the cards.
+                            ->disabled(fn (string $operation, $livewire) => $operation === 'edit' || Legacy::branch() !== 0
+                                || (method_exists($livewire, 'choosesMetal') && $livewire->choosesMetal()))
                             ->dehydrated()
                             ->afterStateUpdated(function (Set $set) {
                                 $set('party', null);
                                 $set('currency', null);
                                 $set('original_bill_id', null);
                             }),
+
+                        // App\Support\ReturnMetal: the return's one metal, read-only ("Mixed" for an old return of several)
+                        Placeholder::make('purchase_return_metal')
+                            ->label('Metal')
+                            ->visible(fn ($livewire) => self::showsMetal($livewire))
+                            ->content(fn ($livewire) => new HtmlString('<b>'.e($livewire->purchaseReturnMetalLabel()).'</b>'))
+                            ->hintAction(
+                                Action::make('changePurchaseReturnMetal')
+                                    ->label('Change')
+                                    ->icon(Heroicon::OutlinedArrowPath)
+                                    ->visible(fn (string $operation, $livewire) => self::canChangeMetal($operation, $livewire))
+                                    // another metal reloads the page: the lines already picked would be lost
+                                    ->modal(fn ($livewire) => self::hasPickedItems($livewire))
+                                    ->requiresConfirmation(fn ($livewire) => self::hasPickedItems($livewire))
+                                    ->modalHeading('Change the metal?')
+                                    ->modalDescription('The return starts again for the metal you choose: the lines entered so far are cleared.')
+                                    ->modalSubmitActionLabel('Choose the metal')
+                                    ->action(fn ($livewire) => $livewire->openMetalChoice())
+                            ),
+
+                        // the return's metal in the form state, for the line maths (header() 'metalrate'): the page's ?metal= on
+                        // create, the record's on edit; never posted (the pages set metal_type_id themselves)
+                        Hidden::make('metal_type_id')
+                            ->default(fn (string $operation, $livewire) => $operation === 'create' ? self::documentMetal($livewire) : null)
+                            ->dehydrated(false),
 
                         TextInput::make('id')
                             ->label('Purchase Return #')
@@ -97,13 +129,18 @@ class PurchaseReturnForm
                             ->label('Purchase Return Ref')
                             ->maxLength(200),
 
+                        // a return of a metal other than Gold has no ounce rate: Rate (Ounce) is hidden there but still saved
+                        // with what it holds (App\Support\PurchaseReturnMetalRate), and the return's own metal rate (metal_rate,
+                        // below) prices its lines
                         TextInput::make('metalozrate')
                             ->label('Rate (Ounce)')
                             ->numeric()
                             ->minValue(0)
                             ->step(1 / (10 ** $ra))
                             ->suffix('$')
-                            ->required()
+                            ->required(fn ($livewire) => self::nonGoldMetal($livewire) === null)
+                            ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                            ->dehydratedWhenHidden()
                             ->default(function (string $operation) {
                                 $goldrate = $operation === 'create' ? fetchgoldrate() : 0;
 
@@ -114,6 +151,21 @@ class PurchaseReturnForm
                                 $set('metalgrate', ReturnMath::gramRateFromOzRate($state, $get('metalexchangerate')));
                                 self::recomputeAllLines($get, $set, $operation);
                             }),
+
+                        // NEW: the price of a non-gold return's metal, one pure gram in the base currency, pre-filled from
+                        // Metal Types and editable per return (tbl_purchase_return.metal_rate, App\Support\PurchaseReturnMetalRate)
+                        TextInput::make(PurchaseReturnMetalRate::INPUT)
+                            ->label(fn ($livewire) => PurchaseReturnMetalRate::label(self::nonGoldMetal($livewire)))
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $ra))
+                            ->suffix(fn () => PurchaseReturnMetalRate::currency().'/g')
+                            ->visible(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                            // a Fix return prices its metal at it (a return has no hedge)
+                            ->required(fn (Get $get) => (int) $get('purchasereturntype') === 2)
+                            ->default(fn (string $operation, $livewire) => $operation === 'create' ? self::pageMetalRate($livewire) : null)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $operation)),
 
                         // legacy: Rate (g) and Exchange Rate ($/AED) were visibility:hidden but posted
                         Hidden::make('metalgrate')
@@ -294,10 +346,12 @@ class PurchaseReturnForm
                 Select::make('item_details')
                     ->label('Item')
                     ->searchable()
+                    // App\Support\ReturnMetal: only the stock / items of the return's metal (null = Mixed / not chosen: no filter)
                     ->getSearchResultsUsing(fn (string $search, Get $get, $livewire) => ReturnItemPicker::searchAvailable(
                         $search,
                         $get('../../branch'),
                         $livewire instanceof EditRecord ? (int) $livewire->getRecord()->getKey() : null,
+                        metal: self::documentMetal($livewire),
                     ))
                     ->getOptionLabelUsing(fn ($value) => ReturnItemPicker::optionLabel($value))
                     // list the barcodes and non-barcode items as soon as the dropdown opens, like the legacy <select>
@@ -406,6 +460,49 @@ class PurchaseReturnForm
                 ...LineTaxCode::fields(),
                 Hidden::make('barcodeable')->dehydrated(),
             ]);
+    }
+
+    // ---- the return's metal (App\Support\ReturnMetal) ------------------------
+
+    /** The purchase return pages carry the return's metal (CreatePurchaseReturn / EditPurchaseReturn $purchaseReturnMetal, purchaseReturnMetalLabel()). */
+    protected static function showsMetal(mixed $livewire): bool
+    {
+        return is_object($livewire) && property_exists($livewire, 'purchaseReturnMetal') && method_exists($livewire, 'purchaseReturnMetalLabel');
+    }
+
+    /** The metal of the return on the page; null for a Mixed return, one still to be chosen or another page. */
+    public static function documentMetal(mixed $livewire): ?int
+    {
+        $metal = self::showsMetal($livewire) ? $livewire->purchaseReturnMetal : null;
+
+        return $metal === null ? null : (int) $metal;
+    }
+
+    /** The page's metal when it is not Gold: the return is priced at its own metal rate and shows no ounce rate. */
+    public static function nonGoldMetal(mixed $livewire): ?int
+    {
+        $metal = self::documentMetal($livewire);
+
+        return PurchaseReturnMetalRate::applies($metal) ? $metal : null;
+    }
+
+    /** The metal rate a new return of the page's metal starts from (CreatePurchaseReturn::purchaseReturnMetalRate()). */
+    protected static function pageMetalRate(mixed $livewire): ?float
+    {
+        return is_object($livewire) && method_exists($livewire, 'purchaseReturnMetalRate') ? $livewire->purchaseReturnMetalRate() : null;
+    }
+
+    /** "Change" on the metal: a new return, on a page with the Branch → Metal wizard, when there is another metal to pick. */
+    protected static function canChangeMetal(string $operation, mixed $livewire): bool
+    {
+        return $operation === 'create' && is_object($livewire) && method_exists($livewire, 'openMetalChoice') && $livewire->choosesMetal()
+            && (Legacy::branch() === 0 || count(DocumentMetal::choices($livewire->pageBranch ?? null)) > 1);
+    }
+
+    /** Whether a line of the form on the page already has its item. */
+    protected static function hasPickedItems(mixed $livewire): bool
+    {
+        return collect((array) ($livewire->data['details'] ?? []))->pluck('item_id')->filter()->isNotEmpty();
     }
 
     // ---- reactive helpers ---------------------------------------------------

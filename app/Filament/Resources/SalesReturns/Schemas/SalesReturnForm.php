@@ -9,6 +9,7 @@ use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\LineTaxCode;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
+use App\Support\DocumentMetal;
 use App\Support\EInvoiceCodes;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
@@ -33,6 +34,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
@@ -64,7 +66,8 @@ class SalesReturnForm
             ->columns(1)
             ->components([
                 Section::make(fn (string $operation) => $operation === 'create' ? 'Enter Sales Return Credit Note' : 'Edit Sales Return Credit Note')
-                    ->description(fn (Get $get) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-'))
+                    ->description(fn (Get $get, $livewire) => 'Branch: '.(fetchbranchname($get('branch')) ?? '-')
+                        .(self::showsMetal($livewire) ? ' · Metal: '.$livewire->salesReturnMetalLabel() : ''))
                     ->columns(['default' => 2, 'lg' => 6])
                     ->components([
                         Select::make('branch')
@@ -73,14 +76,42 @@ class SalesReturnForm
                             ->default(fn (string $operation) => $operation === 'create' ? (((int) request()->query('branch', Legacy::branch())) ?: null) : null)
                             ->required()
                             ->live()
-                            // legacy: a branch user cannot pick another branch; the return's branch cannot change on edit
-                            ->disabled(fn (string $operation) => $operation === 'edit' || Legacy::branch() !== 0)
+                            // legacy: a branch user cannot pick another branch; the return's branch cannot change on edit.
+                            // NEW: the create page chooses the branch together with the return's metal (ChoosesBranchFirst::
+                            // choosesMetal()), so it is locked here too; "Change" on the metal goes back to the cards.
+                            ->disabled(fn (string $operation, $livewire) => $operation === 'edit' || Legacy::branch() !== 0
+                                || (method_exists($livewire, 'choosesMetal') && $livewire->choosesMetal()))
                             ->dehydrated()
                             ->afterStateUpdated(function (Set $set) {
                                 $set('party', null);
                                 $set('currency', null);
                                 $set('original_invoice_id', null);
                             }),
+
+                        // App\Support\ReturnMetal: the return's one metal, read-only ("Mixed" for an old return of several)
+                        Placeholder::make('sales_return_metal')
+                            ->label('Metal')
+                            ->visible(fn ($livewire) => self::showsMetal($livewire))
+                            ->content(fn ($livewire) => new HtmlString('<b>'.e($livewire->salesReturnMetalLabel()).'</b>'))
+                            ->hintAction(
+                                Action::make('changeSalesReturnMetal')
+                                    ->label('Change')
+                                    ->icon(Heroicon::OutlinedArrowPath)
+                                    ->visible(fn (string $operation, $livewire) => self::canChangeMetal($operation, $livewire))
+                                    // another metal reloads the page: the lines already picked would be lost
+                                    ->modal(fn ($livewire) => self::hasPickedItems($livewire))
+                                    ->requiresConfirmation(fn ($livewire) => self::hasPickedItems($livewire))
+                                    ->modalHeading('Change the metal?')
+                                    ->modalDescription('The return starts again for the metal you choose: the lines entered so far are cleared.')
+                                    ->modalSubmitActionLabel('Choose the metal')
+                                    ->action(fn ($livewire) => $livewire->openMetalChoice())
+                            ),
+
+                        // the return's metal in the form state, for the line maths (header() 'metalrate'): the page's ?metal= on
+                        // create, the record's on edit; never posted (the pages set metal_type_id themselves)
+                        Hidden::make('metal_type_id')
+                            ->default(fn (string $operation, $livewire) => $operation === 'create' ? self::documentMetal($livewire) : null)
+                            ->dehydrated(false),
 
                         TextInput::make('id')
                             ->label('Sales Return #')
@@ -117,13 +148,18 @@ class SalesReturnForm
                             ->live()
                             ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAllLines($get, $set)),
 
+                        // a return of a metal other than Gold has no ounce rate: Rate (Ounce) is hidden there but still saved
+                        // with what it holds (App\Support\SalesReturnMetalRate), and the return's own metal rate (metal_rate,
+                        // below) prices its lines
                         TextInput::make('metalozrate')
                             ->label('Rate (Ounce)')
                             ->numeric()
                             ->minValue(0)
                             ->step(1 / (10 ** $ra))
                             ->suffix('$')
-                            ->required()
+                            ->required(fn ($livewire) => self::nonGoldMetal($livewire) === null)
+                            ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                            ->dehydratedWhenHidden()
                             ->default(function (string $operation) {
                                 $goldrate = $operation === 'create' ? fetchgoldrate() : 0;
 
@@ -134,6 +170,21 @@ class SalesReturnForm
                                 $set('metalgrate', ReturnMath::gramRateFromOzRate($state, $get('metalexchangerate')));
                                 self::recomputeAllLines($get, $set);
                             }),
+
+                        // NEW: the price of a non-gold return's metal, one pure gram in the base currency, pre-filled from
+                        // Metal Types and editable per return (tbl_sales_return.metal_rate, App\Support\SalesReturnMetalRate)
+                        TextInput::make(SalesReturnMetalRate::INPUT)
+                            ->label(fn ($livewire) => SalesReturnMetalRate::label(self::nonGoldMetal($livewire)))
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(1 / (10 ** $ra))
+                            ->suffix(fn () => SalesReturnMetalRate::currency().'/g')
+                            ->visible(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
+                            // a Fix return prices its metal at it (a return has no hedge)
+                            ->required(fn (Get $get) => (int) $get('salesreturntype') === 2)
+                            ->default(fn (string $operation, $livewire) => $operation === 'create' ? self::pageMetalRate($livewire) : null)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAllLines($get, $set)),
 
                         // legacy: Rate (g) and Exchange Rate ($/AED) were visibility:hidden but posted
                         Hidden::make('metalgrate')
@@ -303,21 +354,25 @@ class SalesReturnForm
                 ->disabled(fn (Get $get) => blank($get('party')))
                 ->tooltip(fn (Get $get) => blank($get('party')) ? 'Choose the party first' : null)
                 ->modalHeading('Select Item')
-                ->modalDescription('Barcoded items invoiced to this party at this branch. A picked line is priced from its making (none) at the Rate (Ounce) of this return; the invoiced total is shown for reference.')
+                ->modalDescription(fn ($livewire) => 'Barcoded items invoiced to this party at this branch'
+                    .(($metal = self::documentMetal($livewire)) !== null ? ' ('.DocumentMetal::label($metal).' only)' : '')
+                    .'. A picked line is priced from its making (none) at the '.(($nonGold = self::nonGoldMetal($livewire)) !== null ? SalesReturnMetalRate::label($nonGold) : 'Rate (Ounce)')
+                    .' of this return; the invoiced total is shown for reference.')
                 ->modalSubmitActionLabel('Add')
                 ->modalWidth('3xl')
-                ->schema(fn (Get $get) => [
+                // App\Support\ReturnMetal: only the invoiced pieces of the return's metal (null = Mixed: every metal)
+                ->schema(fn (Get $get, $livewire) => [
                     CheckboxList::make('lines')
                         ->hiddenLabel()
-                        ->options(InvoicedItemPicker::options($get('party'), $get('branch'), self::pickedInvoiceLines((array) $get('details'))))
-                        ->descriptions(InvoicedItemPicker::descriptions($get('party'), $get('branch')))
+                        ->options(InvoicedItemPicker::options($get('party'), $get('branch'), self::pickedInvoiceLines((array) $get('details')), self::documentMetal($livewire)))
+                        ->descriptions(InvoicedItemPicker::descriptions($get('party'), $get('branch'), self::documentMetal($livewire)))
                         ->helperText(fn (CheckboxList $component) => $component->getOptions() === [] ? 'No barcoded items invoiced to this party at this branch are left to pick.' : null)
                         ->searchable()
                         ->bulkToggleable()
                         ->required(),
                 ])
-                ->action(function (array $data, Get $get, Set $set) {
-                    $picked = InvoicedItemPicker::lines((array) ($data['lines'] ?? []), $get('party'), $get('branch'), self::header($get, ''));
+                ->action(function (array $data, Get $get, Set $set, $livewire) {
+                    $picked = InvoicedItemPicker::lines((array) ($data['lines'] ?? []), $get('party'), $get('branch'), self::header($get, ''), self::documentMetal($livewire));
                     if ($picked === []) {
                         return;
                     }
@@ -385,7 +440,8 @@ class SalesReturnForm
             ->components([
                 Select::make('item_id')
                     ->label('Item')
-                    ->options(fn (Get $get, $state) => ReturnItemPicker::itemOptions($get('../../branch'), $state))
+                    // App\Support\ReturnMetal: only the return's metal (null = Mixed / not chosen: no filter)
+                    ->options(fn (Get $get, $state, $livewire) => ReturnItemPicker::itemOptions($get('../../branch'), $state, self::documentMetal($livewire)))
                     ->searchable()
                     ->required()
                     ->live()
@@ -579,6 +635,49 @@ class SalesReturnForm
                 Hidden::make('did')->dehydrated(),
                 Hidden::make('dnotavailable')->dehydrated(),
             ]);
+    }
+
+    // ---- the return's metal (App\Support\ReturnMetal) ------------------------
+
+    /** The sales return pages carry the return's metal (CreateSalesReturn / EditSalesReturn $salesReturnMetal, salesReturnMetalLabel()). */
+    protected static function showsMetal(mixed $livewire): bool
+    {
+        return is_object($livewire) && property_exists($livewire, 'salesReturnMetal') && method_exists($livewire, 'salesReturnMetalLabel');
+    }
+
+    /** The metal of the return on the page; null for a Mixed return, one still to be chosen or another page. */
+    public static function documentMetal(mixed $livewire): ?int
+    {
+        $metal = self::showsMetal($livewire) ? $livewire->salesReturnMetal : null;
+
+        return $metal === null ? null : (int) $metal;
+    }
+
+    /** The page's metal when it is not Gold: the return is priced at its own metal rate and shows no ounce rate. */
+    public static function nonGoldMetal(mixed $livewire): ?int
+    {
+        $metal = self::documentMetal($livewire);
+
+        return SalesReturnMetalRate::applies($metal) ? $metal : null;
+    }
+
+    /** The metal rate a new return of the page's metal starts from (CreateSalesReturn::salesReturnMetalRate()). */
+    protected static function pageMetalRate(mixed $livewire): ?float
+    {
+        return is_object($livewire) && method_exists($livewire, 'salesReturnMetalRate') ? $livewire->salesReturnMetalRate() : null;
+    }
+
+    /** "Change" on the metal: a new return, on a page with the Branch → Metal wizard, when there is another metal to pick. */
+    protected static function canChangeMetal(string $operation, mixed $livewire): bool
+    {
+        return $operation === 'create' && is_object($livewire) && method_exists($livewire, 'openMetalChoice') && $livewire->choosesMetal()
+            && (Legacy::branch() === 0 || count(DocumentMetal::choices($livewire->pageBranch ?? null)) > 1);
+    }
+
+    /** Whether a line of the form on the page already has its item. */
+    protected static function hasPickedItems(mixed $livewire): bool
+    {
+        return collect((array) ($livewire->data['details'] ?? []))->pluck('item_id')->filter()->isNotEmpty();
     }
 
     // ---- reactive helpers ---------------------------------------------------

@@ -26,6 +26,20 @@
         </div>
         <div class="card-body">
 
+        @if ($showmetal)
+          {{-- App\Support\ReturnMetal: the returns of one metal, or the old Mixed ones --}}
+          <form method="get" action="{{ url('/viewsalesreturns') }}" class="form-inline mb-3" id="salesreturnmetalfilter">
+            <label for="salesreturnmetal" class="mr-2"><b>Metal</b></label>
+            <select name="metal" id="salesreturnmetal" class="form-control" onchange="this.form.submit()">
+              <option value="">All metals</option>
+              @foreach ($metals as $metalid => $label)
+                <option value="{{ $metalid }}" @selected($metal === $metalid)>{{ $label }}</option>
+              @endforeach
+              <option value="{{ \App\Http\Controllers\Pages\ViewsalesreturnsController::MIXED }}" @selected($metal === \App\Http\Controllers\Pages\ViewsalesreturnsController::MIXED)>{{ \App\Support\DocumentMetal::MIXED }}</option>
+            </select>
+          </form>
+        @endif
+
         <table class="table table-bordered" id="table" width="100%" >
 
             <thead>
@@ -44,6 +58,7 @@
                     <th>Created</th>
                     <th>Edited</th>
                     <th>Branch</th>
+                    @if ($showmetal)<th>Metal</th>@endif
                     @if ($role == 1)
                     <th>Log</th>
                     @endif
@@ -74,6 +89,7 @@
                     <td>{{ $rowsalesreturn->created_at }}</td>
                     <td><font color="red">{{ $rowsalesreturn->edited_at }}</font></td>
                     <td><b>{{ fetchbranchname($rowsalesreturn->branch) }}</b></td>
+                    @if ($showmetal)<td>{{ $entry['metal'] }}</td>@endif
                     @if ($role == 1)
                     <td>
                     <a type="button" href="{{ url('/salesreturnaudit?salesreturn='.$rowsalesreturn->id) }}" class="btn btn-info" style="width:100%"><i style="color:#ffffff" class="fas fa-history"></i></a>
@@ -117,16 +133,19 @@
 @push('scripts')
 <script>
 $(document).ready (function (){
+    // the Metal column (after Branch) when more than one metal type exists
+    var exportcolumns = [0,1,2,3,4,5,6,7,8,9,10,11,12,13].concat({{ $showmetal ? 1 : 0 }} ? [14] : []);
+
     var table = $('#table').DataTable( {
         "scrollX": true,
         "order": [0,'desc'],
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Sales Return Credit Notes' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Sales Return Credit Notes'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Sales Return Credit Notes' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Sales Return Credit Notes'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]}, title : 'Sales Return Credit Notes'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: exportcolumns}, title : 'Sales Return Credit Notes' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: exportcolumns}, title : 'Sales Return Credit Notes'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: exportcolumns}, title : 'Sales Return Credit Notes' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: exportcolumns}, title : 'Sales Return Credit Notes'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: exportcolumns}, title : 'Sales Return Credit Notes'  }
 ]
     });
 

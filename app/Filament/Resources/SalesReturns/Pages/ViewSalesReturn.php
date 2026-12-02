@@ -12,9 +12,11 @@ use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\SalesReturn;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\PostedDocument;
+use App\Support\SalesReturnMetalRate;
 use App\Support\ReturnNote;
 use App\Support\VoidedDocument;
 use Filament\Actions\Action;
@@ -175,6 +177,9 @@ class ViewSalesReturn extends ViewRecord
                     ->components([
                         TextEntry::make('id')->label('Sales Return #')->weight('bold'),
                         TextEntry::make('salesreturnrefnumber')->label('Sales Return Ref')->placeholder('-'),
+                        // App\Support\ReturnMetal: the return's one metal, "Mixed" for an old return of several
+                        TextEntry::make('metal_type_id')->label('Metal')->badge()->color('gray')
+                            ->state(fn (SalesReturn $record) => DocumentMetal::label($record->metal_type_id)),
                         TextEntry::make('salesreturntype')->label('Type')->badge()
                             ->formatStateUsing(fn ($state) => (int) $state === 2 ? 'Fix' : 'Unfix')
                             ->color(fn ($state) => (int) $state === 2 ? 'success' : 'danger'),
@@ -189,11 +194,18 @@ class ViewSalesReturn extends ViewRecord
                             ->state(fn (SalesReturn $record) => fetchcurrencyabb($record->currency)),
                         TextEntry::make('exchangerate')->label('Exchange Rate')
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
+                        // a return of a metal other than Gold shows its own metal rate instead of the gold rates (App\Support\SalesReturnMetalRate)
+                        TextEntry::make('metal_rate')->label(fn (SalesReturn $record) => SalesReturnMetalRate::label($record->metal_type_id))
+                            ->visible(fn (SalesReturn $record) => SalesReturnMetalRate::applies($record->metal_type_id))
+                            ->state(fn (SalesReturn $record) => number_format((float) SalesReturnMetalRate::of($record), $rate).' '.SalesReturnMetalRate::currency().'/g'),
                         TextEntry::make('metalozrate')->label('Rate (Ounce)')
+                            ->hidden(fn (SalesReturn $record) => SalesReturnMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' $'),
                         TextEntry::make('metalgrate')->label('Rate (g)')
+                            ->hidden(fn (SalesReturn $record) => SalesReturnMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' AED'),
                         TextEntry::make('metalexchangerate')->label('Exchange Rate ($/AED)')
+                            ->hidden(fn (SalesReturn $record) => SalesReturnMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
                         TextEntry::make('original_invoice_id')->label('Original Invoice')->columnSpan(2)->placeholder('-')
                             ->formatStateUsing(fn ($state) => ReturnNote::invoiceLabel($state) ?? '#'.$state),

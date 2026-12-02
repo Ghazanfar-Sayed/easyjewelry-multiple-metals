@@ -138,6 +138,8 @@
           <div class="col-md-2">
             <h3 class="card-title" style="float:right"><b><span class="branchnameentersalesreturn">{{ fetchbranchname($branch) }}</span></b></h3>
             <input style="display:none" name="entersalesreturnbranch" value="{{ $branch }}"/>
+            <input type="hidden" name="{{ \App\Support\DocumentMetal::INPUT_SALES_RETURN }}" value="{{ $salesreturnmetal ?? '' }}"/>{{-- App\Support\ReturnMetal: the return's one metal (?metal=) --}}
+            @include('partials.document-metal-badge', ['metalLabel' => $salesreturnmetal !== null ? \App\Support\Metal::label($salesreturnmetal) : null, 'metalChangeable' => count($salesreturnmetaloptions) > 1])
           </div>
 
           </div>
@@ -172,14 +174,18 @@
 
           <div class="col-md-2">
 
+@include('partials.document-metal-rate', ['rateMetal' => $salesreturnmetal ?? null, 'rateValue' => $salesreturnmetalrate ?? null, 'rateId' => 'salesreturnmetalrate'])
+{{-- a return of a metal other than Gold (App\Support\SalesReturnMetalRate): its own rate per pure gram; Rate (Ounce) stays, hidden, posting what it always did --}}
+<div @if (\App\Support\SalesReturnMetalRate::applies($salesreturnmetal ?? null)) style="display:none" @endif>
           <label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" required readonly>
+                  <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" @unless (\App\Support\SalesReturnMetalRate::applies($salesreturnmetal ?? null)) required @endunless readonly>
 
                   <div class="input-group-append">
                     <span class="input-group-text"><b>$</b></span>
                   </div>
                 </div>
+</div>
 
           </div>
 
@@ -188,7 +194,7 @@
 
               <label>Rate (g)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" required>
+                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" @unless (\App\Support\SalesReturnMetalRate::applies($salesreturnmetal ?? null)) required @endunless>
 
                   <div class="input-group-append">
                     <span class="input-group-text"><b>AED</b></span>
@@ -383,9 +389,12 @@
   <!-- /.content-wrapper -->
 
 </form>
+{{-- App\Support\ReturnMetal: choose the branch, then the return's metal (?branch=&metal=) --}}
+@include('modals.modalchoosebranchmetal', ['wizardUrl' => url('/entersalesreturn1'), 'wizardBranch' => $branch, 'wizardMetalNeeded' => $salesreturnmetalneeded])
 @endsection
 
 @push('scripts')
+@include('partials.document-metal-lines-js', ['lineMetal' => $salesreturnmetal, 'lineDocument' => 'sales return'])
 <script>
 $(document).ready (function (){
 
@@ -400,19 +409,7 @@ $(document).ready (function (){
 
 var party = {{ (int) $party }};
 
-  if(branch == 0){
-
-    $('#togopagemodalchoosebranch').val("{{ url('/entersalesreturn1') }}?party="+party+"&branch=");
-
-
-        $('#choosebranchmodal').modal({
-                backdrop: 'static',
-                keyboard: false
-            });
-
-
-
-  }
+  // no branch yet, or its metal still to be chosen: modals/modalchoosebranchmetal opens by itself (Branch, then Metal type)
 
 
 
@@ -552,7 +549,7 @@ var party = {{ (int) $party }};
         html+='<tbody>';
 
         html+='<tr style="border-bottom:2px solid green">';
-        html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required readonly><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch) !!}</select></td>';
+        html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required readonly><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch, $salesreturnmetal) !!}</select></td>';
         html+='<td><input type="text" class="form-control  pdesc " name="productdesc[]" autocomplete="off" placeholder="Description" required readonly></td>';
         html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required readonly></td>';
         html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity" required readonly></td>';
@@ -598,8 +595,9 @@ var party = {{ (int) $party }};
 
                       url:"{{ url('/ajax/ajaxedit') }}",
                       method:"get",
-                      data:{id:pid,type:ptype},
+                      data:{id:pid,type:ptype,metal:ejDocumentMetal.id},
                       success:function(data){
+                        if (ejDocumentMetal.missing(data)) { ejDocumentMetal.refused(pid, ptype, $('.pid'+rowcount)); return; }   // App\Support\ReturnMetal: of another metal
 
                         tbody.find('.pdesc').val(data['description']);
                         AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['actual_purity']);

@@ -11,9 +11,11 @@ use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\VoidActions;
 use App\Models\PurchaseReturn;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\PostedDocument;
+use App\Support\PurchaseReturnMetalRate;
 use App\Support\ReturnNote;
 use App\Support\VoidedDocument;
 use Filament\Actions\Action;
@@ -150,6 +152,9 @@ class ViewPurchaseReturn extends ViewRecord
                     ->components([
                         TextEntry::make('id')->label('Purchase Return #')->weight('bold'),
                         TextEntry::make('purchasereturnrefnumber')->label('Purchase Return Ref')->placeholder('-'),
+                        // App\Support\ReturnMetal: the return's one metal, "Mixed" for an old return of several
+                        TextEntry::make('metal_type_id')->label('Metal')->badge()->color('gray')
+                            ->state(fn (PurchaseReturn $record) => DocumentMetal::label($record->metal_type_id)),
                         TextEntry::make('purchasereturntype')->label('Type')->badge()
                             ->formatStateUsing(fn ($state) => (int) $state === 2 ? 'Fix' : 'Unfix')
                             ->color(fn ($state) => (int) $state === 2 ? 'success' : 'danger'),
@@ -164,11 +169,18 @@ class ViewPurchaseReturn extends ViewRecord
                             ->state(fn (PurchaseReturn $record) => fetchcurrencyabb($record->currency)),
                         TextEntry::make('exchangerate')->label('Exchange Rate')
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
+                        // a return of a metal other than Gold shows its own metal rate instead of the gold rates (App\Support\PurchaseReturnMetalRate)
+                        TextEntry::make('metal_rate')->label(fn (PurchaseReturn $record) => PurchaseReturnMetalRate::label($record->metal_type_id))
+                            ->visible(fn (PurchaseReturn $record) => PurchaseReturnMetalRate::applies($record->metal_type_id))
+                            ->state(fn (PurchaseReturn $record) => number_format((float) PurchaseReturnMetalRate::of($record), $rate).' '.PurchaseReturnMetalRate::currency().'/g'),
                         TextEntry::make('metalozrate')->label('Rate (Ounce)')
+                            ->hidden(fn (PurchaseReturn $record) => PurchaseReturnMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' $'),
                         TextEntry::make('metalgrate')->label('Rate (g)')
+                            ->hidden(fn (PurchaseReturn $record) => PurchaseReturnMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate).' AED'),
                         TextEntry::make('metalexchangerate')->label('Exchange Rate ($/AED)')
+                            ->hidden(fn (PurchaseReturn $record) => PurchaseReturnMetalRate::applies($record->metal_type_id))
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $rate)),
                         TextEntry::make('paid')->label('Paid')->badge()
                             ->formatStateUsing(fn ($state) => (int) $state === 1 ? 'Paid' : 'Unpaid')

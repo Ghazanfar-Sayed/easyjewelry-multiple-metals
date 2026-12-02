@@ -26,6 +26,20 @@
         </div>
         <div class="card-body">
 
+        @if ($showmetal)
+          {{-- App\Support\ReturnMetal: the returns of one metal, or the old Mixed ones --}}
+          <form method="get" action="{{ url('/viewpurchasereturns') }}" class="form-inline mb-3" id="purchasereturnmetalfilter">
+            <label for="purchasereturnmetal" class="mr-2"><b>Metal</b></label>
+            <select name="metal" id="purchasereturnmetal" class="form-control" onchange="this.form.submit()">
+              <option value="">All metals</option>
+              @foreach ($metals as $metalid => $label)
+                <option value="{{ $metalid }}" @selected($metal === $metalid)>{{ $label }}</option>
+              @endforeach
+              <option value="{{ \App\Http\Controllers\Pages\ViewpurchasereturnsController::MIXED }}" @selected($metal === \App\Http\Controllers\Pages\ViewpurchasereturnsController::MIXED)>{{ \App\Support\DocumentMetal::MIXED }}</option>
+            </select>
+          </form>
+        @endif
+
         <table class="table table-bordered" id="table" width="100%" >
 
             <thead>
@@ -43,6 +57,7 @@
                     <th>Created</th>
                     <th>Edited</th>
                     <th>Branch</th>
+                    @if ($showmetal)<th>Metal</th>@endif
                     @if ($role == 1)
                     <th>Log</th>
                     @endif
@@ -86,6 +101,7 @@
                     <td>{{ ! empty($rowpurchasereturn->created_at) ? date("d/M/Y H:i", strtotime($rowpurchasereturn->created_at)) : '' }}</td>
                     <td><font color="red">{{ ! empty($rowpurchasereturn->edited_at) ? date("d/M/Y H:i", strtotime($rowpurchasereturn->edited_at)) : '' }}</font></td>
                     <td><b>{{ fetchbranchname($rowpurchasereturn->branch) }}</b></td>
+                    @if ($showmetal)<td>{{ \App\Support\DocumentMetal::label($rowpurchasereturn->metal_type_id ?? null) }}</td>@endif
                     @if ($role == 1)
                     <td>
                     <a type="button" href="{{ url('/purchasereturnaudit?purchasereturn='.$rowpurchasereturn->id) }}" class="btn btn-info" style="width:100%"><i style="color:#ffffff" class="fas fa-history"></i></a>
@@ -128,16 +144,19 @@
 @push('scripts')
 <script>
 $(document).ready (function (){
+    // the Metal column (after Branch) when more than one metal type exists
+    var exportcolumns = [0,1,2,3,4,5,6,7,8,9,10,11,12].concat({{ $showmetal ? 1 : 0 }} ? [13] : []);
+
     var table = $('#table').DataTable( {
         "scrollX": true,
         "order": [0, 'asc'],
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title : 'Purchase Return Debit Notes'  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title : 'Purchase Return Debit Notes'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title : 'Purchase Return Debit Notes' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title : 'Purchase Return Debit Notes'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9,10,11,12]}, title : 'Purchase Return Debit Notes'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: exportcolumns}, title : 'Purchase Return Debit Notes'  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: exportcolumns}, title : 'Purchase Return Debit Notes'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: exportcolumns}, title : 'Purchase Return Debit Notes' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: exportcolumns}, title : 'Purchase Return Debit Notes'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: exportcolumns}, title : 'Purchase Return Debit Notes'  }
 ]
     });
 

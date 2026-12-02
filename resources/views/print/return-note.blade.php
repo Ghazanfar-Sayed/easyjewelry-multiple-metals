@@ -19,6 +19,8 @@
     $currencyabb = fetchcurrencyabb($row->currency);
     $showvat = PrintLocale::showVat($row->vat);
     $originalSupplierRef ??= '';
+    // the return's metal rate class (App\Support\SalesReturnMetalRate / PurchaseReturnMetalRate)
+    $metalRateClass = $credited ? \App\Support\SalesReturnMetalRate::class : \App\Support\PurchaseReturnMetalRate::class;
     // the reason is one of App\Support\ReturnNote's fixed texts (translated), the details free text
     $reason = implode(' — ', array_filter([pt(trim((string) $row->reason)), trim((string) $row->reason_details)], 'strlen'));
 
@@ -194,6 +196,12 @@
                 <tr><td>{{ pt($numberLabel) }}</td><td>: {{ $number }}</td></tr>
                 <tr><td>{{ pt('Date') }}</td><td>: {{ pdate($row->date, 'd/M/Y') }}</td></tr>
                 <tr><td>{{ pt('Type') }}</td><td>: {{ pt($unfix ? 'Unfix' : 'Fix') }}</td></tr>
+                {{-- a return of one metal other than Gold (App\Support\ReturnMetal): its metal and its own rate per pure gram,
+                     "<Metal> Rate @ AED x/pure g" as on the bill / invoice prints; a Gold / Mixed return prints as before --}}
+                @if ($metalRateClass::applies($row->metal_type_id ?? null))
+                    <tr><td>{{ pt('Metal') }}</td><td>: {{ \App\Support\Metal::label($row->metal_type_id) }}</td></tr>
+                    <tr><td>{{ \App\Support\Metal::label($row->metal_type_id) }} {{ pt('Rate @') }}</td><td>: {{ $metalRateClass::currency() }} {{ number_format((float) $metalRateClass::of($row), $amountaccuracy) }}/{{ pt('pure g') }}</td></tr>
+                @endif
                 @if (PrintLocale::vat() && ($companytrn ?? '') != '')
                     <tr><td>{{ pt('TRN') }}</td><td>: {{ $companytrn }}</td></tr>
                 @endif

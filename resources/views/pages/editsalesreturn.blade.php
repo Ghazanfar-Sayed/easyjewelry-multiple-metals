@@ -61,6 +61,7 @@
           <div class="col-md-2">
             <h3 class="card-title" style="float:right"><b><span class="branchnameeditsalesreturn">{{ fetchbranchname($branch) }}</span></b></h3>
             <input style="display:none" name="editsalesreturnbranch" value="{{ $branch }}"/>
+            @include('partials.document-metal-badge', ['metalLabel' => $salesreturnmetallabel, 'metalChangeable' => false])
           </div>
 
           </div>
@@ -97,7 +98,7 @@
 
               <label>Rate (g)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" required>
+                  <input type="text" class="form-control autonumericexchangerate" name="metalgrate" id="metalgrate" placeholder="Rate (g)"   autocomplete="off" @unless (\App\Support\SalesReturnMetalRate::applies($salesreturnmetal ?? null)) required @endunless>
 
                   <div class="input-group-append">
                     <span class="input-group-text"><b>AED</b></span>
@@ -122,14 +123,18 @@
 
           <div class="col-md-2">
 
+@include('partials.document-metal-rate', ['rateMetal' => $salesreturnmetal ?? null, 'rateValue' => $salesreturnmetalrate ?? null, 'rateId' => 'salesreturnmetalrate'])
+{{-- a return of a metal other than Gold (App\Support\SalesReturnMetalRate): its own rate per pure gram; Rate (Ounce) stays, hidden, posting what it always did --}}
+<div @if (\App\Support\SalesReturnMetalRate::applies($salesreturnmetal ?? null)) style="display:none" @endif>
         <label>Rate (Ounce)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
               <div class="input-group">
-                <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" required>
+                <input type="text" class="form-control autonumericexchangerate" name="metalozrate" id="metalozrate" placeholder="Rate (Ounce)"   autocomplete="off" @unless (\App\Support\SalesReturnMetalRate::applies($salesreturnmetal ?? null)) required @endunless>
 
                 <div class="input-group-append">
                   <span class="input-group-text"><b>$</b></span>
                 </div>
               </div>
+</div>
 
         </div>
 
@@ -304,6 +309,7 @@
 @endsection
 
 @push('scripts')
+@include('partials.document-metal-lines-js', ['lineMetal' => $salesreturnmetal, 'lineDocument' => 'sales return'])
 <script>
 $(document).ready (function (){
 
@@ -430,7 +436,7 @@ $.ajax({
             html+='<tbody>';
 
             html+='<tr style="border-bottom:2px solid green">';
-            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch) !!}</select></td>';
+            html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch, $salesreturnmetal) !!}</select></td>';
             html+='<td><input type="text" class="form-control  pdesc pdesc'+count+'  " name="productdesc[]" autocomplete="off" placeholder="Description" required ></td>';
             html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required ></td>';
             html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity"  required ></td>';
@@ -477,8 +483,9 @@ $.ajax({
 
                           url:"{{ url('/ajax/ajaxedit') }}",
                           method:"get",
-                          data:{id:pid,type:ptype},
+                          data:{id:pid,type:ptype,metal:ejDocumentMetal.id},
                           success:function(data){
+                            if (ejDocumentMetal.missing(data)) { ejDocumentMetal.refused(pid, ptype, $('.pid'+rowcount)); return; }   // App\Support\ReturnMetal: of another metal
 
                             tbody.find('.pdesc').val(data['description']);
                             AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['actual_purity']);
