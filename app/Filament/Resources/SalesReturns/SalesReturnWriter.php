@@ -7,6 +7,7 @@ use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Models\SalesReturn;
 use App\Support\Legacy;
+use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,12 @@ use Illuminate\Validation\ValidationException;
  *
  * create() / update() also record the "Added" / "Edited" sales return audit event.
  *
+ * One metal per return (App\Support\ReturnMetal): create() stores the return's metal (form state
+ * `metal_type_id`: the page's ?metal=, else the branch's only metal, else its lines') and update() keeps
+ * the stored one; a line of another metal, or an original invoice of another metal, is refused.
+ * `metal_rate` (App\Support\SalesReturnMetalRate): a non-gold return's price of one pure gram — stored,
+ * and its lines priced at it by recompute() (ReturnMath header 'metalrate'); NULL on Gold / Mixed.
+ *
  * Call inside DB::transaction().
  */
 final class SalesReturnWriter
@@ -30,6 +37,8 @@ final class SalesReturnWriter
             'tax' => $data['salesreturntax'] ?? 1,
             'metalozrate' => $data['metalozrate'] ?? 0,
             'exchangerate' => $data['exchangerate'] ?? 1,
+            // a non-gold return's lines at its own metal rate (null: Gold / Mixed, or no rate given — today's pricing)
+            'metalrate' => ReturnMetal::pricing(ReturnMetal::SALES, $data['metal_type_id'] ?? null, $data['metal_rate'] ?? null),
         ];
 
         foreach ((array) ($data['details'] ?? []) as $key => $line) {
@@ -109,8 +118,12 @@ final class SalesReturnWriter
     {
         self::guardOriginal($data, null);
         $branch = (int) ($data['branch'] ?? 0);
+        // App\Support\ReturnMetal: a return is for one metal — the page's (?metal=), else the branch's only metal, else its lines'
+        [$metal, $metalRate] = ReturnMetal::assert(ReturnMetal::SALES, $data, $branch, self::itemIds($data));
 
         $id = DB::table('tbl_sales_return')->insertGetId(self::headerColumns($data) + [
+            'metal_type_id' => $metal,
+            'metal_rate' => $metalRate,
             'creator' => Legacy::userId(),
             'branch' => $branch,
         ]);
@@ -133,17 +146,29 @@ final class SalesReturnWriter
         self::guardOriginal($data, (int) $record->getKey());
         $id = (int) $record->getKey();
         $branch = (int) ($data['branch'] ?? $record->branch);
+        // App\Support\ReturnMetal: the lines stay of the return's metal, which an edit never changes (a Mixed return, NULL, keeps today's rules)
+        [, $metalRate] = ReturnMetal::assert(ReturnMetal::SALES, $data, $branch, self::itemIds($data), DB::table('tbl_sales_return')->where('id', $id)->first(['metal_type_id', 'metal_rate']));
         $before = captureSalesReturnState($id);
 
         self::reverseDetails($id);
 
-        DB::table('tbl_sales_return')->where('id', $id)->update(self::headerColumns($data));
+        DB::table('tbl_sales_return')->where('id', $id)->update(self::headerColumns($data) + ['metal_rate' => $metalRate]);
 
         $created = self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
 
         recordSalesReturnAudit($id, 'Edited', Legacy::userId(), $before);
 
         return [$record->refresh(), $created];
+    }
+
+    /**
+     * The items of the form state's lines (a sales return's pieces are new barcodes of the line's item).
+     *
+     * @return list<mixed>
+     */
+    public static function itemIds(array $data): array
+    {
+        return array_column(array_filter((array) ($data['details'] ?? []), 'is_array'), 'item_id');
     }
 
     /** The per-line loop of store(): details row, then barcodes (in_type 7) or tbl_item_nonbarcode. */

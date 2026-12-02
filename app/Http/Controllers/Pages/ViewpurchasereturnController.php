@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\ReturnMetal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -35,7 +36,8 @@ class ViewpurchasereturnController extends PageController
             'roweditpurchasereturn' => $roweditpurchasereturn,
             'details' => $details,
             'availableitems' => $this->getavailableitemseditpurchasereturn($id),
-        ]);
+            // App\Support\ReturnMetal: $purchasereturnmetal (null = Mixed) / $purchasereturnmetallabel / $purchasereturnmetaloptions / $purchasereturnmetalrate
+        ] + ReturnMetal::storedVars(ReturnMetal::PURCHASE, $roweditpurchasereturn));
     }
 
     /** Legacy getavailableitemseditpurchasereturn($pdo,$id). */

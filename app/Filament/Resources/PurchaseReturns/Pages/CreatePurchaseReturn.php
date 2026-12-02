@@ -8,9 +8,12 @@ use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\CreatesFromReceivedEInvoice;
 use App\Filament\Support\GuardsClosingDateOnCreate;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
+use App\Support\PurchaseReturnMetalRate;
+use App\Support\ReturnMetal;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -28,6 +31,28 @@ class CreatePurchaseReturn extends CreateRecord
     use GuardsClosingDateOnCreate;
 
     protected static string $resource = PurchaseReturnResource::class;
+
+    /**
+     * The return's one metal (App\Support\ReturnMetal) from ?metal=: a metal the branch trades, the branch's only
+     * metal, or null while it is still to be chosen ($purchaseReturnMetalNeeded). Saved as metal_type_id (PurchaseReturnWriter::create()
+     * checks it again, so a tampered value is refused there).
+     */
+    public ?int $purchaseReturnMetal = null;
+
+    /** True while the branch trades several metals and ?metal= named none of them (the page asks). */
+    public bool $purchaseReturnMetalNeeded = false;
+
+    /** @return array<int, string> id => name of the metals the page's branch trades (DocumentMetal::choices()) */
+    public function purchaseReturnMetalOptions(): array
+    {
+        return DocumentMetal::choices($this->data['branch'] ?? request()->query('branch', Legacy::branch()));
+    }
+
+    /** A non-gold return's metal rate to start from (its metal's Metal Types rate, App\Support\PurchaseReturnMetalRate); null on Gold. */
+    public function purchaseReturnMetalRate(): ?float
+    {
+        return PurchaseReturnMetalRate::default($this->purchaseReturnMetal);
+    }
 
     protected static function receivedEInvoiceType(): string
     {
@@ -48,6 +73,10 @@ class CreatePurchaseReturn extends CreateRecord
         // legacy validatepermission($sessionbranch, $_GET['branch'])
         validatepermission(Legacy::sessionBranch(), (int) request()->query('branch', Legacy::branch()));
 
+        $branch = request()->query('branch', Legacy::branch());
+        $this->purchaseReturnMetal = DocumentMetal::resolve($branch, request()->query('metal'));
+        $this->purchaseReturnMetalNeeded = DocumentMetal::needsChoosing($branch, request()->query('metal'));
+
         parent::mount();
     }
 
@@ -60,6 +89,11 @@ class CreatePurchaseReturn extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
+        // App\Support\ReturnMetal: the page's metal (null = the branch's / the lines' one), worked out before the lines are
+        // priced: a non-gold return's lines at its metal rate (ReturnMath header 'metalrate'); PurchaseReturnWriter::create() checks it again
+        $data['metal_type_id'] ??= $this->purchaseReturnMetal;
+        [$data['metal_type_id']] = ReturnMetal::assert(ReturnMetal::PURCHASE, $data, $data['branch'] ?? null, PurchaseReturnWriter::itemIds($data));
+
         $data = PurchaseReturnWriter::recompute($data, PurchaseReturnForm::vatOnMaking('create'));
 
         // App\Support\Metal: a branch only takes the items of the metals it trades

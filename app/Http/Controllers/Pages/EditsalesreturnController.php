@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
 use App\Support\MakingVat;
+use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -38,7 +39,8 @@ class EditsalesreturnController extends PageController
             $details[] = ['row' => $roweditsalesreturndetails, 'item' => $rowitembarcodeable];
         }
 
-        return view('pages.editsalesreturn', compact('id', 'roweditsalesreturn', 'branch', 'entersubdetailstype', 'details'));
+        // App\Support\ReturnMetal: $salesreturnmetal (null = Mixed) / $salesreturnmetallabel / $salesreturnmetaloptions / $salesreturnmetalrate
+        return view('pages.editsalesreturn', compact('id', 'roweditsalesreturn', 'branch', 'entersubdetailstype', 'details') + ReturnMetal::storedVars(ReturnMetal::SALES, $roweditsalesreturn));
     }
 
     /** isset($_POST['saveeditsalesreturn']) */
@@ -63,6 +65,14 @@ class EditsalesreturnController extends PageController
             return back();
         }
 
+        // App\Support\ReturnMetal: the lines must be of the return's metal, which an edit never changes (a Mixed return —
+        // NULL, lines of several metals from before the rule — keeps today's rules), and of its original invoice's metal;
+        // a non-gold one stores its metal rate (posted as metal_rate; not posted: the stored one is kept)
+        [, $salesreturnmetalrate, $metalError] = ReturnMetal::classic($request, ReturnMetal::SALES, $roweditsalesreturn->branch, $roweditsalesreturn);
+        if ($metalError !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
+        }
+
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
         // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
         if (($inputError = ClassicDocumentInput::error($request, 'salesreturn', 'exchangerateeditsalesreturn')) !== null) {
@@ -74,7 +84,7 @@ class EditsalesreturnController extends PageController
         $url = '/viewsalesreturns';
 
         try {
-            DB::transaction(function () use ($request, $id, $vat_rate, &$url) {
+            DB::transaction(function () use ($salesreturnmetalrate, $request, $id, $vat_rate, &$url) {
                 $salesReturnAuditBefore = captureSalesReturnState($id);
 
                 // Undo the stock effect of the existing detail rows.
@@ -131,6 +141,7 @@ class EditsalesreturnController extends PageController
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                    'metal_rate' => $salesreturnmetalrate, // App\Support\SalesReturnMetalRate (NULL on a Gold / Mixed return); metal_type_id never changes
                     'date' => todbdate($request->input('date'), '1970-01-01'),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $request->input('currency'),

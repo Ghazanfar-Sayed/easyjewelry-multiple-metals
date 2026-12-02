@@ -9,7 +9,9 @@ use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\RefusesVoidedEdit;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
+use App\Support\SalesReturnMetalRate;
 use App\Support\TaxInvoice;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -37,12 +39,28 @@ class EditSalesReturn extends EditRecord
 
     protected int $createdBarcodes = 0;
 
+    /** The return's metal (metal_type_id, App\Support\ReturnMetal); null = Mixed, an old return of several metals. Never changed by an edit. */
+    public ?int $salesReturnMetal = null;
+
+    /** "Gold", "Silver", … or "Mixed" (DocumentMetal::label()). */
+    public function salesReturnMetalLabel(): string
+    {
+        return DocumentMetal::label($this->salesReturnMetal);
+    }
+
+    /** A non-gold return's metal rate: its stored one, else its metal's Metal Types rate (App\Support\SalesReturnMetalRate); null on Gold / Mixed. */
+    public function salesReturnMetalRate(): ?float
+    {
+        return SalesReturnMetalRate::of($this->getRecord());
+    }
+
     protected function authorizeAccess(): void
     {
         parent::authorizeAccess();
 
         $record = $this->getRecord();
         $this->refuseVoided('salesreturn'); // FTA plan R1.6
+        $this->salesReturnMetal = DocumentMetal::stored($record->metal_type_id);
 
         // legacy validatepermission($sessionbranch, $roweditsalesreturn->branch)
         validatepermission(Legacy::sessionBranch(), (int) $record->branch);
@@ -64,12 +82,17 @@ class EditSalesReturn extends EditRecord
         $data['date'] = ($date === '' || str_starts_with($date, '0000-00-00')) ? null : $date;
 
         $data['details'] = SalesReturnWriter::loadDetails((int) $data['id']);
+        // a non-gold return's metal rate: the stored one, else its metal's Metal Types rate (App\Support\SalesReturnMetalRate)
+        $data[SalesReturnMetalRate::INPUT] = SalesReturnMetalRate::of($this->getRecord());
 
         return $data;
     }
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        // the return's metal (never changed by an edit): a non-gold return's lines are priced at its metal rate
+        $data['metal_type_id'] = $this->getRecord()->metal_type_id;
+
         return SalesReturnWriter::recompute($data);
     }
 

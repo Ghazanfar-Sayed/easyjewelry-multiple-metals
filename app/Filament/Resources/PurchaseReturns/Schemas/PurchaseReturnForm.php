@@ -9,6 +9,8 @@ use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Support\EInvoiceCodes;
 use App\Support\Legacy;
+use App\Support\PurchaseReturnMetalRate;
+use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use Closure;
 use Filament\Forms\Components\DatePicker;
@@ -492,13 +494,17 @@ class PurchaseReturnForm
         return $operation === 'edit';
     }
 
-    /** @return array<string, mixed> tax, metalozrate, exchangerate as ReturnMath expects them */
+    /**
+     * @return array<string, mixed> tax, metalozrate, exchangerate as ReturnMath expects them; metalrate: a non-gold
+     *                              return's own metal rate (the form's metal_type_id / metal_rate, App\Support\ReturnMetal::pricing())
+     */
     public static function header(Get $get, string $prefix): array
     {
         return [
             'tax' => $get($prefix.'purchasereturntax'),
             'metalozrate' => $get($prefix.'metalozrate'),
             'exchangerate' => $get($prefix.'exchangerate'),
+            'metalrate' => ReturnMetal::pricing(ReturnMetal::PURCHASE, $get($prefix.'metal_type_id'), $get($prefix.PurchaseReturnMetalRate::INPUT)),
         ];
     }
 

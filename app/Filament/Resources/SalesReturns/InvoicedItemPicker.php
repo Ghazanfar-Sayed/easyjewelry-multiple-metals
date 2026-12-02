@@ -5,6 +5,7 @@ namespace App\Filament\Resources\SalesReturns;
 use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
+use App\Support\DocumentMetal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -33,11 +34,12 @@ final class InvoicedItemPicker
     }
 
     /**
-     * The party's invoiced barcodeable lines at the branch (oldest first, like the classic query).
+     * The party's invoiced barcodeable lines at the branch (oldest first, like the classic query). $metal (added, one
+     * metal per return, App\Support\ReturnMetal): only the lines of that metal's items (null = every metal).
      *
      * @return list<object> id (invoice line), item_details_id, item_id, gweight, pweight, total, invoice_id, date, currency, item_code
      */
-    public static function rows(int|string|null $party, int|string|null $branch): array
+    public static function rows(int|string|null $party, int|string|null $branch, ?int $metal = null): array
     {
         if ((int) $party <= 0) {
             return [];
@@ -49,6 +51,7 @@ final class InvoicedItemPicker
             ->where('i.party', (int) $party)
             ->where('i.branch', (int) $branch)
             ->where('it.barcodeable', 1)
+            ->when($metal !== null, fn ($q) => DocumentMetal::whereItems($q, $metal, 'it.metal_type_id'))
             ->when(self::hasPreviousColumns(), fn ($q) => $q->whereNotExists(fn ($s) => $s->from('tbl_item_barcode as b')
                 ->whereColumn('b.previousbarcode', 'd.item_details_id')))
             ->orderBy('d.id')
@@ -59,10 +62,10 @@ final class InvoicedItemPicker
     }
 
     /** @return array<int, string> invoice line id => "Invoice #12 · 05/Nov/2026 · RING22" */
-    public static function options(int|string|null $party, int|string|null $branch, array $exclude = []): array
+    public static function options(int|string|null $party, int|string|null $branch, array $exclude = [], ?int $metal = null): array
     {
         $out = [];
-        foreach (self::rows($party, $branch) as $row) {
+        foreach (self::rows($party, $branch, $metal) as $row) {
             if (in_array((int) $row->item_details_id, $exclude, true)) {
                 continue;
             }
@@ -73,12 +76,12 @@ final class InvoicedItemPicker
     }
 
     /** @return array<int, string> invoice line id => "G.Wt 10.000 g · P.Wt 9.160 g · Total 2,500.00 AED" */
-    public static function descriptions(int|string|null $party, int|string|null $branch): array
+    public static function descriptions(int|string|null $party, int|string|null $branch, ?int $metal = null): array
     {
         $wa = ReturnMath::weightAccuracy();
         $aa = ReturnMath::amountAccuracy();
         $out = [];
-        foreach (self::rows($party, $branch) as $row) {
+        foreach (self::rows($party, $branch, $metal) as $row) {
             $out[(int) $row->id] = 'G.Wt '.number_format((float) $row->gweight, $wa).' g · P.Wt '.number_format((float) $row->pweight, $wa)
                 .' g · Total '.number_format((float) $row->total, $aa).' '.(fetchcurrencyabb($row->currency) ?? '');
         }
@@ -90,15 +93,15 @@ final class InvoicedItemPicker
      * The return lines for the picked invoice lines (ids from options()), worked out with the header.
      *
      * @param  list<int|string>  $ids
-     * @param  array<string, mixed>  $header  tax, metalozrate, exchangerate
+     * @param  array<string, mixed>  $header  tax, metalozrate, exchangerate, metalrate (a non-gold return's own metal rate)
      * @return array<string, array<string, mixed>> keyed like repeater items
      */
-    public static function lines(array $ids, int|string|null $party, int|string|null $branch, array $header): array
+    public static function lines(array $ids, int|string|null $party, int|string|null $branch, array $header, ?int $metal = null): array
     {
         $ids = array_map('intval', $ids);
         $lines = [];
 
-        foreach (self::rows($party, $branch) as $row) {
+        foreach (self::rows($party, $branch, $metal) as $row) {
             if (! in_array((int) $row->id, $ids, true)) {
                 continue;
             }

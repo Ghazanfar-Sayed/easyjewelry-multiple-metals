@@ -6,6 +6,7 @@ use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
+use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -24,7 +25,8 @@ class Entersalesreturn2Controller extends PageController
 
         $rowsalesreturnid = DB::select("SHOW TABLE STATUS LIKE 'tbl_sales_return'")[0] ?? null;
 
-        return view('pages.entersalesreturn2', compact('branch', 'entersubdetailstype', 'id', 'rowsalesreturnid'));
+        // App\Support\ReturnMetal (from ?metal=): $salesreturnmetal / $salesreturnmetalneeded / $salesreturnmetaloptions / $salesreturnmetalrate
+        return view('pages.entersalesreturn2', compact('branch', 'entersubdetailstype', 'id', 'rowsalesreturnid') + ReturnMetal::createVars(ReturnMetal::SALES, $request, $branch));
     }
 
     /** isset($_POST['saveentersalesreturn']) */
@@ -44,6 +46,12 @@ class Entersalesreturn2Controller extends PageController
         if (($untraded = Metal::untradedItems($request->input('entersalesreturnbranch'), (array) $request->input('item_id', []))) !== []) {
             return swal_redirect('Please try again !', Metal::untradedMessage($request->input('entersalesreturnbranch'), $untraded));
         }
+        // App\Support\ReturnMetal: a sales return is for one metal (posted as `salesreturnmetal`, else the branch's only metal,
+        // else its lines'), of its original invoice's metal; a non-gold one stores its metal rate (posted as metal_rate)
+        [$salesreturnmetal, $salesreturnmetalrate, $metalError] = ReturnMetal::classic($request, ReturnMetal::SALES, $request->input('entersalesreturnbranch'));
+        if ($metalError !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
+        }
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
         // (App\Support\ClassicDocumentInput) — the VAT never comes from the browser
         if (($inputError = ClassicDocumentInput::error($request, 'salesreturn', 'exchangerateentersalesreturn')) !== null) {
@@ -55,7 +63,7 @@ class Entersalesreturn2Controller extends PageController
         $url = '/viewsalesreturns';
 
         try {
-            DB::transaction(function () use ($request, $vat_rate, &$url) {
+            DB::transaction(function () use ($salesreturnmetal, $salesreturnmetalrate, $request, $vat_rate, &$url) {
                 $item_id = (array) $request->input('item_id', []);
                 $productdesc = (array) $request->input('productdesc', []);
                 $productpurity = (array) $request->input('productpurity', []);
@@ -94,6 +102,8 @@ class Entersalesreturn2Controller extends PageController
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                    'metal_type_id' => $salesreturnmetal, // App\Support\ReturnMetal (NULL = Mixed)
+                    'metal_rate' => $salesreturnmetalrate, // App\Support\SalesReturnMetalRate (NULL on a Gold / Mixed return)
                     'date' => todbdate($request->input('date'), '1970-01-01'),
                     'party' => (int) $request->input('party'),
                     'currency' => (int) $request->input('currency'),

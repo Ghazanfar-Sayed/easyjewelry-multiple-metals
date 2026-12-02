@@ -20,7 +20,8 @@ use Illuminate\Validation\ValidationException;
  * The metal is set when the document is created and never changes on an edit.
  *
  * Classic pages post the chosen metal as the hidden input `billmetal` (self::INPUT_BILL) on a
- * bill, `invoicemetal` (self::INPUT_INVOICE) on a sales invoice (tbl_invoice.metal_type_id);
+ * bill, `invoicemetal` (self::INPUT_INVOICE) on a sales invoice (tbl_invoice.metal_type_id),
+ * `salesreturnmetal` / `purchasereturnmetal` on a sales / purchase return (App\Support\ReturnMetal);
  * a post without it (an old form) falls back to the branch's only metal, then to the
  * metal of its lines. A sales invoice's barcode lines count with their barcode's item
  * (lineItemIds()), whatever item id the line posted.
@@ -34,6 +35,17 @@ final class DocumentMetal
 
     /** The hidden input of the classic sales invoice pages that carries the invoice's metal. */
     public const INPUT_INVOICE = 'invoicemetal';
+
+    /** The hidden input of the classic sales return pages that carries the return's metal (tbl_sales_return.metal_type_id). */
+    public const INPUT_SALES_RETURN = 'salesreturnmetal';
+
+    /** The hidden input of the classic purchase return pages that carries the return's metal (tbl_purchase_return.metal_type_id). */
+    public const INPUT_PURCHASE_RETURN = 'purchasereturnmetal';
+
+    /** The document words of the messages (the $document argument of forNew() / editError() / foreignMessage() …). */
+    public const DOCUMENT_SALES_RETURN = 'sales return';
+
+    public const DOCUMENT_PURCHASE_RETURN = 'purchase return';
 
     /** The label of a stored NULL: an old document of several metals. */
     public const MIXED = 'Mixed';

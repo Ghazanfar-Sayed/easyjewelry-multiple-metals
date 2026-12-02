@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\ReturnMetal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -30,6 +31,7 @@ class ViewsalesreturnController extends PageController
             $details[] = ['row' => $roweditsalesreturndetails, 'item' => $rowitembarcodeable];
         }
 
-        return view('pages.viewsalesreturn', compact('id', 'roweditsalesreturn', 'branch', 'entersubdetailstype', 'details'));
+        // App\Support\ReturnMetal: $salesreturnmetal (null = Mixed) / $salesreturnmetallabel / $salesreturnmetaloptions / $salesreturnmetalrate
+        return view('pages.viewsalesreturn', compact('id', 'roweditsalesreturn', 'branch', 'entersubdetailstype', 'details') + ReturnMetal::storedVars(ReturnMetal::SALES, $roweditsalesreturn));
     }
 }

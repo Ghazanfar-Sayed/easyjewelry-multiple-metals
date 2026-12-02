@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Support\Legacy;
+use App\Support\DocumentMetal;
 use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 
@@ -35,11 +36,12 @@ final class ReturnItemPicker
 
     /**
      * @return array<int, string> id => item_code — the items of the metals $branch trades (App\Support\Metal,
-     *                             every item for a user who sees all branches) plus the line's own item
+     *                             every item for a user who sees all branches) plus the line's own item; $metal (added,
+     *                             one metal per return, App\Support\ReturnMetal): only that metal's items (null = no filter)
      */
-    public static function itemOptions(int|string|null $branch = null, mixed $current = null): array
+    public static function itemOptions(int|string|null $branch = null, mixed $current = null, ?int $metal = null): array
     {
-        return Metal::whereTraded(DB::table('tbl_item'), $branch)
+        return DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item'), $branch), $metal)
             ->when((int) $current > 0, fn ($q) => $q->orWhere('id', (int) $current))
             ->orderBy('item_code')->pluck('item_code', 'id')->all();
     }
@@ -97,11 +99,13 @@ final class ReturnItemPicker
 
     /**
      * getavailableitems($branch) (create) / getavailableitemseditpurchasereturn($id) (edit),
-     * filtered by the search text, first $limit matches of each group.
+     * filtered by the search text, first $limit matches of each group. $metal (added, one metal per return,
+     * App\Support\ReturnMetal): only the stock barcodes / non-barcode items of that metal (null = no filter);
+     * the return's own barcodes are always listed.
      *
      * @return array<string, string>
      */
-    public static function searchAvailable(?string $search, int|string|null $branch, ?int $purchaseReturnId = null, int $limit = 50): array
+    public static function searchAvailable(?string $search, int|string|null $branch, ?int $purchaseReturnId = null, int $limit = 50, ?int $metal = null): array
     {
         $out = [];
         $like = filled($search) ? '%'.$search.'%' : null;
@@ -125,6 +129,7 @@ final class ReturnItemPicker
         if (($traded = Metal::tradedItemIds($branch)) !== null) {
             $stock->whereIn('item_id', $traded);
         }
+        DocumentMetal::whereLineItems($stock, $metal);
         $barcodes = $barcodes->concat($stock->when($like, $matchBarcode)->orderBy('id')->limit($limit)->get());
 
         $codes = ItemPicker::itemCodes($barcodes->pluck('item_id'));
@@ -132,7 +137,7 @@ final class ReturnItemPicker
             $out[self::encodeBarcode($row->id)] = ItemPicker::barcodeLabel($row, $codes[$row->item_id] ?? null);
         }
 
-        $items = Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)
+        $items = DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch), $metal)
             ->when($like, fn ($q) => $q->where(fn ($q) => $q->where('item_code', 'like', $like)->orWhere('description', 'like', $like)))
             ->orderBy('id')->limit($limit)->get();
         foreach ($items as $row) {

@@ -12,7 +12,9 @@ use App\Filament\Support\ReturnMath;
 use App\Support\EInvoiceCodes;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
+use App\Support\SalesReturnMetalRate;
 use App\Support\TaxProfile;
 use App\Support\VoidedDocument;
 use Closure;
@@ -589,13 +591,17 @@ class SalesReturnForm
         return $row ? (int) $row->Auto_increment : null;
     }
 
-    /** @return array<string, mixed> tax, metalozrate, exchangerate as ReturnMath expects them */
+    /**
+     * @return array<string, mixed> tax, metalozrate, exchangerate as ReturnMath expects them; metalrate: a non-gold
+     *                              return's own metal rate (the form's metal_type_id / metal_rate, App\Support\ReturnMetal::pricing())
+     */
     public static function header(Get $get, string $prefix): array
     {
         return [
             'tax' => $get($prefix.'salesreturntax'),
             'metalozrate' => $get($prefix.'metalozrate'),
             'exchangerate' => $get($prefix.'exchangerate'),
+            'metalrate' => ReturnMetal::pricing(ReturnMetal::SALES, $get($prefix.'metal_type_id'), $get($prefix.SalesReturnMetalRate::INPUT)),
         ];
     }
 
@@ -647,7 +653,7 @@ class SalesReturnForm
 
             $pweight = ReturnMath::pureWeight($get('gweight'), $get('purity'));
             $set('pweight', $pweight);
-            $metalvalue = KaratPricing::metalValue(['item_id' => $get('item_id'), 'karat' => $get('karat'), 'gweight' => $get('gweight')], $header['metalozrate'], $header['exchangerate'], $pweight)
+            $metalvalue = KaratPricing::metalValue(['item_id' => $get('item_id'), 'karat' => $get('karat'), 'gweight' => $get('gweight')], $header['metalozrate'], $header['exchangerate'], $pweight, $header['metalrate'] ?? null)
                 ?? ReturnMath::salesMetalValue($pweight, $header['metalozrate'], $header['exchangerate']);
             $making = ReturnMath::salesMaking($fromTotal['subtotal'], $metalvalue, $get('gweight'));
             $set('unitmaking', $making['unitmaking']);

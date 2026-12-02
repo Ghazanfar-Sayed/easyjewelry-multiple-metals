@@ -28,6 +28,11 @@ use App\Support\TaxCodeOverride;
  *   vat          = totalmaking * rate/100     (editpurchasereturn.php taxed the making only)
  *   total        = subtotal + vat
  *
+ * One metal per return (App\Support\ReturnMetal): every recompute*() reads the header 'metalrate' — a non-gold
+ * return's own price of one pure gram (SalesReturnMetalRate / PurchaseReturnMetalRate::pricing()). A line of a
+ * non-gold item is then valued pweight × it (KaratPricing::metalValue()), whatever Rate (Ounce) says; null
+ * (Gold / Mixed, or no rate given) keeps today's pricing. Pass each line's item_id: the item decides its metal.
+ *
  * Header:
  *   metalgrate   = metalozrate / 31.1035 * metalexchangerate   (and the inverse; gramsInOunce(), not the
  *                  USD -> AED-scaled gramsPerOunce(), which made the gram rate $/AED times too big)
@@ -236,7 +241,7 @@ final class ReturnMath
      * (purity, quantity, gweight, subtotal, taxable).
      *
      * @param  array<string, mixed>  $line
-     * @param  array<string, mixed>  $header  tax, metalozrate, exchangerate
+     * @param  array<string, mixed>  $header  tax, metalozrate, exchangerate, metalrate (optional)
      * @return array<string, mixed>
      */
     public static function recomputeSalesLine(array $line, array $header): array
@@ -251,7 +256,8 @@ final class ReturnMath
         $line = array_merge($line, self::salesFromSubtotal($line['subtotal'], $rate));
 
         // a karat priced in the navbar values the line itself; see KaratPricing
-        $metalvalue = KaratPricing::metalValue($line, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1)
+        // header 'metalrate': a non-gold return's own metal rate (App\Support\ReturnMetal::pricing()), else Metal::rate()
+        $metalvalue = KaratPricing::metalValue($line, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, null, $header['metalrate'] ?? null)
             ?? self::salesMetalValue($line['pweight'], $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1);
         $line = array_merge($line, self::salesMaking($line['subtotal'], $metalvalue, $line['gweight']));
 
@@ -269,7 +275,7 @@ final class ReturnMath
      * FTA plan F19) taxes a sales return line's subtotal, so this does too. The making is kept as typed.
      *
      * @param  array<string, mixed>  $line
-     * @param  array<string, mixed>  $header  tax, metalozrate, exchangerate
+     * @param  array<string, mixed>  $header  tax, metalozrate, exchangerate, metalrate (optional)
      * @return array<string, mixed>
      */
     public static function recomputeSalesLineFromMaking(array $line, array $header): array
@@ -284,7 +290,7 @@ final class ReturnMath
             : self::a(self::n($line['unitmaking']));
 
         $rate = self::effectiveVatRate($header['tax'] ?? 1, $line['taxable'] ?? 0, $line['tax_code'] ?? null);
-        $metalvalue = KaratPricing::metalValue($line, $header['metalozrate'] ?? 0)
+        $metalvalue = KaratPricing::metalValue($line, $header['metalozrate'] ?? 0, null, null, $header['metalrate'] ?? null)
             ?? self::purchaseMetalValue($line['pweight'], $header['metalozrate'] ?? 0);
         $line['subtotal'] = self::a(self::div($line['totalmaking'] + $metalvalue, self::n($header['exchangerate'] ?? 1)));
 
@@ -296,7 +302,7 @@ final class ReturnMath
      * (purity, quantity, gweight, totalmaking, taxable).
      *
      * @param  array<string, mixed>  $line
-     * @param  array<string, mixed>  $header  tax, metalozrate, exchangerate
+     * @param  array<string, mixed>  $header  tax, metalozrate, exchangerate, metalrate (optional)
      * @return array<string, mixed>
      */
     public static function recomputePurchaseLine(array $line, array $header, bool $vatOnMaking): array
@@ -310,7 +316,7 @@ final class ReturnMath
 
         $rate = self::effectiveVatRate($header['tax'] ?? 1, $line['taxable'] ?? 0, $line['tax_code'] ?? null);
         // as above, but this page's own formula does not divide by the exchange rate
-        $metalvalue = KaratPricing::metalValue($line, $header['metalozrate'] ?? 0)
+        $metalvalue = KaratPricing::metalValue($line, $header['metalozrate'] ?? 0, null, null, $header['metalrate'] ?? null)
             ?? self::purchaseMetalValue($line['pweight'], $header['metalozrate'] ?? 0);
         $line = array_merge($line, self::purchaseAmounts($line['totalmaking'], $metalvalue, $header['exchangerate'] ?? 1, $rate, $vatOnMaking));
 

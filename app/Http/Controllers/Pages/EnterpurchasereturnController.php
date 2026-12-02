@@ -8,6 +8,7 @@ use App\Support\EInvoiceReceivedUi;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
+use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
@@ -33,7 +34,8 @@ class EnterpurchasereturnController extends PageController
             'rowpurchasereturnid' => $rowpurchasereturnid,
             // e-invoicing W3: opened from a received credit note (VAT Filing › Received e-invoices › Create)
             'receivedPrefill' => EInvoiceReceivedUi::prefillFor($request->query(EInvoiceReceivedUi::PARAM), 'purchasereturn'),
-        ]);
+            // App\Support\ReturnMetal (from ?metal=): $purchasereturnmetal / $purchasereturnmetalneeded / $purchasereturnmetaloptions / $purchasereturnmetalrate
+        ] + ReturnMetal::createVars(ReturnMetal::PURCHASE, $request, $branch));
     }
 
     public function store(Request $request)
@@ -56,6 +58,14 @@ class EnterpurchasereturnController extends PageController
         // E-invoicing W0b: the credit note reason code of a self-billed credit note
         if (($noteError = ReturnNote::purchaseReturnError($request->all(), $request->input('party'))) !== null) {
             return swal_redirect('Please try again !', $noteError)->withInput();
+        }
+
+        // App\Support\ReturnMetal: a purchase return is for one metal (posted as `purchasereturnmetal`, else the branch's only
+        // metal, else its lines' — a barcode line counts with its barcode's item), of its original bill's metal; a non-gold
+        // one stores its metal rate (posted as metal_rate)
+        [$purchasereturnmetal, $purchasereturnmetalrate, $metalError] = ReturnMetal::classic($request, ReturnMetal::PURCHASE, $request->input('createpurchasereturnbranch'));
+        if ($metalError !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
         }
 
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
@@ -92,7 +102,7 @@ class EnterpurchasereturnController extends PageController
         $productbarcodeable = (array) $request->input('productbarcodeable', []);
 
         $purchasereturn_id = DB::transaction(function () use (
-            $request, $subtotalmaking, $totalmaking, $createbranch, $item_id, $productdetailsid, $productdesc,
+            $purchasereturnmetal, $purchasereturnmetalrate, $request, $subtotalmaking, $totalmaking, $createbranch, $item_id, $productdetailsid, $productdesc,
             $productpurity, $productqty, $productgweight, $productpweight, $productunitmaking, $producttotalmaking,
             $productsubtotal, $productvat, $producttotal, $productbarcodeable
         ) {
@@ -104,6 +114,8 @@ class EnterpurchasereturnController extends PageController
                 'metalozrate' => (float) $request->input('metalozrate', 0),
                 'metalgrate' => (float) $request->input('metalgrate', 0),
                 'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                'metal_type_id' => $purchasereturnmetal, // App\Support\ReturnMetal (NULL = Mixed)
+                'metal_rate' => $purchasereturnmetalrate, // App\Support\PurchaseReturnMetalRate (NULL on a Gold / Mixed return)
                 'date' => todbdate($request->input('date')),
                 'party' => (int) $request->input('party'),
                 'currency' => (int) $request->input('currency'),

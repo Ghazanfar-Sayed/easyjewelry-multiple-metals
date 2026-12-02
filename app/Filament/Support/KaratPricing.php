@@ -43,13 +43,13 @@ class KaratPricing
      *                                      read ('pweight' / 'purity' for a non-gold line)
      * @param  mixed  $pweight  the line's pure weight when the caller has just worked it out
      * @param  mixed  $metalRate  the document's own price of one pure gram of a non-gold line's metal (a non-gold
-     *                            purchase bill's / sales invoice's metal_rate, App\Support\DocumentMetalRate); null = Metal::rate()
+     *                            purchase bill's / sales invoice's / return's metal_rate, App\Support\DocumentMetalRate); null = Metal::rate()
      */
     public static function metalValue(array $line, mixed $metalozrate, mixed $exchangerate = null, mixed $pweight = null, mixed $metalRate = null): ?float
     {
         $metal = Metal::ofItem($line['item_id'] ?? 0);
 
-        // a bill / invoice of one non-gold metal prices it at its own rate, whatever its (hidden) gold rate says:
+        // a bill / invoice / return of one non-gold metal prices it at its own rate, whatever its (hidden) gold rate says:
         // 0 = the metal is not priced (an Unfix document), never null (that would fall back to the gold formula)
         if ($metal !== Metal::GOLD && $metalRate !== null && $metalRate !== '') {
             $value = self::pureWeight($line, $pweight) * self::num($metalRate);

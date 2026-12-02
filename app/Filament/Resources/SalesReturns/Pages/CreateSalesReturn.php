@@ -12,9 +12,12 @@ use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Filament\Support\LegacyOptions;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
+use App\Support\ReturnMetal;
+use App\Support\SalesReturnMetalRate;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -67,6 +70,28 @@ class CreateSalesReturn extends CreateRecord
     /** Barcodes created by the last save (drives the legacy redirect). */
     protected int $createdBarcodes = 0;
 
+    /**
+     * The return's one metal (App\Support\ReturnMetal) from ?metal=: a metal the branch trades, the branch's only
+     * metal, or null while it is still to be chosen ($salesReturnMetalNeeded). Saved as metal_type_id (SalesReturnWriter::create()
+     * checks it again, so a tampered value is refused there).
+     */
+    public ?int $salesReturnMetal = null;
+
+    /** True while the branch trades several metals and ?metal= named none of them (the page asks). */
+    public bool $salesReturnMetalNeeded = false;
+
+    /** @return array<int, string> id => name of the metals the page's branch trades (DocumentMetal::choices()) */
+    public function salesReturnMetalOptions(): array
+    {
+        return DocumentMetal::choices($this->data['branch'] ?? request()->query('branch', Legacy::branch()));
+    }
+
+    /** A non-gold return's metal rate to start from (its metal's Metal Types rate, App\Support\SalesReturnMetalRate); null on Gold. */
+    public function salesReturnMetalRate(): ?float
+    {
+        return SalesReturnMetalRate::default($this->salesReturnMetal);
+    }
+
     public static function canAccess(array $parameters = []): bool
     {
         return LegacyAccess::allows('entersalesreturn');
@@ -76,6 +101,10 @@ class CreateSalesReturn extends CreateRecord
     {
         // legacy validatepermission($sessionbranch, $_GET['branch'])
         validatepermission(Legacy::sessionBranch(), (int) request()->query('branch', Legacy::branch()));
+
+        $branch = request()->query('branch', Legacy::branch());
+        $this->salesReturnMetal = DocumentMetal::resolve($branch, request()->query('metal'));
+        $this->salesReturnMetalNeeded = DocumentMetal::needsChoosing($branch, request()->query('metal'));
 
         parent::mount();
     }
@@ -91,6 +120,11 @@ class CreateSalesReturn extends CreateRecord
     {
         // App\Support\Metal: a branch only takes the items of the metals it trades
         Metal::assertTradedAt($data['branch'] ?? null, array_column((array) ($data['details'] ?? []), 'item_id'));
+
+        // App\Support\ReturnMetal: the page's metal (null = the branch's / the lines' one), worked out before the lines are
+        // priced: a non-gold return's lines at its metal rate (ReturnMath header 'metalrate'); SalesReturnWriter::create() checks it again
+        $data['metal_type_id'] ??= $this->salesReturnMetal;
+        [$data['metal_type_id']] = ReturnMetal::assert(ReturnMetal::SALES, $data, $data['branch'] ?? null, SalesReturnWriter::itemIds($data));
 
         return SalesReturnWriter::recompute($data);
     }

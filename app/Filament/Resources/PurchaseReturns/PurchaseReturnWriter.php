@@ -6,7 +6,9 @@ use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Support\ReturnItemPicker;
 use App\Filament\Support\ReturnMath;
 use App\Models\PurchaseReturn;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
+use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +22,13 @@ use Illuminate\Validation\ValidationException;
  *
  * create() / update() also record the "Added" / "Edited" purchase return audit event.
  *
+ * One metal per return (App\Support\ReturnMetal): create() stores the return's metal (form state
+ * `metal_type_id`: the page's ?metal=, else the branch's only metal, else its lines' — a barcode line counts
+ * with its barcode's item) and update() keeps the stored one; a line of another metal, or an original bill of
+ * another metal, is refused. `metal_rate` (App\Support\PurchaseReturnMetalRate): a non-gold return's price
+ * of one pure gram — stored, and its lines priced at it by recompute() (ReturnMath header 'metalrate');
+ * NULL on Gold / Mixed.
+ *
  * Call inside DB::transaction().
  */
 final class PurchaseReturnWriter
@@ -31,6 +40,8 @@ final class PurchaseReturnWriter
             'tax' => $data['purchasereturntax'] ?? 1,
             'metalozrate' => $data['metalozrate'] ?? 0,
             'exchangerate' => $data['exchangerate'] ?? 1,
+            // a non-gold return's lines at its own metal rate (null: Gold / Mixed, or no rate given — today's pricing)
+            'metalrate' => ReturnMetal::pricing(ReturnMetal::PURCHASE, $data['metal_type_id'] ?? null, $data['metal_rate'] ?? null),
         ];
 
         foreach ((array) ($data['details'] ?? []) as $key => $line) {
@@ -77,8 +88,12 @@ final class PurchaseReturnWriter
         self::guardReasonCode($data);
         self::guardTaxCodes($data, null);
         $branch = (int) ($data['branch'] ?? 0);
+        // App\Support\ReturnMetal: a return is for one metal — the page's (?metal=), else the branch's only metal, else its lines'
+        [$metal, $metalRate] = ReturnMetal::assert(ReturnMetal::PURCHASE, $data, $branch, self::itemIds($data));
 
         $id = DB::table('tbl_purchase_return')->insertGetId(self::headerColumns($data) + [
+            'metal_type_id' => $metal,
+            'metal_rate' => $metalRate,
             'creator' => Legacy::userId(),
             'branch' => $branch,
         ]);
@@ -100,6 +115,8 @@ final class PurchaseReturnWriter
         self::guardReasonCode($data);
         self::guardTaxCodes($data, $id);
         $branch = (int) ($data['branch'] ?? $record->branch);
+        // App\Support\ReturnMetal: the lines stay of the return's metal, which an edit never changes (a Mixed return, NULL, keeps today's rules)
+        [, $metalRate] = ReturnMetal::assert(ReturnMetal::PURCHASE, $data, $branch, self::itemIds($data), DB::table('tbl_purchase_return')->where('id', $id)->first(['metal_type_id', 'metal_rate']));
         $before = capturePurchaseReturnState($id);
 
         self::reverseDetails($id);
@@ -111,13 +128,33 @@ final class PurchaseReturnWriter
             DB::table('tbl_transaction_currency')->where('purchasereturnidpaidvat', $id)->delete();
         }
 
-        DB::table('tbl_purchase_return')->where('id', $id)->update(self::headerColumns($data));
+        DB::table('tbl_purchase_return')->where('id', $id)->update(self::headerColumns($data) + ['metal_rate' => $metalRate]);
 
         self::insertDetails($id, (array) ($data['details'] ?? []), $branch);
 
         recordPurchaseReturnAudit($id, 'Edited', Legacy::userId(), $before);
 
         return $record->refresh();
+    }
+
+    /**
+     * The items of the form state's lines: each line's item, and a barcode line's barcode's item (its metal decides,
+     * App\Support\DocumentMetal::lineItemIds()).
+     *
+     * @return list<int>
+     */
+    public static function itemIds(array $data): array
+    {
+        $items = $barcodes = [];
+        foreach (array_filter((array) ($data['details'] ?? []), 'is_array') as $line) {
+            $items[] = $line['item_id'] ?? null;
+            $decoded = ReturnItemPicker::decode($line['item_details'] ?? null);
+            if ($decoded['kind'] === 'barcode') {
+                $barcodes[] = $decoded['id'];
+            }
+        }
+
+        return DocumentMetal::lineItemIds($items, $barcodes);
     }
 
     /** E-invoicing W0b: the credit note reason code of a self-billed credit note (ReturnNote::purchaseReturnError()). */

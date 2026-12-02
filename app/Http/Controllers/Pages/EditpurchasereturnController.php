@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Pages;
 use App\Support\ClassicDocumentInput;
 use App\Support\Legacy;
 use App\Support\MakingVat;
+use App\Support\DocumentMetal;
 use App\Support\Metal;
+use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
@@ -42,12 +44,17 @@ class EditpurchasereturnController extends PageController
             'pagebranch' => $branch, // the '*' view composer overwrites $branch with Legacy::branch(); the view restores it from this
             'roweditpurchasereturn' => $roweditpurchasereturn,
             'details' => $details,
-            'availableitems' => $this->getavailableitemseditpurchasereturn($id, $branch),
-        ]);
+            // App\Support\ReturnMetal: only the barcodes / non-barcode items of the return's metal are offered (a Mixed return: every traded metal)
+            'availableitems' => $this->getavailableitemseditpurchasereturn($id, $branch, DocumentMetal::stored($roweditpurchasereturn->metal_type_id ?? null)),
+            // $purchasereturnmetal (null = Mixed) / $purchasereturnmetallabel / $purchasereturnmetaloptions / $purchasereturnmetalrate
+        ] + ReturnMetal::storedVars(ReturnMetal::PURCHASE, $roweditpurchasereturn));
     }
 
-    /** Legacy getavailableitemseditpurchasereturn($pdo,$id). */
-    private function getavailableitemseditpurchasereturn(int $id, int|string|null $branch = null): string
+    /**
+     * Legacy getavailableitemseditpurchasereturn($pdo,$id); $metal (added): only the stock barcodes / non-barcode items of
+     * the return's metal (App\Support\DocumentMetal; null = Mixed, no filter). The return's own lines are always listed.
+     */
+    private function getavailableitemseditpurchasereturn(int $id, int|string|null $branch = null, ?int $metal = null): string
     {
         $output = '';
 
@@ -57,11 +64,11 @@ class EditpurchasereturnController extends PageController
             $output .= '<option value="'.($rowitem->id ?? '').'">'.($rowitem->barcode ?? '').'</option>';
         }
 
-        foreach (DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)->when(Metal::tradedItemIds($branch), fn ($q, $ids) => $q->whereIn('item_id', $ids))->get() as $rowavailablebarcodes) {
+        foreach (DB::table('tbl_item_barcode')->where('gweight', '!=', 0)->where('available', 0)->when(Metal::tradedItemIds($branch), fn ($q, $ids) => $q->whereIn('item_id', $ids))->when($metal !== null, fn ($q) => DocumentMetal::whereLineItems($q, $metal))->get() as $rowavailablebarcodes) {
             $output .= '<option value="'.$rowavailablebarcodes->id.'">'.$rowavailablebarcodes->barcode.'</option>';
         }
 
-        foreach (Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch)->get() as $rownonbarcode) {
+        foreach (DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch), $metal)->get() as $rownonbarcode) {
             $output .= '<option  value="0'.$rownonbarcode->id.'">*'.$rownonbarcode->item_code.'*</option>';
         }
 
@@ -86,6 +93,14 @@ class EditpurchasereturnController extends PageController
         // E-invoicing W0b: the credit note reason code of a self-billed credit note
         if (($noteError = ReturnNote::purchaseReturnError($request->all(), $request->input('party'))) !== null) {
             return swal_redirect('Please try again !', $noteError)->withInput();
+        }
+
+        // App\Support\ReturnMetal: the lines (a barcode line: its barcode's item) must be of the return's metal, which an
+        // edit never changes (a Mixed return — NULL — keeps today's rules), and of its original bill's metal; a non-gold one
+        // stores its metal rate (posted as metal_rate; not posted: the stored one is kept)
+        [, $purchasereturnmetalrate, $metalError] = ReturnMetal::classic($request, ReturnMetal::PURCHASE, $branch, $roweditpurchasereturn ?? (object) ['metal_type_id' => null]);
+        if ($metalError !== null) {
+            return swal_redirect('Please try again !', $metalError)->withInput();
         }
 
         // FTA plan F19: the post is checked, then its VAT and totals are worked out on the server
@@ -122,7 +137,7 @@ class EditpurchasereturnController extends PageController
         $productbarcodeable = (array) $request->input('productbarcodeable', []);
 
         DB::transaction(function () use (
-            $request, $id, $subtotalmaking, $totalmaking, $editbranch, $item_id, $productdetailsid, $productdesc,
+            $purchasereturnmetalrate, $request, $id, $subtotalmaking, $totalmaking, $editbranch, $item_id, $productdetailsid, $productdesc,
             $productpurity, $productqty, $productgweight, $productpweight, $productunitmaking, $producttotalmaking,
             $productsubtotal, $productvat, $producttotal, $productbarcodeable
         ) {
@@ -170,6 +185,7 @@ class EditpurchasereturnController extends PageController
                 'metalozrate' => (float) $request->input('metalozrate', 0),
                 'metalgrate' => (float) $request->input('metalgrate', 0),
                 'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
+                'metal_rate' => $purchasereturnmetalrate, // App\Support\PurchaseReturnMetalRate (NULL on a Gold / Mixed return); metal_type_id never changes
                 'date' => todbdate($request->input('date')),
                 'party' => (int) $request->input('party'),
                 'currency' => (int) $request->input('currency'),

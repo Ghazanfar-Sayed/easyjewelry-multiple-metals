@@ -8,7 +8,9 @@ use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\RefusesVoidedEdit;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
+use App\Support\PurchaseReturnMetalRate;
 use App\Support\TaxInvoice;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
@@ -32,6 +34,21 @@ class EditPurchaseReturn extends EditRecord
 
     protected static ?string $title = 'Edit Purchase Return Debit Note';
 
+    /** The return's metal (metal_type_id, App\Support\ReturnMetal); null = Mixed, an old return of several metals. Never changed by an edit. */
+    public ?int $purchaseReturnMetal = null;
+
+    /** "Gold", "Silver", … or "Mixed" (DocumentMetal::label()). */
+    public function purchaseReturnMetalLabel(): string
+    {
+        return DocumentMetal::label($this->purchaseReturnMetal);
+    }
+
+    /** A non-gold return's metal rate: its stored one, else its metal's Metal Types rate (App\Support\PurchaseReturnMetalRate); null on Gold / Mixed. */
+    public function purchaseReturnMetalRate(): ?float
+    {
+        return PurchaseReturnMetalRate::of($this->getRecord());
+    }
+
     protected function authorizeAccess(): void
     {
         // purchase_return.edit (the legacy list never offered Edit to salesmen, role 2)
@@ -40,6 +57,7 @@ class EditPurchaseReturn extends EditRecord
         // legacy validatepermission($sessionbranch, $roweditpurchasereturn->branch)
         validatepermission(Legacy::sessionBranch(), (int) $this->getRecord()->branch);
         $this->refuseVoided('purchasereturn'); // FTA plan R1.6
+        $this->purchaseReturnMetal = DocumentMetal::stored($this->getRecord()->metal_type_id);
     }
 
     protected function mutateFormDataBeforeFill(array $data): array
@@ -48,12 +66,17 @@ class EditPurchaseReturn extends EditRecord
         $data['date'] = ($date === '' || str_starts_with($date, '0000-00-00')) ? null : $date;
 
         $data['details'] = PurchaseReturnWriter::loadDetails((int) $data['id']);
+        // a non-gold return's metal rate: the stored one, else its metal's Metal Types rate (App\Support\PurchaseReturnMetalRate)
+        $data[PurchaseReturnMetalRate::INPUT] = PurchaseReturnMetalRate::of($this->getRecord());
 
         return $data;
     }
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        // the return's metal (never changed by an edit): a non-gold return's lines are priced at its metal rate
+        $data['metal_type_id'] = $this->getRecord()->metal_type_id;
+
         return PurchaseReturnWriter::recompute($data, PurchaseReturnForm::vatOnMaking('edit'));
     }
 
