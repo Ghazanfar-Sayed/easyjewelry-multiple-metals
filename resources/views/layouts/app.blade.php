@@ -1696,6 +1696,15 @@
                     </a>
                   </li>
                   @endif
+                  {{-- Added after the port: the QuickBooks statement pack for any period (FinancialStatementsService) --}}
+                  @if ($page('profitandlosssheet'))
+                  <li class="nav-item">
+                    <a href="{{ url('/financialstatements') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Financial Statements</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
         @endif

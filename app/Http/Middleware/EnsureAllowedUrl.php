@@ -26,6 +26,7 @@ class EnsureAllowedUrl
         // FTA plan R1.4: account numbers
         'accountcodes' => 'viewaccounts',
         'yearendstatement' => 'profitandlosssheet',
+        'financialstatements' => 'profitandlosssheet',
         'barcodehistory' => 'viewbarcodes',
         'stockledger' => 'viewitems',
         'transactionsearch' => 'viewparties',

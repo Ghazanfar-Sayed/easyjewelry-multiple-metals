@@ -104,6 +104,7 @@ return [
     'exchangemetal' => '/admin/exchange-metals/create',
     'exchangemetalaudit' => '/admin/exchange-audit',
     'exchangemetalauditdetail' => '/admin/exchange-audit/{record}',
+    'financialstatements' => '/admin/reports/financial-statements',
     'fixinghedgevoucher' => '/admin/print/hedge-voucher/{source}/{id}',
     'fixingreport' => '/admin/reports/fixing-report',
     'fixmetal' => '/admin/fix-metals/create',
