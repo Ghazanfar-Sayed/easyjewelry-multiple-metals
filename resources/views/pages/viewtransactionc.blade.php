@@ -51,6 +51,16 @@
 
         <div class="card-body">
 
+        @if (\App\Support\CurrencyTransactionKind::isP2p($rowedittransactionc))
+        {{-- PORT-ERA ADDITION: a P2P (App\Support\CurrencyTransactionKind): From Party -> To Party, no Type / Method / Bank --}}
+        @php([$p2pFrom, $p2pTo] = \App\Support\CurrencyTransactionKind::partiesOf($rowedittransactionc))
+        <div class="callout callout-info">
+            <h5><b>P2P (Party to Party)</b></h5>
+            <p class="mb-1"><b>From Party</b>: {{ fetchpartyname($p2pFrom) }} &nbsp;→&nbsp; <b>To Party</b>: {{ fetchpartyname($p2pTo) }}</p>
+            <p class="mb-0"><b>Amount</b>: {{ number_format((float) $rowedittransactionc->amount, (int) $amount_accuracy) }} {{ fetchcurrencyabb($rowedittransactionc->currency) }}
+                &nbsp;|&nbsp; <b>To Amount</b>: {{ number_format(\App\Support\CurrencyTransactionKind::toAmountOf($rowedittransactionc), (int) $amount_accuracy) }} {{ fetchcurrencyabb(\App\Support\CurrencyTransactionKind::partyCurrency($p2pTo)) }}</p>
+        </div>
+        @endif
         <div class="row">
 
           <div class="col-md-2">
@@ -79,7 +89,7 @@
           <div class="col-md-2">
 
           </div>
-          <div class="col-md-2">
+          <div class="col-md-2 normal-only">
                     <label>Type </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                         <div class="input-group">
                         <select  class="form-control" name="type" id="type"  required>
@@ -92,7 +102,7 @@
                         </div>
           </div>
         </div>
-          <div class="col-md-2">
+          <div class="col-md-2 normal-only">
                         <label>Method </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                         <div class="input-group">
                         <select  class="form-control" name="method" id="method"  required>
@@ -131,7 +141,7 @@
           </div>
 
           <div class="col-md-4">
-            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <label id="partylabel">Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group" >
                   <select  class="form-control party" name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}<option value="0">Federal Tax Authority</option></select>
                   <div class="input-group-append">
@@ -167,7 +177,7 @@
 
         </div>
 
-        <div class="row">
+        <div class="row normal-only">
             <div class="col-md-6">
             <div class="input-group mb-3">
 
@@ -194,7 +204,7 @@
         <br>
 
         <div class="row">
-            <div class="col-md-4">
+            <div class="col-md-4 normal-only">
             <div class="input-group mb-3">
 
               <div class="input-group-prepend" >
@@ -218,7 +228,7 @@
             </div>
         </div>
             {{-- PORT-ERA ADDITION (user decision 2026-11-18): the rate the payment was made at (App\Support\PaymentRate) --}}
-            <div class="col-md-4">
+            <div class="col-md-4 normal-only">
                         <div class="input-group mb-3">
                             <div class="input-group-prepend" >
                                 <span class="input-group-text" ><b>Exchange Rate</b></span>
@@ -431,6 +441,12 @@ $('.bank_account').data('selectize').setValue('',true);
 
 
 
+
+  @if (\App\Support\CurrencyTransactionKind::isP2p($rowedittransactionc))
+  // PORT-ERA ADDITION: a P2P has no Type / Method / cheque / Bank / Exchange Rate (App\Support\CurrencyTransactionKind)
+  $('.normal-only').hide();
+  $('#partylabel').text('From Party');
+  @endif
 
 });
 </script>

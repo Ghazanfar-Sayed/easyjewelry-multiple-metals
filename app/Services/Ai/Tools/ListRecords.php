@@ -93,7 +93,7 @@ class ListRecords extends Tool
             'groups' => ['supplier' => 'p.party_name', 'branch' => 'b.name', 'month' => "DATE_FORMAT(d.date, '%Y-%m')"],
         ],
         'money_received' => [
-            'label' => 'Money received', 'permission' => 'transaction_currency.view', 'where' => [['d.type', 2]], 'currency' => true,
+            'label' => 'Money received', 'permission' => 'transaction_currency.view', 'where' => [['d.type', 2], ['d.to_party', 0]], 'currency' => true,
             'from' => ['tbl_transaction_currency', 'd'],
             'joins' => [['tbl_party as p', 'p.id', 'd.party'], ['tbl_branch as b', 'b.id', 'd.branch'], ['tbl_currency as c', 'c.id', 'd.currency'], ['tbl_account as a', 'a.id', 'd.bank_account']],
             'columns' => [
@@ -106,7 +106,7 @@ class ListRecords extends Tool
             'groups' => ['party' => 'p.party_name', 'method' => 'd.method', 'account' => 'a.name', 'branch' => 'b.name', 'month' => "DATE_FORMAT(d.date, '%Y-%m')"],
         ],
         'money_paid' => [
-            'label' => 'Money paid', 'permission' => 'transaction_currency.view', 'where' => [['d.type', 1]], 'currency' => true,
+            'label' => 'Money paid', 'permission' => 'transaction_currency.view', 'where' => [['d.type', 1], ['d.to_party', 0]], 'currency' => true,
             'from' => ['tbl_transaction_currency', 'd'],
             'joins' => [['tbl_party as p', 'p.id', 'd.party'], ['tbl_branch as b', 'b.id', 'd.branch'], ['tbl_currency as c', 'c.id', 'd.currency'], ['tbl_account as a', 'a.id', 'd.bank_account']],
             'columns' => [

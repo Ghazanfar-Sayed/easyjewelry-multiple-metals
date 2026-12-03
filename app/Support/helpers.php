@@ -1210,7 +1210,7 @@ if (! function_exists('partyhasrecords')) {
         $checks = [
             ['tbl_invoice', 'party'], ['tbl_bill', 'party'], ['tbl_scheme_details', 'party'], ['tbl_order', 'party'],
             ['tbl_layaway', 'party'], ['tbl_sales_return', 'party'], ['tbl_purchase_return', 'party'],
-            ['tbl_transaction_metal_main', 'party'], ['tbl_transaction_metal_main', 'to_party'], ['tbl_loan', 'party'],
+            ['tbl_transaction_currency', 'to_party'], ['tbl_transaction_metal_main', 'party'], ['tbl_transaction_metal_main', 'to_party'], ['tbl_loan', 'party'],
             ['tbl_expense_main', 'party'], ['tbl_fix_metal', 'party'], ['tbl_journal', 'to_party'], ['tbl_journal', 'from_party'],
             ['tbl_sold_metal_fixing', 'party'], ['tbl_position', 'party'], ['tbl_opening', 'from_party'],
             ['tbl_party', 'opening_from_party'], ['tbl_account', 'opening_from_party'],

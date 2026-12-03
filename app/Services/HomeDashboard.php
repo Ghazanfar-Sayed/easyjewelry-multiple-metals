@@ -328,7 +328,8 @@ class HomeDashboard
 
         foreach (self::DOCUMENTS as $key => [$label, $singular, $table, $amount, $classicView, $resource, $tcType]) {
             $query = fn () => branch_scope(DB::table($table)->where('date', $date), 'branch', $scope)
-                ->when($tcType !== null, fn ($q) => $q->where('type', $tcType));
+                // a P2P currency transaction (to_party != 0) is neither a receipt nor a payment of the company
+                ->when($tcType !== null, fn ($q) => $q->where('type', $tcType)->where('to_party', 0));
 
             if ($table === 'tbl_transaction_currency') {
                 // Daily Report, Received / Paid: each amount at the currency's current rate

@@ -78,9 +78,19 @@
 
           </div>
           <div class="col-md-2">
+            {{-- PORT-ERA ADDITION: Normal (Type + Party, the company is the other side) or P2P (From Party -> To Party,
+                 no Type / Method / Bank): App\Support\CurrencyTransactionKind; ?kind=p2p presets it --}}
+            <label>Kind</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <div class="input-group">
+            <select class="form-control" name="kind" id="kind" required>
+            @foreach (\App\Support\CurrencyTransactionKind::OPTIONS as $kindvalue => $kindlabel)
+            <option value="{{ $kindvalue }}" @selected($kind === $kindvalue)>{{ $kindlabel }}</option>
+            @endforeach
+            </select>
+            </div>
 
           </div>
-          <div class="col-md-2">
+          <div class="col-md-2 normal-only">
                     <label>Type </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                         <div class="input-group">
                         <select  class="form-control" name="type" id="type"  required>
@@ -97,7 +107,7 @@
                         </div>
           </div>
         </div>
-          <div class="col-md-2">
+          <div class="col-md-2 normal-only">
                         <label>Method </label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                         <div class="input-group">
                         <select  class="form-control" name="method" id="method"  required>
@@ -136,7 +146,7 @@
           </div>
 
             <div class="col-md-4">
-            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <label id="partylabel">Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group" >
                   <select  class="form-control party" name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}<option value="0">Federal Tax Authority</option></select>
                   <div class="input-group-append">
@@ -167,6 +177,7 @@
 
         <br>
         <br>
+        @include('pages.partials.p2p-currency-fields')
         <div class="input-group mb-3">
         <div class="input-group-prepend" >
                             <span class="input-group-text" ><b>Memo</b></span>
@@ -175,7 +186,7 @@
 
         </div>
 
-        <div class="row">
+        <div class="row normal-only">
             <div class="col-md-6">
             <div class="input-group mb-3">
 
@@ -202,7 +213,7 @@
         <br>
 
         <div class="row">
-            <div class="col-md-4">
+            <div class="col-md-4 normal-only">
                 <div class="input-group mb-3">
 
                 <div class="input-group-prepend" >
@@ -228,7 +239,7 @@
             {{-- PORT-ERA ADDITION (user decision 2026-11-18): the rate of the payment's currency, prefilled from
                  tbl_currency and refilled when the currency changes, editable; 1 and read-only for the base currency
                  (App\Support\PaymentRate) --}}
-            <div class="col-md-4">
+            <div class="col-md-4 normal-only">
                         <div class="input-group mb-3">
                             <div class="input-group-prepend" >
                                 <span class="input-group-text" ><b>Exchange Rate</b></span>
@@ -282,7 +293,7 @@ $(document).ready (function (){
 
 if(branch == 0){
 
-  $('#togopagemodalchoosebranch').val("{{ url('/entertransactionc') }}?branch=");
+  $('#togopagemodalchoosebranch').val("{{ url('/entertransactionc') }}?{{ $kind === \App\Support\CurrencyTransactionKind::P2P ? 'kind='.$kind.'&' : '' }}branch=");
 
 
       $('#choosebranchmodal').modal({
@@ -432,6 +443,8 @@ $('.bank_account').data('selectize').setValue('',true);
 
 
 
+
+  @include('pages.partials.currency-transaction-kind-js')
 
 });
 </script>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Filament\Support\TransactionMath;
 use App\Services\Ai\AiDrafts;
+use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use App\Support\PaymentRate;
 use App\Support\SaveAndNew;
@@ -35,7 +36,13 @@ class EntertransactioncController extends PageController
         // PORT-ERA ADDITION: the Exchange Rate field refills from today's rates when the currency changes
         $currencyRates = PaymentRate::rates();
 
-        return view('pages.entertransactionc', compact('branch', 'nexttransactionid', 'aiDraftFill', 'currencyRates'));
+        // PORT-ERA ADDITION: Normal or P2P (?kind=p2p presets it; App\Support\CurrencyTransactionKind)
+        $kind = CurrencyTransactionKind::requested($request->query('kind'));
+        if ($kind === CurrencyTransactionKind::P2P) {
+            $aiDraftFill = null;
+        }
+
+        return view('pages.entertransactionc', compact('branch', 'nexttransactionid', 'aiDraftFill', 'currencyRates', 'kind'));
     }
 
     public function store(Request $request)
@@ -44,6 +51,11 @@ class EntertransactioncController extends PageController
 
         if (! $request->has('saveentertransaction')) {
             return back();
+        }
+
+        // PORT-ERA ADDITION: a P2P (From Party -> To Party, App\Support\CurrencyTransactionKind)
+        if (CurrencyTransactionKind::requested($request->input('kind')) === CurrencyTransactionKind::P2P) {
+            return $this->storeP2p($request);
         }
 
         // PORT-ERA ADDITION (user decision 2026-11-18): the Exchange Rate field must be above 0
@@ -85,6 +97,64 @@ class EntertransactioncController extends PageController
         $document = (int) $request->input('type') === 2 ? 'Receipt' : 'Payment';
 
         return SaveAndNew::redirect($request, $newUrl, $document.' #'.$id.' saved', '/voucherc?id='.$id, 'Print voucher')
+            ?? redirect('/voucherc?id='.$id);
+    }
+
+    /**
+     * The columns of a posted P2P (From = `party`, To = `toparty`): the From party's currency and the
+     * amount in it, the To amount in the To party's currency — `amount` when the two currencies are the
+     * same, else the posted To amount, or amount x the posted rate (`p2prate`) — and everything a P2P
+     * does not have cleared (CurrencyTransactionKind::p2pColumns()). Edit uses it too.
+     *
+     * @return array<string, mixed>|string the columns, or the error to show
+     */
+    public static function postedP2p(Request $request): array|string
+    {
+        $from = (int) $request->input('party', 0);
+        $to = (int) $request->input('toparty', 0);
+        $amount = (float) $request->input('amount', 0);
+
+        if (($error = CurrencyTransactionKind::error($from, $to, $amount)) !== null) {
+            return $error;
+        }
+
+        $currency = CurrencyTransactionKind::partyCurrency($from);
+        $decimals = (int) cfg('amount_accuracy');
+        if ($currency === CurrencyTransactionKind::partyCurrency($to)) {
+            $toAmount = $amount;
+        } else {
+            $posted = (float) $request->input('to_amount', 0);
+            $toAmount = $posted > 0 ? round($posted, $decimals) : CurrencyTransactionKind::toAmount($amount, (float) $request->input('p2prate', 0), $decimals);
+        }
+
+        if (($error = CurrencyTransactionKind::error($from, $to, $amount, $toAmount)) !== null) {
+            return $error;
+        }
+
+        return ['currency' => $currency, 'amount' => $amount] + CurrencyTransactionKind::p2pColumns($from, $to, $toAmount);
+    }
+
+    private function storeP2p(Request $request)
+    {
+        $branch = (int) $request->input('entertransactioncbranch');
+        $columns = self::postedP2p($request);
+        if (is_string($columns)) {
+            return swal_redirect('Please try again !', $columns)->withInput();
+        }
+
+        $id = DB::table('tbl_transaction_currency')->insertGetId([
+            'transactionrefnumber' => (string) $request->input('transactionrefnumber'),
+            'date' => todbdate($request->input('date'), '1970-01-01'),
+            'memo' => (string) $request->input('memo'),
+            // the From currency's rate of the day (App\Support\PaymentRate), as a normal one keeps
+            'exchangerate' => PaymentRate::forSave($columns['currency'], null, null),
+            'creator' => Legacy::userId(),
+            'branch' => $branch,
+        ] + $columns);
+        recordTransactionCurrencyAudit($id, 'Added', Legacy::userId());
+
+        return SaveAndNew::redirect($request, '/entertransactionc?branch='.$branch.'&kind='.CurrencyTransactionKind::P2P,
+            'P2P transaction #'.$id.' saved', '/voucherc?id='.$id, 'Print voucher')
             ?? redirect('/voucherc?id='.$id);
     }
 }

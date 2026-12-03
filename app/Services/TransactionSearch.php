@@ -103,7 +103,7 @@ class TransactionSearch
         ],
         'currency_txn' => [
             'label' => 'Currency', 'color' => 'primary', 'subject' => 'transaction_currency', 'own' => true,
-            'from' => 'tbl_transaction_currency as h', 'doc' => 'h.id', 'date' => 'h.date', 'party' => ['h.party'],
+            'from' => 'tbl_transaction_currency as h', 'doc' => 'h.id', 'date' => 'h.date', 'party' => ['h.party', 'h.to_party'],
             'branch' => 'h.branch', 'creator' => 'h.creator',
             'money' => ['h.amount' => 'Amount'],
         ],
@@ -655,7 +655,7 @@ class TransactionSearch
 
             case 'currency_txn':
                 $put(DB::table('tbl_transaction_currency')->whereIn('id', $ids)->get(), fn ($r) => [
-                    'ref' => $r->transactionrefnumber, 'sub' => $payReceive($r->type), 'currency' => $r->currency,
+                    'ref' => $r->transactionrefnumber, 'sub' => (int) ($r->to_party ?? 0) !== 0 ? 'P2P' : $payReceive($r->type), 'currency' => $r->currency,
                     'figure' => $money($r->amount, $r->currency),
                     'note' => $this->forDocument([
                         'Invoice' => $r->invoiceidpaid ?: $r->invoiceidpaidvat,

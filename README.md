@@ -206,6 +206,28 @@ The enter / edit form (classic `/entertransactionm`, panel Metal Transactions) h
   passes through the company, as the stock reports and FIFO already assumed (`to_party = 0` only).
   An older P2P keeps the stock effect it had; editing or deleting it does not reverse it.
 
+## Currency transactions: normal and P2P
+
+The enter / edit form (classic `/entertransactionc`, panel Currency Transactions) has a **Kind**
+(`App\Support\CurrencyTransactionKind`; `?kind=p2p` presets it, the sidebars link both, it is fixed on edit):
+
+* **Normal**: Type (Pay / Receive), Method, Bank, Party; the company is the other side. Stored with
+  `to_party = 0`, `to_amount` NULL.
+* **P2P**: **From Party → To Party** pays money on the company's behalf: no Type, Method, Bank, cheque or
+  invoice / bill allocation, and the two must be different parties (the To list never offers the From party,
+  both UIs refuse it). Stored as `type = 2`, `party = From`, `to_party = To`, `method = 0`, `bank_account = 0`.
+  For From it counts like a Receive (we owe them more / they owe us less), for To like a Pay — the same
+  orientation as a metal P2P.
+* **Different currencies**: `currency` / `amount` are the From party's currency; `to_amount` is what the To party
+  is credited with, in its own currency (= amount × the rate shown on the form; either can be typed; the rate is
+  1 and hidden when both currencies match). `to_amount` is stored, so balances never re-round.
+* **Where it shows**: party balances and both party statements (`P2P to {To}` credited with `amount`,
+  `P2P from {From}` debited with `to_amount`); Trial Balance Dr To (`to_amount` at its rate) / Cr From (`amount`
+  at its rate), the base-currency difference on **Exchange Difference** (like a cross-currency bank transfer);
+  never in a bank / cash balance, bank report or the cash flow; Daily Report lists it under Received (From) and
+  Paid (To) but leaves it out of the section totals; list / search / audit / voucher ("P2P Voucher", `P2P-<id>`)
+  show From → To. A shareholder party mirrors its shareholders account, so a P2P with one moves that account.
+
 ## Closing date
 
 **Settings > General > Closing date** (classic `/generalset` and the panel's General Settings) sets

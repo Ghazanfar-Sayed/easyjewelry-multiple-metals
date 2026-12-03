@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -85,8 +86,23 @@ class VouchercController extends PageController
             $typetext = 'Received';
         }
 
+        // PORT-ERA ADDITION: a P2P (App\Support\CurrencyTransactionKind): From -> To, the From amount and the
+        // To amount in the To party's currency, no method / bank
+        $p2p = CurrencyTransactionKind::isP2p($rowtransaction);
+        $rowtoparty = null;
+        $toamount = null;
+        $tocurrencyabb = null;
+        if ($p2p) {
+            $prefix = 'P2P-';
+            $typetext = 'P2P (Party to Party)';
+            $method = '-';
+            $rowtoparty = DB::table('tbl_party')->where('id', $rowtransaction->to_party)->first();
+            $toamount = CurrencyTransactionKind::toAmountOf($rowtransaction);
+            $tocurrencyabb = fetchcurrencyabb(CurrencyTransactionKind::partyCurrency($rowtransaction->to_party));
+        }
+
         $amountinwords = ucfirst((string) $number_formatter->format((float) $rowtransaction->amount));
 
-        return view('pages.voucherc', compact('id', 'rowtransaction', 'branch', 'method', 'rowparty', 'rowbranch', 'stamppath', 'prefix', 'typetext', 'amountinwords'));
+        return view('pages.voucherc', compact('id', 'rowtransaction', 'branch', 'method', 'rowparty', 'rowbranch', 'stamppath', 'prefix', 'typetext', 'amountinwords', 'p2p', 'rowtoparty', 'toamount', 'tocurrencyabb'));
     }
 }

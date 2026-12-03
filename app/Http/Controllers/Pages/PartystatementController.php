@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Models\Party;
 use App\Services\PartyStatementMetals;
 use App\Support\ChequePayment;
+use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use App\Support\MetalTabs;
 use Illuminate\Http\Request;
@@ -238,6 +239,28 @@ class PartystatementController extends PageController
             }
             $r['type'] = 'Currency Transaction ('.$type.')';
             $r['type1'] = 'Currency ('.$type.')'; // partystatement1 wording
+            // P2P (App\Support\CurrencyTransactionKind): this party is the From side
+            if (CurrencyTransactionKind::isP2p($rowcurrencytransaction)) {
+                $r['type'] = $r['type1'] = (int) $rowcurrencytransaction->type == 1
+                    ? 'P2P from '.fetchpartyname($rowcurrencytransaction->to_party)
+                    : 'P2P to '.fetchpartyname($rowcurrencytransaction->to_party);
+            }
+            $add($r);
+        }
+
+        // P2P Currency Transaction (to_party): the To side, by to_amount (the To party's currency), the
+        // mirror of `type` (a P2P is stored as type 2: the To party is paid)
+        foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('to_party', $id)->where('to_party', '<>', 0)->get() as $rowcurrencytransaction) {
+            $r = ['date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'id' => $rowcurrencytransaction->id, 'reference' => $rowcurrencytransaction->transactionrefnumber, 'edit' => $editbtn('edittransactionc', $rowcurrencytransaction->id)];
+            $toAmount = CurrencyTransactionKind::toAmountOf($rowcurrencytransaction);
+            if ((int) $rowcurrencytransaction->type == 1) {
+                $r['currency_credit'] = $toAmount;
+                $r['type'] = 'P2P to '.fetchpartyname($rowcurrencytransaction->party);
+            } else {
+                $r['currency_debit'] = $toAmount;
+                $r['type'] = 'P2P from '.fetchpartyname($rowcurrencytransaction->party);
+            }
+            $r['type1'] = $r['type'];
             $add($r);
         }
 

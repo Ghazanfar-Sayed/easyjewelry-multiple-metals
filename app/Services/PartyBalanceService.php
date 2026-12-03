@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Where the creator of a movement comes from (creator 0 = "Unknown / system"):
  *   tbl_invoice / tbl_bill / tbl_sales_return / tbl_purchase_return / tbl_transaction_metal
- *   (both sides) / tbl_fix_metal / tbl_transaction_currency / tbl_journal (both sides) → creator;
+ *   (both sides) / tbl_fix_metal / tbl_transaction_currency (both sides: party and the P2P to_party)
+ *   / tbl_journal (both sides) → creator;
  *   tbl_opening_details → its tbl_opening.creator;
  *   the party's own opening balance → tbl_party.opening_editor;
  *   a party / account opening taken from a shareholder → that party's / account's opening_editor;
@@ -202,6 +203,12 @@ class PartyBalanceService
             'receivefix' => 'case when tc.type = 2 and tc.schemedetailsidpaid = 0 then tc.amount end',
             'schemebalance' => 'case when tc.type = 2 and tc.schemedetailsidpaid != 0 and sd.status = 1 then tc.amount end',
         ], fn ($q) => $q->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'tc.schemedetailsidpaid'), 'tc.date', 'tc.creator');
+        // the To party of a P2P currency transaction (App\Support\CurrencyTransactionKind) the other way
+        // round to `type`, by to_amount (in the To party's currency): a P2P is type 2, so To is paid
+        $collect('tbl_transaction_currency', 'to_party', [
+            'payfix1' => 'case when type = 2 then coalesce(to_amount, amount) end',
+            'receivefix1' => 'case when type = 1 then coalesce(to_amount, amount) end',
+        ], fn ($q) => $q->where('to_party', '<>', 0), creatorColumn: 'creator');
         $collect('tbl_journal', 'to_account', ['journalin' => 'amount'], fn ($q) => $q->where('to_party', 1), creatorColumn: 'creator');
         // a Credit Party cheque (App\Support\ChequePayment) is owed to its party, like a Fix purchase bill;
         // tbl_expense has no creator column
@@ -284,8 +291,8 @@ class PartyBalanceService
 
                 // ---- fix (currency) balance ----
                 $fix_balance = $fix
-                    + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin'))
-                    - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix') + $v('chequecredit'));
+                    + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('payfix1') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin'))
+                    - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('receivefix1') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix') + $v('chequecredit'));
 
                 // ---- unfix gross-weight balance ----
                 // tbl_fix_metal has no gweight column; the legacy query failed silently
@@ -395,6 +402,8 @@ class PartyBalanceService
                     ->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'd.schemedetailsidpaid')
                     ->where(fn ($w) => $w->where('d.type', 1)
                         ->orWhere(fn ($w) => $w->where('d.type', 2)->where(fn ($w) => $w->where('d.schemedetailsidpaid', 0)->orWhere('sd.status', 1))))),
+                // the To party of a P2P currency transaction
+                $document('tbl_transaction_currency', 'to_party', $chunk, fn ($q) => $q->where('d.to_party', '<>', 0)),
                 $document('tbl_journal', 'to_account', $chunk, fn ($q) => $q->where('d.to_party', 1)),
                 $document('tbl_journal', 'from_account', $chunk, fn ($q) => $q->where('d.from_party', 1)),
                 // no time column: the date

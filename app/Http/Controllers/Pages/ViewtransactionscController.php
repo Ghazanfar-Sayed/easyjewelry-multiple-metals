@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +69,16 @@ class ViewtransactionscController extends PageController
                 $partyname = fetchpartyname($rowtransaction->party);
             }
 
+            // P2P (App\Support\CurrencyTransactionKind): From -> To, no method / bank; the To amount in the To party's currency
+            $toamount = null;
+            if (CurrencyTransactionKind::isP2p($rowtransaction)) {
+                [$from, $to] = CurrencyTransactionKind::partiesOf($rowtransaction);
+                $type = "<font color='blue'>P2P</font>";
+                $method = '-';
+                $partyname = fetchpartyname($from).' → '.fetchpartyname($to);
+                $toamount = [CurrencyTransactionKind::toAmountOf($rowtransaction), fetchcurrencyabb(CurrencyTransactionKind::partyCurrency($to))];
+            }
+
             // Validate edited timestamp
             $edited_at = $rowtransaction->edited_at ?? null;
             $has_edited = (! empty($edited_at) && $edited_at != '0000-00-00 00:00:00' && $edited_at != '0000-00-00');
@@ -84,6 +95,7 @@ class ViewtransactionscController extends PageController
                 'printpermit' => $printpermit,
                 'method' => $method,
                 'partyname' => $partyname,
+                'toamount' => $toamount,
                 'created_sort' => ! empty($created_at) ? strtotime($created_at) : 0,
                 'created_text' => $has_created ? date('d/M/Y h:i A', strtotime($created_at)) : '',
                 'edited_sort' => $has_edited ? strtotime($edited_at) : 0,

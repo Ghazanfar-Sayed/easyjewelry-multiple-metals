@@ -43,6 +43,8 @@
         <div class="card-header">
           <h3 class="card-title">View Transaction</h3>
           <a type="button" class="btn btn-warning btn-flat" style="float:right" href="{{ url('/entertransactionc'.$branchgetid) }}">Enter Transaction</a>
+          {{-- PORT-ERA ADDITION: P2P currency transaction (App\Support\CurrencyTransactionKind) --}}
+          <a type="button" class="btn btn-info btn-flat mr-2" style="float:right" href="{{ url('/entertransactionc'.($branchgetid !== '' ? $branchgetid.'&' : '?').'kind=p2p') }}">P2P Transaction</a>
         </div>
         <div class="card-body">
 
@@ -80,7 +82,7 @@
                             <td>{!! $row['type'] !!}</td>
                             <td>{{ $row['method'] }}</td>
                             <td>{{ $row['partyname'] }}</td>
-                            <td>{{ number_format((float) $rowtransaction->amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowtransaction->currency) }}</b></td>
+                            <td>{{ number_format((float) $rowtransaction->amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowtransaction->currency) }}</b>@if ($row['toamount'] !== null && $row['toamount'][1] !== fetchcurrencyabb($rowtransaction->currency))<br><small>→ {{ number_format((float) $row['toamount'][0], $amount_accuracy) }} <b>{{ $row['toamount'][1] }}</b></small>@endif</td>
                             <td>{{ fetchusername($rowtransaction->creator) }}</td>
                             <td><b>{{ fetchbranchname($rowtransaction->branch) }}</b></td>
 

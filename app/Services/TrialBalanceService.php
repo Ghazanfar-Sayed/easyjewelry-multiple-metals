@@ -578,7 +578,8 @@ class TrialBalanceService
     {
         $rows = $this->split(
             branch_scope(
-                DB::table('tbl_transaction_currency as tc')->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'tc.schemedetailsidpaid'),
+                DB::table('tbl_transaction_currency as tc')->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'tc.schemedetailsidpaid')
+                    ->where('tc.to_party', 0),
                 'tc.branch',
                 $this->branch
             ),
@@ -613,6 +614,45 @@ class TrialBalanceService
             $this->post($party, $v['pay'], 1, $rate);
             $this->post($party, $v['receive_party'], -1, $rate);
             $this->post('scheme_deposits', self::minus($v['receive'], $v['receive_party']), -1, $rate);
+        }
+
+        $this->p2pCurrencyTransactions();
+    }
+
+    /**
+     * P2P currency transactions (App\Support\CurrencyTransactionKind): the From party gives money to
+     * the To party on the company's behalf, no bank or cash account. Stored as type 2: the From party
+     * (`party`) is credited `amount` at its currency's rate, the To party (`to_party`) debited
+     * `to_amount` at the To party's currency's rate; what the two differ in the base currency is an
+     * exchange difference, as a cross-currency bank transfer. A type 1 row (none are saved today) is
+     * the mirror.
+     */
+    private function p2pCurrencyTransactions(): void
+    {
+        $rows = $this->split(
+            branch_scope(
+                DB::table('tbl_transaction_currency as tc')->leftJoin('tbl_party as tp', 'tp.id', '=', 'tc.to_party')
+                    ->where('tc.to_party', '<>', 0),
+                'tc.branch',
+                $this->branch
+            ),
+            'tc.date',
+            [
+                'amount' => 'coalesce(tc.amount, 0)',
+                'to_amount' => 'coalesce(tc.to_amount, tc.amount, 0)',
+            ],
+            ['type' => 'tc.type', 'party' => 'tc.party', 'to_party' => 'tc.to_party', 'currency' => 'tc.currency', 'to_currency' => 'tp.currency'],
+            ['Cash Book', 'P2P Payment', 'tc.id'],
+        );
+
+        foreach ($rows as $row) {
+            $sign = (int) $row['type'] === 1 ? -1 : 1;
+            $from = self::scale($row['v']['amount'], $this->rate($row['currency']));
+            $to = self::scale($row['v']['to_amount'], $this->rate($row['to_currency'] ?: 1));
+
+            $this->post('party:'.(int) $row['party'], $from, -$sign);
+            $this->post('party:'.(int) $row['to_party'], $to, $sign);
+            $this->post('exchange_difference', self::minus($from, $to), $sign);
         }
     }
 

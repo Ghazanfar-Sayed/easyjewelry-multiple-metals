@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Filament\Support\TransactionMath;
+use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use App\Support\PaymentRate;
 use Illuminate\Http\Request;
@@ -30,7 +31,15 @@ class EdittransactioncController extends PageController
         $paymentRate = PaymentRate::fieldValue($rowedittransactionc->currency, $rowedittransactionc->exchangerate ?? null);
         $currencyRates = PaymentRate::rates();
 
-        return view('pages.edittransactionc', compact('id', 'rowedittransactionc', 'branch', 'rowcurrencyeditransactionc', 'paymentRate', 'currencyRates'));
+        // PORT-ERA ADDITION: the kind is fixed on edit (App\Support\CurrencyTransactionKind); a P2P opens with its
+        // To party, the To party's currency and the stored To amount
+        $kind = CurrencyTransactionKind::of($rowedittransactionc);
+        $storedToParty = $kind === CurrencyTransactionKind::P2P ? (int) $rowedittransactionc->to_party : 0;
+        $storedToAmount = $kind === CurrencyTransactionKind::P2P ? CurrencyTransactionKind::toAmountOf($rowedittransactionc) : null;
+        $toCurrency = $storedToParty > 0 ? CurrencyTransactionKind::partyCurrency($storedToParty) : null;
+        $toCurrencyAbb = $toCurrency !== null ? fetchcurrencyabb($toCurrency) : null;
+
+        return view('pages.edittransactionc', compact('id', 'rowedittransactionc', 'branch', 'rowcurrencyeditransactionc', 'paymentRate', 'currencyRates', 'kind', 'storedToParty', 'storedToAmount', 'toCurrency', 'toCurrencyAbb'));
     }
 
     public function store(Request $request)
@@ -41,6 +50,13 @@ class EdittransactioncController extends PageController
 
         if (! $request->has('saveedittransaction')) {
             return back();
+        }
+
+        // PORT-ERA ADDITION: the kind is fixed on edit (taken from the stored row, never from the request)
+        $stored = DB::table('tbl_transaction_currency')->where('id', $id)->first();
+        abort_if($stored === null, 404);
+        if (CurrencyTransactionKind::isP2p($stored)) {
+            return $this->updateP2p($request, $id);
         }
 
         // PORT-ERA ADDITION (user decision 2026-11-18): the Exchange Rate field must be above 0
@@ -71,6 +87,28 @@ class EdittransactioncController extends PageController
             // kept while the currency stays (App\Support\PaymentRate)
             'exchangerate' => PaymentRate::forSave($request->input('currency'), $id, $request->input(PaymentRate::FIELD)),
         ]);
+        recordTransactionCurrencyAudit($id, 'Edited', Legacy::userId(), $before);
+
+        return redirect('/voucherc?id='.$id);
+    }
+
+    /** A P2P stays a P2P: From / To / amounts as on Enter (EntertransactioncController::postedP2p()). */
+    private function updateP2p(Request $request, int $id)
+    {
+        $columns = EntertransactioncController::postedP2p($request);
+        if (is_string($columns)) {
+            return swal_redirect('Please try again !', $columns)->withInput();
+        }
+
+        $before = captureTransactionCurrencyState($id);
+
+        DB::table('tbl_transaction_currency')->where('id', $id)->update([
+            'transactionrefnumber' => (string) $request->input('transactionrefnumber'),
+            'date' => todbdate($request->input('date'), '1970-01-01'),
+            'memo' => (string) $request->input('memo'),
+            // kept while the From currency stays, else the new currency's rate of the day
+            'exchangerate' => PaymentRate::forSave($columns['currency'], $id, null),
+        ] + $columns);
         recordTransactionCurrencyAudit($id, 'Edited', Legacy::userId(), $before);
 
         return redirect('/voucherc?id='.$id);

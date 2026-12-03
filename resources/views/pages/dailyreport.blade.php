@@ -166,7 +166,7 @@
                                                 <td>{{ $r['bankname'] }}</td>
 
 
-                        <td>{{ number_format((float) $rowpayment->amount, $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
+                        <td>{{ number_format((float) ($r['amount'] ?? $rowpayment->amount), $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
                         <td>
                             <a type="button" href="{{ url('/viewtransactionc?id='.$rowpayment->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
                             </td>
@@ -290,7 +290,7 @@
                         <td>{{ $r['method'] }}</td>
                                                 <td>{{ $r['bankname'] }}</td>
 
-                        <td>{{ number_format((float) $rowpayment->amount, $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
+                        <td>{{ number_format((float) ($r['amount'] ?? $rowpayment->amount), $amount_accuracy) }} <b>{{ $r['currencyabb'] }}</b></td>
                         <td>
                             <a type="button" href="{{ url('/viewtransactionc?id='.$rowpayment->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
                             </td>

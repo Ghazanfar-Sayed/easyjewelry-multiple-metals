@@ -38,7 +38,7 @@ class Party extends Model
      * (branch of its tbl_scheme, see branchLocked()).
      */
     protected const BRANCH_RECORDS = [
-        ['tbl_transaction_currency', 'party'], ['tbl_invoice', 'party'], ['tbl_bill', 'party'], ['tbl_order', 'party'],
+        ['tbl_transaction_currency', 'party'], ['tbl_transaction_currency', 'to_party'], ['tbl_invoice', 'party'], ['tbl_bill', 'party'], ['tbl_order', 'party'],
         ['tbl_layaway', 'party'], ['tbl_sales_return', 'party'], ['tbl_purchase_return', 'party'],
         ['tbl_transaction_metal_main', 'party'], ['tbl_transaction_metal_main', 'to_party'],
         ['tbl_expense_main', 'party'], ['tbl_fix_metal', 'party'], ['tbl_journal', 'to_party'], ['tbl_journal', 'from_party'],

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CurrencyTransactionKind;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -40,7 +41,8 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
     public const TOTAL_LABEL = 'Amount';
 
     /** The exchange rate (tbl_transaction_currency.exchangerate, FTA plan R1.5) came after the first snapshots. */
-    protected const NEWER_HEADER_FIELDS = ['exchange_rate'];
+    /** So are the P2P To party / To amount (App\Support\CurrencyTransactionKind, 2026-12-03). */
+    protected const NEWER_HEADER_FIELDS = ['exchange_rate', 'to_party', 'to_amount'];
 
     /** Link columns of tbl_transaction_currency => label of the document they point at. */
     public const LINKS = [
@@ -76,6 +78,7 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
             }
 
             $isCheque = (int) $row->method === 4;
+            $isP2p = CurrencyTransactionKind::isP2p($row);
             $account = (string) (DB::table('tbl_account')->where('id', $row->bank_account)->value('name') ?? '');
 
             return [
@@ -83,7 +86,7 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
                 'ref' => (string) $row->transactionrefnumber,
                 'date' => (string) $row->date,
                 'party_name' => static::partyName($row->party),
-                'type' => match ((int) $row->type) {
+                'type' => $isP2p ? 'P2P' : match ((int) $row->type) {
                     1 => 'Pay',
                     2 => 'Receive',
                     default => 'Type #'.(int) $row->type,
@@ -94,6 +97,9 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
                 'cheque_number' => $isCheque ? (string) $row->chequenumber : '',
                 'cheque_date' => $isCheque ? (string) $row->chequedate : '',
                 'total' => $row->amount,
+                // P2P: the To party and what it is credited with, in its own currency
+                'to_party' => $isP2p ? static::partyName($row->to_party) : '',
+                'to_amount' => $isP2p ? CurrencyTransactionKind::toAmountOf($row) : '',
                 'currency' => (string) (DB::table('tbl_currency')->where('id', $row->currency)->value('currency_abbreviation') ?? ''),
                 // the rate the payment is made at (App\Support\PaymentRate); blank for one saved before it was kept
                 'exchange_rate' => $row->exchangerate ?? '',
@@ -115,7 +121,7 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
     /** A payment saved before its rate was kept has none: shown blank, not as 0. */
     public static function displayValue($value, string $type): string
     {
-        if ($type === 'rate' && ($value === null || $value === '')) {
+        if (in_array($type, ['rate', 'amount'], true) && ($value === null || $value === '')) {
             return '';
         }
 
@@ -129,6 +135,7 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
             ['label' => 'Reference', 'key' => 'ref', 'type' => 'text'],
             ['label' => 'Type', 'key' => 'type', 'type' => 'text'],
             ['label' => 'Party', 'key' => 'party_name', 'type' => 'text'],
+            ['label' => 'To party', 'key' => 'to_party', 'type' => 'text'],
             ['label' => 'Method', 'key' => 'method', 'type' => 'text'],
             ['label' => 'Account', 'key' => 'account', 'type' => 'text'],
             ['label' => 'Cheque number', 'key' => 'cheque_number', 'type' => 'text'],
@@ -136,6 +143,7 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
             ['label' => 'Currency', 'key' => 'currency', 'type' => 'text'],
             ['label' => 'Exchange rate', 'key' => 'exchange_rate', 'type' => 'rate'],
             ['label' => 'Amount', 'key' => 'total', 'type' => 'amount'],
+            ['label' => 'To amount', 'key' => 'to_amount', 'type' => 'amount'],
             ['label' => 'Linked to', 'key' => 'linked', 'type' => 'text'],
             ['label' => 'Memo', 'key' => 'memo', 'type' => 'text'],
             ['label' => 'Entered by', 'key' => 'creator', 'type' => 'text'],

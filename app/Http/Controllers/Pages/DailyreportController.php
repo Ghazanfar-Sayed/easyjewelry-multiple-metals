@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Models\MetalRevaluation;
 use App\Models\PartyType;
 use App\Support\ChequePayment;
+use App\Support\CurrencyTransactionKind;
 use App\Support\DailyReportMetals;
 use App\Support\Legacy;
 use App\Support\Metal;
@@ -436,7 +437,7 @@ class DailyreportController extends PageController
         // per-method sub-totals (computed but never displayed by the legacy page)
         $method1 = $method2 = $method3 = $method4 = $method5 = 0;
 
-        $payments = chronological_order(branch_scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', $type), 'branch', $branch))->get();
+        $payments = chronological_order(branch_scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', $type)->where('to_party', 0), 'branch', $branch))->get();
         foreach ($payments as $rowpayment) {
             $rate = (float) fetchcurrencyexchangerate($rowpayment->currency);
             $method = '';
@@ -467,6 +468,19 @@ class DailyreportController extends PageController
                 'bankname' => fetchaccountname($rowpayment->bank_account),
                 'currencyabb' => fetchcurrencyabb($rowpayment->currency),
             ];
+        }
+
+        // P2P currency transactions (App\Support\CurrencyTransactionKind): listed under Received for the From party
+        // (amount, its currency) and under Paid for the To party (to_amount, its currency), but never in the
+        // section totals: no money passed through a bank / cash account
+        $p2ps = chronological_order(branch_scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('to_party', '<>', 0), 'branch', $branch))->get();
+        foreach ($p2ps as $row) {
+            [$from, $to] = CurrencyTransactionKind::partiesOf($row);
+            $rows[] = $type === 2
+                ? ['row' => $row, 'partyname' => fetchpartyname($from).' (P2P to '.fetchpartyname($to).')', 'method' => 'P2P', 'bankname' => '-',
+                    'currencyabb' => fetchcurrencyabb($row->currency), 'amount' => (float) $row->amount]
+                : ['row' => $row, 'partyname' => fetchpartyname($to).' (P2P from '.fetchpartyname($from).')', 'method' => 'P2P', 'bankname' => '-',
+                    'currencyabb' => fetchcurrencyabb(CurrencyTransactionKind::partyCurrency($to)), 'amount' => CurrencyTransactionKind::toAmountOf($row)];
         }
 
         return [$rows, $totalamount];
