@@ -89,7 +89,9 @@ class QuickActions
         'vendors' => [
             'title' => 'Vendor Center', 'header' => 'bills', 'arrows' => true,
             'flow' => ['bill' => 'Enter Bill', 'pay' => 'Pay Supplier'],
-            'extras' => ['purchasereturn' => 'Purchase Return', 'fixbills' => 'Fix / Unfix Bills', 'suppliers' => 'Suppliers', 'supplierbalances' => 'Supplier Balances'],
+            // the wholesale bill, the metal payment to a supplier (Metal Transaction preset to Pay) and the bills list
+            'extras' => ['billwholesale' => 'Enter Bill Wholesale', 'paymetal' => 'Pay Supplier Metal', 'purchasereturn' => 'Purchase Return',
+                'fixbills' => 'Fix / Unfix Bills', 'bills' => 'View Bills', 'suppliers' => 'Suppliers', 'supplierbalances' => 'Supplier Balances'],
         ],
         'customers' => [
             'title' => 'Customer Center', 'header' => 'customers', 'arrows' => true,
@@ -197,7 +199,7 @@ class QuickActions
         $balances = fn (string $label) => self::link($label, 'fas fa-balance-scale-left', 'heroicon-o-scale', ['page' => 'partybalances'], [PartyBalances::class]);
 
         return [
-            'bills' => self::link('Bills', 'fas fa-file-invoice', 'heroicon-o-clipboard-document-list', ['page' => 'viewbills'], [BillResource::class, 'index']),
+            'bills' => self::link('View Bills', 'fas fa-file-invoice', 'heroicon-o-clipboard-document-list', ['page' => 'viewbills'], [BillResource::class, 'index']),
             'suppliers' => $parties('Suppliers', 'fas fa-truck', 'heroicon-o-truck'),
             'customers' => $parties('Customers', 'fas fa-users', 'heroicon-o-users'),
             'supplierbalances' => $balances('Supplier Balances'),
@@ -210,6 +212,13 @@ class QuickActions
             'metaltransactions' => self::link('Metal Transactions', 'fas fa-coins', 'heroicon-o-circle-stack', ['page' => 'viewtransactionsm'], [TransactionMetalResource::class, 'index']),
             // Bank Center: the sidebar's Accounts > View Accounts (Add Account is the "+ New" action)
             'viewaccounts' => self::link('View Accounts', 'fas fa-list-ul', 'heroicon-o-list-bullet', ['page' => 'viewaccounts'], [AccountResource::class, 'index']),
+            // Vendor Center: the sidebar's Metal Purchase > Enter Bill Wholesale, and a metal payment to a supplier
+            // (Metal Transactions, Enter Transaction with the type preset to Pay)
+            'billwholesale' => self::link('Enter Bill Wholesale', 'fas fa-boxes', 'heroicon-o-inbox-stack',
+                ['page' => 'enterbillwholesale', 'query' => ['branch' => Legacy::branch()]], [BillResource::class, 'create-wholesale'], 'enterbillwholesale'),
+            'paymetal' => self::link('Pay Supplier Metal', 'fas fa-coins', 'heroicon-o-arrow-up-tray',
+                ['page' => 'entertransactionm', 'query' => ['type' => 1]],
+                [TransactionMetalResource::class, 'index', ['action' => 'create', 'actionArguments' => ['type' => 1]]], 'entertransactionm'),
             'fixbills' => self::link('Fix / Unfix Bills', 'fas fa-file-contract', 'heroicon-o-document-chart-bar',
                 ['page' => 'purchasereportfixbills', 'allow' => 'purchasereportbyitem'], [PurchaseReport::class, null, ['tab' => 'fixinvoices']], 'purchasereportbyitem'),
             // Customer Center: the sales twin of Fix / Unfix Bills (Sales report, Fix Invoices tab)

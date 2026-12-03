@@ -51,6 +51,10 @@ class TransactionMetalActions
             ->mountUsing(function (?Schema $schema, array $arguments) use ($kind) {
                 $schema?->fill();
                 $schema?->fillPartially(['kind' => $kind, 'branch' => $arguments['branch'] ?? TransactionMath::defaultBranch()], ['kind', 'branch']);
+                // the home page's Pay Supplier Metal: the type preset to Pay (1) / Receive (2)
+                if (in_array((string) ($arguments['type'] ?? ''), ['1', '2'], true) && $kind !== MetalTransactionKind::P2P) {
+                    $schema?->fillPartially(['type' => (int) $arguments['type']], ['type']);
+                }
             })
             ->using(function (array $data, CreateAction $action) {
                 if (! ClosingDateFields::authorize(ClosingDate::at($data['date'] ?? null, $data['branch'] ?? null), $data['closing_password'] ?? null)) {

@@ -22,6 +22,8 @@ use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
 use App\Filament\Resources\Parties\PartyResource;
+use App\Filament\Resources\Bills\BillResource;
+use App\Filament\Resources\TransactionMetals\Pages\ListTransactionMetals;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Widgets\Home\AlertsReminders;
 use App\Filament\Widgets\Home\CashBank;
@@ -121,7 +123,7 @@ class HomeDashboardTest extends TestCase
             $centers = QuickActions::centers($ui);
             $this->assertSame(['vendors', 'customers', 'banking', 'metal', 'inventory', 'company'], array_keys($centers), $ui);
             $this->assertSame(['bill', 'pay'], array_column($centers['vendors']['flow'], 'key'), $ui);
-            $this->assertSame(['purchasereturn', 'fixbills', 'suppliers', 'supplierbalances'], array_column($centers['vendors']['extras'], 'key'), $ui);
+            $this->assertSame(['billwholesale', 'paymetal', 'purchasereturn', 'fixbills', 'bills', 'suppliers', 'supplierbalances'], array_column($centers['vendors']['extras'], 'key'), $ui);
             $this->assertSame(['invoice', 'receive'], array_column($centers['customers']['flow'], 'key'), $ui);
             $this->assertSame(['invoicewholesale', 'salesreturn', 'fixing', 'fixinvoices', 'fixings', 'metaltransactions', 'party', 'invoices', 'customers', 'partybalances'], array_column($centers['customers']['extras'], 'key'), $ui);
             $this->assertSame(['expense', 'transfer', 'journal'], array_column($centers['banking']['flow'], 'key'), $ui);
@@ -167,8 +169,25 @@ class HomeDashboardTest extends TestCase
 
         $classic = QuickActions::centers(QuickActions::CLASSIC);
         $this->assertStringEndsWith('/chartofaccounts?accounttype=1', $classic['banking']['extras'][2]['url']);
-        $this->assertStringEndsWith('/purchasereportfixbills', $classic['vendors']['extras'][1]['url']);
-        $this->assertStringContainsString('tab=fixinvoices', QuickActions::centers(QuickActions::FILAMENT)['vendors']['extras'][1]['url']);
+        $vendor = fn (string $ui) => array_column(QuickActions::centers($ui)['vendors']['extras'], null, 'key');
+        $this->assertStringEndsWith('/purchasereportfixbills', $vendor(QuickActions::CLASSIC)['fixbills']['url']);
+        $this->assertStringContainsString('tab=fixinvoices', $vendor(QuickActions::FILAMENT)['fixbills']['url']);
+
+        // Vendor Center: Enter Bill Wholesale, Pay Supplier Metal (type preset to Pay), View Bills (both UIs)
+        $this->assertStringContainsString('/enterbillwholesale?branch=', $vendor(QuickActions::CLASSIC)['billwholesale']['url']);
+        $this->assertStringEndsWith('/entertransactionm?type=1', $vendor(QuickActions::CLASSIC)['paymetal']['url']);
+        $this->assertStringEndsWith('/viewbills', $vendor(QuickActions::CLASSIC)['bills']['url']);
+        $this->assertSame(BillResource::getUrl('create-wholesale'), $vendor(QuickActions::FILAMENT)['billwholesale']['url']);
+        $this->assertSame(TransactionMetalResource::getUrl('index', ['action' => 'create', 'actionArguments' => ['type' => 1]]), $vendor(QuickActions::FILAMENT)['paymetal']['url']);
+        $this->assertSame(BillResource::getUrl('index'), $vendor(QuickActions::FILAMENT)['bills']['url']);
+        $this->get('/entertransactionm?type=1')->assertOk()->assertSee('<option value="1" selected>Pay</option>', false);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        // the branch step first (a user of every branch), then the form with the type preset to Pay
+        $branch = (int) DB::table('tbl_branch')->min('id');
+        Livewire::test(ListTransactionMetals::class)->mountAction('create', ['type' => 1])
+            ->call('chooseBranch', $branch)
+            ->assertSet('mountedActions.0.data.type', 1)
+            ->assertSet('mountedActions.0.data.branch', $branch);
 
         // Customer Center fixing: new Fixing, the fix / unfix invoices report, the fixings list (both UIs)
         $customer = fn (string $ui) => array_column(QuickActions::centers($ui)['customers']['extras'], null, 'key');
