@@ -211,8 +211,11 @@ class YearEndStatementService
 
     // ------------------------------------------------------------------ sections
 
-    /** The trial balance's income and expense lines, in the four P&L sections. */
-    private function profitAndLoss(array $rows): array
+    /**
+     * The trial balance's income and expense lines, in the four P&L sections. Public so the
+     * Financial Statements (FinancialStatementsService) regroup a trial balance exactly the same way.
+     */
+    public function profitAndLoss(array $rows): array
     {
         $sections = [];
         foreach (self::PNL_SECTIONS as $key => [$min, $max, $label, $sign]) {
@@ -248,8 +251,9 @@ class YearEndStatementService
      * Every other line of the trial balance at the year end: assets below order 50, liabilities
      * 50–69, equity 70–79 (with the year's net profit). A party-type line is a receivable when the
      * parties owe the company and a payable when it owes them; Suspense goes by its sign too.
+     * Public for FinancialStatementsService, like profitAndLoss().
      */
-    private function balanceSheet(array $rows, float $netProfit, int $accuracy): array
+    public function balanceSheet(array $rows, float $netProfit, int $accuracy): array
     {
         $groups = [
             'assets' => ['label' => 'Assets', 'rows' => [], 'total' => 0.0],
