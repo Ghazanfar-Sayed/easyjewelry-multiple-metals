@@ -302,7 +302,7 @@ class ShareholdersAccountTest extends TestCase
         DB::table('tbl_account')->where('type', Account::SHAREHOLDERS)->delete();
         BalanceCache::flush();
 
-        $this->assertSame(end($with)['metal'], ($without = (new BalanceSheet)->build(null, null))[array_key_last($without)]['metal']);
+        $this->assertSame(end($with)[BalanceSheet::metalKey(Metal::GOLD)], ($without = (new BalanceSheet)->build(null, null))[array_key_last($without)][BalanceSheet::metalKey(Metal::GOLD)]);
         $this->assertSame(end($with)['currency'], $without[array_key_last($without)]['currency']);
     }
 
@@ -489,16 +489,18 @@ class ShareholdersAccountTest extends TestCase
         [$capital, $stock, $difference] = array_values(collect($rows)->filter(fn ($r) => $r['total'])->all());
         $this->assertEqualsWithDelta(-$this->ledgerMoney(true), $this->figure($capital['currency']), 0.01);
         $this->assertEqualsWithDelta($this->figure($stock['currency']) - $this->figure($capital['currency']), $this->figure($difference['currency']), 0.01);
-        $this->assertEqualsWithDelta($this->figure($stock['metal']) - $this->figure($capital['metal']), $this->figure($difference['metal']), 0.01);
+        // per metal (the Gold column here): that metal's grams only
+        $gold = BalanceSheet::metalKey(Metal::GOLD);
+        $this->assertEqualsWithDelta($this->figure($stock[$gold]) - $this->figure($capital[$gold]), $this->figure($difference[$gold]), 0.01);
     }
 
     public function test_the_classic_balance_sheet_prints_capital_positive_too(): void
     {
-        $response = $this->get('/balancesheet1?metal=gold')->assertOk()->assertSee('Capital (Partners & Equities)', false)->assertSee('>Difference<', false);
+        $response = $this->get('/balancesheet1')->assertOk()->assertSee('Capital (Partners & Equities)', false)->assertSee('>Difference<', false);
 
         $rows = collect($response->viewData('partyrows'))->keyBy(fn (array $r) => (int) $r['party']->id);
         $this->assertEqualsWithDelta(1000, $rows[$this->partner]['currencybalance'], 0.001);
-        $this->assertEqualsWithDelta(50, $rows[$this->partner]['metalbalance'], 0.001);
+        $this->assertEqualsWithDelta(50, $rows[$this->partner]['metals'][Metal::GOLD], 0.001);
         $this->assertEqualsWithDelta(-200, $rows[$this->secondPartner]['currencybalance'], 0.001);
         $this->assertEqualsWithDelta(-$this->ledgerMoney(true), $response->viewData('pecurrencybalance'), 0.01);
     }

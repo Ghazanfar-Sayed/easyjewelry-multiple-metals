@@ -11,9 +11,10 @@ use Illuminate\Support\Facades\DB;
  * legacy file): Balance Sheet (balancesheet1), Company Balance Sheet (companybalancesheet) and Metal &
  * Currency Position (profitandlosssheet), Classic and Filament alike.
  *
- * Each of them shows a tab per metal (App\Support\MetalTabs, "All metals" first): a metal tab lists that
- * metal's grams only, the "All metals" tab lists no grams at all but their value in money, summed over
- * the metals (grams of different metals are never added together). Every figure here is a
+ * The Company Balance Sheet and the Metal & Currency Position show a tab per metal (App\Support\MetalTabs,
+ * "All metals" first): a metal tab lists that metal's grams only, the "All metals" tab lists no grams at
+ * all but their value in money, summed over the metals. The Balance Sheet has no tabs but a gram column
+ * per metal (columns(), plus()). Grams of different metals are never added together. Every figure here is a
  * [metal type id => grams] map, Gold first; the money side of the sheets is not touched.
  *
  * Valuation (value()): every metal by its price of one PURE gram, because a balance sheet's metal is
@@ -181,6 +182,42 @@ final class MetalPosition
     public static function pick(array $grams, ?int $metal): float
     {
         return $metal === null ? self::totalValue($grams) : (float) ($grams[$metal] ?? 0.0);
+    }
+
+    /**
+     * A [metal => grams] map cut to the gram columns of the Balance Sheet: one entry per metal of
+     * $metals (metal type id => label, Gold first, Metal::options()), that metal's own grams, 0 where it
+     * has none.
+     *
+     * @param  array<int, float>  $grams
+     * @param  array<int, string>  $metals
+     * @return array<int, float>
+     */
+    public static function columns(array $grams, array $metals): array
+    {
+        $out = [];
+
+        foreach (array_keys($metals) as $metal) {
+            $out[$metal] = (float) ($grams[$metal] ?? 0.0);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Two [metal => grams] maps added metal by metal (a metal's grams only ever meet its own).
+     *
+     * @param  array<int, float>  $a
+     * @param  array<int, float>  $b
+     * @return array<int, float>
+     */
+    public static function plus(array $a, array $b): array
+    {
+        foreach ($b as $metal => $grams) {
+            $a[$metal] = ($a[$metal] ?? 0.0) + $grams;
+        }
+
+        return $a;
     }
 
     /** @param  array<int, float>  $out */

@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\BalanceSheetDifference;
 use App\Support\BalanceCache;
+use App\Support\Metal;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
@@ -69,11 +70,12 @@ class BalanceSheetDifferenceTest extends TestCase
     private function classic(): array
     {
         BalanceCache::flush();
-        $data = $this->get('/balancesheet1?metal=gold')->assertOk()->original->getData();
+        $data = $this->get('/balancesheet1')->assertOk()->original->getData();
 
         return [
             'difference' => $data['ttotalcurrencybalance'] + $data['tttcurrencybalance'],
-            'metal' => $data['ttotalmetalbalance'] + $data['tttmetalbalance'],
+            // the Gold column: gold's own grams
+            'metal' => $data['differencemetals'][Metal::GOLD],
             'lines' => array_column($data['differencelines'], 'amount', 'label'),
         ];
     }
@@ -227,10 +229,7 @@ class BalanceSheetDifferenceTest extends TestCase
 
         $classic = $this->classic();
         BalanceCache::flush();
-        // the Gold tab: the grams of the metal column (the default "All metals" tab shows their value)
-        $page = new BalanceSheet;
-        $page->metal = 'gold';
-        $rows = $page->build(null, null);
+        $rows = (new BalanceSheet)->build(null, null);
 
         $labels = array_map(fn (array $row): string => strip_tags((string) $row['type']), $rows);
         $this->assertContains(BalanceSheetDifference::TITLE, $labels);
@@ -245,6 +244,6 @@ class BalanceSheetDifferenceTest extends TestCase
         $last = end($rows);
         $this->assertSame('Difference', strip_tags((string) $last['type']));
         $this->assertStringContainsString(number_format($classic['difference'], (int) cfg('amount_accuracy')), $last['currency']);
-        $this->assertStringContainsString(number_format($classic['metal'], (int) cfg('weight_accuracy')), $last['metal']);
+        $this->assertStringContainsString(number_format($classic['metal'], (int) cfg('weight_accuracy')), $last[BalanceSheet::metalKey(Metal::GOLD)]);
     }
 }

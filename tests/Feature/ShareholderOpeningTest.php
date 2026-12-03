@@ -19,6 +19,7 @@ use App\Services\Deletion\LegacyDeleter;
 use App\Services\MetalLedgerService;
 use App\Services\TrialBalanceService;
 use App\Support\BalanceCache;
+use App\Support\Metal;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -131,7 +132,7 @@ class ShareholderOpeningTest extends TestCase
     public function test_adding_a_branch_on_the_classic_form_gives_it_a_shareholder(): void
     {
         $this->post('/modals/modaladdbranch', [
-            'saveaddbranch' => '1', 'metaltypesaddbranch' => [\App\Support\Metal::GOLD], 'nameaddbranch' => 'Classic New Branch', 'emailaddbranch' => '', 'landlinenumberaddbranch' => '',
+            'saveaddbranch' => '1', 'metaltypesaddbranch' => [Metal::GOLD], 'nameaddbranch' => 'Classic New Branch', 'emailaddbranch' => '', 'landlinenumberaddbranch' => '',
             'mobilenumberaddbranch' => '', 'addressaddbranch' => '',
         ])->assertRedirect();
 
@@ -374,7 +375,7 @@ class ShareholderOpeningTest extends TestCase
     {
         $id = $this->opening();
 
-        $sheet = (new MetalLedgerService)->build(\App\Support\Metal::GOLD, null, null, $this->branch);
+        $sheet = (new MetalLedgerService)->build(Metal::GOLD, null, null, $this->branch);
         $row = collect($sheet['rows'])->first(fn ($r) => ($r['type'] ?? '') === 'Metal Opening' && (int) ($r['id'] ?? 0) === $id);
 
         $this->assertNotNull($row);
@@ -389,7 +390,7 @@ class ShareholderOpeningTest extends TestCase
     {
         $this->opening(0);
 
-        $sheet = (new MetalLedgerService)->build(\App\Support\Metal::GOLD, null, null, $this->branch);
+        $sheet = (new MetalLedgerService)->build(Metal::GOLD, null, null, $this->branch);
 
         $this->assertEqualsWithDelta(0, $sheet['closing']['physical'], 0.0001);
         $this->assertEqualsWithDelta(0, $sheet['closing']['party'], 0.0001);
@@ -399,15 +400,12 @@ class ShareholderOpeningTest extends TestCase
     {
         $this->opening();
 
-        // the Gold tab: the grams of the metal column (the default "All metals" tab shows their value)
-        $page = new BalanceSheet;
-        $page->metal = 'gold';
-        $rows = $page->build(null, null);
+        $rows = (new BalanceSheet)->build(null, null);
         $row = collect($rows)->first(fn ($r) => str_contains((string) $r['type'], Party::DEFAULT_SHAREHOLDER_NAME) && str_contains((string) $r['type'], 'Shareholder Test Branch'));
 
         $this->assertNotNull($row);
         // the credit is capital, so it prints positive
-        $this->assertStringStartsWith('50', (string) $row['metal']);
+        $this->assertStringStartsWith('50', (string) $row[BalanceSheet::metalKey(Metal::GOLD)]);
         $this->assertStringStartsWith('300', (string) $row['currency']);
     }
 

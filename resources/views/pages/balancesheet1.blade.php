@@ -3,10 +3,10 @@
 
 @section('content')
   @php
-    // the metal column: the open metal's grams, or on "All metals" the value of every metal (App\Services\MetalPosition)
-    $metalcell = fn ($v) => $metalTabs->isAll()
-        ? number_format((float) $v, $amount_accuracy).' <b>'.e(fetchcurrencyabb(1)).'</b>'
-        : number_format((float) $v, $weight_accuracy).' <b>g</b>';
+    // one gram column per metal ($metals: id => name, Gold first), each that metal's own grams (App\Services\MetalPosition)
+    $gramcell = fn ($v) => number_format((float) $v, $weight_accuracy).' <b>g</b>';
+    // Type + a column per metal + Currency Balance (View is not exported)
+    $exportcolumns = range(0, count($metals) + 1);
   @endphp
   <!-- Content Wrapper. Contains page content -->
   <div class="content-wrapper">
@@ -27,38 +27,27 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">{{ $metalTabs->title('Balance Sheet') }}</h3>
+          <h3 class="card-title">Balance Sheet</h3>
 
         </div>
         <div class="card-body">
 
-        {{-- one tab per metal (App\Support\MetalTabs): "All metals" values the metal, a metal tab shows its grams --}}
-        @include('partials.metal-tabs', ['metalTabs' => $metalTabs])
-        @if ($metalTabs->show())
+        @if (count($metals) > 1)
           <p class="text-muted mb-0">
-            @if ($metalTabs->isAll())
-              Metal Value: every metal's grams at its own rate, added up. The currency column is the same on every tab.
-            @else
-              Metal Balance: {{ $metalTabs->label() }} only. The currency column is the same on every tab (all metals).
-            @endif
+            One column per metal: each holds that metal's own pure grams only, never added across metals.
           </p>
         @endif
 
-
-
         <br>
         <br>
-
-
-
-        </br>
-
 
         <table class="table table-bordered" id="partnersandequities" width="100%" >
           <thead>
                <tr>
                     <th>Type</th>
-                    <th>{{ $metalTabs->isAll() ? 'Metal Value' : 'Metal Balance' }}</th>
+                    @foreach ($metals as $name)
+                    <th>{{ $name }} Balance</th>
+                    @endforeach
                     <th>Currency Balance</th>
                     <th>View</th>
                 </tr>
@@ -68,35 +57,34 @@
 
           <tbody>
 
-
-
            <tr>
             <td  style="text-align:left;font-size:20px;font-weight:bold">Capital (Partners & Equities)</td>
+            @foreach ($metals as $name)
             <td></td>
+            @endforeach
             <td></td>
             <td></td>
           </tr>
-
-
 
                 @foreach ($partyrows as $row)
                 @php($rowparty = $row['party'])
                         <tr>
                         <td><b>{{ fetchbranchname($rowparty->branch) }}</b> : {{ $rowparty->party_name.' '.$rowparty->contact_number }} ({{ fetchcurrencyabb($rowparty->currency) }})</td>
-                        <td>{!! $metalcell($row['metalbalance']) !!}</td>
+                        @foreach ($metals as $id => $name)
+                        <td>{!! $gramcell($row['metals'][$id]) !!}</td>
+                        @endforeach
                         <td>{{ number_format($row['currencybalance'], $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowparty->currency) }}</b></td>
                                              <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/partystatement?id='.$rowparty->id) }}"><i class="fas fa-eye"></i></a></td>
 
                         </tr>
                 @endforeach
 
-
-
-
                     <tr>
                     {{-- the partners above are the breakdown of the Shareholders account --}}
                     <td><b>{{ \App\Models\Account::shareholdersLabel() }}</b></td>
-                    <td>{!! $metalcell($pemetalbalance) !!}</td>
+                    @foreach ($metals as $id => $name)
+                    <td>{!! $gramcell($pemetals[$id]) !!}</td>
+                    @endforeach
                     <td>{{ number_format((float) $pecurrencybalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                     <td></td>
                     </tr>
@@ -104,102 +92,107 @@
 
           <tr>
             <td style="text-align:left;font-size:20px;font-weight:bold">Stock & Liabilities</td>
+            @foreach ($metals as $name)
             <td></td>
+            @endforeach
             <td></td>
             <td></td>
           </tr>
 
-
-
-
               <tr>
-
                                    <td><b>Metal Stock</b></td>
-
-                  <td>{!! $metalcell($tpweight) !!}</td>
+                  @foreach ($metals as $id => $name)
+                  <td>{!! $gramcell($stockgrams[$id]) !!}</td>
+                  @endforeach
                                           <td>{{ number_format(0, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                                              <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/viewitems') }}"><i class="fas fa-eye"></i></a></td>
-
               </tr>
 
 
               <tr>
-
                                    <td><b>Metal Stock Making</b></td>
-
-                  <td>{!! $metalcell(0) !!}</td>
+                  @foreach ($metals as $id => $name)
+                  <td>{!! $gramcell($zero[$id]) !!}</td>
+                  @endforeach
                                           <td>{{ number_format((float) $tmakingcost, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                                              <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/viewitems') }}"><i class="fas fa-eye"></i></a></td>
-
               </tr>
 
               <tr>
                                         <td><b>Party Balance</b></td>
-                                         <td>{!! $metalcell($partymetalbalance) !!}</td>
+                  @foreach ($metals as $id => $name)
+                  <td>{!! $gramcell($partymetals[$id]) !!}</td>
+                  @endforeach
                                           <td>{{ number_format((float) $partycurrencybalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                                              <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/partybalances') }}"><i class="fas fa-eye"></i></a></td>
-
-
               </tr>
 
               @foreach ($accountgroups as $group)
                   <tr>
                                         <td><b>{{ $group['label'] === 'Bank' ? 'Bank Balance' : $group['label'] }}</b></td>
-                                         <td>{!! $metalcell(0) !!}</td>
+                  @foreach ($metals as $id => $name)
+                  <td>{!! $gramcell($zero[$id]) !!}</td>
+                  @endforeach
                                           <td>{{ number_format((float) $group['currencybalance'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                                              <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/chartofaccounts') }}"><i class="fas fa-eye"></i></a></td>
-
               </tr>
               @endforeach
 
 
                             <tr>
                                         <td><b>{{ \App\Support\AccountCodes::vatPayableLabel() }}</b></td>
-                                         <td>{!! $metalcell(0) !!}</td>
+                  @foreach ($metals as $id => $name)
+                  <td>{!! $gramcell($zero[$id]) !!}</td>
+                  @endforeach
                                           <td>{{ number_format((float) $vatbalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                                              <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/chartofaccounts') }}"><i class="fas fa-eye"></i></a></td>
-
-
               </tr>
 
                     <tr>
                     <td colspan="1"></td>
-                    <td>{!! $metalcell($ttotalmetalbalance) !!}</td>
+                    @foreach ($metals as $id => $name)
+                    <td>{!! $gramcell($ttotalmetalbalance[$id]) !!}</td>
+                    @endforeach
                     <td>{{ number_format((float) $ttotalcurrencybalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                     <td></td>
                     </tr>
 
 
-
                   <tr>
             <td style="text-align:left;font-size:20px;font-weight:bold">Difference</td>
+            @foreach ($metals as $name)
             <td></td>
+            @endforeach
             <td></td>
             <td></td>
           </tr>
 
-
-
                     <tr>
                     <td colspan="1"></td>
-                    <td>{!! $metalcell($ttotalmetalbalance + $tttmetalbalance) !!}</td>
+                    @foreach ($metals as $id => $name)
+                    <td>{!! $gramcell($differencemetals[$id]) !!}</td>
+                    @endforeach
                     <td>{{ number_format((float) ($ttotalcurrencybalance + $tttcurrencybalance), $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                     <td></td>
                     </tr>
 
 
-
                   <tr>
             <td style="text-align:left;font-size:20px;font-weight:bold">{{ \App\Services\BalanceSheetDifference::TITLE }}</td>
+            @foreach ($metals as $name)
             <td></td>
+            @endforeach
             <td></td>
             <td></td>
           </tr>
 
+                  {{-- money lines only: no grams --}}
                   @foreach ($differencelines as $line)
                     <tr>
                     <td><b>{{ $line['label'] }}</b></td>
+                    @foreach ($metals as $name)
                     <td></td>
+                    @endforeach
                     <td>{{ number_format((float) $line['amount'], $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                     <td></td>
                     </tr>
@@ -207,23 +200,15 @@
 
                     <tr>
                     <td><b>Difference</b></td>
-                    <td><b>{!! strip_tags($metalcell($ttotalmetalbalance + $tttmetalbalance)) !!}</b></td>
+                    @foreach ($metals as $id => $name)
+                    <td><b>{{ strip_tags($gramcell($differencemetals[$id])) }}</b></td>
+                    @endforeach
                     <td><b>{{ number_format((float) ($ttotalcurrencybalance + $tttcurrencybalance), $amount_accuracy) }} {{ fetchcurrencyabb(1) }}</b></td>
                     <td></td>
                     </tr>
 
-
-
 </tbody>
             </table>
-
-
-
-
-
-
-
-
 
         </div>
         <!-- /.card-body -->
@@ -241,12 +226,11 @@
 <script>
 $(document).ready (function (){
 
-    // the title names the open metal tab (App\Support\MetalTabs)
-    var title = @json($metalTabs->title('Balance Sheet'));
-
-
-
-
+    var title = 'Balance Sheet';
+    // every column but View: Type, one per metal, Currency Balance
+    var columns = @json($exportcolumns);
+    // the PDF turns landscape once three or more metal columns make the table wide
+    var orientation = @json(count($metals) > 2 ? 'landscape' : 'portrait');
 
     var table = $('#partnersandequities').DataTable( {
         "scrollX": true,
@@ -254,22 +238,13 @@ $(document).ready (function (){
         paging : false,
         sorting : false,
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate',  exportOptions: {columns: [0,1,2]},  title : title},
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file',   exportOptions: {columns: [0,1,2]},title : title },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt',   exportOptions: {columns: [0,1,2]},title : title },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file',   exportOptions: {columns: [0,1,2]},title : title  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print',   exportOptions: {columns: [0,1,2]},title : title   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate',  exportOptions: {columns: columns},  title : title},
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file',   exportOptions: {columns: columns},title : title },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt',   exportOptions: {columns: columns},title : title },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file',   exportOptions: {columns: columns},title : title, orientation : orientation  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print',   exportOptions: {columns: columns},title : title   }
 ]
     });
-
-
-
-
-
-
-
-
-
 
 });
 </script>

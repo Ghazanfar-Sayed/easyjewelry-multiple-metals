@@ -18,9 +18,10 @@ use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * The metal tabs of the three balance sheets — Balance Sheet (balancesheet1), Company Balance Sheet
- * (companybalancesheet) and Metal & Currency Position (profitandlosssheet) — on both UIs, and the per
- * metal figures behind them (App\Services\MetalPosition).
+ * The metals of the three balance sheets on both UIs, and the per metal figures behind them
+ * (App\Services\MetalPosition): the metal tabs of the Company Balance Sheet (companybalancesheet) and the
+ * Metal & Currency Position (profitandlosssheet), and the Balance Sheet's (balancesheet1) gram column per
+ * metal (Gold Balance | Silver Balance … | Currency Balance, no tabs).
  *
  * A branch of its own trading Gold and "BSM Silver" (rate 3.5 per pure gram), and one trading Gold only.
  * On the mixed branch: an available gold barcode (11 g pure) and silver barcode (20 g), 5 g of
@@ -259,46 +260,139 @@ class BalanceSheetMetalTabsTest extends TestCase
         $this->assertStringStartsWith($this->a(MetalPosition::value(Metal::GOLD, 38) + 89 * 3.5).' ', $report['totals']['metal']);
     }
 
-    // ------------------------------------------------------------------ Balance Sheet (an admin of every branch)
+    // ------------------------------------------------------------------ Balance Sheet (one gram column per metal, no tabs)
 
-    public function test_the_classic_balance_sheet_has_a_tab_per_metal(): void
+    private function goldName(): string
     {
-        $this->admin->branch = 0;
-
-        $all = $this->actingAs($this->admin)->get('/balancesheet1')->assertOk()->assertSee('metal='.$this->silverKey(), false);
-        $table = $this->table($all->getContent(), 'id="partnersandequities"');
-        $this->assertStringNotContainsString('<b>g</b>', $table);
-        $this->assertStringNotContainsString(' g</b>', $table);
-        $this->assertStringContainsString('Metal Value', $table);
-
-        $silver = $this->actingAs($this->admin)->get('/balancesheet1?metal='.$this->silverKey())->assertOk()->assertSee('Balance Sheet — BSM Silver');
-        $table = $this->table($silver->getContent(), 'id="partnersandequities"');
-        // Metal Stock: the silver barcode (the loose silver has no document behind it); Party Balance −66
-        $this->assertStringContainsString($this->w(20).' <b>g</b>', $table);
-        $this->assertStringContainsString($this->w(-66).' <b>g</b>', $table);
-        $this->assertStringNotContainsString($this->w(-30).' <b>g</b>', $table);
+        return Metal::all()[Metal::GOLD]->name;
     }
 
-    public function test_the_filament_balance_sheet_has_a_tab_per_metal(): void
+    /** The cells of one row of the Classic table (from its label to the row's end), tags stripped. */
+    private function classicRow(string $table, string $label): array
+    {
+        $start = strpos($table, '<b>'.$label.'</b>');
+        $this->assertNotFalse($start, $label);
+        $row = substr($table, $start, strpos($table, '</tr>', $start) - $start);
+        preg_match_all('/<td[^>]*>(.*?)<\/td>/s', '<td>'.$row, $cells);
+
+        return array_map(fn ($c) => trim(html_entity_decode(strip_tags($c))), $cells[1]);
+    }
+
+    public function test_the_classic_balance_sheet_has_a_gram_column_per_metal(): void
+    {
+        $this->admin->branch = 0;
+        $metals = Metal::options(0);
+        $gold = array_search(Metal::GOLD, array_keys($metals), true) + 1;
+        $silver = array_search($this->silver, array_keys($metals), true) + 1;
+
+        $page = $this->actingAs($this->admin)->get('/balancesheet1')->assertOk()
+            ->assertDontSee('metal-tabs', false)
+            ->assertSee('<th>'.$this->goldName().' Balance</th>', false)
+            ->assertSee('<th>BSM Silver Balance</th>', false)
+            ->assertSee('<th>Currency Balance</th>', false)
+            ->assertDontSee('Metal Value');
+        $table = $this->table($page->getContent(), 'id="partnersandequities"');
+
+        // Gold first, then the other metals, then the currency
+        $this->assertLessThan(strpos($table, 'BSM Silver Balance'), strpos($table, $this->goldName().' Balance'));
+        $this->assertLessThan(strpos($table, 'Currency Balance'), strpos($table, 'BSM Silver Balance'));
+
+        // silver: its own grams only — Metal Stock 20 (the silver barcode), Party Balance −66
+        $this->assertSame($this->w(20).' g', $this->classicRow($table, 'Metal Stock')[$silver]);
+        $this->assertSame($this->w(-66).' g', $this->classicRow($table, 'Party Balance')[$silver]);
+        $this->assertSame($this->w(0).' g', $this->classicRow($table, 'Metal Stock Making')[$silver]);
+        $this->assertSame($this->w(0).' g', $this->classicRow($table, 'Metal Stock Making')[$gold]);
+        $this->assertSame($this->w(0).' g', $this->classicRow($table, 'Bank Balance')[$silver]);
+        $this->assertSame($page->viewData('differencemetals')[$this->silver], 20.0 - 66.0);
+
+        // gold: selling the 11 g gold barcode moves the Gold column by 11 g and the Silver column not at all
+        $before = $page->viewData('stockgrams');
+        DB::table('tbl_item_barcode')->where('barcode', 'BSM-BC-G')->update(['available' => 1]);
+        BalanceCache::flush();
+        $after = $this->actingAs($this->admin)->get('/balancesheet1')->assertOk()->viewData('stockgrams');
+        $this->assertEqualsWithDelta(-11, $after[Metal::GOLD] - $before[Metal::GOLD], 1e-9);
+        $this->assertEqualsWithDelta(0, $after[$this->silver] - $before[$this->silver], 1e-9);
+    }
+
+    public function test_the_filament_balance_sheet_has_a_gram_column_per_metal(): void
     {
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $this->admin->branch = 0;
 
-        $silver = Livewire::withQueryParams(['metal' => $this->silverKey()])->actingAs($this->admin)->test(BalanceSheet::class)
-            ->assertSee('Balance Sheet — BSM Silver');
-        $rows = collect($silver->instance()->build(null, null))->keyBy(fn ($r) => strip_tags($r['type']));
-        $this->assertSame($this->w(20).' <b>g</b>', $rows['Metal Stock']['metal']);
-        $this->assertSame($this->w(-66).' <b>g</b>', $rows['Party Balance']['metal']);
-        $this->assertStringContainsString('metal='.$this->silverKey(), $silver->instance()->printUrl());
+        $page = Livewire::actingAs($this->admin)->test(BalanceSheet::class)
+            ->assertSee($this->goldName().' Balance')
+            ->assertSee('BSM Silver Balance')
+            ->assertSee('Currency Balance')
+            ->assertDontSee('Metal Value');
+        $this->assertSame('Balance Sheet', $page->instance()->getTitle());
+        $this->assertStringNotContainsString('metal=', $page->instance()->printUrl());
 
-        $all = Livewire::withQueryParams(['metal' => 'all'])->actingAs($this->admin)->test(BalanceSheet::class)->assertSee('Metal Value');
-        foreach ($all->instance()->build(null, null) as $row) {
-            $this->assertStringNotContainsString('<b>g</b>', $row['metal']);
+        $gold = BalanceSheet::metalKey(Metal::GOLD);
+        $silver = BalanceSheet::metalKey($this->silver);
+        $rows = collect($page->instance()->build(null, null))->keyBy(fn ($r) => strip_tags($r['type']));
+
+        $this->assertSame($this->w(20).' <b>g</b>', $rows['Metal Stock'][$silver]);
+        $this->assertSame($this->w(-66).' <b>g</b>', $rows['Party Balance'][$silver]);
+        $this->assertSame($this->w(0).' <b>g</b>', $rows['Metal Stock Making'][$silver]);
+        $this->assertSame($this->w(0).' <b>g</b>', $rows['Metal Stock Making'][$gold]);
+        $this->assertSame($this->w(0).' <b>g</b>', $rows['Bank Balance'][$gold]);
+        // the Difference per metal: silver's own grams (20 − 66), not gold's
+        $this->assertSame($this->w(-46).' <b>g</b>', $rows['Difference'][$silver]);
+        $this->assertNotSame($rows['Metal Stock'][$gold], $rows['Metal Stock'][$silver]);
+
+        // the same figures as the Classic page, metal by metal and in the currency column
+        $classic = $this->actingAs($this->admin)->get('/balancesheet1')->assertOk();
+        foreach ([Metal::GOLD, $this->silver] as $metal) {
+            $this->assertSame($this->w($classic->viewData('stockgrams')[$metal]).' <b>g</b>', $rows['Metal Stock'][BalanceSheet::metalKey($metal)]);
+            $this->assertSame($this->w($classic->viewData('partymetals')[$metal]).' <b>g</b>', $rows['Party Balance'][BalanceSheet::metalKey($metal)]);
+            $this->assertSame($this->w($classic->viewData('differencemetals')[$metal]).' <b>g</b>', $rows['Difference'][BalanceSheet::metalKey($metal)]);
         }
+        $this->assertStringStartsWith($this->a($classic->viewData('partycurrencybalance')).' ', $rows['Party Balance']['currency']);
+        $this->assertStringStartsWith($this->a($classic->viewData('ttotalcurrencybalance') + $classic->viewData('tttcurrencybalance')).' ', $rows['Difference']['currency']);
+    }
 
-        // the currency column is the same on every tab
-        $gold = Livewire::withQueryParams(['metal' => 'gold'])->actingAs($this->admin)->test(BalanceSheet::class);
-        $this->assertSame(array_column($all->instance()->build(null, null), 'currency'), array_column($gold->instance()->build(null, null), 'currency'));
+    public function test_the_difference_is_zero_grams_per_metal_when_the_books_agree(): void
+    {
+        $this->admin->branch = 0;
+
+        // a metal of its own: 9 g pure in stock, bought on credit (Unfix) from a supplier now owed those 9 g
+        $platinum = $this->row('tbl_metal_type', ['name' => 'BSM Platinum', 'rate' => 0]);
+        Metal::flush();
+        $item = $this->row('tbl_item', ['item_code' => 'BSM-PT', 'description' => 'BSM platinum', 'karat' => '950', 'standard_purity' => 0.95, 'actual_purity' => 0.95, 'barcodeable' => 1, 'metal_type_id' => $platinum]);
+        $this->row('tbl_item_barcode', ['barcode' => 'BSM-BC-P', 'item_id' => $item, 'gweight' => 9.5, 'pweight' => 9, 'available' => 0, 'layaway' => 0, 'in_type' => 4, 'in_ref_id' => 0, 'branch' => $this->mixedBranch]);
+        $party = $this->row('tbl_party', ['party_name' => 'BSM PT Supplier', 'contact_number' => 'BSM-'.uniqid(), 'type' => 2, 'currency' => 1, 'branch' => $this->mixedBranch]);
+        $bill = $this->row('tbl_bill', ['billtype' => 1, 'date' => '2026-03-03', 'party' => $party, 'currency' => 1, 'exchangerate' => 1, 'totalpweight' => 9, 'totalgweight' => 9.5, 'branch' => $this->mixedBranch]);
+        $this->row('tbl_bill_details', ['bill_id' => $bill, 'item_id' => $item, 'pweight' => 9, 'gweight' => 9.5, 'branch' => $this->mixedBranch]);
+        BalanceCache::flush();
+
+        $classic = $this->actingAs($this->admin)->get('/balancesheet1')->assertOk()->assertSee('<th>BSM Platinum Balance</th>', false);
+        $this->assertEqualsWithDelta(9, $classic->viewData('stockgrams')[$platinum], 1e-9);
+        $this->assertEqualsWithDelta(-9, $classic->viewData('partymetals')[$platinum], 1e-9);
+        $this->assertEqualsWithDelta(0, $classic->viewData('differencemetals')[$platinum], 1e-9);
+
+        $this->actingAs($this->admin);
+        $rows = collect((new BalanceSheet)->build(null, null))->keyBy(fn ($r) => strip_tags($r['type']));
+        $this->assertSame($this->w(9).' <b>g</b>', $rows['Metal Stock'][BalanceSheet::metalKey($platinum)]);
+        $this->assertSame($this->w(0).' <b>g</b>', $rows['Difference'][BalanceSheet::metalKey($platinum)]);
+        // silver keeps its own difference: platinum is never added to it
+        $this->assertSame($this->w(-46).' <b>g</b>', $rows['Difference'][BalanceSheet::metalKey($this->silver)]);
+    }
+
+    public function test_a_branch_trading_gold_only_has_just_the_gold_column(): void
+    {
+        $this->admin->branch = $this->goldBranch;
+
+        $page = $this->actingAs($this->admin)->get('/balancesheet1')->assertOk()
+            ->assertSee('<th>'.$this->goldName().' Balance</th>', false)
+            ->assertDontSee('BSM Silver Balance');
+        $this->assertSame([Metal::GOLD], array_keys($page->viewData('metals')));
+
+        $page = new BalanceSheet;
+        $this->assertSame([Metal::GOLD => $this->goldName()], $page->metals());
+        foreach ($page->build(null, null) as $row) {
+            $this->assertArrayHasKey(BalanceSheet::metalKey(Metal::GOLD), $row);
+            $this->assertArrayNotHasKey(BalanceSheet::metalKey($this->silver), $row);
+        }
     }
 
     // ------------------------------------------------------------------ helpers

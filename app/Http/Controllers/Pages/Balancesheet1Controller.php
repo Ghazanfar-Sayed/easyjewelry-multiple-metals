@@ -11,18 +11,21 @@ use App\Services\VatLedger;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\Metal;
-use App\Support\MetalTabs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Port of balancesheet1.php — single-table balance sheet (Capital (Partners & Equities) / Stock & Liabilities / Difference).
  *
- * Added with the metal types: a tab per metal (?metal=, App\Support\MetalTabs, "All metals" first). A
- * metal tab: the Metal Balance column holds that metal's grams only (partners, Metal Stock of its items,
- * Party Balance — PartyBalanceService::metalBalances()); the "All metals" tab: no grams, the column is
- * the Metal Value of every metal added up (App\Services\MetalPosition). The Currency Balance column and
- * the Difference's money are the same on every tab. Twin: Filament Reports\BalanceSheet.
+ * Added with the metal types: one gram column per metal, no metal tabs — Type | Gold Balance | Silver
+ * Balance | … (every metal the branch shown trades, Metal::options(), Gold first) | Currency Balance. Each
+ * metal column holds that metal's own pure grams only, never added across metals: partners and Party
+ * Balance by PartyBalanceService::metalBalances(), Metal Stock by the metal of its items
+ * (App\Services\MetalPosition::columns()). The totals and the Difference are per metal (that metal's grams
+ * difference); Metal Stock Making and the money-only lines show 0 g in every metal column. A branch with
+ * Gold only shows Gold Balance + Currency Balance. The Currency Balance column is unchanged; the
+ * DataTables buttons export every column (the PDF landscape from three metals on).
+ * Twin: Filament Reports\BalanceSheet.
  */
 class Balancesheet1Controller extends PageController
 {
@@ -39,28 +42,29 @@ class Balancesheet1Controller extends PageController
         BalanceCache::warmParties($gettodate);
         BalanceCache::warmAccounts($getfromdate, $gettodate);
 
-        // the metal tab: grams of that metal, or (All metals) the value of every metal's grams
-        $metalTabs = MetalTabs::make($sessionbranch, $request->query('metal'), true);
-        $metal = $metalTabs->metal();
+        // the gram columns: one per metal the branch shown trades, each holding that metal's own grams
+        $metals = Metal::options($sessionbranch);
+        $zero = MetalPosition::columns([], $metals);
+        $capital = fn (array $grams): array => array_map(fn (float $v): float => Account::capital($v), $grams);
 
         // ---------------- Partners & Equities ----------------
         $partyrows = [];
-        $totalmetalbalance = 0;
+        $totalmetalbalance = $zero;
         $totalcurrencybalance = 0;
 
         $partners = DB::table('tbl_party')->whereIn('type', PartyType::partnerIds())->get();
         $partnermetals = PartyBalanceService::metalBalances($partners->pluck('id'), $gettodate);
 
         foreach ($partners as $rowparty) {
-            $metalbalance = MetalPosition::pick($partnermetals[(int) $rowparty->id] ?? [], $metal);
+            $metalbalance = MetalPosition::columns($partnermetals[(int) $rowparty->id] ?? [], $metals);
             $currencybalance = (float) fetchpartbal($rowparty->id, $gettodate)[2];
 
-            $totalmetalbalance = $totalmetalbalance + $metalbalance;
+            $totalmetalbalance = MetalPosition::plus($totalmetalbalance, $metalbalance);
             $totalcurrencybalance = $totalcurrencybalance + ($currencybalance * (float) number_format((float) fetchcurrencyexchangerate($rowparty->currency), $amount_accuracy));
 
             $partyrows[] = [
                 'party' => $rowparty,
-                'metalbalance' => Account::capital($metalbalance),
+                'metals' => $capital($metalbalance),
                 'currencybalance' => Account::capital($currencybalance),
             ];
         }
@@ -68,14 +72,14 @@ class Balancesheet1Controller extends PageController
         $tttmetalbalance = $totalmetalbalance;
         $tttcurrencybalance = $totalcurrencybalance;
 
-        $pemetalbalance = Account::capital($totalmetalbalance);
+        $pemetals = $capital($totalmetalbalance);
         $pecurrencybalance = Account::capital($totalcurrencybalance);
 
         // ---------------- Stock & Liabilities ----------------
         $tquantity = 0;
         $tgweight = 0;
         $tpweight = 0;
-        $ttotalmetalbalance = 0;
+        $ttotalmetalbalance = $zero;
         $ttotalcurrencybalance = 0;
 
         $quantity = 0;
@@ -115,8 +119,8 @@ class Balancesheet1Controller extends PageController
             $stockmetals[$itemmetal] = ($stockmetals[$itemmetal] ?? 0.0) + $pweight;
         }
 
-        $tpweight = MetalPosition::pick($stockmetals, $metal);
-        $ttotalmetalbalance += $tpweight;
+        $stockgrams = MetalPosition::columns($stockmetals, $metals);
+        $ttotalmetalbalance = MetalPosition::plus($ttotalmetalbalance, $stockgrams);
 
         $rowsubdetails = DB::table('tbl_item_barcode')->where('available', 0)->selectRaw('sum(unitmaking * gweight) as tmakingcost')->first();
         $tmakingcost = (float) ($rowsubdetails->tmakingcost ?? 0) + $tnonbarcodemaking;
@@ -124,7 +128,6 @@ class Balancesheet1Controller extends PageController
         $ttotalcurrencybalance += $tmakingcost;
 
         // Party Balance (legacy types 1, 2, 5 — every type that is not a partner type)
-        $partymetalbalance = 0;
         $partycurrencybalance = 0;
         $parties = DB::table('tbl_party')->whereIn('type', PartyType::regularIds())->orderBy('type', 'asc')->get();
 
@@ -133,8 +136,8 @@ class Balancesheet1Controller extends PageController
 
             $partycurrencybalance += ($currencybalance * (float) number_format((float) fetchcurrencyexchangerate($rowparty->currency), $amount_accuracy));
         }
-        $partymetalbalance = MetalPosition::pick(MetalPosition::partyBalances($parties->pluck('id'), $gettodate), $metal);
-        $ttotalmetalbalance += $partymetalbalance;
+        $partymetals = MetalPosition::columns(MetalPosition::partyBalances($parties->pluck('id'), $gettodate), $metals);
+        $ttotalmetalbalance = MetalPosition::plus($ttotalmetalbalance, $partymetals);
         $ttotalcurrencybalance += $partycurrencybalance;
 
         // Account groups: Bank (1), Liability (5), Current Asset (6), Fix/Deposit Asset (7), Long Term Liability (8), Loan (9)
@@ -160,15 +163,18 @@ class Balancesheet1Controller extends PageController
 
         $differencelines = app(BalanceSheetDifference::class)->lines($ttotalcurrencybalance + $tttcurrencybalance, $vatbalance, $gettodate);
 
+        // the Difference per metal: that metal's grams only (the balances behind capital are the ledger's)
+        $differencemetals = MetalPosition::plus($ttotalmetalbalance, $tttmetalbalance);
+
         return view('pages.balancesheet1', compact(
-            'weight_accuracy', 'amount_accuracy',
-            'partyrows', 'pemetalbalance', 'pecurrencybalance',
-            'tpweight', 'tmakingcost',
-            'partymetalbalance', 'partycurrencybalance',
+            'weight_accuracy', 'amount_accuracy', 'metals', 'zero',
+            'partyrows', 'pemetals', 'pecurrencybalance',
+            'stockgrams', 'tmakingcost',
+            'partymetals', 'partycurrencybalance',
             'accountgroups', 'vatbalance',
             'ttotalmetalbalance', 'ttotalcurrencybalance',
             'tttmetalbalance', 'tttcurrencybalance',
-            'differencelines', 'metalTabs'
+            'differencemetals', 'differencelines'
         ));
     }
 }

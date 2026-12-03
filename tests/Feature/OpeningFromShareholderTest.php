@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\MetalLedgerService;
 use App\Services\TrialBalanceService;
 use App\Support\BalanceCache;
+use App\Support\Metal;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -130,7 +131,7 @@ class OpeningFromShareholderTest extends TestCase
                 continue;
             }
             $label = ! empty($row['total']) ? 'TOTAL '.$section : strip_tags(html_entity_decode((string) $row['type']));
-            $sheet[$label] = [$number($row['metal']), $number($row['currency'])];
+            $sheet[$label] = [$number($row[BalanceSheet::metalKey(Metal::GOLD)]), $number($row['currency'])];
         }
 
         return $sheet;
@@ -368,7 +369,7 @@ class OpeningFromShareholderTest extends TestCase
     {
         $this->partyOpening(0);
 
-        $gold = app(MetalLedgerService::class)->build(\App\Support\Metal::GOLD, null, null, $this->branch);
+        $gold = app(MetalLedgerService::class)->build(Metal::GOLD, null, null, $this->branch);
         $lines = collect($gold['rows'])->where('type', 'Party Opening');
 
         $this->assertEqualsWithDelta(0, $gold['closing']['physical'], 1e-9);
