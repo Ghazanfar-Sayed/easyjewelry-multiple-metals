@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Print;
 
+use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,21 @@ class VoucherCurrencyController extends PrintController
             default => '',
         };
 
+        // A P2P (App\Support\CurrencyTransactionKind): From -> To, the From amount and the To amount
+        // in the To party's currency, no method / bank
+        $p2p = CurrencyTransactionKind::isP2p($rowtransaction);
+        $rowtoparty = null;
+        $toamount = null;
+        $tocurrency = null;
+        if ($p2p) {
+            $prefix = 'P2P-';
+            $typetext = 'P2P (Party to Party)';
+            $method = '-';
+            $rowtoparty = DB::table('tbl_party')->where('id', $rowtransaction->to_party)->first();
+            $toamount = CurrencyTransactionKind::toAmountOf($rowtransaction);
+            $tocurrency = CurrencyTransactionKind::partyCurrency($rowtransaction->to_party);
+        }
+
         return view('print.voucher-currency', [
             'id' => $id,
             'rowtransaction' => $rowtransaction,
@@ -64,6 +80,10 @@ class VoucherCurrencyController extends PrintController
             'stamppath' => $this->stampPath($branch, false),
             'prefix' => $prefix,
             'typetext' => $typetext,
+            'p2p' => $p2p,
+            'rowtoparty' => $rowtoparty,
+            'toamount' => $toamount,
+            'tocurrencyabb' => $tocurrency !== null ? fetchcurrencyabb($tocurrency) : null,
             'amountinwords' => ucfirst((string) $numberFormatter->format((float) $rowtransaction->amount)),
             'backUrl' => route('filament.admin.resources.transaction-currencies.index'),
         ]);

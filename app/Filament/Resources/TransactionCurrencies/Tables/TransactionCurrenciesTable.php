@@ -6,6 +6,7 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Resources\TransactionCurrencies\Actions\TransactionCurrencyActions;
 use App\Models\TransactionCurrency;
 use App\Services\Deletion\LegacyDeleter;
+use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -23,6 +24,10 @@ use Illuminate\Database\Eloquent\Builder;
  *    order, sales return) - the condition of AjaxController::ajaxviewtransactionsc1;
  *  - party 0 is shown as "Federal Tax Authority";
  *  - delete = ajaxdelete type 10.
+ *
+ * A P2P (App\Support\CurrencyTransactionKind) shows a "P2P" badge instead of Pay / Receive, its parties
+ * as "From -> To" and both amounts (the From amount, then the To amount in the To party's currency);
+ * a Kind filter tells the two apart (Type only filters the normal ones).
  */
 class TransactionCurrenciesTable
 {
@@ -47,6 +52,33 @@ class TransactionCurrenciesTable
         return self::linked($record) ? 'Linked to an invoice / bill / scheme / layaway and managed from there' : null;
     }
 
+    /** "Federal Tax Authority" for party 0, "From -> To" for a P2P, else the party's name. */
+    public static function partyLabel(TransactionCurrency $record): string
+    {
+        if (CurrencyTransactionKind::isP2p($record)) {
+            [$from, $to] = CurrencyTransactionKind::partiesOf($record);
+
+            return fetchpartyname($from).' → '.fetchpartyname($to);
+        }
+
+        return (int) $record->party === 0 ? 'Federal Tax Authority' : (string) fetchpartyname($record->party);
+    }
+
+    /** The amount in its currency; a P2P in two currencies adds "-> the To amount" in the To party's currency. */
+    public static function amountLabel(TransactionCurrency $record): string
+    {
+        $accuracy = (int) cfg('amount_accuracy');
+        $html = (string) LegacyList::amount($record->amount, $accuracy, fetchcurrencyabb($record->currency));
+        if (CurrencyTransactionKind::isP2p($record)) {
+            $toCurrency = CurrencyTransactionKind::partyCurrency($record->to_party);
+            if ($toCurrency !== (int) $record->currency) {
+                $html .= ' → '.LegacyList::amount(CurrencyTransactionKind::toAmountOf($record), $accuracy, fetchcurrencyabb($toCurrency));
+            }
+        }
+
+        return $html;
+    }
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -60,12 +92,16 @@ class TransactionCurrenciesTable
                 LegacyList::dateColumn(),
                 TextColumn::make('id')->label('Transaction ID')->sortable()->searchable()->weight('bold'),
                 TextColumn::make('transactionrefnumber')->label('Transaction Ref')->searchable(),
-                LegacyList::payReceiveColumn(),
+                TextColumn::make('type')->label('Type')->badge()
+                    ->state(fn (TransactionCurrency $record) => CurrencyTransactionKind::isP2p($record)
+                        ? 'P2P' : match ((int) $record->type) { 1 => 'Pay', 2 => 'Receive', default => '' })
+                    ->color(fn ($state) => match ($state) { 'P2P' => 'info', 'Pay' => 'danger', default => 'success' }),
                 TextColumn::make('method')->label('Method')
                     ->formatStateUsing(fn ($state) => self::METHODS[(int) $state] ?? ''),
                 TextColumn::make('party')->label('Party Name')
-                    ->state(fn (TransactionCurrency $record) => (int) $record->party === 0 ? 'Federal Tax Authority' : fetchpartyname($record->party)),
-                LegacyList::moneyColumn('amount', 'Amount'),
+                    ->state(fn (TransactionCurrency $record) => self::partyLabel($record)),
+                TextColumn::make('amount')->label('Amount')->sortable()->alignEnd()->html()
+                    ->formatStateUsing(fn ($state, TransactionCurrency $record) => self::amountLabel($record)),
                 LegacyList::userColumn('creator', 'Creator'),
                 LegacyList::branchColumn(),
                 LegacyList::attachmentColumn('transactionsc'),
@@ -75,7 +111,17 @@ class TransactionCurrenciesTable
             ->filters([
                 LegacyList::branchFilter(),
                 LegacyList::dateRangeFilter(),
-                SelectFilter::make('type')->label('Type')->options([1 => 'Pay', 2 => 'Receive']),
+                SelectFilter::make('kind')->label('Kind')->options(CurrencyTransactionKind::OPTIONS)
+                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
+                        CurrencyTransactionKind::NORMAL => $query->where('to_party', 0),
+                        CurrencyTransactionKind::P2P => $query->where('to_party', '<>', 0),
+                        default => $query,
+                    }),
+                // Pay / Receive only means something for a normal transaction.
+                SelectFilter::make('type')->label('Type')->options([1 => 'Pay', 2 => 'Receive'])
+                    ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
+                        ? $query->where('type', (int) $data['value'])->where('to_party', 0)
+                        : $query),
                 SelectFilter::make('method')->label('Method')->options(self::METHODS),
             ])
             ->recordActions([

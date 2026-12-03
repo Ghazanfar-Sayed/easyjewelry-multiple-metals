@@ -106,7 +106,11 @@
             </div>
 
             <div class="columntype">
-                @if ((int) $rowtransaction->type == 2)
+                @if (! empty($p2p))
+
+                    <div>{{ pt('P2P Voucher') }}</div>
+
+                @elseif ((int) $rowtransaction->type == 2)
 
                     @if (PrintLocale::arabic())<div style="font-family:'XB Riyaz'">سند قبض</div>@endif
                     <div>{{ pt('Receipt Voucher') }}</div>
@@ -132,15 +136,20 @@
 
                 <hr style="width:95%">
                 <div>
-                    @if ((int) $rowtransaction->party == 0)
+                    @if (! empty($p2p))
+                        <span><b>{{ pt('From') }}</b> : {{ $rowparty->party_name ?? '' }}<br></span>
+                        <span><b>{{ pt('To') }}</b> : {{ $rowtoparty->party_name ?? '' }}<br></span>
+                    @elseif ((int) $rowtransaction->party == 0)
                         <span>{{ pt(PrintLocale::vat() ? 'Federal Tax Authority' : 'Tax Authority') }}<br></span>
                     @else
                         <span>{{ $rowparty->party_name ?? '' }}<br></span>
                         <span>{{ $rowparty->contact_number ?? '' }}<br></span>
                     @endif
 
+                    @if (empty($p2p))
                     <span>@if (($rowparty->email ?? '') != ''){{ $rowparty->email }}<br>@endif</span>
                     <span>@if (PrintLocale::vat() && ($rowparty->trn ?? '') != ''){{ $rowparty->trn }}<br>@endif</span>
+                    @endif
                 </div>
 
             </div>
@@ -181,9 +190,16 @@
 
         <table>
             <tr style="border-bottom:2px solid black">
-                <td width="30%"><strong>{{ pt('Amount') }}</strong></td>
+                <td width="30%"><strong>{{ pt('Amount') }}</strong>@if (! empty($p2p)) ({{ pt('From') }})@endif</td>
                 <td>{{ number_format((float) $rowtransaction->amount, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
+
+            @if (! empty($p2p))
+                <tr style="border-bottom:2px solid black">
+                    <td width="30%"><strong>{{ pt('Amount') }} ({{ pt('To') }})</strong></td>
+                    <td>{{ number_format((float) $toamount, $amountaccuracy) }} {{ $tocurrencyabb }}</td>
+                </tr>
+            @endif
 
             <tr style="border:0px">
                 <td width="30%"><strong>{{ pt('Amount in Words') }}</strong></td>

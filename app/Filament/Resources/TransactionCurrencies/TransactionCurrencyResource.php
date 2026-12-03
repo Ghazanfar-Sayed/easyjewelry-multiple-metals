@@ -8,8 +8,10 @@ use App\Filament\Resources\TransactionCurrencies\Pages\ViewTransactionCurrency;
 use App\Filament\Resources\TransactionCurrencies\Schemas\TransactionCurrencyForm;
 use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
 use App\Models\TransactionCurrency;
+use App\Support\CurrencyTransactionKind;
 use App\Support\LegacyAccess;
 use BackedEnum;
+use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
@@ -45,6 +47,26 @@ class TransactionCurrencyResource extends Resource
     public static function canAccess(): bool
     {
         return LegacyAccess::allows('viewtransactionsc');
+    }
+
+    /** "View Transactions" plus the P2P preset of the Enter Transaction form (as the metal transactions). */
+    public static function getNavigationItems(): array
+    {
+        $items = parent::getNavigationItems();
+
+        $items[] = NavigationItem::make('Enter P2P Transaction')
+            ->group(static::getNavigationGroup())
+            ->sort(static::getNavigationSort() + 1)
+            ->url(fn () => static::createUrl(CurrencyTransactionKind::P2P))
+            ->visible(fn () => LegacyAccess::allows('entertransactionc'));
+
+        return $items;
+    }
+
+    /** The list with the Enter Transaction modal open (?action=create, ?action=createP2p for a party-to-party transaction). */
+    public static function createUrl(string $kind = CurrencyTransactionKind::NORMAL): string
+    {
+        return static::getUrl('index', ['action' => $kind === CurrencyTransactionKind::P2P ? 'createP2p' : 'create']);
     }
 
     /** The view page with the Edit modal open (the legacy edittransactionc.php?id= links). */

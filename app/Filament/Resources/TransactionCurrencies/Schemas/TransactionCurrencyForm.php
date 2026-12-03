@@ -7,12 +7,14 @@ use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\EditGuardField;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\TransactionMath;
+use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use App\Support\PaymentRate;
 use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -44,12 +46,64 @@ use Illuminate\Validation\Rule;
  * payment is made at (tbl_transaction_currency.exchangerate, App\Support\PaymentRate): prefilled with
  * the currency's rate and refilled when the party brings another currency, editable, above 0, at the
  * exchange-rate accuracy; 1 and read-only for the base currency. The edit form shows the stored rate.
+ *
+ * Kind (App\Support\CurrencyTransactionKind, "Enter P2P Transaction" presets it, fixed on edit), as the
+ * metal transactions: a normal transaction asks Type / Method / Party / Bank (the company is the other
+ * side); a P2P asks From Party (`party`) -> To Party (`to_party`, never the From party nor the FTA), the
+ * amount in the From party's currency and, when the To party's currency differs, a Rate and the To
+ * Amount (to_amount = amount x rate, either can be typed); no Type, method, bank or cheque.
  */
 class TransactionCurrencyForm
 {
     public const TYPES = [1 => 'Pay', 2 => 'Receive'];
 
     public const METHOD_CHEQUE = 4;
+
+    /** Form-only P2P fields: the To party's currency and the From -> To rate (to_amount / amount). */
+    public const TO_CURRENCY = 'to_currency';
+
+    public const P2P_RATE = 'p2p_rate';
+
+    private static function isP2p(Get $get): bool
+    {
+        return $get('kind') === CurrencyTransactionKind::P2P;
+    }
+
+    /** Both P2P parties chosen and in different currencies: the Rate / To Amount are asked. */
+    public static function crossCurrency(Get $get): bool
+    {
+        return self::isP2p($get) && filled($get(self::TO_CURRENCY)) && filled($get('currency'))
+            && (int) $get(self::TO_CURRENCY) !== (int) $get('currency');
+    }
+
+    /** Today's From -> To rate: base per 1 From / base per 1 To (1 for the same currency). */
+    public static function defaultP2pRate(int|string|null $from, int|string|null $to): float
+    {
+        if ((int) $from === (int) $to || ! $from || ! $to) {
+            return 1.0;
+        }
+        $toRate = (float) fetchcurrencyexchangerate($to);
+
+        return $toRate > 0 ? round((float) fetchcurrencyexchangerate($from) / $toRate, InvoiceMath::rateAccuracy()) : 1.0;
+    }
+
+    /** Refill the P2P rate (today's) and the To amount after a party / currency change. */
+    private static function refreshP2p(Get $get, Set $set): void
+    {
+        $toParty = $get('to_party');
+        $toCurrency = filled($toParty) ? CurrencyTransactionKind::partyCurrency($toParty) : null;
+        $set(self::TO_CURRENCY, $toCurrency);
+        $rate = self::defaultP2pRate($get('currency'), $toCurrency);
+        $set(self::P2P_RATE, $rate);
+        self::recalcToAmount($get, $set, $rate);
+    }
+
+    private static function recalcToAmount(Get $get, Set $set, mixed $rate = null): void
+    {
+        $amount = TransactionMath::num($get('amount'));
+        $rate = TransactionMath::num($rate ?? $get(self::P2P_RATE));
+        $set('to_amount', $amount > 0 && $rate > 0 ? CurrencyTransactionKind::toAmount($amount, $rate, TransactionMath::amountAccuracy()) : null);
+    }
 
     public static function configure(Schema $schema): Schema
     {
@@ -62,6 +116,24 @@ class TransactionCurrencyForm
                 EditGuardField::make(),
                 Grid::make(6)
                     ->components([
+                        ToggleButtons::make('kind')
+                            ->label('Kind')
+                            ->options(CurrencyTransactionKind::OPTIONS)
+                            ->inline()
+                            ->default(CurrencyTransactionKind::NORMAL)
+                            ->required()
+                            ->live()
+                            ->disabled(fn (string $operation): bool => $operation === 'edit')
+                            ->dehydrated()
+                            ->afterStateUpdated(function (Set $set) {
+                                foreach (['type', 'method', 'party', 'to_party', 'currency', self::TO_CURRENCY, 'bank_account', 'to_amount', 'chequedate', 'chequenumber'] as $field) {
+                                    $set($field, null);
+                                }
+                                $set(self::P2P_RATE, 1);
+                                $set(PaymentRate::FIELD, PaymentRate::fieldValue(null));
+                            })
+                            ->columnSpanFull(),
+
                         Select::make('branch')
                             ->label('Branch')
                             ->options(fn () => TransactionMath::branchOptions())
@@ -73,7 +145,9 @@ class TransactionCurrencyForm
                             ->dehydrated()
                             ->afterStateUpdated(function (Set $set) {
                                 $set('party', null);
+                                $set('to_party', null);
                                 $set('currency', null);
+                                $set(self::TO_CURRENCY, null);
                                 $set('bank_account', null);
                             })
                             ->columnSpan(2),
@@ -95,6 +169,7 @@ class TransactionCurrencyForm
                             ->options(self::TYPES)
                             ->placeholder('Select Type')
                             ->required()
+                            ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->columnSpan(3),
 
                         Select::make('method')
@@ -102,6 +177,7 @@ class TransactionCurrencyForm
                             ->options(TransactionCurrenciesTable::METHODS)
                             ->placeholder('Select Method')
                             ->required()
+                            ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->live()
                             ->afterStateUpdated(function ($state, Set $set) {
                                 if ((int) $state !== self::METHOD_CHEQUE) {
@@ -120,9 +196,12 @@ class TransactionCurrencyForm
                             ->columnSpan(2),
 
                         Select::make('party')
-                            ->label('Party')
-                            ->options(fn (Get $get) => TransactionMath::partyOptions($get('branch')) + [0 => 'Federal Tax Authority'])
-                            ->placeholder('Select Party')
+                            ->label(fn (Get $get): string => self::isP2p($get) ? 'From Party' : 'Party')
+                            // a P2P is between two parties: never the Federal Tax Authority
+                            ->options(fn (Get $get) => self::isP2p($get)
+                                ? TransactionMath::partyOptions($get('branch'))
+                                : TransactionMath::partyOptions($get('branch')) + [0 => 'Federal Tax Authority'])
+                            ->placeholder(fn (Get $get): string => self::isP2p($get) ? 'Select From Party' : 'Select Party')
                             ->searchable()
                             ->required()
                             ->live()
@@ -142,11 +221,33 @@ class TransactionCurrencyForm
                                 if ((int) $previous !== $currency || ! (InvoiceMath::num($get(PaymentRate::FIELD)) > 0) || PaymentRate::isBase($currency)) {
                                     $set(PaymentRate::FIELD, PaymentRate::fieldValue($currency));
                                 }
+                                if (self::isP2p($get)) {
+                                    if ((int) $get('to_party') === (int) $state) {
+                                        $set('to_party', null);
+                                    }
+                                    self::refreshP2p($get, $set);
+                                }
+                            })
+                            ->columnSpan(2),
+
+                        Select::make('to_party')
+                            ->label('To Party')
+                            ->options(fn (Get $get) => array_diff_key(TransactionMath::partyOptions($get('branch')), [(int) $get('party') => true]))
+                            ->placeholder('Select To Party')
+                            ->searchable()
+                            ->required()
+                            ->live()
+                            ->visible(fn (Get $get): bool => self::isP2p($get))
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::refreshP2p($get, $set))
+                            ->rule(fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                                if (($error = CurrencyTransactionKind::error($get('party'), $value)) !== null) {
+                                    $fail($error);
+                                }
                             })
                             ->columnSpan(2),
 
                         Select::make('currency')
-                            ->label('Currency')
+                            ->label(fn (Get $get): string => self::isP2p($get) ? 'From Currency' : 'Currency')
                             ->options(fn () => TransactionMath::currencyAbbreviations())
                             // the party's currency; the Federal Tax Authority's is chosen (decision 2026-11-18)
                             ->disabled(fn (Get $get): bool => ! TransactionMath::isFta($get('party')))
@@ -162,6 +263,15 @@ class TransactionCurrencyForm
                             })
                             ->columnSpan(2),
 
+                        Select::make(self::TO_CURRENCY)
+                            ->label('To Currency')
+                            ->options(fn () => TransactionMath::currencyAbbreviations())
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->placeholder('-')
+                            ->visible(fn (Get $get): bool => self::isP2p($get))
+                            ->columnSpan(2),
+
                         TextInput::make('memo')
                             ->label('Memo')
                             ->maxLength(500)
@@ -173,6 +283,7 @@ class TransactionCurrencyForm
                             ->displayFormat('d/m/Y')
                             ->disabled(fn (Get $get): bool => (int) $get('method') !== self::METHOD_CHEQUE)
                             ->dehydrated()
+                            ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->columnSpan(3),
 
                         TextInput::make('chequenumber')
@@ -180,6 +291,7 @@ class TransactionCurrencyForm
                             ->maxLength(200)
                             ->disabled(fn (Get $get): bool => (int) $get('method') !== self::METHOD_CHEQUE)
                             ->dehydrated()
+                            ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->columnSpan(3),
 
                         Select::make('bank_account')
@@ -189,6 +301,7 @@ class TransactionCurrencyForm
                             ->placeholder('Select Bank')
                             ->searchable()
                             ->required()
+                            ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->live()
                             ->afterStateUpdated(function ($state, Get $get, Set $set) {
                                 if (! TransactionMath::isFta($get('party')) || TransactionMath::bankCurrencyError($state, $get('currency')) === null) {
@@ -206,15 +319,54 @@ class TransactionCurrencyForm
                             ->columnSpan(2),
 
                         TextInput::make('amount')
-                            ->label('Amount')
+                            ->label(fn (Get $get): string => self::isP2p($get) ? 'Amount (From)' : 'Amount')
                             ->numeric()
                             ->minValue(0)
+                            ->rule(fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                                if (self::isP2p($get) && ! (TransactionMath::num($value) > 0)) {
+                                    $fail('The amount must be above 0.');
+                                }
+                            })
                             ->step(1 / (10 ** $amountAccuracy))
                             ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::isP2p($get) ? self::recalcToAmount($get, $set) : null)
                             ->suffix(fn (Get $get) => fetchcurrencyabb($get('currency') ?: 1))
                             ->columnSpan(2),
 
                         self::exchangeRateField()->columnSpan(2),
+
+                        // P2P in two currencies: 1 From = Rate To; To Amount = Amount x Rate (either can be typed)
+                        TextInput::make(self::P2P_RATE)
+                            ->label('Rate (From → To)')
+                            ->numeric()
+                            ->rule('gt:0')
+                            ->step(1 / (10 ** InvoiceMath::rateAccuracy()))
+                            ->required(fn (Get $get): bool => self::crossCurrency($get))
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcToAmount($get, $set, $state))
+                            ->helperText(fn (Get $get): string => '1 '.fetchcurrencyabb($get('currency') ?: 1).' = ? '.fetchcurrencyabb($get(self::TO_CURRENCY) ?: 1))
+                            ->visible(fn (Get $get): bool => self::crossCurrency($get))
+                            ->dehydrated(fn (Get $get): bool => self::crossCurrency($get))
+                            ->columnSpan(3),
+
+                        TextInput::make('to_amount')
+                            ->label('To Amount')
+                            ->numeric()
+                            ->rule('gt:0')
+                            ->step(1 / (10 ** $amountAccuracy))
+                            ->required(fn (Get $get): bool => self::crossCurrency($get))
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                                $amount = TransactionMath::num($get('amount'));
+                                if ($amount > 0 && TransactionMath::num($state) > 0) {
+                                    $set(self::P2P_RATE, round(TransactionMath::num($state) / $amount, InvoiceMath::rateAccuracy()));
+                                }
+                            })
+                            ->suffix(fn (Get $get) => fetchcurrencyabb($get(self::TO_CURRENCY) ?: 1))
+                            ->visible(fn (Get $get): bool => self::crossCurrency($get))
+                            ->dehydrated(fn (Get $get): bool => self::crossCurrency($get))
+                            ->columnSpan(3),
                     ]),
 
                 TransactionMath::partyBalanceSection(),

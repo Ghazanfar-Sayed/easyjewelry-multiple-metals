@@ -12,6 +12,7 @@ use App\Models\Party;
 use App\Services\PartyStatementMetals;
 use App\Services\Reports\ReportCell;
 use App\Support\ChequePayment;
+use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\MetalTabs;
@@ -681,8 +682,22 @@ class PartyStatement extends Page implements HasTable
                 $r['currency_credit'] = (float) $rowcurrencytransaction->amount;
                 $type = 'Receive';
             }
-            $r['type'] = 'Currency Transaction ('.$type.')';
+            // a P2P (App\Support\CurrencyTransactionKind, stored type 2): the From party gave the amount on
+            // the company's behalf, in its own currency
+            $r['type'] = CurrencyTransactionKind::isP2p($rowcurrencytransaction)
+                ? 'P2P to '.fetchpartyname($rowcurrencytransaction->to_party)
+                : 'Currency Transaction ('.$type.')';
             $add($r);
+        }
+
+        // P2P Currency Transaction (to_party): the To party received to_amount, in its own currency
+        foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('to_party', $id)->get() as $rowcurrencytransaction) {
+            $add([
+                'date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'doc_id' => $rowcurrencytransaction->id,
+                'reference' => $rowcurrencytransaction->transactionrefnumber, 'edit_url' => $editUrl('edittransactionc', $rowcurrencytransaction->id),
+                'type' => 'P2P from '.fetchpartyname($rowcurrencytransaction->party),
+                'currency_debit' => CurrencyTransactionKind::toAmountOf($rowcurrencytransaction),
+            ]);
         }
 
         // Metal Transaction (party)
