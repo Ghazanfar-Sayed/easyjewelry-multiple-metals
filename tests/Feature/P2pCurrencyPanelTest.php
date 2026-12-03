@@ -169,7 +169,7 @@ class P2pCurrencyPanelTest extends TestCase
             ->assertTableColumnStateSet('type', 'P2P', $record->getKey())
             ->assertTableColumnStateSet('party', $label, $record->getKey());
 
-        $this->get(TransactionCurrencyResource::getUrl('index'))->assertOk()->assertSee('Enter P2P Transaction');
+        $this->get(TransactionCurrencyResource::getUrl('index'))->assertOk()->assertSee('P2P Currency Transaction');
     }
 
     public function test_the_view_page_print_and_statement_show_both_parties(): void

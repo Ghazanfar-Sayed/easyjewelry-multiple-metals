@@ -41,7 +41,7 @@ class TransactionCurrencyActions
         $p2p = $kind === CurrencyTransactionKind::P2P;
 
         return CreateAction::make($p2p ? 'createP2p' : 'create')
-            ->label($p2p ? 'Enter P2P Transaction' : 'Enter Transaction')
+            ->label($p2p ? 'P2P Currency Transaction' : 'Enter Transaction')
             ->color($p2p ? 'info' : 'warning')
             ->modalHeading($p2p ? 'Enter P2P Currency Transaction' : 'Enter Currency Transaction')
             ->modalWidth('4xl')

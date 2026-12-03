@@ -44,7 +44,7 @@
           <h3 class="card-title">View Transaction</h3>
           <a type="button" class="btn btn-warning btn-flat" style="float:right" href="{{ url('/entertransactionc'.$branchgetid) }}">Enter Transaction</a>
           {{-- PORT-ERA ADDITION: P2P currency transaction (App\Support\CurrencyTransactionKind) --}}
-          <a type="button" class="btn btn-info btn-flat mr-2" style="float:right" href="{{ url('/entertransactionc'.($branchgetid !== '' ? $branchgetid.'&' : '?').'kind=p2p') }}">P2P Transaction</a>
+          <a type="button" class="btn btn-info btn-flat mr-2" style="float:right" href="{{ url('/entertransactionc'.($branchgetid !== '' ? $branchgetid.'&' : '?').'kind=p2p') }}">P2P Currency Transaction</a>
         </div>
         <div class="card-body">
 

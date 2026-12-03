@@ -54,7 +54,7 @@ class TransactionCurrencyResource extends Resource
     {
         $items = parent::getNavigationItems();
 
-        $items[] = NavigationItem::make('Enter P2P Transaction')
+        $items[] = NavigationItem::make('P2P Currency Transaction')
             ->group(static::getNavigationGroup())
             ->sort(static::getNavigationSort() + 1)
             ->url(fn () => static::createUrl(CurrencyTransactionKind::P2P))
