@@ -199,10 +199,12 @@ class FinancialStatements extends Page
         return $this->built[1];
     }
 
-    /** The open tab: a key of TABS. */
+    /** The open tab: a key of TABS ('cashflow', the Classic page's key, opens 'cash' after its redirect). */
     public function currentTab(): string
     {
-        return isset(self::TABS[$this->tab]) ? $this->tab : 'pnl';
+        $tab = $this->tab === 'cashflow' ? 'cash' : $this->tab;
+
+        return isset(self::TABS[$tab]) ? $tab : 'pnl';
     }
 
     /** Where a line leads on the Filament pages (null: it has no page of its own). */
