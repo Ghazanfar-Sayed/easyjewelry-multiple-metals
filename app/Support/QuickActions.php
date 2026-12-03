@@ -13,6 +13,7 @@ use App\Filament\Pages\Reports\GeneralLedger;
 use App\Filament\Pages\Reports\PartyBalances;
 use App\Filament\Pages\Reports\ProfitAndLossSheet;
 use App\Filament\Pages\Reports\PurchaseReport;
+use App\Filament\Pages\Reports\SalesReport;
 use App\Filament\Pages\Reports\StockAging;
 use App\Filament\Pages\Reports\StockLedger;
 use App\Filament\Pages\Reports\TradingProfitAndLoss;
@@ -93,8 +94,11 @@ class QuickActions
         'customers' => [
             'title' => 'Customer Center', 'header' => 'customers', 'arrows' => true,
             'flow' => ['invoice' => 'Create Invoice', 'receive' => 'Receive Payment'],
-            'extras' => ['invoicewholesale' => 'Wholesale Invoice', 'salesreturn' => 'Sales Return', 'metaltransactions' => 'Metal Transactions',
-                'party' => 'Add Party', 'invoices' => 'View Invoices', 'customers' => 'Customers', 'partybalances' => 'Party Balances'],
+            // fixing: a customer's metal fixed against money (the Metal Center's Fixing), the fix / unfix invoice
+            // report (the Vendor Center's Fix / Unfix Bills twin) and the fixings list
+            'extras' => ['invoicewholesale' => 'Wholesale Invoice', 'salesreturn' => 'Sales Return', 'fixing' => 'Fixing', 'fixinvoices' => 'Fix / Unfix Invoices',
+                'fixings' => 'Fixings', 'metaltransactions' => 'Metal Transactions', 'party' => 'Add Party', 'invoices' => 'View Invoices', 'customers' => 'Customers',
+                'partybalances' => 'Party Balances'],
         ],
         'banking' => [
             'title' => 'Bank Center', 'header' => 'chartofaccounts', 'arrows' => false,
@@ -208,6 +212,9 @@ class QuickActions
             'viewaccounts' => self::link('View Accounts', 'fas fa-list-ul', 'heroicon-o-list-bullet', ['page' => 'viewaccounts'], [AccountResource::class, 'index']),
             'fixbills' => self::link('Fix / Unfix Bills', 'fas fa-file-contract', 'heroicon-o-document-chart-bar',
                 ['page' => 'purchasereportfixbills', 'allow' => 'purchasereportbyitem'], [PurchaseReport::class, null, ['tab' => 'fixinvoices']], 'purchasereportbyitem'),
+            // Customer Center: the sales twin of Fix / Unfix Bills (Sales report, Fix Invoices tab)
+            'fixinvoices' => self::link('Fix / Unfix Invoices', 'fas fa-file-contract', 'heroicon-o-document-chart-bar',
+                ['page' => 'salesreportfixinvoices', 'allow' => 'salesreportbyitem'], [SalesReport::class, null, ['tab' => 'fixinvoices']], 'salesreportbyitem'),
             'chartofaccounts' => self::link('Chart of Accounts', 'fas fa-sitemap', 'heroicon-o-queue-list', ['page' => 'chartofaccounts'], [ChartOfAccounts::class]),
             'bankaccounts' => self::link('Bank Accounts', 'fas fa-university', 'heroicon-o-building-library',
                 ['page' => 'chartofaccounts', 'query' => ['accounttype' => 1]], [ChartOfAccounts::class, null, ['filters' => ['accounttype' => '1']]]),

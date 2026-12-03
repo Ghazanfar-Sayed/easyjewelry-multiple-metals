@@ -123,7 +123,7 @@ class HomeDashboardTest extends TestCase
             $this->assertSame(['bill', 'pay'], array_column($centers['vendors']['flow'], 'key'), $ui);
             $this->assertSame(['purchasereturn', 'fixbills', 'suppliers', 'supplierbalances'], array_column($centers['vendors']['extras'], 'key'), $ui);
             $this->assertSame(['invoice', 'receive'], array_column($centers['customers']['flow'], 'key'), $ui);
-            $this->assertSame(['invoicewholesale', 'salesreturn', 'metaltransactions', 'party', 'invoices', 'customers', 'partybalances'], array_column($centers['customers']['extras'], 'key'), $ui);
+            $this->assertSame(['invoicewholesale', 'salesreturn', 'fixing', 'fixinvoices', 'fixings', 'metaltransactions', 'party', 'invoices', 'customers', 'partybalances'], array_column($centers['customers']['extras'], 'key'), $ui);
             $this->assertSame(['expense', 'transfer', 'journal'], array_column($centers['banking']['flow'], 'key'), $ui);
             $this->assertSame(['account', 'viewaccounts', 'bankaccounts', 'chartofaccounts', 'dailyreport'], array_column($centers['banking']['extras'], 'key'), $ui);
             $this->assertSame(['opening', 'fixing', 'revaluation'], array_column($centers['metal']['flow'], 'key'), $ui);
@@ -169,6 +169,16 @@ class HomeDashboardTest extends TestCase
         $this->assertStringEndsWith('/chartofaccounts?accounttype=1', $classic['banking']['extras'][2]['url']);
         $this->assertStringEndsWith('/purchasereportfixbills', $classic['vendors']['extras'][1]['url']);
         $this->assertStringContainsString('tab=fixinvoices', QuickActions::centers(QuickActions::FILAMENT)['vendors']['extras'][1]['url']);
+
+        // Customer Center fixing: new Fixing, the fix / unfix invoices report, the fixings list (both UIs)
+        $customer = fn (string $ui) => array_column(QuickActions::centers($ui)['customers']['extras'], null, 'key');
+        $this->assertStringEndsWith('/fixmetal', strtok((string) $customer(QuickActions::CLASSIC)['fixing']['url'], '?'));
+        $this->assertStringEndsWith('/salesreportfixinvoices', $customer(QuickActions::CLASSIC)['fixinvoices']['url']);
+        $this->assertStringEndsWith('/viewfixings', $customer(QuickActions::CLASSIC)['fixings']['url']);
+        $this->assertSame(FixMetalResource::getUrl('create'), $customer(QuickActions::FILAMENT)['fixing']['url']);
+        $this->assertStringContainsString('tab=fixinvoices', $customer(QuickActions::FILAMENT)['fixinvoices']['url']);
+        $this->assertStringContainsString('/admin/reports/sales', $customer(QuickActions::FILAMENT)['fixinvoices']['url']);
+        $this->assertSame(FixMetalResource::getUrl('index'), $customer(QuickActions::FILAMENT)['fixings']['url']);
 
         // Receive payment / Pay supplier preset the Enter Transaction type in both UIs
         $classic = QuickActions::items(QuickActions::CLASSIC);
