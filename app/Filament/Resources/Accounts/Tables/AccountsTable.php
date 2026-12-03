@@ -46,46 +46,26 @@ class AccountsTable
     }
 
     /**
-     * viewaccounts.php / ajaxdelete type 13 rule: the delete button is disabled
-     * when tbl_expense (expense_account | bank_account) or tbl_bank_transfer
-     * (from_bank_account | to_bank_account) references the account, and for the accounts of a
-     * Corporate Tax provision journal (CorporateTaxService::lockedAccount()).
+     * viewaccounts.php / ajaxdelete type 13 rule, widened: the delete button is disabled for the
+     * Shareholders account, an account of a Corporate Tax provision journal, an account with any
+     * transaction (expense, receipt / payment, transfer, loan, journal) (Account::deleteRefusal(),
+     * the same rule the server applies to every delete).
      */
     public static function inUse(Account $account): bool
     {
-        static $cache = [];
-
-        if ($account->isShareholders() || CorporateTaxService::lockedAccount($account->id) !== null) {
-            return true;
-        }
-
-        if (isset($cache[$account->id])) {
-            return $cache[$account->id];
-        }
-
-        $inUse = DB::table('tbl_expense')
-            ->where('expense_account', $account->id)
-            ->orWhere('bank_account', $account->id)
-            ->exists()
-            || DB::table('tbl_bank_transfer')
-                ->where('from_bank_account', $account->id)
-                ->orWhere('to_bank_account', $account->id)
-                ->exists();
-
-        return $cache[$account->id] = $inUse;
+        return self::deleteTip($account) !== null;
     }
 
-    /** Why the delete action is disabled. */
+    /** Why the delete action is disabled (null: it can be deleted). */
     public static function deleteTip(Account $account): ?string
     {
-        if ($account->isShareholders()) {
-            return 'The total of the partner parties: it can be edited but not deleted';
-        }
-        if (($year = CorporateTaxService::lockedAccount($account->id)) !== null) {
-            return 'Used by the Corporate Tax provision for FY '.$year.': it cannot be deleted';
+        static $cache = [];
+
+        if (! array_key_exists($account->id, $cache)) {
+            $cache[$account->id] = Account::deleteRefusal($account->id);
         }
 
-        return self::inUse($account) ? 'Account is in use and cannot be deleted' : null;
+        return $cache[$account->id];
     }
 
     public static function configure(Table $table): Table

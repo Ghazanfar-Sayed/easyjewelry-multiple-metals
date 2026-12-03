@@ -61,7 +61,7 @@
                     <button type="button" id="{{ $rowaccount->id }}"   class="btn btn-warning btneditviewaccount" style="width:100%" ><i  style="color:#ffffff" class="fas fa-edit"></i></button>
                     </td>
                     <td>
-                    <button type="button" id="{{ $rowaccount->id }}"  class="btn btn-danger btndeleteviewaccount" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button>
+                    <span class="d-block" @if ($row['refusal']) title="{{ $row['refusal'] }}" @endif><button type="button" id="{{ $rowaccount->id }}"  class="btn btn-danger btndeleteviewaccount" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="far fa-window-close"></i></button></span>
                     </td>
                 </tr>
             @endforeach
@@ -171,6 +171,10 @@ $(document).ready (function (){
                                     location.reload();
 
 
+                                },
+                                error:function(xhr){
+                                    var r = xhr.responseJSON || {};
+                                    swal(r.title || "Not deleted !", r.message || "The account was not deleted.", "error");
                                 }
 
                                 });

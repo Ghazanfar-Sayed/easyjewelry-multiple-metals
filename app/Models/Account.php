@@ -43,10 +43,67 @@ class Account extends Model
     /** id => [parent_account, name] of every account, loaded once and again after a change. */
     private static ?array $tree = null;
 
+    /**
+     * Where an account is posted to (the same sources as fetchaccountbals()): [table, column, the
+     * column that says the row's "account" is a party instead (journal), or null].
+     */
+    public const POSTINGS = [
+        ['tbl_expense', 'expense_account', null],
+        ['tbl_expense', 'bank_account', null],
+        ['tbl_expense_main', 'expense_account', null],
+        ['tbl_transaction_currency', 'bank_account', null],
+        ['tbl_bank_transfer', 'from_bank_account', null],
+        ['tbl_bank_transfer', 'to_bank_account', null],
+        ['tbl_loan', 'bank', null],
+        ['tbl_loan_repayment', 'bank', null],
+        ['tbl_journal', 'to_account', 'to_party'],
+        ['tbl_journal', 'from_account', 'from_party'],
+    ];
+
+    /** Has anything been posted to the account (an expense, a receipt / payment, a transfer, a loan, a journal)? */
+    public static function hasTransactions(int|string $id): bool
+    {
+        foreach (self::POSTINGS as [$table, $column, $partyFlag]) {
+            $query = DB::table($table)->where($column, (int) $id);
+            if ($partyFlag !== null) {
+                $query->where($partyFlag, 0);
+            }
+            if ($query->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Why the account cannot be deleted, or null when it can: the Shareholders account, an account of a
+     * Corporate Tax provision journal, or an account with transactions (an opening balance alone does
+     * not lock it). Used by both UIs' Delete buttons and by every delete path on the server.
+     */
+    public static function deleteRefusal(int|string $id): ?string
+    {
+        $account = DB::table('tbl_account')->where('id', (int) $id)->first();
+        if ($account === null) {
+            return null;
+        }
+        if ((int) $account->type === self::SHAREHOLDERS) {
+            return 'The total of the partner parties: it can be edited but not deleted';
+        }
+        if (($year = \App\Services\CorporateTaxService::lockedAccount((int) $id)) !== null) {
+            return 'Used by the Corporate Tax provision for FY '.$year.': it cannot be deleted';
+        }
+        if (self::hasTransactions($id)) {
+            return 'This account has transactions: it cannot be deleted';
+        }
+
+        return null;
+    }
+
     protected static function booted(): void
     {
-        // false cancels the delete: a Shareholders account can never go
-        static::deleting(fn (Account $account) => ! $account->isShareholders());
+        // false cancels the delete: a Shareholders account, or one with transactions, never goes
+        static::deleting(fn (Account $account) => self::deleteRefusal($account->id) === null);
         static::deleted(fn (Account $account) => self::releaseSubAccounts($account->id, (int) $account->parent_account));
         static::saved(fn () => self::flushTree());
     }

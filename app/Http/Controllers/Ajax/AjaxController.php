@@ -231,6 +231,10 @@ class AjaxController extends Controller
                 'url' => CorporateTaxService::lockUrl($ctYear),
             ], 409);
         }
+        // an account with transactions is not deleted (Account::deleteRefusal(); the Corporate Tax lock answered above)
+        if ($type === 13 && ($refusal = Account::deleteRefusal($id)) !== null) {
+            return response()->json(['title' => 'Not deleted !', 'message' => $refusal], 422);
+        }
         // FTA plan R1.6: a voided document stays under its number — it is not deleted afterwards
         if (VoidedDocument::voidable($type) && VoidedDocument::isVoided(VoidedDocument::TYPES[$type][0], $id)) {
             return response()->json(['message' => 'This '.VoidedDocument::TYPES[$type][4].' is voided: it is kept under its number with every amount at zero.'], 422);

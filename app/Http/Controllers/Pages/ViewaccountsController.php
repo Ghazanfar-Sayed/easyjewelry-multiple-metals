@@ -51,36 +51,16 @@ class ViewaccountsController extends PageController
                 $type .= ' > '.fetchsubaccountname($rowaccount->parentcategory);
             }
 
-            $disabled = '';
-
-            if (DB::table('tbl_expense')
-                ->where('expense_account', $rowaccount->id)
-                ->orWhere('bank_account', $rowaccount->id)
-                ->exists()) {
-                $disabled = 'disabled';
-            }
-
-            if (DB::table('tbl_bank_transfer')
-                ->where('from_bank_account', $rowaccount->id)
-                ->orWhere('to_bank_account', $rowaccount->id)
-                ->exists()) {
-                $disabled = 'disabled';
-            }
-
-            // the total of the partner parties: it can be edited but not deleted
-            if ((int) $rowaccount->type === Account::SHAREHOLDERS) {
-                $disabled = 'disabled';
-            }
-
-            // debited or credited by a Corporate Tax provision journal
-            if (CorporateTaxService::lockedAccount($rowaccount->id) !== null) {
-                $disabled = 'disabled';
-            }
+            // the same rule as the panel and the server (Account::deleteRefusal()): Shareholders, a Corporate
+            // Tax provision account and an account with transactions cannot be deleted
+            $refusal = Account::deleteRefusal($rowaccount->id);
+            $disabled = $refusal !== null ? 'disabled' : '';
 
             $rows[] = [
                 'account' => $rowaccount,
                 'type' => $type,
                 'disabled' => $disabled,
+                'refusal' => $refusal,
             ];
         }
 
