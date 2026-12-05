@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FixMetals\Schemas;
 
+use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Support\TransactionMath;
 use App\Models\FixMetal;
@@ -146,7 +147,7 @@ class FixMetalForm
                             ->required()
                             ->columnSpan(2),
 
-                        Select::make('party')
+                        AddPartyOption::on(Select::make('party')
                             ->label('Party')
                             ->options(fn (Get $get) => TransactionMath::partyOptions($get('branch')))
                             ->placeholder('Select Party')
@@ -164,7 +165,7 @@ class FixMetalForm
                                 $set('exchangerate', TransactionMath::roundExchange($bal[5]));
                                 $recomputeAmount($get, $set);
                             })
-                            ->columnSpan(2),
+                            ->columnSpan(2), hint: true),
 
                         Select::make('currency')
                             ->label('Currency')

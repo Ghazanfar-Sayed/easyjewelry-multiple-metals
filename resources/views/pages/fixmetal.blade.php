@@ -163,7 +163,7 @@
           </div>
 
             <div class="col-md-3">
-            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i> @include('partials.add-party-button')
                 <div class="input-group" >
                   <select  class="form-control party"  name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}</select>
                   <div class="input-group-append">
@@ -171,6 +171,7 @@
                   </div>
 
           </div>
+                @include('partials.add-party-hint')
             </div>
 
             <div class="col-md-3">
