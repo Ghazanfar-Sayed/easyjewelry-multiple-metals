@@ -163,7 +163,7 @@
         </div>
 
           <div class="col-md-3">
-            <label id="partylabel">Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <label id="partylabel">Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i> @include('partials.add-party-button')
                 <div class="input-group" >
                   <select  class="form-control party" name="party" id="party" autocomplete="off"   required><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch) !!}</select>
                   <div class="input-group-append">
@@ -171,10 +171,11 @@
                   </div>
 
           </div>
+                @include('partials.add-party-hint')
             </div>
 
                   <div class="col-md-3 p2p-only">
-            <label>To Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <label>To Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i> @include('partials.add-party-button')
                 <div class="input-group" >
                   <select  class="form-control toparty"  name="toparty" id="toparty" autocomplete="off"   ><option value="" disabled selected>Select To Party</option>{!! fetchselectparty($branch) !!}</select>
                   <div class="input-group-append">
@@ -182,6 +183,7 @@
                   </div>
 
           </div>
+                @include('partials.add-party-hint')
             </div>
 
 

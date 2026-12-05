@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\TransactionCurrencies\Schemas;
 
 use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
+use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\EditGuardField;
 use App\Filament\Support\InvoiceMath;
@@ -195,7 +196,7 @@ class TransactionCurrencyForm
                             ->required()
                             ->columnSpan(2),
 
-                        Select::make('party')
+                        AddPartyOption::on(Select::make('party')
                             ->label(fn (Get $get): string => self::isP2p($get) ? 'From Party' : 'Party')
                             // a P2P is between two parties: never the Federal Tax Authority
                             ->options(fn (Get $get) => self::isP2p($get)
@@ -228,9 +229,9 @@ class TransactionCurrencyForm
                                     self::refreshP2p($get, $set);
                                 }
                             })
-                            ->columnSpan(2),
+                            ->columnSpan(2), hint: true),
 
-                        Select::make('to_party')
+                        AddPartyOption::on(Select::make('to_party')
                             ->label('To Party')
                             ->options(fn (Get $get) => array_diff_key(TransactionMath::partyOptions($get('branch')), [(int) $get('party') => true]))
                             ->placeholder('Select To Party')
@@ -244,7 +245,7 @@ class TransactionCurrencyForm
                                     $fail($error);
                                 }
                             })
-                            ->columnSpan(2),
+                            ->columnSpan(2), hint: true),
 
                         Select::make('currency')
                             ->label(fn (Get $get): string => self::isP2p($get) ? 'From Currency' : 'Currency')

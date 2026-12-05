@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TransactionMetals\Schemas;
 
+use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\EditGuardField;
 use App\Filament\Support\TransactionMath;
@@ -156,7 +157,7 @@ class TransactionMetalForm
                             ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->columnSpan(3),
 
-                        Select::make('party')
+                        AddPartyOption::on(Select::make('party')
                             ->label(fn (Get $get): string => self::isP2p($get) ? 'From Party' : 'Party')
                             ->options(fn (Get $get) => TransactionMath::partyOptions($get('branch')))
                             ->placeholder(fn (Get $get): string => self::isP2p($get) ? 'Select From Party' : 'Select Party')
@@ -168,9 +169,9 @@ class TransactionMetalForm
                                     $set('to_party', null);
                                 }
                             })
-                            ->columnSpan(3),
+                            ->columnSpan(3), hint: true),
 
-                        Select::make('to_party')
+                        AddPartyOption::on(Select::make('to_party')
                             ->label('To Party')
                             ->options(fn (Get $get) => array_diff_key(TransactionMath::partyOptions($get('branch')), [(int) $get('party') => true]))
                             ->placeholder('Select To Party')
@@ -183,7 +184,7 @@ class TransactionMetalForm
                                     $fail('From Party and To Party must be different.');
                                 }
                             })
-                            ->columnSpan(3),
+                            ->columnSpan(3), hint: true),
 
                         TextInput::make('memo')
                             ->label('Memo')

@@ -19,11 +19,20 @@ use Illuminate\Validation\ValidationException;
  *
  * The select lists the parties of the document's branch, so the party goes into that branch and
  * the "+" waits until the document has one. Parties > Add Party is where it can go to several.
+ *
+ * With $hint the select also says so underneath (for the roles that see the "+"). It is the select's
+ * helper text, so a helperText() set after this replaces it.
  */
 class AddPartyOption
 {
-    public static function on(Select $select): Select
+    public const HINT = 'Not in the list? Click + to add a new party right here.';
+
+    public static function on(Select $select, bool $hint = false): Select
     {
+        if ($hint) {
+            $select->helperText(fn (): ?string => PartyResource::permits('create') ? self::HINT : null);
+        }
+
         return $select
             ->createOptionModalHeading('Add Party')
             // a string model: no record, or the $record of PartyForm would be the document on an edit page
