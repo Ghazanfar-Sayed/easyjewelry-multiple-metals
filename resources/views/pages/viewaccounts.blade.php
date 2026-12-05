@@ -123,6 +123,8 @@ $(document).ready (function (){
                               $('#typeeditaccount').val(data['type']+"-"+data['parentcategory']);
 
                             }
+                            // the detail type can change within the account's own type
+                            if (window.ejLimitEditAccountType) { window.ejLimitEditAccountType(data['type']); }
                             $('#descriptioneditaccount').val(data['description']);
                             $('#currencyeditaccount').val(data['currency']);
                             $('#brancheditaccount').val(data['branch']);

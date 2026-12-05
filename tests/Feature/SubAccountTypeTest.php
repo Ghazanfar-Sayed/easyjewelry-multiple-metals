@@ -123,7 +123,8 @@ class SubAccountTypeTest extends TestCase
 
         Livewire::test(EditAccount::class, ['record' => $id])
             ->assertFormFieldIsDisabled('type')
-            ->assertFormFieldIsDisabled('subaccount')
+            // the detail type can change, within the account's own type (AccountDetailTypeInlineTest)
+            ->assertFormFieldIsEnabled('subaccount')
             ->fillForm(['name' => 'Sub Type Kept'])
             ->call('save')
             ->assertHasNoFormErrors();

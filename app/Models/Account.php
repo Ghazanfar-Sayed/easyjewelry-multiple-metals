@@ -122,6 +122,30 @@ class Account extends Model
     }
 
     /**
+     * Editing an account (QuickBooks: the detail type can change, the account type cannot): why
+     * detail type $sub (a tbl_subaccount id, empty = none) cannot be given to an account of $type,
+     * or null when it can. A Shareholders account has no detail type; the one the account has now
+     * ($current, its parentcategory) may always stay.
+     */
+    public static function detailTypeError(int $type, int|string|null $sub, int|string|null $current = null): ?string
+    {
+        if ((int) $sub === 0 || ($current !== null && (int) $sub === (int) $current && (int) $current !== $type)) {
+            return null;
+        }
+        if ($type === self::SHAREHOLDERS) {
+            return 'A Shareholders account has no detail type';
+        }
+
+        $subType = self::subAccountType($sub);
+
+        return match (true) {
+            $subType === null => 'This detail type does not exist',
+            $subType !== $type => 'Choose a detail type of the account\'s own type ('.accounttypename($type).')',
+            default => null,
+        };
+    }
+
+    /**
      * QuickBooks: deleting a parent moves its sub-accounts up one level, to the deleted account's
      * own parent (or the top level). Without $parent it is read from the row, so call it before
      * the delete; the Eloquent delete passes it and runs after.

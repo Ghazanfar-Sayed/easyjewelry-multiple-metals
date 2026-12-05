@@ -52,7 +52,6 @@
         <div class="col-md-6">
 
             <label>Account Type &rsaquo; Detail Type</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-            <button class="btn btn-success" type="button" style="float:right" data-toggle="modal" data-target="#addsubaccountmodal" title="Add a detail type"><i   class="fas fa-plus"></i></button>
 
                       <div class="input-group">
 
@@ -79,6 +78,7 @@
                           <span class="input-group-text"><i class="fas fa-text-height" style="color:black"></i></span>
                         </div>
                 </div>
+                @include('partials.account-detail-type-inline', ['select' => 'typeaddaccount', 'mode' => 'add'])
 
       </div>
           </div>

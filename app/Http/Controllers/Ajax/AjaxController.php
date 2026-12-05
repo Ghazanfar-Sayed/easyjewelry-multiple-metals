@@ -12,6 +12,7 @@ use App\Models\MetalType;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Salesman;
+use App\Models\SubAccount;
 use App\Models\VatCode;
 use App\Services\BranchStockPull;
 use App\Services\CorporateTaxService;
@@ -940,6 +941,34 @@ class AjaxController extends Controller
         }
 
         return response()->json(['party' => $party, 'available' => $available, 'currency' => $currency, 'message' => $message]);
+    }
+
+    /**
+     * New (no legacy file): adds a detail type (tbl_subaccount) from inside the classic Add / Edit
+     * Account modals (QuickBooks "+ Add new" in the Detail Type list), so the half-filled account
+     * form stays open. Same rules and permission as modals/modaladdsubaccount (account.create).
+     * Answers the option the account select takes: value "type-id", label "Type > Name".
+     */
+    public function ajaxadddetailtype(Request $request)
+    {
+        abort_unless(LegacyAccess::can('account.create'), 403);
+
+        $type = (int) $request->input('type');
+        $added = SubAccount::addInline((string) $request->input('name'), $type);
+
+        if (is_string($added)) {
+            return response()->json(['message' => $added], 422);
+        }
+
+        $name = (string) DB::table('tbl_subaccount')->where('id', $added)->value('name');
+
+        return response()->json([
+            'id' => $added,
+            'type' => $type,
+            'name' => $name,
+            'value' => $type.'-'.$added,
+            'label' => accounttypename($type).' > '.$name,
+        ]);
     }
 
     /**

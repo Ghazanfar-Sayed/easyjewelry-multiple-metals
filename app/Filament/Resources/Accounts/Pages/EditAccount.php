@@ -12,6 +12,7 @@ use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Validation\ValidationException;
 
 class EditAccount extends EditRecord
 {
@@ -38,9 +39,22 @@ class EditAccount extends EditRecord
         return $data;
     }
 
-    /** Legacy update: parentcategory = sub account id or the type itself. */
+    /**
+     * Legacy update: parentcategory = sub account id or the type itself. The account type never
+     * changes; the detail type may, to another of the same type or none (QuickBooks).
+     */
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        $type = (int) $this->record->type;
+        $data['type'] = $type;
+        if ($this->record->isShareholders()) {
+            $data['subaccount'] = null;
+        }
+
+        if ($error = Account::detailTypeError($type, $data['subaccount'] ?? null, $this->record->parentcategory)) {
+            throw ValidationException::withMessages(['data.subaccount' => $error]);
+        }
+
         return AccountResource::applyParentCategory($data);
     }
 

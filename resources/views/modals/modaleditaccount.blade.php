@@ -83,6 +83,8 @@
                           <span class="input-group-text"><i class="fas fa-text-height" style="color:black"></i></span>
                         </div>
                 </div>
+                <small class="text-muted d-block" id="typeeditaccounthint">The account type stays; the detail type can change within it.</small>
+                @include('partials.account-detail-type-inline', ['select' => 'typeeditaccount', 'mode' => 'edit'])
 
       </div>
           </div>
@@ -177,6 +179,27 @@
 
 @push('scripts')
 <script>
+// QuickBooks: editing, the account type stays and the detail type can change within it. Called by
+// the page filling the modal (viewaccounts) with the account's type, and after a detail type is added.
+// A Shareholders account, or a type the list does not offer, keeps the select fixed.
+window.ejLimitEditAccountType = function (type) {
+  var select = $('#typeeditaccount');
+  if (type !== undefined) { select.data('accountType', String(type)); }
+  type = String(select.data('accountType') || '');
+
+  var fixed = type === '' || type === '11' || select.val() === null;
+  select.find('option').each(function () {
+    var value = String($(this).attr('value') || '');
+    if (value === '' || value === '11') { return; } // placeholder, separator, Shareholders: never a choice
+    var mine = fixed ? true : (value === type || value.indexOf(type + '-') === 0);
+    $(this).prop('disabled', !mine).prop('hidden', !mine);
+  });
+  select.css('pointer-events', fixed ? 'none' : '').attr('tabindex', fixed ? '-1' : null).prop('readonly', fixed);
+  $('#typeeditaccounthint').toggle(!fixed);
+  $('#editaccountmodal .ej-detailtype-inline').toggle(!fixed);
+  $('#editaccountmodal .ej-detailtype-panel').hide();
+};
+
 $(document).ready(function () {
   $('#issubeditaccount').on('change', function () {
     var on = $(this).is(':checked');
