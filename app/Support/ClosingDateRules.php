@@ -98,7 +98,8 @@ class ClosingDateRules
         'modals/modalenterloanrepayment' => ['date' => 'loanrepaymentdate'],
         'modals/modalopenposition' => ['date' => 'dateopenposition'],
         'modals/modalcloseposition' => ['date' => 'datecloseposition'],
-        'modals/modalsalesfixing' => ['date' => 'datesalesfixing'],
+        // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+        // 'modals/modalsalesfixing' => ['date' => 'datesalesfixing'],
         // ajax writers
         'ajax/ajaxdelete' => ['delete' => true, 'methods' => ['GET', 'POST']],
         'ajax/ajaxvoid' => ['delete' => true], // FTA plan R1.6: a void is guarded exactly like a delete

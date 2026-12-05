@@ -231,6 +231,8 @@ class SidebarNavigationTest extends TestCase
      */
     public function test_the_sales_fixing_reports_sit_under_metal_fixings(): void
     {
+        $this->markTestSkipped('Sales Fixing switched off 2026-12-05');
+
         $html = $this->sidebarOf($this->admin(), '/dailyreport');
 
         $section = strpos($html, $this->header('metal'));

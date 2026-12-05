@@ -165,11 +165,12 @@ class Permissions
             // the Sales / Purchase Fixing Hedge Voucher (/fixinghedgevoucher, /admin/print/hedge-voucher/...)
             'print' => [],
         ]],
-        'sold_metal_fixing' => ['Sales Fixings', 'Metal Fixings', [
-            'view' => ['salesfixings', 'salesfixings1', 'salesfixing2', 'salesfixings3'],
-            'create' => [],
-            'delete' => [],
-        ]],
+        // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+        // 'sold_metal_fixing' => ['Sales Fixings', 'Metal Fixings', [
+        //     'view' => ['salesfixings', 'salesfixings1', 'salesfixing2', 'salesfixings3'],
+        //     'create' => [],
+        //     'delete' => [],
+        // ]],
         'barcode' => ['Barcodes', 'Metal Barcodes', [
             'view' => ['viewbarcodes'],
             'print' => ['barcodeitemsshow', 'barcodeitemsshow1'],
@@ -345,7 +346,8 @@ class Permissions
         'modalcloseloan' => ['closeloanmodal', 'loan.edit'],
         'modalopenposition' => ['openpositionmodal', 'position.create'],
         'modalcloseposition' => ['closepositionmodal', 'position.edit'],
-        'modalsalesfixing' => ['salesfixingmodal', 'sold_metal_fixing.create'],
+        // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+        // 'modalsalesfixing' => ['salesfixingmodal', 'sold_metal_fixing.create'],
         'modaltransfermetal' => ['transfermetlamodal', 'transfer_metal.create'],
         'modaltransfermetalmultiple' => ['transfermetalmultiplemodal', 'transfer_metal.create'],
     ];

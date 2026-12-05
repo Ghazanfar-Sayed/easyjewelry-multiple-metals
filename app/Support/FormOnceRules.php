@@ -61,7 +61,8 @@ class FormOnceRules
         'modals/modalenterlayawaypayment' => ['The layaway payment', null],
         'modals/modalenterloanrepayment' => ['The loan repayment', null],
         'modals/modaladdschemepayment' => ['The scheme payment', null],
-        'modals/modalsalesfixing' => ['The fixing', null],
+        // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+        // 'modals/modalsalesfixing' => ['The fixing', null],
         'modals/modalopenposition' => ['The position', null],
         'modals/modalcloseposition' => ['The position closing', null],
         'modals/modaltransfermetal' => ['The transfer', null],

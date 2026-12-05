@@ -475,7 +475,9 @@
                 'barcodes'             => $page('viewbarcodes'),
                 // Metal Center
                 'metaltransactions'    => $page(['entertransactionm', 'viewtransactionsm']),
-                'fixings'              => $page(['fixmetal', 'viewfixings', 'salesfixings', 'salesfixings3']),
+                // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+                // 'fixings'              => $page(['fixmetal', 'viewfixings', 'salesfixings', 'salesfixings3']),
+                'fixings'              => $page(['fixmetal', 'viewfixings']),
                 'exchanges'            => $page(['exchangemetal', 'viewexchangesem']),
                 'revaluations'         => $page(['metalrevaluation', 'metalrevaluationnonbarcode', 'viewmetalrevaluations']),
                 'trading'              => $can('position.create') || $page(['viewpositions', 'closedpositions']),
@@ -1217,6 +1219,7 @@
                     </a>
                   </li>
                   @endif
+                  {{-- Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
                   @if ($page('salesfixings'))
                   <li class="nav-item">
                     <a href="{{ url('/salesfixings') }}" class="nav-link">
@@ -1233,6 +1236,7 @@
                     </a>
                   </li>
                   @endif
+                  --}}
                   @if ($isAdmin)
                   <li class="nav-item">
                     <a href="{{ url('/fixmetalaudit') }}" class="nav-link">

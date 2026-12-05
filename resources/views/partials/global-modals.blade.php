@@ -51,7 +51,9 @@
 @include('modals.modaleditfield')
 @include('modals.modalviewdetails')
 @include('modals.modalchecklocation')
+{{-- Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
 @include('modals.modalsalesfixing')
+--}}
 @include('modals.modaldeleteconfirmation')
 @include('modals.modaltransfermetalmultiple')
 @include('modals.modalshopifypricecheck')

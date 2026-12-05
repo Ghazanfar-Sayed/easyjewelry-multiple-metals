@@ -9,6 +9,10 @@ Entry format: legacy file → what changed → where it went (Classic / Filament
 
 ---
 
+## 2026-12-05 — SWITCHED OFF BY THE USER: Sales Fixing (do NOT re-enable in a sync without asking)
+
+The Sales Fixing pages (`salesfixings.php`, `salesfixings1.php`, `salesfixing2.php`, `salesfixings3.php`, `modals/modalsalesfixing.php`; Filament `SoldMetalFixingResource` + `Fixings/SalesFixings1/2/3`) are switched off by the user on 2026-12-05 by commenting out their routes, sidebar/permission/redirect/Find-Transactions entries and making the Filament classes `abstract`; a legacy sync must not re-enable or re-port them without asking the user. Grep marker: `Sales Fixing switched off 2026-12-05`.
+
 ## 2026-11-28 — FIX: printed "Gold Rate @ … AED x/g" showed US$ per gram (do NOT port the division again)
 
 Source: user report on a printed Purchase Bill (Unfix, Rate (Ounce) 4,232.92, $/AED 3.674): the line

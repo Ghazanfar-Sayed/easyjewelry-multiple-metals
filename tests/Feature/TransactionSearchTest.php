@@ -316,12 +316,16 @@ class TransactionSearchTest extends TestCase
         $this->assertContains('layaway-'.$layaway, $find(['amount' => '4445.50']));
         $this->assertContains('scheme-'.$scheme, $find(['amount' => '4446.46']));
         $this->assertContains('position-'.$position, $find(['amount' => '4447.47']));
-        $this->assertContains('sold_fixing-'.$sold, $find(['amount' => '4448.48']));
-        $this->assertContains('sold_fixing-'.$sold, $find(['grams' => '4.448']));
+        // Sales Fixing switched off 2026-12-05 (user request): Find Transactions no longer searches sales fixings — un-comment to bring it back
+        // $this->assertContains('sold_fixing-'.$sold, $find(['amount' => '4448.48']));
+        // $this->assertContains('sold_fixing-'.$sold, $find(['grams' => '4.448']));
+        $this->assertNotContains('sold_fixing-'.$sold, $find(['amount' => '4448.48']));
 
         // and the party ones in the party's history
         $history = $find(['party' => $a]);
-        foreach (['exchange-'.$exchange, 'layaway-'.$layaway, 'position-'.$position, 'sold_fixing-'.$sold] as $key) {
+        // // Sales Fixing switched off 2026-12-05 (user request): Find Transactions no longer searches sales fixings — un-comment to bring it back
+        // foreach (['exchange-'.$exchange, 'layaway-'.$layaway, 'position-'.$position, 'sold_fixing-'.$sold] as $key) {
+        foreach (['exchange-'.$exchange, 'layaway-'.$layaway, 'position-'.$position] as $key) {
             $this->assertContains($key, $history);
         }
     }
