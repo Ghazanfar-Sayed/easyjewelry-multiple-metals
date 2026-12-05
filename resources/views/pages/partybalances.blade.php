@@ -293,7 +293,8 @@ $(document).ready (function (){
         ],
         language: {
             emptyTable: @json($showzero == 0 ? 'Every party is settled — nobody owes you and you owe nobody. Show Zero lists them all.' : 'No customer or supplier parties yet.'),
-            zeroRecords: 'No party matches your search.'
+            zeroRecords: 'No party matches your search.',
+            searchPlaceholder: 'Name, number or branch'
         },
 
         rowGroup: {

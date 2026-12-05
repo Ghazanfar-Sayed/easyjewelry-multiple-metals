@@ -14,6 +14,7 @@ use App\Support\LegacyAccess;
 use App\Support\MetalTabs;
 use App\Support\PartyBalanceDisplay;
 use Filament\Actions\Action;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -122,10 +123,26 @@ class PartyBalances extends ReportPage
             self::fromDatePicker()
                 ->helperText('Legacy quirk: only the To date changes the balances.'),
             self::toDatePicker(),
+            TextInput::make('search')
+                ->label('Search')
+                ->placeholder('Name, number or branch')
+                ->live(debounce: 500),
             Toggle::make('showzero')
                 ->label('Show zero balances')
                 ->default(false),
         ];
+    }
+
+    /** Accepts the classic ?search= … as well as ?filters[search]. */
+    public function mount(): void
+    {
+        if (blank($this->filters)) {
+            $this->filters = array_filter([
+                'search' => request()->query('search'),
+            ], fn ($value) => $value !== null && $value !== '');
+        }
+
+        parent::mount();
     }
 
     /** Money is the point: "All metals" (currency balances only) comes first. */
@@ -190,12 +207,20 @@ class PartyBalances extends ReportPage
     /**
      * records() in the table's sort: "Last change" sorts the parties by when their balance was last saved
      * (a party with none first ascending), the GRAND TOTAL always last; no sort keeps the report order.
+     * The Search filter narrows the party rows here (the rows the table and the Export show) — never
+     * records() itself, so the summary strip and the GRAND TOTAL keep the full-list figures.
      *
      * @return array<array<string, mixed>>
      */
     protected function sortedRecords(?string $column, ?string $direction): array
     {
         $rows = $this->records();
+        $search = $this->search();
+        if ($search !== null) {
+            $needle = mb_strtolower($search);
+            $rows = array_values(array_filter($rows, fn (array $r): bool => ! isset($r['_id'])
+                || str_contains(mb_strtolower(implode(' ', [$r['_fig']['party'], $r['_fig']['contact'], $r['_fig']['branch'], $r['_fig']['type']])), $needle)));
+        }
         if ($column !== 'last_change' || $direction === null) {
             return $rows;
         }
@@ -238,9 +263,17 @@ class PartyBalances extends ReportPage
         $todate = is_string($this->filter('todate')) ? $this->filter('todate') : null;
         $showzero = (bool) $this->filter('showzero');
         $tabs = $this->metalTabs();
-        $key = serialize([$todate, $showzero, $tabs->current]);
+        $key = serialize([$todate, $showzero, $tabs->current, $this->search()]);
 
         return $this->figureRowsMemo[$key] ??= self::figureRows($todate, $showzero, $tabs);
+    }
+
+    /** The Search filter's term, trimmed; null when there is nothing to search for. */
+    protected function search(): ?string
+    {
+        $search = $this->filter('search');
+
+        return is_string($search) && trim($search) !== '' ? trim($search) : null;
     }
 
     /**
