@@ -124,7 +124,7 @@
 
 
           <div class="col-md-4 cheque-bank">
-            <label>Bank</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+            <label>Bank</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i> @include('partials.add-account-button', ['accountType' => 1])
                 <div class="input-group" >
                   <select  class="form-control expense_account" name="expense_account" id="expense_account" autocomplete="off"   required><option value="" disabled selected>Select Bank</option>{!! fetchselectaccount($branch,1,0,$currency) !!}</select>
                   <div class="input-group-append">
@@ -132,6 +132,7 @@
                   </div>
 
           </div>
+                @include('partials.add-account-hint')
             </div>
 
 
@@ -299,6 +300,11 @@
 @endsection
 
 @push('scripts')
+@php
+  // the Add Account button + hint inside the new-row template below, as single-line strings
+  $addAccountButton = trim((string) preg_replace('/\s*\R\s*/', ' ', (string) view('partials.add-account-button', ['accountType' => 2])));
+  $addAccountHint = trim((string) preg_replace('/\s*\R\s*/', ' ', (string) view('partials.add-account-hint')));
+@endphp
 <script>
 
 
@@ -409,7 +415,7 @@ var count = 0;
             html+='<tbody>';
 
             html+='<tr>';
-            html+='<td><select class="form-control pto pto'+count+'" id="'+count+'" name="bank_account[]"   style="width:100%" required><option value="" disabled selected>Select Account</option>{!! fetchselectaccount($branch,2,0,$currency) !!}</select></td>';
+            html+='<td><select class="form-control pto pto'+count+'" id="'+count+'" name="bank_account[]"   style="width:100%" required><option value="" disabled selected>Select Account</option>{!! fetchselectaccount($branch,2,0,$currency) !!}</select><div style="overflow:hidden">{!! $addAccountButton !!}</div>{!! $addAccountHint !!}</td>';
             html+='<td><input type="text"  class="form-control  memoi memoi'+count+'" name="memoi[]" autocomplete="off" placeholder="Memo"></td>';
 
             html+='<td><input type="text"  class="form-control amount autonumericrowamount'+count+'" name="amount[]" autocomplete="off" placeholder="Amount"></td>';

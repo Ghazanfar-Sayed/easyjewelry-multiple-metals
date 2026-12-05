@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Expenses\Schemas;
 
+use App\Filament\Resources\Accounts\Support\AddAccountOption;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Support\ExpenseMath;
 use App\Models\ExpenseMain;
@@ -125,12 +126,12 @@ class ExpenseForm
                                 }
                             }),
 
-                        Select::make('expense_account')
+                        AddAccountOption::on(Select::make('expense_account')
                             ->label('Bank')
                             ->options(fn (Get $get, string $operation) => ExpenseResource::accountOptions(self::optionBranch($get, $operation), 1, $get('currency')))
                             ->searchable()
                             ->visible(fn (Get $get) => ! ChequePayment::isCredit($get('payment_mode')))
-                            ->required(),
+                            ->required(), 1, hint: true),
 
                         Select::make('party')
                             ->label('Party')
@@ -164,11 +165,11 @@ class ExpenseForm
                         TableColumn::make('VAT recoverable'),
                     ])
                     ->schema([
-                        Select::make('bank_account')
+                        AddAccountOption::on(Select::make('bank_account')
                             ->label('Account')
                             ->options(fn (Get $get, string $operation) => ExpenseResource::accountOptions(self::optionBranch($get, $operation, '../../'), 2, $get('../../currency')))
                             ->searchable()
-                            ->required(),
+                            ->required(), 2, hint: true, root: '../../'),
 
                         TextInput::make('memo')
                             ->label('Memo')
