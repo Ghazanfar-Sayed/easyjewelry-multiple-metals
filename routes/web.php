@@ -470,6 +470,12 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/shopifytobeadded', [Pages\ShopifytobeaddedController::class, 'index'])->name('shopifytobeadded');
         Route::get('/stockaging', [Pages\StockagingController::class, 'index'])->name('stockaging');
         Route::get('/stockledger', [Pages\StockledgerController::class, 'index'])->name('stockledger');
+        // --- Non-barcode Stock by Purity (feature/nonbarcode-stock-by-purity): its own page permission, page.nonbarcodestockbypurity ---
+        Route::get('/nonbarcodestockbypurity', [Pages\NonbarcodestockbypurityController::class, 'index'])->name('nonbarcodestockbypurity');
+        // --- end Non-barcode Stock by Purity ---
+        // --- Making Cost report (feature/making-cost-report): making of the stock on hand + making purchased (page.makingcostreport)
+        Route::get('/makingcostreport', [Pages\MakingcostreportController::class, 'index'])->name('makingcostreport');
+        // --- end Making Cost report
         Route::get('/updateopening', [Pages\UpdateopeningController::class, 'index'])->name('updateopening');
         Route::get('/vatreport', [Pages\VatreportController::class, 'index'])->name('vatreport');
         Route::post('/vatreport', [Pages\VatreportController::class, 'store']);
