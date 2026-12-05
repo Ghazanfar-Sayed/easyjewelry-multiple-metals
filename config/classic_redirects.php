@@ -231,6 +231,8 @@ return [
     'signout' => '/admin',
     'stockaging' => '/admin/reports/stock-aging',
     'stockledger' => '/admin/reports/stock-ledger',
+    // Non-barcode Stock by Purity (feature/nonbarcode-stock-by-purity)
+    'nonbarcodestockbypurity' => '/admin/reports/non-barcode-stock-by-purity',
     'systemalerts' => '/admin/system-alerts',
     'systemauditlog' => '/admin/system-audit-log',
     'tradingprofitandloss' => '/admin/reports/profit-and-loss-calculation',
