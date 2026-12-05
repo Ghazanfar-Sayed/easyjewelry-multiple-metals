@@ -233,6 +233,8 @@ return [
     'stockledger' => '/admin/reports/stock-ledger',
     // Non-barcode Stock by Purity (feature/nonbarcode-stock-by-purity)
     'nonbarcodestockbypurity' => '/admin/reports/non-barcode-stock-by-purity',
+    // Making Cost report (feature/making-cost-report)
+    'makingcostreport' => '/admin/reports/making-cost',
     'systemalerts' => '/admin/system-alerts',
     'systemauditlog' => '/admin/system-audit-log',
     'tradingprofitandloss' => '/admin/reports/profit-and-loss-calculation',
