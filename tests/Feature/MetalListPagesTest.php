@@ -285,6 +285,8 @@ class MetalListPagesTest extends TestCase
 
     public function test_the_sales_fixing_stats_are_per_metal(): void
     {
+        $this->markTestSkipped('Sales Fixing switched off 2026-12-05');
+
         // SalesFixingStats reads the legacy branches 2 and 4
         $this->salesDocuments(2);
 
@@ -317,6 +319,8 @@ class MetalListPagesTest extends TestCase
 
     public function test_the_sales_fixings_3_page_is_per_metal_on_both_uis(): void
     {
+        $this->markTestSkipped('Sales Fixing switched off 2026-12-05');
+
         $this->salesDocuments($this->branch);
         $query = '/salesfixings3?branch='.$this->branch.'&fromdate=01/03/2031&todate=31/03/2031';
 

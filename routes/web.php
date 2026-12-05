@@ -182,7 +182,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/modalenterloanrepayment', [Modals\ModalenterloanrepaymentController::class, 'store'])->name('modalenterloanrepayment');
         Route::post('/modalgeneratepassword', [Modals\ModalgeneratepasswordController::class, 'store'])->name('modalgeneratepassword');
         Route::post('/modalopenposition', [Modals\ModalopenpositionController::class, 'store'])->name('modalopenposition');
-        Route::post('/modalsalesfixing', [Modals\ModalsalesfixingController::class, 'store'])->name('modalsalesfixing');
+        // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+        // Route::post('/modalsalesfixing', [Modals\ModalsalesfixingController::class, 'store'])->name('modalsalesfixing');
         Route::post('/modaltransfermetal', [Modals\ModaltransfermetalController::class, 'store'])->name('modaltransfermetal');
         Route::post('/modaltransfermetalmultiple', [Modals\ModaltransfermetalmultipleController::class, 'store'])->name('modaltransfermetalmultiple');
         Route::post('/modalviewdetails', [Modals\ModalviewdetailsController::class, 'store'])->name('modalviewdetails');
@@ -424,10 +425,11 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/purchasereportfixbarcodes', [Pages\PurchasereportfixbarcodesController::class, 'index'])->name('purchasereportfixbarcodes');
         Route::get('/purchasereportunfixbarcodes', [Pages\PurchasereportunfixbarcodesController::class, 'index'])->name('purchasereportunfixbarcodes');
         Route::get('/purchasereportstockbysupplier', [Pages\PurchasereportstockbysupplierController::class, 'index'])->name('purchasereportstockbysupplier');
-        Route::get('/salesfixing2', [Pages\Salesfixing2Controller::class, 'index'])->name('salesfixing2');
-        Route::get('/salesfixings', [Pages\SalesfixingsController::class, 'index'])->name('salesfixings');
-        Route::get('/salesfixings1', [Pages\Salesfixings1Controller::class, 'index'])->name('salesfixings1');
-        Route::get('/salesfixings3', [Pages\Salesfixings3Controller::class, 'index'])->name('salesfixings3');
+        // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+        // Route::get('/salesfixing2', [Pages\Salesfixing2Controller::class, 'index'])->name('salesfixing2');
+        // Route::get('/salesfixings', [Pages\SalesfixingsController::class, 'index'])->name('salesfixings');
+        // Route::get('/salesfixings1', [Pages\Salesfixings1Controller::class, 'index'])->name('salesfixings1');
+        // Route::get('/salesfixings3', [Pages\Salesfixings3Controller::class, 'index'])->name('salesfixings3');
         Route::get('/salesreportbybranch', [Pages\SalesreportbybranchController::class, 'index'])->name('salesreportbybranch');
         Route::get('/salesreportbybranchdetail', [Pages\SalesreportbybranchdetailController::class, 'index'])->name('salesreportbybranchdetail');
         Route::get('/salesreportbycustomertype', [Pages\SalesreportbycustomertypeController::class, 'index'])->name('salesreportbycustomertype');

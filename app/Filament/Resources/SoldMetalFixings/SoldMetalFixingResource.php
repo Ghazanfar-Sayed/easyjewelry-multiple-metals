@@ -16,7 +16,10 @@ use UnitEnum;
  * Filament replacement for salesfixings.php ("Metal Fixings > Sales Fixings")
  * + modals/modalsalesfixing.php (Enter Fixing -> tbl_sold_metal_fixing).
  */
-class SoldMetalFixingResource extends Resource
+// Sales Fixing switched off 2026-12-05 (user request):
+// "abstract" keeps the panel's discoverResources()/discoverPages() from registering this class
+// (Filament skips abstract classes), so its URL is a 404 and it has no nav item. Remove "abstract" to bring it back.
+abstract class SoldMetalFixingResource extends Resource
 {
     use HasPermissions;
 

@@ -23,7 +23,8 @@ use App\Filament\Resources\Positions\PositionResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\Schemes\SchemeResource;
-use App\Filament\Resources\SoldMetalFixings\SoldMetalFixingResource;
+// Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+// use App\Filament\Resources\SoldMetalFixings\SoldMetalFixingResource;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Resources\TransferMetals\TransferMetalResource;
@@ -280,7 +281,8 @@ class FindTransactions extends ReportPage
             'currency_txn' => $page(TransactionCurrencyResource::class, 'view', ['record' => $doc]),
             'metal_txn' => $page(TransactionMetalResource::class, 'view', ['record' => $doc]),
             'fixing' => $page(FixMetalResource::class, 'view', ['record' => $doc]),
-            'sold_fixing' => $page(SoldMetalFixingResource::class, 'index', []),
+            // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+            // 'sold_fixing' => $page(SoldMetalFixingResource::class, 'index', []),
             'cheque' => $page(ExpenseResource::class, 'view', ['record' => $doc]),
             'journal' => $page(JournalResource::class, 'view', ['record' => $doc]),
             'exchange' => $page(ExchangeMetalResource::class, 'view', ['record' => $doc]),

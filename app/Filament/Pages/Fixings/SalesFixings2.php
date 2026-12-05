@@ -43,7 +43,10 @@ use Illuminate\Support\Facades\DB;
  * first) — every figure and the list are of that metal (App\Support\SalesFixingMetal); with one metal
  * there are no tabs and the page is as before.
  */
-class SalesFixings2 extends ReportPage
+// Sales Fixing switched off 2026-12-05 (user request):
+// "abstract" keeps the panel's discoverResources()/discoverPages() from registering this class
+// (Filament skips abstract classes), so its URL is a 404 and it has no nav item. Remove "abstract" to bring it back.
+abstract class SalesFixings2 extends ReportPage
 {
     use HasMetalTabs;
     use PrintsReport;

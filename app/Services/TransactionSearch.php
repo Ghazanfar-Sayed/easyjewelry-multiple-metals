@@ -119,12 +119,13 @@ class TransactionSearch
             'branch' => 'h.branch', 'creator' => 'h.creator',
             'money' => ['h.amount' => 'Amount'], 'weight' => ['h.pweight' => ['P.Weight', 'p']],
         ],
-        'sold_fixing' => [
-            'label' => 'Sales Fixing', 'color' => 'gray', 'subject' => 'sold_metal_fixing',
-            'from' => 'tbl_sold_metal_fixing as h', 'doc' => 'h.id', 'date' => 'h.date', 'party' => ['h.party'],
-            'branch' => 'h.branch', 'creator' => 'h.creator',
-            'money' => ['h.amount' => 'Amount'], 'weight' => ['h.quantity' => ['Quantity', 'p']],
-        ],
+        // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+        // 'sold_fixing' => [
+        //     'label' => 'Sales Fixing', 'color' => 'gray', 'subject' => 'sold_metal_fixing',
+        //     'from' => 'tbl_sold_metal_fixing as h', 'doc' => 'h.id', 'date' => 'h.date', 'party' => ['h.party'],
+        //     'branch' => 'h.branch', 'creator' => 'h.creator',
+        //     'money' => ['h.amount' => 'Amount'], 'weight' => ['h.quantity' => ['Quantity', 'p']],
+        // ],
         'cheque' => [
             'label' => 'Cheque', 'color' => 'primary', 'subject' => 'cheque',
             'from' => 'tbl_expense_main as h', 'doc' => 'h.id', 'date' => 'h.date', 'party' => ['h.party'],
@@ -685,11 +686,12 @@ class TransactionSearch
                 ]);
                 break;
 
-            case 'sold_fixing':
-                $put(DB::table('tbl_sold_metal_fixing')->whereIn('id', $ids)->get(), fn ($r) => [
-                    'ref' => $r->reference, 'figure' => $this->grams($r->quantity).' · '.$money($r->amount),
-                ]);
-                break;
+            // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+            // case 'sold_fixing':
+            //     $put(DB::table('tbl_sold_metal_fixing')->whereIn('id', $ids)->get(), fn ($r) => [
+            //         'ref' => $r->reference, 'figure' => $this->grams($r->quantity).' · '.$money($r->amount),
+            //     ]);
+            //     break;
 
             case 'cheque':
                 $put(DB::table('tbl_expense_main')->whereIn('id', $ids)->get(), fn ($r) => [
@@ -863,7 +865,8 @@ class TransactionSearch
             'currency_txn' => url('/viewtransactionc?id='.$doc),
             'metal_txn' => url('/viewtransactionm?id='.$doc),
             'fixing' => url('/viewfixing?id='.$doc),
-            'sold_fixing' => url('/salesfixings'),
+            // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+            // 'sold_fixing' => url('/salesfixings'),
             'cheque' => url('/viewexpense?id='.$doc),
             'journal' => url('/viewjournal?id='.$doc),
             'exchange' => url('/viewexchangemetal?id='.$doc),
