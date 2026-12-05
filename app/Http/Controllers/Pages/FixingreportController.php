@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Support\TransactionMath;
 use App\Services\MetalLedgerService;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\MetalTabs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +35,10 @@ class FixingreportController extends PageController
 
         $metalTabs = MetalTabs::make($sessionbranch, $request->query('metal'));
 
+        // Rate (Ounce) column (added 2026-12-05): gold only, other metals are priced per gram
+        $showOzRate = Metal::isGold($metalTabs->metal());
+        $exchange_accuracy = TransactionMath::exchangeRateAccuracy();
+
         $fixings = chronological_order(branch_scope(DB::table('tbl_fix_metal')->whereBetween('date', [$fromdate, $todate]), 'branch', $sessionbranch))->get();
         $fixings = app(MetalLedgerService::class)->fixingsOf($metalTabs->metal(), $fixings);
 
@@ -61,7 +67,8 @@ class FixingreportController extends PageController
 
         return view('pages.fixingreport', compact(
             'weight_accuracy', 'amount_accuracy', 'getfromdate', 'gettodate', 'disabled', 'rows',
-            'totalpweightb', 'totalamountb', 'totalpweights', 'totalamounts', 'metalTabs'
+            'totalpweightb', 'totalamountb', 'totalpweights', 'totalamounts', 'metalTabs',
+            'showOzRate', 'exchange_accuracy'
         ));
     }
 }

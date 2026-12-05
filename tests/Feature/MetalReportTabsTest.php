@@ -306,6 +306,33 @@ class MetalReportTabsTest extends TestCase
         $this->assertSame('Fixing Report — MRT Silver', $silver->instance()->getTitle());
     }
 
+    /** Rate (Ounce) column (2026-12-05): on the Gold tab only, other metals are priced per gram. */
+    public function test_the_fixing_report_shows_the_ounce_rate_on_the_gold_tab_in_both_uis(): void
+    {
+        DB::table('tbl_fix_metal')->where('fixingrefnumber', 'MRT-FIX-G')->update(['metalozrate' => 2650.25]);
+        $oz = number_format(2650.25, \App\Filament\Support\TransactionMath::exchangeRateAccuracy());
+        $range = 'fromdate=01/03/2026&todate=31/03/2026';
+
+        $this->actingAs($this->admin)->get('/fixingreport?'.$range)
+            ->assertOk()->assertSee('<th>Rate (Ounce)</th>', false)->assertSee($oz.' <b>$</b>', false);
+        // (global modals carry the words "Rate (Ounce)" too: check the column header)
+        $this->actingAs($this->admin)->get('/fixingreport?'.$range.'&metal=metal-'.$this->silver)
+            ->assertOk()->assertDontSee('<th>Rate (Ounce)</th>', false);
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $filters = ['filters' => ['fromdate' => '2026-03-01', 'todate' => '2026-03-31']];
+
+        $gold = Livewire::actingAs($this->admin)->test(FixingReport::class, $filters)->assertSee('Rate (Ounce)');
+        $row = collect($gold->instance()->report()['rows'])->firstWhere('ref', 'MRT-FIX-G');
+        $this->assertSame($oz.' <b>$</b>', $row['ozrate']);
+
+        Livewire::withQueryParams(['metal' => 'metal-'.$this->silver])
+            ->actingAs($this->admin)
+            ->test(FixingReport::class, $filters)
+            ->assertSee('MRT-FIX-S')
+            ->assertDontSee('Rate (Ounce)');
+    }
+
     // ------------------------------------------------------------------ Stock Aging
 
     public function test_the_classic_stock_aging_has_a_tab_per_metal(): void

@@ -85,6 +85,9 @@
                     <th>Party</th>
                     <th>Memo</th>
                     <th>P.Weight </th>
+                    @if ($showOzRate)
+                    <th>Rate (Ounce)</th>
+                    @endif
                     <th>Amount</th>
                     <th>Creator</th>
                     <th>Branch</th>
@@ -103,6 +106,9 @@
                             <td>{{ fetchpartyname($rowfixing->party) }}</td>
                             <td>{{ $rowfixing->memo }}</td>
                             <td data-sort="{{ $rowfixing->pweight }}">{{ number_format((float) $rowfixing->pweight, $weight_accuracy) }} <b>g</b></td>
+                            @if ($showOzRate)
+                            <td data-sort="{{ $rowfixing->metalozrate }}">{{ number_format((float) $rowfixing->metalozrate, $exchange_accuracy) }} <b>$</b></td>
+                            @endif
                             <td data-sort="{{ $rowfixing->amount }}">{{ number_format((float) $rowfixing->amount, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowfixing->currency) }}</b></td>
                             <td>{{ fetchusername($rowfixing->creator) }}</td>
                             <td><b>{{ fetchbranchname($rowfixing->branch) }}</b></td>
@@ -189,11 +195,11 @@ $(document).ready (function (){
         "order": [],
 
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : title, footer : true  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : title, footer : true   },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : title, footer : true  },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : title, footer : true   },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title : title, footer : true   }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: ':not(:last-child)'}, title : title, footer : true  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: ':not(:last-child)'}, title : title, footer : true   },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: ':not(:last-child)'}, title : title, footer : true  },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: ':not(:last-child)'}, title : title, footer : true   },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: ':not(:last-child)'}, title : title, footer : true   }
 ]
     });
 

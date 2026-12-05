@@ -5,9 +5,11 @@ namespace App\Filament\Pages\Reports;
 use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\FixMetals\FixMetalResource;
+use App\Filament\Support\TransactionMath;
 use App\Services\MetalLedgerService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -33,6 +35,9 @@ use UnitEnum;
  * Added with the metal types: a tab per metal the branch trades (?metal=, Support\HasMetalTabs, no
  * "All metals": grams of different metals are never added up), rows and totals of that metal only;
  * a fixing raised from a mixed invoice / bill with that metal's part (MetalLedgerService::fixingsOf()).
+ *
+ * Added 2026-12-05: a "Rate (Ounce)" column (tbl_fix_metal.metalozrate, USD per ounce, exchange-rate
+ * accuracy, like the fixing's own view page) on the Gold tab only: other metals are priced per gram.
  */
 class FixingReport extends ReportPage
 {
@@ -92,6 +97,7 @@ class FixingReport extends ReportPage
     {
         $weightAccuracy = self::weightAccuracy();
         $amountAccuracy = self::amountAccuracy();
+        $exchangeAccuracy = TransactionMath::exchangeRateAccuracy();
 
         $fromdate = todbdate($getfromdate, '1970-01-01');
         $todate = todbdate($gettodate, date('Y-m-d'));
@@ -137,6 +143,7 @@ class FixingReport extends ReportPage
                 'party' => (string) fetchpartyname($rowfixing->party),
                 'memo' => (string) $rowfixing->memo,
                 'pweight' => number_format((float) $rowfixing->pweight, $weightAccuracy).' <b>g</b>',
+                'ozrate' => number_format((float) $rowfixing->metalozrate, $exchangeAccuracy).' <b>$</b>',
                 'amount' => number_format((float) $rowfixing->amount, $amountAccuracy).' <b>'.$abb($rowfixing->currency).'</b>',
                 'creator' => (string) fetchusername($rowfixing->creator),
                 'branch' => (string) fetchbranchname($rowfixing->branch),
@@ -175,6 +182,7 @@ class FixingReport extends ReportPage
                 TextColumn::make('party')->label('Party')->wrap(),
                 TextColumn::make('memo')->label('Memo')->wrap(),
                 self::cell('pweight', 'P.Weight')->alignEnd(),
+                self::cell('ozrate', 'Rate (Ounce)')->alignEnd()->visible(fn (): bool => Metal::isGold($this->metalId())),
                 self::cell('amount', 'Amount')->alignEnd(),
                 TextColumn::make('creator')->label('Creator'),
                 TextColumn::make('branch')->label('Branch')->weight('bold'),
