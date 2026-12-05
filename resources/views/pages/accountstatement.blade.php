@@ -76,6 +76,7 @@
                 <tr>
                     <th>Date</th>
                     <th>Type</th>
+                    <th>Party Name / Account Name</th>
                     <th>ID</th>
                     <th>Memo</th>
 
@@ -93,6 +94,7 @@
                             <td>Opening Balance</td>
                             <td>-</td>
                             <td>-</td>
+                            <td>-</td>
 
                             <td class="currencydebit"><font color="green">{{ number_format($opening['currency_debit'], $amount_accuracy) }} <b>{{ $currencyabb }}</b></font></td>
                             <td class="currencycredit"><font color="red">{{ number_format($opening['currency_credit'], $amount_accuracy) }} <b>{{ $currencyabb }}</b></font></td>
@@ -104,6 +106,7 @@
                   <tr>
                             <td data-sort="{{ strtotime($r['date']) }}"><font color="red"><b>{{ date("d/M/Y", strtotime($r['date'])) }}<b></font></td>
                             <td>{{ $r['type'] }}</td>
+                            <td>{{ $r['name'] }}</td>
                             <td><b>{{ $r['id'] }}</b></td>
                             <td>{{ $r['memo'] }}</td>
 
@@ -124,7 +127,7 @@
 
 
                     <tr>
-                    <th colspan="6"></th>
+                    <th colspan="7"></th>
                     <th colspan="1" style="text-align:center">{{ number_format($balance[1], $amount_accuracy) }} <b>{{ $currencyabb }}</b></th>
                     <th></th>
 
@@ -165,11 +168,11 @@ $(document).ready (function (){
         dom: 'Bfrtip',
         paging : false,
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : "{{ $title }}", footer : true },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : "{{ $title }}", footer : true  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : "{{ $title }}", footer : true },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : "{{ $title }}", footer : true },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6]}, title : "{{ $title }}", footer : true  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title : "{{ $title }}", footer : true },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title : "{{ $title }}", footer : true  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title : "{{ $title }}", footer : true },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title : "{{ $title }}", footer : true },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7]}, title : "{{ $title }}", footer : true  }
 ]
     });
 

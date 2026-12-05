@@ -168,6 +168,7 @@ class AccountStatement extends Page implements HasTable
                     ->color('danger')
                     ->formatStateUsing(fn ($state) => $state === null ? '-' : LegacyList::fmtDate($state)),
                 TextColumn::make('type')->label('Type')->wrap(),
+                TextColumn::make('name')->label('Party Name / Account Name')->wrap(),
                 TextColumn::make('doc_id')->label('ID')->weight('bold'),
                 TextColumn::make('memo')->label('Memo')->wrap(),
                 TextColumn::make('currency_debit')->label('Currency Debit')->color('success')->html()
@@ -308,6 +309,7 @@ class AccountStatement extends Page implements HasTable
         $rows[] = [
             'date' => null,
             'type' => 'Opening Balance',
+            'name' => '-',
             'doc_id' => '-',
             'memo' => '-',
             'currency_debit' => $currency_debit,
@@ -336,6 +338,31 @@ class AccountStatement extends Page implements HasTable
     }
 
     /**
+     * "Party Name / Account Name" column (added 2026-12-05): who is on the other side of a row —
+     * the party when the document has one, else the other account (QuickBooks "Name" / "Split"),
+     * e.g. the payee of a cheque, the other bank of a transfer, the other side of a journal.
+     * Shared with the Classic page (AccountstatementController); names are looked up once per id.
+     */
+    public static function counterparty(int|string|null $party, int|string|null $account): string
+    {
+        static $parties = [];
+        static $accounts = [];
+
+        if ((int) $party > 0) {
+            return $parties[(int) $party] ??= trim((string) fetchpartyname($party));
+        }
+        if ((int) $account > 0) {
+            return $accounts[(int) $account] ??= (function () use ($account): string {
+                $row = DB::table('tbl_account')->where('id', (int) $account)->first(['name', 'code']);
+
+                return $row ? AccountCodes::label($row->code ?? null, (string) $row->name) : '';
+            })();
+        }
+
+        return '';
+    }
+
+    /**
      * The ledger rows in the exact order accountstatement.php emitted them.
      *
      * @param  array{0: string, 1: string}  $range
@@ -346,7 +373,7 @@ class AccountStatement extends Page implements HasTable
         $rows = [];
 
         $add = function (array $r) use (&$rows) {
-            $rows[] = array_merge(['currency_debit' => 0.0, 'currency_credit' => 0.0, 'edit_url' => null, 'memo' => ''], $r);
+            $rows[] = array_merge(['currency_debit' => 0.0, 'currency_credit' => 0.0, 'edit_url' => null, 'memo' => '', 'name' => ''], $r);
         };
         // the panel page of the record (App\Support\PanelLink): Classic is not linked from the panel
         $editUrl = fn (string $page, $rid): ?string => ($rid === '' || $rid === null) ? null : PanelLink::panelPage($page, (int) $rid);
@@ -356,6 +383,7 @@ class AccountStatement extends Page implements HasTable
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
                 'date' => $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (To)', 'doc_id' => $rowexpensemain->id ?? '', 'memo' => $rowexpense->memo,
+                'name' => self::counterparty($rowexpense->party, $rowexpense->expense_account),
                 'currency_credit' => (float) $rowexpense->total,
                 'edit_url' => $editUrl('editexpense', $rowexpensemain->id ?? ''),
             ]);
@@ -366,6 +394,7 @@ class AccountStatement extends Page implements HasTable
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
                 'date' => $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (From)', 'doc_id' => $rowexpense->id, 'memo' => $rowexpense->memo,
+                'name' => self::counterparty($rowexpense->party, $rowexpense->bank_account),
                 'currency_debit' => (float) $rowexpense->total,
                 'edit_url' => $editUrl('editexpense', $rowexpensemain->id ?? ''),
             ]);
@@ -373,7 +402,8 @@ class AccountStatement extends Page implements HasTable
 
         // Currency Transaction
         foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('bank_account', $id)->get() as $rowcurrencytransaction) {
-            $r = ['date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'doc_id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit_url' => $editUrl('edittransactionc', $rowcurrencytransaction->id)];
+            $r = ['date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'doc_id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit_url' => $editUrl('edittransactionc', $rowcurrencytransaction->id),
+                'name' => self::counterparty($rowcurrencytransaction->party, 0)];
             $type = '';
             if ((int) $rowcurrencytransaction->type == 1) {
                 $r['currency_debit'] = (float) $rowcurrencytransaction->amount;
@@ -392,7 +422,8 @@ class AccountStatement extends Page implements HasTable
                 $q->where('from_bank_account', $id)->orWhere('to_bank_account', $id);
             })->get();
         foreach ($transfers as $rowbanktransfer) {
-            $r = ['date' => $rowbanktransfer->date, 'time' => $rowbanktransfer->created_at, 'doc_id' => $rowbanktransfer->id, 'memo' => $rowbanktransfer->memo, 'edit_url' => $editUrl('edittransferbt', $rowbanktransfer->id)];
+            $r = ['date' => $rowbanktransfer->date, 'time' => $rowbanktransfer->created_at, 'doc_id' => $rowbanktransfer->id, 'memo' => $rowbanktransfer->memo, 'edit_url' => $editUrl('edittransferbt', $rowbanktransfer->id),
+                'name' => self::counterparty(0, (int) $rowbanktransfer->from_bank_account === $id ? $rowbanktransfer->to_bank_account : $rowbanktransfer->from_bank_account)];
             $type = '';
             if ((int) $rowbanktransfer->from_bank_account == $id) {
                 $r['currency_debit'] = (float) $rowbanktransfer->amount;
@@ -409,6 +440,7 @@ class AccountStatement extends Page implements HasTable
         foreach (DB::table('tbl_loan')->whereBetween('date', $range)->where('bank', $id)->get() as $rowloan) {
             $add([
                 'date' => $rowloan->date, 'type' => 'Loan Given', 'doc_id' => $rowloan->id, 'memo' => $rowloan->memo,
+                'name' => self::counterparty($rowloan->party, 0),
                 'currency_credit' => (float) $rowloan->amount,
             ]);
         }
@@ -417,6 +449,7 @@ class AccountStatement extends Page implements HasTable
         foreach (DB::table('tbl_loan_repayment')->whereBetween('date', $range)->where('bank', $id)->get() as $rowloan) {
             $add([
                 'date' => $rowloan->date, 'type' => 'Loan Repayment', 'doc_id' => $rowloan->id, 'memo' => $rowloan->memo ?? '',
+                'name' => self::counterparty(DB::table('tbl_loan')->where('id', $rowloan->loan_id)->value('party'), 0),
                 'currency_debit' => (float) $rowloan->amount,
             ]);
         }
@@ -425,6 +458,7 @@ class AccountStatement extends Page implements HasTable
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('from_account', $id)->where('from_party', 0)->get() as $rowjournal) {
             $add([
                 'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (From)', 'doc_id' => $rowjournal->id, 'memo' => $rowjournal->memo,
+                'name' => self::counterparty($rowjournal->to_party, $rowjournal->to_account),
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit_url' => $editUrl('editjournal', $rowjournal->id),
             ]);
@@ -434,6 +468,7 @@ class AccountStatement extends Page implements HasTable
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('to_account', $id)->where('to_party', 0)->get() as $rowjournal) {
             $add([
                 'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (To)', 'doc_id' => $rowjournal->id, 'memo' => $rowjournal->memo,
+                'name' => self::counterparty($rowjournal->from_party, $rowjournal->from_account),
                 'currency_credit' => (float) $rowjournal->amount,
                 'edit_url' => $editUrl('editjournal', $rowjournal->id),
             ]);

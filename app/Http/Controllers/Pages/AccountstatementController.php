@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Pages\Reports\AccountStatement;
 use App\Models\Account;
 use App\Support\AccountCodes;
 use App\Support\Legacy;
@@ -73,7 +74,7 @@ class AccountstatementController extends PageController
         // ---- ledger rows (legacy order) ----
         $rows = [];
         $add = function (array $r) use (&$rows) {
-            $rows[] = array_merge(['currency_debit' => 0, 'currency_credit' => 0, 'edit' => ''], $r);
+            $rows[] = array_merge(['currency_debit' => 0, 'currency_credit' => 0, 'edit' => '', 'name' => ''], $r);
         };
         $editbtn = function (string $page, $rid): string {
             return '<a href="'.url('/'.$page.'?id='.$rid).'"  class="btn btn-warning" target="_blank"><i  style="color:#ffffff" class="fas fa-edit"></i></a>';
@@ -84,6 +85,7 @@ class AccountstatementController extends PageController
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
                 'date' => $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (To)', 'id' => $rowexpensemain->id ?? '', 'memo' => $rowexpense->memo,
+                'name' => AccountStatement::counterparty($rowexpense->party, $rowexpense->expense_account),
                 'currency_credit' => (float) $rowexpense->total,
                 'edit' => $editbtn('editexpense', $rowexpensemain->id ?? ''),
             ]);
@@ -94,6 +96,7 @@ class AccountstatementController extends PageController
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
                 'date' => $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (From)', 'id' => $rowexpense->id, 'memo' => $rowexpense->memo,
+                'name' => AccountStatement::counterparty($rowexpense->party, $rowexpense->bank_account),
                 'currency_debit' => (float) $rowexpense->total,
                 'edit' => $editbtn('editexpense', $rowexpensemain->id ?? ''),
             ]);
@@ -101,7 +104,8 @@ class AccountstatementController extends PageController
 
         // Currency Transaction
         foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('bank_account', $id)->get() as $rowcurrencytransaction) {
-            $r = ['date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit' => $editbtn('edittransactionc', $rowcurrencytransaction->id)];
+            $r = ['date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit' => $editbtn('edittransactionc', $rowcurrencytransaction->id),
+                'name' => AccountStatement::counterparty($rowcurrencytransaction->party, 0)];
             $type = '';
             if ((int) $rowcurrencytransaction->type == 1) {
                 $r['currency_debit'] = (float) $rowcurrencytransaction->amount;
@@ -120,7 +124,8 @@ class AccountstatementController extends PageController
                 $q->where('from_bank_account', $id)->orWhere('to_bank_account', $id);
             })->get();
         foreach ($transfers as $rowbanktransfer) {
-            $r = ['date' => $rowbanktransfer->date, 'time' => $rowbanktransfer->created_at, 'id' => $rowbanktransfer->id, 'memo' => $rowbanktransfer->memo, 'edit' => $editbtn('edittransferbt', $rowbanktransfer->id)];
+            $r = ['date' => $rowbanktransfer->date, 'time' => $rowbanktransfer->created_at, 'id' => $rowbanktransfer->id, 'memo' => $rowbanktransfer->memo, 'edit' => $editbtn('edittransferbt', $rowbanktransfer->id),
+                'name' => AccountStatement::counterparty(0, (int) $rowbanktransfer->from_bank_account === (int) $id ? $rowbanktransfer->to_bank_account : $rowbanktransfer->from_bank_account)];
             $type = '';
             if ((int) $rowbanktransfer->from_bank_account == $id) {
                 $r['currency_debit'] = (float) $rowbanktransfer->amount;
@@ -137,6 +142,7 @@ class AccountstatementController extends PageController
         foreach (DB::table('tbl_loan')->whereBetween('date', $range)->where('bank', $id)->get() as $rowloan) {
             $add([
                 'date' => $rowloan->date, 'type' => 'Loan Given', 'id' => $rowloan->id, 'memo' => $rowloan->memo,
+                'name' => AccountStatement::counterparty($rowloan->party, 0),
                 'currency_credit' => (float) $rowloan->amount,
                 'edit' => null,
             ]);
@@ -145,7 +151,8 @@ class AccountstatementController extends PageController
         // Loan Repayment (no edit cell in legacy)
         foreach (DB::table('tbl_loan_repayment')->whereBetween('date', $range)->where('bank', $id)->get() as $rowloan) {
             $add([
-                'date' => $rowloan->date, 'type' => 'Loan Repayment', 'id' => $rowloan->id, 'memo' => $rowloan->memo ?? '', // tbl_loan_repayment has no memo column (legacy notice -> blank)
+                'date' => $rowloan->date, 'type' => 'Loan Repayment', 'id' => $rowloan->id, 'memo' => $rowloan->memo ?? '',
+                'name' => AccountStatement::counterparty(DB::table('tbl_loan')->where('id', $rowloan->loan_id)->value('party'), 0), // tbl_loan_repayment has no memo column (legacy notice -> blank)
                 'currency_debit' => (float) $rowloan->amount,
                 'edit' => null,
             ]);
@@ -155,6 +162,7 @@ class AccountstatementController extends PageController
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('from_account', $id)->where('from_party', 0)->get() as $rowjournal) {
             $add([
                 'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (From)', 'id' => $rowjournal->id, 'memo' => $rowjournal->memo,
+                'name' => AccountStatement::counterparty($rowjournal->to_party, $rowjournal->to_account),
                 'currency_debit' => (float) $rowjournal->amount,
                 'edit' => $editbtn('editjournal', $rowjournal->id),
             ]);
@@ -164,6 +172,7 @@ class AccountstatementController extends PageController
         foreach (DB::table('tbl_journal')->whereBetween('date', $range)->where('to_account', $id)->where('to_party', 0)->get() as $rowjournal) {
             $add([
                 'date' => $rowjournal->date, 'time' => $rowjournal->created_at, 'type' => 'Journal (To)', 'id' => $rowjournal->id, 'memo' => $rowjournal->memo,
+                'name' => AccountStatement::counterparty($rowjournal->from_party, $rowjournal->from_account),
                 'currency_credit' => (float) $rowjournal->amount,
                 'edit' => $editbtn('editjournal', $rowjournal->id),
             ]);
