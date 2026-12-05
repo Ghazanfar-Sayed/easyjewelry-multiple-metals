@@ -489,7 +489,7 @@
                 // Report Center (Transaction Search, added after the port, is allowed by viewparties.php)
                 'reportsfinancial'     => $page(['profitandlosssheet', 'companybalancesheet']) || ($allBranches && $page(['assetsandliabilities', 'balancesheet1'])),
                 'reportssales'         => $page([...$salesReports, ...$purchaseReports]),
-                'reportsstock'         => $page(['viewitems', 'stockaging', 'fixingreport']),
+                'reportsstock'         => $page(['viewitems', 'stockaging', 'fixingreport', 'nonbarcodestockbypurity']),
                 'reportsaccountant'    => $page(['partybalances', 'accountbalances', 'profitandlosssheet', 'viewparties']) || $isAdmin,
                 // Report Center > Opening Balances (added after the port: the opening balance reports, EnsureAllowedUrl::ANY_OF)
                 'reportsopenings'      => $page(['partyopenings', 'accountopenings', 'openmetal', 'viewopeningsm']),
@@ -1766,6 +1766,16 @@
                     </a>
                   </li>
                   @endif
+                  {{-- Non-barcode Stock by Purity (added after the port, App\Services\NonBarcodeStockByPurityService) --}}
+                  @if ($page('nonbarcodestockbypurity'))
+                  <li class="nav-item">
+                    <a href="{{ url('/nonbarcodestockbypurity') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Non-barcode Stock by Purity</p>
+                    </a>
+                  </li>
+                  @endif
+                  {{-- end Non-barcode Stock by Purity --}}
                   @if ($page('fixingreport'))
                   <li class="nav-item">
                     <a href="{{ url('/fixingreport') }}" class="nav-link">
