@@ -108,6 +108,18 @@ class AccountResource extends Resource
             ->all();
     }
 
+    /** Editing: the detail types of the account's own type (its type never changes), and the one it has now. */
+    public static function editSubAccountOptions(Account $account): array
+    {
+        $options = self::subAccountOptions((int) $account->type);
+        $current = (int) $account->parentcategory;
+        if ($current !== (int) $account->type && ! isset($options[$current])) {
+            $options += array_intersect_key(self::subAccountOptions(), [$current => true]);
+        }
+
+        return $options;
+    }
+
     /** id => abbreviation, as fetchselectoption($pdo,"tbl_currency","id","currency_abbreviation"). */
     public static function currencyOptions(): array
     {

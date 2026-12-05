@@ -3,18 +3,23 @@
 namespace App\Filament\Resources\Accounts\Schemas;
 
 use App\Filament\Resources\Accounts\AccountResource;
+use App\Filament\Resources\SubAccounts\SubAccountResource;
 use App\Models\Account;
 use App\Models\Party;
+use App\Models\SubAccount;
 use App\Support\AccountCodes;
 use App\Support\Legacy;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Validation\Rules\Unique;
 
 /**
@@ -32,6 +37,9 @@ use Illuminate\Validation\Rules\Unique;
  * for the chosen type only), and "Is sub-account" with the parent account (tbl_account.parent_account):
  * an account of the same type and branch, at most Account::MAX_DEPTH levels deep. Unlike the type,
  * the parent can still change on edit, to anything but the account itself or its own sub-accounts.
+ *
+ * The "+" of the Detail Type select adds a detail type without leaving the form (QuickBooks "+ Add new");
+ * editing, the detail type can still change, within the account's own type (Account::detailTypeError()).
  *
  * Adding an account also takes its opening (QuickBooks "Opening balance ... as of"): the signed
  * amount (currency_opening_balance), its date (opening_edit_date, the opening's date shown on Account
@@ -63,8 +71,11 @@ class AccountForm
 
                 Select::make('subaccount')
                     ->label('Detail Type (optional)')
-                    // the chosen type's detail types; all of them, with their type, while none is chosen
-                    ->options(fn (Get $get) => AccountResource::subAccountOptions($get('subaccount') ? null : $get('type')))
+                    // the chosen type's detail types; all of them, with their type, while none is chosen.
+                    // Editing: the account type is fixed, so only its own detail types (QuickBooks).
+                    ->options(fn (Get $get, string $operation, ?Account $record) => $operation === 'edit' && $record
+                        ? AccountResource::editSubAccountOptions($record)
+                        : AccountResource::subAccountOptions($get('subaccount') ? null : $get('type')))
                     ->placeholder('None: the account type itself')
                     ->live()
                     ->afterStateUpdated(function (Set $set, $state): void {
@@ -72,7 +83,26 @@ class AccountForm
                             $set('type', Account::subAccountType($state));
                         }
                     })
-                    ->disabled(fn (string $operation): bool => $operation === 'edit')
+                    ->rule(fn (string $operation, ?Account $record) => function (string $attribute, $value, \Closure $fail) use ($operation, $record): void {
+                        if ($operation === 'edit' && $record && ($error = Account::detailTypeError((int) $record->type, $value, $record->parentcategory))) {
+                            $fail($error);
+                        }
+                    })
+                    // QuickBooks "+ Add new" in the Detail Type list: add one without leaving the account
+                    ->createOptionForm(fn (string $operation, ?Account $record): array => self::detailTypeFields($operation, $record))
+                    ->createOptionUsing(fn (array $data, string $operation, ?Account $record): int => self::addDetailType($data, $operation, $record))
+                    ->createOptionModalHeading('Add detail type')
+                    ->createOptionAction(fn (Action $action) => $action
+                        ->tooltip('Add a new detail type')
+                        ->fillForm(fn (Select $component, ?Account $record): array => [
+                            'type' => $record ? (int) $record->type : ($component->makeGetUtility()('type') ?: null),
+                        ])
+                        ->visible(fn (): bool => self::canAddDetailType()))
+                    ->helperText(fn (string $operation, ?Account $record): ?string => self::canAddDetailType() && ! self::detailTypeLocked($operation, $record)
+                        ? 'Not in the list? Click + to add a new detail type right here.'
+                        : null)
+                    // a Shareholders account has none; any other account may change it within its own type
+                    ->disabled(fn (string $operation, ?Account $record): bool => self::detailTypeLocked($operation, $record))
                     ->dehydrated(),
 
                 TextInput::make('name')
@@ -201,6 +231,70 @@ class AccountForm
                         && Party::shareholderOptions($get('branch')) !== [])
                     ->columnSpanFull(),
             ]);
+    }
+
+    /** The account's detail type is fixed only for a Shareholders account (editing it). */
+    private static function detailTypeLocked(string $operation, ?Account $record): bool
+    {
+        return $operation === 'edit' && ($record?->isShareholders() ?? false);
+    }
+
+    /** Adding a detail type is the Detail Types page's create permission (account.create). */
+    private static function canAddDetailType(): bool
+    {
+        return SubAccountResource::canCreate();
+    }
+
+    /**
+     * The "Add detail type" modal of the Detail Type select: the fields of the Detail Types page.
+     * The type starts on the form's type; editing an account it is the account's own type and fixed.
+     */
+    private static function detailTypeFields(string $operation, ?Account $record): array
+    {
+        $locked = $operation === 'edit' && $record !== null;
+
+        return [
+            TextInput::make('name')
+                ->label('Name')
+                ->required()
+                ->maxLength(200)
+                ->unique(
+                    table: 'tbl_subaccount',
+                    column: 'name',
+                    ignoreRecord: false, // the record is the account, not a detail type
+                    modifyRuleUsing: fn (Unique $rule, Get $get) => $rule->where('type', $locked ? (int) $record->type : (int) $get('type')),
+                )
+                ->validationMessages(['unique' => SubAccount::DUPLICATE]),
+
+            Select::make('type')
+                ->label('Account Type')
+                ->options(fn () => $locked
+                    ? [(int) $record->type => accounttypename($record->type)]
+                    : SubAccountResource::typeOptions())
+                ->in($locked ? [(int) $record->type] : SubAccountResource::TYPE_OPTION_CODES)
+                ->required()
+                ->live()
+                ->helperText($locked ? 'An account keeps its type: the new detail type is of the same type.' : null)
+                ->disabled($locked)
+                ->dehydrated(),
+        ];
+    }
+
+    /** Saves the new detail type (tbl_subaccount); the select then shows it chosen. */
+    private static function addDetailType(array $data, string $operation, ?Account $record): int
+    {
+        abort_unless(self::canAddDetailType(), 403);
+
+        $type = $operation === 'edit' && $record ? (int) $record->type : (int) ($data['type'] ?? 0);
+        $added = SubAccount::addInline((string) ($data['name'] ?? ''), $type);
+
+        if (is_string($added)) {
+            Notification::make()->danger()->title($added)->send();
+
+            throw new Halt;
+        }
+
+        return $added;
     }
 
     /** The opening fields show on the add form, for any type but Shareholders. */

@@ -30,21 +30,27 @@ class ModaleditaccountController extends Controller
             return back();
         }
 
-        $typeeditaccount = (string) $request->input('typeeditaccount');
+        $typeeditaccount = trim((string) $request->input('typeeditaccount'));
         $current = DB::table('tbl_account')->where('id', $id)->first();
-        $currenttype = $current && (int) $current->type !== (int) $current->parentcategory ? Account::subAccountType($current->parentcategory) : null;
+        if (! $current) {
+            return back();
+        }
 
-        // an account under a sub account stays there, with the sub account's type
-        if ($currenttype !== null) {
-            $type = $currenttype;
-            $parentcategory = $current->parentcategory;
-            // "type-subaccountid" selects a sub account, a plain number a main category.
+        // QuickBooks: the account type never changes; the detail type may, to another detail type of
+        // the same type ("type-subaccountid") or to none (the plain type). A type the select does not
+        // offer (Sales Income) posts nothing: the account keeps what it has.
+        $type = (int) $current->type;
+        if ($typeeditaccount === '') {
+            $parentcategory = (int) $current->parentcategory;
         } elseif (substr_count($typeeditaccount, '-') > 0) {
-            $parentcategory = explode('-', $typeeditaccount)[1];
-            $type = Account::subAccountType($parentcategory) ?? explode('-', $typeeditaccount)[0];
+            $parentcategory = (int) explode('-', $typeeditaccount)[1];
+            if ($error = Account::detailTypeError($type, $parentcategory, $current->parentcategory)) {
+                return swal_redirect('Please try again !', $error);
+            }
+        } elseif ((int) $typeeditaccount === $type) {
+            $parentcategory = $type;
         } else {
-            $type = $typeeditaccount;
-            $parentcategory = $typeeditaccount;
+            return swal_redirect('Please try again !', 'An account keeps its type ('.accounttypename($type).'): choose one of its detail types or none');
         }
 
         if ((int) $type === Account::SHAREHOLDERS) {

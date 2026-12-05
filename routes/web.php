@@ -73,6 +73,7 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
     // closing.date: the writers of App\Support\ClosingDateRules need the closing-date password in a closed period
     Route::prefix('ajax')->name('ajax.')->middleware('closing.date')->group(function () {
         Route::post('/ajaxclosingcheck', [AjaxController::class, 'ajaxclosingcheck'])->name('ajaxclosingcheck');
+        Route::post('/ajaxadddetailtype', [AjaxController::class, 'ajaxadddetailtype'])->name('ajaxadddetailtype');
         Route::match(['get', 'post'], '/ajaxdelete', [AjaxController::class, 'ajaxdelete'])->name('ajaxdelete');
         Route::post('/ajaxvoid', [AjaxController::class, 'ajaxvoid'])->name('ajaxvoid'); // FTA plan R1.6
         Route::match(['get', 'post'], '/ajaxdeleteattachment', [AjaxController::class, 'ajaxdeleteattachment'])->name('ajaxdeleteattachment');
