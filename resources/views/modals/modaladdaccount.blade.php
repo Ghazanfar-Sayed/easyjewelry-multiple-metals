@@ -196,6 +196,17 @@ $(document).ready(function () {
   }
 
   $('#typeaddaccount, #branchaddaccount, #issubaddaccount').on('change', filterparentaddaccount);
+
+  // PORT-ERA ADDITION: an "Add Account" button on a document page (partials/add-account-button)
+  // carries the account type its select lists (data-account-type: 1 = the cheque's Bank, 2 = a
+  // cheque line's Account): preselect it so the new account shows in that select's list
+  $('#addaccountmodal').on('show.bs.modal', function (e) {
+    var accountType = $(e.relatedTarget).data('account-type');
+    if (accountType) {
+      $('#typeaddaccount').val(String(accountType)).trigger('change');
+    }
+  });
+
   $('#addaccountmodal').on('show.bs.modal', filterparentaddaccount);
 });
 </script>
