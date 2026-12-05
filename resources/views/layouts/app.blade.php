@@ -504,6 +504,10 @@
                 'ai'                   => $page(['aiassistant', 'aiusage', 'aiaudit']),
             ];
 
+            // --- Making Cost report (feature/making-cost-report): also opens the Stock & Metal group
+            $nav['reportsstock'] = $nav['reportsstock'] || $page('makingcostreport');
+            // --- end Making Cost report
+
             $section = [
                 'customers' => $nav['sales'] || $nav['creditnotes'] || $nav['orders'] || $nav['layaway'] || $nav['scheme'] || $nav['loan'] || $nav['parties'] || $nav['reminders'],
                 'suppliers' => $nav['purchases'] || $nav['debitnotes'],
@@ -1763,6 +1767,15 @@
                     <a href="{{ url('/stockaging') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Stock Aging</p>
+                    </a>
+                  </li>
+                  @endif
+                  {{-- Making Cost report (feature/making-cost-report): making of the stock on hand + making purchased --}}
+                  @if ($page('makingcostreport'))
+                  <li class="nav-item">
+                    <a href="{{ url('/makingcostreport') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Making Cost</p>
                     </a>
                   </li>
                   @endif

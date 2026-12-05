@@ -231,6 +231,8 @@ return [
     'signout' => '/admin',
     'stockaging' => '/admin/reports/stock-aging',
     'stockledger' => '/admin/reports/stock-ledger',
+    // Making Cost report (feature/making-cost-report)
+    'makingcostreport' => '/admin/reports/making-cost',
     'systemalerts' => '/admin/system-alerts',
     'systemauditlog' => '/admin/system-audit-log',
     'tradingprofitandloss' => '/admin/reports/profit-and-loss-calculation',
