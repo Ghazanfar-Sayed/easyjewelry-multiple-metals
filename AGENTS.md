@@ -1,16 +1,94 @@
-# Easy Jewelry (Laravel port) — working notes
+# Easy Jewelry (Laravel port) — working notes for coding agents
 
-This is a 1:1 port of the legacy procedural app in `../ej` (same `tbl_*` schema, same URLs without
-`.php`). Read `README.md` for the map between legacy files and Laravel classes, and
-`PORTING_GUIDE.md` for the conventions every page/modal follows.
+This file is the shared rulebook for any coding agent working here (Kimi Code reads `AGENTS.md`; Claude Code reads
+`CLAUDE.md`, which says the same). Keep the two in sync when a rule changes.
 
-* One controller per legacy page in `app/Http/Controllers/Pages` (`viewbill.php` → `ViewbillController`,
-  view `resources/views/pages/viewbill.blade.php`); modals in `resources/views/modals` +
-  `app/Http/Controllers/Modals`; AJAX in `app/Http/Controllers/Ajax/AjaxController.php`.
-* Legacy helper functions keep their names (without `$pdo`) in `app/Support/helpers.php`;
-  per-request legacy variables come from `App\Support\Legacy` and are shared with every view.
-* Never hard-code secrets: `config/legacy.php` ↔ `.env`.
-* Newer legacy files to bring over (pasted in chat or committed in `../ej`): follow
-  `.claude/skills/legacy-sync/SKILL.md` (Classic + Filament); what is already synced is in its `references/sync-log.md`.
-* `php artisan ej:smoke` renders every page as an admin and reports errors (read-only).
-* Development database is `ej_laravel` (a copy of `easyjewelry`); test admin `admin.test@example.com` / `Test1234!`.
+## The app
+
+This is a 1:1 port of the legacy procedural app in `../ej` (same `tbl_*` schema, same URLs without `.php`).
+Read `README.md` for the map between legacy files and Laravel classes, and `PORTING_GUIDE.md` for the conventions
+every page/modal follows.
+
+* Two UIs, and every feature is built in BOTH unless the user says otherwise:
+  * **Classic** (AdminLTE): one controller per legacy page in `app/Http/Controllers/Pages` (`viewbill.php` →
+    `ViewbillController`, view `resources/views/pages/viewbill.blade.php`); modals in `resources/views/modals` +
+    `app/Http/Controllers/Modals`; AJAX in `app/Http/Controllers/Ajax/AjaxController.php`.
+  * **Filament** panel at `/admin` (`app/Filament/...`). It must not depend on Classic routes (Classic can be switched off
+    in Settings; `config/classic_redirects.php` maps Classic URLs to panel pages).
+  * Put shared query/business logic in ONE class used by both UIs.
+* Legacy helper functions keep their names (without `$pdo`) in `app/Support/helpers.php`; per-request legacy variables
+  come from `App\Support\Legacy` and are shared with every view. Permissions: `App\Support\LegacyAccess`,
+  `App\Support\Permissions`.
+* Never hard-code secrets: `config/legacy.php` ↔ `.env`. Never print, copy or commit `.env` values or passwords.
+* Newer legacy files to bring over (pasted in chat or committed in `../ej`): follow `.claude/skills/legacy-sync/SKILL.md`
+  (Classic + Filament); what is already synced is in its `references/sync-log.md`.
+* `php artisan ej:smoke` renders every page as an admin and reports errors (read-only). Use `--only=<route names/paths>`.
+* Development database is `ej_laravel`, filled by the seeders (`database/seeders/README.md`); test admin is the seeded
+  super admin `SEED_ADMIN_EMAIL` (default `superadmin@example.com`, password `SEED_ADMIN_PASSWORD` in `.env`), so run
+  the smoke test as `php artisan ej:smoke --user=superadmin@example.com`. Local site: `http://ej-laravel.test`
+  (Classic) and `http://ej-laravel.test/admin` (Filament).
+* Environment: Windows 11 + Laragon. PHP 8.3 is on PATH; MySQL client:
+  `C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin\mysql.exe -uroot`. When editing files with a script, keep LF line endings.
+
+## Product rules (decided by the user — do not undo)
+
+* **QuickBooks is the inspiration**: check every feature against how QuickBooks does it (flow, layout, names), but
+  **never copy its look**. New pages use the app's own style only: AdminLTE cards/tabs/tables/buttons in Classic,
+  standard Filament components in `/admin`; no new per-page CSS beyond small layout rules. Study existing pages
+  (Trial Balance, Party Openings, Daily Report) and reuse their components.
+* Removed on purpose, never port or re-add: **X Report, Making PnL, Sold Out** reports.
+* **Sales Fixing** (salesfixings, salesfixings1, salesfixing2, salesfixings3, modalsalesfixing, Filament
+  SoldMetalFixings + Fixings/SalesFixings1-3) is switched OFF by commenting out (marker
+  "Sales Fixing switched off 2026-12-05"); do not re-enable unless the user asks.
+* Invoice templates: users may change only the defined options, never the layout (structure stays in Blade).
+* Gold ledger: two separate P&Ls (gold trading vs making) never added together; priced-gold FIFO; refuse short sales.
+* Metal types: one metal per bill / invoice / return; non-gold metals are priced per gram (no ounce rate).
+* The user is new to accounting: for accounting questions or features that post money/gold, use
+  `.claude/skills/accounting-tutor/` — explain why in plain English with small AED / gram examples, compare with
+  QuickBooks, point out gaps kindly.
+
+## How to work
+
+* **Read the shared memory first.** Project history, decisions, branch states and live-site rules are kept in
+  `~/.claude/projects/d--laragon-www-ej-laravel/memory/` (index: `MEMORY.md`, one fact per linked file). It is shared
+  with Claude Code: read the index at the start of a task and the files relevant to it; when you learn a lasting fact or
+  the user decides something, update the matching file (or add one + a one-line pointer in `MEMORY.md`). Never store
+  secrets there.
+* **Ask first when the request is vague**; otherwise act. Give a recommendation, not a survey of options.
+* **Branches**: other sessions work in this same checkout at the same time. Before committing check
+  `git branch --show-current`, `git log -3`, `git reflog -5`, `git status`; stage files by path only, never
+  `git add -A`. Big features get their own branch (and ideally their own worktree with its own `composer install`,
+  never a vendor junction, and its own DB copy `ej_laravel_<task>`). The local site runs branch
+  `local/ej-laravel-site`; merge finished work into it with `--no-ff`.
+* **Never `git push`, never merge into `main`**, unless the user says so. Several branches are local-only on purpose.
+* **Tests** run against the MySQL dev DB (phpunit.xml's sqlite can't load the schema):
+  `APP_ENV=testing APP_CONFIG_CACHE=<tmp>/x-config.php APP_ROUTES_CACHE=<tmp>/x-routes.php APP_EVENTS_CACHE=<tmp>/x-events.php vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Feature/<File>.php`
+  Tests wrap their changes in a transaction and roll back. While building, run only the targeted test files of the
+  area you touched plus `ej:smoke --only=...`; run the full suite (~1,800 tests, ~20 min) ONCE, right before a deploy,
+  on the branch that goes out. 3 known failures are not yours: ChequePaymentModeTest panel credit-party cheque,
+  InvoiceMetalFilamentTest wholesale print, MetalRatesTest dev gold rate. Every new feature gets a feature test.
+* **Servers** (demo.aidevology.com = testing demo; ale / awjb1 / awjb12 = LIVE client sites; ejv2 = testing): deploy
+  only when the user asks, following the runbook `~/.claude/plans/demo-deploy-runbook.md` (archive upload, backup
+  inside the maintenance window, keep the old folder for rollback, ale's placeholder stamp). Live sites: confirm and
+  back up before any write. Never `git pull` on demo/ale, never `source .env` before artisan.
+* **Plans**: when you write a plan, also write it as a self-contained HTML page (light + dark, phone width) and open it.
+* **When you finish a feature**, end with a "Try it yourself" section: the branch, the login, the exact URLs (Classic
+  `http://ej-laravel.test/...` and `http://ej-laravel.test/admin/...`), numbered steps and what the user should see.
+
+## Skills
+
+Project skills live in `.claude/skills/` and are also visible to Kimi Code through `.agents/skills/` (a local
+directory junction to the same folder, not committed): `legacy-sync` (port newer legacy pages), `audit-log` (add an
+audit log to a document type), `accounting-tutor` (explain accounting / review money postings), `graphify`
+(knowledge graph). Load the matching skill's `SKILL.md` before doing that kind of task.
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
