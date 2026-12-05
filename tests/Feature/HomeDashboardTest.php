@@ -11,6 +11,8 @@ use App\Filament\Pages\GeneralSettings;
 use App\Filament\Pages\Reports\BalanceSheet;
 use App\Filament\Pages\Reports\ChartOfAccounts;
 use App\Filament\Pages\Reports\GeneralLedger;
+use App\Filament\Pages\Reports\MakingCost;
+use App\Filament\Pages\Reports\NonBarcodeStockByPurity;
 use App\Filament\Pages\Reports\TradingProfitAndLoss;
 use App\Filament\Pages\Reports\TrialBalance;
 use App\Filament\Pages\Reports\VatReturn;
@@ -131,7 +133,7 @@ class HomeDashboardTest extends TestCase
             $this->assertSame(['opening', 'fixing', 'revaluation'], array_column($centers['metal']['flow'], 'key'), $ui);
             $this->assertSame(['exchange', 'fixings', 'fixingreport', 'metalposition'], array_column($centers['metal']['extras'], 'key'), $ui);
             $this->assertSame(['item', 'transfermetal', 'stocktaking'], array_column($centers['inventory']['flow'], 'key'), $ui);
-            $this->assertSame(['items', 'barcodes', 'branchstock', 'stockledger', 'stockaging'], array_column($centers['inventory']['extras'], 'key'), $ui);
+            $this->assertSame(['items', 'barcodes', 'branchstock', 'stockledger', 'stockaging', 'stockbypurity', 'makingcost'], array_column($centers['inventory']['extras'], 'key'), $ui);
             $this->assertSame(['pnl', 'balancesheet', 'vatreturn'], array_column($centers['company']['flow'], 'key'), $ui);
             $this->assertSame(['trialbalance', 'generalledger', 'transactionsearch', 'reminder', 'settings'], array_column($centers['company']['extras'], 'key'), $ui);
             $this->assertFalse($centers['metal']['arrows'] || $centers['inventory']['arrows'] || $centers['company']['arrows'], $ui);
@@ -151,6 +153,7 @@ class HomeDashboardTest extends TestCase
         $branch = (int) Legacy::visibleBranches()->first()->id;
         foreach (['fixings' => '/viewfixings', 'fixingreport' => '/fixingreport', 'metalposition' => '/profitandlosssheet', 'items' => '/viewitems',
             'barcodes' => '/viewbarcodes', 'branchstock' => '/branch?branch='.$branch, 'stockledger' => '/stockledger', 'stockaging' => '/stockaging',
+            'stockbypurity' => '/nonbarcodestockbypurity', 'makingcost' => '/makingcostreport',
             'stocktaking' => '/newstocktaking?branch=0', 'pnl' => '/tradingprofitandloss', 'balancesheet' => '/balancesheet1', 'vatreturn' => '/vatreturn',
             'trialbalance' => '/trialbalance', 'generalledger' => '/generalledger', 'transactionsearch' => '/transactionsearch', 'settings' => '/generalset'] as $key => $path) {
             $this->assertSame(url($path), $classic[$key]['url'], $key);
@@ -162,7 +165,8 @@ class HomeDashboardTest extends TestCase
         foreach (['fixings' => FixMetalResource::getUrl('index'), 'items' => ItemResource::getUrl('index'), 'barcodes' => BarcodeResource::getUrl('index'),
             'branchstock' => BranchStock::getUrl(['branch' => $branch]), 'transfermetal' => TransferMetal::getUrl(), 'stocktaking' => MetalStocktakingResource::getUrl('create'),
             'pnl' => TradingProfitAndLoss::getUrl(), 'balancesheet' => BalanceSheet::getUrl(), 'vatreturn' => VatReturn::getUrl(),
-            'trialbalance' => TrialBalance::getUrl(), 'generalledger' => GeneralLedger::getUrl(), 'settings' => GeneralSettings::getUrl()] as $key => $url) {
+            'trialbalance' => TrialBalance::getUrl(), 'generalledger' => GeneralLedger::getUrl(), 'settings' => GeneralSettings::getUrl(),
+            'stockbypurity' => NonBarcodeStockByPurity::getUrl(), 'makingcost' => MakingCost::getUrl()] as $key => $url) {
             $this->assertSame($url, $filament[$key]['url'], $key);
             $this->assertNull($filament[$key]['modal'], $key);
         }
@@ -283,6 +287,41 @@ class HomeDashboardTest extends TestCase
         $this->assertStringNotContainsString('#transfermetlamodal"', substr($html, strpos($html, 'ej-hcs')));
         $this->get('/admin')->assertOk()->assertSee(['Metal Center', 'Inventory Center', 'Company Center', 'Fixing Report', 'VAT Return'])
             ->assertDontSee(['Vendor Center', 'Trial Balance', 'Transfer Metal']);
+    }
+
+    public function test_the_inventory_center_hides_stock_by_purity_and_making_cost_from_a_role_without_their_pages(): void
+    {
+        // without the two report pages (page.nonbarcodestockbypurity / page.makingcostreport): the Inventory Center is there, the two icons are not
+        $this->actingAs($this->lowUser('viewitems.php,stockaging.php', []));
+        foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
+            $this->assertSame(['items', 'stockledger', 'stockaging'], array_column(QuickActions::centers($ui)['inventory']['extras'], 'key'), $ui);
+        }
+        $html = (string) $this->get('/home')->assertOk()->getContent();
+        $this->assertStringContainsString('Inventory Center', $html);
+        $this->assertStringNotContainsString(url('/nonbarcodestockbypurity'), $html);
+        $this->assertStringNotContainsString(url('/makingcostreport'), $html);
+        $this->get('/admin')->assertOk()->assertSee('Inventory Center')
+            ->assertDontSee([NonBarcodeStockByPurity::getUrl(), MakingCost::getUrl()]);
+    }
+
+    /** One user per test: the panel logs out a request whose session belongs to another user. */
+    public function test_the_inventory_center_shows_stock_by_purity_and_making_cost_to_a_role_with_their_pages(): void
+    {
+        // with them (page.nonbarcodestockbypurity / page.makingcostreport): both, after Stock Aging
+        $this->actingAs($this->lowUser('viewitems.php,stockaging.php,nonbarcodestockbypurity.php,makingcostreport.php', []));
+        foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
+            $extras = array_column(QuickActions::centers($ui)['inventory']['extras'], null, 'key');
+            $this->assertSame(['items', 'stockledger', 'stockaging', 'stockbypurity', 'makingcost'], array_keys($extras), $ui);
+            $this->assertSame(['Stock by Purity', 'Making Cost'], [$extras['stockbypurity']['label'], $extras['makingcost']['label']], $ui);
+            $this->assertSame($ui === QuickActions::FILAMENT ? ['heroicon-o-square-3-stack-3d', 'heroicon-o-wrench-screwdriver'] : ['fas fa-layer-group', 'fas fa-hammer'],
+                [$extras['stockbypurity']['icon'], $extras['makingcost']['icon']], $ui);
+        }
+        $html = (string) $this->get('/home')->assertOk()->getContent();
+        $this->assertStringContainsString(url('/nonbarcodestockbypurity'), $html);
+        $this->assertStringContainsString(url('/makingcostreport'), $html);
+        $this->get('/admin')->assertOk()->assertSee([NonBarcodeStockByPurity::getUrl(), MakingCost::getUrl(), 'Stock by Purity']);
+        $this->get('/nonbarcodestockbypurity')->assertOk();
+        $this->get('/makingcostreport')->assertOk();
     }
 
     public function test_a_role_with_none_of_their_pages_does_not_get_the_new_centers(): void
@@ -572,6 +611,13 @@ class HomeDashboardTest extends TestCase
         $this->assertLessThan(strpos($html, 'ej-hc-inventory'), strpos($html, 'ej-hc-metal'));
         $this->assertLessThan(strpos($html, 'ej-hc-company'), strpos($html, 'ej-hc-inventory'));
         $this->assertSame(2, substr_count($html, 'ej-hc-arrow"')); // only the Vendor and Customer workflows
+        // the Inventory Center's two stock reports, after Stock Aging
+        $inventory = substr($html, strpos($html, 'ej-hc-inventory'), strpos($html, 'ej-hc-company') - strpos($html, 'ej-hc-inventory'));
+        foreach (['Stock by Purity', 'Making Cost', 'fas fa-layer-group', 'fas fa-hammer', url('/nonbarcodestockbypurity'), url('/makingcostreport')] as $needle) {
+            $this->assertStringContainsString($needle, $inventory);
+        }
+        $this->assertLessThan(strpos($inventory, 'Stock by Purity'), strpos($inventory, 'Stock Aging'));
+        $this->assertLessThan(strpos($inventory, 'Making Cost'), strpos($inventory, 'Stock by Purity'));
 
         // Insights: the four widgets and the branch picker
         $html = (string) $this->get('/insights')->assertOk()->getContent();
@@ -584,7 +630,8 @@ class HomeDashboardTest extends TestCase
         $this->get('/insights/widget/nope')->assertForbidden();
 
         $this->get('/admin')->assertOk()->assertSee(['Vendor Center', 'Customer Center', 'Bank Center', 'Create Invoice', Insights::getUrl(),
-            'Metal Center', 'Inventory Center', 'Company Center', 'Fixing Report', 'Stock Ledger', 'Trial Balance', TransferMetal::getUrl(), GeneralSettings::getUrl()]);
+            'Metal Center', 'Inventory Center', 'Company Center', 'Fixing Report', 'Stock Ledger', 'Trial Balance', TransferMetal::getUrl(), GeneralSettings::getUrl(),
+            'Stock by Purity', 'Making Cost', NonBarcodeStockByPurity::getUrl(), MakingCost::getUrl()]);
         $this->get(Insights::getUrl())->assertOk()->assertSee(['Insights', 'Branch']);
         foreach ([CashBank::class => 'Total in', GoldStock::class => 'Stock value', TodayActivity::class => 'Latest documents', AlertsReminders::class => 'Alerts'] as $widget => $text) {
             Livewire::test($widget, ['pageFilters' => ['branch' => 0]])->assertOk()->assertSee($text);

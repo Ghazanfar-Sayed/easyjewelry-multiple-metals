@@ -10,6 +10,8 @@ use App\Filament\Pages\Reports\BalanceSheet;
 use App\Filament\Pages\Reports\ChartOfAccounts;
 use App\Filament\Pages\Reports\FixingReport;
 use App\Filament\Pages\Reports\GeneralLedger;
+use App\Filament\Pages\Reports\MakingCost;
+use App\Filament\Pages\Reports\NonBarcodeStockByPurity;
 use App\Filament\Pages\Reports\PartyBalances;
 use App\Filament\Pages\Reports\ProfitAndLossSheet;
 use App\Filament\Pages\Reports\PurchaseReport;
@@ -116,7 +118,8 @@ class QuickActions
         'inventory' => [
             'title' => 'Inventory Center', 'header' => 'items', 'arrows' => false,
             'flow' => ['item' => 'Add Item', 'transfermetal' => 'Transfer Metal', 'stocktaking' => 'Stocktaking'],
-            'extras' => ['items' => 'Items', 'barcodes' => 'Barcodes', 'branchstock' => 'Branch Stock', 'stockledger' => 'Stock Ledger', 'stockaging' => 'Stock Aging'],
+            'extras' => ['items' => 'Items', 'barcodes' => 'Barcodes', 'branchstock' => 'Branch Stock', 'stockledger' => 'Stock Ledger', 'stockaging' => 'Stock Aging',
+                'stockbypurity' => 'Stock by Purity', 'makingcost' => 'Making Cost'],
         ],
         'company' => [
             'title' => 'Company Center', 'header' => null, 'arrows' => false,
@@ -244,6 +247,10 @@ class QuickActions
             ...self::branchStock(),
             'stockledger' => self::link('Stock Ledger', 'fas fa-stream', 'heroicon-o-bars-3-bottom-left', ['page' => 'stockledger'], [StockLedger::class]),
             'stockaging' => self::link('Stock Aging', 'fas fa-hourglass-half', 'heroicon-o-clock', ['page' => 'stockaging'], [StockAging::class]),
+            'stockbypurity' => self::link('Stock by Purity', 'fas fa-layer-group', 'heroicon-o-square-3-stack-3d',
+                ['page' => 'nonbarcodestockbypurity', 'allow' => 'nonbarcodestockbypurity'], [NonBarcodeStockByPurity::class]),
+            'makingcost' => self::link('Making Cost', 'fas fa-hammer', 'heroicon-o-wrench-screwdriver',
+                ['page' => 'makingcostreport', 'allow' => 'makingcostreport'], [MakingCost::class]),
 
             // Company Center
             'pnl' => self::link('Profit & Loss', 'fas fa-chart-line', 'heroicon-o-chart-bar', ['page' => 'tradingprofitandloss'], [TradingProfitAndLoss::class]),
