@@ -102,8 +102,12 @@
 
                 <div class="input-group">
                         <select  class="form-control" name="currencyaddaccount" id="currencyaddaccount"   required>
-                        <option value="" disabled selected>Select Currency</option>
-                            {!! fetchselectoption('tbl_currency', 'id', 'currency_abbreviation') !!}
+                        {{-- AED preselected (AccountResource::defaultCurrencyId, same as /admin) --}}
+                        @php($defaultCurrency = \App\Filament\Resources\Accounts\AccountResource::defaultCurrencyId())
+                        <option value="" disabled @selected($defaultCurrency === null)>Select Currency</option>
+                            @foreach (\App\Filament\Resources\Accounts\AccountResource::currencyOptions() as $currencyId => $currencyName)
+                                <option value="{{ $currencyId }}" @selected((int) $currencyId === $defaultCurrency)>{{ $currencyName }}</option>
+                            @endforeach
                         </select>
                         <div class="input-group-append">
                           <span class="input-group-text"><i class="fas fa-money-check-alt" style="color:black"></i></span>

@@ -126,6 +126,18 @@ class AccountResource extends Resource
         return DB::table('tbl_currency')->orderBy('id')->pluck('currency_abbreviation', 'id')->all();
     }
 
+    /**
+     * The currency a new account starts on (both UIs): AED, or the primary currency when there is
+     * no AED row; null when neither exists, so the user still has to pick one.
+     */
+    public static function defaultCurrencyId(): ?int
+    {
+        $id = DB::table('tbl_currency')->where('currency_abbreviation', 'AED')->orderBy('id')->value('id')
+            ?? DB::table('tbl_currency')->where('primary_currency', 1)->orderBy('id')->value('id');
+
+        return $id !== null ? (int) $id : null;
+    }
+
     /** All branches for branch-0 users, otherwise only the user's own branch (legacy modal rule). */
     public static function branchOptions(): array
     {

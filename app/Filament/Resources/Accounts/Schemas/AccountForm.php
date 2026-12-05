@@ -146,6 +146,7 @@ class AccountForm
                 Select::make('currency')
                     ->label('Currency')
                     ->options(fn () => AccountResource::currencyOptions())
+                    ->default(fn () => AccountResource::defaultCurrencyId()) // AED on a new account
                     ->required()
                     ->live()
                     ->disabled(fn (string $operation): bool => $operation === 'edit')
