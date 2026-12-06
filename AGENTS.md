@@ -60,6 +60,11 @@ every page/modal follows.
   `git add -A`. Big features get their own branch (and ideally their own worktree with its own `composer install`,
   never a vendor junction, and its own DB copy `ej_laravel_<task>`). The local site runs branch
   `local/ej-laravel-site`; merge finished work into it with `--no-ff`.
+* **Two versions, two repositories** (since 2026-12-06): the **multiple-metals** version (this checkout's
+  `local/ej-laravel-site`) lives in GitHub `Ghazanfar-Sayed/easyjewelry-mulitple-metals` (git remote `multimetal`,
+  branch `main`); the **single-metal** version stays in `Ghazanfar-Sayed/ej-laravel` (remote `origin`: `main`,
+  `awjb12-old-print`, `awjb1-fix-unfix-bills`, ...). Never push multi-metal work to `origin` or single-metal work to
+  `multimetal`.
 * **Never `git push`, never merge into `main`**, unless the user says so. Several branches are local-only on purpose.
 * **Tests** run against the MySQL dev DB (phpunit.xml's sqlite can't load the schema):
   `APP_ENV=testing APP_CONFIG_CACHE=<tmp>/x-config.php APP_ROUTES_CACHE=<tmp>/x-routes.php APP_EVENTS_CACHE=<tmp>/x-events.php vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Feature/<File>.php`
