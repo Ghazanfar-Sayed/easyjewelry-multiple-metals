@@ -25,8 +25,8 @@ every page/modal follows.
 * `php artisan ej:smoke` renders every page as an admin and reports errors (read-only). Use `--only=<route names/paths>`.
 * Development database is `ej_laravel`, filled by the seeders (`database/seeders/README.md`); test admin is the seeded
   super admin `SEED_ADMIN_EMAIL` (default `superadmin@example.com`, password `SEED_ADMIN_PASSWORD` in `.env`), so run
-  the smoke test as `php artisan ej:smoke --user=superadmin@example.com`. Local site: `http://ej-laravel.test`
-  (Classic) and `http://ej-laravel.test/admin` (Filament).
+  the smoke test as `php artisan ej:smoke --user=superadmin@example.com`. Local site:
+  `http://easyjewelry-multiple-metals.test` (Classic) and `http://easyjewelry-multiple-metals.test/admin` (Filament).
 * Environment: Windows 11 + Laragon. PHP 8.3 is on PATH; MySQL client:
   `C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin\mysql.exe -uroot`. When editing files with a script, keep LF line endings.
 
@@ -58,15 +58,20 @@ every page/modal follows.
 * **Branches**: other sessions work in this same checkout at the same time. Before committing check
   `git branch --show-current`, `git log -3`, `git reflog -5`, `git status`; stage files by path only, never
   `git add -A`. Big features get their own branch (and ideally their own worktree with its own `composer install`,
-  never a vendor junction, and its own DB copy `ej_laravel_<task>`). The local site runs branch
+  never a vendor junction, and its own DB copy `ej_laravel_<task>`). The multi-metal local site runs branch
   `local/ej-laravel-site`; merge finished work into it with `--no-ff`.
-* **Two versions, two repositories** (since 2026-12-06): the **multiple-metals** version (this checkout's
-  `local/ej-laravel-site`) lives in GitHub `Ghazanfar-Sayed/easyjewelry-multiple-metals` (git remote `multimetal`,
-  branch `main`); the **single-metal** version stays in `Ghazanfar-Sayed/ej-laravel` (remote `origin`: `main`,
-  `awjb12-old-print`, `awjb1-fix-unfix-bills`, ...). Never push multi-metal work to `origin` or single-metal work to
-  `multimetal`.
+* **Two versions, two folders, two repositories** (since 2026-12-06):
+  * **multiple metals** (this file's version) = folder `D:\laragon\www\easyjewelry-multiple-metals`, site
+    `http://easyjewelry-multiple-metals.test`, DB `ej_laravel`, branch `local/ej-laravel-site` → GitHub
+    `Ghazanfar-Sayed/easyjewelry-multiple-metals` (git remote `multimetal`, branch `main`).
+  * **single metal** = folder `D:\laragon\www\ej-laravel`, site `http://ej-laravel.test`, DB `ej_laravel_single`,
+    branch `main` → GitHub `Ghazanfar-Sayed/ej-laravel` (remote `origin`: `main`, `awjb12-old-print`,
+    `awjb1-fix-unfix-bills`, ...).
+  * Both folders are worktrees of one git repository. Work on a version in its own folder. Never push multi-metal
+    work to `origin` or single-metal work to `multimetal`.
 * **Never `git push`, never merge into `main`**, unless the user says so. Several branches are local-only on purpose.
-* **Tests** run against the MySQL dev DB (phpunit.xml's sqlite can't load the schema):
+* **Tests** run against the MySQL dev DB of the folder's `.env` (`ej_laravel` here; phpunit.xml's sqlite can't load
+  the schema):
   `APP_ENV=testing APP_CONFIG_CACHE=<tmp>/x-config.php APP_ROUTES_CACHE=<tmp>/x-routes.php APP_EVENTS_CACHE=<tmp>/x-events.php vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/Feature/<File>.php`
   Tests wrap their changes in a transaction and roll back. While building, run only the targeted test files of the
   area you touched plus `ej:smoke --only=...`; run the full suite (~1,800 tests, ~20 min) ONCE, right before a deploy,
@@ -78,7 +83,8 @@ every page/modal follows.
   back up before any write. Never `git pull` on demo/ale, never `source .env` before artisan.
 * **Plans**: when you write a plan, also write it as a self-contained HTML page (light + dark, phone width) and open it.
 * **When you finish a feature**, end with a "Try it yourself" section: the branch, the login, the exact URLs (Classic
-  `http://ej-laravel.test/...` and `http://ej-laravel.test/admin/...`), numbered steps and what the user should see.
+  `http://easyjewelry-multiple-metals.test/...` and `http://easyjewelry-multiple-metals.test/admin/...`; single-metal
+  work: `http://ej-laravel.test/...`), numbered steps and what the user should see.
 
 ## Skills
 

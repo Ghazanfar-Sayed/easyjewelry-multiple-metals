@@ -15,11 +15,16 @@ This is a 1:1 port of the legacy procedural app in `../ej` (same `tbl_*` schema,
 * `php artisan ej:smoke` renders every page as an admin and reports errors (read-only).
 * Development database is `ej_laravel`, filled by the seeders (`database/seeders/README.md`); test admin is the
   seeded super admin `SEED_ADMIN_EMAIL` (default `superadmin@example.com`, password `SEED_ADMIN_PASSWORD` in `.env`),
-  so run the smoke test as `php artisan ej:smoke --user=superadmin@example.com`.
-* Two versions, two repositories (since 2026-12-06): **multiple metals** (`local/ej-laravel-site`) →
-  `Ghazanfar-Sayed/easyjewelry-multiple-metals` (remote `multimetal`, branch `main`); **single metal** →
-  `Ghazanfar-Sayed/ej-laravel` (remote `origin`: `main`, `awjb12-old-print`, `awjb1-fix-unfix-bills`). Never push
-  one version to the other's repository; push only when the user says so.
+  so run the smoke test as `php artisan ej:smoke --user=superadmin@example.com`. Tests run against the DB in this
+  folder's `.env` (`ej_laravel`).
+* Two versions, two folders, two repositories (since 2026-12-06), both worktrees of one git repository:
+  * **multiple metals** (this file's version) = folder `D:\laragon\www\easyjewelry-multiple-metals`, site
+    `http://easyjewelry-multiple-metals.test` (Filament at `/admin`), DB `ej_laravel`, branch `local/ej-laravel-site`
+    → `Ghazanfar-Sayed/easyjewelry-multiple-metals` (remote `multimetal`, branch `main`).
+  * **single metal** = folder `D:\laragon\www\ej-laravel`, site `http://ej-laravel.test`, DB `ej_laravel_single`,
+    branch `main` → `Ghazanfar-Sayed/ej-laravel` (remote `origin`: `main`, `awjb12-old-print`, `awjb1-fix-unfix-bills`).
+  * Work on a version in its own folder; "Try it yourself" URLs use that folder's site. Never push one version to the
+    other's repository; push only when the user says so.
 
 ## Best inspiration for building features
 remember always to check the feature we are building against QuickBook because it is a great inspiration for us and we admire that most.
