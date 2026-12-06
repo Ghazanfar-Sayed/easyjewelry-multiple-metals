@@ -61,7 +61,7 @@ every page/modal follows.
   never a vendor junction, and its own DB copy `ej_laravel_<task>`). The local site runs branch
   `local/ej-laravel-site`; merge finished work into it with `--no-ff`.
 * **Two versions, two repositories** (since 2026-12-06): the **multiple-metals** version (this checkout's
-  `local/ej-laravel-site`) lives in GitHub `Ghazanfar-Sayed/easyjewelry-mulitple-metals` (git remote `multimetal`,
+  `local/ej-laravel-site`) lives in GitHub `Ghazanfar-Sayed/easyjewelry-multiple-metals` (git remote `multimetal`,
   branch `main`); the **single-metal** version stays in `Ghazanfar-Sayed/ej-laravel` (remote `origin`: `main`,
   `awjb12-old-print`, `awjb1-fix-unfix-bills`, ...). Never push multi-metal work to `origin` or single-metal work to
   `multimetal`.

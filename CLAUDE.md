@@ -17,7 +17,7 @@ This is a 1:1 port of the legacy procedural app in `../ej` (same `tbl_*` schema,
   seeded super admin `SEED_ADMIN_EMAIL` (default `superadmin@example.com`, password `SEED_ADMIN_PASSWORD` in `.env`),
   so run the smoke test as `php artisan ej:smoke --user=superadmin@example.com`.
 * Two versions, two repositories (since 2026-12-06): **multiple metals** (`local/ej-laravel-site`) →
-  `Ghazanfar-Sayed/easyjewelry-mulitple-metals` (remote `multimetal`, branch `main`); **single metal** →
+  `Ghazanfar-Sayed/easyjewelry-multiple-metals` (remote `multimetal`, branch `main`); **single metal** →
   `Ghazanfar-Sayed/ej-laravel` (remote `origin`: `main`, `awjb12-old-print`, `awjb1-fix-unfix-bills`). Never push
   one version to the other's repository; push only when the user says so.
 
