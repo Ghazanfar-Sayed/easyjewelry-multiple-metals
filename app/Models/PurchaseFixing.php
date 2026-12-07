@@ -25,4 +25,20 @@ class PurchaseFixing extends Model
     public $timestamps = false;
 
     protected $guarded = [];
+
+    /**
+     * The printed number of a voucher: PFS-<id>. Display-only, like ReturnNote::billNumber()'s
+     * MPF/MSU prefixes (VoidRegister::AUDITS / PostedDocument::prefix()): the stored id stays the
+     * plain per-branch integer.
+     */
+    public static function number(int|string $id): string
+    {
+        return 'PFS-'.(int) $id;
+    }
+
+    /** Fixing type label of a stored value ('Normal' / 'Hedge'). */
+    public static function typeLabel(int|string|null $fixingType): string
+    {
+        return (int) $fixingType === self::TYPE_HEDGE ? 'Hedge' : 'Normal';
+    }
 }

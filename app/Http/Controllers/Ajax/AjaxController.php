@@ -19,6 +19,7 @@ use App\Services\CorporateTaxService;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\JournalEntryService;
 use App\Services\MetalRates;
+use App\Support\Attachments;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
 use App\Support\DocumentFixing;
@@ -31,6 +32,7 @@ use App\Support\MetalTransactionKind;
 use App\Support\OpeningPricing;
 use App\Support\PhoneNumber;
 use App\Support\PostedDocument;
+use App\Support\PurchaseFixingMath;
 use App\Support\ReturnNote;
 use App\Support\SupplierCredit;
 use App\Support\VoidedDocument;
@@ -97,6 +99,7 @@ class AjaxController extends Controller
         42 => 'metal_revaluation.delete', // a DRAFT only; a posted revaluation is immutable
         43 => 'vat_code.delete',
         44 => 'metal_type.delete',
+        45 => 'purchase_fixing.delete',
     ];
 
     /** ajax/ajaxedit.php — fetch one row for the edit modals. */
@@ -576,6 +579,13 @@ class AjaxController extends Controller
                         Metal::flush();
                     }
                     break;
+
+                case 45:
+                    $before = capturePurchaseFixingState($id);
+                    DB::table('tbl_purchase_fixing')->where('id', $id)->delete();
+                    recordPurchaseFixingAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
+                    DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $id)->delete();
+                    break;
             }
         });
 
@@ -698,7 +708,7 @@ class AjaxController extends Controller
     public function ajaxdeleteattachment(Request $request)
     {
         // shared with the Filament attachments action (App\Support\Attachments)
-        \App\Support\Attachments::delete($request->input('type'), (string) $request->input('path'));
+        Attachments::delete($request->input('type'), (string) $request->input('path'));
 
         return response('');
     }
@@ -918,6 +928,34 @@ class AjaxController extends Controller
     }
 
     /**
+     * New (no legacy file): the Purchase Fixing pages' recalculation (App\Support\PurchaseFixingMath).
+     * The browser shows exactly what the server will save — the same call the save makes, so the
+     * two can never disagree.
+     *
+     * @return array{metal_rate_aed: float, premium_rate_aed: float, metal_value: float, premium_value: float, gross_amount: float, net_amount: float, outstanding: float, total: float}
+     */
+    public function ajaxpurchasefixingcalc(Request $request)
+    {
+        $num = fn (string $key) => (float) str_replace(',', '', (string) $request->input($key, 0));
+
+        try {
+            $metalRateAed = PurchaseFixingMath::metalRateAed($num('metal_rate'), $num('metal_rate_exch'), (string) $request->input('rate_uom', 'OZ'));
+            $premiumRateAed = PurchaseFixingMath::premiumRateAed($num('premium_rate'), $num('premium_exch'), (string) $request->input('premium_uom', 'OZ'));
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'metal_rate_aed' => $metalRateAed,
+            'premium_rate_aed' => $premiumRateAed,
+        ] + PurchaseFixingMath::totals(
+            $num('weight'), $metalRateAed, $premiumRateAed,
+            rounding: $num('rounding'), discount: $num('discount'), additionalCharges: $num('additional_charges'),
+            cashPayment: $num('cash_payment'), otherPayment: $num('other_payment'),
+        ));
+    }
+
+    /**
      * New (no legacy file): the supplier credit a purchase bill can use (App\Support\SupplierCredit) —
      * the classic bill pages' "Credit Available". ?party=&bill= (the saved bill on an edit page)&branch=
      * (the bill's branch: a party of another branch keeps its credit there).
@@ -1094,7 +1132,7 @@ class AjaxController extends Controller
 
         foreach (DB::table('tbl_transaction_currency')->get() as $t) {
             $disabled = '';
-            $linked = ['invoiceidpaidvat', 'billidpaidvat', 'billidpaid', 'invoiceidpaid', 'schemedetailsidpaid', 'closeschemedetailsidpaid', 'layawayidpaid', 'orderidpaid', 'salesreturnidpaid'];
+            $linked = ['invoiceidpaidvat', 'billidpaidvat', 'billidpaid', 'invoiceidpaid', 'schemedetailsidpaid', 'closeschemedetailsidpaid', 'layawayidpaid', 'orderidpaid', 'salesreturnidpaid', 'purchasefixingidpaid'];
             foreach ($linked as $col) {
                 if (isset($t->$col) && (int) $t->$col !== 0) {
                     $disabled = 'disabled';
