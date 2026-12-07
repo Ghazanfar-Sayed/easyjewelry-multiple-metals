@@ -219,10 +219,10 @@ class PurchaseFixingFilamentTest extends TestCase
         $this->assertEqualsWithDelta(10985.02, (float) $fixing->amount, 0.005);
         $this->assertSame($this->silver, (int) $fixing->metal_type_id);
         $this->assertSame($this->party, (int) $fixing->party);
-        $this->assertSame('Purchase Fixing #'.$row->id, DocumentFixing::owner($fixing));
+        $this->assertSame('Fixing & Premium #'.$row->id, DocumentFixing::owner($fixing));
 
         // the Classic "View Fixings" list picks the raised fixing up (its query covers every tbl_fix_metal row)
-        $this->get('/viewfixings')->assertOk()->assertSee('Purchase Fixing #'.$row->id);
+        $this->get('/viewfixings')->assertOk()->assertSee('Fixing & Premium #'.$row->id);
 
         // Normal: one fixing row, the ordinary purchase-side direction (BUY) at the voucher's net
         Livewire::test(CreatePurchaseFixing::class)

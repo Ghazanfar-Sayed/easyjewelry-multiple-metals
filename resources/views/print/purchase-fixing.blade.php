@@ -76,7 +76,7 @@
                         <div>{{ $rowbranch->name ?? '' }}</div>
                     </td>
                     <td style="width:50%;vertical-align:top;text-align:end">
-                        <h3 style="margin:0">{{ pt('Purchase Fixing') }}</h3>
+                        <h3 style="margin:0">{{ pt('Fixing & Premium') }}</h3>
                         <div><b>{{ $number }}</b></div>
                         <div>{{ pt('Fixing Type') }}: {{ pt(\App\Models\PurchaseFixing::typeLabel($rowfixing->fixing_type)) }}</div>
                     </td>

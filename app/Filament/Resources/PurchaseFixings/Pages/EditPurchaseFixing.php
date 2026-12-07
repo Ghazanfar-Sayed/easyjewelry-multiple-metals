@@ -24,7 +24,7 @@ class EditPurchaseFixing extends EditRecord
 
     protected static string $resource = PurchaseFixingResource::class;
 
-    protected static ?string $title = 'Edit Purchase Fixing';
+    protected static ?string $title = 'Edit Fixing & Premium';
 
     /** validatepermission(): a branch user cannot open another branch's voucher. */
     protected function authorizeAccess(): void

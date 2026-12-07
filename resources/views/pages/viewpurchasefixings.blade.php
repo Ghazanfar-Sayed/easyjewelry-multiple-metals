@@ -9,7 +9,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-6">
-            <h1>Purchase Fixings</h1>
+            <h1>Fixings &amp; Premium</h1>
           </div>
         </div>
       </div><!-- /.container-fluid -->
@@ -21,8 +21,8 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">View Purchase Fixings</h3>
-          <a type="button" class="btn btn-warning btn-flat" style="float:right" href="{{ url('/purchasefixing'.$branchgetid) }}">Purchase Fixing</a>
+          <h3 class="card-title">View Fixings &amp; Premium</h3>
+          <a type="button" class="btn btn-warning btn-flat" style="float:right" href="{{ url('/purchasefixing'.$branchgetid) }}">Fixing &amp; Premium</a>
         </div>
         <div class="card-body">
 
@@ -130,11 +130,11 @@ $(document).ready (function (){
         "order": [[ 12 + metalcolumn, "desc" ]], // Sorts by Edited date newest first
         dom: 'Bfrtip',
         buttons: [
-            { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: exportcolumns}, title: 'Purchase Fixings' },
-            { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: exportcolumns}, title: 'Purchase Fixings' },
-            { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: exportcolumns}, title: 'Purchase Fixings' },
-            { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: exportcolumns}, title: 'Purchase Fixings' },
-            { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: exportcolumns}, title: 'Purchase Fixings' }
+            { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: exportcolumns}, title: 'Fixings & Premium' },
+            { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: exportcolumns}, title: 'Fixings & Premium' },
+            { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: exportcolumns}, title: 'Fixings & Premium' },
+            { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: exportcolumns}, title: 'Fixings & Premium' },
+            { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: exportcolumns}, title: 'Fixings & Premium' }
         ]
     });
 

@@ -20,7 +20,7 @@ class PurchaseFixingAuditService extends InvoiceAuditService
 {
     public const ACTIONS = ['Added', 'Edited', 'Deleted'];
 
-    public const NOUN = 'Purchase Fixing';
+    public const NOUN = 'Fixing & Premium';
 
     public const PARTY_LABEL = 'Supplier';
 

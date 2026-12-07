@@ -1224,7 +1224,7 @@
                   <li class="nav-item">
                     <a href="{{ url('/purchasefixing'.$branchgetid) }}"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Purchase Fixing</p>
+                      <p>Fixing &amp; Premium</p>
                     </a>
                   </li>
                   @endif
@@ -1232,7 +1232,7 @@
                   <li class="nav-item">
                     <a href="{{ url('/viewpurchasefixings') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>View Purchase Fixings</p>
+                      <p>View Fixings &amp; Premium</p>
                     </a>
                   </li>
                   @endif

@@ -51,7 +51,7 @@ class EditpurchasefixingController extends PageController
         $post = PurchasefixingController::readPost($request);
 
         if (! DocumentMetal::isValid($post['branch'], $post['metal'])) {
-            return swal_redirect('Please try again !', 'This branch does not trade the metal chosen for this purchase fixing. Please choose the metal again.')->withInput();
+            return swal_redirect('Please try again !', 'This branch does not trade the metal chosen for this Fixing & Premium voucher. Please choose the metal again.')->withInput();
         }
 
         foreach ([$post['rate_uom'], $post['premium_uom']] as $uom) {

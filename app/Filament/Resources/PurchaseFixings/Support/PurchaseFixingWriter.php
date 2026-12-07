@@ -40,7 +40,7 @@ final class PurchaseFixingWriter
 
         // a voucher is for one metal the branch trades (App\Support\DocumentMetal)
         if (! DocumentMetal::isValid($post['branch'], $post['metal'])) {
-            throw ValidationException::withMessages(['data.metal_type_id' => 'This branch does not trade the metal chosen for this purchase fixing. Please choose the metal again.']);
+            throw ValidationException::withMessages(['data.metal_type_id' => 'This branch does not trade the metal chosen for this Fixing & Premium voucher. Please choose the metal again.']);
         }
 
         // the UOMs must be weight units: pieces have no gram conversion (App\Support\WeightUom)
@@ -184,7 +184,7 @@ final class PurchaseFixingWriter
 
     /**
      * The payments of a voucher as currency transactions (enterbill's pattern: type 1 Pay, memo and
-     * transactionrefnumber "Paid Purchase Fixing #N", linked by purchasefixingidpaid).
+     * transactionrefnumber "Paid Fixing & Premium #N", linked by purchasefixingidpaid).
      *
      * @param  array  $post  post() output
      */
@@ -196,7 +196,7 @@ final class PurchaseFixingWriter
                 continue;
             }
 
-            $memo = 'Paid Purchase Fixing #'.$id;
+            $memo = 'Paid Fixing & Premium #'.$id;
 
             DB::table('tbl_transaction_currency')->insert([
                 'type' => 1,

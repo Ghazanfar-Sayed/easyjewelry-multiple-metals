@@ -45,7 +45,7 @@ class ViewPurchaseFixing extends ViewRecord
 
     public function getTitle(): string|Htmlable
     {
-        return 'View Purchase Fixing '.PurchaseFixing::number($this->getRecord()->getKey());
+        return 'View Fixing & Premium '.PurchaseFixing::number($this->getRecord()->getKey());
     }
 
     public function getSubheading(): string|Htmlable|null
@@ -77,7 +77,7 @@ class ViewPurchaseFixing extends ViewRecord
         return $schema
             ->columns(1)
             ->components([
-                Section::make('Purchase Fixing')
+                Section::make('Fixing & Premium')
                     ->columns(['md' => 2, 'xl' => 3])
                     ->components([
                         TextEntry::make('id')->label('Document No')->weight('bold')

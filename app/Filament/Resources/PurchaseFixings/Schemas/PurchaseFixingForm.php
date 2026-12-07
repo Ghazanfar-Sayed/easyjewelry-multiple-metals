@@ -109,7 +109,7 @@ class PurchaseFixingForm
         return $schema
             ->columns(1)
             ->components([
-                Section::make(fn (string $operation) => $operation === 'edit' ? 'Edit Purchase Fixing' : 'Purchase Fixing')
+                Section::make(fn (string $operation) => $operation === 'edit' ? 'Edit Fixing & Premium' : 'Fixing & Premium')
                     ->columns(6)
                     ->components([
                         Select::make('branch')

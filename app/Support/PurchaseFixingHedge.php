@@ -46,7 +46,7 @@ final class PurchaseFixingHedge
      */
     public static function raise(int $purchaseFixingId, array $post, array $computed, int $userid): ?int
     {
-        $memo = 'Purchase Fixing #'.$purchaseFixingId;
+        $memo = 'Fixing & Premium #'.$purchaseFixingId;
         $metalexchangerate = (float) cfg('usd_aed_rate', 3.674);
         $hedge = self::isHedge($post['fixing_type']);
 

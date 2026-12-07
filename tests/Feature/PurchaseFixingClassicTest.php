@@ -111,7 +111,7 @@ class PurchaseFixingClassicTest extends TestCase
     public function test_the_create_page_renders_with_the_next_number(): void
     {
         $this->get('/purchasefixing?branch='.$this->branch)->assertOk()
-            ->assertSee('Purchase Fixing')
+            ->assertSee('Fixing & Premium')
             ->assertSee('Metal Rate Definition')
             ->assertSee('Premium Rate Definition');
     }
@@ -165,7 +165,7 @@ class PurchaseFixingClassicTest extends TestCase
         $this->assertEqualsWithDelta(10000.0, (float) $payments[0]->amount, 0.005);
         $this->assertEqualsWithDelta(500.0, (float) $payments[1]->amount, 0.005);
         $this->assertSame(1, (int) $payments[0]->type);
-        $this->assertSame('Paid Purchase Fixing #'.$row->id, $payments[0]->transactionrefnumber);
+        $this->assertSame('Paid Fixing & Premium #'.$row->id, $payments[0]->transactionrefnumber);
     }
 
     /** The number is taken per branch: two saves of the same branch take consecutive numbers. */
@@ -186,7 +186,7 @@ class PurchaseFixingClassicTest extends TestCase
         $row = $this->fixingRow();
         $this->assertEqualsWithDelta(0.0, (float) $row->outstanding, 0.005);
 
-        $this->get('/editpurchasefixing?id='.$row->id)->assertOk()->assertSee('Edit Purchase Fixing');
+        $this->get('/editpurchasefixing?id='.$row->id)->assertOk()->assertSee('Edit Fixing & Premium');
 
         $this->post('/editpurchasefixing?id='.$row->id, [
             'saveeditpurchasefixing' => 1,
@@ -270,7 +270,7 @@ class PurchaseFixingClassicTest extends TestCase
         $this->assertSame(1, (int) $fixing->type, 'SELL: the supplier keeps a metal account');
         $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
         $this->assertEqualsWithDelta(10985.02, (float) $fixing->amount, 0.005);
-        $this->assertSame('Purchase Fixing #'.$row->id, DocumentFixing::owner($fixing));
+        $this->assertSame('Fixing & Premium #'.$row->id, DocumentFixing::owner($fixing));
 
         // an edit back to Normal re-raises the fixing in the ordinary purchase-side direction (BUY)
         $this->post('/editpurchasefixing?id='.$row->id, $this->postFixingData($row) + [

@@ -71,7 +71,7 @@ class PurchaseFixingsTable
                     ->tooltip('Print voucher'),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning'),
-                LegacyList::deleteAction(LegacyDeleter::PURCHASE_FIXING, 'purchase fixing'),
+                LegacyList::deleteAction(LegacyDeleter::PURCHASE_FIXING, 'fixing & premium'),
             ]);
     }
 }

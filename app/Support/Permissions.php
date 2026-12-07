@@ -166,7 +166,7 @@ class Permissions
             'print' => [],
         ]],
         // Purchase Fixing voucher (new, WinGold Next inspired; no legacy file)
-        'purchase_fixing' => ['Purchase Fixings', 'Metal Fixings', [
+        'purchase_fixing' => ['Fixings & Premium', 'Metal Fixings', [
             'view' => ['viewpurchasefixings', 'viewpurchasefixing'],
             'create' => ['purchasefixing'],
             'edit' => ['editpurchasefixing'],

@@ -34,11 +34,11 @@ class PurchaseFixingResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Metal Fixings';
 
-    protected static ?string $modelLabel = 'purchase fixing';
+    protected static ?string $modelLabel = 'fixing & premium';
 
-    protected static ?string $pluralModelLabel = 'Purchase Fixings';
+    protected static ?string $pluralModelLabel = 'Fixings & Premium';
 
-    protected static ?string $navigationLabel = 'View Purchase Fixings';
+    protected static ?string $navigationLabel = 'View Fixings & Premium';
 
     protected static ?int $navigationSort = 2;
 

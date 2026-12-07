@@ -46,7 +46,7 @@ class PurchasefixingController extends PageController
 
         // a voucher is for one metal the branch trades (App\Support\DocumentMetal; posted as `pfmetal`)
         if (! DocumentMetal::isValid($post['branch'], $post['metal'])) {
-            return swal_redirect('Please try again !', 'This branch does not trade the metal chosen for this purchase fixing. Please choose the metal again.')->withInput();
+            return swal_redirect('Please try again !', 'This branch does not trade the metal chosen for this Fixing & Premium voucher. Please choose the metal again.')->withInput();
         }
 
         // the UOMs must be weight units: pieces have no gram conversion (App\Support\WeightUom)
@@ -78,7 +78,7 @@ class PurchasefixingController extends PageController
         });
 
         // PORT-ERA ADDITION: Save & New opens the form again (same ?branch=), Save & Close goes to the list.
-        return SaveAndNew::redirect($request, '/purchasefixing?branch='.$branch, 'Purchase Fixing '.PurchaseFixing::number($id).' saved', url('/viewpurchasefixing?id='.$id))
+        return SaveAndNew::redirect($request, '/purchasefixing?branch='.$branch, 'Fixing & Premium '.PurchaseFixing::number($id).' saved', url('/viewpurchasefixing?id='.$id))
             ?? redirect('/viewpurchasefixings');
     }
 
@@ -231,7 +231,7 @@ class PurchasefixingController extends PageController
 
     /**
      * The Cash / Other payments of a voucher as currency transactions (enterbill's pattern: type 1
-     * Pay, memo and transactionrefnumber "Paid Purchase Fixing #N", linked by purchasefixingidpaid).
+     * Pay, memo and transactionrefnumber "Paid Fixing & Premium #N", linked by purchasefixingidpaid).
      * Cash is method 1 (Cash) without a bank, Other method 5 (Bank Wire) from the picked bank account,
      * so that bank's balance goes down with the payment.
      *
@@ -245,7 +245,7 @@ class PurchasefixingController extends PageController
                 continue;
             }
 
-            $memo = 'Paid Purchase Fixing #'.$id;
+            $memo = 'Paid Fixing & Premium #'.$id;
 
             DB::table('tbl_transaction_currency')->insert([
                 'type' => 1,

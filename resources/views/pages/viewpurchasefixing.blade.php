@@ -12,7 +12,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-6">
-            <h1>Purchase Fixing {{ $number }}</h1>
+            <h1>Fixing &amp; Premium {{ $number }}</h1>
           </div>
           <div class="col-sm-6 text-right">
             @if (\App\Support\LegacyAccess::can('purchase_fixing.print'))
@@ -31,7 +31,7 @@
         <div class="card-header">
           <div class="row">
             <div class="col-md-2">
-              <h3 class="card-title">View Purchase Fixing</h3>
+              <h3 class="card-title">View Fixing &amp; Premium</h3>
             </div>
             <div class="col-md-8">
             </div>

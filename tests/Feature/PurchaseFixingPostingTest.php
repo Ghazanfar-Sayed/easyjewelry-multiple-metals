@@ -179,7 +179,7 @@ class PurchaseFixingPostingTest extends TestCase
         $this->assertEqualsWithDelta(10985.00, $buy, 0.005, 'Metal Fixing — Buy debited the net');
 
         // the Fixing Report lists the row (on its metal's tab)
-        $this->get('/fixingreport?metal='.MetalTabs::key($this->silver))->assertOk()->assertSee('Purchase Fixing #'.$row->id);
+        $this->get('/fixingreport?metal='.MetalTabs::key($this->silver))->assertOk()->assertSee('Fixing & Premium #'.$row->id);
 
         // stock untouched (fixing is only dealing)
         $this->assertSame($stockBefore, $this->stockDump());

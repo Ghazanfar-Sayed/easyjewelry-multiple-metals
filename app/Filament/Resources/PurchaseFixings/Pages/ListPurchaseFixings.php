@@ -15,7 +15,7 @@ class ListPurchaseFixings extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make()->label('Purchase Fixing')->color('warning')
+            CreateAction::make()->label('Fixing & Premium')->color('warning')
                 ->url(fn () => PurchaseFixingResource::getUrl('create', ['branch' => Legacy::branch()])),
         ];
     }

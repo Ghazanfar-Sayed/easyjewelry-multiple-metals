@@ -25,7 +25,7 @@ class CreatePurchaseFixing extends CreateRecord
 
     protected static string $resource = PurchaseFixingResource::class;
 
-    protected static ?string $title = 'Purchase Fixing';
+    protected static ?string $title = 'Fixing & Premium';
 
     /** Legacy redirected to viewpurchasefixings. */
     protected function getRedirectUrl(): string
@@ -36,7 +36,7 @@ class CreatePurchaseFixing extends CreateRecord
     /** PORT-ERA ADDITION: "Purchase Fixing PFS-N saved" (the Save & New notice links to its view page). */
     protected function getCreatedNotificationTitle(): ?string
     {
-        return 'Purchase Fixing '.PurchaseFixing::number($this->getRecord()->getKey()).' saved';
+        return 'Fixing & Premium '.PurchaseFixing::number($this->getRecord()->getKey()).' saved';
     }
 
     /** Save & New keeps the branch the voucher was saved in; everything else starts fresh. */

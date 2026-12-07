@@ -146,7 +146,7 @@ final class DocumentFixing
             // the hedge of a metal opening (App\Support\OpeningPricing)
             (int) ($fixing->opening_id ?? 0) > 0 => ['opening_id', 'Opening'],
             // the fixing a Purchase Fixing voucher raises when its Fixing Type is Hedge (App\Support\PurchaseFixingHedge)
-            (int) ($fixing->purchase_fixing_id ?? 0) > 0 => ['purchase_fixing_id', 'Purchase Fixing'],
+            (int) ($fixing->purchase_fixing_id ?? 0) > 0 => ['purchase_fixing_id', 'Fixing & Premium'],
             default => [null, null],
         };
 
@@ -173,7 +173,7 @@ final class DocumentFixing
             return null;
         }
 
-        foreach (['invoice_id' => ['tbl_invoice', 'Invoice'], 'bill_id' => ['tbl_bill', 'Bill'], 'opening_id' => ['tbl_opening', 'Opening'], 'purchase_fixing_id' => ['tbl_purchase_fixing', 'Purchase Fixing']] as $column => [$table, $noun]) {
+        foreach (['invoice_id' => ['tbl_invoice', 'Invoice'], 'bill_id' => ['tbl_bill', 'Bill'], 'opening_id' => ['tbl_opening', 'Opening'], 'purchase_fixing_id' => ['tbl_purchase_fixing', 'Fixing & Premium']] as $column => [$table, $noun]) {
             $id = (int) ($fixing->{$column} ?? 0);
             if ($id > 0 && DB::table($table)->where('id', $id)->exists()) {
                 return $noun.' #'.$id;
