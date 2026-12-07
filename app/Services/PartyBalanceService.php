@@ -6,6 +6,7 @@ use App\Models\Party;
 use App\Support\ChequePayment;
 use App\Support\Metal;
 use App\Support\OpeningPricing;
+use App\Support\PurchaseFixingPosting;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -184,6 +185,12 @@ class PartyBalanceService
             'fixmetalfix' => 'case when type = 0 then amount end',
             'fixmetalfix1' => 'case when type = 1 then amount end',
         ], creatorColumn: 'creator');
+        // a Normal Purchase Fixing voucher owes the supplier its net amount in the voucher's currency,
+        // like a Fix purchase bill's total (App\Support\PurchaseFixingPosting); a Hedge voucher's
+        // tbl_fix_metal row above posts instead, so it is not counted here
+        $collect('tbl_purchase_fixing', 'party', [
+            'purchasefixingfix' => 'case when '.PurchaseFixingPosting::NORMAL_TYPE_SQL.' then '.PurchaseFixingPosting::DOCUMENT_AMOUNT_SQL.' end',
+        ], creatorColumn: 'creator');
         // tbl_position / tbl_closed_position have no creator column
         $collect('tbl_position', 'party', [
             'positionunfix' => 'case when type = 1 then quantity end',
@@ -292,7 +299,7 @@ class PartyBalanceService
                 // ---- fix (currency) balance ----
                 $fix_balance = $fix
                     + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('payfix1') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin'))
-                    - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('receivefix1') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix') + $v('chequecredit'));
+                    - ($v('purchasemakingfix') + $v('purchasefix') + $v('purchasefixingfix') + $v('receivefix') + $v('receivefix1') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix') + $v('chequecredit'));
 
                 // ---- unfix gross-weight balance ----
                 // tbl_fix_metal has no gweight column; the legacy query failed silently
@@ -397,6 +404,8 @@ class PartyBalanceService
                 $document('tbl_transaction_metal', 'party', $chunk),
                 $document('tbl_transaction_metal', 'to_party', $chunk),
                 $document('tbl_fix_metal', 'party', $chunk),
+                // a Normal Purchase Fixing voucher posts itself (a Hedge one's fixing is above)
+                $document('tbl_purchase_fixing', 'party', $chunk, fn ($q) => $q->where('d.fixing_type', 1)),
                 // as compute(): a scheme receipt only once its tbl_scheme_details row has status 1
                 $document('tbl_transaction_currency', 'party', $chunk, fn ($q) => $q
                     ->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'd.schemedetailsidpaid')

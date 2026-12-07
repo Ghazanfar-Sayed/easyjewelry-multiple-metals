@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Models\Party;
+use App\Models\PurchaseFixing;
 use App\Services\PartyStatementMetals;
 use App\Support\ChequePayment;
 use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use App\Support\MetalTabs;
+use App\Support\PurchaseFixingPosting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -198,6 +200,21 @@ class PartystatementController extends PageController
                 $r['currency_credit'] = (float) $rowbill->total;
             }
             $add($r);
+        }
+
+        // Purchase Fixing voucher: a Normal one owes the supplier its net amount in the voucher's
+        // currency, like a Fix purchase bill (a Hedge voucher's fixing is listed with the fixings)
+        foreach (DB::table('tbl_purchase_fixing')->whereBetween('date', $range)->where('party', $id)->where('fixing_type', 1)->get() as $rowpurchasefixing) {
+            $add([
+                'parts' => PartyStatementMetals::singleMetalParts($rowpurchasefixing->metal_type_id),
+                'date' => $rowpurchasefixing->date,
+                'time' => $rowpurchasefixing->created_at,
+                'type' => 'Purchase Fixing',
+                'id' => $rowpurchasefixing->id,
+                'reference' => PurchaseFixing::number($rowpurchasefixing->id),
+                'edit' => $editbtn('editpurchasefixing', $rowpurchasefixing->id),
+                'currency_credit' => PurchaseFixingPosting::documentAmount($rowpurchasefixing->net_amount, $rowpurchasefixing->exchangerate),
+            ]);
         }
 
         // Metal Sales Return

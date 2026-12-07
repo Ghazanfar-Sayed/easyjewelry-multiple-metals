@@ -89,6 +89,11 @@ class PurchasefixingController extends PageController
      */
     public static function formVars(int|string|null $branch, ?object $row = null): array
     {
+        // the edit page pre-picks the bank of the voucher's Other (Bank Wire) payment row
+        $otherBank = $row !== null
+            ? (int) (DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', (int) $row->id)->where('method', 5)->orderByDesc('id')->value('bank_account') ?? 0)
+            : 0;
+
         return [
             'branch' => $branch,
             // the next voucher number of the branch, shown read-only like enterbill's billnumber
@@ -98,6 +103,9 @@ class PurchasefixingController extends PageController
             'uoms' => WeightUom::options(),
             // id => "Name contact (ABB)" of the branch's parties, like the bill pages' supplier select
             'parties' => TransactionMath::partyOptions($branch),
+            // bank accounts the Other (Bank Wire) payment can go from, like enterbill's payment footer
+            'pfBankOptions' => TransactionMath::accountOptions($branch),
+            'pfOtherBank' => $otherBank,
             'row' => $row,
         ];
     }
@@ -144,6 +152,8 @@ class PurchasefixingController extends PageController
             'additional_charges' => $num('additionalcharges'),
             'cash_payment' => $num('cashpayment'),
             'other_payment' => $num('otherpayment'),
+            // the bank the Other (Bank Wire) payment goes from, like enterbill's payment footer
+            'otherbank' => (int) $request->input('otherbank', 0),
             'memo' => trim((string) $request->input('memo', '')) ?: null,
         ];
     }
@@ -222,14 +232,15 @@ class PurchasefixingController extends PageController
     /**
      * The Cash / Other payments of a voucher as currency transactions (enterbill's pattern: type 1
      * Pay, memo and transactionrefnumber "Paid Purchase Fixing #N", linked by purchasefixingidpaid).
-     * Cash is method 1 (Cash), Other method 5 (Bank Wire); no bank account is picked on the footer.
+     * Cash is method 1 (Cash) without a bank, Other method 5 (Bank Wire) from the picked bank account,
+     * so that bank's balance goes down with the payment.
      *
      * @param  array  $post  readPost() output
      * @param  array  $computed  compute() output
      */
     public static function insertPayments(int $id, array $post, array $computed, int $userid): void
     {
-        foreach ([[1, $post['cash_payment']], [5, $post['other_payment']]] as [$method, $amount]) {
+        foreach ([[1, $post['cash_payment'], 0], [5, $post['other_payment'], $post['otherbank']]] as [$method, $amount, $bank]) {
             if ($amount <= 0) {
                 continue;
             }
@@ -244,7 +255,7 @@ class PurchasefixingController extends PageController
                 'currency' => $post['currency'],
                 'memo' => $memo,
                 'transactionrefnumber' => $memo,
-                'bank_account' => 0,
+                'bank_account' => $bank,
                 'amount' => $amount,
                 'purchasefixingidpaid' => $id,
                 'creator' => $userid,

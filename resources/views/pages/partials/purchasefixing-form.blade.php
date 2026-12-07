@@ -257,6 +257,17 @@
               <label>Other Payment (AED)</label>
               <input type="text" class="form-control autonumericamount pfcalc" name="otherpayment" id="pfotherpayment" autocomplete="off" value="{{ $pfNum($pfVal('other_payment')) }}" {{ $pfReadonly ? 'readonly' : '' }}>
             </div>
+            <div class="col-md-3">
+              {{-- the bank the Other (Bank Wire) payment goes from, like enterbill's payment footer --
+                   its tbl_transaction_currency row's bank_account, so the bank balance goes down --}}
+              <label>Bank</label>
+              <select class="form-control" name="otherbank" id="pfotherbank" {{ $pfDisabled }}>
+                <option value="" @selected(! ($pfOtherBank ?? 0))>Select Bank</option>
+                @foreach ($pfBankOptions as $value => $label)
+                  <option value="{{ $value }}" @selected((int) ($pfOtherBank ?? 0) === (int) $value)>{{ $label }}</option>
+                @endforeach
+              </select>
+            </div>
           </div>
         </div>
 

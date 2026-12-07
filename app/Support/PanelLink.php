@@ -14,6 +14,7 @@ use App\Filament\Resources\Journals\JournalResource;
 use App\Filament\Resources\MetalRevaluations\MetalRevaluationResource;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Positions\PositionResource;
+use App\Filament\Resources\PurchaseFixings\PurchaseFixingResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
@@ -109,6 +110,9 @@ class PanelLink
             'edittransactionm' => $record(TransactionMetalResource::class, 'view'),
             'editfixing' => $record(FixMetalResource::class,
                 $fixing !== null && DocumentFixing::owner($fixing) !== null ? 'view' : 'edit'),
+            // the Purchase Fixing voucher's edit / view pages
+            'editpurchasefixing' => $record(PurchaseFixingResource::class, 'edit'),
+            'viewpurchasefixing' => $record(PurchaseFixingResource::class, 'view'),
             'viewfixing' => $record(FixMetalResource::class, 'view'),
             'editjournal' => $record(JournalResource::class, 'edit'),
             'editexpense' => $record(ExpenseResource::class, 'edit'),
