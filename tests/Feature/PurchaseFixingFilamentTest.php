@@ -195,9 +195,10 @@ class PurchaseFixingFilamentTest extends TestCase
      * Fixing Type = Hedge raises exactly one tbl_fix_metal row: the SELL direction (the supplier keeps
      * a metal account), pweight the voucher's pure weight, amount = net − additional charges (the
      * voucher's rounding and discount are absorbed by the fixing, App\Support\HedgeFixing::amount()).
-     * Normal raises none. The row reads as a document fixing in the Fixing views (DocumentFixing::owner()).
+     * A Normal voucher raises one BUY row at its net instead — an ordinary purchase-side fixing.
+     * The row reads as a document fixing in the Fixing views (DocumentFixing::owner()).
      */
-    public function test_hedge_raises_the_fixing_and_normal_does_not(): void
+    public function test_hedge_raises_the_fixing_and_normal_raises_a_buy_fixing(): void
     {
         Livewire::test(CreatePurchaseFixing::class)
             ->fillForm(PurchaseFixingWriter::normalize($this->formState([
@@ -223,12 +224,15 @@ class PurchaseFixingFilamentTest extends TestCase
         // the Classic "View Fixings" list picks the raised fixing up (its query covers every tbl_fix_metal row)
         $this->get('/viewfixings')->assertOk()->assertSee('Purchase Fixing #'.$row->id);
 
-        // Normal: no fixing row
+        // Normal: one fixing row, the ordinary purchase-side direction (BUY) at the voucher's net
         Livewire::test(CreatePurchaseFixing::class)
             ->fillForm(PurchaseFixingWriter::normalize($this->formState(['reference_number' => 'PFF-REF-2']), 'create'))
             ->call('create')
             ->assertHasNoFormErrors();
         $normal = $this->fixingRow();
-        $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $normal->id)->get());
+        $normalFixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $normal->id)->get();
+        $this->assertCount(1, $normalFixings);
+        $this->assertSame(0, (int) $normalFixings->first()->type, 'BUY (Currency to Metal) for a Normal voucher');
+        $this->assertEqualsWithDelta(10985.00 / 3.6725, (float) $normalFixings->first()->amount, 0.005, 'the net in the voucher\'s currency (USD @ 3.6725)');
     }
 }

@@ -272,11 +272,14 @@ class PurchaseFixingClassicTest extends TestCase
         $this->assertEqualsWithDelta(10985.02, (float) $fixing->amount, 0.005);
         $this->assertSame('Purchase Fixing #'.$row->id, DocumentFixing::owner($fixing));
 
-        // an edit back to Normal drops the fixing again
+        // an edit back to Normal re-raises the fixing in the ordinary purchase-side direction (BUY)
         $this->post('/editpurchasefixing?id='.$row->id, $this->postFixingData($row) + [
             'saveeditpurchasefixing' => 1,
         ])->assertRedirect('/viewpurchasefixings');
-        $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
+        $normalFixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
+        $this->assertCount(1, $normalFixings);
+        $this->assertSame(0, (int) $normalFixings->first()->type, 'BUY (Currency to Metal) for a Normal voucher');
+        $this->assertEqualsWithDelta(10985.00 / 3.6725, (float) $normalFixings->first()->amount, 0.005, 'the net in the voucher\'s currency (USD @ 3.6725)');
 
         // and the voucher's own delete drops it too
         $this->postFixing(['fixingtype' => 2, 'referencenumber' => 'PFC-REF-H2'])->assertRedirect('/viewpurchasefixings');

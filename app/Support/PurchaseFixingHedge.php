@@ -7,51 +7,54 @@ use App\Models\PurchaseFixing;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The metal fixing (tbl_fix_metal.purchase_fixing_id) a Purchase Fixing voucher raises when its
- * Fixing Type is Hedge — shared by the Classic pages (PurchasefixingController /
- * EditpurchasefixingController) and the panel writer (PurchaseFixingWriter), like
- * DocumentFixing::raise() is shared by every save of a hedged bill / invoice.
+ * The metal fixing (tbl_fix_metal.purchase_fixing_id) a Purchase Fixing voucher raises — shared by
+ * the Classic pages (PurchasefixingController / EditpurchasefixingController) and the panel writer
+ * (PurchaseFixingWriter), like DocumentFixing::raise() is shared by every save of a hedged bill /
+ * invoice. Fixing is only dealing: no effect on stock at all — it agrees the price, turning grams
+ * on the supplier's metal account into money on their money account. It never touches stock tables
+ * or Purchases — Metal (purchase_gold).
  *
- * Semantics (App\Support\HedgeFixing, the hedged Fix purchase bill): a hedge voucher prices the
- * supplier's metal at the fixed rate and settles it in money, so the supplier keeps a metal account
- * — the SELL direction (type 1: grams down, money up). The fixing's amount follows
- * HedgeFixing::amount(total, totalmaking): net_amount − additional_charges, so the voucher's rounding
- * and discount are absorbed by the fixing and the additional charges stay the money the supplier
- * keeps outside it (the making's role in a hedged bill). Its Rate (g) is the voucher's fixed
- * metal_rate_aed per gram and Rate (Ounce) that rate in $ per ounce at the $/AED rate.
+ *   Normal  an ordinary purchase-side fixing, exactly what /fixmetal's "Buy (Currency to Metal)"
+ *           does (HedgeFixing::BUY, type 0): it takes the voucher's pure weight off the supplier's
+ *           metal account and puts what we now owe on their money account. Amount = the voucher's
+ *           net amount (metal value + premium + rounding − discount + additional charges), in the
+ *           voucher's currency at its exchange rate (PurchaseFixingPosting::documentAmount()).
+ *   Hedge   unchanged from before: the SELL direction (type 1), the supplier keeps a metal account;
+ *           amount = net − additional_charges (HedgeFixing::amount() semantics, rounding and
+ *           discount absorbed by the fixing).
  *
- * Fixing Type = Normal never creates a tbl_fix_metal row. Every save of the voucher deletes and
- * re-inserts its row (replace()); its delete drops it (drop()).
+ * Either way the voucher itself posts nothing directly: the one fixing row carries everything,
+ * exactly once. Its Rate (g) is the voucher's fixed metal_rate_aed per gram and Rate (Ounce) that
+ * rate in $ per ounce at the $/AED rate; metal_type_id is the voucher's metal. Every save of the
+ * voucher deletes and re-inserts its row (replace()); its delete drops it (drop()).
  */
 final class PurchaseFixingHedge
 {
-    /** Fixing Type = Hedge raises a fixing; Normal does not. */
+    /** Every voucher raises its fixing (Normal the BUY direction, Hedge the SELL one). */
     public static function raises(mixed $fixingType): bool
     {
-        return (int) $fixingType === PurchaseFixing::TYPE_HEDGE;
+        return true;
     }
 
     /**
-     * Insert the voucher's fixing when it is Hedge. No-op for Normal.
+     * Insert the voucher's fixing: the BUY direction for a Normal voucher, the SELL one for a
+     * Hedge voucher (see the class comment).
      *
      * @param  array  $post  PurchasefixingController::readPost() output
      * @param  array  $computed  PurchasefixingController::compute() output
-     * @return int|null the tbl_fix_metal id, null for a Normal voucher
+     * @return int the tbl_fix_metal id
      */
     public static function raise(int $purchaseFixingId, array $post, array $computed, int $userid): ?int
     {
-        if (! self::raises($post['fixing_type'])) {
-            return null;
-        }
-
         $memo = 'Purchase Fixing #'.$purchaseFixingId;
         $metalexchangerate = (float) cfg('usd_aed_rate', 3.674);
+        $hedge = self::isHedge($post['fixing_type']);
 
         return (int) DB::table('tbl_fix_metal')->insertGetId([
             'fixingrefnumber' => $memo,
-            // a hedge voucher settles the fixed metal in money: the supplier keeps a metal account
-            // (App\Support\HedgeFixing::type('bill', FIX), like a hedged Fix purchase bill)
-            'type' => HedgeFixing::type('bill', HedgeFixing::FIX),
+            // Normal: an ordinary purchase-side fixing (BUY, like /fixmetal's "Currency to Metal").
+            // Hedge: the supplier keeps a metal account (SELL, like a hedged Fix purchase bill).
+            'type' => $hedge ? HedgeFixing::type('bill', HedgeFixing::FIX) : HedgeFixing::BUY,
             'metalozrate' => TransactionMath::gToOz($computed['metal_rate_aed'], $metalexchangerate),
             'metalgrate' => $computed['metal_rate_aed'],
             'metalexchangerate' => $metalexchangerate,
@@ -61,9 +64,11 @@ final class PurchaseFixingHedge
             'exchangerate' => $post['exchangerate'],
             'memo' => $memo,
             'pweight' => $post['pure_weight'],
-            // HedgeFixing::amount() semantics: net less the additional charges the supplier keeps —
-            // rounding and discount are absorbed by the fixing
-            'amount' => HedgeFixing::amount($computed['net_amount'], $post['additional_charges']),
+            // Normal: the whole net amount in the voucher's currency. Hedge: net − charges
+            // (HedgeFixing::amount() semantics — unchanged from before).
+            'amount' => $hedge
+                ? HedgeFixing::amount($computed['net_amount'], $post['additional_charges'])
+                : PurchaseFixingPosting::documentAmount($computed['net_amount'], $post['exchangerate']),
             'metal_type_id' => $post['metal'],
             'branch' => $post['branch'],
             'creator' => $userid,
@@ -77,7 +82,7 @@ final class PurchaseFixingHedge
      *
      * @param  array  $post  PurchasefixingController::readPost() output
      * @param  array  $computed  PurchasefixingController::compute() output
-     * @return int|null the tbl_fix_metal id, null for a Normal voucher
+     * @return int|null the tbl_fix_metal id
      */
     public static function replace(int $purchaseFixingId, array $post, array $computed, int $userid): ?int
     {
@@ -90,5 +95,11 @@ final class PurchaseFixingHedge
     public static function drop(int $purchaseFixingId): void
     {
         DB::table('tbl_fix_metal')->where('purchase_fixing_id', $purchaseFixingId)->delete();
+    }
+
+    /** Fixing Type = Hedge (unchanged semantics from before). */
+    public static function isHedge(mixed $fixingType): bool
+    {
+        return (int) $fixingType === PurchaseFixing::TYPE_HEDGE;
     }
 }

@@ -2,26 +2,32 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Pages\Reports\PartyStatement;
 use App\Models\User;
+use App\Services\MetalLedgerService;
+use App\Services\MetalPosition;
 use App\Services\PartyBalanceService;
 use App\Services\TrialBalanceService;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
+use App\Support\MetalTabs;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * How a Purchase Fixing voucher reaches the books (App\Support\PurchaseFixingPosting), the Fix
- * purchase bill precedent:
+ * What a Purchase Fixing voucher posts (App\Support\PurchaseFixingHedge): fixing is only dealing —
+ * no effect on stock at all. Every voucher raises exactly ONE tbl_fix_metal row
+ * (purchase_fixing_id) and posts nothing else:
  *
- *   Normal   the supplier's money balance owes the net amount in the voucher's currency; payments
- *            reduce it; the Trial Balance credits the party and debits purchase_gold /
- *            purchase_making / round_off (stays balanced); the party's metal account does not move.
- *   Hedge    posted once only: its tbl_fix_metal row (the SELL direction), never the voucher itself.
- *   Bank Wire (method 5 "Other") is posted from the picked bank account, so the bank goes down.
+ *   Normal   an ordinary purchase-side fixing, exactly /fixmetal's "Buy (Currency to Metal)"
+ *            (type 0): the supplier's metal account goes DOWN by the pure weight (the fixing takes
+ *            it off, +2,000 g on the unfix balance) and their money account goes UP by what we now
+ *            owe (−net on the fix balance). Amount = the voucher's net in its currency.
+ *   Hedge    unchanged from before (SELL, type 1), posted once only.
+ *
+ * The screenshot's silver voucher (2,000 g, 46 USD @ 3.674/oz, premium +0.5, net 10,985.00, AED
+ * supplier) with 5,000 cash paid: supplier silver +2,000 g in our favour, money = we owe 5,985.00.
  *
  * Runs against the development MySQL database inside a transaction that is always rolled back:
  *
@@ -115,60 +121,68 @@ class PurchaseFixingPostingTest extends TestCase
         return (float) fetchpartbal($this->party)[2];
     }
 
-    private function trialBalance(): array
+    /** Per-metal pure grams of the supplier's metal account (PartyBalanceService::metalBalances()). */
+    private function metalGrams(): array
     {
-        return app(TrialBalanceService::class)->build(null, null, null, partyDetail: true);
+        return array_map('floatval', PartyBalanceService::metalBalances([$this->party])[$this->party] ?? []);
     }
 
-    /** The supplier's line of the trial balance (partyDetail): [debit, credit] of the period + before. */
-    private function partyLine(array $trial): array
+    /** tbl_item_nonbarcode + tbl_item_barcode dumps, for the "stock untouched" proof. */
+    private function stockDump(): string
     {
-        foreach ($trial['rows'] as $row) {
-            if (($row['key'] ?? null) === 'party:'.$this->party) {
-                return $row;
-            }
-        }
-
-        return ['debit' => 0.0, 'credit' => 0.0];
+        return json_encode([
+            DB::table('tbl_item_nonbarcode')->orderBy('id')->get(['item_id', 'branch', 'rem_qty', 'rem_gweight', 'rem_pweight', 'unitmaking']),
+            DB::table('tbl_item_barcode')->orderBy('id')->get(['id', 'in_type', 'in_ref_id', 'item_id', 'gweight', 'pweight', 'available', 'layaway', 'branch']),
+        ]);
     }
 
     /**
-     * The screenshot voucher with 5,000 cash paid: the supplier owes 5,985 AED (we owe them),
-     * the Party Statement shows the voucher row and the payment row, the party's metal account
-     * does not move (a Fix purchase never moves it), and the Trial Balance stays balanced.
+     * The screenshot voucher with 5,000 cash paid: exactly one BUY fixing row, supplier silver
+     * +2,000 g in our favour (exact sign), money = we owe 5,985.00, Trial Balance balanced with
+     * nothing on Purchases — Metal, the Fixing Report lists it, and stock is byte-unchanged.
      */
-    public function test_normal_voucher_posts_like_a_fix_bill_and_cash_reduces_it(): void
+    public function test_normal_voucher_is_an_ordinary_buy_fixing_and_cash_reduces_it(): void
     {
-        $before = $this->fixBalance();
-        $trialBefore = $this->partyLine($this->trialBalance());
-        $metalsBefore = $this->metalGrams();
+        $fixBefore = $this->fixBalance();
+        $gramsBefore = $this->metalGrams();
+        $stockBefore = $this->stockDump();
 
         $this->postFixing(['cashpayment' => 5000])->assertRedirect('/viewpurchasefixings');
         $row = $this->fixingRow();
 
-        // we owe the supplier net − cash = 5,985 (negative balance = we owe them)
-        $this->assertEqualsWithDelta($before - 5985.00, $this->fixBalance(), 0.005);
+        // exactly one fixing, the ordinary purchase-side direction (BUY, like /fixmetal "Currency to Metal")
+        $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
+        $this->assertCount(1, $fixings);
+        $fixing = $fixings->first();
+        $this->assertSame(0, (int) $fixing->type, 'BUY (Currency to Metal)');
+        $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
+        $this->assertEqualsWithDelta(10985.00, (float) $fixing->amount, 0.005, 'amount = the voucher net in its currency');
+        $this->assertSame($this->silver, (int) $fixing->metal_type_id);
+        $this->assertEqualsWithDelta(round(46 * self::USD_AED / 31.1035, 8), (float) $fixing->metalgrate, 1e-9);
 
-        // the Trial Balance nets the party line to we-owe 5,985 (credit 10,985 − debit 5,000), still balanced
-        $trial = $this->trialBalance();
+        // supplier silver +2,000 g in our favour (exact sign: BUY takes the metal off their account)
+        $gramsAfter = $this->metalGrams();
+        $this->assertEqualsWithDelta(2000.0, ($gramsAfter[$this->silver] ?? 0.0) - ($gramsBefore[$this->silver] ?? 0.0), 0.005);
+
+        // money: we owe net − cash = 5,985.00 (negative balance = we owe them)
+        $this->assertEqualsWithDelta($fixBefore - 5985.00, $this->fixBalance(), 0.005);
+
+        // Trial Balance: balanced; fixing_buy (Metal Fixing — Buy) debited, Purchases — Metal untouched
+        $trial = app(TrialBalanceService::class)->build(null, null, null, partyDetail: true);
         $this->assertTrue($trial['balanced'], 'debits must equal credits');
-        $after = $this->partyLine($trial);
-        $netBefore = ($trialBefore['debit'] ?? 0) - ($trialBefore['credit'] ?? 0);
-        $netAfter = ($after['debit'] ?? 0) - ($after['credit'] ?? 0);
-        $this->assertEqualsWithDelta($netBefore - 5985.00, $netAfter, 0.005);
+        $lines = [];
+        foreach ($trial['rows'] as $r) {
+            $lines[$r['key']] = $r;
+        }
+        $this->assertArrayNotHasKey('purchase_gold', $lines, 'nothing on Purchases — Metal');
+        $buy = ($lines['fixing_buy']['debit'] ?? 0) - ($lines['fixing_buy']['credit'] ?? 0);
+        $this->assertEqualsWithDelta(10985.00, $buy, 0.005, 'Metal Fixing — Buy debited the net');
 
-        // the party's silver grams do not move (Fix bill precedent: grams never touch the party's account)
-        $this->assertEqualsWithDelta(0.0, array_sum($this->metalGrams()) - array_sum($metalsBefore), 0.005);
+        // the Fixing Report lists the row (on its metal's tab)
+        $this->get('/fixingreport?metal='.MetalTabs::key($this->silver))->assertOk()->assertSee('Purchase Fixing #'.$row->id);
 
-        // the Party Statement lists the voucher row (credit 10,985) and the payment row (debit 5,000)
-        $statement = PartyStatement::build($this->party, null, null);
-        $rows = collect($statement['rows'] ?? $statement['ledger'] ?? []);
-        $voucher = $rows->firstWhere('type', 'Purchase Fixing');
-        $this->assertNotNull($voucher);
-        $this->assertEqualsWithDelta(10985.00, (float) $voucher['currency_credit'], 0.005);
-        $payment = $rows->first(fn ($r) => str_starts_with((string) ($r['type'] ?? ''), 'Currency Transaction') && (float) ($r['currency_debit'] ?? 0) > 0);
-        $this->assertNotNull($payment);
-        $this->assertEqualsWithDelta(5000.0, (float) $payment['currency_debit'], 0.005);
+        // stock untouched (fixing is only dealing)
+        $this->assertSame($stockBefore, $this->stockDump());
     }
 
     /** A negative premium lowers what we owe by the premium: net 10,749.00. */
@@ -177,9 +191,12 @@ class PurchaseFixingPostingTest extends TestCase
         $before = $this->fixBalance();
 
         $this->postFixing(['premiumrate' => -0.5, 'rounding' => -0.08])->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
 
+        $this->assertEqualsWithDelta(10749.00, (float) $row->net_amount, 0.005);
+        $fixing = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->first();
+        $this->assertEqualsWithDelta(10749.00, (float) $fixing->amount, 0.005);
         $this->assertEqualsWithDelta($before - 10749.00, $this->fixBalance(), 0.005);
-        $this->assertEqualsWithDelta(10749.00, (float) $this->fixingRow()->net_amount, 0.005);
     }
 
     /** The Other (Bank Wire) payment goes from its picked bank account: the bank goes down by it. */
@@ -195,43 +212,72 @@ class PurchaseFixingPostingTest extends TestCase
         $this->assertEqualsWithDelta($before - 500.0, (float) fetchaccountbal($this->bank)[1], 0.005);
     }
 
-    /** Editing the weight moves the balances to the new figures; deleting puts everything back. */
+    /** Editing the weight re-raises the fixing at the new figures; deleting puts everything back. */
     public function test_edit_and_delete_reverse_the_posting(): void
     {
-        $before = $this->fixBalance();
+        $fixBefore = $this->fixBalance();
+        $gramsBefore = $this->metalGrams()[$this->silver] ?? 0.0;
 
-        $this->postFixing(['cashpayment' => 10985.00])->assertRedirect('/viewpurchasefixings');
+        $this->postFixing()->assertRedirect('/viewpurchasefixings');
         $row = $this->fixingRow();
-        $this->assertEqualsWithDelta($before, $this->fixBalance(), 0.005, 'fully paid: nothing owed');
+        $this->assertEqualsWithDelta($fixBefore - 10985.00, $this->fixBalance(), 0.005);
 
-        // change the weight to 2,500 g: metal value 2,500 × 5.43360072 = 13,584.0018 → 13,584.00,
-        // premium 147.65, gross 13,731.65, rounding −0.65 → net 13,731.00, unpaid now
+        // change the weight to 2,500 g: metal value 13,584.00, premium 147.65, gross 13,731.65,
+        // rounding −0.65 → net 13,731.00; the fixing is re-raised at those figures
         $this->post('/editpurchasefixing?id='.$row->id, $this->editData($row, [
             'grossweight' => 2500,
             'rounding' => -0.65,
-            'cashpayment' => 0,
         ]))->assertRedirect('/viewpurchasefixings');
 
         $after = $this->fixingRow();
         $this->assertEqualsWithDelta(13731.00, (float) $after->net_amount, 0.005);
-        $this->assertEqualsWithDelta($before - 13731.00, $this->fixBalance(), 0.005);
-        // the old payment row was replaced (none now)
-        $this->assertCount(0, DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $row->id)->get());
+        $this->assertEqualsWithDelta($fixBefore - 13731.00, $this->fixBalance(), 0.005);
 
-        // delete: everything back to before, the audit keeps the Deleted record
+        $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
+        $this->assertCount(1, $fixings, 're-raised, not duplicated');
+        $this->assertEqualsWithDelta(2500.0, (float) $fixings->first()->pweight, 0.005);
+        $this->assertEqualsWithDelta(13731.00, (float) $fixings->first()->amount, 0.005);
+        $this->assertEqualsWithDelta(2500.0, ($this->metalGrams()[$this->silver] ?? 0.0) - $gramsBefore, 0.005);
+
+        // delete: everything back to before, the fixing row gone, the audit keeps the Deleted record
         $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45]);
-        $this->assertEqualsWithDelta($before, $this->fixBalance(), 0.005);
+        $this->assertEqualsWithDelta($fixBefore, $this->fixBalance(), 0.005);
+        $this->assertEqualsWithDelta($gramsBefore, $this->metalGrams()[$this->silver] ?? 0.0, 0.005);
+        $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
         $this->assertNull(DB::table('tbl_purchase_fixing')->where('id', $row->id)->first());
-        $this->assertTrue($this->trialBalance()['balanced']);
+        $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced']);
         $audit = DB::table('tbl_purchase_fixing_audit')->where('purchase_fixing_id', $row->id)->orderByDesc('id')->first();
         $this->assertSame('Deleted', $audit->action);
     }
 
+    /** Per-metal: the silver voucher shows under SILVER, not Gold — the TB metal sheet and the position agree. */
+    public function test_the_silver_voucher_shows_under_silver_not_gold(): void
+    {
+        $ledgerSilverBefore = (new MetalLedgerService)->build($this->silver, null, null, null)['closing']['party'];
+        $ledgerGoldBefore = (new MetalLedgerService)->build(Metal::GOLD, null, null, null)['closing']['party'];
+        $posSilverBefore = MetalPosition::pick(MetalPosition::partyBalances([$this->party], null), $this->silver);
+        $posGoldBefore = MetalPosition::pick(MetalPosition::partyBalances([$this->party], null), Metal::GOLD);
+
+        $this->postFixing()->assertRedirect('/viewpurchasefixings');
+
+        // the Trial Balance's silver sheet: the BUY fixing takes the metal off the supplier's account (−2,000)
+        $ledgerSilverAfter = (new MetalLedgerService)->build($this->silver, null, null, null)['closing']['party'];
+        $ledgerGoldAfter = (new MetalLedgerService)->build(Metal::GOLD, null, null, null)['closing']['party'];
+        $this->assertEqualsWithDelta(-2000.0, $ledgerSilverAfter - $ledgerSilverBefore, 0.005);
+        $this->assertEqualsWithDelta(0.0, $ledgerGoldAfter - $ledgerGoldBefore, 0.005, 'not under Gold');
+
+        // Metal & Currency Position ("Party Balance" grams): SILVER +2,000 g, Gold unchanged
+        $posSilverAfter = MetalPosition::pick(MetalPosition::partyBalances([$this->party], null), $this->silver);
+        $posGoldAfter = MetalPosition::pick(MetalPosition::partyBalances([$this->party], null), Metal::GOLD);
+        $this->assertEqualsWithDelta(2000.0, $posSilverAfter - $posSilverBefore, 0.005);
+        $this->assertEqualsWithDelta(0.0, $posGoldAfter - $posGoldBefore, 0.005);
+    }
+
     /**
-     * A Hedge voucher posts once only: its tbl_fix_metal row (SELL: grams to the supplier's metal
-     * account, money settled), never the voucher itself — no double count of money or grams.
+     * Hedge is unchanged from before: one SELL fixing, posted once only (money and grams exactly
+     * once). The owner is being asked separately what Hedge should mean.
      */
-    public function test_hedge_posts_once_through_its_fixing(): void
+    public function test_hedge_posts_once_through_its_sell_fixing_unchanged(): void
     {
         $fixBefore = $this->fixBalance();
         $gramsBefore = $this->metalGrams()[$this->silver] ?? 0.0;
@@ -243,23 +289,18 @@ class PurchaseFixingPostingTest extends TestCase
 
         $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
         $this->assertCount(1, $fixings);
-        $amount = (float) $fixings->first()->amount;
+        $fixing = $fixings->first();
+        $this->assertSame(1, (int) $fixing->type, 'SELL (unchanged from before)');
+        $amount = (float) $fixing->amount;
         $this->assertEqualsWithDelta(10985.02, $amount, 0.005);
 
-        // money: exactly the fixing's amount, once — not the voucher's net on top of it
+        // money: exactly the fixing's amount, once (+ on the fix balance: SELL puts money on)
         $this->assertEqualsWithDelta($fixBefore + $amount, $this->fixBalance(), 0.005);
 
-        // grams: exactly the fixing's 2,000 g, once (SELL: onto the supplier's silver account)
-        $gramsAfter = $this->metalGrams()[$this->silver] ?? 0.0;
-        $this->assertEqualsWithDelta(2000.0, abs($gramsAfter - $gramsBefore), 0.005);
+        // grams: exactly the fixing's 2,000 g, once (−: SELL puts grams on the supplier's account)
+        $this->assertEqualsWithDelta(-2000.0, ($this->metalGrams()[$this->silver] ?? 0.0) - $gramsBefore, 0.005);
 
-        $this->assertTrue($this->trialBalance()['balanced'], 'still balanced after the hedge save');
-    }
-
-    /** Per-metal pure grams of the supplier's metal account (PartyBalanceService::metalBalances()). */
-    private function metalGrams(): array
-    {
-        return array_map('floatval', PartyBalanceService::metalBalances([$this->party])[$this->party] ?? []);
+        $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced'], 'still balanced after the hedge save');
     }
 
     /** The edit post of a voucher (same shape as the edit page posts). */

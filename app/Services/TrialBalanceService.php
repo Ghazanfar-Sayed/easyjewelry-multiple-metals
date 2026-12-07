@@ -225,7 +225,6 @@ class TrialBalanceService
         }
 
         $this->documents();
-        $this->purchaseFixings();
         $this->fixings();
         $this->positions();
         $this->currencyTransactions();
@@ -489,39 +488,6 @@ class TrialBalanceService
                 $this->post('vat', $row['v']['vat'], -$sign);
                 $this->post('round_off', $row['v']['roundoff'], $sign);
             }
-        }
-    }
-
-    /**
-     * Normal Purchase Fixing vouchers, like a Fix purchase bill (documents()): the party is credited
-     * its net amount; purchase_gold is debited the metal + premium value (gross_amount), purchase_making
-     * the additional charges; rounding − discount lands on round_off, so the four add up to the net
-     * exactly (net = gross + rounding − discount + charges). A Hedge voucher's tbl_fix_metal row posts
-     * instead (fixings()), so it is left out here — never double-posted (App\Support\PurchaseFixingPosting).
-     */
-    private function purchaseFixings(): void
-    {
-        $rows = $this->split(
-            branch_scope(DB::table('tbl_purchase_fixing'), 'branch', $this->branch)->where('fixing_type', 1),
-            'date',
-            [
-                // the stored figures are the base currency already (PurchaseFixingMath); the party's
-                // share in the voucher's currency is net ÷ exchangerate (PurchaseFixingPosting), and
-                // the bill rule "document amount × exchangerate" comes out net_amount exactly
-                'party' => 'coalesce(net_amount, 0)',
-                'gold' => 'coalesce(gross_amount, 0)',
-                'charges' => 'coalesce(additional_charges, 0)',
-                'roundoff' => 'coalesce(rounding, 0) - coalesce(discount, 0)',
-            ],
-            ['party' => 'party'],
-            ['Purchase Fixing', 'Purchase Fixing', 'id'],
-        );
-
-        foreach ($rows as $row) {
-            $this->post('party:'.(int) $row['party'], $row['v']['party'], -1);
-            $this->post('purchase_gold', $row['v']['gold'], 1);
-            $this->post('purchase_making', $row['v']['charges'], 1);
-            $this->post('round_off', $row['v']['roundoff'], 1);
         }
     }
 
