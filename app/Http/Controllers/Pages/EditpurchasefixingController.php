@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Support\DocumentMetal;
 use App\Support\Legacy;
+use App\Support\PurchaseFixingHedge;
 use App\Support\WeightUom;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +76,9 @@ class EditpurchasefixingController extends PageController
             // an edit deletes and re-inserts the document's payments under new ids
             DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $id)->delete();
             PurchasefixingController::insertPayments($id, $post, $computed, $userid);
+
+            // and its fixing is deleted and re-inserted too (App\Support\PurchaseFixingHedge; none for Normal)
+            PurchaseFixingHedge::replace($id, $post, $computed, $userid);
 
             recordPurchaseFixingAudit($id, 'Edited', $userid, $before);
         });

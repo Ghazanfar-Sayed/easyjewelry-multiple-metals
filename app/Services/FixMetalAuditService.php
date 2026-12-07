@@ -62,6 +62,9 @@ class FixMetalAuditService extends InvoiceAuditService
                 $linked = 'Bill #'.(int) $row->bill_id;
             } elseif ((int) ($row->opening_id ?? 0) > 0) {
                 $linked = 'Opening #'.(int) $row->opening_id;
+            } elseif ((int) ($row->purchase_fixing_id ?? 0) > 0) {
+                // the fixing a Purchase Fixing voucher raises when its Fixing Type is Hedge
+                $linked = 'Purchase Fixing #'.(int) $row->purchase_fixing_id;
             }
 
             return [

@@ -8,6 +8,7 @@ use App\Models\PurchaseFixingNumber;
 use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\PurchaseFixingHedge;
 use App\Support\PurchaseFixingMath;
 use App\Support\SaveAndNew;
 use App\Support\WeightUom;
@@ -67,6 +68,9 @@ class PurchasefixingController extends PageController
 
             DB::table('tbl_purchase_fixing')->insert(self::row($id, $post, $computed, $userid));
             self::insertPayments($id, $post, $computed, $userid);
+
+            // Fixing Type = Hedge: the voucher's fixing lands in tbl_fix_metal (App\Support\PurchaseFixingHedge)
+            PurchaseFixingHedge::raise($id, $post, $computed, $userid);
 
             recordPurchaseFixingAudit($id, 'Added', $userid);
 

@@ -267,6 +267,8 @@ class FixMetalForm
             (int) ($record?->invoice_id ?? 0) > 0 => 'Invoice #'.(int) $record->invoice_id,
             (int) ($record?->bill_id ?? 0) > 0 => 'Bill #'.(int) $record->bill_id,
             (int) ($record?->opening_id ?? 0) > 0 => 'Opening #'.(int) $record->opening_id,
+            // the fixing a Purchase Fixing voucher raises when its Fixing Type is Hedge
+            (int) ($record?->purchase_fixing_id ?? 0) > 0 => 'Purchase Fixing #'.(int) $record->purchase_fixing_id,
             default => null,
         };
     }

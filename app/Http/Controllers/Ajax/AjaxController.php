@@ -32,6 +32,7 @@ use App\Support\MetalTransactionKind;
 use App\Support\OpeningPricing;
 use App\Support\PhoneNumber;
 use App\Support\PostedDocument;
+use App\Support\PurchaseFixingHedge;
 use App\Support\PurchaseFixingMath;
 use App\Support\ReturnNote;
 use App\Support\SupplierCredit;
@@ -585,6 +586,8 @@ class AjaxController extends Controller
                     DB::table('tbl_purchase_fixing')->where('id', $id)->delete();
                     recordPurchaseFixingAudit($id, 'Deleted', $request->user()->userid ?? 0, $before);
                     DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $id)->delete();
+                    // the fixing the voucher raised when its Fixing Type was Hedge goes with it
+                    PurchaseFixingHedge::drop($id);
                     break;
             }
         });

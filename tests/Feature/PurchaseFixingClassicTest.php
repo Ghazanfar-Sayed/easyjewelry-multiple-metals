@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\PurchaseFixingNumber;
 use App\Models\User;
+use App\Support\DocumentFixing;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -252,6 +253,69 @@ class PurchaseFixingClassicTest extends TestCase
         // pieces have no gram conversion
         $this->post('/ajax/ajaxpurchasefixingcalc', ['weight' => 2000, 'metal_rate' => 46, 'metal_rate_exch' => self::USD_AED, 'rate_uom' => 'PCS'])
             ->assertStatus(422);
+    }
+
+    /** Fixing Type = Hedge raises exactly one tbl_fix_metal row (SELL, amount = net − additional charges); Normal none. */
+    public function test_hedge_raises_the_fixing_and_normal_does_not(): void
+    {
+        $this->postFixing(['fixingtype' => 2, 'additionalcharges' => 100, 'rounding' => -0.30])
+            ->assertRedirect('/viewpurchasefixings');
+
+        $row = $this->fixingRow();
+        $this->assertEqualsWithDelta(11085.02, (float) $row->net_amount, 0.005);
+
+        $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
+        $this->assertCount(1, $fixings);
+        $fixing = $fixings->first();
+        $this->assertSame(1, (int) $fixing->type, 'SELL: the supplier keeps a metal account');
+        $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
+        $this->assertEqualsWithDelta(10985.02, (float) $fixing->amount, 0.005);
+        $this->assertSame('Purchase Fixing #'.$row->id, DocumentFixing::owner($fixing));
+
+        // an edit back to Normal drops the fixing again
+        $this->post('/editpurchasefixing?id='.$row->id, $this->postFixingData($row) + [
+            'saveeditpurchasefixing' => 1,
+        ])->assertRedirect('/viewpurchasefixings');
+        $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
+
+        // and the voucher's own delete drops it too
+        $this->postFixing(['fixingtype' => 2, 'referencenumber' => 'PFC-REF-H2'])->assertRedirect('/viewpurchasefixings');
+        $hedge = $this->fixingRow();
+        $this->assertCount(1, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $hedge->id)->get());
+        $this->post('/ajax/ajaxdelete', ['id' => $hedge->id, 'type' => 45]);
+        $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $hedge->id)->get());
+    }
+
+    /** The posted inputs of a voucher, for re-posting to its edit page. */
+    private function postFixingData(object $row): array
+    {
+        return [
+            'purchasefixingbranch' => (int) $row->branch,
+            'purchasedocnumber' => (int) $row->id,
+            'party' => (int) $row->party,
+            'currency' => (int) $row->currency,
+            'exchangeratepurchasefixing' => (float) $row->exchangerate,
+            'referencenumber' => $row->reference_number,
+            'date' => '01/02/2026',
+            'fixingtype' => 1,
+            'pfmetal' => (int) $row->metal_type_id,
+            'grossweight' => (float) $row->gross_weight,
+            'pureweight' => '',
+            'rateuom' => $row->rate_uom,
+            'ratecurrency' => (int) $row->rate_currency,
+            'metalrate' => (float) $row->metal_rate,
+            'metalrateexch' => (float) $row->metal_rate_exch,
+            'premiumuom' => $row->premium_uom,
+            'premiumcurrency' => (int) $row->premium_currency,
+            'premiumrate' => (float) $row->premium_rate,
+            'premiumexch' => (float) $row->premium_exch,
+            'rounding' => -0.32,
+            'discount' => 0,
+            'additionalcharges' => 0,
+            'cashpayment' => 0,
+            'otherpayment' => 0,
+            'memo' => $row->memo,
+        ];
     }
 
     /** The list page shows the saved voucher with its PFS number and delete works (type 45). */
