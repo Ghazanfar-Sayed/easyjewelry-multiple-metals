@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\PurchaseFixingNumber;
 use App\Models\User;
+use App\Services\PartyBalanceService;
 use App\Support\DocumentFixing;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
@@ -253,6 +254,20 @@ class PurchaseFixingClassicTest extends TestCase
         // pieces have no gram conversion
         $this->post('/ajax/ajaxpurchasefixingcalc', ['weight' => 2000, 'metal_rate' => 46, 'metal_rate_exch' => self::USD_AED, 'rate_uom' => 'PCS'])
             ->assertStatus(422);
+    }
+
+    /** The Party Balance line under the supplier: the party's pure grams of the voucher's metal, named. */
+    public function test_ajaxpartymetalbal_returns_the_grams_of_the_chosen_metal(): void
+    {
+        $this->get('/ajax/ajaxpartymetalbal?id='.$this->party.'&metal='.$this->silver)
+            ->assertOk()->assertJson(['grams' => 0, 'metal' => 'PFC Silver']);
+
+        $this->postFixing()->assertRedirect('/viewpurchasefixings');
+
+        $expected = (float) ((PartyBalanceService::metalBalances([$this->party])[$this->party] ?? [])[$this->silver] ?? 0);
+        $this->assertNotEquals(0.0, $expected);
+        $grams = $this->get('/ajax/ajaxpartymetalbal?id='.$this->party.'&metal='.$this->silver)->assertOk()->json('grams');
+        $this->assertEqualsWithDelta($expected, (float) $grams, 0.0001);
     }
 
     /** Fixing Type = Hedge raises exactly one tbl_fix_metal row (SELL, amount = net − additional charges); Normal none. */

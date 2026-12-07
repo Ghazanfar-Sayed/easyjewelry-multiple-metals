@@ -20,111 +20,122 @@
 
 <div class="card-body">
 
-  {{-- header row 1: supplier (left) / document currency (right) --}}
+  {{-- header in three columns, the WinGold Next arrangement (supplier | document | rate and dates),
+       labels beside their fields; the app's own colours and components --}}
   <div class="row">
-    <div class="col-md-6">
-      <label>Supplier</label> <i class="fas fa-chevron-circle-right" style="color:red"></i> @include('partials.add-party-button')
-      <div class="input-group">
-        <select class="form-control party" name="party" id="pfparty" autocomplete="off" required {{ $pfDisabled }}>
-          <option value="" disabled @selected($pfVal('party') === null)>Select Supplier</option>
-          @foreach ($parties as $value => $label)
-            <option value="{{ $value }}" @selected((int) $pfVal('party', 0) === (int) $value)>{{ $label }}</option>
-          @endforeach
-        </select>
-        <div class="input-group-append">
-          <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+
+    {{-- left: supplier, its currency, its balance --}}
+    <div class="col-lg-5">
+      <div class="form-group row mb-2">
+        <label class="col-sm-3 col-form-label text-sm-right" for="pfparty">Supplier <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+        <div class="col-sm-9">
+          <div class="input-group">
+            <select class="form-control party" name="party" id="pfparty" autocomplete="off" required {{ $pfDisabled }}>
+              <option value="" disabled @selected($pfVal('party') === null)>Select Supplier</option>
+              @foreach ($parties as $value => $label)
+                <option value="{{ $value }}" @selected((int) $pfVal('party', 0) === (int) $value)>{{ $label }}</option>
+              @endforeach
+            </select>
+            <div class="input-group-append">
+              <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
+            </div>
+          </div>
+          <div class="clearfix mt-1">@include('partials.add-party-button')@include('partials.add-party-hint')</div>
         </div>
       </div>
-      @include('partials.add-party-hint')
-
-      <label class="mt-2">Currency</label> <i class="fas fa-chevron-circle-right" style="color:red"></i>
-      <div class="input-group">
-        <input class="form-control" id="pfcurrencyabb" value="{{ fetchcurrencyabb($pfVal('currency')) }}" disabled>
-        <div class="input-group-append">
-          <span class="input-group-text"><i class="fas fa-money-check-alt" style="color:black"></i></span>
+      <div class="form-group row mb-2">
+        <label class="col-sm-3 col-form-label text-sm-right" for="pfcurrencyabb">Currency <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+        <div class="col-sm-9">
+          <div class="input-group">
+            <input class="form-control" id="pfcurrencyabb" value="{{ fetchcurrencyabb($pfVal('currency')) }}" disabled>
+            <div class="input-group-append">
+              <span class="input-group-text"><i class="fas fa-money-check-alt" style="color:black"></i></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-3 col-form-label text-sm-right">Party Balance</label>
+        <div class="col-sm-9">
+          {{-- "AED 1,350,488.23 Dr · SILVER : GMS 0.000 Dr" (Dr = the supplier owes us), filled on supplier / item type change --}}
+          <p class="form-control-plaintext mb-0" id="pfpartybalanceline">&mdash;</p>
         </div>
       </div>
     </div>
 
-    <div class="col-md-6">
-      <label>Document Currency</label> <i class="fas fa-chevron-circle-right" style="color:red"></i>
-      <div class="input-group">
-        <select class="form-control" name="currency" id="pfcurrency" required {{ $pfDisabled }}>
-          @foreach ($currencies as $value => $label)
-            <option value="{{ $value }}" @selected((int) $pfVal('currency', $pfPrimaryCurrency) === (int) $value)>{{ $label }}</option>
-          @endforeach
-        </select>
-        <div class="input-group-append">
-          <span class="input-group-text"><i class="fas fa-money-check-alt" style="color:black"></i></span>
+    {{-- middle: the document --}}
+    <div class="col-lg-4">
+      <div class="form-group row mb-2">
+        <label class="col-sm-5 col-form-label text-sm-right" for="pfcurrency">Document Currency <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+        <div class="col-sm-7">
+          <select class="form-control" name="currency" id="pfcurrency" required {{ $pfDisabled }}>
+            @foreach ($currencies as $value => $label)
+              <option value="{{ $value }}" @selected((int) $pfVal('currency', $pfPrimaryCurrency) === (int) $value)>{{ $label }}</option>
+            @endforeach
+          </select>
         </div>
       </div>
-
-      <label class="mt-2">Exchange Rate</label> <i class="fas fa-chevron-circle-right" style="color:red"></i>
-      <div class="input-group">
-        <input type="text" class="form-control autonumericexchangerate" name="exchangeratepurchasefixing" id="pfexchangerate" autocomplete="off" value="{{ $pfNum($pfVal('exchangerate', 1), (int) $exchange_rate_accuracy) }}" required {{ $pfReadonly ? 'readonly' : '' }}>
-        <div class="input-group-append">
-          <span class="input-group-text"><i class="fas fa-chart-line" style="color:black"></i></span>
+      <div class="form-group row mb-2">
+        <label class="col-sm-5 col-form-label text-sm-right" for="pfdocnumber">Document No <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+        <div class="col-sm-7">
+          <input type="text" class="form-control" id="pfdocnumber" value="{{ $docnumber }}" autocomplete="off" readonly>
+        </div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-5 col-form-label text-sm-right" for="pfreferencenumber">Reference No</label>
+        <div class="col-sm-7">
+          <input type="text" class="form-control" name="referencenumber" id="pfreferencenumber" autocomplete="off" value="{{ $pfVal('reference_number') }}" {{ $pfReadonly ? 'readonly' : '' }}>
+        </div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-5 col-form-label text-sm-right" for="pftermsofpayment">Terms of Payment</label>
+        <div class="col-sm-7">
+          <input type="text" class="form-control" name="termsofpayment" id="pftermsofpayment" autocomplete="off" value="{{ $pfVal('terms_of_payment') }}" {{ $pfReadonly ? 'readonly' : '' }}>
+        </div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-5 col-form-label text-sm-right" for="pffixingtype">Fixing Type <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+        <div class="col-sm-7">
+          <select class="form-control" name="fixingtype" id="pffixingtype" {{ $pfDisabled }}>
+            <option value="1" @selected((int) $pfVal('fixing_type', 1) === 1)>Normal</option>
+            <option value="2" @selected((int) $pfVal('fixing_type', 1) === 2)>Hedge</option>
+          </select>
         </div>
       </div>
     </div>
+
+    {{-- right: the document's exchange rate and the dates --}}
+    <div class="col-lg-3">
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right text-nowrap" for="pfexchangerate">@ <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+        <div class="col-sm-6">
+          <input type="text" class="form-control autonumericexchangerate" name="exchangeratepurchasefixing" id="pfexchangerate" autocomplete="off" title="Exchange Rate" value="{{ $pfNum($pfVal('exchangerate', 1), (int) $exchange_rate_accuracy) }}" required {{ $pfReadonly ? 'readonly' : '' }}>
+        </div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right text-nowrap" for="pfdate">Document Date <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+        <div class="col-sm-6">
+          <input type="text" class="form-control" name="date" id="pfdate" autocomplete="off" placeholder="dd/mm/yyyy" value="{{ $pfDateVal($pfVal('date')) }}" required {{ $pfReadonly ? 'readonly' : '' }}>
+        </div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right text-nowrap" for="pfreferencedate">Reference Date</label>
+        <div class="col-sm-6">
+          <input type="text" class="form-control" name="referencedate" id="pfreferencedate" autocomplete="off" placeholder="dd/mm/yyyy" value="{{ $pfDateVal($pfVal('reference_date')) }}" {{ $pfReadonly ? 'readonly' : '' }}>
+        </div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right text-nowrap" for="pfduedate">Due Date</label>
+        <div class="col-sm-6">
+          <input type="text" class="form-control" name="duedate" id="pfduedate" autocomplete="off" placeholder="dd/mm/yyyy" value="{{ $pfDateVal($pfVal('due_date')) }}" {{ $pfReadonly ? 'readonly' : '' }}>
+        </div>
+      </div>
+    </div>
+
   </div>
-
-  <br>
-
-  {{-- header row 2: document meta --}}
-  <div class="row">
-    <div class="col-md-3">
-      <label>Document No</label> <i class="fas fa-chevron-circle-right" style="color:red"></i>
-      <div class="input-group">
-        <input type="text" class="form-control" id="pfdocnumber" value="{{ $docnumber }}" autocomplete="off" readonly>
-        <div class="input-group-append">
-          <span class="input-group-text"><i class="fas fa-list-ol" style="color:black"></i></span>
-        </div>
-      </div>
-    </div>
-    <div class="col-md-3">
-      <label>Reference No</label>
-      <input type="text" class="form-control" name="referencenumber" id="pfreferencenumber" autocomplete="off" value="{{ $pfVal('reference_number') }}" {{ $pfReadonly ? 'readonly' : '' }}>
-    </div>
-    <div class="col-md-3">
-      <label>Document Date</label> <i class="fas fa-chevron-circle-right" style="color:red"></i>
-      <div class="input-group">
-        <input type="text" class="form-control" name="date" id="pfdate" autocomplete="off" placeholder="dd/mm/yyyy" value="{{ $pfDateVal($pfVal('date')) }}" required {{ $pfReadonly ? 'readonly' : '' }}>
-        <div class="input-group-append">
-          <span class="input-group-text"><i class="fas fa-calendar" style="color:black"></i></span>
-        </div>
-      </div>
-    </div>
-    <div class="col-md-3">
-      <label>Reference Date</label>
-      <input type="text" class="form-control" name="referencedate" id="pfreferencedate" autocomplete="off" placeholder="dd/mm/yyyy" value="{{ $pfDateVal($pfVal('reference_date')) }}" {{ $pfReadonly ? 'readonly' : '' }}>
-    </div>
-  </div>
-
-  <br>
-
-  <div class="row">
-    <div class="col-md-3">
-      <label>Terms of Payment</label>
-      <input type="text" class="form-control" name="termsofpayment" id="pftermsofpayment" autocomplete="off" value="{{ $pfVal('terms_of_payment') }}" {{ $pfReadonly ? 'readonly' : '' }}>
-    </div>
-    <div class="col-md-3">
-      <label>Due Date</label>
-      <input type="text" class="form-control" name="duedate" id="pfduedate" autocomplete="off" placeholder="dd/mm/yyyy" value="{{ $pfDateVal($pfVal('due_date')) }}" {{ $pfReadonly ? 'readonly' : '' }}>
-    </div>
-    <div class="col-md-3">
-      <label>Fixing Type</label> <i class="fas fa-chevron-circle-right" style="color:red"></i>
-      <select class="form-control" name="fixingtype" id="pffixingtype" {{ $pfDisabled }}>
-        <option value="1" @selected((int) $pfVal('fixing_type', 1) === 1)>Normal</option>
-        <option value="2" @selected((int) $pfVal('fixing_type', 1) === 2)>Hedge</option>
-      </select>
-    </div>
-  </div>
-
-  <br>
 
   {{-- the tabs (WinGold: Item / Additional Charges Detail / Payment Detail) --}}
-  <div class="card card-primary card-outline card-outline-tabs">
+  <div class="card card-primary card-outline card-outline-tabs mt-2">
     <div class="card-header p-0 border-bottom-0">
       <ul class="nav nav-tabs">
         <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#pftabitem" role="tab">Item</a></li>
@@ -137,91 +148,108 @@
 
         {{-- Item --}}
         <div class="tab-pane fade show active" id="pftabitem" role="tabpanel">
-          <div class="row">
-            <div class="col-md-3">
-              <label>Item Type</label> <i class="fas fa-chevron-circle-right" style="color:red"></i>
-              <select class="form-control" name="pfmetal" id="pfmetal" required {{ $pfDisabled }}>
-                @foreach ($metaloptions as $value => $label)
-                  <option value="{{ $value }}" @selected((int) \App\Support\Metal::normalise($pfVal('metal_type_id')) === (int) $value)>{{ $label }}</option>
-                @endforeach
-              </select>
-            </div>
-            <div class="col-md-4">
-              <label>&nbsp;</label>
-              <div class="input-group">
-                <button type="button" class="btn btn-info btn-flat" data-toggle="modal" data-target="#pfratedefinitionmodal" {{ $pfDisabled }}>Metal Rate Definition</button>
-                <span class="form-control-plaintext ml-2" id="pfratesummary" style="line-height:38px"></span>
+
+          {{-- Item Type | Rate (definition) | Premium Rate (definition) in one line --}}
+          <div class="row align-items-center mb-3">
+            <div class="col-lg-4">
+              <div class="form-group row mb-0">
+                <label class="col-sm-4 col-form-label text-sm-right" for="pfmetal">Item Type <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+                <div class="col-sm-8">
+                  <select class="form-control" name="pfmetal" id="pfmetal" required {{ $pfDisabled }}>
+                    @foreach ($metaloptions as $value => $label)
+                      <option value="{{ $value }}" @selected((int) \App\Support\Metal::normalise($pfVal('metal_type_id')) === (int) $value)>{{ $label }}</option>
+                    @endforeach
+                  </select>
+                </div>
               </div>
             </div>
-            <div class="col-md-5">
-              <label>&nbsp;</label>
-              <div class="input-group">
-                <button type="button" class="btn btn-info btn-flat" data-toggle="modal" data-target="#pfpremiumdefinitionmodal" {{ $pfDisabled }}>Premium Rate Definition</button>
-                <span class="form-control-plaintext ml-2" id="pfpremiumsummary" style="line-height:38px"></span>
+            <div class="col-lg-4 d-flex align-items-center">
+              <button type="button" class="btn btn-info btn-sm rounded-circle mr-2" data-toggle="modal" data-target="#pfratedefinitionmodal" title="Metal Rate Definition" aria-label="Metal Rate Definition" {{ $pfDisabled }}><i class="fas fa-angle-down"></i></button>
+              <b class="mr-2">Rate</b>
+              <span id="pfratesummary"></span>
+            </div>
+            <div class="col-lg-4 d-flex align-items-center">
+              <button type="button" class="btn btn-info btn-sm rounded-circle mr-2" data-toggle="modal" data-target="#pfpremiumdefinitionmodal" title="Premium Rate Definition" aria-label="Premium Rate Definition" {{ $pfDisabled }}><i class="fas fa-angle-down"></i></button>
+              <b class="mr-2">Premium Rate</b>
+              <span id="pfpremiumsummary"></span>
+            </div>
+          </div>
+
+          {{-- the Gross Weight | Rate | Amount box --}}
+          <div class="border rounded p-3 mb-3">
+            <div class="row">
+              <div class="col-lg-4">
+                <div class="text-center font-weight-bold border-bottom pb-1 mb-2">Gross Weight</div>
+                <div class="form-group row mb-2">
+                  <label class="col-sm-4 col-form-label text-sm-right" for="pfgrossweight">(GMS) <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+                  <div class="col-sm-8">
+                    <div class="input-group">
+                      <input type="text" class="form-control autonumericweight pfcalc" name="grossweight" id="pfgrossweight" autocomplete="off" title="Gross Weight (GMS)" value="{{ $pfNum($pfVal('gross_weight'), (int) $weight_accuracy) }}" required {{ $pfReadonly ? 'readonly' : '' }}>
+                      <div class="input-group-append"><span class="input-group-text"><b>g</b></span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-lg-4">
+                <div class="text-center font-weight-bold border-bottom pb-1 mb-2">Rate</div>
+                <div class="form-group row mb-2">
+                  <label class="col-sm-6 col-form-label text-sm-right" for="pfaedmetalrate">Metal Rate (AED)</label>
+                  <div class="col-sm-6"><input type="text" class="form-control autonumericrate8" id="pfaedmetalrate" value="{{ $pfNum($pfVal('metal_rate_aed'), 8) }}" readonly></div>
+                </div>
+                <div class="form-group row mb-2">
+                  <label class="col-sm-6 col-form-label text-sm-right" for="pfaedpremiumrate">Premium Rate (AED)</label>
+                  <div class="col-sm-6"><input type="text" class="form-control autonumericrate8" id="pfaedpremiumrate" value="{{ $pfNum($pfVal('premium_rate_aed'), 8) }}" readonly></div>
+                </div>
+              </div>
+              <div class="col-lg-4">
+                <div class="text-center font-weight-bold border-bottom pb-1 mb-2">Amount</div>
+                <div class="form-group row mb-2">
+                  <label class="col-sm-6 col-form-label text-sm-right" for="pfmetalvalue">Metal Value (AED)</label>
+                  <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pfmetalvalue" value="{{ $pfNum($pfVal('metal_value')) }}" readonly></div>
+                </div>
+                <div class="form-group row mb-2">
+                  <label class="col-sm-6 col-form-label text-sm-right" for="pfpremiumvalue">Premium Value (AED)</label>
+                  <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pfpremiumvalue" value="{{ $pfNum($pfVal('premium_value')) }}" readonly></div>
+                </div>
+                <div class="form-group row mb-2">
+                  <label class="col-sm-6 col-form-label text-sm-right" for="pftotalamount">Total Amount (AED)</label>
+                  <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pftotalamount" value="{{ $pfNum($pfVal('gross_amount')) }}" readonly></div>
+                </div>
+                <div class="form-group row mb-2">
+                  <label class="col-sm-6 col-form-label text-sm-right" for="pftabnetamount">Net Amount (AED)</label>
+                  <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pftabnetamount" value="{{ $pfNum($pfVal('net_amount')) }}" readonly></div>
+                </div>
               </div>
             </div>
           </div>
 
-          <br>
-
-          {{-- Gross Weight / Rate / Amount box --}}
+          {{-- Buyer | Notes --}}
           <div class="row">
-            <div class="col-md-3">
-              <label>Gross Weight (GMS)</label> <i class="fas fa-chevron-circle-right" style="color:red"></i>
-              <div class="input-group">
-                <input type="text" class="form-control autonumericweight pfcalc" name="grossweight" id="pfgrossweight" autocomplete="off" value="{{ $pfNum($pfVal('gross_weight'), (int) $weight_accuracy) }}" required {{ $pfReadonly ? 'readonly' : '' }}>
-                <div class="input-group-append"><span class="input-group-text"><b>g</b></span></div>
+            <div class="col-lg-5">
+              <div class="form-group row mb-2">
+                <label class="col-sm-3 col-form-label text-sm-right" for="pfbuyer">Buyer</label>
+                <div class="col-sm-9">
+                  <select class="form-control" name="buyer" id="pfbuyer" {{ $pfDisabled }}>
+                    <option value="" selected>Select Buyer</option>
+                    @foreach ($parties as $value => $label)
+                      <option value="{{ $value }}">{{ $label }}</option>
+                    @endforeach
+                  </select>
+                </div>
               </div>
             </div>
-            <div class="col-md-3">
-              <label>Metal Rate (AED)</label>
-              <input type="text" class="form-control autonumericrate8" id="pfaedmetalrate" value="{{ $pfNum($pfVal('metal_rate_aed'), 8) }}" readonly>
-            </div>
-            <div class="col-md-3">
-              <label>Premium Rate (AED)</label>
-              <input type="text" class="form-control autonumericrate8" id="pfaedpremiumrate" value="{{ $pfNum($pfVal('premium_rate_aed'), 8) }}" readonly>
-            </div>
-            <div class="col-md-3">
-              <label>Metal Value (AED)</label>
-              <input type="text" class="form-control autonumericamount" id="pfmetalvalue" value="{{ $pfNum($pfVal('metal_value')) }}" readonly>
-            </div>
-          </div>
-
-          <br>
-
-          <div class="row">
-            <div class="col-md-3">
-              <label>Premium Value (AED)</label>
-              <input type="text" class="form-control autonumericamount" id="pfpremiumvalue" value="{{ $pfNum($pfVal('premium_value')) }}" readonly>
-            </div>
-            <div class="col-md-3">
-              <label>Total Amount (AED)</label>
-              <input type="text" class="form-control autonumericamount" id="pftotalamount" value="{{ $pfNum($pfVal('gross_amount')) }}" readonly>
-            </div>
-            <div class="col-md-3">
-              <label>Net Amount (AED)</label>
-              <input type="text" class="form-control autonumericamount" id="pftabnetamount" value="{{ $pfNum($pfVal('net_amount')) }}" readonly>
-            </div>
-          </div>
-
-          <br>
-
-          <div class="row">
-            <div class="col-md-3">
-              <label>Buyer</label>
-              <select class="form-control" name="buyer" id="pfbuyer" {{ $pfDisabled }}>
-                <option value="" selected>Select Buyer</option>
-                @foreach ($parties as $value => $label)
-                  <option value="{{ $value }}">{{ $label }}</option>
-                @endforeach
-              </select>
-            </div>
-            <div class="col-md-6">
-              <div class="form-check">
-                <input type="checkbox" class="form-check-input" id="pfnotescheck" {{ $pfDisabled }}>
-                <label class="form-check-label" for="pfnotescheck">Notes</label>
+            <div class="col-lg-7">
+              <div class="form-group row mb-2">
+                <div class="col-sm-2 col-form-label text-sm-right">
+                  <div class="form-check d-inline-block">
+                    <input type="checkbox" class="form-check-input" id="pfnotescheck" {{ $pfDisabled }}>
+                    <label class="form-check-label" for="pfnotescheck">Notes</label>
+                  </div>
+                </div>
+                <div class="col-sm-10">
+                  <textarea class="form-control" name="memo" id="pfmemo" rows="3" {{ $pfReadonly ? 'readonly' : '' }}>{{ $pfVal('memo') }}</textarea>
+                </div>
               </div>
-              <textarea class="form-control" name="memo" id="pfmemo" rows="2" {{ $pfReadonly ? 'readonly' : '' }}>{{ $pfVal('memo') }}</textarea>
             </div>
           </div>
 
@@ -239,9 +267,11 @@
         {{-- Additional Charges Detail --}}
         <div class="tab-pane fade" id="pftabcharges" role="tabpanel">
           <div class="row">
-            <div class="col-md-3">
-              <label>Add. Charges (AED)</label>
-              <input type="text" class="form-control autonumericamount pfcalc" name="additionalcharges" id="pfadditionalcharges" autocomplete="off" value="{{ $pfNum($pfVal('additional_charges')) }}" {{ $pfReadonly ? 'readonly' : '' }}>
+            <div class="col-lg-4">
+              <div class="form-group row mb-2">
+                <label class="col-sm-6 col-form-label text-sm-right" for="pfadditionalcharges">Add. Charges (AED)</label>
+                <div class="col-sm-6"><input type="text" class="form-control autonumericamount pfcalc" name="additionalcharges" id="pfadditionalcharges" autocomplete="off" value="{{ $pfNum($pfVal('additional_charges')) }}" {{ $pfReadonly ? 'readonly' : '' }}></div>
+              </div>
             </div>
           </div>
         </div>
@@ -249,24 +279,32 @@
         {{-- Payment Detail --}}
         <div class="tab-pane fade" id="pftabpayment" role="tabpanel">
           <div class="row">
-            <div class="col-md-3">
-              <label>Cash Payment (AED)</label>
-              <input type="text" class="form-control autonumericamount pfcalc" name="cashpayment" id="pfcashpayment" autocomplete="off" value="{{ $pfNum($pfVal('cash_payment')) }}" {{ $pfReadonly ? 'readonly' : '' }}>
+            <div class="col-lg-4">
+              <div class="form-group row mb-2">
+                <label class="col-sm-6 col-form-label text-sm-right" for="pfcashpayment">Cash Payment (AED)</label>
+                <div class="col-sm-6"><input type="text" class="form-control autonumericamount pfcalc" name="cashpayment" id="pfcashpayment" autocomplete="off" value="{{ $pfNum($pfVal('cash_payment')) }}" {{ $pfReadonly ? 'readonly' : '' }}></div>
+              </div>
             </div>
-            <div class="col-md-3">
-              <label>Other Payment (AED)</label>
-              <input type="text" class="form-control autonumericamount pfcalc" name="otherpayment" id="pfotherpayment" autocomplete="off" value="{{ $pfNum($pfVal('other_payment')) }}" {{ $pfReadonly ? 'readonly' : '' }}>
+            <div class="col-lg-4">
+              <div class="form-group row mb-2">
+                <label class="col-sm-6 col-form-label text-sm-right" for="pfotherpayment">Other Payment (AED)</label>
+                <div class="col-sm-6"><input type="text" class="form-control autonumericamount pfcalc" name="otherpayment" id="pfotherpayment" autocomplete="off" value="{{ $pfNum($pfVal('other_payment')) }}" {{ $pfReadonly ? 'readonly' : '' }}></div>
+              </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-lg-4">
               {{-- the bank the Other (Bank Wire) payment goes from, like enterbill's payment footer --
                    its tbl_transaction_currency row's bank_account, so the bank balance goes down --}}
-              <label>Bank</label>
-              <select class="form-control" name="otherbank" id="pfotherbank" {{ $pfDisabled }}>
-                <option value="" @selected(! ($pfOtherBank ?? 0))>Select Bank</option>
-                @foreach ($pfBankOptions as $value => $label)
-                  <option value="{{ $value }}" @selected((int) ($pfOtherBank ?? 0) === (int) $value)>{{ $label }}</option>
-                @endforeach
-              </select>
+              <div class="form-group row mb-2">
+                <label class="col-sm-3 col-form-label text-sm-right" for="pfotherbank">Bank</label>
+                <div class="col-sm-9">
+                  <select class="form-control" name="otherbank" id="pfotherbank" {{ $pfDisabled }}>
+                    <option value="" @selected(! ($pfOtherBank ?? 0))>Select Bank</option>
+                    @foreach ($pfBankOptions as $value => $label)
+                      <option value="{{ $value }}" @selected((int) ($pfOtherBank ?? 0) === (int) $value)>{{ $label }}</option>
+                    @endforeach
+                  </select>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -275,64 +313,63 @@
     </div>
   </div>
 
-  {{-- footer totals block (enterbill style; WinGold shows Net Amount twice, kept for exact match) --}}
+  {{-- footer in three columns like WinGold: pure weight | the amounts | the payments
+       (WinGold shows Net Amount twice, kept for an exact match) --}}
   <div class="row">
-    <div class="col-md-3">
-      <label>Actual Pure Wt. (GMS)</label>
-      <div class="input-group">
-        <input type="text" class="form-control autonumericweight pfcalc" name="pureweight" id="pfpureweight" autocomplete="off" value="{{ $pfNum($pfVal('pure_weight'), (int) $weight_accuracy) }}" {{ $pfReadonly ? 'readonly' : '' }}>
-        <div class="input-group-append"><span class="input-group-text"><b>g</b></span></div>
+    <div class="col-lg-4">
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pfpureweight">Actual Pure Wt. (GMS)</label>
+        <div class="col-sm-6">
+          <div class="input-group">
+            <input type="text" class="form-control autonumericweight pfcalc" name="pureweight" id="pfpureweight" autocomplete="off" value="{{ $pfNum($pfVal('pure_weight'), (int) $weight_accuracy) }}" {{ $pfReadonly ? 'readonly' : '' }}>
+            <div class="input-group-append"><span class="input-group-text"><b>g</b></span></div>
+          </div>
+        </div>
       </div>
     </div>
-    <div class="col-md-3">
-      <label>Gross Amount (AED)</label>
-      <input type="text" class="form-control autonumericamount" id="pfgrossamount" value="{{ $pfNum($pfVal('gross_amount')) }}" readonly>
+    <div class="col-lg-4">
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pfgrossamount">Gross Amount (AED)</label>
+        <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pfgrossamount" value="{{ $pfNum($pfVal('gross_amount')) }}" readonly></div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pfrounding">Rounding Amount (AED)</label>
+        <div class="col-sm-6"><input type="text" class="form-control autonumericamount pfcalc" name="rounding" id="pfrounding" autocomplete="off" value="{{ $pfNum($pfVal('rounding')) }}" {{ $pfReadonly ? 'readonly' : '' }}></div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pfdiscount">Discount (AED)</label>
+        <div class="col-sm-6"><input type="text" class="form-control autonumericamount pfcalc" name="discount" id="pfdiscount" autocomplete="off" value="{{ $pfNum($pfVal('discount')) }}" {{ $pfReadonly ? 'readonly' : '' }}></div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pffootaddcharges">Add. Charges (AED)</label>
+        <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pffootaddcharges" value="{{ $pfNum($pfVal('additional_charges')) }}" readonly></div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pfnetamount">Net Amount (AED)</label>
+        <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pfnetamount" value="{{ $pfNum($pfVal('net_amount')) }}" readonly></div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pfnetamount2">Net Amount (AED)</label>
+        <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pfnetamount2" value="{{ $pfNum($pfVal('net_amount')) }}" readonly></div>
+      </div>
     </div>
-    <div class="col-md-3">
-      <label>Rounding (AED)</label>
-      <input type="text" class="form-control autonumericamount pfcalc" name="rounding" id="pfrounding" autocomplete="off" value="{{ $pfNum($pfVal('rounding')) }}" {{ $pfReadonly ? 'readonly' : '' }}>
-    </div>
-    <div class="col-md-3">
-      <label>Discount (AED)</label>
-      <input type="text" class="form-control autonumericamount pfcalc" name="discount" id="pfdiscount" autocomplete="off" value="{{ $pfNum($pfVal('discount')) }}" {{ $pfReadonly ? 'readonly' : '' }}>
-    </div>
-  </div>
-
-  <br>
-
-  <div class="row">
-    <div class="col-md-3">
-      <label>Add. Charges (AED)</label>
-      <input type="text" class="form-control autonumericamount" id="pffootaddcharges" value="{{ $pfNum($pfVal('additional_charges')) }}" readonly>
-    </div>
-    <div class="col-md-3">
-      <label>Net Amount (AED)</label>
-      <input type="text" class="form-control autonumericamount" id="pfnetamount" value="{{ $pfNum($pfVal('net_amount')) }}" readonly>
-    </div>
-    <div class="col-md-3">
-      <label>Net Amount (AED)</label>
-      <input type="text" class="form-control autonumericamount" id="pfnetamount2" value="{{ $pfNum($pfVal('net_amount')) }}" readonly>
-    </div>
-    <div class="col-md-3">
-      <label>Cash Payment (AED)</label>
-      <input type="text" class="form-control autonumericamount" id="pffootcash" value="{{ $pfNum($pfVal('cash_payment')) }}" readonly>
-    </div>
-  </div>
-
-  <br>
-
-  <div class="row">
-    <div class="col-md-3">
-      <label>Other Payment (AED)</label>
-      <input type="text" class="form-control autonumericamount" id="pffootother" value="{{ $pfNum($pfVal('other_payment')) }}" readonly>
-    </div>
-    <div class="col-md-3">
-      <label>Outstanding (AED)</label>
-      <input type="text" class="form-control autonumericamount" id="pfoutstanding" value="{{ $pfNum($pfVal('outstanding')) }}" readonly>
-    </div>
-    <div class="col-md-3">
-      <label>Total Amount (AED)</label>
-      <input type="text" class="form-control autonumericamount" id="pftotal" value="{{ $pfNum($pfVal('total')) }}" readonly>
+    <div class="col-lg-4">
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pffootcash">Cash Payment (AED)</label>
+        <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pffootcash" value="{{ $pfNum($pfVal('cash_payment')) }}" readonly></div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pffootother">Other Payment (AED)</label>
+        <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pffootother" value="{{ $pfNum($pfVal('other_payment')) }}" readonly></div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pfoutstanding">Outstanding (AED)</label>
+        <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pfoutstanding" value="{{ $pfNum($pfVal('outstanding')) }}" readonly></div>
+      </div>
+      <div class="form-group row mb-2">
+        <label class="col-sm-6 col-form-label text-sm-right" for="pftotal">Total Amount (AED)</label>
+        <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pftotal" value="{{ $pfNum($pfVal('total')) }}" readonly></div>
+      </div>
     </div>
   </div>
 
@@ -418,10 +455,34 @@ $(document).ready (function (){
         $('#pfcurrency').val(data[3]);
         $('#pfcurrencyabb').val(data[4]);
         AutoNumeric.getAutoNumericElement('#pfexchangerate').set(data[5]);
+        pfMoneyBalance = Number(data[2]) || 0;
+        pfMoneyAbb = data[4] || '';
+        pfBalanceLine();
         pfRecalc();
       },dataType:"json"
     });
   });
+
+  // the "Party Balance" line under the supplier, WinGold style: "AED 1,350,488.23 Dr · SILVER : GMS 0.000 Dr"
+  // (Dr = the supplier owes us, Cr = we owe them); the grams are the voucher's metal only
+  var pfMoneyBalance = null, pfMoneyAbb = '';
+  function pfDrCr(value, decimals){
+    var v = Number(value) || 0;
+    return Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: decimals, maximumFractionDigits: decimals}) + (v < 0 ? ' Cr' : ' Dr');
+  }
+  function pfBalanceLine(){
+    var pid = $('#pfparty').val();
+    if (!pid || pfMoneyBalance === null) { $('#pfpartybalanceline').html('&mdash;'); return; }
+    $.ajax({
+      url:"{{ url('/ajax/ajaxpartymetalbal') }}",
+      method:"get",
+      data:{id:pid, metal:$('#pfmetal').val()},
+      success:function(data){
+        $('#pfpartybalanceline').text(pfMoneyAbb+' '+pfDrCr(pfMoneyBalance, amount_accuracy)+'  ·  '+String(data.metal || '').toUpperCase()+' : GMS '+pfDrCr(data.grams, weight_accuracy));
+      },dataType:"json"
+    });
+  }
+  $('#pfmetal').on('change', pfBalanceLine);
 
   function pfNumber(selector){
     var el = AutoNumeric.getAutoNumericElement(selector);
@@ -508,6 +569,17 @@ $(document).ready (function (){
     $('#pfpremiumsummary').text((Number($('#pfpremiumrate').val()) || 0).toFixed(8)+' '+pfCurrencyNames[$('#pfpremiumcurrency').val()]+'@'+(Number($('#pfpremiumexch').val()) || 0).toFixed(8)+'/'+$('#pfpremiumuom').val());
   @endif
   pfRecalc();
+
+  // a saved voucher (edit / view) shows its supplier's balance line straight away
+  if ($('#pfparty').val()) {
+    $.ajax({
+      url:"{{ url('/ajax/ajaxgetpartybal') }}",
+      method:"get",
+      data:{id:$('#pfparty').val()},
+      success:function(data){ pfMoneyBalance = Number(data[2]) || 0; pfMoneyAbb = data[4] || ''; pfBalanceLine(); },
+      dataType:"json"
+    });
+  }
 
 });
 </script>

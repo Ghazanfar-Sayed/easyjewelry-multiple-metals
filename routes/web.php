@@ -89,6 +89,7 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::match(['get', 'post'], '/ajaxgetpartybal', [AjaxController::class, 'ajaxgetpartybal'])->name('ajaxgetpartybal');
         // New (no legacy file): the Purchase Fixing pages' recalculation (App\Support\PurchaseFixingMath)
         Route::match(['get', 'post'], '/ajaxpurchasefixingcalc', [AjaxController::class, 'ajaxpurchasefixingcalc'])->name('ajaxpurchasefixingcalc');
+        Route::get('/ajaxpartymetalbal', [AjaxController::class, 'ajaxpartymetalbal'])->name('ajaxpartymetalbal');
         Route::get('/ajaxgetsuppliercredit', [AjaxController::class, 'ajaxgetsuppliercredit'])->name('ajaxgetsuppliercredit');
         Route::match(['get', 'post'], '/ajaxgetpartymetalexchange', [AjaxController::class, 'ajaxgetpartymetalexchange'])->name('ajaxgetpartymetalexchange');
         Route::get('/ajaxreturnoriginaldocuments', [AjaxController::class, 'ajaxreturnoriginaldocuments'])->name('ajaxreturnoriginaldocuments');

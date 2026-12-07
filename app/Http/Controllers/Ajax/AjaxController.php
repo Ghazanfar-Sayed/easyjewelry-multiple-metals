@@ -19,6 +19,7 @@ use App\Services\CorporateTaxService;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\JournalEntryService;
 use App\Services\MetalRates;
+use App\Services\PartyBalanceService;
 use App\Support\Attachments;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
@@ -928,6 +929,20 @@ class AjaxController extends Controller
     public function ajaxgetpartybal(Request $request)
     {
         return response()->json(fetchpartbal((int) $request->input('id')));
+    }
+
+    /**
+     * New (no legacy file): one metal's pure grams on a party's metal account (positive = the party owes
+     * us), for the "Party Balance" line of the Fixing & Premium form, which names the voucher's metal
+     * like WinGold ("SILVER : GMS 0.000 Dr"). PartyBalanceService::metalBalances(), read-only.
+     */
+    public function ajaxpartymetalbal(Request $request)
+    {
+        $party = (int) $request->input('id');
+        $metal = Metal::normalise($request->input('metal'));
+        $grams = (float) ((PartyBalanceService::metalBalances([$party])[$party] ?? [])[$metal] ?? 0);
+
+        return response()->json(['grams' => $grams, 'metal' => (string) (Metal::all()[$metal]->name ?? '')]);
     }
 
     /**
