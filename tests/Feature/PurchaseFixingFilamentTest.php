@@ -221,13 +221,13 @@ class PurchaseFixingFilamentTest extends TestCase
     }
 
     /**
-     * Fixing Type = Hedge raises exactly one tbl_fix_metal row: the SELL direction (the supplier keeps
-     * a metal account), pweight the voucher's pure weight, amount = net − additional charges (the
-     * voucher's rounding and discount are absorbed by the fixing, App\Support\HedgeFixing::amount()).
-     * A Normal Buy voucher raises one BUY row at its net instead — an ordinary purchase-side fixing.
-     * The row reads as a document fixing in the Fixing views (DocumentFixing::owner()).
+     * Fixing Type = Hedge is Normal labelled Hedge (owner option a): exactly one tbl_fix_metal row
+     * in the position's direction (Buy → BUY), amount = the net with the additional charges included,
+     * in the voucher's currency — nothing vanishes. Its memo is marked "(Hedge)".
+     * A Normal Buy voucher raises the same BUY row at its net. The row reads as a document fixing
+     * in the Fixing views (DocumentFixing::owner()).
      */
-    public function test_hedge_raises_the_fixing_and_normal_raises_a_buy_fixing(): void
+    public function test_hedge_is_normal_labelled_hedge_and_normal_raises_a_buy_fixing(): void
     {
         Livewire::test(CreatePurchaseFixing::class)
             ->fillForm(PurchaseFixingWriter::normalize($this->formState([
@@ -237,15 +237,17 @@ class PurchaseFixingFilamentTest extends TestCase
             ->assertHasNoFormErrors();
 
         $row = $this->fixingRow();
-        // gross 10,985.32, rounding −0.30, charges +100 → net 11,085.02; amount = net − 100 = 10,985.02
+        // gross 10,985.32, rounding −0.30, charges +100 → net 11,085.02; the amount is the whole net,
+        // converted to the voucher's currency like Normal (option a: nothing vanishes)
         $this->assertEqualsWithDelta(11085.02, (float) $row->net_amount, 0.005);
 
         $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
         $this->assertCount(1, $fixings);
         $fixing = $fixings->first();
-        $this->assertSame(1, (int) $fixing->type, 'SELL (Metal to Currency): the supplier keeps a metal account');
+        $this->assertSame(0, (int) $fixing->type, 'BUY (Currency to Metal): the position steers Hedge like Normal');
         $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
-        $this->assertEqualsWithDelta(10985.02, (float) $fixing->amount, 0.005);
+        $this->assertEqualsWithDelta(11085.02 / 3.6725, (float) $fixing->amount, 0.005);
+        $this->assertSame('Fixing & Premium #'.$row->id.' (Hedge)', $fixing->memo);
         $this->assertSame($this->silver, (int) $fixing->metal_type_id);
         $this->assertSame($this->party, (int) $fixing->party);
         $this->assertSame('Fixing & Premium #'.$row->id, DocumentFixing::owner($fixing));

@@ -271,7 +271,7 @@ class PurchaseFixingClassicTest extends TestCase
     }
 
     /** Fixing Type = Hedge raises exactly one tbl_fix_metal row (SELL, amount = net − additional charges); Normal none. */
-    public function test_hedge_raises_the_fixing_and_normal_does_not(): void
+    public function test_hedge_is_normal_labelled_hedge_and_normal_raises_a_buy_fixing(): void
     {
         $this->postFixing(['fixingtype' => 2, 'additionalcharges' => 100, 'rounding' => -0.30])
             ->assertRedirect('/viewpurchasefixings');
@@ -282,9 +282,10 @@ class PurchaseFixingClassicTest extends TestCase
         $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
         $this->assertCount(1, $fixings);
         $fixing = $fixings->first();
-        $this->assertSame(1, (int) $fixing->type, 'SELL: the supplier keeps a metal account');
+        $this->assertSame(0, (int) $fixing->type, 'BUY: Hedge is Normal labelled Hedge (option a), the position steers it');
         $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
-        $this->assertEqualsWithDelta(10985.02, (float) $fixing->amount, 0.005);
+        $this->assertEqualsWithDelta(11085.02 / 3.6725, (float) $fixing->amount, 0.005, 'net with charges in the voucher currency (USD @ 3.6725), nothing vanishes');
+        $this->assertSame('Fixing & Premium #'.$row->id.' (Hedge)', $fixing->memo);
         $this->assertSame('Fixing & Premium #'.$row->id, DocumentFixing::owner($fixing));
 
         // an edit back to Normal re-raises the fixing in the ordinary purchase-side direction (BUY)

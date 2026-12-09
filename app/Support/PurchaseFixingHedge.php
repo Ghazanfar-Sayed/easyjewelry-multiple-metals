@@ -22,10 +22,10 @@ use Illuminate\Support\Facades\DB;
  *           account (they owe us). Receipts settle it instead of payments.
  *
  * Amount = the voucher's net amount (metal value + premium + rounding − discount + additional
- * charges), in the voucher's currency at its exchange rate (PurchaseFixingPosting::documentAmount()).
- * Fixing Type = Hedge keeps its earlier semantics exactly (the SELL direction, amount = net −
- * additional_charges; the owner is being asked separately what Hedge should mean — the position
- * does not change it).
+ * charges — nothing vanishes), in the voucher's currency at its exchange rate
+ * (PurchaseFixingPosting::documentAmount()). Fixing Type = Hedge is Normal labelled Hedge (the
+ * owner's option a): exactly the same row, steered by the position like Normal, its memo only
+ * marked "(Hedge)".
  *
  * Either way the voucher itself posts nothing directly: the one fixing row carries everything,
  * exactly once. Its Rate (g) is the voucher's fixed metal_rate_aed per gram and Rate (Ounce) that
@@ -34,7 +34,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class PurchaseFixingHedge
 {
-    /** Every voucher raises its fixing (Normal the BUY direction, Hedge the SELL one). */
+    /** Every voucher raises its fixing, in its position's direction (Hedge = Normal labelled Hedge). */
     public static function raises(mixed $fixingType): bool
     {
         return true;
@@ -42,8 +42,8 @@ final class PurchaseFixingHedge
 
     /**
      * Insert the voucher's fixing in its position's direction: BUY for a Buy voucher, SELL for a
-     * Sell one (a Hedge fixing keeps the SELL direction whatever the position — see the class
-     * comment).
+     * Sell one — Fixing Type = Hedge is Normal labelled Hedge (the same row, its memo marked
+     * "(Hedge)"; see the class comment).
      *
      * @param  array  $post  PurchasefixingController::readPost() output
      * @param  array  $computed  PurchasefixingController::compute() output
@@ -51,17 +51,14 @@ final class PurchaseFixingHedge
      */
     public static function raise(int $purchaseFixingId, array $post, array $computed, int $userid): ?int
     {
-        $memo = 'Fixing & Premium #'.$purchaseFixingId;
+        $memo = 'Fixing & Premium #'.$purchaseFixingId.(self::isHedge($post['fixing_type']) ? ' (Hedge)' : '');
         $metalexchangerate = (float) cfg('usd_aed_rate', 3.674);
-        $hedge = self::isHedge($post['fixing_type']);
 
         return (int) DB::table('tbl_fix_metal')->insertGetId([
             'fixingrefnumber' => $memo,
             // Buy: an ordinary purchase-side fixing (BUY, like /fixmetal's "Currency to Metal").
-            // Sell: its mirror ("Metal to Currency"). Hedge keeps its earlier SELL direction.
-            'type' => $hedge
-                ? HedgeFixing::type('bill', HedgeFixing::FIX)
-                : (self::isSell($post['position'] ?? null) ? HedgeFixing::SELL : HedgeFixing::BUY),
+            // Sell: its mirror ("Metal to Currency"). Hedge follows the position like Normal (option a).
+            'type' => self::isSell($post['position'] ?? null) ? HedgeFixing::SELL : HedgeFixing::BUY,
             'metalozrate' => TransactionMath::gToOz($computed['metal_rate_aed'], $metalexchangerate),
             'metalgrate' => $computed['metal_rate_aed'],
             'metalexchangerate' => $metalexchangerate,
@@ -71,11 +68,9 @@ final class PurchaseFixingHedge
             'exchangerate' => $post['exchangerate'],
             'memo' => $memo,
             'pweight' => $post['pure_weight'],
-            // Normal: the whole net amount in the voucher's currency. Hedge: net − charges
-            // (HedgeFixing::amount() semantics — unchanged from before).
-            'amount' => $hedge
-                ? HedgeFixing::amount($computed['net_amount'], $post['additional_charges'])
-                : PurchaseFixingPosting::documentAmount($computed['net_amount'], $post['exchangerate']),
+            // the whole net amount in the voucher's currency — metal value + premium + rounding −
+            // discount + additional charges, nothing vanishes (Hedge like Normal, option a)
+            'amount' => PurchaseFixingPosting::documentAmount($computed['net_amount'], $post['exchangerate']),
             'metal_type_id' => $post['metal'],
             'branch' => $post['branch'],
             'creator' => $userid,

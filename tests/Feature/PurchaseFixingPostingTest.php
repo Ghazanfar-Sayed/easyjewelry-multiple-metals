@@ -7,6 +7,7 @@ use App\Services\MetalLedgerService;
 use App\Services\MetalPosition;
 use App\Services\PartyBalanceService;
 use App\Services\TrialBalanceService;
+use App\Support\DocumentFixing;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
 use App\Support\MetalTabs;
@@ -376,33 +377,81 @@ class PurchaseFixingPostingTest extends TestCase
     }
 
     /**
-     * Hedge is unchanged from before: one SELL fixing, posted once only (money and grams exactly
-     * once). The owner is being asked separately what Hedge should mean.
+     * Hedge is Normal labelled Hedge (owner option a): Hedge + Buy raises exactly ONE BUY fixing
+     * row at the net including additional charges (nothing vanishes), the memo marked "(Hedge)";
+     * silver +2,000 g in our favour, we owe net − cash, TB balanced, posted once.
      */
-    public function test_hedge_posts_once_through_its_sell_fixing_unchanged(): void
+    public function test_hedge_buy_is_normal_labelled_hedge(): void
     {
         $fixBefore = $this->fixBalance();
         $gramsBefore = $this->metalGrams()[$this->silver] ?? 0.0;
 
-        // gross 10,985.32, rounding −0.30, charges +100 → net 11,085.02; fixing amount = net − charges
-        $this->postFixing(['fixingtype' => 2, 'additionalcharges' => 100, 'rounding' => -0.30])
+        // gross 10,985.32, rounding −0.30, charges +100 → net 11,085.02 (charges included, converted
+        // like Normal); 5,000 cash reduces it
+        $this->postFixing(['fixingtype' => 2, 'additionalcharges' => 100, 'rounding' => -0.30, 'cashpayment' => 5000])
             ->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
+        $this->assertSame(2, (int) $row->fixing_type);
+
+        $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
+        $this->assertCount(1, $fixings, 'posted once');
+        $fixing = $fixings->first();
+        $this->assertSame(0, (int) $fixing->type, 'BUY — the position steers it, like Normal');
+        $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
+        $this->assertEqualsWithDelta(11085.02, (float) $fixing->amount, 0.005, 'net with charges, converted like Normal');
+        $this->assertSame('Fixing & Premium #'.$row->id.' (Hedge)', $fixing->memo);
+        $this->assertSame('Fixing & Premium #'.$row->id, DocumentFixing::owner($fixing));
+
+        // supplier silver +2,000 g in our favour (exact sign), money = we owe 11,085.02 − 5,000
+        $this->assertEqualsWithDelta(2000.0, ($this->metalGrams()[$this->silver] ?? 0.0) - $gramsBefore, 0.005);
+        $this->assertEqualsWithDelta($fixBefore - 6085.02, $this->fixBalance(), 0.005);
+
+        $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced']);
+
+        // the Hedge label shows on the list; the Fixing Report carries the keyed memo
+        $this->get('/viewpurchasefixings')->assertOk()->assertSee('Hedge');
+        $this->get('/fixingreport?metal='.MetalTabs::key($this->silver))->assertOk()
+            ->assertSee('Fixing & Premium #'.$row->id.' (Hedge)');
+    }
+
+    /**
+     * Hedge + Sell: ONE SELL row at the net — silver −2,000 g, they owe us the net, receipts reduce
+     * it; an edit flipping position replaces the single row at the new direction; delete restores.
+     */
+    public function test_hedge_sell_follows_position(): void
+    {
+        $fixBefore = $this->fixBalance();
+        $gramsBefore = $this->metalGrams()[$this->silver] ?? 0.0;
+
+        // the screenshot voucher with Position = Sell, Fixing Type = Hedge, 5,000 cash received
+        $this->postFixing(['fixingtype' => 2, 'position' => 2, 'cashpayment' => 5000])->assertRedirect('/viewpurchasefixings');
         $row = $this->fixingRow();
 
         $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
         $this->assertCount(1, $fixings);
-        $fixing = $fixings->first();
-        $this->assertSame(1, (int) $fixing->type, 'SELL (unchanged from before)');
-        $amount = (float) $fixing->amount;
-        $this->assertEqualsWithDelta(10985.02, $amount, 0.005);
+        $this->assertSame(1, (int) $fixings->first()->type, 'SELL — the position steers it');
+        $this->assertEqualsWithDelta(10985.00, (float) $fixings->first()->amount, 0.005);
+        $receipt = DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $row->id)->where('method', 1)->first();
+        $this->assertSame(2, (int) $receipt->type, 'the Cash is a receipt for a Sell voucher');
 
-        // money: exactly the fixing's amount, once (+ on the fix balance: SELL puts money on)
-        $this->assertEqualsWithDelta($fixBefore + $amount, $this->fixBalance(), 0.005);
-
-        // grams: exactly the fixing's 2,000 g, once (−: SELL puts grams on the supplier's account)
+        // silver −2,000 g (exact sign), they owe us 10,985.00 − 5,000 receipt
         $this->assertEqualsWithDelta(-2000.0, ($this->metalGrams()[$this->silver] ?? 0.0) - $gramsBefore, 0.005);
+        $this->assertEqualsWithDelta($fixBefore + 5985.00, $this->fixBalance(), 0.005);
 
-        $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced'], 'still balanced after the hedge save');
+        // edit Sell → Buy: the single row is replaced at the new direction
+        $this->post('/editpurchasefixing?id='.$row->id, $this->editData($row, ['position' => 1]))
+            ->assertRedirect('/viewpurchasefixings');
+        $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
+        $this->assertCount(1, $fixings, 'replaced, not duplicated');
+        $this->assertSame(0, (int) $fixings->first()->type, 'BUY after the flip');
+        // the stored Cash became a Pay on the flip: −10,985.00 + 5,000 paid
+        $this->assertEqualsWithDelta($fixBefore - 5985.00, $this->fixBalance(), 0.005);
+
+        // delete: row gone, balances back to before
+        $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45]);
+        $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
+        $this->assertEqualsWithDelta($fixBefore, $this->fixBalance(), 0.005);
+        $this->assertEqualsWithDelta($gramsBefore, $this->metalGrams()[$this->silver] ?? 0.0, 0.005);
     }
 
     /** The edit post of a voucher (same shape as the edit page posts). */
