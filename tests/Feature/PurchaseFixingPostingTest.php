@@ -185,6 +185,108 @@ class PurchaseFixingPostingTest extends TestCase
         $this->assertSame($stockBefore, $this->stockDump());
     }
 
+    /**
+     * The same voucher with Position = Sell (Metal to Currency), AED customer, 5,000 cash received:
+     * exactly one SELL fixing row keyed purchase_fixing_id, the existing /fixmetal SELL semantics
+     * (grams −2,000 on the customer's metal account, money +net on their money account), the Cash is
+     * a Receive (type 2), outstanding net − receipts, TB balanced, stock untouched.
+     */
+    public function test_sell_voucher_is_a_sell_fixing_and_cash_is_a_receipt(): void
+    {
+        $fixBefore = $this->fixBalance();
+        $gramsBefore = $this->metalGrams();
+        $stockBefore = $this->stockDump();
+
+        $this->postFixing(['position' => 2, 'cashpayment' => 5000])->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
+
+        // exactly one fixing, the SELL direction of /fixmetal ("Metal to Currency")
+        $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
+        $this->assertCount(1, $fixings);
+        $fixing = $fixings->first();
+        $this->assertSame(1, (int) $fixing->type, 'SELL (Metal to Currency)');
+        $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
+        $this->assertEqualsWithDelta(10985.00, (float) $fixing->amount, 0.005);
+        $this->assertSame($this->silver, (int) $fixing->metal_type_id);
+
+        // customer silver −2,000 g (exact sign of the existing SELL convention: onto their account)
+        $gramsAfter = $this->metalGrams();
+        $this->assertEqualsWithDelta(-2000.0, ($gramsAfter[$this->silver] ?? 0.0) - ($gramsBefore[$this->silver] ?? 0.0), 0.005);
+
+        // money: the customer owes us net − receipt = 5,985.00 (positive balance = they owe us)
+        $this->assertEqualsWithDelta($fixBefore + 5985.00, $this->fixBalance(), 0.005);
+
+        // the Cash is a Receive (type 2), not a Pay
+        $receipt = DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $row->id)->where('method', 1)->first();
+        $this->assertSame(2, (int) $receipt->type);
+        $this->assertSame('Received Fixing & Premium #'.$row->id, $receipt->transactionrefnumber);
+
+        // Trial Balance: balanced; Metal Fixing — Sell credited, Purchases — Metal untouched
+        $trial = app(TrialBalanceService::class)->build(null, null, null, partyDetail: true);
+        $this->assertTrue($trial['balanced'], 'debits must equal credits');
+        $lines = [];
+        foreach ($trial['rows'] as $r) {
+            $lines[$r['key']] = $r;
+        }
+        $this->assertArrayNotHasKey('purchase_gold', $lines, 'nothing on Purchases — Metal');
+        $sell = ($lines['fixing_sell']['debit'] ?? 0) - ($lines['fixing_sell']['credit'] ?? 0);
+        $this->assertEqualsWithDelta(-10985.00, $sell, 0.005, 'Metal Fixing — Sell credited the net');
+
+        // the Fixing Report lists the row (on its metal's tab), and the list shows the Sell badge
+        $this->get('/fixingreport?metal='.MetalTabs::key($this->silver))->assertOk()->assertSee('Fixing & Premium #'.$row->id);
+        $this->get('/viewpurchasefixings')->assertOk()->assertSee('Sell (Metal to Currency)');
+
+        // stock untouched (fixing is only dealing)
+        $this->assertSame($stockBefore, $this->stockDump());
+    }
+
+    /** A Sell voucher's Other (Bank Wire) receipt goes INTO its picked bank account: the bank goes up. */
+    public function test_bank_wire_receipt_posts_into_the_bank(): void
+    {
+        $before = (float) fetchaccountbal($this->bank)[1];
+
+        $this->postFixing(['position' => 2, 'otherpayment' => 500, 'otherbank' => $this->bank])->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
+
+        $receipt = DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $row->id)->where('method', 5)->first();
+        $this->assertSame(2, (int) $receipt->type);
+        $this->assertSame($this->bank, (int) $receipt->bank_account);
+        $this->assertEqualsWithDelta($before + 500.0, (float) fetchaccountbal($this->bank)[1], 0.005);
+    }
+
+    /**
+     * Editing a Buy voucher to Sell replaces its fixing row with one row at the new direction;
+     * deleting puts everything back (no leftovers).
+     */
+    public function test_edit_buy_to_sell_and_delete_reverse_the_posting(): void
+    {
+        $fixBefore = $this->fixBalance();
+        $gramsBefore = $this->metalGrams()[$this->silver] ?? 0.0;
+
+        // Buy first: grams +2,000 on the supplier's account, we owe 10,985
+        $this->postFixing()->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
+        $this->assertEqualsWithDelta($fixBefore - 10985.00, $this->fixBalance(), 0.005);
+        $this->assertEqualsWithDelta(2000.0, ($this->metalGrams()[$this->silver] ?? 0.0) - $gramsBefore, 0.005);
+
+        // flip Buy → Sell: exactly one row still, now the SELL direction at the same figures
+        $this->post('/editpurchasefixing?id='.$row->id, $this->editData($row, ['position' => 2]))
+            ->assertRedirect('/viewpurchasefixings');
+        $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
+        $this->assertCount(1, $fixings, 'replaced, not duplicated');
+        $this->assertSame(1, (int) $fixings->first()->type);
+        $this->assertEqualsWithDelta(10985.00, (float) $fixings->first()->amount, 0.005);
+        $this->assertEqualsWithDelta($fixBefore + 10985.00, $this->fixBalance(), 0.005, 'now they owe us');
+        $this->assertEqualsWithDelta(-2000.0, ($this->metalGrams()[$this->silver] ?? 0.0) - $gramsBefore, 0.005);
+
+        // delete: everything back to before
+        $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45]);
+        $this->assertEqualsWithDelta($fixBefore, $this->fixBalance(), 0.005);
+        $this->assertEqualsWithDelta($gramsBefore, $this->metalGrams()[$this->silver] ?? 0.0, 0.005);
+        $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
+        $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced']);
+    }
+
     /** A negative premium lowers what we owe by the premium: net 10,749.00. */
     public function test_negative_premium_posts_the_lower_amount(): void
     {

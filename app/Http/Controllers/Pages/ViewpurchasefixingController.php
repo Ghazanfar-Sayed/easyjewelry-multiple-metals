@@ -23,7 +23,7 @@ class ViewpurchasefixingController extends PageController
         return view('pages.viewpurchasefixing', PurchasefixingController::formVars($branch, $roweditpurchasefixing) + [
             'id' => $id,
             'row' => $roweditpurchasefixing,
-            'number' => PurchaseFixing::number($id),
+            'number' => PurchaseFixing::numberOf($roweditpurchasefixing),
         ] + ['pagebranch' => $branch]);
     }
 }

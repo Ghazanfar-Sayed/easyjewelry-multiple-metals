@@ -85,16 +85,22 @@
 
             <table class="pf-table">
                 <tr>
-                    <th>{{ pt('Supplier') }}</th>
+                    <th>{{ pt((int) ($rowfixing->position ?? 1) === \App\Models\PurchaseFixing::POSITION_SELL ? 'Customer' : 'Supplier') }}</th>
                     <td>{{ $rowparty->party_name ?? '' }}</td>
                     <th>{{ pt('Document Date') }}</th>
                     <td>{{ pdate($rowfixing->date) }}</td>
                 </tr>
                 <tr>
+                    <th>{{ pt('Position') }}</th>
+                    <td>{{ pt(\App\Models\PurchaseFixing::positionLabel($rowfixing->position ?? 1)) }}</td>
                     <th>{{ pt('Reference No') }}</th>
                     <td>{{ $rowfixing->reference_number ?? '' }}</td>
+                </tr>
+                <tr>
                     <th>{{ pt('Reference Date') }}</th>
                     <td>{{ $rowfixing->reference_date ? pdate($rowfixing->reference_date) : '' }}</td>
+                    <th></th>
+                    <td></td>
                 </tr>
                 <tr>
                     <th>{{ pt('Terms of Payment') }}</th>

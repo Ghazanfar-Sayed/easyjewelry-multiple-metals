@@ -6,6 +6,7 @@ use App\Filament\Resources\PurchaseFixings\Pages\CreatePurchaseFixing;
 use App\Filament\Resources\PurchaseFixings\Pages\EditPurchaseFixing;
 use App\Filament\Resources\PurchaseFixings\Support\PurchaseFixingWriter;
 use App\Models\User;
+use App\Services\PartyBalanceService;
 use App\Support\DocumentFixing;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
@@ -191,11 +192,39 @@ class PurchaseFixingFilamentTest extends TestCase
         $this->assertSame('Edited', $audit->action);
     }
 
+    /** A Sell voucher through the panel: one SELL fixing row and its repeater rows are receipts (type 2). */
+    public function test_the_panel_sell_voucher_uses_the_sell_direction_and_receipts(): void
+    {
+        Livewire::test(CreatePurchaseFixing::class)
+            ->fillForm(PurchaseFixingWriter::normalize($this->formState([
+                'position' => 2,
+                'payments' => [['method' => 1, 'bank_account' => $this->bank, 'amount' => 5000]],
+            ]), 'create'))
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $row = $this->fixingRow();
+        $this->assertSame(2, (int) $row->position);
+
+        $fixing = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->first();
+        $this->assertSame(1, (int) $fixing->type, 'SELL (Metal to Currency)');
+
+        $receipt = DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $row->id)->first();
+        $this->assertSame(2, (int) $receipt->type, 'the payment became a receipt');
+        $this->assertSame($this->bank, (int) $receipt->bank_account);
+
+        // they owe us the net in the voucher's currency less the receipt: 10,985 ÷ 3.6725 − 5,000 USD
+        $this->assertEqualsWithDelta(10985.00 / 3.6725 - 5000, (float) fetchpartbal($this->party)[2], 0.005);
+        // and their silver account carries the 2,000 g in the SELL direction (−2,000, exact sign)
+        $grams = array_sum(array_map('floatval', PartyBalanceService::metalBalances([$this->party])[$this->party] ?? []));
+        $this->assertEqualsWithDelta(-2000.0, $grams, 0.005);
+    }
+
     /**
      * Fixing Type = Hedge raises exactly one tbl_fix_metal row: the SELL direction (the supplier keeps
      * a metal account), pweight the voucher's pure weight, amount = net − additional charges (the
      * voucher's rounding and discount are absorbed by the fixing, App\Support\HedgeFixing::amount()).
-     * A Normal voucher raises one BUY row at its net instead — an ordinary purchase-side fixing.
+     * A Normal Buy voucher raises one BUY row at its net instead — an ordinary purchase-side fixing.
      * The row reads as a document fixing in the Fixing views (DocumentFixing::owner()).
      */
     public function test_hedge_raises_the_fixing_and_normal_raises_a_buy_fixing(): void

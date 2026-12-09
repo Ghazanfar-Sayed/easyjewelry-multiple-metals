@@ -139,9 +139,9 @@ class PurchaseFixingForm
                                     $set('currency', null);
                                 }),
                             AddPartyOption::on(Select::make('party')
-                                ->label('Supplier')
+                                ->label(fn (Get $get) => (int) $get('position') === PurchaseFixing::POSITION_SELL ? 'Customer' : 'Supplier')
                                 ->options(fn (Get $get) => TransactionMath::partyOptions($get('branch')))
-                                ->placeholder('Select Supplier')
+                                ->placeholder(fn (Get $get) => (int) $get('position') === PurchaseFixing::POSITION_SELL ? 'Select Customer' : 'Select Supplier')
                                 ->searchable()
                                 ->required()
                                 ->live()
@@ -187,7 +187,19 @@ class PurchaseFixingForm
                                 ->default(PurchaseFixing::TYPE_NORMAL)
                                 ->selectablePlaceholder(false)
                                 ->required()
+                                ->live()
                                 ->helperText('Hedge settles the fixed metal in money and raises its fixing (tbl_fix_metal).'),
+                            // the Buy / Sell direction, like /fixmetal's Buy (Currency to Metal) / Sell (Metal to Currency)
+                            Select::make('position')
+                                ->label('Position')
+                                ->options([
+                                    PurchaseFixing::POSITION_BUY => 'Buy (Currency to Metal)',
+                                    PurchaseFixing::POSITION_SELL => 'Sell (Metal to Currency)',
+                                ])
+                                ->default(PurchaseFixing::POSITION_BUY)
+                                ->selectablePlaceholder(false)
+                                ->required()
+                                ->live(),
                         ]),
                         Group::make([
                             TextInput::make('exchangerate')
@@ -304,12 +316,12 @@ class PurchaseFixingForm
                                     ->maxLength(500)
                                     ->columnSpanFull(),
                             ]),
-                        Tab::make('Payment Detail')
+                        Tab::make(fn (Get $get) => (int) $get('position') === PurchaseFixing::POSITION_SELL ? 'Receipt Detail' : 'Payment Detail')
                             ->components([
                                 Repeater::make('payments')
                                     ->hiddenLabel()
                                     ->defaultItems(0)
-                                    ->addActionLabel('Add payment')
+                                    ->addActionLabel(fn (Get $get) => (int) $get('position') === PurchaseFixing::POSITION_SELL ? 'Add receipt' : 'Add payment')
                                     ->reorderable(false)
                                     ->live()
                                     ->afterStateUpdated($recompute)

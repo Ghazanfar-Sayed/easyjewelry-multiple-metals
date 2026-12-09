@@ -34,6 +34,12 @@ class ViewpurchasefixingsController extends PageController
             $fixings = $fixings->filter(fn (object $fixing) => (int) ($fixing->metal_type_id ?? 0) === $metal)->values();
         }
 
+        // the Buy / Sell position filter (?position=1|2)
+        $position = in_array((int) $request->query('position'), [1, 2], true) ? (int) $request->query('position') : null;
+        if ($position !== null) {
+            $fixings = $fixings->filter(fn (object $fixing) => (int) ($fixing->position ?? 1) === $position)->values();
+        }
+
         foreach ($fixings as $rowfixing) {
             $disabled = '';
 
@@ -48,8 +54,9 @@ class ViewpurchasefixingsController extends PageController
 
             $rows[] = [
                 'fix' => $rowfixing,
-                'number' => PurchaseFixing::number($rowfixing->id),
+                'number' => PurchaseFixing::numberOf($rowfixing),
                 'type' => PurchaseFixing::typeLabel($rowfixing->fixing_type),
+                'position' => PurchaseFixing::positionLabel($rowfixing->position ?? 1),
                 'metalname' => count($metals) > 1 ? Metal::label($rowfixing->metal_type_id ?? null) : null,
                 'disabled' => $disabled,
                 'partyname' => fetchpartyname($rowfixing->party),
@@ -63,6 +70,6 @@ class ViewpurchasefixingsController extends PageController
             ];
         }
 
-        return view('pages.viewpurchasefixings', compact('rows', 'amount_accuracy', 'metals', 'metal'));
+        return view('pages.viewpurchasefixings', compact('rows', 'amount_accuracy', 'metals', 'metal', 'position'));
     }
 }

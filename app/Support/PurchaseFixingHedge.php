@@ -7,21 +7,25 @@ use App\Models\PurchaseFixing;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The metal fixing (tbl_fix_metal.purchase_fixing_id) a Purchase Fixing voucher raises — shared by
- * the Classic pages (PurchasefixingController / EditpurchasefixingController) and the panel writer
- * (PurchaseFixingWriter), like DocumentFixing::raise() is shared by every save of a hedged bill /
- * invoice. Fixing is only dealing: no effect on stock at all — it agrees the price, turning grams
- * on the supplier's metal account into money on their money account. It never touches stock tables
- * or Purchases — Metal (purchase_gold).
+ * The metal fixing (tbl_fix_metal.purchase_fixing_id) a Fixing & Premium voucher raises — shared
+ * by the Classic pages (PurchasefixingController / EditpurchasefixingController) and the panel
+ * writer (PurchaseFixingWriter), like DocumentFixing::raise() is shared by every save of a hedged
+ * bill / invoice. Fixing is only dealing: no effect on stock at all — it agrees the price, turning
+ * grams on the party's metal account into money on their money account. It never touches stock
+ * tables or Purchases — Metal (purchase_gold).
  *
- *   Normal  an ordinary purchase-side fixing, exactly what /fixmetal's "Buy (Currency to Metal)"
- *           does (HedgeFixing::BUY, type 0): it takes the voucher's pure weight off the supplier's
- *           metal account and puts what we now owe on their money account. Amount = the voucher's
- *           net amount (metal value + premium + rounding − discount + additional charges), in the
- *           voucher's currency at its exchange rate (PurchaseFixingPosting::documentAmount()).
- *   Hedge   unchanged from before: the SELL direction (type 1), the supplier keeps a metal account;
- *           amount = net − additional_charges (HedgeFixing::amount() semantics, rounding and
- *           discount absorbed by the fixing).
+ *   Buy     an ordinary purchase-side fixing, exactly /fixmetal's "Buy (Currency to Metal)"
+ *           (HedgeFixing::BUY, type 0): it takes the voucher's pure weight off the supplier's metal
+ *           account and puts what we now owe on their money account.
+ *   Sell    the mirror, /fixmetal's "Sell (Metal to Currency)" (HedgeFixing::SELL, type 1): the
+ *           pure weight goes on the customer's metal account and the amount against their money
+ *           account (they owe us). Receipts settle it instead of payments.
+ *
+ * Amount = the voucher's net amount (metal value + premium + rounding − discount + additional
+ * charges), in the voucher's currency at its exchange rate (PurchaseFixingPosting::documentAmount()).
+ * Fixing Type = Hedge keeps its earlier semantics exactly (the SELL direction, amount = net −
+ * additional_charges; the owner is being asked separately what Hedge should mean — the position
+ * does not change it).
  *
  * Either way the voucher itself posts nothing directly: the one fixing row carries everything,
  * exactly once. Its Rate (g) is the voucher's fixed metal_rate_aed per gram and Rate (Ounce) that
@@ -37,8 +41,9 @@ final class PurchaseFixingHedge
     }
 
     /**
-     * Insert the voucher's fixing: the BUY direction for a Normal voucher, the SELL one for a
-     * Hedge voucher (see the class comment).
+     * Insert the voucher's fixing in its position's direction: BUY for a Buy voucher, SELL for a
+     * Sell one (a Hedge fixing keeps the SELL direction whatever the position — see the class
+     * comment).
      *
      * @param  array  $post  PurchasefixingController::readPost() output
      * @param  array  $computed  PurchasefixingController::compute() output
@@ -52,9 +57,11 @@ final class PurchaseFixingHedge
 
         return (int) DB::table('tbl_fix_metal')->insertGetId([
             'fixingrefnumber' => $memo,
-            // Normal: an ordinary purchase-side fixing (BUY, like /fixmetal's "Currency to Metal").
-            // Hedge: the supplier keeps a metal account (SELL, like a hedged Fix purchase bill).
-            'type' => $hedge ? HedgeFixing::type('bill', HedgeFixing::FIX) : HedgeFixing::BUY,
+            // Buy: an ordinary purchase-side fixing (BUY, like /fixmetal's "Currency to Metal").
+            // Sell: its mirror ("Metal to Currency"). Hedge keeps its earlier SELL direction.
+            'type' => $hedge
+                ? HedgeFixing::type('bill', HedgeFixing::FIX)
+                : (self::isSell($post['position'] ?? null) ? HedgeFixing::SELL : HedgeFixing::BUY),
             'metalozrate' => TransactionMath::gToOz($computed['metal_rate_aed'], $metalexchangerate),
             'metalgrate' => $computed['metal_rate_aed'],
             'metalexchangerate' => $metalexchangerate,
@@ -101,5 +108,11 @@ final class PurchaseFixingHedge
     public static function isHedge(mixed $fixingType): bool
     {
         return (int) $fixingType === PurchaseFixing::TYPE_HEDGE;
+    }
+
+    /** Position = Sell (Metal to Currency); anything else is the Buy default. */
+    public static function isSell(mixed $position): bool
+    {
+        return (int) $position === PurchaseFixing::POSITION_SELL;
     }
 }

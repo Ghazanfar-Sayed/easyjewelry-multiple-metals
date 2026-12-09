@@ -45,7 +45,7 @@ class ViewPurchaseFixing extends ViewRecord
 
     public function getTitle(): string|Htmlable
     {
-        return 'View Fixing & Premium '.PurchaseFixing::number($this->getRecord()->getKey());
+        return 'View Fixing & Premium '.PurchaseFixing::numberOf($this->getRecord());
     }
 
     public function getSubheading(): string|Htmlable|null
@@ -81,10 +81,13 @@ class ViewPurchaseFixing extends ViewRecord
                     ->columns(['md' => 2, 'xl' => 3])
                     ->components([
                         TextEntry::make('id')->label('Document No')->weight('bold')
-                            ->state(fn (PurchaseFixing $record) => PurchaseFixing::number($record->id)),
+                            ->state(fn (PurchaseFixing $record) => PurchaseFixing::numberOf($record)),
                         TextEntry::make('fixing_type')->label('Fixing Type')->badge()
                             ->formatStateUsing(fn ($state) => PurchaseFixing::typeLabel($state))
                             ->color(fn ($state) => (int) $state === PurchaseFixing::TYPE_HEDGE ? 'warning' : 'success'),
+                        TextEntry::make('position')->label('Position')->badge()
+                            ->formatStateUsing(fn ($state) => PurchaseFixing::positionLabel($state))
+                            ->color(fn ($state) => (int) $state === PurchaseFixing::POSITION_SELL ? 'warning' : 'success'),
                         TextEntry::make('metal_type_id')->label('Metal')
                             ->state(fn (PurchaseFixing $record) => DocumentMetal::label($record->metal_type_id)),
                         TextEntry::make('reference_number')->label('Reference No')->placeholder('-'),
@@ -95,7 +98,7 @@ class ViewPurchaseFixing extends ViewRecord
                         TextEntry::make('terms_of_payment')->label('Terms of Payment')->placeholder('-'),
                         TextEntry::make('due_date')->label('Due Date')->placeholder('-')
                             ->state(fn (PurchaseFixing $record) => DocumentViewActions::date($record->due_date) ?: '-'),
-                        TextEntry::make('party')->label('Supplier')
+                        TextEntry::make('party')->label(fn (PurchaseFixing $record) => (int) $record->position === PurchaseFixing::POSITION_SELL ? 'Customer' : 'Supplier')
                             ->state(fn (PurchaseFixing $record) => fetchpartyname($record->party)),
                         TextEntry::make('currency')->label('Currency')
                             ->state(fn (PurchaseFixing $record) => fetchcurrencyabb($record->currency)),

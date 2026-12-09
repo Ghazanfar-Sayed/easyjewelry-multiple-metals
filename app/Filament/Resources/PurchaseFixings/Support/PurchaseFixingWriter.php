@@ -162,6 +162,8 @@ final class PurchaseFixingWriter
             'currency' => (int) ($data['currency'] ?? 0),
             'exchangerate' => $num('exchangerate'),
             'fixing_type' => (int) ($data['fixing_type'] ?? 0) === PurchaseFixing::TYPE_HEDGE ? PurchaseFixing::TYPE_HEDGE : PurchaseFixing::TYPE_NORMAL,
+            // the Buy / Sell direction of the voucher, like a normal fixing transaction
+            'position' => (int) ($data['position'] ?? 0) === PurchaseFixing::POSITION_SELL ? PurchaseFixing::POSITION_SELL : PurchaseFixing::POSITION_BUY,
             'metal' => Metal::normalise($data['metal_type_id'] ?? null),
             'weight' => $gross,
             'pure_weight' => filled($data['pure_weight'] ?? null) ? $num('pure_weight') : $gross,
@@ -183,23 +185,25 @@ final class PurchaseFixingWriter
     }
 
     /**
-     * The payments of a voucher as currency transactions (enterbill's pattern: type 1 Pay, memo and
-     * transactionrefnumber "Paid Fixing & Premium #N", linked by purchasefixingidpaid).
+     * The payments of a voucher as currency transactions (enterbill's pattern: memo and
+     * transactionrefnumber "Paid Fixing & Premium #N", linked by purchasefixingidpaid). A Buy
+     * voucher's payments are Pay (type 1), a Sell voucher's are Receive (type 2).
      *
      * @param  array  $post  post() output
      */
     private static function insertPayments(int $id, array $data, array $post, int $userId): void
     {
+        $type = (int) ($post['position'] ?? PurchaseFixing::POSITION_BUY) === PurchaseFixing::POSITION_SELL ? 2 : 1;
+        $memo = ($type === 2 ? 'Received' : 'Paid').' Fixing & Premium #'.$id;
+
         foreach (array_values(array_filter((array) ($data['payments'] ?? []), 'is_array')) as $payment) {
             $amount = TransactionMath::num($payment['amount'] ?? 0);
             if ($amount <= 0) {
                 continue;
             }
 
-            $memo = 'Paid Fixing & Premium #'.$id;
-
             DB::table('tbl_transaction_currency')->insert([
-                'type' => 1,
+                'type' => $type,
                 'method' => (int) ($payment['method'] ?? 0),
                 'date' => $post['date'],
                 'party' => $post['party'],

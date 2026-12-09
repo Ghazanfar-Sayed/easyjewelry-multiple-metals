@@ -36,10 +36,13 @@ class PurchaseFixingsTable
             ->columns([
                 LegacyList::dateColumn(),
                 TextColumn::make('id')->label('Document No')->sortable()->searchable()->weight('bold')
-                    ->formatStateUsing(fn ($state) => PurchaseFixing::number((int) $state)),
+                    ->formatStateUsing(fn ($state, PurchaseFixing $record) => PurchaseFixing::numberOf($record)),
                 TextColumn::make('fixing_type')->label('Fixing Type')->badge()
                     ->formatStateUsing(fn ($state) => PurchaseFixing::typeLabel($state))
                     ->color(fn ($state) => (int) $state === PurchaseFixing::TYPE_HEDGE ? 'warning' : 'success'),
+                TextColumn::make('position')->label('Position')->badge()
+                    ->formatStateUsing(fn ($state) => PurchaseFixing::positionLabel($state))
+                    ->color(fn ($state) => (int) $state === PurchaseFixing::POSITION_SELL ? 'warning' : 'success'),
                 TextColumn::make('reference_number')->label('Reference No')->searchable(),
                 LegacyList::partyColumn('party', 'Supplier'),
                 TextColumn::make('memo')->label('Notes')->searchable()->wrap(),
@@ -64,6 +67,10 @@ class PurchaseFixingsTable
                 SelectFilter::make('fixing_type')->label('Fixing Type')->options([
                     PurchaseFixing::TYPE_NORMAL => 'Normal',
                     PurchaseFixing::TYPE_HEDGE => 'Hedge',
+                ]),
+                SelectFilter::make('position')->label('Position')->options([
+                    PurchaseFixing::POSITION_BUY => 'Buy (Currency to Metal)',
+                    PurchaseFixing::POSITION_SELL => 'Sell (Metal to Currency)',
                 ]),
             ])
             ->recordActions([

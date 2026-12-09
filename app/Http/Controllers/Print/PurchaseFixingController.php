@@ -28,7 +28,7 @@ class PurchaseFixingController extends PrintController
             'rowfixing' => $rowfixing,
             'rowparty' => DB::table('tbl_party')->where('id', $rowfixing->party)->first(),
             'rowbranch' => DB::table('tbl_branch')->where('id', $rowfixing->branch)->first(),
-            'number' => PurchaseFixing::number($id),
+            'number' => PurchaseFixing::numberOf($rowfixing),
             'backUrl' => route('filament.admin.resources.purchase-fixings.view', ['record' => $id]),
         ]);
     }

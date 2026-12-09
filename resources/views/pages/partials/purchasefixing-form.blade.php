@@ -27,11 +27,11 @@
     {{-- left: supplier, its currency, its balance --}}
     <div class="col-lg-5">
       <div class="form-group row mb-2">
-        <label class="col-sm-3 col-form-label text-sm-right" for="pfparty">Supplier <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+        <label class="col-sm-3 col-form-label text-sm-right" for="pfparty"><span id="pfpartylabel">Supplier</span> <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
         <div class="col-sm-9">
           <div class="input-group">
             <select class="form-control party" name="party" id="pfparty" autocomplete="off" required {{ $pfDisabled }}>
-              <option value="" disabled @selected($pfVal('party') === null)>Select Supplier</option>
+              <option value="" disabled @selected($pfVal('party') === null)><span id="pfpartyplaceholder">Select Supplier</span></option>
               @foreach ($parties as $value => $label)
                 <option value="{{ $value }}" @selected((int) $pfVal('party', 0) === (int) $value)>{{ $label }}</option>
               @endforeach
@@ -99,6 +99,16 @@
           <select class="form-control" name="fixingtype" id="pffixingtype" {{ $pfDisabled }}>
             <option value="1" @selected((int) $pfVal('fixing_type', 1) === 1)>Normal</option>
             <option value="2" @selected((int) $pfVal('fixing_type', 1) === 2)>Hedge</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group row mb-2">
+        {{-- the Buy / Sell position, like /fixmetal's Buy (Currency to Metal) / Sell (Metal to Currency) --}}
+        <label class="col-sm-5 col-form-label text-sm-right" for="pfposition">Position <i class="fas fa-chevron-circle-right" style="color:red"></i></label>
+        <div class="col-sm-7">
+          <select class="form-control" name="position" id="pfposition" {{ $pfDisabled }}>
+            <option value="1" @selected((int) $pfVal('position', 1) !== 2)>Buy (Currency to Metal)</option>
+            <option value="2" @selected((int) $pfVal('position', 1) === 2)>Sell (Metal to Currency)</option>
           </select>
         </div>
       </div>
@@ -281,13 +291,13 @@
           <div class="row">
             <div class="col-lg-4">
               <div class="form-group row mb-2">
-                <label class="col-sm-6 col-form-label text-sm-right" for="pfcashpayment">Cash Payment (AED)</label>
+                <label class="col-sm-6 col-form-label text-sm-right" for="pfcashpayment"><span id="pfcashlabel">Cash Payment</span> (AED)</label>
                 <div class="col-sm-6"><input type="text" class="form-control autonumericamount pfcalc" name="cashpayment" id="pfcashpayment" autocomplete="off" value="{{ $pfNum($pfVal('cash_payment')) }}" {{ $pfReadonly ? 'readonly' : '' }}></div>
               </div>
             </div>
             <div class="col-lg-4">
               <div class="form-group row mb-2">
-                <label class="col-sm-6 col-form-label text-sm-right" for="pfotherpayment">Other Payment (AED)</label>
+                <label class="col-sm-6 col-form-label text-sm-right" for="pfotherpayment"><span id="pfotherlabel">Other Payment</span> (AED)</label>
                 <div class="col-sm-6"><input type="text" class="form-control autonumericamount pfcalc" name="otherpayment" id="pfotherpayment" autocomplete="off" value="{{ $pfNum($pfVal('other_payment')) }}" {{ $pfReadonly ? 'readonly' : '' }}></div>
               </div>
             </div>
@@ -562,6 +572,17 @@ $(document).ready (function (){
 
   // currency id => abbreviation, for the summary labels and the prefill of a saved voucher
   var pfCurrencyNames = @json($currencies);
+
+  // the position (Buy / Sell, like /fixmetal) swaps Supplier ↔ Customer and Payment ↔ Receipt
+  function pfPositionLabels(){
+    var sell = Number($('#pfposition').val()) === 2;
+    $('#pfpartylabel').text(sell ? 'Customer' : 'Supplier');
+    $('#pfpartyplaceholder').text(sell ? 'Select Customer' : 'Select Supplier');
+    $('#pfcashlabel').text(sell ? 'Cash Receipt' : 'Cash Payment');
+    $('#pfotherlabel').text(sell ? 'Other Receipt' : 'Other Payment');
+  }
+  $(document).on('change', '#pfposition', pfPositionLabels);
+  pfPositionLabels();
 
   // precompute on load (and the summary labels of a saved voucher)
   @if ($pfRow !== null)

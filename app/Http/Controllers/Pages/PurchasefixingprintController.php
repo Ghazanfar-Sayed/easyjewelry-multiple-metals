@@ -34,7 +34,7 @@ class PurchasefixingprintController extends Controller
             'rowfixing' => $rowfixing,
             'rowparty' => DB::table('tbl_party')->where('id', $rowfixing->party)->first(),
             'rowbranch' => DB::table('tbl_branch')->where('id', $rowfixing->branch)->first(),
-            'number' => PurchaseFixing::number($id),
+            'number' => PurchaseFixing::numberOf($rowfixing),
             'backUrl' => url('/viewpurchasefixing?id='.$id),
         ]);
     }

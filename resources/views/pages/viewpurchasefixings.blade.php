@@ -26,8 +26,8 @@
         </div>
         <div class="card-body">
 
-        @if (count($metals) > 1)
         <div class="row mb-2">
+          @if (count($metals) > 1)
           <div class="col-md-3">
             <select class="form-control" id="pfmetalfilter">
               <option value="">All metals</option>
@@ -36,8 +36,15 @@
               @endforeach
             </select>
           </div>
+          @endif
+          <div class="col-md-3">
+            <select class="form-control" id="pfpositionfilter">
+              <option value="">Buy &amp; Sell</option>
+              <option value="1" @selected($position === 1)>Buy (Currency to Metal)</option>
+              <option value="2" @selected($position === 2)>Sell (Metal to Currency)</option>
+            </select>
+          </div>
         </div>
-        @endif
 
         <table class="table table-bordered" id="table" width="100%" >
 
@@ -46,6 +53,7 @@
                     <th>Date</th>
                     <th>Document No</th>
                     <th>Fixing Type</th>
+                    <th>Position</th>
                     <th>Reference No</th>
                     <th>Supplier</th>
                     <th>Memo</th>
@@ -73,6 +81,7 @@
                     <td data-sort="{{ strtotime($rowfixing->date) }}"><font color="red"><b>{{ date("d/M/Y", strtotime($rowfixing->date)) }}</b></font></td>
                     <td><b>{{ $r['number'] }}</b></td>
                     <td>{{ $r['type'] }}</td>
+                    <td><span class="badge {{ $r['position'] === 'Sell' ? 'badge-warning' : 'badge-success' }}">{{ $r['position'] }}</span></td>
                     <td>{{ $rowfixing->reference_number }}</td>
                     <td>{{ $r['partyname'] }}</td>
                     <td>{{ $rowfixing->memo }}</td>
@@ -124,10 +133,10 @@
 <script>
 $(document).ready (function (){
     var metalcolumn = {{ count($metals) > 1 ? 1 : 0 }};
-    var exportcolumns = @json(range(0, count($metals) > 1 ? 13 : 12));
+    var exportcolumns = @json(range(0, count($metals) > 1 ? 14 : 13));
     var table = $('#table').DataTable( {
         "scrollX": true,
-        "order": [[ 12 + metalcolumn, "desc" ]], // Sorts by Edited date newest first
+        "order": [[ 13 + metalcolumn, "desc" ]], // Sorts by Edited date newest first
         dom: 'Bfrtip',
         buttons: [
             { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: exportcolumns}, title: 'Fixings & Premium' },
@@ -140,10 +149,21 @@ $(document).ready (function (){
 
     @if (count($metals) > 1)
     $('#pfmetalfilter').on('change', function () {
-        var metal = $(this).val();
-        window.location = "{{ url('/viewpurchasefixings') }}" + (metal !== '' ? '?metal=' + metal : '');
+        window.location = pfFilterUrl();
     });
     @endif
+
+    function pfFilterUrl(){
+        var params = [];
+        var metal = $('#pfmetalfilter').val();
+        var position = $('#pfpositionfilter').val();
+        if (metal !== null && metal !== undefined && metal !== '') { params.push('metal=' + metal); }
+        if (position !== '') { params.push('position=' + position); }
+        return "{{ url('/viewpurchasefixings') }}" + (params.length ? '?' + params.join('&') : '');
+    }
+    $('#pfpositionfilter').on('change', function () {
+        window.location = pfFilterUrl();
+    });
 
     $('#table').on('click','.btndeleteviewpurchasefixing', function() {
         var ptype = 45;

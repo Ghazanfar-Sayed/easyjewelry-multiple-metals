@@ -41,6 +41,7 @@ class EditPurchaseFixing extends EditRecord
         $data['due_date'] = TransactionMath::fillDate($data['due_date'] ?? null);
         $data['party'] = (int) ($data['party'] ?? 0);
         $data['fixing_type'] = (int) ($data['fixing_type'] ?? 1);
+        $data['position'] = (int) ($data['position'] ?? 1);
         $data['metal_type_id'] = Metal::normalise($data['metal_type_id'] ?? null);
 
         // the voucher's payments, in the repeater's shape (PurchaseFixingWriter)

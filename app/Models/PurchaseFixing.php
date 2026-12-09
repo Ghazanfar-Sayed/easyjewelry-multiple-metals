@@ -16,6 +16,12 @@ class PurchaseFixing extends Model
     /** Fixing Type: a hedge fixing. */
     public const TYPE_HEDGE = 2;
 
+    /** Position: Buy (Currency to Metal), like /fixmetal's Buy — the default. */
+    public const POSITION_BUY = 1;
+
+    /** Position: Sell (Metal to Currency), like /fixmetal's Sell. */
+    public const POSITION_SELL = 2;
+
     protected $table = 'tbl_purchase_fixing';
 
     protected $primaryKey = 'id';
@@ -34,6 +40,21 @@ class PurchaseFixing extends Model
     public static function number(int|string $id): string
     {
         return 'PFS-'.(int) $id;
+    }
+
+    /**
+     * The printed number of a stored voucher: PFS-<id> for Buy, SFS-<id> for Sell (display-only,
+     * the stored id stays the plain integer).
+     */
+    public static function numberOf(object $row): string
+    {
+        return ((int) ($row->position ?? self::POSITION_BUY) === self::POSITION_SELL ? 'SFS-' : 'PFS-').(int) $row->id;
+    }
+
+    /** Position label of a stored value ('Buy' / 'Sell'). */
+    public static function positionLabel(int|string|null $position): string
+    {
+        return (int) $position === self::POSITION_SELL ? 'Sell' : 'Buy';
     }
 
     /** Fixing type label of a stored value ('Normal' / 'Hedge'). */

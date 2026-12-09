@@ -78,7 +78,7 @@ class PurchasefixingController extends PageController
         });
 
         // PORT-ERA ADDITION: Save & New opens the form again (same ?branch=), Save & Close goes to the list.
-        return SaveAndNew::redirect($request, '/purchasefixing?branch='.$branch, 'Fixing & Premium '.PurchaseFixing::number($id).' saved', url('/viewpurchasefixing?id='.$id))
+        return SaveAndNew::redirect($request, '/purchasefixing?branch='.$branch, 'Fixing & Premium '.PurchaseFixing::numberOf((object) ['id' => $id, 'position' => $post['position']]).' saved', url('/viewpurchasefixing?id='.$id))
             ?? redirect('/viewpurchasefixings');
     }
 
@@ -135,6 +135,8 @@ class PurchasefixingController extends PageController
             'currency' => (int) $request->input('currency', 0),
             'exchangerate' => $num('exchangeratepurchasefixing'),
             'fixing_type' => (int) $request->input('fixingtype') === PurchaseFixing::TYPE_HEDGE ? PurchaseFixing::TYPE_HEDGE : PurchaseFixing::TYPE_NORMAL,
+            // the Buy / Sell direction of the voucher, like a normal fixing transaction
+            'position' => (int) $request->input('position') === PurchaseFixing::POSITION_SELL ? PurchaseFixing::POSITION_SELL : PurchaseFixing::POSITION_BUY,
             'metal' => Metal::normalise($request->input('pfmetal')),
             // Actual Pure Wt. defaults to the gross weight when left empty (the silver of the screenshot)
             'weight' => $weight,
@@ -193,6 +195,7 @@ class PurchasefixingController extends PageController
             'branch' => $post['branch'],
             'creator' => $userid,
             'fixing_type' => $post['fixing_type'],
+            'position' => $post['position'],
             'reference_number' => $post['reference_number'],
             'date' => $post['date'],
             'reference_date' => $post['reference_date'],
@@ -230,25 +233,28 @@ class PurchasefixingController extends PageController
     }
 
     /**
-     * The Cash / Other payments of a voucher as currency transactions (enterbill's pattern: type 1
-     * Pay, memo and transactionrefnumber "Paid Fixing & Premium #N", linked by purchasefixingidpaid).
-     * Cash is method 1 (Cash) without a bank, Other method 5 (Bank Wire) from the picked bank account,
-     * so that bank's balance goes down with the payment.
+     * The Cash / Other payments of a voucher as currency transactions (enterbill's pattern: memo and
+     * transactionrefnumber "Paid Fixing & Premium #N", linked by purchasefixingidpaid). A Buy
+     * voucher's payments are Pay (type 1) — they reduce what we owe; a Sell voucher's are Receive
+     * (type 2) — they reduce what the party owes us. Cash is method 1 (Cash) without a bank, Other
+     * method 5 (Bank Wire) from the picked bank account, so the bank moves with the payment.
      *
      * @param  array  $post  readPost() output
      * @param  array  $computed  compute() output
      */
     public static function insertPayments(int $id, array $post, array $computed, int $userid): void
     {
+        // Buy: Pay (type 1); Sell: Receive (type 2) — the same types the bill / invoice payments use
+        $type = (int) ($post['position'] ?? PurchaseFixing::POSITION_BUY) === PurchaseFixing::POSITION_SELL ? 2 : 1;
+        $memo = ($type === 2 ? 'Received' : 'Paid').' Fixing & Premium #'.$id;
+
         foreach ([[1, $post['cash_payment'], 0], [5, $post['other_payment'], $post['otherbank']]] as [$method, $amount, $bank]) {
             if ($amount <= 0) {
                 continue;
             }
 
-            $memo = 'Paid Fixing & Premium #'.$id;
-
             DB::table('tbl_transaction_currency')->insert([
-                'type' => 1,
+                'type' => $type,
                 'method' => $method,
                 'date' => $post['date'],
                 'party' => $post['party'],

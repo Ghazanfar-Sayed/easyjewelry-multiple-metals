@@ -36,7 +36,7 @@ class CreatePurchaseFixing extends CreateRecord
     /** PORT-ERA ADDITION: "Purchase Fixing PFS-N saved" (the Save & New notice links to its view page). */
     protected function getCreatedNotificationTitle(): ?string
     {
-        return 'Fixing & Premium '.PurchaseFixing::number($this->getRecord()->getKey()).' saved';
+        return 'Fixing & Premium '.PurchaseFixing::numberOf($this->getRecord()).' saved';
     }
 
     /** Save & New keeps the branch the voucher was saved in; everything else starts fresh. */
