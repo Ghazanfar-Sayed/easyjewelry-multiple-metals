@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\BankTransfers\BankTransferResource;
+use App\Filament\Resources\BankTransfers\Pages\CreateBankTransfer;
 use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
-use App\Filament\Support\PopupSaveOnce;
+use App\Filament\Support\FilamentSaveOnce;
 use App\Models\PartyType;
 use App\Models\Role;
 use App\Models\User;
@@ -17,16 +19,16 @@ use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * A Filament pop-up that creates something saves it once (App\Filament\Support\PopupSaveOnce): when the
- * answer to Save is lost on a bad connection, the browser keeps the same pop-up and a second press sends
- * it again. A clone of the Livewire test component taken before Save is that second press: it sends the
- * very same pop-up the first press sent.
+ * A Filament pop-up or page that creates something saves it once (App\Filament\Support\FilamentSaveOnce):
+ * when the answer to Save is lost on a bad connection, the browser keeps the same screen and a second
+ * press sends it again. A clone of the Livewire test component taken before Save is that second press:
+ * it sends the very same screen the first press sent.
  *
  * Runs against the development MySQL database inside a transaction that is always rolled back:
  *
- *   APP_ENV=testing vendor/bin/phpunit --no-configuration tests/Feature/PopupSaveOnceTest.php
+ *   APP_ENV=testing vendor/bin/phpunit --no-configuration tests/Feature/FilamentSaveOnceTest.php
  */
-class PopupSaveOnceTest extends TestCase
+class FilamentSaveOnceTest extends TestCase
 {
     use InsertsLegacyRows;
 
@@ -34,11 +36,16 @@ class PopupSaveOnceTest extends TestCase
 
     private const PHONE = '+971501119988';
 
+    private const TRANSFER_MEMO = 'PSO transfer';
+
     private int $branch;
 
     private int $party;
 
     private int $till;
+
+    /** @var array{0: int, 1: int} Two accounts of the first branch, for Enter Bank Transfer. */
+    private array $accounts;
 
     protected function setUp(): void
     {
@@ -47,7 +54,7 @@ class PopupSaveOnceTest extends TestCase
         DB::beginTransaction();
         BalanceCache::flush();
         config(['cache.default' => 'array']);
-        PopupSaveOnce::$waitMs = 0;
+        FilamentSaveOnce::$waitMs = 0;
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $this->actingAs(User::where('role', Role::ADMIN)->firstOrFail());
@@ -58,13 +65,19 @@ class PopupSaveOnceTest extends TestCase
             'name' => 'PSO Till', 'type' => 1, 'parentcategory' => 1, 'description' => '', 'currency' => 1,
             'branch' => $this->branch, 'opening_edit_date' => date('Y-m-d'), 'opening_editor' => 0, 'currency_opening_balance' => 0,
         ]);
+
+        $firstBranch = (int) DB::table('tbl_branch')->orderBy('id')->value('id');
+        $this->accounts = array_map(fn (string $name) => $this->row('tbl_account', [
+            'name' => $name, 'type' => 1, 'parentcategory' => 1, 'description' => '', 'currency' => 1,
+            'branch' => $firstBranch, 'opening_edit_date' => date('Y-m-d'), 'opening_editor' => 0, 'currency_opening_balance' => 0,
+        ]), ['PSO From', 'PSO To']);
     }
 
     protected function tearDown(): void
     {
         DB::rollBack();
         BalanceCache::flush();
-        PopupSaveOnce::$waitMs = 20000;
+        FilamentSaveOnce::$waitMs = 20000;
 
         parent::tearDown();
     }
@@ -156,5 +169,63 @@ class PopupSaveOnceTest extends TestCase
         $resent->callMountedAction()->assertNotified('Already saved')->assertActionMounted('create');
 
         $this->assertSame(1, DB::table('tbl_party')->where('contact_number', self::PHONE)->count());
+    }
+
+    // ------------------------------------------------------------------ full pages (Enter Bank Transfer)
+
+    private function transfer(array $overrides = []): array
+    {
+        return array_merge([
+            'date' => date('Y-m-d'), 'from_bank_account' => $this->accounts[0], 'amount' => 80,
+            'to_bank_account' => $this->accounts[1], 'exchangerate' => 1, 'memo' => self::TRANSFER_MEMO,
+        ], $overrides);
+    }
+
+    private function transfers(): int
+    {
+        return DB::table('tbl_bank_transfer')->where('memo', self::TRANSFER_MEMO)->count();
+    }
+
+    public function test_save_on_a_page_sent_again_saves_the_transfer_once(): void
+    {
+        $page = Livewire::test(CreateBankTransfer::class)->fillForm($this->transfer());
+        $resent = clone $page;
+
+        $page->call('create')->assertHasNoFormErrors()->assertRedirect(BankTransferResource::getUrl('index'));
+
+        // sent where the first save went, with the note
+        $resent->call('create')
+            ->assertRedirect(BankTransferResource::getUrl('index'))
+            ->assertNotified('Already saved');
+
+        $this->assertSame(1, $this->transfers());
+    }
+
+    public function test_save_and_close_after_a_lost_save_and_new_is_a_repeat_too(): void
+    {
+        $page = Livewire::test(CreateBankTransfer::class)->fillForm($this->transfer());
+        $resent = clone $page;
+
+        // (asserting its "saved" notification takes it, so the next assertion sees the repeat's note)
+        $page->call('createAnother')->assertHasNoFormErrors()->assertNoRedirect()->assertNotified();
+        // the fresh form is a new save
+        $page->fillForm($this->transfer())->call('create')->assertHasNoFormErrors();
+        $this->assertSame(2, $this->transfers());
+
+        // the answer to Save & New was lost and Save & Close was pressed on the old form
+        $resent->call('create')->assertNotified('Already saved');
+        $this->assertSame(2, $this->transfers());
+    }
+
+    public function test_a_refused_page_save_can_be_sent_again(): void
+    {
+        $page = Livewire::test(CreateBankTransfer::class)->fillForm($this->transfer(['to_bank_account' => null]));
+        $retry = clone $page;
+
+        $page->call('create')->assertHasFormErrors(['to_bank_account']);
+        $this->assertSame(0, $this->transfers());
+
+        $retry->fillForm($this->transfer())->call('create')->assertHasNoFormErrors();
+        $this->assertSame(1, $this->transfers());
     }
 }

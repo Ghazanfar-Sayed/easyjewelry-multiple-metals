@@ -3,7 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\PostsMetalRevaluation;
-use App\Filament\Support\PopupSaveOnce;
+use App\Filament\Support\FilamentSaveOnce;
 use App\Services\Ai\AiClient;
 use App\Services\Ai\AnthropicAiClient;
 use App\Services\ChangeLog;
@@ -39,9 +39,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AiClient::class, AnthropicAiClient::class);
 
         // A Filament pop-up that creates something saves it once, also when the answer to Save is lost
-        // on a slow connection and Save is pressed again (App\Filament\Support\PopupSaveOnce).
+        // on a slow connection and Save is pressed again (App\Filament\Support\FilamentSaveOnce).
         // Registered here, not in boot(): Livewire wires its component hooks up while it boots.
-        Livewire::componentHook(PopupSaveOnce::class);
+        Livewire::componentHook(FilamentSaveOnce::class);
     }
 
     public function boot(): void
