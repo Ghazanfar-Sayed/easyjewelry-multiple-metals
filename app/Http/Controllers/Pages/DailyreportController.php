@@ -9,6 +9,7 @@ use App\Support\CurrencyTransactionKind;
 use App\Support\DailyReportMetals;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\PaymentRate;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -439,7 +440,9 @@ class DailyreportController extends PageController
 
         $payments = chronological_order(branch_scope(DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('type', $type)->where('to_party', 0), 'branch', $branch))->get();
         foreach ($payments as $rowpayment) {
-            $rate = (float) fetchcurrencyexchangerate($rowpayment->currency);
+            // a payment converts at its own stored rate (PaymentRate); a row saved before the rate
+            // was kept (NULL) at the currency's current rate, as the legacy page did
+            $rate = PaymentRate::of($rowpayment->exchangerate, (float) fetchcurrencyexchangerate($rowpayment->currency));
             $method = '';
 
             if ((int) $rowpayment->method == 1) {

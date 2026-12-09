@@ -57,8 +57,12 @@ use Illuminate\Support\Facades\DB;
  *
  * Amounts convert to the base currency with the document's own exchangerate where it has one
  * (invoices, bills, returns, fixings, cheques, journals) and with today's rate of the currency
- * otherwise (currency transactions, transfers, loans, positions, openings). Both sides of a
- * posting always use the same rate; the one exception is a transfer between two currencies,
+ * otherwise (transfers, loans, positions, openings). A currency payment / receipt keeps its own
+ * rate on the party side (App\Support\PaymentRate): allocated to an invoice / bill it settles at
+ * that document's rate, unallocated at the payment's stored rate — the bank side always takes
+ * today's rate, and what the two disagree on is Exchange Difference (a payment saved before the
+ * rate was kept, NULL, stays entirely at today's rate; nothing is backfilled). Both sides of any
+ * other posting always use the same rate; the one exception is a transfer between two currencies,
  * whose two amounts were typed separately — what they do not agree on is Exchange Difference.
  * Metal (grams) is not part of a trial balance: the unfixed weight of a party and the metal
  * stock stay on the metal reports.
@@ -573,12 +577,22 @@ class TrialBalanceService
      * exchangerate, taken when it was saved; App\Services\VatRegisterService::payments() reads the
      * same), so VAT Payable equals the VAT Report. The difference between the two rates is an
      * exchange difference. A payment saved before the rate was kept (NULL) uses today's rate.
+     *
+     * A payment / receipt with a party settles at its own rate too (App\Support\PaymentRate):
+     * allocated to an invoice / bill (invoiceidpaid / billidpaid — the *vat columns settle the VAT
+     * part and do not count) at the settled document's rate, falling back to the payment's rate
+     * when the document is gone; unallocated at the payment's own rate. What the bank side's
+     * today's rate leaves over is Exchange Difference: the unrealized part (today's rate against
+     * the payment's) always, the realized part (the payment's rate against the document's) when
+     * allocated — so a fully settled party clears to exactly 0, a gain a Credit, a loss a Debit.
      */
     private function currencyTransactions(): void
     {
         $rows = $this->split(
             branch_scope(
                 DB::table('tbl_transaction_currency as tc')->leftJoin('tbl_scheme_details as sd', 'sd.id', '=', 'tc.schemedetailsidpaid')
+                    ->leftJoin('tbl_invoice as inv', 'inv.id', '=', 'tc.invoiceidpaid')
+                    ->leftJoin('tbl_bill as b', 'b.id', '=', 'tc.billidpaid')
                     ->where('tc.to_party', 0),
                 'tc.branch',
                 $this->branch
@@ -589,7 +603,12 @@ class TrialBalanceService
                 'receive' => '(case when tc.type = 2 then coalesce(tc.amount, 0) else 0 end)',
                 'receive_party' => '(case when tc.type = 2 and (tc.schemedetailsidpaid = 0 or sd.status = 1) then coalesce(tc.amount, 0) else 0 end)',
             ],
-            ['bank' => 'tc.bank_account', 'party' => 'tc.party', 'currency' => 'tc.currency', 'payrate' => 'tc.exchangerate'],
+            [
+                'bank' => 'tc.bank_account', 'party' => 'tc.party', 'currency' => 'tc.currency', 'payrate' => 'tc.exchangerate',
+                // the rate of the invoice / bill the payment settles (NULL when unallocated or the
+                // document is gone) — the invoice's wins where both columns are set
+                'invoicerate' => 'inv.exchangerate', 'billrate' => 'b.exchangerate',
+            ],
             ['Cash Book', 'Payment / Receipt', 'tc.id'],
         );
 
@@ -610,10 +629,25 @@ class TrialBalanceService
                 continue;
             }
 
+            $paymentRate = PaymentRate::of($row['payrate'], $rate);
+            $documentRate = (float) ($row['invoicerate'] ?? 0) > 0 ? (float) $row['invoicerate']
+                : ((float) ($row['billrate'] ?? 0) > 0 ? (float) $row['billrate'] : null);
+            $partyRate = $documentRate ?? $paymentRate;
+
             $party = 'party:'.(int) $row['party'];
-            $this->post($party, $v['pay'], 1, $rate);
-            $this->post($party, $v['receive_party'], -1, $rate);
+            $this->post($party, $v['pay'], 1, $partyRate);
+            $this->post($party, $v['receive_party'], -1, $partyRate);
             $this->post('scheme_deposits', self::minus($v['receive'], $v['receive_party']), -1, $rate);
+
+            // the balancing figure: the unrealized part (today against the payment's own rate) on
+            // every payment, and when allocated the realized part (the payment's rate against the
+            // settled document's); both zero for a NULL legacy payment, which keeps today's rate
+            $this->post('exchange_difference', $v['pay'], 1, $rate - $paymentRate);
+            $this->post('exchange_difference', $v['receive_party'], -1, $rate - $paymentRate);
+            if ($documentRate !== null) {
+                $this->post('exchange_difference', $v['pay'], 1, $paymentRate - $documentRate);
+                $this->post('exchange_difference', $v['receive_party'], -1, $paymentRate - $documentRate);
+            }
         }
 
         $this->p2pCurrencyTransactions();
@@ -622,8 +656,9 @@ class TrialBalanceService
     /**
      * P2P currency transactions (App\Support\CurrencyTransactionKind): the From party gives money to
      * the To party on the company's behalf, no bank or cash account. Stored as type 2: the From party
-     * (`party`) is credited `amount` at its currency's rate, the To party (`to_party`) debited
-     * `to_amount` at the To party's currency's rate; what the two differ in the base currency is an
+     * (`party`) is credited `amount` at its own rate (tbl_transaction_currency.exchangerate, today's
+     * rate of its currency when the row has none), the To party (`to_party`) debited `to_amount` at
+     * the To party's currency's rate; what the two differ in the base currency is an
      * exchange difference, as a cross-currency bank transfer. A type 1 row (none are saved today) is
      * the mirror.
      */
@@ -641,13 +676,13 @@ class TrialBalanceService
                 'amount' => 'coalesce(tc.amount, 0)',
                 'to_amount' => 'coalesce(tc.to_amount, tc.amount, 0)',
             ],
-            ['type' => 'tc.type', 'party' => 'tc.party', 'to_party' => 'tc.to_party', 'currency' => 'tc.currency', 'to_currency' => 'tp.currency'],
+            ['type' => 'tc.type', 'party' => 'tc.party', 'to_party' => 'tc.to_party', 'currency' => 'tc.currency', 'to_currency' => 'tp.currency', 'payrate' => 'tc.exchangerate'],
             ['Cash Book', 'P2P Payment', 'tc.id'],
         );
 
         foreach ($rows as $row) {
             $sign = (int) $row['type'] === 1 ? -1 : 1;
-            $from = self::scale($row['v']['amount'], $this->rate($row['currency']));
+            $from = self::scale($row['v']['amount'], PaymentRate::of($row['payrate'], $this->rate($row['currency'])));
             $to = self::scale($row['v']['to_amount'], $this->rate($row['to_currency'] ?: 1));
 
             $this->post('party:'.(int) $row['party'], $from, -$sign);

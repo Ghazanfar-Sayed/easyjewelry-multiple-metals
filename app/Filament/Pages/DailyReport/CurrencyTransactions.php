@@ -5,6 +5,7 @@ namespace App\Filament\Pages\DailyReport;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Filament\Support\LegacyOptions;
 use App\Support\CurrencyTransactionKind;
+use App\Support\PaymentRate;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,8 +39,9 @@ abstract class CurrencyTransactions extends ReportSection
         ))->get();
 
         foreach ($payments as $rowpayment) {
-            // legacy used the *current* exchange rate of the currency, not the stored one
-            $rate = (float) fetchcurrencyexchangerate($rowpayment->currency);
+            // a payment converts at its own stored rate (PaymentRate); a row saved before the rate
+            // was kept (NULL) at the currency's current rate, as the legacy page did
+            $rate = PaymentRate::of($rowpayment->exchangerate, (float) fetchcurrencyexchangerate($rowpayment->currency));
             $totalamount += ((float) $rowpayment->amount * $rate);
 
             $rows[] = [
