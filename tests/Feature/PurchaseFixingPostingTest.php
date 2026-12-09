@@ -6,11 +6,13 @@ use App\Models\User;
 use App\Services\MetalLedgerService;
 use App\Services\MetalPosition;
 use App\Services\PartyBalanceService;
+use App\Services\TradingProfitService;
 use App\Services\TrialBalanceService;
 use App\Support\DocumentFixing;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
 use App\Support\MetalTabs;
+use App\Support\PurchaseFixingPremium;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\InsertsLegacyRows;
@@ -19,7 +21,8 @@ use Tests\TestCase;
 /**
  * What a Purchase Fixing voucher posts (App\Support\PurchaseFixingHedge): fixing is only dealing —
  * no effect on stock at all. Every voucher raises exactly ONE tbl_fix_metal row
- * (purchase_fixing_id) and posts nothing else:
+ * (purchase_fixing_id) at the net less the premium, and the premium as ONE tbl_journal row
+ * between the party and the Premium & Discount P&L account (App\Support\PurchaseFixingPremium):
  *
  *   Normal   an ordinary purchase-side fixing, exactly /fixmetal's "Buy (Currency to Metal)"
  *            (type 0): the supplier's metal account goes DOWN by the pure weight (the fixing takes
@@ -157,7 +160,8 @@ class PurchaseFixingPostingTest extends TestCase
         $fixing = $fixings->first();
         $this->assertSame(0, (int) $fixing->type, 'BUY (Currency to Metal)');
         $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
-        $this->assertEqualsWithDelta(10985.00, (float) $fixing->amount, 0.005, 'amount = the voucher net in its currency');
+        $this->assertGreaterThan(0, (float) $row->premium_value);
+        $this->assertEqualsWithDelta(10985.00 - $row->premium_value, (float) $fixing->amount, 0.005, 'amount = the voucher net less its premium, in its currency');
         $this->assertSame($this->silver, (int) $fixing->metal_type_id);
         $this->assertEqualsWithDelta(round(46 * self::USD_AED / 31.1035, 8), (float) $fixing->metalgrate, 1e-9);
 
@@ -177,7 +181,7 @@ class PurchaseFixingPostingTest extends TestCase
         }
         $this->assertArrayNotHasKey('purchase_gold', $lines, 'nothing on Purchases — Metal');
         $buy = ($lines['fixing_buy']['debit'] ?? 0) - ($lines['fixing_buy']['credit'] ?? 0);
-        $this->assertEqualsWithDelta(10985.00, $buy, 0.005, 'Metal Fixing — Buy debited the net');
+        $this->assertEqualsWithDelta(10985.00 - $row->premium_value, $buy, 0.005, 'Metal Fixing — Buy debited the net less the premium');
 
         // the Fixing Report lists the row (on its metal's tab)
         $this->get('/fixingreport?metal='.MetalTabs::key($this->silver))->assertOk()->assertSee('Fixing & Premium #'.$row->id);
@@ -207,7 +211,7 @@ class PurchaseFixingPostingTest extends TestCase
         $fixing = $fixings->first();
         $this->assertSame(1, (int) $fixing->type, 'SELL (Metal to Currency)');
         $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
-        $this->assertEqualsWithDelta(10985.00, (float) $fixing->amount, 0.005);
+        $this->assertEqualsWithDelta(10985.00 - $row->premium_value, (float) $fixing->amount, 0.005);
         $this->assertSame($this->silver, (int) $fixing->metal_type_id);
 
         // customer silver −2,000 g (exact sign of the existing SELL convention: onto their account)
@@ -231,7 +235,7 @@ class PurchaseFixingPostingTest extends TestCase
         }
         $this->assertArrayNotHasKey('purchase_gold', $lines, 'nothing on Purchases — Metal');
         $sell = ($lines['fixing_sell']['debit'] ?? 0) - ($lines['fixing_sell']['credit'] ?? 0);
-        $this->assertEqualsWithDelta(-10985.00, $sell, 0.005, 'Metal Fixing — Sell credited the net');
+        $this->assertEqualsWithDelta(-(10985.00 - $row->premium_value), $sell, 0.005, 'Metal Fixing — Sell credited the net less the premium');
 
         // the Fixing Report lists the row (on its metal's tab), and the list shows the Sell badge
         $this->get('/fixingreport?metal='.MetalTabs::key($this->silver))->assertOk()->assertSee('Fixing & Premium #'.$row->id);
@@ -276,7 +280,7 @@ class PurchaseFixingPostingTest extends TestCase
         $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
         $this->assertCount(1, $fixings, 'replaced, not duplicated');
         $this->assertSame(1, (int) $fixings->first()->type);
-        $this->assertEqualsWithDelta(10985.00, (float) $fixings->first()->amount, 0.005);
+        $this->assertEqualsWithDelta(10985.00 - $row->premium_value, (float) $fixings->first()->amount, 0.005);
         $this->assertEqualsWithDelta($fixBefore + 10985.00, $this->fixBalance(), 0.005, 'now they owe us');
         $this->assertEqualsWithDelta(-2000.0, ($this->metalGrams()[$this->silver] ?? 0.0) - $gramsBefore, 0.005);
 
@@ -285,10 +289,14 @@ class PurchaseFixingPostingTest extends TestCase
         $this->assertEqualsWithDelta($fixBefore, $this->fixBalance(), 0.005);
         $this->assertEqualsWithDelta($gramsBefore, $this->metalGrams()[$this->silver] ?? 0.0, 0.005);
         $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
+        $this->assertCount(0, DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->get(), 'the premium journal goes too');
         $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced']);
     }
 
-    /** A negative premium lowers what we owe by the premium: net 10,749.00. */
+    /**
+     * A negative premium (a discount on the rate) lowers what we owe: net 10,749.00; the fixing
+     * carries the net less the (negative) premium and the discount is credited to Premium & Discount.
+     */
     public function test_negative_premium_posts_the_lower_amount(): void
     {
         $before = $this->fixBalance();
@@ -298,8 +306,16 @@ class PurchaseFixingPostingTest extends TestCase
 
         $this->assertEqualsWithDelta(10749.00, (float) $row->net_amount, 0.005);
         $fixing = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->first();
-        $this->assertEqualsWithDelta(10749.00, (float) $fixing->amount, 0.005);
+        $this->assertLessThan(0, (float) $row->premium_value);
+        $this->assertEqualsWithDelta(10749.00 - $row->premium_value, (float) $fixing->amount, 0.005);
         $this->assertEqualsWithDelta($before - 10749.00, $this->fixBalance(), 0.005);
+
+        // the discount: Dr the supplier, Cr Premium & Discount (the account goes down, an income)
+        $journal = DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->first();
+        $this->assertSame(1, (int) $journal->to_party);
+        $this->assertSame($this->party, (int) $journal->to_account);
+        $this->assertSame(PurchaseFixingPremium::account($this->branch), (int) $journal->from_account);
+        $this->assertEqualsWithDelta(-$row->premium_value, (float) $journal->amount, 0.005);
     }
 
     /** The Other (Bank Wire) payment goes from its picked bank account: the bank goes down by it. */
@@ -339,7 +355,10 @@ class PurchaseFixingPostingTest extends TestCase
         $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
         $this->assertCount(1, $fixings, 're-raised, not duplicated');
         $this->assertEqualsWithDelta(2500.0, (float) $fixings->first()->pweight, 0.005);
-        $this->assertEqualsWithDelta(13731.00, (float) $fixings->first()->amount, 0.005);
+        $this->assertEqualsWithDelta(13731.00 - $after->premium_value, (float) $fixings->first()->amount, 0.005);
+        $journals = DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->get();
+        $this->assertCount(1, $journals, 'the premium journal re-posted, not duplicated');
+        $this->assertEqualsWithDelta((float) $after->premium_value, (float) $journals->first()->amount, 0.005);
         $this->assertEqualsWithDelta(2500.0, ($this->metalGrams()[$this->silver] ?? 0.0) - $gramsBefore, 0.005);
 
         // delete: everything back to before, the fixing row gone, the audit keeps the Deleted record
@@ -347,6 +366,7 @@ class PurchaseFixingPostingTest extends TestCase
         $this->assertEqualsWithDelta($fixBefore, $this->fixBalance(), 0.005);
         $this->assertEqualsWithDelta($gramsBefore, $this->metalGrams()[$this->silver] ?? 0.0, 0.005);
         $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
+        $this->assertCount(0, DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->get());
         $this->assertNull(DB::table('tbl_purchase_fixing')->where('id', $row->id)->first());
         $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced']);
         $audit = DB::table('tbl_purchase_fixing_audit')->where('purchase_fixing_id', $row->id)->orderByDesc('id')->first();
@@ -398,7 +418,7 @@ class PurchaseFixingPostingTest extends TestCase
         $fixing = $fixings->first();
         $this->assertSame(0, (int) $fixing->type, 'BUY — the position steers it, like Normal');
         $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
-        $this->assertEqualsWithDelta(11085.02, (float) $fixing->amount, 0.005, 'net with charges, converted like Normal');
+        $this->assertEqualsWithDelta(11085.02 - $row->premium_value, (float) $fixing->amount, 0.005, 'net with charges less the premium, converted like Normal');
         $this->assertSame('Fixing & Premium #'.$row->id.' (Hedge)', $fixing->memo);
         $this->assertSame('Fixing & Premium #'.$row->id, DocumentFixing::owner($fixing));
 
@@ -430,7 +450,7 @@ class PurchaseFixingPostingTest extends TestCase
         $fixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
         $this->assertCount(1, $fixings);
         $this->assertSame(1, (int) $fixings->first()->type, 'SELL — the position steers it');
-        $this->assertEqualsWithDelta(10985.00, (float) $fixings->first()->amount, 0.005);
+        $this->assertEqualsWithDelta(10985.00 - $row->premium_value, (float) $fixings->first()->amount, 0.005);
         $receipt = DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $row->id)->where('method', 1)->first();
         $this->assertSame(2, (int) $receipt->type, 'the Cash is a receipt for a Sell voucher');
 
@@ -452,6 +472,124 @@ class PurchaseFixingPostingTest extends TestCase
         $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
         $this->assertEqualsWithDelta($fixBefore, $this->fixBalance(), 0.005);
         $this->assertEqualsWithDelta($gramsBefore, $this->metalGrams()[$this->silver] ?? 0.0, 0.005);
+    }
+
+    /**
+     * Buy: the premium goes to the Premium & Discount P&L account (Other Income), never into the
+     * metal's price — Dr Premium & Discount, Cr the supplier. The P&L's Other income goes DOWN by it
+     * (minus) and the account's balance goes up (a debit); the supplier is still owed the whole net.
+     */
+    public function test_buy_premium_debits_premium_and_discount(): void
+    {
+        $profitBefore = app(TradingProfitService::class)->summary(null, null)['other_income'];
+        $fixBefore = $this->fixBalance();
+
+        $this->postFixing()->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
+        $account = PurchaseFixingPremium::account($this->branch);
+
+        $this->assertSame(PurchaseFixingPremium::ACCOUNT_TYPE, (int) DB::table('tbl_account')->where('id', $account)->value('type'), 'an Other Income (P&L) account');
+        $journals = DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->get();
+        $this->assertCount(1, $journals);
+        $journal = $journals->first();
+        $this->assertSame([1, $this->party, 0, $account], [(int) $journal->from_party, (int) $journal->from_account, (int) $journal->to_party, (int) $journal->to_account], 'Cr the supplier, Dr Premium & Discount');
+        $this->assertEqualsWithDelta((float) $row->premium_value, (float) $journal->amount, 0.005);
+
+        $this->assertEqualsWithDelta((float) $row->premium_value, (float) fetchaccountbal($account)[1], 0.005, 'the account debited');
+        $this->assertEqualsWithDelta($profitBefore - $row->premium_value, app(TradingProfitService::class)->summary(null, null)['other_income'], 0.005, 'Other income minus the premium');
+        $this->assertEqualsWithDelta($fixBefore - 10985.00, $this->fixBalance(), 0.005, 'the supplier is owed the whole net');
+        $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced']);
+    }
+
+    /** Sell: Dr the customer, Cr Premium & Discount — the P&L's Other income goes UP (plus). */
+    public function test_sell_premium_credits_premium_and_discount(): void
+    {
+        $profitBefore = app(TradingProfitService::class)->summary(null, null)['other_income'];
+        $fixBefore = $this->fixBalance();
+
+        $this->postFixing(['position' => 2])->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
+        $account = PurchaseFixingPremium::account($this->branch);
+
+        $journal = DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->first();
+        $this->assertSame([0, $account, 1, $this->party], [(int) $journal->from_party, (int) $journal->from_account, (int) $journal->to_party, (int) $journal->to_account], 'Cr Premium & Discount, Dr the customer');
+
+        $this->assertEqualsWithDelta(-$row->premium_value, (float) fetchaccountbal($account)[1], 0.005, 'the account credited');
+        $this->assertEqualsWithDelta($profitBefore + $row->premium_value, app(TradingProfitService::class)->summary(null, null)['other_income'], 0.005, 'Other income plus the premium');
+        $this->assertEqualsWithDelta($fixBefore + 10985.00, $this->fixBalance(), 0.005, 'the customer owes the whole net');
+    }
+
+    /**
+     * Buy with a 50.00 discount: the discount goes to Premium & Discount too, never into the metal's
+     * price — Dr the supplier, Cr Premium & Discount (we pay less: Other income plus). The fixing
+     * carries net − premium + discount; the supplier is owed the whole (lower) net.
+     */
+    public function test_buy_discount_credits_premium_and_discount(): void
+    {
+        $profitBefore = app(TradingProfitService::class)->summary(null, null)['other_income'];
+        $fixBefore = $this->fixBalance();
+
+        $this->postFixing(['discount' => 50])->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
+        $account = PurchaseFixingPremium::account($this->branch);
+        $this->assertEqualsWithDelta(10935.00, (float) $row->net_amount, 0.005);
+
+        $fixing = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->first();
+        $this->assertEqualsWithDelta(10935.00 - $row->premium_value + 50, (float) $fixing->amount, 0.005, 'metal value + rounding');
+
+        $discount = DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->where('memo', 'like', '%— Discount')->first();
+        $this->assertSame([0, $account, 1, $this->party], [(int) $discount->from_party, (int) $discount->from_account, (int) $discount->to_party, (int) $discount->to_account], 'Cr Premium & Discount, Dr the supplier');
+        $this->assertEqualsWithDelta(50.0, (float) $discount->amount, 0.005);
+        $this->assertCount(2, DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->get(), 'premium + discount');
+
+        $this->assertEqualsWithDelta($row->premium_value - 50, (float) fetchaccountbal($account)[1], 0.005);
+        $this->assertEqualsWithDelta($profitBefore - $row->premium_value + 50, app(TradingProfitService::class)->summary(null, null)['other_income'], 0.005);
+        $this->assertEqualsWithDelta($fixBefore - 10935.00, $this->fixBalance(), 0.005);
+        $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced']);
+    }
+
+    /** Sell with a 50.00 discount: Dr Premium & Discount, Cr the customer (they pay less: Other income minus). */
+    public function test_sell_discount_debits_premium_and_discount(): void
+    {
+        $profitBefore = app(TradingProfitService::class)->summary(null, null)['other_income'];
+        $fixBefore = $this->fixBalance();
+
+        $this->postFixing(['position' => 2, 'discount' => 50])->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
+        $account = PurchaseFixingPremium::account($this->branch);
+
+        $discount = DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->where('memo', 'like', '%— Discount')->first();
+        $this->assertSame([1, $this->party, 0, $account], [(int) $discount->from_party, (int) $discount->from_account, (int) $discount->to_party, (int) $discount->to_account], 'Dr Premium & Discount, Cr the customer');
+
+        $this->assertEqualsWithDelta(-$row->premium_value + 50, (float) fetchaccountbal($account)[1], 0.005);
+        $this->assertEqualsWithDelta($profitBefore + $row->premium_value - 50, app(TradingProfitService::class)->summary(null, null)['other_income'], 0.005);
+        $this->assertEqualsWithDelta($fixBefore + 10935.00, $this->fixBalance(), 0.005, 'the customer owes the whole (lower) net');
+    }
+
+    /** The premium journal changes only with its voucher: the Journals pages refuse to edit or delete it. */
+    public function test_premium_journal_is_locked_on_the_journal_pages(): void
+    {
+        $this->postFixing()->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
+        $journal = DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->first();
+
+        $this->get('/editjournal?id='.$journal->id)->assertRedirect('/viewjournals');
+        $this->post('/ajax/ajaxdelete', ['id' => $journal->id, 'type' => 37])->assertStatus(409);
+        $this->assertNotNull(DB::table('tbl_journal')->where('id', $journal->id)->first(), 'not deleted');
+        $this->get('/viewjournal?id='.$journal->id)->assertOk()->assertSee('Posted by PFS-'.$row->id)->assertDontSee('btneditviewjournal"', false);
+    }
+
+    /** The print: logo header, the rates printed as figures (no raw Blade), the company name. */
+    public function test_print_shows_the_rates_and_the_company_header(): void
+    {
+        $this->postFixing()->assertRedirect('/viewpurchasefixings');
+        $row = $this->fixingRow();
+
+        $this->get('/purchasefixingprint?id='.$row->id)->assertOk()
+            ->assertDontSee('$pfRate', false)
+            ->assertSee('46.00000000 PFPUSD @ 3.67', false)
+            ->assertSee('PFS-'.$row->id)
+            ->assertSee('Authorised Signatory');
     }
 
     /** The edit post of a voucher (same shape as the edit page posts). */

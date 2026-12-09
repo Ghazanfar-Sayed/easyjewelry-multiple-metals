@@ -21,13 +21,15 @@ use Illuminate\Support\Facades\DB;
  *           pure weight goes on the customer's metal account and the amount against their money
  *           account (they owe us). Receipts settle it instead of payments.
  *
- * Amount = the voucher's net amount (metal value + premium + rounding − discount + additional
- * charges — nothing vanishes), in the voucher's currency at its exchange rate
- * (PurchaseFixingPosting::documentAmount()). Fixing Type = Hedge is Normal labelled Hedge (the
- * owner's option a): exactly the same row, steered by the position like Normal, its memo only
- * marked "(Hedge)".
+ * Amount = the voucher's net amount less its premium and plus its discount (metal value + rounding +
+ * additional charges), in the voucher's currency at its exchange rate
+ * (PurchaseFixingPosting::documentAmount()): premium and discount are never part of the metal's
+ * price, they go to the Premium & Discount P&L account as the voucher's own journals
+ * (App\Support\PurchaseFixingPremium), so the party is owed / owes the whole net amount, nothing vanishes. Fixing Type = Hedge is Normal
+ * labelled Hedge (the owner's option a): exactly the same rows, steered by the position like Normal,
+ * the fixing's memo only marked "(Hedge)".
  *
- * Either way the voucher itself posts nothing directly: the one fixing row carries everything,
+ * The voucher itself posts nothing else: the fixing row and the premium journal carry everything,
  * exactly once. Its Rate (g) is the voucher's fixed metal_rate_aed per gram and Rate (Ounce) that
  * rate in $ per ounce at the $/AED rate; metal_type_id is the voucher's metal. Every save of the
  * voucher deletes and re-inserts its row (replace()); its delete drops it (drop()).
@@ -41,7 +43,8 @@ final class PurchaseFixingHedge
     }
 
     /**
-     * Insert the voucher's fixing in its position's direction: BUY for a Buy voucher, SELL for a
+     * Insert the voucher's fixing (and its premium / discount journals, PurchaseFixingPremium) in its
+     * position's direction: BUY for a Buy voucher, SELL for a
      * Sell one — Fixing Type = Hedge is Normal labelled Hedge (the same row, its memo marked
      * "(Hedge)"; see the class comment).
      *
@@ -53,6 +56,8 @@ final class PurchaseFixingHedge
     {
         $memo = 'Fixing & Premium #'.$purchaseFixingId.(self::isHedge($post['fixing_type']) ? ' (Hedge)' : '');
         $metalexchangerate = (float) cfg('usd_aed_rate', 3.674);
+
+        PurchaseFixingPremium::post($purchaseFixingId, $post, $computed, $userid);
 
         return (int) DB::table('tbl_fix_metal')->insertGetId([
             'fixingrefnumber' => $memo,
@@ -68,9 +73,10 @@ final class PurchaseFixingHedge
             'exchangerate' => $post['exchangerate'],
             'memo' => $memo,
             'pweight' => $post['pure_weight'],
-            // the whole net amount in the voucher's currency — metal value + premium + rounding −
-            // discount + additional charges, nothing vanishes (Hedge like Normal, option a)
-            'amount' => PurchaseFixingPosting::documentAmount($computed['net_amount'], $post['exchangerate']),
+            // the net amount less the premium and plus the discount (their own journals,
+            // PurchaseFixingPremium) in the voucher's currency — metal value + rounding + additional
+            // charges (Hedge like Normal, option a)
+            'amount' => PurchaseFixingPosting::documentAmount((float) $computed['net_amount'] - PurchaseFixingPremium::share($post, $computed), $post['exchangerate']),
             'metal_type_id' => $post['metal'],
             'branch' => $post['branch'],
             'creator' => $userid,
@@ -93,9 +99,10 @@ final class PurchaseFixingHedge
         return self::raise($purchaseFixingId, $post, $computed, $userid);
     }
 
-    /** Drop the voucher's fixing (the voucher's delete, or replace()'s first step). */
+    /** Drop the voucher's fixing and premium journal (the voucher's delete, or replace()'s first step). */
     public static function drop(int $purchaseFixingId): void
     {
+        PurchaseFixingPremium::drop($purchaseFixingId);
         DB::table('tbl_fix_metal')->where('purchase_fixing_id', $purchaseFixingId)->delete();
     }
 

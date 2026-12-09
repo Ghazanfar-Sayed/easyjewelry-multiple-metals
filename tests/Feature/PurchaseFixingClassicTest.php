@@ -284,7 +284,7 @@ class PurchaseFixingClassicTest extends TestCase
         $fixing = $fixings->first();
         $this->assertSame(0, (int) $fixing->type, 'BUY: Hedge is Normal labelled Hedge (option a), the position steers it');
         $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
-        $this->assertEqualsWithDelta(11085.02 / 3.6725, (float) $fixing->amount, 0.005, 'net with charges in the voucher currency (USD @ 3.6725), nothing vanishes');
+        $this->assertEqualsWithDelta((11085.02 - $row->premium_value) / 3.6725, (float) $fixing->amount, 0.005, 'net with charges less the premium (its own journal), in the voucher currency (USD @ 3.6725)');
         $this->assertSame('Fixing & Premium #'.$row->id.' (Hedge)', $fixing->memo);
         $this->assertSame('Fixing & Premium #'.$row->id, DocumentFixing::owner($fixing));
 
@@ -295,7 +295,7 @@ class PurchaseFixingClassicTest extends TestCase
         $normalFixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get();
         $this->assertCount(1, $normalFixings);
         $this->assertSame(0, (int) $normalFixings->first()->type, 'BUY (Currency to Metal) for a Normal voucher');
-        $this->assertEqualsWithDelta(10985.00 / 3.6725, (float) $normalFixings->first()->amount, 0.005, 'the net in the voucher\'s currency (USD @ 3.6725)');
+        $this->assertEqualsWithDelta((10985.00 - $row->premium_value) / 3.6725, (float) $normalFixings->first()->amount, 0.005, 'the net less the premium in the voucher\'s currency (USD @ 3.6725)');
 
         // and the voucher's own delete drops it too
         $this->postFixing(['fixingtype' => 2, 'referencenumber' => 'PFC-REF-H2'])->assertRedirect('/viewpurchasefixings');

@@ -246,7 +246,7 @@ class PurchaseFixingFilamentTest extends TestCase
         $fixing = $fixings->first();
         $this->assertSame(0, (int) $fixing->type, 'BUY (Currency to Metal): the position steers Hedge like Normal');
         $this->assertEqualsWithDelta(2000.0, (float) $fixing->pweight, 0.005);
-        $this->assertEqualsWithDelta(11085.02 / 3.6725, (float) $fixing->amount, 0.005);
+        $this->assertEqualsWithDelta((11085.02 - $row->premium_value) / 3.6725, (float) $fixing->amount, 0.005, 'less the premium (its own journal)');
         $this->assertSame('Fixing & Premium #'.$row->id.' (Hedge)', $fixing->memo);
         $this->assertSame($this->silver, (int) $fixing->metal_type_id);
         $this->assertSame($this->party, (int) $fixing->party);
@@ -264,6 +264,6 @@ class PurchaseFixingFilamentTest extends TestCase
         $normalFixings = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $normal->id)->get();
         $this->assertCount(1, $normalFixings);
         $this->assertSame(0, (int) $normalFixings->first()->type, 'BUY (Currency to Metal) for a Normal voucher');
-        $this->assertEqualsWithDelta(10985.00 / 3.6725, (float) $normalFixings->first()->amount, 0.005, 'the net in the voucher\'s currency (USD @ 3.6725)');
+        $this->assertEqualsWithDelta((10985.00 - $normal->premium_value) / 3.6725, (float) $normalFixings->first()->amount, 0.005, 'the net less the premium in the voucher\'s currency (USD @ 3.6725)');
     }
 }

@@ -186,7 +186,13 @@
                             <a type="button" href="{{ url('/journalaudit?journal='.$entry['key']) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
                             @endif
                             </td>
-                    @if ($entry['ct_year'])
+                    @if ($entry['purchase_fixing_id'])
+                    {{-- the premium of a Fixing & Premium voucher: changed only with the voucher --}}
+                    <td>
+                            <a href="{{ \App\Support\PurchaseFixingPremium::voucherUrl($entry['purchase_fixing_id']) }}" class="badge badge-secondary" style="white-space:normal" title="{{ \App\Support\PurchaseFixingPremium::lockMessage($entry['purchase_fixing_id']) }}"><i class="fas fa-lock"></i> {{ \App\Support\PurchaseFixingPremium::lockBadge($entry['purchase_fixing_id']) }}</a>
+                            </td>
+                    <td></td>
+                    @elseif ($entry['ct_year'])
                     {{-- the Corporate Tax provision: changed only from the Corporate Tax page --}}
                     <td>
                             <a href="{{ \App\Services\CorporateTaxService::lockUrl($entry['ct_year']) }}" class="badge badge-secondary" style="white-space:normal" title="{{ \App\Services\CorporateTaxService::lockMessage($entry['ct_year']) }}"><i class="fas fa-lock"></i> {{ \App\Services\CorporateTaxService::lockBadge($entry['ct_year']) }}</a>
