@@ -8,7 +8,9 @@ use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Widgets\PartyBalance;
 use App\Models\PartyType;
 use App\Models\User;
+use App\Services\PartyBalanceService;
 use App\Support\BalanceCache;
+use App\Support\Metal;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -16,8 +18,8 @@ use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * The Filament invoice pages show the customer's metal and currency balance in a widget, not as a
- * label under the Customer select, and the widget follows the select.
+ * The Filament invoice pages show the customer's per-metal and currency balance in a widget, not
+ * as a label under the Customer select, and the widget follows the select.
  *
  * Runs against the development MySQL database inside a transaction that is always rolled back:
  *
@@ -60,16 +62,31 @@ class InvoicePartyBalanceWidgetTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_the_widget_shows_both_balances_of_the_customer(): void
+    public function test_the_widget_shows_each_metal_and_the_currency_balance_of_the_customer(): void
     {
-        $balance = fetchpartbal($this->customer);
+        // An Unfix sale: the customer owes the grams of the sold metal.
+        $this->row('tbl_invoice', [
+            'party' => $this->customer, 'branch' => $this->branch, 'currency' => 1,
+            'date' => '2026-03-01', 'invoicetype' => 1, 'totalpweight' => 30, 'totalgweight' => 33,
+        ]);
+        BalanceCache::flush();
 
-        Livewire::test(PartyBalance::class, ['party' => $this->customer])
+        $balance = fetchpartbal($this->customer);
+        $metals = PartyBalanceService::metalBalances([$this->customer])[$this->customer] ?? [];
+
+        $widget = Livewire::test(PartyBalance::class, ['party' => $this->customer])
             ->assertSee('Balance of Widget Customer')
-            ->assertSee('Metal balance')
-            ->assertSee(number_format($balance[1], (int) cfg('weight_accuracy')).' g')
             ->assertSee('Currency balance')
             ->assertSee(number_format($balance[2], (int) cfg('amount_accuracy')).' '.$balance[4]);
+
+        // Every metal gets its own card, even one the customer never moved (0 g).
+        foreach (Metal::all() as $metalId => $metal) {
+            $widget->assertSee($metal->name.' balance')
+                ->assertSee(number_format((float) ($metals[$metalId] ?? 0), (int) cfg('weight_accuracy')).' g');
+        }
+
+        // One stat per metal, never a lumped figure adding grams of different metals together.
+        $widget->assertDontSee('>Metal balance<');
     }
 
     public function test_the_widget_waits_for_a_customer(): void
