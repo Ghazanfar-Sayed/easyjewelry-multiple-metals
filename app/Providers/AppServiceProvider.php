@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\PostsMetalRevaluation;
+use App\Filament\Support\PopupSaveOnce;
 use App\Services\Ai\AiClient;
 use App\Services\Ai\AnthropicAiClient;
 use App\Services\ChangeLog;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -35,6 +37,11 @@ class AppServiceProvider extends ServiceProvider
 
         // AI Assistant: the Anthropic API (tests bind a fake client)
         $this->app->bind(AiClient::class, AnthropicAiClient::class);
+
+        // A Filament pop-up that creates something saves it once, also when the answer to Save is lost
+        // on a slow connection and Save is pressed again (App\Filament\Support\PopupSaveOnce).
+        // Registered here, not in boot(): Livewire wires its component hooks up while it boots.
+        Livewire::componentHook(PopupSaveOnce::class);
     }
 
     public function boot(): void
