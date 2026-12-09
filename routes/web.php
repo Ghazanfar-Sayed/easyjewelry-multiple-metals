@@ -87,6 +87,9 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::match(['get', 'post'], '/ajaxgetfields', [AjaxController::class, 'ajaxgetfields'])->name('ajaxgetfields');
         Route::match(['get', 'post'], '/ajaxgetonlineusers', [AjaxController::class, 'ajaxgetonlineusers'])->name('ajaxgetonlineusers');
         Route::match(['get', 'post'], '/ajaxgetpartybal', [AjaxController::class, 'ajaxgetpartybal'])->name('ajaxgetpartybal');
+        // New (no legacy file): the Purchase Fixing pages' recalculation (App\Support\PurchaseFixingMath)
+        Route::match(['get', 'post'], '/ajaxpurchasefixingcalc', [AjaxController::class, 'ajaxpurchasefixingcalc'])->name('ajaxpurchasefixingcalc');
+        Route::get('/ajaxpartymetalbal', [AjaxController::class, 'ajaxpartymetalbal'])->name('ajaxpartymetalbal');
         Route::get('/ajaxgetsuppliercredit', [AjaxController::class, 'ajaxgetsuppliercredit'])->name('ajaxgetsuppliercredit');
         Route::match(['get', 'post'], '/ajaxgetpartymetalexchange', [AjaxController::class, 'ajaxgetpartymetalexchange'])->name('ajaxgetpartymetalexchange');
         Route::get('/ajaxreturnoriginaldocuments', [AjaxController::class, 'ajaxreturnoriginaldocuments'])->name('ajaxreturnoriginaldocuments');
@@ -258,6 +261,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/editopening', [Pages\EditopeningController::class, 'store']);
         Route::get('/editorder', [Pages\EditorderController::class, 'index'])->name('editorder');
         Route::post('/editorder', [Pages\EditorderController::class, 'store']);
+        Route::get('/editpurchasefixing', [Pages\EditpurchasefixingController::class, 'index'])->name('editpurchasefixing');
+        Route::post('/editpurchasefixing', [Pages\EditpurchasefixingController::class, 'store']);
         Route::get('/editpurchasereturn', [Pages\EditpurchasereturnController::class, 'index'])->name('editpurchasereturn');
         Route::post('/editpurchasereturn', [Pages\EditpurchasereturnController::class, 'store']);
         Route::get('/editsalesreturn', [Pages\EditsalesreturnController::class, 'index'])->name('editsalesreturn');
@@ -313,6 +318,10 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/fixingreport', [Pages\FixingreportController::class, 'index'])->name('fixingreport');
         Route::get('/fixmetal', [Pages\FixmetalController::class, 'index'])->name('fixmetal');
         Route::post('/fixmetal', [Pages\FixmetalController::class, 'store']);
+        // Purchase Fixing voucher (new, WinGold Next inspired; no legacy file)
+        Route::get('/purchasefixing', [Pages\PurchasefixingController::class, 'index'])->name('purchasefixing');
+        Route::post('/purchasefixing', [Pages\PurchasefixingController::class, 'store']);
+        Route::get('/purchasefixingprint', [Pages\PurchasefixingprintController::class, 'index'])->name('purchasefixingprint');
         Route::get('/generalbac', [Pages\GeneralbacController::class, 'index'])->name('generalbac');
         Route::post('/generalbac', [Pages\GeneralbacController::class, 'store']);
         // FTA plan F20: an administrator uploads a backup file / restores a listed backup
@@ -548,6 +557,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/viewfields', [Pages\ViewfieldsController::class, 'index'])->name('viewfields');
         Route::get('/viewfixing', [Pages\ViewfixingController::class, 'index'])->name('viewfixing');
         Route::get('/viewfixings', [Pages\ViewfixingsController::class, 'index'])->name('viewfixings');
+        Route::get('/viewpurchasefixing', [Pages\ViewpurchasefixingController::class, 'index'])->name('viewpurchasefixing');
+        Route::get('/viewpurchasefixings', [Pages\ViewpurchasefixingsController::class, 'index'])->name('viewpurchasefixings');
         Route::get('/viewinvoice', [Pages\ViewinvoiceController::class, 'index'])->name('viewinvoice');
         Route::get('/viewinvoice1', [Pages\Viewinvoice1Controller::class, 'index'])->name('viewinvoice1');
         Route::get('/viewinvoices', [Pages\ViewinvoicesController::class, 'index'])->name('viewinvoices');

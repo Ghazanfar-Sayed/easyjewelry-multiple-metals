@@ -10,6 +10,7 @@ use App\Services\CorporateTaxService;
 use App\Services\JournalEntryService;
 use App\Support\EditGuard;
 use App\Support\Legacy;
+use App\Support\PurchaseFixingPremium;
 use Illuminate\Http\Request;
 
 /**
@@ -29,10 +30,17 @@ class EditjournalController extends PageController
 
     /**
      * The Corporate Tax provision journal is changed only from the Corporate Tax page: back to the
-     * list with a popup that links there. Checks every row of the entry $id belongs to.
+     * list with a popup that links there. Checks every row of the entry $id belongs to. The premium
+     * of a Fixing & Premium voucher (PurchaseFixingPremium) likewise changes only with the voucher.
      */
     public static function refuseLocked(int $id)
     {
+        if (($voucher = app(JournalEntryService::class)->purchaseFixing($id)) !== null) {
+            return redirect('/viewjournals')->with('swal', [
+                'title' => 'Locked journal', 'text' => PurchaseFixingPremium::lockMessage($voucher), 'icon' => 'warning',
+                'url' => PurchaseFixingPremium::voucherUrl($voucher), 'link' => 'Open the voucher',
+            ]);
+        }
         if (($year = app(JournalEntryService::class)->lockedYear($id)) === null) {
             return null;
         }

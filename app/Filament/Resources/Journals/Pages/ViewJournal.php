@@ -15,6 +15,7 @@ use App\Services\Deletion\LegacyDeleter;
 use App\Services\JournalEntryService;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PurchaseFixingPremium;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -72,6 +73,18 @@ class ViewJournal extends ViewRecord
         return $this->entry()['locked_year'] ?? null;
     }
 
+    /** The Fixing & Premium voucher whose premium this is (changed only with the voucher), or null. */
+    protected function purchaseFixing(): ?int
+    {
+        return $this->entry()['purchase_fixing_id'] ?? null;
+    }
+
+    /** Edit / Delete are refused: the Corporate Tax provision, or a Fixing & Premium premium. */
+    protected function locked(): bool
+    {
+        return $this->lockedYear() !== null || $this->purchaseFixing() !== null;
+    }
+
     public function getTitle(): string|Htmlable
     {
         return 'View Journal #'.$this->getRecord()->getKey();
@@ -87,11 +100,19 @@ class ViewJournal extends ViewRecord
         return [
             // the Corporate Tax provision journal is changed only from the Corporate Tax page
             EditAction::make()->color('warning')
-                ->hidden(fn () => $this->lockedYear() !== null),
+                ->hidden(fn () => $this->locked()),
             LegacyList::deleteAction(LegacyDeleter::JOURNAL, 'journal')
                 ->modalDescription('This removes every debit and credit line of the entry from the ledgers and reports. The change is kept in the audit log.')
                 ->after(fn () => $this->redirect(JournalResource::getUrl('index')))
-                ->hidden(fn () => $this->lockedYear() !== null),
+                ->hidden(fn () => $this->locked()),
+            // the premium of a Fixing & Premium voucher is changed only with the voucher
+            Action::make('purchaseFixing')
+                ->label(fn () => PurchaseFixingPremium::lockBadge((int) $this->purchaseFixing()))
+                ->icon(Heroicon::OutlinedLockClosed)
+                ->color('gray')
+                ->tooltip(fn () => PurchaseFixingPremium::lockMessage((int) $this->purchaseFixing()))
+                ->url(fn () => PurchaseFixingPremium::voucherUrl((int) $this->purchaseFixing(), panel: true))
+                ->visible(fn () => $this->purchaseFixing() !== null),
             Action::make('corporateTax')
                 ->label(fn () => CorporateTaxService::lockBadge((int) $this->lockedYear()))
                 ->icon(Heroicon::OutlinedLockClosed)

@@ -15,16 +15,20 @@
 
 use App\Filament\Pages\Reports\AccountStatement;
 use App\Filament\Pages\Reports\PartyStatement;
+use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Print\BillController;
 use App\Http\Controllers\Print\FixingHedgeVoucherController;
 use App\Http\Controllers\Print\HedgeVoucherController;
 use App\Http\Controllers\Print\InvoiceController;
 use App\Http\Controllers\Print\InvoiceTemplatePreviewController;
+use App\Http\Controllers\Print\MetalRevaluationController;
+use App\Http\Controllers\Print\PurchaseFixingController;
 use App\Http\Controllers\Print\ReturnNoteController;
 use App\Http\Controllers\Print\SheetController;
 use App\Http\Controllers\Print\VoucherCurrencyController;
 use App\Http\Controllers\Print\VoucherMetalController;
 use App\Http\Middleware\EnsureLegacyPageAllowed;
+use App\Support\HedgeFixingVoucher;
 use App\Support\Legacy;
 use Illuminate\Support\Facades\Route;
 
@@ -46,7 +50,7 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
     // ---- Sales / Purchase Fixing Hedge Voucher (port-era): a fixing, or every fixing of a hedged
     // invoice / bill / opening as one voucher (App\Support\HedgeFixingVoucher) ----
     Route::get('/hedge-voucher/{source}/{id}', [FixingHedgeVoucherController::class, 'show'])
-        ->whereIn('source', \App\Support\HedgeFixingVoucher::SOURCES)->whereNumber('id')->name('hedge-fixing-voucher');
+        ->whereIn('source', HedgeFixingVoucher::SOURCES)->whereNumber('id')->name('hedge-fixing-voucher');
 
     // ---- Metal Sales Return -> (Tax) Credit Note, Metal Purchase Return -> Debit Note ----
     // (replace invoice/{id}?type=2 and bill/{id}?type=2, which now redirect here)
@@ -62,8 +66,12 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
         ->whereNumber('id')->name('voucher-metal');
 
     // ---- metalrevaluationreport (port-era): the detail report of one metal revaluation ----
-    Route::get('/metal-revaluation/{id}', [\App\Http\Controllers\Print\MetalRevaluationController::class, 'show'])
+    Route::get('/metal-revaluation/{id}', [MetalRevaluationController::class, 'show'])
         ->whereNumber('id')->name('metal-revaluation');
+
+    // ---- purchasefixingprint (port-era): the A4 print of a Purchase Fixing voucher ----
+    Route::get('/purchase-fixing/{id}', [PurchaseFixingController::class, 'show'])
+        ->whereNumber('id')->name('purchase-fixing');
 
     // ---- Settings > Invoice Templates: the designer's preview, drawn on sample data ----
     // Parameterless (?doc=retail|wholesale) on purpose: SmokeTest skips any URI containing "{",
@@ -103,7 +111,7 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
 // action, DocumentViewActions::attachments()). Same files as the classic /downloadattachment; the
 // controller asks that the user may open the pages showing that attachment type (App\Support\Attachments).
 Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/download')->name('admin.download.')->group(function () {
-    Route::get('/attachment/{type}/{id}/{name}', [\App\Http\Controllers\AttachmentController::class, 'panelDownload'])
+    Route::get('/attachment/{type}/{id}/{name}', [AttachmentController::class, 'panelDownload'])
         ->whereNumber('type')->whereNumber('id')->where('name', '[^/]+')->name('attachment');
 });
 

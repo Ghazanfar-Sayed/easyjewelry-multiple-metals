@@ -477,7 +477,7 @@
                 'metaltransactions'    => $page(['entertransactionm', 'viewtransactionsm']),
                 // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
                 // 'fixings'              => $page(['fixmetal', 'viewfixings', 'salesfixings', 'salesfixings3']),
-                'fixings'              => $page(['fixmetal', 'viewfixings']),
+                'fixings'              => $page(['fixmetal', 'viewfixings', 'purchasefixing', 'viewpurchasefixings']),
                 'exchanges'            => $page(['exchangemetal', 'viewexchangesem']),
                 'revaluations'         => $page(['metalrevaluation', 'metalrevaluationnonbarcode', 'viewmetalrevaluations']),
                 'trading'              => $can('position.create') || $page(['viewpositions', 'closedpositions']),
@@ -1216,6 +1216,23 @@
                     <a href="{{ url('/viewfixings') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>View Fixings</p>
+                    </a>
+                  </li>
+                  @endif
+                  {{-- Purchase Fixing voucher (new, WinGold Next inspired; no legacy file) --}}
+                  @if ($page('purchasefixing'))
+                  <li class="nav-item">
+                    <a href="{{ url('/purchasefixing'.$branchgetid) }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Fixing &amp; Premium</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('viewpurchasefixings'))
+                  <li class="nav-item">
+                    <a href="{{ url('/viewpurchasefixings') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>View Fixings &amp; Premium</p>
                     </a>
                   </li>
                   @endif

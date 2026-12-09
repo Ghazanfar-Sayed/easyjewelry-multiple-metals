@@ -166,7 +166,10 @@
 
         <div class="card-footer">
           <button class="btn btn-danger btn-flat" style="float:left" onclick="window.history.go(-1); return false;">Back</button>
-          @if ($entry['locked_year'])
+          @if ($entry['purchase_fixing_id'])
+            {{-- the premium of a Fixing & Premium voucher: changed only with the voucher --}}
+            <a href="{{ \App\Support\PurchaseFixingPremium::voucherUrl($entry['purchase_fixing_id']) }}" class="badge badge-secondary" style="float:right;white-space:normal" title="{{ \App\Support\PurchaseFixingPremium::lockMessage($entry['purchase_fixing_id']) }}"><i class="fas fa-lock"></i> {{ \App\Support\PurchaseFixingPremium::lockBadge($entry['purchase_fixing_id']) }}</a>
+          @elseif ($entry['locked_year'])
             {{-- the Corporate Tax provision: changed only from the Corporate Tax page --}}
             <a href="{{ \App\Services\CorporateTaxService::lockUrl($entry['locked_year']) }}" class="badge badge-secondary" style="float:right;white-space:normal" title="{{ \App\Services\CorporateTaxService::lockMessage($entry['locked_year']) }}"><i class="fas fa-lock"></i> {{ \App\Services\CorporateTaxService::lockBadge($entry['locked_year']) }}</a>
           @else

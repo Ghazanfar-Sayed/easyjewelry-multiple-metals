@@ -145,6 +145,8 @@ final class DocumentFixing
             (int) ($fixing->bill_id ?? 0) > 0 => ['bill_id', 'Bill'],
             // the hedge of a metal opening (App\Support\OpeningPricing)
             (int) ($fixing->opening_id ?? 0) > 0 => ['opening_id', 'Opening'],
+            // the fixing a Purchase Fixing voucher raises when its Fixing Type is Hedge (App\Support\PurchaseFixingHedge)
+            (int) ($fixing->purchase_fixing_id ?? 0) > 0 => ['purchase_fixing_id', 'Fixing & Premium'],
             default => [null, null],
         };
 
@@ -171,7 +173,7 @@ final class DocumentFixing
             return null;
         }
 
-        foreach (['invoice_id' => ['tbl_invoice', 'Invoice'], 'bill_id' => ['tbl_bill', 'Bill'], 'opening_id' => ['tbl_opening', 'Opening']] as $column => [$table, $noun]) {
+        foreach (['invoice_id' => ['tbl_invoice', 'Invoice'], 'bill_id' => ['tbl_bill', 'Bill'], 'opening_id' => ['tbl_opening', 'Opening'], 'purchase_fixing_id' => ['tbl_purchase_fixing', 'Fixing & Premium']] as $column => [$table, $noun]) {
             $id = (int) ($fixing->{$column} ?? 0);
             if ($id > 0 && DB::table($table)->where('id', $id)->exists()) {
                 return $noun.' #'.$id;
@@ -184,7 +186,7 @@ final class DocumentFixing
     /** owner() of the fixing with this id. */
     public static function ownerOf(int $fixingId): ?string
     {
-        return self::owner(DB::table('tbl_fix_metal')->where('id', $fixingId)->first(['invoice_id', 'bill_id', 'opening_id']));
+        return self::owner(DB::table('tbl_fix_metal')->where('id', $fixingId)->first(['invoice_id', 'bill_id', 'opening_id', 'purchase_fixing_id']));
     }
 
     /** Why the fixing cannot be edited / deleted on its own ($owner = owner()), for tooltips and refusals. */

@@ -7,6 +7,7 @@ use App\Exceptions\EditConflictException;
 use App\Exceptions\JournalEntryException;
 use App\Support\ClosingDate;
 use App\Support\EditGuard;
+use App\Support\PurchaseFixingPremium;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -333,7 +334,7 @@ class JournalEntryService
      *   total_debit: float, total_credit: float, total: float, base_total: float,
      *   creator: int, creator_name: string, created_at: string,
      *   editor: int, editor_name: string, edited_at: ?string,
-     *   locked_year: ?int
+     *   locked_year: ?int, purchase_fixing_id: ?int
      * }|null
      *
      *   entry_no    the Journal # (= first row id; for a legacy row its id). Link pages with it.
@@ -342,6 +343,7 @@ class JournalEntryService
      *                    (JournalResource::sideLabel($account) gives the select's option text)
      *   base_total  total * exchangerate (0 = 1) = the base-currency amount
      *   locked_year the Corporate Tax year when any row is the CT provision (edit / delete refused)
+     *   purchase_fixing_id the Fixing & Premium voucher whose premium this is (edit / delete refused)
      */
     public function load(int|string $anyRowId): ?array
     {
@@ -391,6 +393,8 @@ class JournalEntryService
             'editor_name' => (int) $first->editor > 0 ? InvoiceAuditService::userName($first->editor) : '',
             'edited_at' => ($edited === '' || str_starts_with($edited, '0000')) ? null : $edited,
             'locked_year' => $this->lockedYear($rows),
+            // posted by a Fixing & Premium voucher (its premium): changed only with the voucher
+            'purchase_fixing_id' => $this->purchaseFixing($rows),
         ];
     }
 
@@ -401,6 +405,22 @@ class JournalEntryService
         foreach ($rows as $row) {
             if (($year = CorporateTaxService::lockedJournal($row->id)) !== null) {
                 return $year;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The Fixing & Premium voucher that posted the entry (its premium journal,
+     * App\Support\PurchaseFixingPremium), or null for an ordinary journal.
+     */
+    public function purchaseFixing(int|string|array $anyRowIdOrRows): ?int
+    {
+        $rows = is_array($anyRowIdOrRows) ? $anyRowIdOrRows : $this->entryRows($anyRowIdOrRows);
+        foreach ($rows as $row) {
+            if ((int) ($row->purchase_fixing_id ?? 0) > 0) {
+                return (int) $row->purchase_fixing_id;
             }
         }
 
@@ -628,6 +648,10 @@ class JournalEntryService
     {
         if (($year = $this->lockedYear($rows)) !== null) {
             throw new JournalEntryException(CorporateTaxService::lockMessage($year), [], $year);
+        }
+        // the premium journal of a Fixing & Premium voucher changes only with the voucher
+        if (($voucher = $this->purchaseFixing($rows)) !== null) {
+            throw new JournalEntryException(PurchaseFixingPremium::lockMessage($voucher));
         }
     }
 

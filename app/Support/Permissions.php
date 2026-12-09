@@ -165,6 +165,15 @@ class Permissions
             // the Sales / Purchase Fixing Hedge Voucher (/fixinghedgevoucher, /admin/print/hedge-voucher/...)
             'print' => [],
         ]],
+        // Purchase Fixing voucher (new, WinGold Next inspired; no legacy file)
+        'purchase_fixing' => ['Fixings & Premium', 'Metal Fixings', [
+            'view' => ['viewpurchasefixings', 'viewpurchasefixing'],
+            'create' => ['purchasefixing'],
+            'edit' => ['editpurchasefixing'],
+            'delete' => [],
+            // the A4 voucher print (/purchasefixingprint)
+            'print' => ['purchasefixingprint'],
+        ]],
         // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
         // 'sold_metal_fixing' => ['Sales Fixings', 'Metal Fixings', [
         //     'view' => ['salesfixings', 'salesfixings1', 'salesfixing2', 'salesfixings3'],

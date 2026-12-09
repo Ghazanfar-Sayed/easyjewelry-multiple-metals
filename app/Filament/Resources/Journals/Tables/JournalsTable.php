@@ -11,6 +11,7 @@ use App\Services\CorporateTaxService;
 use App\Services\Deletion\LegacyDeleter;
 use App\Services\JournalEntryService;
 use App\Support\Legacy;
+use App\Support\PurchaseFixingPremium;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
@@ -51,10 +52,14 @@ class JournalsTable
         return new HtmlString(LegacyList::accountPath($id, withBranch: true));
     }
 
-    /** The Corporate Tax provision journal: no Edit / Delete (CorporateTaxService::lockedJournal()). */
+    /**
+     * The Corporate Tax provision journal (CorporateTaxService::lockedJournal()) and the premium of a
+     * Fixing & Premium voucher (PurchaseFixingPremium): no Edit / Delete.
+     */
     public static function locked(Journal $record): bool
     {
-        return CorporateTaxService::lockedJournal($record->id) !== null;
+        return CorporateTaxService::lockedJournal($record->id) !== null
+            || (int) ($record->purchase_fixing_id ?? 0) > 0;
     }
 
     /** SQL: the rows of the listed entry (tbl_journal = its first row), as alias $alias. */
@@ -134,6 +139,10 @@ class JournalsTable
                         // the Corporate Tax provision of a year: changed only from the Corporate Tax page
                         if (($year = CorporateTaxService::lockedJournal($record->id)) !== null) {
                             $text .= ' · '.CorporateTaxService::lockBadge($year);
+                        }
+                        // the premium of a Fixing & Premium voucher: changed only with the voucher
+                        if ((int) ($record->purchase_fixing_id ?? 0) > 0) {
+                            $text .= ' · '.PurchaseFixingPremium::lockBadge((int) $record->purchase_fixing_id);
                         }
 
                         return $text;

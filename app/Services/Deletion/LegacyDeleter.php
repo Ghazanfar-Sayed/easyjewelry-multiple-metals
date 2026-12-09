@@ -15,6 +15,7 @@ use App\Support\EditGuardRules;
 use App\Support\MetalTransactionKind;
 use App\Support\OpeningPricing;
 use App\Support\PostedDocument;
+use App\Support\PurchaseFixingHedge;
 use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
 use Filament\Notifications\Notification;
@@ -59,6 +60,8 @@ class LegacyDeleter
 
     public const METAL_REVALUATION = 42;
 
+    public const PURCHASE_FIXING = 45;
+
     /** Run the legacy delete for a (type, id) pair inside one transaction. */
     public function delete(int $type, int $id, int $userId = 0): void
     {
@@ -88,6 +91,7 @@ class LegacyDeleter
                 self::OPENING => $this->deleteOpening($id, $userId),
                 self::METAL_STOCKTAKING => $this->deleteStocktaking($id),
                 self::METAL_REVALUATION => $this->deleteMetalRevaluation($id, $userId),
+                self::PURCHASE_FIXING => $this->deletePurchaseFixing($id, $userId),
                 default => throw new \InvalidArgumentException('Unsupported legacy delete type '.$type),
             };
         });
@@ -230,6 +234,19 @@ class LegacyDeleter
         $before = captureFixMetalState($id);
         DB::table('tbl_fix_metal')->where('id', $id)->delete();
         recordFixMetalAudit($id, 'Deleted', $userId, $before);
+    }
+
+    /**
+     * ajaxdelete type 45: the Purchase Fixing voucher's delete — its payments and the fixing its
+     * Hedge type raised (App\Support\PurchaseFixingHedge) go with it.
+     */
+    public function deletePurchaseFixing(int $id, int $userId = 0): void
+    {
+        $before = capturePurchaseFixingState($id);
+        DB::table('tbl_purchase_fixing')->where('id', $id)->delete();
+        recordPurchaseFixingAudit($id, 'Deleted', $userId, $before);
+        DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $id)->delete();
+        PurchaseFixingHedge::drop($id);
     }
 
     /** ajaxdelete type 21 */

@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Invoices\Widgets;
 
 use App\Filament\Resources\Invoices\Schemas\InvoiceForm;
 use App\Filament\Support\InvoiceMath;
+use App\Services\PartyBalanceService;
+use App\Support\Metal;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -42,10 +44,19 @@ class PartyBalance extends StatsOverviewWidget
         }
 
         $balance = InvoiceForm::partyBalance($this->party);
+        $metals = PartyBalanceService::metalBalances([$this->party])[$this->party] ?? [];
 
-        return [
-            Stat::make('Metal balance', number_format($balance[1], InvoiceMath::weightAccuracy()).' g')->icon(Heroicon::OutlinedScale),
-            Stat::make('Currency balance', number_format($balance[2], InvoiceMath::amountAccuracy()).' '.$balance[4])->icon(Heroicon::OutlinedBanknotes),
-        ];
+        $stats = [];
+        foreach (Metal::all() as $metalId => $metal) {
+            $grams = (float) ($metals[$metalId] ?? 0);
+
+            $stats[] = Stat::make($metal->name.' balance', number_format($grams, InvoiceMath::weightAccuracy()).' g')->icon(Heroicon::OutlinedScale);
+        }
+
+        $stats[] = Stat::make('Currency balance', number_format($balance[2], InvoiceMath::amountAccuracy()).' '.$balance[4])->icon(Heroicon::OutlinedBanknotes);
+
+        $this->columns = count($stats);
+
+        return $stats;
     }
 }

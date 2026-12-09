@@ -60,6 +60,9 @@ class ClosingDateRules
         'editexchangemetal' => ['doc' => 'exchange_metal', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditexchangemetal'],
         'fixmetal' => ['date' => 'date', 'branch' => 'fixmetalbranch', 'when' => 'savefixmetal'],
         'editfixing' => ['doc' => 'fix_metal', 'id' => 'query:id', 'date' => 'date', 'branch' => 'fixmetalbranch', 'when' => 'saveeditfixmetal'],
+        // Purchase Fixing voucher (new, WinGold Next inspired; no legacy file)
+        'purchasefixing' => ['date' => 'date', 'branch' => 'purchasefixingbranch', 'when' => 'savepurchasefixing'],
+        'editpurchasefixing' => ['doc' => 'purchase_fixing', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditpurchasefixing'],
         // currency / metal transactions, bank transfers
         'entertransactionc' => ['date' => 'date', 'branch' => 'entertransactioncbranch', 'when' => 'saveentertransaction'],
         'edittransactionc' => ['doc' => 'transaction_currency', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveedittransaction'],
@@ -136,6 +139,7 @@ class ClosingDateRules
         33 => 'closed_position',
         36 => 'sold_metal_fixing',
         37 => 'journal',
+        45 => 'purchase_fixing',
     ];
 
     public static function rule(string $path): ?array

@@ -10,7 +10,9 @@ use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Services\CorporateTaxService;
 use App\Support\Legacy;
+use App\Support\PurchaseFixingPremium;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
@@ -24,7 +26,8 @@ use Illuminate\Database\Eloquent\Model;
  *   The service checks the same token again inside its transaction.
  * - Closing date: GuardsClosingDateOnEdit prompts for the password before the save; the stored
  *   checks are every row of the entry (closingStoredChecks()).
- * - The Corporate Tax provision is refused on open (mount) and on save (the service).
+ * - The Corporate Tax provision and a Fixing & Premium premium (PurchaseFixingPremium) are refused
+ *   on open (mount) and on save (the service).
  */
 class EditJournal extends EditRecord
 {
@@ -48,6 +51,15 @@ class EditJournal extends EditRecord
             $this->record = $this->resolveRecord($record);
             CorporateTaxService::notifyLocked($year);
             $this->redirect($this->getResource()::getUrl('index'));
+
+            return;
+        }
+        // the premium of a Fixing & Premium voucher changes only with the voucher: back to its page
+        if (($voucher = $this->journalService()->purchaseFixing($record)) !== null) {
+            $this->record = $this->resolveRecord($record);
+            Notification::make()->warning()->title('Locked journal')
+                ->body(PurchaseFixingPremium::lockMessage($voucher))->persistent()->send();
+            $this->redirect(PurchaseFixingPremium::voucherUrl($voucher, panel: true));
 
             return;
         }

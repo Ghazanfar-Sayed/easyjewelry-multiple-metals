@@ -26,6 +26,7 @@ use App\Services\MetalRevaluationAuditService;
 use App\Services\OpeningAuditService;
 use App\Services\PartyBalanceService;
 use App\Services\PartyOpeningAuditService;
+use App\Services\PurchaseFixingAuditService;
 use App\Services\PurchaseReturnAuditService;
 use App\Services\SalesReturnAuditService;
 use App\Services\ShopifyService;
@@ -35,8 +36,10 @@ use App\Services\TransactionMetalAuditService;
 use App\Services\TransferMetalAuditService;
 use App\Support\AccountCodes;
 use App\Support\BalanceCache;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\PanelLink;
 use App\Support\PrintLocale;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Collection;
@@ -249,7 +252,7 @@ if (! function_exists('fetchselectitems')) {
     {
         $output = '';
         $query = Metal::whereTraded(DB::table('tbl_item'), $branch);
-        \App\Support\DocumentMetal::whereItems($query, $metal);
+        DocumentMetal::whereItems($query, $metal);
         foreach ($query->orderBy('id')->get(['id', 'item_code']) as $row) {
             $output .= '<option value="'.$row->id.'">'.$row->item_code.'</option>';
         }
@@ -590,7 +593,7 @@ if (! function_exists('getavailableitems')) {
         if ($traded !== null) {
             $query->whereIn('item_id', $traded);
         }
-        \App\Support\DocumentMetal::whereLineItems($query, $metal);
+        DocumentMetal::whereLineItems($query, $metal);
         foreach ($query->get() as $row) {
             $output .= '<option value="'.$row->id.'">'.$row->barcode.'</option>';
         }
@@ -600,12 +603,12 @@ if (! function_exists('getavailableitems')) {
         }
 
         if ($type == 1) {
-            foreach (\App\Support\DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 1), $branch), $metal)->get() as $row) {
+            foreach (DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 1), $branch), $metal)->get() as $row) {
                 $output .= '<option  value="0'.$row->id.'">.'.$row->item_code.'.</option>';
             }
         }
 
-        foreach (\App\Support\DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch), $metal)->get() as $row) {
+        foreach (DocumentMetal::whereItems(Metal::whereTraded(DB::table('tbl_item')->where('barcodeable', 2), $branch), $metal)->get() as $row) {
             $output .= '<option  value="00'.$row->id.'">*'.$row->item_code.'*</option>';
         }
 
@@ -621,7 +624,7 @@ if (! function_exists('validatepermission')) {
     function validatepermission(int|string|null $sessionbranch, int|string|null $branch): void
     {
         if ($sessionbranch != 'branch' && (string) $sessionbranch !== (string) $branch) {
-            throw new HttpResponseException(redirect(\App\Support\PanelLink::home()));
+            throw new HttpResponseException(redirect(PanelLink::home()));
         }
     }
 }
@@ -1334,6 +1337,20 @@ if (! function_exists('recordFixMetalAudit')) {
     function recordFixMetalAudit(int|string $fixId, string $action, int|string $userId, ?array $before = null): void
     {
         FixMetalAuditService::record($fixId, $action, $userId, $before);
+    }
+}
+
+if (! function_exists('capturePurchaseFixingState')) {
+    function capturePurchaseFixingState(int|string $fixingId): ?array
+    {
+        return PurchaseFixingAuditService::captureState($fixingId);
+    }
+}
+
+if (! function_exists('recordPurchaseFixingAudit')) {
+    function recordPurchaseFixingAudit(int|string $fixingId, string $action, int|string $userId, ?array $before = null): void
+    {
+        PurchaseFixingAuditService::record($fixingId, $action, $userId, $before);
     }
 }
 

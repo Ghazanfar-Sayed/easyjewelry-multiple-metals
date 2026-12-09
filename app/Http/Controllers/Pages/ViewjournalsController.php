@@ -106,6 +106,8 @@ class ViewjournalsController extends PageController
                 'editor_name' => (int) ($first->editor ?? 0) !== 0 ? (string) fetchusername($first->editor) : '',
                 'edited_at' => ($edited === '' || str_starts_with($edited, '0000')) ? null : $edited,
                 'ct_year' => $ctYear,
+                // the premium of a Fixing & Premium voucher: changed only with the voucher
+                'purchase_fixing_id' => $service->purchaseFixing($rows),
             ];
         }
 

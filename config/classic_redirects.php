@@ -163,6 +163,12 @@ return [
     'partystatement' => '/admin/reports/party-statement',
     'partystatement1' => '/admin/reports/party-statement',
     'profitandlosssheet' => '/admin/reports/profit-and-loss-sheet',
+    // Purchase Fixing voucher (new, WinGold Next inspired; no legacy file)
+    'purchasefixing' => '/admin/purchase-fixings/create',
+    'purchasefixingprint' => '/admin/print/purchase-fixing/{id}',
+    'editpurchasefixing' => '/admin/purchase-fixings/{record}/edit',
+    'viewpurchasefixing' => '/admin/purchase-fixings/{record}',
+    'viewpurchasefixings' => '/admin/purchase-fixings',
     'purchasereportbybranch' => '/admin/reports/purchases?tab=branch',
     'purchasereportbybranchdetail' => '/admin/reports/purchases/branch',
     'purchasereportbyitem' => '/admin/reports/purchases?tab=item',
