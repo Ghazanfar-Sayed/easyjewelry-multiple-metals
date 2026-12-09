@@ -12,9 +12,10 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 use Livewire\Attributes\Reactive;
 
 /**
- * includes/partybalance.php on the Filament invoice pages: the metal and currency balance of the
- * customer chosen in the form. The page passes the customer down, so the figures follow the select
- * (ShowsPartyBalance).
+ * includes/partybalance.php on the Filament document pages (invoices, bills, credit and debit
+ * notes): the balance of every metal and the currency balance of the party chosen in the form, one
+ * card per metal, never a lumped total. The page passes the party (and what to call it: customer /
+ * supplier) down, so the figures follow the select (ShowsPartyBalance).
  */
 class PartyBalance extends StatsOverviewWidget
 {
@@ -29,17 +30,20 @@ class PartyBalance extends StatsOverviewWidget
     #[Reactive]
     public ?int $party = null;
 
+    /** What the page calls its party: 'customer' (invoice, credit note) or 'supplier' (bill, debit note). */
+    public string $role = 'customer';
+
     protected function getHeading(): ?string
     {
-        return $this->party ? 'Balance of '.InvoiceForm::partyBalance($this->party)[0] : 'Customer balance';
+        return $this->party ? 'Balance of '.InvoiceForm::partyBalance($this->party)[0] : ucfirst($this->role).' balance';
     }
 
     protected function getStats(): array
     {
         if (! $this->party) {
             return [
-                Stat::make('Metal balance', '-')->icon(Heroicon::OutlinedScale)->description('Appears after choosing a customer.'),
-                Stat::make('Currency balance', '-')->icon(Heroicon::OutlinedBanknotes)->description('Appears after choosing a customer.'),
+                Stat::make('Metal balance', '-')->icon(Heroicon::OutlinedScale)->description('Appears after choosing a '.$this->role.'.'),
+                Stat::make('Currency balance', '-')->icon(Heroicon::OutlinedBanknotes)->description('Appears after choosing a '.$this->role.'.'),
             ];
         }
 

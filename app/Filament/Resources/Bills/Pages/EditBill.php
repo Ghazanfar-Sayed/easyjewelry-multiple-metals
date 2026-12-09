@@ -2,17 +2,18 @@
 
 namespace App\Filament\Resources\Bills\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Resources\Bills\Support\BillWriter;
+use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\RefusesVoidedEdit;
 use App\Support\BillMetalRate;
 use App\Support\DocumentMetal;
+use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Notifications\Notification;
@@ -34,6 +35,13 @@ class EditBill extends EditRecord
     use GuardsClosingDateOnEdit;
     use GuardsEditConflict;
     use RefusesVoidedEdit;
+    use ShowsPartyBalance;
+
+    /** The party balance widget (ShowsPartyBalance) calls a bill's party the supplier. */
+    protected function partyBalanceRole(): string
+    {
+        return 'supplier';
+    }
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'bill';

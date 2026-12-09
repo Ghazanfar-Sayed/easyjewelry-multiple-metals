@@ -238,14 +238,8 @@ class SalesReturnForm
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAllLines($get, $set)),
 
-                        // includes/partybalance.php
-                        Placeholder::make('party_metal_balance')
-                            ->label('Party Metal Balance')
-                            ->content(fn (Get $get) => ($b = ReturnItemPicker::partyBalance($get('party'))) ? ReturnMath::fmt((float) $b[1], $wa).' g' : '-'),
-
-                        Placeholder::make('party_currency_balance')
-                            ->label('Party Currency Balance')
-                            ->content(fn (Get $get) => ($b = ReturnItemPicker::partyBalance($get('party'))) ? ReturnMath::fmt((float) $b[2], $aa).' '.$b[4] : '-'),
+                        // includes/partybalance.php is the page's PartyBalance widget (ShowsPartyBalance):
+                        // one card per metal + the currency, never a lumped metal total
                     ]),
 
                 self::creditNoteSection(),

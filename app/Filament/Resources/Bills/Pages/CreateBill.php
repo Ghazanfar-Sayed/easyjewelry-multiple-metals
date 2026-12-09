@@ -2,10 +2,11 @@
 
 namespace App\Filament\Resources\Bills\Pages;
 
-use App\Support\HedgeVoucherMessage;
+use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\Bills\Schemas\BillForm;
 use App\Filament\Resources\Bills\Support\BillWriter;
+use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\ChoosesBranchFirst;
@@ -14,6 +15,7 @@ use App\Filament\Support\GuardsClosingDateOnCreate;
 use App\Models\Bill;
 use App\Services\Ai\AiDrafts;
 use App\Support\DocumentMetal;
+use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
@@ -38,8 +40,15 @@ class CreateBill extends CreateRecord
     use ChoosesBranchFirst;
     use CreatesFromReceivedEInvoice; // e-invoicing W3: ?einvoice_inbound= (banner, header, linked on save)
     use GuardsClosingDateOnCreate;
+    use ShowsPartyBalance;
 
     protected static string $resource = BillResource::class;
+
+    /** The party balance widget (ShowsPartyBalance) calls a bill's party the supplier. */
+    protected function partyBalanceRole(): string
+    {
+        return 'supplier';
+    }
 
     protected static function receivedEInvoiceType(): string
     {
@@ -277,7 +286,7 @@ class CreateBill extends CreateRecord
     protected function getRedirectUrl(): string
     {
         if ($this->createdBarcodes > 0) {
-            return \App\Filament\Pages\Barcodes\PrintBatch::getUrl(['type' => BillWriter::IN_TYPE, 'id' => $this->getRecord()->getKey()]);
+            return PrintBatch::getUrl(['type' => BillWriter::IN_TYPE, 'id' => $this->getRecord()->getKey()]);
         }
 
         return $this->getResource()::getUrl('index');

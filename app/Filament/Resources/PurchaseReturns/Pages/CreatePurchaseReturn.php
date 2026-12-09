@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PurchaseReturns\Pages;
 
+use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
@@ -30,6 +31,13 @@ class CreatePurchaseReturn extends CreateRecord
     use ChoosesBranchFirst;
     use CreatesFromReceivedEInvoice; // e-invoicing W3: ?einvoice_inbound= (banner, header, linked on save)
     use GuardsClosingDateOnCreate;
+    use ShowsPartyBalance;
+
+    /** The party balance widget (ShowsPartyBalance) calls a debit note's party the supplier. */
+    protected function partyBalanceRole(): string
+    {
+        return 'supplier';
+    }
 
     protected static string $resource = PurchaseReturnResource::class;
 

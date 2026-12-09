@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\SalesReturns\Pages;
 
 use App\Filament\Pages\Barcodes\PrintBatch;
+use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnWriter;
 use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
@@ -40,6 +41,7 @@ class CreateSalesReturn extends CreateRecord
         afterFill as protected fillFromReceivedEInvoice;
     }
     use GuardsClosingDateOnCreate;
+    use ShowsPartyBalance;
 
     /** CreateRecord::fillForm() hook: the received e-invoice's header, then the ?party= of a legacy entersalesreturn1 link. */
     protected function afterFill(): void

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PurchaseReturns\Pages;
 
+use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
 use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
@@ -26,6 +27,13 @@ class EditPurchaseReturn extends EditRecord
     use GuardsClosingDateOnEdit;
     use GuardsEditConflict;
     use RefusesVoidedEdit;
+    use ShowsPartyBalance;
+
+    /** The party balance widget (ShowsPartyBalance) calls a debit note's party the supplier. */
+    protected function partyBalanceRole(): string
+    {
+        return 'supplier';
+    }
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'purchase_return';

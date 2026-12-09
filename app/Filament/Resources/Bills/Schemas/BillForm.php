@@ -2,10 +2,10 @@
 
 namespace App\Filament\Resources\Bills\Schemas;
 
-use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
+use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Support\KaratRatesToggle;
 use App\Filament\Support\LineTaxCode;
 use App\Models\BillNumber;
@@ -261,14 +261,8 @@ class BillForm
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
 
-                        // includes/partybalance.php
-                        Placeholder::make('party_metal_balance')
-                            ->label('Party Metal Balance')
-                            ->content(fn (Get $get) => ($b = BillItemPicker::partyBalance($get('party'))) ? BillMath::fmt((float) $b[1], $wa).' g' : '-'),
-
-                        Placeholder::make('party_currency_balance')
-                            ->label('Party Currency Balance')
-                            ->content(fn (Get $get) => ($b = BillItemPicker::partyBalance($get('party'))) ? BillMath::fmt((float) $b[2], $aa).' '.$b[4] : '-'),
+                        // includes/partybalance.php is the page's PartyBalance widget (ShowsPartyBalance):
+                        // one card per metal + the currency, never a lumped metal total
 
                         // the customer message of the hedge voucher (only while Hedge is chosen)
                         HedgeVoucherMessageField::make('billhedgetype'),
@@ -447,7 +441,7 @@ class BillForm
             ->extraItemActions([
                 LineTaxCode::action('bill', function (array $items, Get $get, Repeater $component) use ($variant) {
                     $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
-            'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT))];
+                        'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT))];
                     $divide = self::dividesMetalByExchangeRate($variant, (string) $component->getContainer()->getOperation());
                     foreach ($items as $key => $line) {
                         if (is_array($line)) {

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\SalesReturns\Pages;
 
 use App\Filament\Pages\Barcodes\PrintBatch;
+use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnWriter;
 use App\Filament\Resources\SalesReturns\Schemas\SalesReturnForm;
@@ -29,6 +30,7 @@ class EditSalesReturn extends EditRecord
     use GuardsClosingDateOnEdit;
     use GuardsEditConflict;
     use RefusesVoidedEdit;
+    use ShowsPartyBalance;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'sales_return';

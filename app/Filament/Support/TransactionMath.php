@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Models\Account;
+use App\Services\PartyBalanceService;
 use App\Support\AccountCodes;
 use App\Support\Legacy;
 use App\Support\Metal;
@@ -335,26 +336,57 @@ class TransactionMath
         });
     }
 
-    /** includes/partybalance.php: name / metal / currency balance of the party picked in $partyField. */
+    /**
+     * The party's pure grams per metal (PartyBalanceService::metalBalances()): metal type id => grams,
+     * every metal present (0 when the party never moved it). Nothing for no party / the FTA (0).
+     *
+     * @return array<int, float>
+     */
+    public static function partyMetalBalances(int|string|null $partyId): array
+    {
+        $party = ($partyId === null || $partyId === '') ? 0 : (int) $partyId;
+        $grams = $party > 0
+            ? RequestMemo::remember('transaction.partyMetalBalances.'.$party, fn () => PartyBalanceService::metalBalances([$party])[$party] ?? [])
+            : [];
+
+        $out = [];
+        foreach (array_keys(Metal::all()) as $metalId) {
+            $out[$metalId] = (float) ($grams[$metalId] ?? 0);
+        }
+
+        return $out;
+    }
+
+    /**
+     * includes/partybalance.php: the name, the balance of every metal (one entry each, like the
+     * invoice's Party Balance widget — never a lumped total of different metals) and the currency
+     * balance of the party picked in $partyField.
+     */
     public static function partyBalanceSection(string $partyField = 'party'): Section
     {
-        return Section::make('Party Balance')
-            ->columns(3)
-            ->components([
-                TextEntry::make('party_balance_name')
-                    ->label('Party')
-                    ->state(fn (Get $get) => self::partyBalance($get($partyField))[0] ?: '-'),
-                TextEntry::make('party_balance_metal')
-                    ->label('Metal Balance')
-                    ->state(fn (Get $get) => self::formatWeight(self::partyBalance($get($partyField))[1])),
-                TextEntry::make('party_balance_currency')
-                    ->label('Currency Balance')
-                    ->state(function (Get $get) use ($partyField) {
-                        $bal = self::partyBalance($get($partyField));
+        $metals = Metal::all();
 
-                        return self::formatAmount($bal[2], $bal[4]);
-                    }),
-            ]);
+        $entries = [
+            TextEntry::make('party_balance_name')
+                ->label('Party')
+                ->state(fn (Get $get) => self::partyBalance($get($partyField))[0] ?: '-'),
+        ];
+        foreach ($metals as $metalId => $metal) {
+            $entries[] = TextEntry::make('party_balance_metal_'.$metalId)
+                ->label($metal->name.' Balance')
+                ->state(fn (Get $get) => self::formatWeight(self::partyMetalBalances($get($partyField))[$metalId] ?? 0.0));
+        }
+        $entries[] = TextEntry::make('party_balance_currency')
+            ->label('Currency Balance')
+            ->state(function (Get $get) use ($partyField) {
+                $bal = self::partyBalance($get($partyField));
+
+                return self::formatAmount($bal[2], $bal[4]);
+            });
+
+        return Section::make('Party Balance')
+            ->columns(['default' => 1, 'md' => min(4, count($entries))])
+            ->components($entries);
     }
 
     public static function formatWeight(float $value): string
