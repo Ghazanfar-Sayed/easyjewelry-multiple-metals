@@ -174,6 +174,12 @@
                 <br>
                 | <b>{{ pt('Due Date') }}</b> :  {{ $duedatecalc }}
                 <br>
+                {{-- the company's TRN (Settings > General); a self-billed FTA print shows it in its tax particulars --}}
+                @if (! ($selfBilled ?? false) && PrintLocale::vat() && trim((string) cfg('trn')) !== '')
+                <br>
+                | <b>{{ pt('TRN') }}</b> : {{ cfg('trn') }}
+                <br>
+                @endif
 
             </div>
 
@@ -407,6 +413,12 @@
                 <br>
                 | <b>{{ pt('Due Date') }}</b> :  {{ $duedatecalc }}
                 <br>
+                {{-- the company's TRN (Settings > General); a self-billed FTA print shows it in its tax particulars --}}
+                @if (! ($selfBilled ?? false) && PrintLocale::vat() && trim((string) cfg('trn')) !== '')
+                <br>
+                | <b>{{ pt('TRN') }}</b> : {{ cfg('trn') }}
+                <br>
+                @endif
 
             </div>
 
@@ -586,6 +598,12 @@
                 <br>
                 | <b>{{ pt('Due Date') }}</b> :  {{ $duedatecalc }}
                 <br>
+                {{-- the company's TRN (Settings > General); a self-billed FTA print shows it in its tax particulars --}}
+                @if (! ($selfBilled ?? false) && PrintLocale::vat() && trim((string) cfg('trn')) !== '')
+                <br>
+                | <b>{{ pt('TRN') }}</b> : {{ cfg('trn') }}
+                <br>
+                @endif
 
             </div>
 
