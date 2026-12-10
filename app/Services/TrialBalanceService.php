@@ -194,6 +194,12 @@ class TrialBalanceService
     /** @var array<int, object>|null */
     private ?array $accounts = null;
 
+    /**
+     * @var array<int, array{0: float, 1: float}> account id => what was posted to it in the account's
+     *                                            own currency [before, period] (revalue())
+     */
+    private array $foreign = [];
+
     /** @var array<int, float>|null currency id => today's exchange rate */
     private ?array $rates = null;
 
@@ -223,6 +229,7 @@ class TrialBalanceService
         $this->to = todbdate($todate, date('Y-m-d'));
         $this->branch = $branch;
         $this->lines = [];
+        $this->foreign = [];
         $this->metals = $metals && self::multiMetal($branch);
         $this->metalOthers = [];
         $this->docMetals = [];
@@ -241,6 +248,7 @@ class TrialBalanceService
         $this->loans();
         $this->openings();
         $this->metalOpenings();
+        $this->revalue();
 
         $accuracy = (int) cfg('amount_accuracy');
         $rows = $this->rows($partyDetail, $showZero, $accuracy);
@@ -621,6 +629,7 @@ class TrialBalanceService
 
             $this->post($this->accountKey($row['bank']), $v['receive'], 1, $rate);
             $this->post($this->accountKey($row['bank']), $v['pay'], -1, $rate);
+            $this->foreign($row['bank'], self::minus($v['receive'], $v['pay']));
 
             if ((int) $row['party'] === 0) {
                 $vatRate = PaymentRate::of($row['payrate'], $rate);
@@ -709,6 +718,9 @@ class TrialBalanceService
             'total' => 'coalesce(e.total, 0) * coalesce(e.exchangerate, 1)',
             // FTA plan R1.2: VAT marked "not recoverable" is a cost — it stays on the expense account
             'vat' => 'case when coalesce(e.vat_recoverable, 1) = 0 then 0 else coalesce(e.vat, 0) end * coalesce(e.exchangerate, 1)',
+            // the same two in the cheque's own currency (revalue())
+            'raw_total' => 'coalesce(e.total, 0)',
+            'raw_vat' => 'case when coalesce(e.vat_recoverable, 1) = 0 then 0 else coalesce(e.vat, 0) end',
         ];
 
         $paid = $this->split(
@@ -723,6 +735,8 @@ class TrialBalanceService
             $this->post($this->accountKey($row['bank']), $row['v']['total'], -1);
             $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
             $this->post('vat', $row['v']['vat']);
+            $this->foreign($row['bank'], $row['v']['raw_total'], -1);
+            $this->foreign($row['account'], self::minus($row['v']['raw_total'], $row['v']['raw_vat']));
         }
 
         $credited = $this->split(
@@ -737,6 +751,7 @@ class TrialBalanceService
             $this->post($this->sideKey($row['party'], 1), $row['v']['total'], -1);
             $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
             $this->post('vat', $row['v']['vat']);
+            $this->foreign($row['account'], self::minus($row['v']['raw_total'], $row['v']['raw_vat']));
         }
     }
 
@@ -745,9 +760,10 @@ class TrialBalanceService
      *
      * A transfer to / from the base currency keeps its own rate (exchangerate, stored when it was
      * saved; to_amount = amount × exchangerate): both legs post the base side's amount, the true
-     * home value, so the books balance by construction and no Exchange Difference arises. A
-     * transfer between two foreign currencies, or one saved before the rate was kept (0), converts
-     * both legs at today's rate as before, the gap Exchange Difference.
+     * home value (the General Ledger shows what the foreign money cost). A transfer between two
+     * foreign currencies, or one saved before the rate was kept (0), converts both legs at today's
+     * rate as before, the gap Exchange Difference. Either way the foreign account is then brought to
+     * today's value by revalue(), the gain or loss on the currency held a "Currency Revaluation" line.
      */
     private function bankTransfers(): void
     {
@@ -763,6 +779,9 @@ class TrialBalanceService
         );
 
         foreach ($rows as $row) {
+            $this->foreign($row['from_account'], $row['v']['out'], -1);
+            $this->foreign($row['to_account'], $row['v']['in']);
+
             $fromBase = PaymentRate::isBase($this->accounts()[(int) $row['from_account']]->currency ?? 1);
             $toBase = PaymentRate::isBase($this->accounts()[(int) $row['to_account']]->currency ?? 1);
 
@@ -790,7 +809,7 @@ class TrialBalanceService
         $rows = $this->split(
             branch_scope(DB::table('tbl_journal'), 'branch', $this->branch),
             'date',
-            ['amount' => 'coalesce(amount, 0) * coalesce(exchangerate, 1)'],
+            ['amount' => 'coalesce(amount, 0) * coalesce(exchangerate, 1)', 'raw' => 'coalesce(amount, 0)'],
             ['from_id' => 'from_account', 'from_party' => 'from_party', 'to_id' => 'to_account', 'to_party' => 'to_party'],
             ['General Journal', 'Journal', 'id'],
         );
@@ -798,6 +817,12 @@ class TrialBalanceService
         foreach ($rows as $row) {
             $this->post($this->sideKey($row['from_id'], $row['from_party']), $row['v']['amount'], -1);
             $this->post($this->sideKey($row['to_id'], $row['to_party']), $row['v']['amount']);
+            if ((int) $row['from_party'] !== 1) {
+                $this->foreign($row['from_id'], $row['v']['raw'], -1);
+            }
+            if ((int) $row['to_party'] !== 1) {
+                $this->foreign($row['to_id'], $row['v']['raw']);
+            }
         }
     }
 
@@ -816,6 +841,7 @@ class TrialBalanceService
             $amount = self::scale($row['v']['amount'], $this->accountRate($row['bank']));
             $this->post($this->accountKey($row['bank']), $amount, -1);
             $this->post('loans', $amount);
+            $this->foreign($row['bank'], $row['v']['amount'], -1);
         }
 
         $repayments = $this->split(
@@ -835,6 +861,8 @@ class TrialBalanceService
             $this->post('loans', $row['v']['principal'], -1, $rate);
             $this->post($this->accountKey($row['bank']), $row['v']['interest'], 1, $rate);
             $this->post('loan_interest', $row['v']['interest'], -1, $rate);
+            $this->foreign($row['bank'], $row['v']['principal']);
+            $this->foreign($row['bank'], $row['v']['interest']);
         }
     }
 
@@ -857,6 +885,7 @@ class TrialBalanceService
             $amount = $bucket((float) $account->currency_opening_balance * $this->rate($account->currency));
             $this->post('account:'.(int) $account->id, $amount);
             $this->post($otherSide($account), $amount, -1);
+            $this->foreign($account->id, $bucket((float) $account->currency_opening_balance));
         }
 
         $parties = branch_scope(DB::table('tbl_party'), 'branch', $this->branch)
@@ -909,6 +938,63 @@ class TrialBalanceService
                 $this->post('stock_metal', $row['v']['metal'], 1, $rate);
             }
         }
+    }
+
+    /**
+     * Currency revaluation (QuickBooks "home currency adjustment"): every balance-sheet account kept
+     * in a foreign currency is shown at its balance in that currency × today's rate — the value the
+     * Account Statement, Account Balances and the Balance Sheet give it. The sources post such an
+     * account at different rates (a bank transfer and a cheque at their own stored rate, a payment and
+     * a loan at today's), so what they leave on it in AED is set right here, the difference going to
+     * Exchange Difference (unrealized gain: Credit, loss: Debit). An account whose currency money has
+     * all gone is then 0 AED, never a remainder of old rates.
+     *
+     * Income / expense accounts and Shareholders are not revalued: they keep the rates they were posted at.
+     * Both halves are revalued — at the From date and in the period — at today's rate, the only rate
+     * the app keeps per currency.
+     */
+    private function revalue(): void
+    {
+        $accounts = $this->accounts();
+
+        foreach ($this->foreign as $id => $foreign) {
+            $account = $accounts[$id] ?? null;
+            if ($account === null || PaymentRate::isBase($account->currency) || (int) $account->type === Account::SHAREHOLDERS) {
+                continue;
+            }
+            [, $pnl] = self::ACCOUNT_TYPES[(int) $account->type] ?? [self::OTHER_ACCOUNT_ORDER, false];
+            if ($pnl) {
+                continue;
+            }
+
+            $booked = $this->lines['account:'.$id] ?? [0.0, 0.0];
+            $difference = self::minus(self::scale($foreign, $this->rate($account->currency)), $booked);
+            if (abs($difference[0]) < 0.0000001 && abs($difference[1]) < 0.0000001) {
+                continue;
+            }
+
+            $this->context = $this->ledger ? ['type' => 'Revaluation', 'label' => 'Currency Revaluation', 'id' => $id, 'date' => $this->to] : null;
+            $this->post('account:'.$id, $difference);
+            $this->post('exchange_difference', $difference, -1);
+        }
+        $this->context = null;
+    }
+
+    /**
+     * Keep what a source posts to an account in the account's own currency (revalue()); a party or a
+     * missing account keeps nothing.
+     *
+     * @param  array{0: float, 1: float}  $amount
+     */
+    private function foreign(mixed $accountId, array $amount, float $sign = 1): void
+    {
+        $id = (int) $accountId;
+        if ($id <= 0) {
+            return;
+        }
+        $this->foreign[$id] ??= [0.0, 0.0];
+        $this->foreign[$id][0] += $sign * $amount[0];
+        $this->foreign[$id][1] += $sign * $amount[1];
     }
 
     // ------------------------------------------------------------------ rows

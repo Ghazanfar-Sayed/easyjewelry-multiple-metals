@@ -10,10 +10,11 @@ use Tests\TestCase;
 
 /**
  * Cross-currency bank transfers keep their own exchange rate (tbl_bank_transfer.exchangerate,
- * to_amount = amount × exchangerate): a transfer to / from the base currency posts both legs at
- * the base side's amount, the true home value, so no Exchange Difference arises. A transfer saved
- * before the rate was kept (0) keeps the legacy behaviour — both legs at today's rate, the gap
- * Exchange Difference.
+ * to_amount = amount × exchangerate): a transfer to / from the base currency posts both legs at the
+ * base side's amount, what the foreign money cost. The foreign account is then revalued to its
+ * balance × today's rate (TrialBalanceService::revalue(), QuickBooks' home currency adjustment), the
+ * gain or loss on the currency held going to Exchange Difference — so the Trial Balance agrees with
+ * the Account Statement and the Balance Sheet, and an account whose money has all gone is 0 AED.
  *
  * Runs against the development MySQL database inside a transaction that is always rolled back:
  *
@@ -59,7 +60,7 @@ class BankTransferExchangeRateTest extends TestCase
 
     // ------------------------------------------------------------------ tests
 
-    public function test_a_transfer_from_the_base_currency_posts_both_legs_at_the_home_value(): void
+    public function test_a_transfer_from_the_base_currency_is_revalued_to_todays_rate(): void
     {
         // 1,000 AED out of Cash, 2,000 USD into the bank, at the stored rate 2 (today: 3.68)
         $this->transfer($this->cash, $this->bank, 1000, 2000, 2);
@@ -69,11 +70,12 @@ class BankTransferExchangeRateTest extends TestCase
         $this->assertTrue($tb['balanced']);
         $lines = $this->lines($tb);
         $this->assertEqualsWithDelta(-1000, $lines['BT XR Cash'], 1e-6);
-        $this->assertEqualsWithDelta(1000, $lines['BT XR USD Bank'], 1e-6);
-        $this->assertEqualsWithDelta(0, $lines['Exchange Difference'], 1e-6);
+        // the 2,000 USD held are worth 7,360 AED today: 6,360 unrealized gain
+        $this->assertEqualsWithDelta(2000 * self::RATE_NOW, $lines['BT XR USD Bank'], 1e-6);
+        $this->assertEqualsWithDelta(1000 - 2000 * self::RATE_NOW, $lines['Exchange Difference'], 1e-6);
     }
 
-    public function test_a_transfer_to_the_base_currency_posts_both_legs_at_the_home_value(): void
+    public function test_a_transfer_to_the_base_currency_is_revalued_to_todays_rate(): void
     {
         // 2,000 USD out of the bank, 1,000 AED into Cash, at the stored rate 0.5 (today: 3.68)
         $this->transfer($this->bank, $this->cash, 2000, 1000, 0.5);
@@ -82,37 +84,54 @@ class BankTransferExchangeRateTest extends TestCase
 
         $this->assertTrue($tb['balanced']);
         $lines = $this->lines($tb);
-        $this->assertEqualsWithDelta(-1000, $lines['BT XR USD Bank'], 1e-6);
         $this->assertEqualsWithDelta(1000, $lines['BT XR Cash'], 1e-6);
-        $this->assertEqualsWithDelta(0, $lines['Exchange Difference'], 1e-6);
+        $this->assertEqualsWithDelta(-2000 * self::RATE_NOW, $lines['BT XR USD Bank'], 1e-6);
+        $this->assertEqualsWithDelta(2000 * self::RATE_NOW - 1000, $lines['Exchange Difference'], 1e-6);
     }
 
-    public function test_a_zero_rate_transfer_keeps_todays_rate_and_the_plug(): void
+    public function test_an_account_whose_currency_has_all_gone_shows_zero(): void
     {
-        // saved before the rate was kept: 1,000 AED -> 2,000 USD, both legs at today's rate
-        $this->transfer($this->cash, $this->bank, 1000, 2000, 0);
+        // buy 1,000 USD for 3,700 AED, then pay all of it to a USD supplier at 3.70 (today: 3.68)
+        $this->transfer($this->cash, $this->bank, 3700, 1000, 1000 / 3700);
+        $supplier = $this->row('tbl_party', ['party_name' => 'BT XR Supplier', 'contact_number' => 'BTXR-1', 'type' => 2, 'currency' => $this->usd, 'branch' => $this->branch]);
+        $this->row('tbl_transaction_currency', [
+            'type' => 1, 'date' => self::DATE, 'party' => $supplier, 'currency' => $this->usd, 'exchangerate' => 3.70,
+            'bank_account' => $this->bank, 'amount' => 1000, 'method' => 1, 'invoiceidpaid' => 0, 'billidpaid' => 0, 'branch' => $this->branch,
+        ]);
 
         $tb = $this->build();
 
         $this->assertTrue($tb['balanced']);
         $lines = $this->lines($tb);
-        $this->assertEqualsWithDelta(-1000, $lines['BT XR Cash'], 1e-6);
-        $this->assertEqualsWithDelta(2000 * self::RATE_NOW, $lines['BT XR USD Bank'], 1e-6);
-        $this->assertEqualsWithDelta(1000 - 2000 * self::RATE_NOW, $lines['Exchange Difference'], 1e-6);
+        $this->assertEqualsWithDelta(-3700, $lines['BT XR Cash'], 1e-6);
+        $this->assertEqualsWithDelta(3700, $lines['BT XR Supplier'], 1e-6);
+        // bought and spent at 3.70: no money left, no AED left, no gain or loss
+        $this->assertEqualsWithDelta(0, $lines['BT XR USD Bank'], 1e-6);
+        $this->assertEqualsWithDelta(0, $lines['Exchange Difference'], 1e-6);
     }
 
-    public function test_the_general_ledger_posts_the_same_home_value(): void
+    public function test_the_trial_balance_agrees_with_the_account_statement(): void
+    {
+        $this->transfer($this->cash, $this->bank, 1000, 2000, 2);
+        $this->transfer($this->bank, $this->cash, 500, 1840, 3.68);
+
+        $lines = $this->lines($this->build());
+
+        $this->assertEqualsWithDelta((float) fetchaccountbal($this->bank)[1] * self::RATE_NOW, $lines['BT XR USD Bank'], 1e-6);
+    }
+
+    public function test_the_general_ledger_shows_the_cost_and_the_revaluation(): void
     {
         $this->transfer($this->cash, $this->bank, 1000, 2000, 2);
 
         $ledger = app(TrialBalanceService::class)->ledger(null, '2026-12-31', $this->branch);
 
         $this->assertTrue($ledger['balanced']);
-        $cash = collect($ledger['accounts'])->firstWhere('name', 'BT XR Cash');
         $bank = collect($ledger['accounts'])->firstWhere('name', 'BT XR USD Bank');
-        $this->assertEqualsWithDelta(1000, array_sum(array_column($cash['lines'], 'credit')), 1e-6);
-        $this->assertEqualsWithDelta(1000, array_sum(array_column($bank['lines'], 'debit')), 1e-6);
-        $this->assertNull(collect($ledger['accounts'])->firstWhere('name', 'Exchange Difference'));
+        $byLabel = collect($bank['lines'])->groupBy('source_type')->map(fn ($lines) => $lines->sum('debit') - $lines->sum('credit'));
+        $this->assertEqualsWithDelta(1000, $byLabel['Bank Transfer'], 1e-6);
+        $this->assertEqualsWithDelta(2000 * self::RATE_NOW - 1000, $byLabel['Revaluation'], 1e-6);
+        $this->assertEqualsWithDelta(2000 * self::RATE_NOW, $bank['closing'], 1e-6);
     }
 
     // ------------------------------------------------------------------ helpers

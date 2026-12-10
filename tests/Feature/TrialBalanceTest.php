@@ -90,7 +90,7 @@ class TrialBalanceTest extends TestCase
         $this->assertEqualsWithDelta([
             // balance sheet: as of 31 Dec
             'TB Cash' => 10000 + 100000 + 5000 + 300 + 400 - 3000 - 200 - 1050 - 3672.50 - 3700 - 2000 + 500 + 50 - 100 + 250,
-            'TB USD Bank' => 3672.50 + 3700,
+            'TB USD Bank' => 2 * 1000 * self::USD_RATE,
             'Parties — Retail' => 1000 + 10499.50 + 2100 - 5000 - 400 + 2000,
             'Parties — Business' => -500 - 8025 + 3000 - 1500 - 7348 + 7384.74,
             'Loans to Customers' => 2000 - 500,
@@ -110,10 +110,8 @@ class TrialBalanceTest extends TestCase
             'TB Commission Income' => -250,
             'Loan Interest Income' => -50,
             'Round Off' => 0.50,
+            'Exchange Difference' => 3672.50 + 3700 - 2 * 1000 * self::USD_RATE,
         ], $lines, 1e-6);
-
-        // both transfers kept their own rate, so nothing lands on Exchange Difference
-        $this->assertArrayNotHasKey('Exchange Difference', $lines);
     }
 
     public function test_debits_always_equal_credits(): void
@@ -142,10 +140,7 @@ class TrialBalanceTest extends TestCase
                 $rate = (int) $currency === $this->usd ? self::USD_RATE : 1.0;
                 // the sheet keeps VAT on its own line, the account statement leaves it on the expense
                 $vat = (float) DB::table('tbl_expense')->where('bank_account', $id)->sum('vat');
-                // a cross-currency transfer keeps its own rate, so the USD bank carries the 27.50
-                // the dearer buy cost over today's rate (the statement values it at today's rate)
-                $ownRate = $id === $this->account['usd'] ? 1000 * (3.7 - self::USD_RATE) : 0.0;
-                $this->assertEqualsWithDelta($balance * $rate - $vat + $ownRate, $amount, 1e-6, $row['label']);
+                $this->assertEqualsWithDelta($balance * $rate - $vat, $amount, 1e-6, $row['label']);
                 $checked++;
             } elseif ($kind === 'party') {
                 $this->assertEqualsWithDelta((float) fetchpartbal($id, '2026-12-31')[2], $amount, 1e-6, $row['label']);
@@ -324,8 +319,7 @@ class TrialBalanceTest extends TestCase
         $main = $this->row('tbl_expense_main', ['date' => '2026-04-01', 'expense_account' => $cash, 'currency' => 1, 'exchangerate' => 1, 'subtotal' => 1000, 'vat' => 50, 'total' => 1050, 'branch' => $this->branch]);
         $this->row('tbl_expense', ['expense_id' => $main, 'date' => '2026-04-01', 'expense_account' => $cash, 'bank_account' => $this->account['rent'], 'currency' => 1, 'exchangerate' => 1, 'subtotal' => 1000, 'vat' => 50, 'total' => 1050]);
 
-        // 1,000 USD bought twice: once at the book rate, once 27.50 AED dearer — each transfer
-        // keeps its own rate (the dearer buy costs the USD account 27.50 more; no Exchange Difference)
+        // 1,000 USD bought twice: once at the book rate, once 27.50 AED dearer
         $this->row('tbl_bank_transfer', ['date' => '2026-04-02', 'from_bank_account' => $cash, 'amount' => 3672.50, 'to_bank_account' => $usdBank, 'exchangerate' => self::USD_RATE, 'to_amount' => 1000, 'branch' => $this->branch]);
         $this->row('tbl_bank_transfer', ['date' => '2026-04-02', 'from_bank_account' => $cash, 'amount' => 3700, 'to_bank_account' => $usdBank, 'exchangerate' => 3.7, 'to_amount' => 1000, 'branch' => $this->branch]);
 
