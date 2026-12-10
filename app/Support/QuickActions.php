@@ -32,15 +32,16 @@ use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Resources\Journals\JournalResource;
-use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
 use App\Filament\Resources\MetalRevaluations\MetalRevaluationResource;
+use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Resources\Parties\PartyResource;
+use App\Filament\Resources\PurchaseFixings\PurchaseFixingResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\Reminders\ReminderResource;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
-use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
+use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Http\Middleware\EnsureAllowedUrl;
 
 /**
@@ -98,16 +99,19 @@ class QuickActions
         'customers' => [
             'title' => 'Customer Center', 'header' => 'customers', 'arrows' => true,
             'flow' => ['invoice' => 'Create Invoice', 'receive' => 'Receive Payment'],
-            // fixing: a customer's metal fixed against money (the Metal Center's Fixing), the fix / unfix invoice
-            // report (the Vendor Center's Fix / Unfix Bills twin) and the fixings list
-            'extras' => ['invoicewholesale' => 'Wholesale Invoice', 'salesreturn' => 'Sales Return', 'fixing' => 'Fixing', 'fixinvoices' => 'Fix / Unfix Invoices',
-                'fixings' => 'Fixings', 'metaltransactions' => 'Metal Transactions', 'party' => 'Add Party', 'invoices' => 'View Invoices', 'customers' => 'Customers',
-                'partybalances' => 'Party Balances'],
+            // fixing: a customer's metal fixed against money (the Metal Center's Fixing), a Fixing & Premium voucher, the fix / unfix
+            // invoice report (the Vendor Center's Fix / Unfix Bills twin), the fixings and Fixing & Premium lists, the currency and metal transactions
+            'extras' => ['invoicewholesale' => 'Wholesale Invoice', 'salesreturn' => 'Sales Return', 'fixing' => 'Fixing', 'purchasefixing' => 'Add Fixing with Premium',
+                'fixinvoices' => 'Fix / Unfix Invoices', 'fixings' => 'View Fixing', 'purchasefixings' => 'View Fixing Premium',
+                'currencytransactions' => 'View Currency Transactions', 'metaltransactions' => 'View Metal Transactions', 'party' => 'Add Party',
+                'invoices' => 'View Invoices', 'customers' => 'Customers', 'partybalances' => 'Party Balances'],
         ],
         'banking' => [
             'title' => 'Bank Center', 'header' => 'chartofaccounts', 'arrows' => false,
             'flow' => ['expense' => 'Expense / Cheque', 'transfer' => 'Transfer', 'journal' => 'Journal'],
-            'extras' => ['account' => 'Add Account', 'viewaccounts' => 'View Accounts', 'bankaccounts' => 'Bank Accounts', 'chartofaccounts' => 'Chart of Accounts', 'dailyreport' => 'Daily Report'],
+            // the lists of the three documents above (the sidebar's View Transfers, View Cheques, View Journals)
+            'extras' => ['viewtransfers' => 'View Transfers', 'viewcheques' => 'View Cheques', 'viewjournals' => 'View Journals',
+                'account' => 'Add Account', 'viewaccounts' => 'View Accounts', 'bankaccounts' => 'Bank Accounts', 'chartofaccounts' => 'Chart of Accounts', 'dailyreport' => 'Daily Report'],
         ],
         // no arrows from here on: separate documents, not one leading to the next
         'metal' => [
@@ -213,8 +217,20 @@ class QuickActions
                 ['page' => 'createinvoicewholesale', 'query' => ['branch' => Legacy::branch()]], [InvoiceResource::class, 'create-wholesale'], 'createinvoicewholesale'),
             'invoices' => self::link('View Invoices', 'fas fa-folder-open', 'heroicon-o-folder-open', ['page' => 'viewinvoices'], [InvoiceResource::class, 'index']),
             'metaltransactions' => self::link('Metal Transactions', 'fas fa-coins', 'heroicon-o-circle-stack', ['page' => 'viewtransactionsm'], [TransactionMetalResource::class, 'index']),
+            // Customer Center: the sidebar's Currency Transactions > View Transactions, and its Fixing > Fixing & Premium and
+            // View Fixings & Premium (the panel's create page also needs the voucher list, its resource)
+            'currencytransactions' => self::link('Currency Transactions', 'fas fa-money-bill-wave', 'heroicon-o-currency-dollar',
+                ['page' => 'viewtransactionsc'], [TransactionCurrencyResource::class, 'index']),
+            'purchasefixing' => self::link('Fixing & Premium', 'fas fa-percent', 'heroicon-o-receipt-percent',
+                ['page' => 'purchasefixing', 'query' => ['branch' => Legacy::branch()]], [PurchaseFixingResource::class, 'create'], 'purchasefixing'),
+            'purchasefixings' => self::link('View Fixings & Premium', 'fas fa-list-ol', 'heroicon-o-document-duplicate',
+                ['page' => 'viewpurchasefixings'], [PurchaseFixingResource::class, 'index']),
             // Bank Center: the sidebar's Accounts > View Accounts (Add Account is the "+ New" action)
             'viewaccounts' => self::link('View Accounts', 'fas fa-list-ul', 'heroicon-o-list-bullet', ['page' => 'viewaccounts'], [AccountResource::class, 'index']),
+            // Bank Center: the sidebar's Bank Transfers > View Transfers, Cheques > View Cheques, Journals > View Journals
+            'viewtransfers' => self::link('View Transfers', 'fas fa-random', 'heroicon-o-arrows-up-down', ['page' => 'viewtransfersbt'], [BankTransferResource::class, 'index']),
+            'viewcheques' => self::link('View Cheques', 'fas fa-money-check', 'heroicon-o-document-currency-dollar', ['page' => 'viewexpenses'], [ExpenseResource::class, 'index']),
+            'viewjournals' => self::link('View Journals', 'fas fa-book-reader', 'heroicon-o-bookmark-square', ['page' => 'viewjournals'], [JournalResource::class, 'index']),
             // Vendor Center: the sidebar's Metal Purchase > Enter Bill Wholesale, and a metal payment to a supplier
             // (Metal Transactions, Enter Transaction with the type preset to Pay)
             'billwholesale' => self::link('Enter Bill Wholesale', 'fas fa-boxes', 'heroicon-o-inbox-stack',

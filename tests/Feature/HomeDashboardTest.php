@@ -5,9 +5,9 @@ namespace Tests\Feature;
 use App\Filament\Pages\BranchStock;
 use App\Filament\Pages\DailyReport\Received;
 use App\Filament\Pages\DailyReport\Sales;
+use App\Filament\Pages\GeneralSettings;
 use App\Filament\Pages\Home;
 use App\Filament\Pages\Insights;
-use App\Filament\Pages\GeneralSettings;
 use App\Filament\Pages\Reports\BalanceSheet;
 use App\Filament\Pages\Reports\ChartOfAccounts;
 use App\Filament\Pages\Reports\GeneralLedger;
@@ -18,13 +18,19 @@ use App\Filament\Pages\Reports\TrialBalance;
 use App\Filament\Pages\Reports\VatReturn;
 use App\Filament\Pages\TransferMetal;
 use App\Filament\Resources\Accounts\AccountResource;
+use App\Filament\Resources\BankTransfers\BankTransferResource;
 use App\Filament\Resources\Barcodes\BarcodeResource;
+use App\Filament\Resources\Bills\BillResource;
+use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Items\ItemResource;
+use App\Filament\Resources\Journals\JournalResource;
 use App\Filament\Resources\MetalStocktakings\MetalStocktakingResource;
 use App\Filament\Resources\Parties\PartyResource;
-use App\Filament\Resources\Bills\BillResource;
+use App\Filament\Resources\PurchaseFixings\PurchaseFixingResource;
+use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
+use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Filament\Resources\TransactionMetals\Pages\ListTransactionMetals;
 use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Widgets\Home\AlertsReminders;
@@ -37,6 +43,7 @@ use App\Services\HomeDashboard;
 use App\Services\MetalRates;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
+use App\Support\Metal;
 use App\Support\QuickActions;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
@@ -127,9 +134,11 @@ class HomeDashboardTest extends TestCase
             $this->assertSame(['bill', 'pay'], array_column($centers['vendors']['flow'], 'key'), $ui);
             $this->assertSame(['billwholesale', 'paymetal', 'purchasereturn', 'fixbills', 'bills', 'suppliers', 'supplierbalances'], array_column($centers['vendors']['extras'], 'key'), $ui);
             $this->assertSame(['invoice', 'receive'], array_column($centers['customers']['flow'], 'key'), $ui);
-            $this->assertSame(['invoicewholesale', 'salesreturn', 'fixing', 'fixinvoices', 'fixings', 'metaltransactions', 'party', 'invoices', 'customers', 'partybalances'], array_column($centers['customers']['extras'], 'key'), $ui);
+            $this->assertSame(['invoicewholesale', 'salesreturn', 'fixing', 'purchasefixing', 'fixinvoices', 'fixings', 'purchasefixings', 'currencytransactions', 'metaltransactions',
+                'party', 'invoices', 'customers', 'partybalances'], array_column($centers['customers']['extras'], 'key'), $ui);
             $this->assertSame(['expense', 'transfer', 'journal'], array_column($centers['banking']['flow'], 'key'), $ui);
-            $this->assertSame(['account', 'viewaccounts', 'bankaccounts', 'chartofaccounts', 'dailyreport'], array_column($centers['banking']['extras'], 'key'), $ui);
+            $this->assertSame(['viewtransfers', 'viewcheques', 'viewjournals', 'account', 'viewaccounts', 'bankaccounts', 'chartofaccounts', 'dailyreport'],
+                array_column($centers['banking']['extras'], 'key'), $ui);
             $this->assertSame(['opening', 'fixing', 'revaluation'], array_column($centers['metal']['flow'], 'key'), $ui);
             $this->assertSame(['exchange', 'fixings', 'fixingreport', 'metalposition'], array_column($centers['metal']['extras'], 'key'), $ui);
             $this->assertSame(['item', 'transfermetal', 'stocktaking'], array_column($centers['inventory']['flow'], 'key'), $ui);
@@ -171,8 +180,8 @@ class HomeDashboardTest extends TestCase
             $this->assertNull($filament[$key]['modal'], $key);
         }
 
-        $classic = QuickActions::centers(QuickActions::CLASSIC);
-        $this->assertStringEndsWith('/chartofaccounts?accounttype=1', $classic['banking']['extras'][2]['url']);
+        $classic = array_column(QuickActions::centers(QuickActions::CLASSIC)['banking']['extras'], null, 'key');
+        $this->assertStringEndsWith('/chartofaccounts?accounttype=1', $classic['bankaccounts']['url']);
         $vendor = fn (string $ui) => array_column(QuickActions::centers($ui)['vendors']['extras'], null, 'key');
         $this->assertStringEndsWith('/purchasereportfixbills', $vendor(QuickActions::CLASSIC)['fixbills']['url']);
         $this->assertStringContainsString('tab=fixinvoices', $vendor(QuickActions::FILAMENT)['fixbills']['url']);
@@ -220,7 +229,7 @@ class HomeDashboardTest extends TestCase
         // the panel reads ?action=create&actionArguments[type]=2 and mounts the action with it (wire:init);
         // a user of every branch picks the branch first, and the type survives that step
         $page = Livewire::withQueryParams(['action' => 'create', 'actionArguments' => ['type' => 2]])
-            ->test(\App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies::class);
+            ->test(ListTransactionCurrencies::class);
         $this->assertEquals(['type' => 2], $page->get('defaultActionArguments'));
         $page->mountAction('create', ['type' => 2])->assertActionMounted('chooseBranch');
         $page->call('chooseBranch', $this->branch)->assertActionMounted('create');
@@ -418,6 +427,85 @@ class HomeDashboardTest extends TestCase
         $this->assertContains('viewaccounts', array_column(QuickActions::centers(QuickActions::FILAMENT)['banking']['extras'], 'key'));
     }
 
+    public function test_the_bank_center_links_view_transfers_view_cheques_and_view_journals(): void
+    {
+        $item = fn (string $ui, string $key) => array_column(QuickActions::centers($ui)['banking']['extras'] ?? [], null, 'key')[$key] ?? null;
+        $classic = ['viewtransfers' => '/viewtransfersbt', 'viewcheques' => '/viewexpenses', 'viewjournals' => '/viewjournals'];
+        $filament = ['viewtransfers' => BankTransferResource::getUrl('index'), 'viewcheques' => ExpenseResource::getUrl('index'), 'viewjournals' => JournalResource::getUrl('index')];
+
+        // the super admin: the sidebar's three list pages in Classic, the three resource lists in the panel
+        foreach ($classic as $key => $path) {
+            $this->assertSame(url($path), $item(QuickActions::CLASSIC, $key)['url'], $key);
+            $this->assertSame($filament[$key], $item(QuickActions::FILAMENT, $key)['url'], $key);
+        }
+
+        // drawn in the Bank Center of both home pages, and every target opens
+        $html = (string) $this->get('/home')->assertOk()->getContent();
+        $card = substr($html, strpos($html, 'ej-hc-banking'));
+        $card = substr($card, 0, strpos($card, '</section>'));
+        foreach (['View Transfers', 'View Cheques', 'View Journals', ...array_map(fn ($path) => 'href="'.url($path).'"', array_values($classic))] as $needle) {
+            $this->assertStringContainsString($needle, $card);
+        }
+        $html = (string) $this->get('/admin')->assertOk()->getContent();
+        $card = substr($html, strpos($html, 'ej-hc-banking'));
+        $card = substr($card, 0, strpos($card, '</section>'));
+        foreach (['View Transfers', 'View Cheques', 'View Journals', ...array_map(fn ($url) => 'href="'.$url.'"', array_values($filament))] as $needle) {
+            $this->assertStringContainsString($needle, $card);
+        }
+        foreach ([...array_values($classic), ...array_values($filament)] as $url) {
+            $this->get($url)->assertOk();
+        }
+
+        // each follows its own list page: a role with the cheque list only gets View Cheques
+        $this->flushSession();
+        $this->actingAs($this->lowUser('viewexpenses.php', []));
+        foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
+            $this->assertSame(['viewcheques'], array_column(QuickActions::centers($ui)['banking']['extras'], 'key'), $ui);
+        }
+        $html = (string) $this->get('/home')->assertOk()->getContent();
+        $card = substr($html, (int) strpos($html, 'ej-hc-banking'));
+        $this->assertStringNotContainsString(url('/viewtransfersbt'), $card);
+        $this->assertStringNotContainsString(url('/viewjournals'), $card);
+    }
+
+    public function test_the_customer_center_links_fixing_premium_and_the_transaction_lists(): void
+    {
+        $item = fn (string $ui, string $key) => array_column(QuickActions::centers($ui)['customers']['extras'] ?? [], null, 'key')[$key] ?? null;
+        $classic = ['purchasefixing' => '/purchasefixing?branch=0', 'fixings' => '/viewfixings', 'purchasefixings' => '/viewpurchasefixings',
+            'currencytransactions' => '/viewtransactionsc', 'metaltransactions' => '/viewtransactionsm'];
+        $filament = ['purchasefixing' => PurchaseFixingResource::getUrl('create'), 'fixings' => FixMetalResource::getUrl('index'),
+            'purchasefixings' => PurchaseFixingResource::getUrl('index'), 'currencytransactions' => TransactionCurrencyResource::getUrl('index'),
+            'metaltransactions' => TransactionMetalResource::getUrl('index')];
+        $labels = ['Add Fixing with Premium', 'View Fixing', 'View Fixing Premium', 'View Currency Transactions', 'View Metal Transactions'];
+
+        // the super admin: the sidebar's pages in Classic, the panel's pages, with the Customer Center's labels
+        foreach ($classic as $key => $path) {
+            $this->assertSame(url($path), $item(QuickActions::CLASSIC, $key)['url'], $key);
+            $this->assertSame($filament[$key], $item(QuickActions::FILAMENT, $key)['url'], $key);
+        }
+        $this->assertSame($labels, array_values(array_map(fn ($key) => $item(QuickActions::CLASSIC, $key)['label'], array_keys($classic))));
+
+        // drawn in the Customer Center of both home pages, and every target opens
+        foreach (['/home' => array_map(fn ($path) => url($path), $classic), '/admin' => $filament] as $home => $urls) {
+            $html = (string) $this->get($home)->assertOk()->getContent();
+            $card = substr($html, strpos($html, 'ej-hc-customers'));
+            $card = substr($card, 0, strpos($card, '</section>'));
+            foreach ([...$labels, ...array_map(fn ($url) => 'href="'.$url.'"', array_values($urls))] as $needle) {
+                $this->assertStringContainsString($needle, $card, $home.' '.$needle);
+            }
+        }
+        foreach ([...array_values($classic), ...array_values($filament)] as $url) {
+            $this->get($url)->assertOk();
+        }
+
+        // each follows its own page: the Fixing & Premium list without its create page gets the list only
+        $this->flushSession();
+        $this->actingAs($this->lowUser('viewpurchasefixings.php,viewtransactionsc.php', []));
+        foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
+            $this->assertSame(['purchasefixings', 'currencytransactions'], array_column(QuickActions::centers($ui)['customers']['extras'], 'key'), $ui);
+        }
+    }
+
     public function test_the_customer_center_hides_those_links_from_a_role_without_their_pages(): void
     {
         $item = fn (string $ui, string $key) => array_column(QuickActions::centers($ui)['customers']['extras'] ?? [], null, 'key')[$key] ?? null;
@@ -520,7 +608,7 @@ class HomeDashboardTest extends TestCase
         $sum = 0.0;
         foreach (array_keys(HomeDashboard::branchOptions()) as $id) {
             // the card's grams are Gold's (another metal has a row of its own, never added to Gold)
-            $sum += BranchStock::build((int) $id, false, \App\Support\Metal::GOLD)['totals']['gweight'];
+            $sum += BranchStock::build((int) $id, false, Metal::GOLD)['totals']['gweight'];
         }
         $this->assertEqualsWithDelta($sum, $all['total']['gweight'], 0.0001);
         $this->assertEqualsWithDelta($all['barcode']['gweight'] + $all['nonbarcode']['gweight'], $all['total']['gweight'], 0.0001);
