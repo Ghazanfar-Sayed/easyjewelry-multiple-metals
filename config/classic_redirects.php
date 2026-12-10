@@ -135,6 +135,7 @@ return [
     'itemauditdetail' => '/admin/item-audit/{record}',
     'journalaudit' => '/admin/journal-audit',
     'journalauditdetail' => '/admin/journal-audit/{record}',
+    'journalprint' => '/admin/print/journal/{id}',
     'locationchangeaudit' => '/admin/location-change-audit',
     'locationchangeauditdetail' => '/admin/location-change-audit/{record}',
     'lockscr' => '/admin',
