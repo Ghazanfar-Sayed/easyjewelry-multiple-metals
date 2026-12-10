@@ -195,6 +195,7 @@
           <span class="input-group-text"><b>$</b></span>
         </div>
       </div>
+      @include('partials.no-gold-value')
 </div>
 
 </div>
@@ -767,7 +768,8 @@ $.ajax({
                         var totalmaking = tbody.find('.ptotalmaking').val().replace(/,/g,'');
                         // the line prices at its karat's navbar rate when one is set (MetalRates),
                         // otherwise at this page's own pure-weight formula, unchanged
-                        var metalvalue = window.ejKaratValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'') ))
+                        // "Don't use gold value" (Unfix W/O Hedge): the making only
+                        var metalvalue = window.ejNoGoldValue() ? 0 : window.ejKaratValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'') ))
 
 
                         var subtotal = (Number(totalmaking) + Number(metalvalue)) / Number($('#exchangerateenterbill').val().replace(/,/g,''));

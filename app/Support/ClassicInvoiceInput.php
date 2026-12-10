@@ -226,6 +226,8 @@ class ClassicInvoiceInput
             // Hedge (Unfix or Fix): the lines' VAT on the making only (App\Support\HedgeFixing)
             'invoicetype' => $request->input('invoicetype'),
             'invoicehedgetype' => $request->input('invoicehedgetype'),
+            // the wholesale page's "Don't use gold value" switch (App\Support\NoGoldValue; not posted = with gold value)
+            NoGoldValue::FIELD => $request->boolean(NoGoldValue::FIELD),
             'roundingamount' => $request->input('roundingamount', 0),
             'credit' => $request->input('credit', 0),
             'payments' => [],

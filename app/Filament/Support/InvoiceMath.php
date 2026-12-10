@@ -5,6 +5,7 @@ namespace App\Filament\Support;
 use App\Support\HedgeFixing;
 use App\Support\InvoiceMetalRate;
 use App\Support\MakingVat;
+use App\Support\NoGoldValue;
 use App\Support\TaxCodeOverride;
 
 /**
@@ -293,7 +294,19 @@ class InvoiceMath
             // Hedge (Unfix or Fix): VAT on the making only (App\Support\HedgeFixing)
             'hedged' => HedgeFixing::vatOnMaking($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
             'metalrate' => InvoiceMetalRate::pricing($data['metal_type_id'] ?? null, $data[InvoiceMetalRate::INPUT] ?? null),
+            // wholesale "Don't use gold value" (Unfix W/O Hedge only): the lines carry the making only
+            NoGoldValue::FIELD => NoGoldValue::active($data[NoGoldValue::FIELD] ?? false, $data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
         ];
+    }
+
+    /** A wholesale line's metal value: 0 without the gold value (NoGoldValue), else the karat rate's (null = the formula). */
+    private static function wholesaleLineMetalValue(array $row, array $header, mixed $pweight): ?float
+    {
+        if ($header[NoGoldValue::FIELD] ?? false) {
+            return 0.0;
+        }
+
+        return KaratPricing::forDocument($row, $header, null, $pweight);
     }
 
     /**
@@ -331,7 +344,7 @@ class InvoiceMath
             // so the karat rate is not converted either (window.ejKaratValue, same pages)
             [$subtotal, $vat, $total] = self::wholesaleAmounts(
                 $totalmaking, $pweight, $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1, $vatPercent,
-                KaratPricing::forDocument($row, $header, null, $pweight)
+                self::wholesaleLineMetalValue($row, $header, $pweight)
             );
         } elseif ($header['hedged'] ?? false) {
             // Hedge (Unfix or Fix): the VAT on the making only (see the class comment)
@@ -390,7 +403,7 @@ class InvoiceMath
                 [$subtotal, $vat, $total] = self::wholesaleAmounts(
                     $computed['totalmaking'], $computed['pweight'], $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1,
                     self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null, $row['tax_code'] ?? null),
-                    KaratPricing::forDocument($row, $header, null, $computed['pweight'])
+                    self::wholesaleLineMetalValue($row, $header, $computed['pweight'])
                 );
                 $computed['subtotal'] = self::fmtAmount($subtotal);
                 $computed['vat'] = self::fmtAmount($vat);

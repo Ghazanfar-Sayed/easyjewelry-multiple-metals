@@ -2,21 +2,22 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Exceptions\BranchStockPullException;
 use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
 use App\Support\DocumentFixing;
-use App\Support\InvoiceMetalRate;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
+use App\Support\HedgeVoucherMessage;
+use App\Support\InvoiceMetalRate;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
+use App\Support\NoGoldValue;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -117,7 +118,7 @@ class CreateinvoicewholesaleController extends PageController
 
         // a BranchStockPullException rolls everything back and renders as a SweetAlert
         try {
-            DB::transaction(function () use ($invoicemetal, $invoicemetalrate, 
+            DB::transaction(function () use ($invoicemetal, $invoicemetalrate,
                 $request, $userid, $date, $createinvoicebranch, &$invoice_id, $subtotalmaking, $totalmaking,
                 $producttotalmaking, $item_ids, $productdetailsid, $productdesc, $productpurity, $productqty,
                 $productgweight, $productpweight, $productunitmaking, $productsubtotal, $productvat, $producttotal,
@@ -133,6 +134,8 @@ class CreateinvoicewholesaleController extends PageController
                     'invoicetax' => (int) $request->input('invoicetax'),
                     'invoicerefnumber' => (string) $request->input('invoicerefnumber'),
                     'invoiceterm' => (int) $request->input('invoiceterm'),
+                    // "Don't use gold value" (App\Support\NoGoldValue; Unfix W/O Hedge only)
+                    NoGoldValue::FIELD => NoGoldValue::forSave($request->boolean(NoGoldValue::FIELD), $request->input('invoicetype'), $request->input('invoicehedgetype')),
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),
@@ -250,8 +253,8 @@ class CreateinvoicewholesaleController extends PageController
                         'creator' => $userid,
                         'invoice_id' => $invoice_id,
                     ], DocumentFixing::requestLines($request), $request->input('invoicetype'),
-                    // a non-gold invoice's fixing at its own metal rate (App\Support\InvoiceMetalRate)
-                    InvoiceMetalRate::fixingRates($invoicemetal, $invoicemetalrate));
+                        // a non-gold invoice's fixing at its own metal rate (App\Support\InvoiceMetalRate)
+                        InvoiceMetalRate::fixingRates($invoicemetal, $invoicemetalrate));
                 }
 
                 recordInvoiceAudit($invoice_id, 'Added', $userid);

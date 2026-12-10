@@ -277,6 +277,8 @@
         <br>
         <div style="text-align: center;">
             <i class="fa fa-graph" aria-hidden="true"></i><span><font size="-1"> <strong> @include('print.partials.bill-rate-text', ['rateBill' => $rowinvoice, 'rateAccuracy' => $amountaccuracy, 'rateGram' => $gramrate])</font> </strong></span>
+            {{-- "Don't use gold value" (App\Support\NoGoldValue): the gold rate above is for information only --}}
+            @if (\App\Support\NoGoldValue::of($rowinvoice))<br><span style="font-size:small">{{ pt('Gold value not included (Unfix: the metal is settled in grams)') }}</span>@endif
         </div>
         <br>
 
@@ -302,7 +304,7 @@
                         <td>{{ number_format((float) $rowinvoicedetails->gweight, $weightaccuracy) }}</td>
                         <td>{{ number_format((float) $rowinvoicedetails->purity, $weightaccuracy) }}</td>
                         <td>{{ number_format((float) $rowinvoicedetails->pweight, $weightaccuracy) }}</td>
-                        <td>{{ number_format((float) $rowinvoicedetails->subtotal - (float) $rowinvoicedetails->totalmaking, $amountaccuracy) }}</td>
+                        <td>{{ \App\Support\NoGoldValue::of($rowinvoice) ? '—' : number_format((float) $rowinvoicedetails->subtotal - (float) $rowinvoicedetails->totalmaking, $amountaccuracy) }}</td>
                         <td>{{ number_format((float) $rowinvoicedetails->unitmaking, $amountaccuracy) }}</td>
                         <td>{{ number_format((float) $rowinvoicedetails->totalmaking, $amountaccuracy) }}</td>
                         <td>{{ number_format((float) $rowinvoicedetails->vat, $amountaccuracy) }}</td>
@@ -330,7 +332,7 @@
                         <td>{{ number_format((float) $rowinvoice->totalgweight, $weightaccuracy) }}</td>
                         <td></td>
                         <td>{{ number_format((float) $rowinvoice->totalpweight, $weightaccuracy) }}</td>
-                        <td>{{ number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking, $amountaccuracy) }}</td>
+                        <td>{{ \App\Support\NoGoldValue::of($rowinvoice) ? '—' : number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking, $amountaccuracy) }}</td>
                         <td></td>
                         <td>{{ number_format((float) $rowinvoice->subtotalmaking, $amountaccuracy) }}</td>
                         <td>{{ number_format((float) $rowinvoice->vat, $amountaccuracy) }}</td>
@@ -367,7 +369,7 @@
 
                     <tr style="border:0px">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Metal Amount') }} </strong></td>
-                    <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
+                    <td colspan="1" style="border-bottom:1px solid black;">{{ \App\Support\NoGoldValue::of($rowinvoice) ? '—' : number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
                     </tr>
 
                     <tr style="border:0px">

@@ -2,24 +2,26 @@
 
 namespace App\Filament\Resources\Invoices\Schemas;
 
-use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
+use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\ItemPicker;
 use App\Filament\Support\KaratPricing;
 use App\Filament\Support\KaratRatesToggle;
 use App\Filament\Support\LineTaxCode;
+use App\Filament\Support\NoGoldValueToggle;
 use App\Models\Account;
+use App\Support\AccountCodes;
 use App\Support\DocumentMetal;
-use App\Support\InvoiceMetalRate;
-use App\Support\Metal;
 use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
-use App\Support\AccountCodes;
+use App\Support\InvoiceMetalRate;
 use App\Support\Legacy;
+use App\Support\Metal;
+use App\Support\NoGoldValue;
 use App\Support\RequestMemo;
 use Closure;
 use Filament\Actions\Action;
@@ -104,6 +106,7 @@ class InvoiceForm
                 ]),
                 Grid::make(['default' => 1, 'md' => 2, 'xl' => 4])->components(array_values(array_filter([
                     $f['invoicetype'], $f['invoicehedgetype'], $f['invoicetax'], $f['metalozrate'], $f['karatrates'], $f['metal_rate'], $wholesale ? $f['exchangerate'] : null,
+                    $wholesale ? $f[NoGoldValue::FIELD] : null,
                 ]))),
             ])->columnSpan(['default' => 1, 'lg' => 2]),
 
@@ -238,7 +241,12 @@ class InvoiceForm
                 ->live()
                 // a hedged invoice's VAT (Unfix or Fix) is on the making only, a Fix one W/O Hedge on its
                 // subtotal (App\Support\HedgeFixing): the lines follow the type
-                ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
+                ->afterStateUpdated(function (Get $get, Set $set) use ($math, $wholesale) {
+                    if ($wholesale) {
+                        NoGoldValueToggle::follow($get, $set, 'invoicetype', 'invoicehedgetype');
+                    }
+                    self::recomputeAll($get, $set, $math);
+                }),
 
             'invoicehedgetype' => Select::make('invoicehedgetype')
                 ->label('Hedge')
@@ -250,7 +258,12 @@ class InvoiceForm
                 ->helperText(fn (Get $get, $livewire) => self::hedgeHint((int) $get('invoicetype') === HedgeFixing::FIX, self::nonGoldMetal($livewire)))
                 ->default(fn ($livewire) => $wholesale ? self::wholesaleHedge(self::pageBranch($livewire)) : 2)
                 // Hedge (Unfix or Fix): the VAT of every line on its making only (InvoiceMath, header 'hedged')
-                ->afterStateUpdated(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
+                ->afterStateUpdated(function (Get $get, Set $set) use ($math, $wholesale) {
+                    if ($wholesale) {
+                        NoGoldValueToggle::follow($get, $set, 'invoicetype', 'invoicehedgetype');
+                    }
+                    self::recomputeAll($get, $set, $math);
+                }),
 
             'invoicetax' => Select::make('invoicetax')
                 ->label('Taxation')
@@ -285,6 +298,9 @@ class InvoiceForm
             // Added after the port, as on the bill form: connect / disconnect the navbar karat rates
             // (typed by hand or synced from the online feed) for this invoice only. Off ("Manual"),
             // every line prices from Rate (Ounce) above. Not stored on tbl_invoice.
+            // wholesale, Unfix W/O Hedge: leave the gold value out of the lines (App\Support\NoGoldValue)
+            NoGoldValue::FIELD => NoGoldValueToggle::make('invoicetype', 'invoicehedgetype', fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
+
             'karatrates' => KaratRatesToggle::make(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math))
                 ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
                 ->dehydratedWhenHidden(),
@@ -518,6 +534,7 @@ class InvoiceForm
                     KaratPricing::SWITCH => $get(KaratPricing::SWITCH),
                     'invoicetype' => $get('invoicetype'),
                     'invoicehedgetype' => $get('invoicehedgetype'),
+                    NoGoldValue::FIELD => $get(NoGoldValue::FIELD),
                 ]), $math)),
             ])
             ->columnSpanFull();
@@ -818,6 +835,7 @@ class InvoiceForm
             KaratPricing::SWITCH => $get(KaratPricing::SWITCH),
             'invoicetype' => $get('invoicetype'),
             'invoicehedgetype' => $get('invoicehedgetype'),
+            NoGoldValue::FIELD => $get(NoGoldValue::FIELD),
         ]);
 
         $set('items', InvoiceMath::recomputeLines($get('items') ?? [], $header, $math));
@@ -835,6 +853,7 @@ class InvoiceForm
             KaratPricing::SWITCH => $get('../../'.KaratPricing::SWITCH),
             'invoicetype' => $get('../../invoicetype'),
             'invoicehedgetype' => $get('../../invoicehedgetype'),
+            NoGoldValue::FIELD => $get('../../'.NoGoldValue::FIELD),
         ]);
     }
 

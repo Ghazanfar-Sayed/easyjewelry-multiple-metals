@@ -13,6 +13,7 @@ use App\Support\DocumentFixing;
 use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
 use App\Support\MakingVat;
+use App\Support\NoGoldValue;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -60,7 +61,10 @@ final class BillWriter
             'hedged' => HedgeFixing::vatOnMaking($data['billtype'] ?? null, $data['billhedgetype'] ?? null),
             // a non-gold bill's lines are priced at its own metal rate (App\Support\BillMetalRate; null on Gold / Mixed)
             'metalrate' => BillMetalRate::forSave($data['metal_type_id'] ?? null, $data[BillMetalRate::INPUT] ?? null),
+            // wholesale "Don't use gold value" (Unfix W/O Hedge only): the lines carry the making only
+            NoGoldValue::FIELD => $variant === BillMath::WHOLESALE && NoGoldValue::active($data[NoGoldValue::FIELD] ?? false, $data['billtype'] ?? null, $data['billhedgetype'] ?? null),
         ];
+        $data[NoGoldValue::FIELD] = $header[NoGoldValue::FIELD] ? 1 : 0;
         $data[BillMetalRate::INPUT] = $header['metalrate'];
         unset($data['karatrates']);   // a form switch for this save only, not a tbl_bill column
         $divide = BillForm::dividesMetalByExchangeRate($variant, $operation);
@@ -141,6 +145,7 @@ final class BillWriter
             'billhedgetype' => (int) $data['billhedgetype'],
             'billtax' => (int) $data['billtax'],
             'billrefnumber' => (string) ($data['billrefnumber'] ?? ''),
+            NoGoldValue::FIELD => (int) ($data[NoGoldValue::FIELD] ?? 0),
             'metalozrate' => (float) $data['metalozrate'],
             'metalgrate' => (float) $data['metalgrate'],
             'metalexchangerate' => (float) $data['metalexchangerate'],

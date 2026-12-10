@@ -8,6 +8,7 @@ use App\Filament\Support\BillMath;
 use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Support\KaratRatesToggle;
 use App\Filament\Support\LineTaxCode;
+use App\Filament\Support\NoGoldValueToggle;
 use App\Models\BillNumber;
 use App\Support\BillMetalRate;
 use App\Support\Countries;
@@ -16,6 +17,7 @@ use App\Support\HedgeFixing;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
+use App\Support\NoGoldValue;
 use App\Support\SupplierCredit;
 use Closure;
 use Filament\Actions\Action;
@@ -117,7 +119,12 @@ class BillForm
                             ->live()
                             // a hedged bill's VAT (Unfix or Fix) is on the making only, a Fix one W/O Hedge on its
                             // subtotal (App\Support\HedgeFixing): the lines follow the type
-                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
+                            ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant, $wholesale) {
+                                if ($wholesale) {
+                                    NoGoldValueToggle::follow($get, $set, 'billtype', 'billhedgetype');
+                                }
+                                self::recomputeAllLines($get, $set, $variant, $operation);
+                            }),
 
                         Select::make('billhedgetype')
                             ->label('Hedge')
@@ -129,7 +136,12 @@ class BillForm
                             // Fix → a Sell fixing (the legacy Sales Fixing Hedge Voucher)
                             ->helperText(fn (Get $get, $livewire) => self::hedgeHint((int) $get('billtype') === HedgeFixing::FIX, self::nonGoldMetal($livewire)))
                             // Hedge (Unfix or Fix): the VAT of every line on its making only (BillMath, header 'hedged')
-                            ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation)),
+                            ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant, $wholesale) {
+                                if ($wholesale) {
+                                    NoGoldValueToggle::follow($get, $set, 'billtype', 'billhedgetype');
+                                }
+                                self::recomputeAllLines($get, $set, $variant, $operation);
+                            }),
 
                         Select::make('billtax')
                             ->label('Taxation')
@@ -182,6 +194,9 @@ class BillForm
                         KaratRatesToggle::make(fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation))
                             ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
                             ->dehydratedWhenHidden(),
+
+                        // wholesale, Unfix W/O Hedge: leave the gold value out of the lines (App\Support\NoGoldValue)
+                        ...($wholesale ? [NoGoldValueToggle::make('billtype', 'billhedgetype', fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation))] : []),
 
                         // NEW: the price of a non-gold bill's metal, one pure gram in the base currency, pre-filled from
                         // Metal Types and editable per bill (tbl_bill.metal_rate, App\Support\BillMetalRate)
@@ -441,7 +456,8 @@ class BillForm
             ->extraItemActions([
                 LineTaxCode::action('bill', function (array $items, Get $get, Repeater $component) use ($variant) {
                     $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
-                        'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT))];
+                        'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT)),
+                        NoGoldValue::FIELD => NoGoldValue::active($get(NoGoldValue::FIELD), $get('billtype'), $get('billhedgetype'))];
                     $divide = self::dividesMetalByExchangeRate($variant, (string) $component->getContainer()->getOperation());
                     foreach ($items as $key => $line) {
                         if (is_array($line)) {
@@ -733,6 +749,7 @@ class BillForm
             'exchangerate' => $get('../../exchangerate'),
             'karatrates' => (bool) ($get('../../karatrates') ?? true),
             'hedged' => HedgeFixing::vatOnMaking($get('../../billtype'), $get('../../billhedgetype')),
+            NoGoldValue::FIELD => NoGoldValue::active($get('../../'.NoGoldValue::FIELD), $get('../../billtype'), $get('../../billhedgetype')),
             // a non-gold bill: its lines at its own metal rate (App\Support\BillMetalRate; null on Gold / Mixed)
             'metalrate' => self::metalRateState($get('../../'.BillMetalRate::INPUT)),
         ], $variant, self::dividesMetalByExchangeRate($variant, $operation), $trigger);
@@ -746,7 +763,8 @@ class BillForm
     public static function recomputeAllLines(Get $get, Set $set, string $variant, string $operation): void
     {
         $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
-            'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT))];
+            'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT)),
+            NoGoldValue::FIELD => NoGoldValue::active($get(NoGoldValue::FIELD), $get('billtype'), $get('billhedgetype'))];
         $divide = self::dividesMetalByExchangeRate($variant, $operation);
 
         foreach ((array) $get('details') as $key => $line) {

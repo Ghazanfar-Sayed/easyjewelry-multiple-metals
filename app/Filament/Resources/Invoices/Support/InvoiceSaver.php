@@ -12,6 +12,7 @@ use App\Support\InvoiceMetalRate;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\MakingVat;
+use App\Support\NoGoldValue;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -97,6 +98,8 @@ class InvoiceSaver
                     'memo' => (string) ($data['memo'] ?? ''),
                     'memo' => (string) ($data['memo'] ?? ''),
                     'invoiceterm' => (int) ($data['invoiceterm'] ?? 1),
+                    // wholesale "Don't use gold value" (Unfix W/O Hedge only)
+                    NoGoldValue::FIELD => $wholesale ? NoGoldValue::forSave($data[NoGoldValue::FIELD] ?? false, $data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null) : 0,
                     'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),
                     'metalgrate' => InvoiceMath::num($data['metalgrate'] ?? 0),
                     'metalexchangerate' => InvoiceMath::num($data['metalexchangerate'] ?? 0),
@@ -369,6 +372,7 @@ class InvoiceSaver
         $totalmaking = TaxCodeOverride::anyIn($items)
             ? TaxCodeOverride::totalMaking($items, $subtotalmaking, (int) ($data['invoicetax'] ?? 1) === 1)
             : InvoiceMath::invoiceTotalMaking($subtotalmaking, $data['invoicetax'] ?? 1);
+
         // an Unfix invoice's VAT on the making follows each line's tax code: none on a zero-rated line (App\Support\MakingVat);
         // a hedged one is taxed the same way, on the making only (App\Support\HedgeFixing)
         return [$subtotalmaking, MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $subtotalmaking, (float) $totalmaking, $data['invoicehedgetype'] ?? null)];

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Support\NoGoldValue;
 use App\Support\TaxCodeOverride;
 
 /**
@@ -245,6 +246,10 @@ final class BillMath
             $divideMetalByExchangeRate ? ($header['exchangerate'] ?? 1) : null,
         );
         $metalvalue = $karatValue ?? self::metalValue($line['pweight'], $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $divideMetalByExchangeRate);
+        if ($variant === self::WHOLESALE && ($header[NoGoldValue::FIELD] ?? false)) {
+            // "Don't use gold value" (Unfix W/O Hedge): the line carries the making only
+            $metalvalue = 0.0;
+        }
 
         if ($variant === self::WHOLESALE) {
             $line['totalmaking'] = self::a(self::n($line['totalmaking'] ?? 0));

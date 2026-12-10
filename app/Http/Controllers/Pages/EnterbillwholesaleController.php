@@ -2,22 +2,23 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Exceptions\SupplierCreditException;
 use App\Models\BillNumber;
 use App\Support\BillImport;
+use App\Support\BillMetalRate;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
 use App\Support\DocumentFixing;
+use App\Support\DocumentMetal;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\FormOnce;
 use App\Support\HedgeFixing;
+use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\MakingVat;
-use App\Support\BillMetalRate;
-use App\Support\DocumentMetal;
 use App\Support\Metal;
+use App\Support\NoGoldValue;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -151,6 +152,8 @@ class EnterbillwholesaleController extends PageController
                     'billhedgetype' => (int) $request->input('billhedgetype'),
                     'billtax' => (int) $request->input('billtax'),
                     'billrefnumber' => (string) $request->input('billrefnumber'),
+                    // "Don't use gold value" (App\Support\NoGoldValue; Unfix W/O Hedge only)
+                    NoGoldValue::FIELD => NoGoldValue::forSave($request->boolean(NoGoldValue::FIELD), $request->input('billtype'), $request->input('billhedgetype')),
                     'metalozrate' => (float) $request->input('metalozrate', 0),
                     'metalgrate' => (float) $request->input('metalgrate', 0),
                     'metalexchangerate' => (float) $request->input('metalexchangerate', 0),

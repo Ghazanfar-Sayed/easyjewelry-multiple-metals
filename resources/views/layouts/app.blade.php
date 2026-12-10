@@ -2888,6 +2888,39 @@ $(document).ready(function(){
         : 'Hedge fixes the ' + (metal ? String(metal).toLowerCase() : 'gold') + ' at ' + rateName);
   };
 
+  // "Don't use gold value" of the wholesale invoice / bill pages (partials/no-gold-value, App\Support\NoGoldValue):
+  // only on Unfix W/O Hedge; ticked, the lines carry the making only and Rate (Ounce) stays as typed
+  window.ejNoGoldValueApplies = function () {
+    return window.ejIsUnfix() && ! window.ejIsHedged();
+  };
+
+  window.ejNoGoldValue = function () {
+    var $box = $('#no_gold_value');
+
+    return $box.length > 0 && $box.is(':checked') && window.ejNoGoldValueApplies();
+  };
+
+  // shows the switch on Unfix W/O Hedge only; $follow (Type / Hedge changed, or an entry page opening): on there
+  window.ejShowNoGoldValue = function (follow) {
+    var $box = $('#no_gold_value');
+
+    if (! $box.length) {
+      return;
+    }
+    var applies = window.ejNoGoldValueApplies();
+    $('.ej-no-gold-value').toggle(applies);
+    if (! $box.data('readonly')) {
+      $box.prop('disabled', ! applies);   // a disabled box is not posted: the server reads "with gold value"
+      if (follow) {
+        $box.prop('checked', applies);
+      }
+    }
+  };
+
+  $(document).on('change', '#no_gold_value', function () {
+    $('#metalozrate').trigger('change');   // every line is priced again by the page's own handler
+  });
+
   window.ejApplyFixType = function () {
     window.ejApplyHedgeRule();
 
@@ -2897,8 +2930,10 @@ $(document).ready(function(){
       return;
     }
 
-    // an Unfix document prices no gold, unless it is hedged: then the rate fixes it
-    var unpriced = window.ejIsUnfix() && ! window.ejIsHedged();
+    // an Unfix document prices no gold, unless it is hedged: then the rate fixes it. A wholesale page with
+    // the "Don't use gold value" switch keeps its rate (printed for information); the switch drops the gold value
+    window.ejShowNoGoldValue(true);
+    var unpriced = window.ejIsUnfix() && ! window.ejIsHedged() && ! $('#no_gold_value').length;
     var element = AutoNumeric.getAutoNumericElement('#metalozrate');
     var set = function (value) { element ? element.set(value) : $oz.val(value); };
 
@@ -2945,6 +2980,8 @@ $(document).ready(function(){
   // every page with a Hedge select (entry and edit) opens with the rule shown, after its own ready
   // handlers have filled the selects
   setTimeout(function () { window.ejApplyHedgeRule(true); }, 0);
+  // and the wholesale "Don't use gold value" switch shown on Unfix W/O Hedge only (its stored state kept)
+  setTimeout(function () { window.ejShowNoGoldValue(false); }, 0);
 
   @if (in_array(request()->path(), ['createinvoice', 'createinvoice1', 'createinvoice2', 'createinvoicewholesale', 'enterbill', 'enterbill1', 'enterbillwholesale', 'entersalesreturn', 'entersalesreturn1', 'entersalesreturn2', 'enterpurchasereturn'], true))
     // Entry pages start in the state their Fix / Unfix select already shows. Edit and view

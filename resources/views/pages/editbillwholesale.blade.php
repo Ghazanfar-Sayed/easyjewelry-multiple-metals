@@ -162,6 +162,7 @@
                     <span class="input-group-text"><b>$</b></span>
                   </div>
                 </div>
+                @include('partials.no-gold-value', ['noGoldValueChecked' => \App\Support\NoGoldValue::of($roweditbill)])
 </div>
 
           </div>
@@ -716,7 +717,8 @@ $.ajax({
 
                         var totalmaking = tbody.find('.ptotalmaking').val().replace(/,/g,'');
                         // a non-gold line is priced by its own metal's rate (window.ejMetalValue)
-                        var metalvalue = window.ejMetalValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  ));
+                        // "Don't use gold value" (Unfix W/O Hedge): the making only
+                        var metalvalue = window.ejNoGoldValue() ? 0 : window.ejMetalValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  ));
 
 
                         var subtotal = (Number(totalmaking) + Number(metalvalue)) / Number($('#exchangerateeditbill').val().replace(/,/g,''));

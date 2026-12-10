@@ -19,6 +19,7 @@ use App\Support\BalanceCache;
 use App\Support\BillMetalRate;
 use App\Support\HedgeFixing;
 use App\Support\Metal;
+use App\Support\NoGoldValue;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\DB;
@@ -217,10 +218,12 @@ class BillMetalLayoutTest extends TestCase
             ->set('data.details.'.$key.'.gweight', 20)
             ->assertSet('data.details.'.$key.'.totalmaking', 28.0);
 
-        // wholesale: the typed making + 1,000 pure g × 1.00 (the user's case: subtotal 2,000, not the gold price)
+        // wholesale: the typed making + 1,000 pure g × 1.00 (the user's case: subtotal 2,000, not the gold price);
+        // "Don't use gold value" (on by default for the new bill's Unfix W/O Hedge) switched off
         $wholesale = Livewire::withQueryParams(['branch' => $this->branch, 'metal' => $this->silver])->test(CreateBillWholesale::class);
         $key = array_key_first($wholesale->get('data.details'));
-        $wholesale->set('data.metal_rate', 1)
+        $wholesale->set('data.'.NoGoldValue::FIELD, false)
+            ->set('data.metal_rate', 1)
             ->set('data.details.'.$key.'.item_id', $this->item['silver'])
             ->set('data.details.'.$key.'.purity', 1)
             ->set('data.details.'.$key.'.gweight', 1000)
