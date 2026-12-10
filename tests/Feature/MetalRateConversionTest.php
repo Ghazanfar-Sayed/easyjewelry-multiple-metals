@@ -69,6 +69,10 @@ class MetalRateConversionTest extends TestCase
         // The metal value formulas keep the USD -> AED-scaled divisor: 1 g of pure gold at 5000 $/oz.
         $this->assertEqualsWithDelta(5000 / 31.1035 * 3.674, BillMath::metalValue(1, 5000, 1, false), 0.01);
 
+        // The wholesale invoice line too: 0.999 g pure at 3500 $/oz = 0.999 × Rate (g) 413.4261, not 3.674 times that.
+        $this->assertEqualsWithDelta(0.999 * 3500 / 31.1035 * 3.674, InvoiceMath::wholesaleMetalValue(0.999, 3500, 3.674), 0.0001);
+        $this->assertSame([413.01, 0.0, 413.01], InvoiceMath::wholesaleAmounts(0, 0.999, 3500, 3.674, 1, 0.0));
+
         $rates = LegacyMetalRates::rates();
         if ($rates['ozrate'] !== null) {
             $this->assertEqualsWithDelta($rates['ozrate'] / 31.1035 * $rates['exchangerate'], $rates['grate'], 1e-9);

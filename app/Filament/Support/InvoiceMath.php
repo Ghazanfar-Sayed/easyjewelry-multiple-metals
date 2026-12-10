@@ -31,7 +31,7 @@ use App\Support\TaxCodeOverride;
  * Wholesale (createinvoicewholesale) — the salesman types the making:
  *   totalmaking  = unitmaking × gweight        (typing unit making / gross weight)
  *   unitmaking   = totalmaking / gweight       (typing total making)
- *   metalvalue   = (pweight / grams_per_ounce_rate) × (metalexchangerate × metalozrate)
+ *   metalvalue   = (pweight / grams_per_ounce) × (metalexchangerate × metalozrate)   (= pweight × Rate (g))
  *   subtotal     = (totalmaking + metalvalue) / exchangerate
  *   vat          = (totalmaking / exchangerate) × vat% ; total = subtotal + vat
  *   invoice total = Σtotal + rounding
@@ -227,10 +227,16 @@ class InvoiceMath
         return [$subtotal, $vat, $total];
     }
 
-    /** Wholesale: (pweight / grams_per_ounce_rate) × (metalexchangerate × metalozrate) */
+    /**
+     * Wholesale: (pweight / grams_per_ounce) × (metalexchangerate × metalozrate) = pweight × Rate (g).
+     *
+     * The legacy page divided by grams_per_ounce_rate, which already holds the USD → AED conversion,
+     * and then multiplied by the $/AED exchange rate again: every line came out $/AED (3.674) times
+     * too big. The plain 31.1035 converts once, like the header's Rate (g).
+     */
     public static function wholesaleMetalValue(mixed $pweight, mixed $metalozrate, mixed $metalexchangerate): float
     {
-        return self::div(self::num($pweight), self::gramsPerOunceRate()) * (self::num($metalexchangerate) * self::num($metalozrate));
+        return self::div(self::num($pweight), self::gramsPerOunce()) * (self::num($metalexchangerate) * self::num($metalozrate));
     }
 
     public static function wholesaleTotalMaking(mixed $unitmaking, mixed $gweight): float

@@ -717,7 +717,7 @@ $(document).ready (function (){
 
                         // the line prices at its karat's navbar rate when one is set (MetalRates),
                         // otherwise at this page's own pure-weight formula, unchanged
-                        var metalvalue = window.ejKaratValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalexchangerate').val().replace(/,/g,'') * $('#metalozrate').val().replace(/,/g,'')  ))
+                        var metalvalue = window.ejKaratValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce ) * ( $('#metalexchangerate').val().replace(/,/g,'') * $('#metalozrate').val().replace(/,/g,'')  ))
 
 
                         var subtotal = (Number(totalmaking) + Number(metalvalue)) / Number($('#exchangeratecreateinvoice').val().replace(/,/g,''));
