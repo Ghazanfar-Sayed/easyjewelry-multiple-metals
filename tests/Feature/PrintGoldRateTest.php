@@ -167,6 +167,51 @@ class PrintGoldRateTest extends TestCase
         $this->assertAedGram('/admin/print/invoice/'.$id.'/hedge-voucher');
     }
 
+    /** The ounce rate line: "Gold Rate @ $ 4,232.92/Oz  AED 500.00/g". */
+    private function assertOunceRate(string $url): void
+    {
+        $html = $this->get($url)->assertOk()->getContent();
+        $this->assertStringContainsString('$ '.number_format(self::OZ, 2).'/Oz', $html, $url);
+        $this->assertMatchesRegularExpression('~AED\s+500\.00/g~', $html, $url);
+    }
+
+    /** User request 2026-12-10: the gold rate in ounce is printed on every transaction, retail too. */
+    public function test_the_retail_prints_show_the_gold_rate_in_ounce_in_both_uis(): void
+    {
+        $bill = $this->bill();
+        $invoice = $this->invoice();
+
+        foreach (['/bill?id='.$bill, '/admin/print/bill/'.$bill,
+            '/invoice?id='.$invoice, '/admin/print/invoice/'.$invoice,
+            '/invoice?id='.$invoice.'&layout=1', '/admin/print/invoice/'.$invoice.'?layout=1',
+            '/invoice?id='.$invoice.'&layout=2', '/admin/print/invoice/'.$invoice.'?layout=2'] as $url) {
+            $this->assertOunceRate($url);
+        }
+
+        // the user's own retail invoice template prints it too (section "Gold rate line", on by default)
+        DB::table('tbl_config')->where('id', 1)->update([InvoiceTemplate::COLUMN_OF['retail'] => json_encode(['enabled' => true])]);
+        app(SiteConfig::class)->refresh();
+        InvoiceTemplate::flush();
+        $this->assertTrue(InvoiceTemplate::enabled('retail'));
+        $this->assertOunceRate('/admin/print/invoice/'.$invoice);
+    }
+
+    public function test_the_credit_and_debit_note_prints_show_the_gold_rate_in_ounce(): void
+    {
+        $rates = ['metalozrate' => self::OZ, 'metalgrate' => 500, 'metalexchangerate' => self::FX];
+        $credit = $this->row('tbl_sales_return', $rates + ['salesreturntype' => 2, 'salesreturntax' => 2, 'date' => '2026-11-28', 'party' => $this->customer, 'currency' => 1,
+            'exchangerate' => 1, 'totalgweight' => 4, 'subtotal' => 2000, 'vat' => 0, 'total' => 2000, 'subtotalmaking' => 0, 'totalmaking' => 0, 'roundoff' => 0, 'branch' => 1]);
+        $this->row('tbl_sales_return_details', ['salesreturn_id' => $credit, 'item_id' => $this->item, 'description' => 'Back', 'quantity' => 1, 'gweight' => 4, 'pweight' => 4,
+            'subtotal' => 2000, 'vat' => 0, 'total' => 2000, 'branch' => 1, 'vat_code' => 'ZR', 'vat_rate' => 0]);
+        $debit = $this->row('tbl_purchase_return', $rates + ['purchasereturntype' => 2, 'purchasereturntax' => 2, 'date' => '2026-11-28', 'party' => $this->supplier, 'currency' => 1,
+            'exchangerate' => 1, 'totalgweight' => 4, 'subtotal' => 2000, 'vat' => 0, 'total' => 2000, 'subtotalmaking' => 0, 'totalmaking' => 0, 'roundoff' => 0, 'branch' => 1]);
+        $this->row('tbl_purchase_return_details', ['purchasereturn_id' => $debit, 'item_id' => $this->item, 'description' => 'Back', 'quantity' => 1, 'gweight' => 4, 'pweight' => 4,
+            'subtotal' => 2000, 'vat' => 0, 'total' => 2000, 'branch' => 1, 'vat_code' => 'ZR', 'vat_rate' => 0]);
+
+        $this->assertOunceRate('/admin/print/credit-note/'.$credit);
+        $this->assertOunceRate('/admin/print/debit-note/'.$debit);
+    }
+
     public function test_the_wholesale_invoice_template_shows_aed_per_gram_in_both_uis(): void
     {
         DB::table('tbl_config')->where('id', 1)->update([InvoiceTemplate::COLUMN_OF['wholesale'] => json_encode(['enabled' => true])]);
@@ -200,7 +245,8 @@ class PrintGoldRateTest extends TestCase
             $this->assertStringContainsString('Purchase Voucher Unfix', $html, $url);
             $this->assertStringNotContainsString('Hedged', $html, $url);
             $this->assertMatchesRegularExpression('~Credited AED\s*</strong></td>\s*<td[^>]*>20,000.00</td>\s*<td[^>]*>Twenty Thousand</td>~', $html, $url);
-            $this->assertMatchesRegularExpression('~Credited Metal \(g\)</strong></td>\s*<td[^>]*>1,000.0+</td>\s*<td[^>]*>One Thousand</td>~', $html, $url);        }
+            $this->assertMatchesRegularExpression('~Credited Metal \(g\)</strong></td>\s*<td[^>]*>1,000.0+</td>\s*<td[^>]*>One Thousand</td>~', $html, $url);
+        }
     }
 
     public function test_the_metal_voucher_print_shows_aed_per_gram_in_both_uis(): void

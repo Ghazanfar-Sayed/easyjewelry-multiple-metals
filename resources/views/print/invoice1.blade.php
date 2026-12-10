@@ -182,6 +182,11 @@
 
         <br>
 
+        {{-- the gold rate in ounce (and per gram) on every document print; a one-metal non-gold document prints its own metal rate --}}
+        <div style="text-align: center;">
+            <span style="font-size:small"><strong>@include('print.partials.bill-rate-text', ['rateBill' => $rowinvoice, 'rateAccuracy' => $amountaccuracy])</strong></span>
+        </div>
+        <br>
         <table>
 
             <tr style="background-color:Gainsboro">

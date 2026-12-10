@@ -99,7 +99,8 @@
         </div>
     @endif
 
-    @if ($wholesale && $section('gold_rate_line'))
+    {{-- the gold rate in ounce (and per gram) on every invoice, retail too --}}
+    @if ($section('gold_rate_line'))
         <div style="text-align:center;margin:8px 0">
             @if (\App\Support\InvoiceMetalRate::applies($rowinvoice->metal_type_id ?? null))
                 {{-- an invoice of one metal other than Gold has no ounce rate: its own metal rate (App\Support\InvoiceMetalRate) --}}

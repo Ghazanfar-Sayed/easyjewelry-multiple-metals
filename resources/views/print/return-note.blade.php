@@ -201,6 +201,9 @@
                 @if ($metalRateClass::applies($row->metal_type_id ?? null))
                     <tr><td>{{ pt('Metal') }}</td><td>: {{ \App\Support\Metal::label($row->metal_type_id) }}</td></tr>
                     <tr><td>{{ \App\Support\Metal::label($row->metal_type_id) }} {{ pt('Rate @') }}</td><td>: {{ $metalRateClass::currency() }} {{ number_format((float) $metalRateClass::of($row), $amountaccuracy) }}/{{ pt('pure g') }}</td></tr>
+                @else
+                    {{-- a Gold / Mixed return: the gold rate in ounce and per gram, as on the bill / invoice prints --}}
+                    <tr><td>{{ pt('Gold Rate @') }}</td><td>: $ {{ number_format((float) $row->metalozrate, $amountaccuracy) }}/{{ pt('Oz') }} &nbsp; AED {{ number_format(\App\Support\PrintGoldRate::gram($row), $amountaccuracy) }}/{{ pt('g') }}</td></tr>
                 @endif
                 @if (PrintLocale::vat() && ($companytrn ?? '') != '')
                     <tr><td>{{ pt('TRN') }}</td><td>: {{ $companytrn }}</td></tr>

@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Services\SiteConfig;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
@@ -157,6 +158,7 @@ class InvoiceTemplate
             'meta_block' => ['Invoice details block', 'Invoice number, date and salesman.'],
             'company_trn' => ['Company TRN', 'Printed in the UAE only.'],
             'header_note' => ['Header note', 'Your text above the item table.'],
+            'gold_rate_line' => ['Gold rate line', 'The per-ounce and per-gram rate.'],
             'summary' => ['Totals block', 'The Weight / Subtotal / VAT / Total stack.'],
             'vat_lines' => ['VAT lines', 'Subtotal and VAT, where the document carries VAT.'],
             'stamp' => ['Stamp', 'The STAMP button and the slot it prints in.'],
@@ -703,7 +705,7 @@ class InvoiceTemplate
      * $chrome = false for the designer's iframe (no print toolbar), true to open it in a tab.
      * "enabled" is forced on, so a template that is still switched off can be previewed.
      */
-    public static function renderPreview(string $doc, mixed $raw, bool $chrome = false): \Illuminate\Contracts\View\View
+    public static function renderPreview(string $doc, mixed $raw, bool $chrome = false): View
     {
         $doc = self::isDocument($doc) ? $doc : 'retail';
 
