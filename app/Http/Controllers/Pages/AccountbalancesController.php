@@ -64,6 +64,8 @@ class AccountbalancesController extends PageController
                 $balance = Account::capital((float) $balance);
             } else {
                 $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowaccount->currency), $amount_accuracy));
+                // Premium & Discount prints sell − buy (the total above keeps the ledger's sign)
+                $balance = Account::shownBalance($rowaccount, (float) $balance);
             }
 
             $rows[] = [

@@ -87,6 +87,8 @@ class AccountBalances extends ReportPage
                 $balance = Account::capital((float) $balance);
             } else {
                 $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowaccount->currency), $amountAccuracy));
+                // Premium & Discount prints sell − buy (the total above keeps the ledger's sign)
+                $balance = Account::shownBalance($rowaccount, (float) $balance);
             }
 
             if (! $showzero && (float) number_format((float) $balance, $amountAccuracy) == 0) {

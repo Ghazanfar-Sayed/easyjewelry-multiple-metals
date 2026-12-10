@@ -305,6 +305,15 @@ class AccountStatement extends Page implements HasTable
         // balance = previous + (credit - debit).
         $ledger = sort_chronologically($ledger);
 
+        // Premium & Discount prints sell − buy: a Sell premium in Credit, a Buy premium in Debit, the balance credit-positive
+        $creditPositive = Account::isPremiumDiscount($rowaccount);
+        if ($creditPositive) {
+            [$currency_debit, $currency_credit, $currency_balance] = [$currency_credit, $currency_debit, Account::capital($currency_balance)];
+            $ledger = array_map(fn (array $r): array => array_merge($r, [
+                'currency_debit' => $r['currency_credit'] ?? 0, 'currency_credit' => $r['currency_debit'] ?? 0,
+            ]), $ledger);
+        }
+
         $rows = [];
         $rows[] = [
             'date' => null,
@@ -329,6 +338,9 @@ class AccountStatement extends Page implements HasTable
 
         // ---- closing balance (legacy <tfoot>) ----
         $balance = fetchaccountbal($id, $getfromdate, $gettodate);
+        if ($creditPositive) {
+            $balance[1] = Account::capital((float) $balance[1]);
+        }
 
         return compact(
             'id', 'rowaccount', 'fromdate', 'todate', 'getfromdate', 'gettodate',

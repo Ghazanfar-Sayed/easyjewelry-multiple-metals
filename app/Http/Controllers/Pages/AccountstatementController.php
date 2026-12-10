@@ -184,6 +184,15 @@ class AccountstatementController extends PageController
         // ---- closing balance (tfoot) ----
         $balance = fetchaccountbal($id, $getfromdate, $gettodate);
 
+        // Premium & Discount prints sell − buy: a Sell premium in Credit, a Buy premium in Debit, the balance
+        // credit-positive (the page's running balance is previous + credit − debit)
+        if (Account::isPremiumDiscount($rowaccount)) {
+            $opening = ['currency_debit' => $opening['currency_credit'], 'currency_credit' => $opening['currency_debit'],
+                'currency_balance' => Account::capital((float) $opening['currency_balance'])];
+            $rows = array_map(fn (array $r): array => array_merge($r, ['currency_debit' => $r['currency_credit'], 'currency_credit' => $r['currency_debit']]), $rows);
+            $balance[1] = Account::capital((float) $balance[1]);
+        }
+
         return view('pages.accountstatement', compact(
             'id', 'rowaccount', 'branch', 'fromdate', 'todate', 'getfromdate', 'gettodate',
             'amount_accuracy', 'currencyabb', 'branchname', 'title', 'opening', 'rows', 'balance'

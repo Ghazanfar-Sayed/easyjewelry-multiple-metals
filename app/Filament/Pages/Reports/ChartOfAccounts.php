@@ -193,7 +193,7 @@ class ChartOfAccounts extends ReportPage
             $isCapital = (int) $rowaccount->type === Account::SHAREHOLDERS;
             $balance = $this->accountBalCache[$rowaccount->id] ??= (float) fetchaccountbal($rowaccount->id, $isCapital ? null : $accountfrom, $todate)[1];
 
-            return $isCapital ? Account::capital($balance) : $balance;
+            return Account::shownBalance($rowaccount, $balance); // capital and Premium & Discount credit-positive
         };
 
         // QuickBooks: each sub-account under its parent, then "Total <parent>" (App\Support\AccountTree)
@@ -241,7 +241,8 @@ class ChartOfAccounts extends ReportPage
             $currenttype = $type;
             $typeTotal += $convertedBalance;
             if (! $isCapital) {
-                $grandtotal += $convertedBalance;
+                // the grand total adds the ledger's sign (Premium & Discount prints sell − buy, the total does not)
+                $grandtotal += Account::isPremiumDiscount($rowaccount) ? Account::capital($convertedBalance) : $convertedBalance;
             }
 
             $accAbb = $this->cachedCurrencyAbb($rowaccount->currency);

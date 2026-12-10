@@ -6,7 +6,6 @@ use App\Filament\Pages\Reports\AccountStatement;
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Accounts\Actions\AccountOpeningAction;
 use App\Models\Account;
-use App\Services\CorporateTaxService;
 use App\Support\AccountCodes;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -18,7 +17,6 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
 /**
@@ -37,12 +35,10 @@ class AccountsTable
         return $cache[$account->id] ??= fetchaccountbal($account->id);
     }
 
-    /** The Balance column: a Shareholders account prints as capital. */
+    /** The Balance column: a Shareholders account prints as capital, Premium & Discount as sell − buy. */
     public static function shown(Account $account): float
     {
-        $balance = (float) self::balance($account)[1];
-
-        return $account->isShareholders() ? Account::capital($balance) : $balance;
+        return Account::shownBalance($account, (float) self::balance($account)[1]);
     }
 
     /**

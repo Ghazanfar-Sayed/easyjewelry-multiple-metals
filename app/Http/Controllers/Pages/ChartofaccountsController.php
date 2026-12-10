@@ -184,7 +184,8 @@ class ChartofaccountsController extends PageController
                 $this->account_bal_cache[$rowaccount->id] = (float) fetchaccountbal($rowaccount->id, $iscapital ? null : $accountfrom, $todate)[1];
             }
 
-            return $iscapital ? Account::capital($this->account_bal_cache[$rowaccount->id]) : $this->account_bal_cache[$rowaccount->id];
+            // capital and Premium & Discount credit-positive
+            return Account::shownBalance($rowaccount, $this->account_bal_cache[$rowaccount->id]);
         };
 
         // QuickBooks: each sub-account under its parent, then "Total <parent>" (App\Support\AccountTree)
@@ -264,7 +265,8 @@ class ChartofaccountsController extends PageController
             $currenttype = $type;
             $type_total += $converted_balance;
             if (! $iscapital) {
-                $grandtotal += $converted_balance;
+                // the grand total adds the ledger's sign (Premium & Discount prints sell − buy, the total does not)
+                $grandtotal += Account::isPremiumDiscount($rowaccount) ? Account::capital($converted_balance) : $converted_balance;
             }
 
             $balance_red = ($balance < 0) ? 'text-red' : '';

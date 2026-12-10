@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\CorporateTaxService;
+use App\Support\PurchaseFixingPremium;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -90,7 +92,7 @@ class Account extends Model
         if ((int) $account->type === self::SHAREHOLDERS) {
             return 'The total of the partner parties: it can be edited but not deleted';
         }
-        if (($year = \App\Services\CorporateTaxService::lockedAccount((int) $id)) !== null) {
+        if (($year = CorporateTaxService::lockedAccount((int) $id)) !== null) {
             return 'Used by the Corporate Tax provision for FY '.$year.': it cannot be deleted';
         }
         if (self::hasTransactions($id)) {
@@ -356,6 +358,27 @@ class Account extends Model
     public static function capital(float $balance): float
     {
         return 0.0 - $balance; // not -$balance: number_format() prints a negative zero as -0.00
+    }
+
+    /**
+     * The branch's "Premium & Discount" account (App\Support\PurchaseFixingPremium): a Sell premium is
+     * its credit, a Buy premium its debit, and the reports print it as sell − buy, so an income is plus
+     * (user decision 2026-12-10, this account only). The ledger, the Trial Balance and the P&L keep their sign.
+     */
+    public static function isPremiumDiscount(object|array|null $row): bool
+    {
+        $row = (object) ($row ?? []);
+
+        return (int) ($row->type ?? 0) === PurchaseFixingPremium::ACCOUNT_TYPE
+            && trim((string) ($row->name ?? '')) === PurchaseFixingPremium::ACCOUNT_NAME;
+    }
+
+    /** The balance a list or report prints: capital and Premium & Discount credit-positive, the rest as in the ledger. */
+    public static function shownBalance(object|array|null $row, float $balance): float
+    {
+        $type = (int) (((object) ($row ?? []))->type ?? 0);
+
+        return $type === self::SHAREHOLDERS || self::isPremiumDiscount($row) ? self::capital($balance) : $balance;
     }
 
     /** Give every branch without one a Shareholders account. Safe to run again. */

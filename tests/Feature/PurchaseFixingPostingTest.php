@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Reports\AccountStatement as AccountStatementReport;
+use App\Filament\Resources\Accounts\Tables\AccountsTable;
+use App\Models\Account;
 use App\Models\User;
 use App\Services\MetalLedgerService;
 use App\Services\MetalPosition;
@@ -567,6 +570,41 @@ class PurchaseFixingPostingTest extends TestCase
     }
 
     /** The premium journal changes only with its voucher: the Journals pages refuse to edit or delete it. */
+    /**
+     * User decision 2026-12-10: Premium & Discount prints sell − buy (credit-positive) on the accounts
+     * list, Account Balances, the Chart of Accounts and the Account Statement — a sell premium of 2 x and
+     * a buy premium of x show +x, not −x. The ledger (fetchaccountbal), the Trial Balance and the P&L keep their sign.
+     */
+    public function test_premium_and_discount_prints_sell_minus_buy(): void
+    {
+        $this->postFixing(['position' => 2, 'premiumrate' => 1.0])->assertRedirect('/viewpurchasefixings');
+        $sell = (float) $this->fixingRow()->premium_value;
+        $this->postFixing(['position' => 1])->assertRedirect('/viewpurchasefixings');
+        $buy = (float) $this->fixingRow()->premium_value;
+        $this->assertGreaterThan($buy, $sell);
+
+        $id = PurchaseFixingPremium::account($this->branch);
+        $account = Account::findOrFail($id);
+        $expected = round($sell - $buy, 2);
+        $money = number_format($expected, 2);
+
+        $this->assertEqualsWithDelta(-$expected, (float) fetchaccountbal($id)[1], 0.005, 'the ledger keeps its sign');
+        $this->assertTrue(Account::isPremiumDiscount($account));
+        $this->assertEqualsWithDelta($expected, AccountsTable::shown($account), 0.005, 'the accounts list');
+
+        // Account Statement (panel): the sell premium in Credit, the buy premium in Debit, the balance sell − buy
+        $statement = AccountStatementReport::build($id, null, null);
+        $this->assertEqualsWithDelta($expected, (float) $statement['balance'][1], 0.005);
+        $this->assertEqualsWithDelta($expected, (float) end($statement['rows'])['currency_balance'], 0.005);
+        $this->assertEqualsWithDelta($sell, (float) collect($statement['rows'])->sum('currency_credit'), 0.005);
+        $this->assertEqualsWithDelta($buy, (float) collect($statement['rows'])->sum('currency_debit'), 0.005);
+
+        // Classic: the statement's closing row and Account Balances
+        $this->get('/accountstatement?id='.$id)->assertOk()->assertSee($money.' <b>', false)->assertDontSee('-'.$money, false);
+        $this->get('/accountbalances')->assertOk()->assertSee($money, false)->assertDontSee('-'.$money, false);
+        $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced']);
+    }
+
     public function test_premium_journal_is_locked_on_the_journal_pages(): void
     {
         $this->postFixing()->assertRedirect('/viewpurchasefixings');
