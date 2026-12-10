@@ -21,6 +21,7 @@ use App\Http\Controllers\Print\FixingHedgeVoucherController;
 use App\Http\Controllers\Print\HedgeVoucherController;
 use App\Http\Controllers\Print\InvoiceController;
 use App\Http\Controllers\Print\InvoiceTemplatePreviewController;
+use App\Http\Controllers\Print\JournalController;
 use App\Http\Controllers\Print\MetalRevaluationController;
 use App\Http\Controllers\Print\PurchaseFixingController;
 use App\Http\Controllers\Print\ReturnNoteController;
@@ -68,6 +69,10 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
     // ---- metalrevaluationreport (port-era): the detail report of one metal revaluation ----
     Route::get('/metal-revaluation/{id}', [MetalRevaluationController::class, 'show'])
         ->whereNumber('id')->name('metal-revaluation');
+
+    // ---- journalprint (port-era): the printable journal voucher of one entry ----
+    Route::get('/journal/{id}', [JournalController::class, 'show'])
+        ->whereNumber('id')->name('journal');
 
     // ---- purchasefixingprint (port-era): the A4 print of a Purchase Fixing voucher ----
     Route::get('/purchase-fixing/{id}', [PurchaseFixingController::class, 'show'])

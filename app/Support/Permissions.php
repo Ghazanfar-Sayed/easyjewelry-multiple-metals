@@ -245,6 +245,8 @@ class Permissions
             'create' => ['enterjournal'],
             'edit' => ['editjournal'],
             'delete' => [],
+            // the printable journal voucher (/journalprint, /admin/print/journal/{id})
+            'print' => ['journalprint'],
         ]],
         'opening' => ['Metal Openings', 'Openings', [
             'view' => ['viewopeningsm', 'viewopening'],

@@ -17,11 +17,14 @@
           <div class="col-sm-6">
             <h1>Journals</h1>
           </div>
-          @if ($role == 1 && $entry)
           <div class="col-sm-6 text-right">
+            @if ($entry && \App\Support\LegacyAccess::can('journal.print'))
+            <a class="btn btn-success" href="{{ url('/journalprint?id='.(int) $entry['entry_no']) }}" target="_blank"><i class="fas fa-print"></i> Print</a>
+            @endif
+            @if ($role == 1 && $entry)
             <a class="btn btn-info" href="{{ url('/journalaudit') }}?journal={{ (int) $entry['entry_no'] }}"><i class="fas fa-history"></i> Audit Log</a>
+            @endif
           </div>
-          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>

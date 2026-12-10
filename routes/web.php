@@ -379,6 +379,7 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/chequeauditdetail', [Pages\ChequeauditdetailController::class, 'index'])->name('chequeauditdetail');
         Route::get('/journalaudit', [Pages\JournalauditController::class, 'index'])->name('journalaudit');
         Route::get('/journalauditdetail', [Pages\JournalauditdetailController::class, 'index'])->name('journalauditdetail');
+        Route::get('/journalprint', [Pages\JournalprintController::class, 'index'])->name('journalprint');
         Route::get('/metalopeningaudit', [Pages\MetalopeningauditController::class, 'index'])->name('metalopeningaudit');
         Route::get('/metalopeningauditdetail', [Pages\MetalopeningauditdetailController::class, 'index'])->name('metalopeningauditdetail');
         Route::get('/partyopeningaudit', [Pages\PartyopeningauditController::class, 'index'])->name('partyopeningaudit');

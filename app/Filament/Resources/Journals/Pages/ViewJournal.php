@@ -98,6 +98,8 @@ class ViewJournal extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            // the printable journal voucher (journal.print)
+            DocumentViewActions::print(route('admin.print.journal', ['id' => $this->getRecord()->getKey()])),
             // the Corporate Tax provision journal is changed only from the Corporate Tax page
             EditAction::make()->color('warning')
                 ->hidden(fn () => $this->locked()),

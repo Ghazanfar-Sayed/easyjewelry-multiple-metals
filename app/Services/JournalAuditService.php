@@ -8,8 +8,9 @@ use Throwable;
 
 /**
  * Journal audit log — the invoice audit (InvoiceAuditService) applied to tbl_journal:
- * Added / Edited / Deleted events in tbl_journal_audit with the same snapshot, diff
- * and summary rules. No payments, no print page, no reference number.
+ * Added / Edited / Deleted / Printed events in tbl_journal_audit with the same snapshot, diff
+ * and summary rules. No payments, no reference number. Printed is recorded by the journal
+ * voucher print (/journalprint, /admin/print/journal/{id}).
  *
  * One event per journal ENTRY (App\Services\JournalEntryService): journal_id = the entry key
  * COALESCE(entry_no, id) — the Journal #. captureState() takes any row id of the entry and
@@ -25,7 +26,7 @@ use Throwable;
  */
 class JournalAuditService extends InvoiceAuditService
 {
-    public const ACTIONS = ['Added', 'Edited', 'Deleted'];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed'];
 
     public const NOUN = 'Journal';
 
