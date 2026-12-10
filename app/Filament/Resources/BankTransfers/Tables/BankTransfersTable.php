@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\BankTransfers\Tables;
 
+use App\Filament\Resources\BankTransferAudits\BankTransferAuditResource;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\BankTransfer;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,6 +35,7 @@ class BankTransfersTable
     public static function configure(Table $table): Table
     {
         $amountAccuracy = (int) cfg('amount_accuracy');
+        $rateAccuracy = (int) cfg('exchange_rate_accuracy', 4);
 
         return $table
             ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
@@ -50,6 +53,9 @@ class BankTransfersTable
                     ->state(fn (BankTransfer $record) => new HtmlString(LegacyList::accountPath($record->to_bank_account))),
                 TextColumn::make('to_amount')->label('Amount')->sortable()->html()
                     ->formatStateUsing(fn ($state, BankTransfer $record) => LegacyList::amount($state, $amountAccuracy, self::accountCurrency($record->to_bank_account))),
+                // the rate saved with the transfer (to amount = amount × rate); none on a transfer saved before it was kept
+                TextColumn::make('exchangerate')->label('Exchange Rate')->sortable()->alignEnd()
+                    ->formatStateUsing(fn ($state) => (float) $state > 0 ? number_format((float) $state, $rateAccuracy) : '—'),
                 LegacyList::userColumn('creator', 'Creator'),
                 LegacyList::timestampColumn('created_at', 'Created At'),
                 LegacyList::timestampColumn('edited_at', 'Edited At'),
@@ -60,7 +66,7 @@ class BankTransfersTable
                 LegacyList::dateRangeFilter(),
             ])
             ->recordActions([
-                LegacyList::link('log', 'Log', fn (BankTransfer $record) => \App\Filament\Resources\BankTransferAudits\BankTransferAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
+                LegacyList::link('log', 'Log', fn (BankTransfer $record) => BankTransferAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning'),
