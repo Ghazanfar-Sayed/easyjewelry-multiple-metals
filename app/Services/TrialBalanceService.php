@@ -57,13 +57,16 @@ use Illuminate\Support\Facades\DB;
  *
  * Amounts convert to the base currency with the document's own exchangerate where it has one
  * (invoices, bills, returns, fixings, cheques, journals) and with today's rate of the currency
- * otherwise (transfers, loans, positions, openings). A currency payment / receipt keeps its own
+ * otherwise (loans, positions, openings). A currency payment / receipt keeps its own
  * rate on the party side (App\Support\PaymentRate): allocated to an invoice / bill it settles at
  * that document's rate, unallocated at the payment's stored rate — the bank side always takes
  * today's rate, and what the two disagree on is Exchange Difference (a payment saved before the
- * rate was kept, NULL, stays entirely at today's rate; nothing is backfilled). Both sides of any
- * other posting always use the same rate; the one exception is a transfer between two currencies,
- * whose two amounts were typed separately — what they do not agree on is Exchange Difference.
+ * rate was kept, NULL, stays entirely at today's rate; nothing is backfilled). A bank transfer
+ * to / from the base currency keeps its own rate too (tbl_bank_transfer.exchangerate): both legs
+ * post the base side's amount, the true home value, so no Exchange Difference arises. A transfer
+ * between two foreign currencies, or one saved before the rate was kept (0), still converts both
+ * legs at today's rate — what the two amounts, typed separately, do not agree on is Exchange
+ * Difference.
  * Metal (grams) is not part of a trial balance: the unfixed weight of a party and the metal
  * stock stay on the metal reports.
  *
@@ -737,7 +740,15 @@ class TrialBalanceService
         }
     }
 
-    /** Bank transfers: `amount` leaves the from-account, `to_amount` reaches the to-account. */
+    /**
+     * Bank transfers: `amount` leaves the from-account, `to_amount` reaches the to-account.
+     *
+     * A transfer to / from the base currency keeps its own rate (exchangerate, stored when it was
+     * saved; to_amount = amount × exchangerate): both legs post the base side's amount, the true
+     * home value, so the books balance by construction and no Exchange Difference arises. A
+     * transfer between two foreign currencies, or one saved before the rate was kept (0), converts
+     * both legs at today's rate as before, the gap Exchange Difference.
+     */
     private function bankTransfers(): void
     {
         $rows = $this->split(
@@ -747,11 +758,23 @@ class TrialBalanceService
                 'out' => 'coalesce(amount, 0)',
                 'in' => 'coalesce(to_amount, 0)',
             ],
-            ['from_account' => 'from_bank_account', 'to_account' => 'to_bank_account'],
+            ['from_account' => 'from_bank_account', 'to_account' => 'to_bank_account', 'stored_rate' => 'exchangerate'],
             ['Bank Transfer', 'Bank Transfer', 'id'],
         );
 
         foreach ($rows as $row) {
+            $fromBase = PaymentRate::isBase($this->accounts()[(int) $row['from_account']]->currency ?? 1);
+            $toBase = PaymentRate::isBase($this->accounts()[(int) $row['to_account']]->currency ?? 1);
+
+            if ((float) $row['stored_rate'] > 0 && $fromBase !== $toBase) {
+                // exactly one side is the base currency: its amount is the home value of both legs
+                $home = $fromBase ? $row['v']['out'] : $row['v']['in'];
+                $this->post($this->accountKey($row['from_account']), $home, -1);
+                $this->post($this->accountKey($row['to_account']), $home);
+
+                continue;
+            }
+
             $out = self::scale($row['v']['out'], $this->accountRate($row['from_account']));
             $in = self::scale($row['v']['in'], $this->accountRate($row['to_account']));
 
