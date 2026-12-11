@@ -14,11 +14,14 @@
           <div class="col-sm-6">
             <h1>Bank Transfers</h1>
           </div>
-          @if ($role == 1)
           <div class="col-sm-6 text-right">
+            @if (\App\Support\MoneyVoucher::canPrint('bank_transfer.print', $roweditbanktransferbt->creator))
+            <a class="btn btn-success" href="{{ url('/banktransferprint?id='.(int) $id) }}" target="_blank"><i class="fas fa-print"></i> Print</a>
+            @endif
+            @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/banktransferaudit') }}?transfer={{ (int) request()->query('id') }}"><i class="fas fa-history"></i> Audit Log</a>
+            @endif
           </div>
-          @endif
         </div>
       </div><!-- /.container-fluid -->
     </section>

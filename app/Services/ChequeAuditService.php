@@ -12,8 +12,8 @@ use Throwable;
 /**
  * Cheque audit log — the invoice audit (InvoiceAuditService) applied to the
  * "Cheques" module (legacy enterexpense / editexpense: tbl_expense_main with its
- * tbl_expense lines): Added / Edited / Deleted events in tbl_cheque_audit with the
- * same snapshot, diff and summary rules. Cheques have no print page.
+ * tbl_expense lines): Added / Edited / Deleted / Printed events in tbl_cheque_audit with the
+ * same snapshot, diff and summary rules.
  *
  * A line is one bank account paying part of the cheque (memo, amount, VAT, total).
  * Lines are re-inserted on every edit, so they are matched by bank account; a
@@ -22,7 +22,7 @@ use Throwable;
  */
 class ChequeAuditService extends InvoiceAuditService
 {
-    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Posted', InboundMatcher::AUDIT_MATCHED, InboundMatcher::AUDIT_UNMATCHED];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed', 'Posted', InboundMatcher::AUDIT_MATCHED, InboundMatcher::AUDIT_UNMATCHED];
 
     public const NOUN = 'Cheque';
 

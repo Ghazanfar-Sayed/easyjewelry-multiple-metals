@@ -8,9 +8,9 @@ use Throwable;
 
 /**
  * Bank transfer audit log — the invoice audit (InvoiceAuditService) applied to
- * tbl_bank_transfer: Added / Edited / Deleted events in tbl_bank_transfer_audit with
+ * tbl_bank_transfer: Added / Edited / Deleted / Printed events in tbl_bank_transfer_audit with
  * the same snapshot, diff and summary rules. A transfer is a single row (no lines,
- * no payments, no print page, no reference number or party).
+ * no payments, no reference number or party).
  *
  * The list's reference column shows the memo, its party column the "from -> to"
  * accounts and its total the amount leaving the from-account (in that account's
@@ -19,7 +19,7 @@ use Throwable;
  */
 class BankTransferAuditService extends InvoiceAuditService
 {
-    public const ACTIONS = ['Added', 'Edited', 'Deleted'];
+    public const ACTIONS = ['Added', 'Edited', 'Deleted', 'Printed'];
 
     public const NOUN = 'Bank transfer';
 

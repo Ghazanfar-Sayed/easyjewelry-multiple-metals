@@ -70,6 +70,8 @@ class ViewExpense extends ViewRecord
 
         return [
             EInvoiceActions::viewPageAction('expense'), // e-invoicing register (B2): Post a draft (einvoice_post)
+            // the printable voucher (App\Support\MoneyVoucher)
+            DocumentViewActions::print(route('admin.print.cheque', ['id' => $record->getKey()])),
             EditAction::make()->color('warning')
                 ->visible(! PostedDocument::rowPosted($record)) // e-invoicing register: posted is final
                 ->disabled(fn () => ExpensesTable::locked($record))

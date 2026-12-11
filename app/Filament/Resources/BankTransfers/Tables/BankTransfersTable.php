@@ -7,6 +7,7 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Models\BankTransfer;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
+use App\Support\MoneyVoucher;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
@@ -68,6 +69,10 @@ class BankTransfersTable
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (BankTransfer $record) => BankTransferAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
+                // the printable voucher (bank_transfer.print; somebody else's only with "documents of all users")
+                LegacyList::printLink(fn (BankTransfer $record) => route('admin.print.bank-transfer', ['id' => $record->id]))
+                    ->tooltip('Print voucher')
+                    ->visible(fn (BankTransfer $record) => MoneyVoucher::canPrint('bank_transfer.print', $record->creator)),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning'),
                 LegacyList::deleteAction(LegacyDeleter::BANK_TRANSFER, 'transfer'),

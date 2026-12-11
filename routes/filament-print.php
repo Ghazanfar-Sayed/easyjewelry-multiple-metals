@@ -16,7 +16,9 @@
 use App\Filament\Pages\Reports\AccountStatement;
 use App\Filament\Pages\Reports\PartyStatement;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\Print\BankTransferController;
 use App\Http\Controllers\Print\BillController;
+use App\Http\Controllers\Print\ChequeController;
 use App\Http\Controllers\Print\FixingHedgeVoucherController;
 use App\Http\Controllers\Print\HedgeVoucherController;
 use App\Http\Controllers\Print\InvoiceController;
@@ -73,6 +75,12 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
     // ---- journalprint (port-era): the printable journal voucher of one entry ----
     Route::get('/journal/{id}', [JournalController::class, 'show'])
         ->whereNumber('id')->name('journal');
+
+    // ---- chequeprint, banktransferprint (port-era): the printable voucher of a cheque / bank transfer ----
+    Route::get('/cheque/{id}', [ChequeController::class, 'show'])
+        ->whereNumber('id')->name('cheque');
+    Route::get('/bank-transfer/{id}', [BankTransferController::class, 'show'])
+        ->whereNumber('id')->name('bank-transfer');
 
     // ---- purchasefixingprint (port-era): the A4 print of a Purchase Fixing voucher ----
     Route::get('/purchase-fixing/{id}', [PurchaseFixingController::class, 'show'])

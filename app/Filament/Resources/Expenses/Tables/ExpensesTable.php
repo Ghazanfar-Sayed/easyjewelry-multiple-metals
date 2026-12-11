@@ -9,6 +9,7 @@ use App\Models\ExpenseMain;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\ChequePayment;
 use App\Support\Legacy;
+use App\Support\MoneyVoucher;
 use App\Support\PostedDocument;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -78,6 +79,10 @@ class ExpensesTable
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (ExpenseMain $record) => ChequeAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
+                // the printable voucher (cheque.print; somebody else's only with "documents of all users")
+                LegacyList::printLink(fn (ExpenseMain $record) => route('admin.print.cheque', ['id' => $record->id]))
+                    ->tooltip('Print voucher')
+                    ->visible(fn (ExpenseMain $record) => MoneyVoucher::canPrint('cheque.print', $record->creator)),
                 ViewAction::make()->color('info')
                     ->disabled(fn (ExpenseMain $record) => self::locked($record))
                     ->tooltip(fn (ExpenseMain $record) => self::lockedTooltip($record)),

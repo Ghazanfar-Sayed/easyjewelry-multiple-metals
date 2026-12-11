@@ -67,6 +67,7 @@
 
                     <th>Attachment(s)</th>
 
+                    <th>Print</th>
                     <th>View</th>
                     <th>Edit</th>
                     <th>Delete</th>
@@ -89,6 +90,11 @@
                     <td><b>{{ fetchbranchname($rowexpense->branch) }}</b></td>
                     <td>
                             <button type="button" class="btn btn-{{ $row['attachmentbtncolor'] }}" onclick="modalshow({{ $rowexpense->id }});"><i class="fas fa-paperclip"></i>  {{ $row['attachmentcount'] }}</button>
+                            </td>
+                    <td>
+                            @if (\App\Support\MoneyVoucher::canPrint('cheque.print', $rowexpense->creator))
+                            <a type="button" href="{{ url('/chequeprint?id='.$rowexpense->id) }}" target="_blank" class="btn btn-success btnprintviewexpense" style="width:100%" title="Print voucher"><i style="color:#ffffff" class="fas fa-print"></i></a>
+                            @endif
                             </td>
                     <td>
                             <a type="button" href="{{ url('/viewexpense?id='.$rowexpense->id) }}"   class="btn btn-primary btnviewviewexpense" style="width:100%" {{ $row['disabled'] }}><i  style="color:#ffffff" class="fas fa-eye"></i></a>

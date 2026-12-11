@@ -19,6 +19,9 @@
             @if ($roweditexpense)
               @include('partials.einvoice-status', ['type' => 'expense', 'row' => $roweditexpense])
             @endif
+            @if ($roweditexpense && \App\Support\MoneyVoucher::canPrint('cheque.print', $roweditexpense->creator))
+            <a class="btn btn-success" href="{{ url('/chequeprint?id='.(int) $id) }}" target="_blank"><i class="fas fa-print"></i> Print</a>
+            @endif
             @if ($role == 1)
             <a class="btn btn-info" href="{{ url('/chequeaudit') }}?cheque={{ (int) $id }}"><i class="fas fa-history"></i> Audit Log</a>
             @endif

@@ -2,18 +2,22 @@
 
 namespace App\Filament\Resources\BankTransfers\Pages;
 
+use App\Filament\Resources\BankTransferAudits\BankTransferAuditResource;
 use App\Filament\Resources\BankTransfers\BankTransferResource;
 use App\Filament\Resources\BankTransfers\Tables\BankTransfersTable;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\TransactionMath;
 use App\Models\BankTransfer;
+use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 
@@ -23,7 +27,7 @@ use Illuminate\Support\HtmlString;
  * The legacy page had no branch check (validatepermission is commented out there) and showed the
  * transfer number, date, memo, the two banks with their own currency and amount, and the exchange
  * rate. Banks are rendered with the same "Type > [Sub-account > ] Account" path the list uses.
- * The legacy has no print page and no attachments for bank transfers, so only Edit is offered.
+ * The legacy has no attachments for bank transfers; Print is the port-era voucher (App\Support\MoneyVoucher).
  */
 class ViewBankTransfer extends ViewRecord
 {
@@ -54,13 +58,14 @@ class ViewBankTransfer extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            DocumentViewActions::print(route('admin.print.bank-transfer', ['id' => $this->getRecord()->getKey()])),
             EditAction::make()->color('warning'),
-            \Filament\Actions\Action::make('log')
+            Action::make('log')
                 ->label('Audit Log')
-                ->icon(\Filament\Support\Icons\Heroicon::OutlinedClock)
+                ->icon(Heroicon::OutlinedClock)
                 ->color('info')
-                ->url(fn () => \App\Filament\Resources\BankTransferAudits\BankTransferAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
-                ->visible(fn () => \App\Support\Legacy::role() === 1),
+                ->url(fn () => BankTransferAuditResource::urlForDocument((int) $this->getRecord()->getKey()))
+                ->visible(fn () => Legacy::role() === 1),
         ];
     }
 

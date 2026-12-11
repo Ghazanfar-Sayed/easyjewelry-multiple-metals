@@ -215,6 +215,8 @@ class Permissions
             'create' => ['entertransferbt'],
             'edit' => ['edittransferbt'],
             'delete' => [],
+            // the printable voucher (/banktransferprint, /admin/print/bank-transfer/{id})
+            'print' => ['banktransferprint'],
         ]],
         'reminder' => ['Reminders', 'Reminders', [
             'view' => ['viewreminders'],
@@ -239,6 +241,8 @@ class Permissions
             'create' => ['enterexpense', 'enterexpense1'],
             'edit' => ['editexpense', 'editexpense1'],
             'delete' => [],
+            // the printable voucher (/chequeprint, /admin/print/cheque/{id})
+            'print' => ['chequeprint'],
         ]],
         'journal' => ['Journals', 'Journals', [
             'view' => ['viewjournals', 'viewjournal'],

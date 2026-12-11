@@ -43,6 +43,7 @@
                     <th>Created At</th>
                     <th>Edited At</th>
                     <!--<th>Branch</th>-->
+                    <th>Print</th>
                     <th>View</th>
                     <th>Edit</th>
                     <th>Delete</th>
@@ -71,6 +72,11 @@
                             <td>{{ $row['edited_text'] }}</td>
                             {{-- <td><b>{{ fetchbranchname($rowtransfer->branch) }}</b></td> --}}
 
+                    <td>
+                            @if (\App\Support\MoneyVoucher::canPrint('bank_transfer.print', $rowtransfer->creator))
+                            <a type="button" href="{{ url('/banktransferprint?id='.$rowtransfer->id) }}" target="_blank" class="btn btn-success btnprintviewtransferbt" style="width:100%" title="Print voucher"><i style="color:#ffffff" class="fas fa-print"></i></a>
+                            @endif
+                            </td>
                             <td>
                             <a type="button" href="{{ url('/viewtransferbt?id='.$rowtransfer->id) }}"   class="btn btn-primary btnviewviewtransferbt" style="width:100%" ><i  style="color:#ffffff" class="fas fa-eye"></i></a>
                             @if ($role == 1)
