@@ -19,6 +19,7 @@ use App\Support\HedgeVoucherMessage;
 use App\Support\InvoiceMetalRate;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\NoGoldValue;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -198,6 +199,8 @@ class EditInvoice extends EditRecord
     {
         // the invoice's metal (never changed by an edit): a non-gold invoice's lines are priced at its metal rate
         $data['metal_type_id'] = $this->getRecord()->metal_type_id;
+        // this page has no "Don't use gold value" switch: an invoice saved with it keeps it (App\Support\NoGoldValue)
+        $data[NoGoldValue::FIELD] = NoGoldValue::stored($this->getRecord());
 
         return InvoiceMath::recompute($data, InvoiceMath::RETAIL);
     }

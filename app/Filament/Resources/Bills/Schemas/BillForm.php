@@ -119,11 +119,12 @@ class BillForm
                             ->live()
                             // a hedged bill's VAT (Unfix or Fix) is on the making only, a Fix one W/O Hedge on its
                             // subtotal (App\Support\HedgeFixing): the lines follow the type
-                            ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant, $wholesale) {
+                            ->afterStateUpdated(function (Get $get, Set $set, string $operation, $old) use ($variant, $wholesale) {
                                 if ($wholesale) {
                                     NoGoldValueToggle::follow($get, $set, 'billtype', 'billhedgetype');
                                 }
-                                self::recomputeAllLines($get, $set, $variant, $operation);
+                                $flips = ! $wholesale && NoGoldValue::active($get(NoGoldValue::FIELD), $old, $get('billhedgetype')) !== NoGoldValue::active($get(NoGoldValue::FIELD), $get('billtype'), $get('billhedgetype'));
+                                self::recomputeAllLines($get, $set, $variant, $operation, $flips);
                             }),
 
                         Select::make('billhedgetype')
@@ -136,11 +137,12 @@ class BillForm
                             // Fix → a Sell fixing (the legacy Sales Fixing Hedge Voucher)
                             ->helperText(fn (Get $get, $livewire) => self::hedgeHint((int) $get('billtype') === HedgeFixing::FIX, self::nonGoldMetal($livewire)))
                             // Hedge (Unfix or Fix): the VAT of every line on its making only (BillMath, header 'hedged')
-                            ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant, $wholesale) {
+                            ->afterStateUpdated(function (Get $get, Set $set, string $operation, $old) use ($variant, $wholesale) {
                                 if ($wholesale) {
                                     NoGoldValueToggle::follow($get, $set, 'billtype', 'billhedgetype');
                                 }
-                                self::recomputeAllLines($get, $set, $variant, $operation);
+                                $flips = ! $wholesale && NoGoldValue::active($get(NoGoldValue::FIELD), $get('billtype'), $old) !== NoGoldValue::active($get(NoGoldValue::FIELD), $get('billtype'), $get('billhedgetype'));
+                                self::recomputeAllLines($get, $set, $variant, $operation, $flips);
                             }),
 
                         Select::make('billtax')
@@ -195,8 +197,9 @@ class BillForm
                             ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
                             ->dehydratedWhenHidden(),
 
-                        // wholesale, Unfix W/O Hedge: leave the gold value out of the lines (App\Support\NoGoldValue)
-                        ...($wholesale ? [NoGoldValueToggle::make('billtype', 'billhedgetype', fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation))] : []),
+                        // wholesale, Unfix W/O Hedge: leave the gold value out of the lines (App\Support\NoGoldValue); the normal
+                        // edit of a bill saved so has no switch, but prices its lines the same way
+                        ...($wholesale ? [NoGoldValueToggle::make('billtype', 'billhedgetype', fn (Get $get, Set $set, string $operation) => self::recomputeAllLines($get, $set, $variant, $operation))] : [Hidden::make(NoGoldValue::FIELD)->default(0)]),
 
                         // NEW: the price of a non-gold bill's metal, one pure gram in the base currency, pre-filled from
                         // Metal Types and editable per bill (tbl_bill.metal_rate, App\Support\BillMetalRate)
@@ -759,8 +762,13 @@ class BillForm
         }
     }
 
-    /** Header change (rates, tax, party): recompute every line from the root. */
-    public static function recomputeAllLines(Get $get, Set $set, string $variant, string $operation): void
+    /**
+     * Header change (rates, tax, party): recompute every line from the root.
+     *
+     * @param  bool  $keepMaking  the normal edit of a bill saved without its gold value changed to Fix / Hedge (or back): the
+     *                            lines keep their making and the subtotals take the gold value in (or out)
+     */
+    public static function recomputeAllLines(Get $get, Set $set, string $variant, string $operation, bool $keepMaking = false): void
     {
         $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
             'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT)),
@@ -770,6 +778,10 @@ class BillForm
         foreach ((array) $get('details') as $key => $line) {
             if (! is_array($line)) {
                 continue;
+            }
+            if ($keepMaking) {
+                $priced = self::computeLine($line, $header, $variant, $divide);
+                $line['subtotal'] = BillMath::n($line['totalmaking'] ?? 0) + BillMath::n($priced['subtotal']) - BillMath::n($priced['totalmaking']);
             }
             $line = self::computeLine($line, $header, $variant, $divide);
             foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {

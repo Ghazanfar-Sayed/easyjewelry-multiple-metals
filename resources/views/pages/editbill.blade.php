@@ -165,6 +165,10 @@
         </div>
       </div>
 </div>
+@if (\App\Support\NoGoldValue::stored($roweditbill))
+{{-- saved with "Don't use gold value": this page cannot switch it off, but prices the lines without the gold value --}}
+@include('partials.no-gold-value', ['noGoldValueChecked' => true, 'noGoldValueReadonly' => true])
+@endif
 
 </div>
 
@@ -707,7 +711,7 @@ $.ajax({
                     var rowcount  = tbody.find(".pid").attr("id");
 
                     // a non-gold line is priced by its own metal's rate (window.ejMetalValue)
-                    var metalvalue = window.ejMetalValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  ));
+                    var metalvalue = window.ejNoGoldValue() ? 0 : window.ejMetalValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  ));
 
                     var totalmaking = Number(tbody.find(".psubtotal").val().replace(/,/g,'')) - Number(metalvalue);
                     var unitmaking = totalmaking/ tbody.find(".pgweight").val().replace(/,/g,'') ;

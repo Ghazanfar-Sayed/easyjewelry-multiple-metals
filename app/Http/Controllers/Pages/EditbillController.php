@@ -2,17 +2,18 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Exceptions\SupplierCreditException;
 use App\Support\BillImport;
+use App\Support\BillMetalRate;
 use App\Support\BillReference;
 use App\Support\ClassicDocumentInput;
 use App\Support\DocumentFixing;
-use App\Support\BillMetalRate;
 use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
+use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\MakingVat;
+use App\Support\NoGoldValue;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -152,7 +153,7 @@ class EditbillController extends PageController
 
         try {
             DB::transaction(function () use (
-                $billmetalid, $billmetalrate, $request, $id, $branch, $userid, $editbillbranch, $date, $producttotalmaking, $totalmaking, $bill_id,
+                $billmetalid, $billmetalrate, $roweditbill, $request, $id, $branch, $userid, $editbillbranch, $date, $producttotalmaking, $totalmaking, $bill_id,
                 $item_id, $productdesc, $productpurity, $productqty, $productgweight, $productpweight, $productunitmaking,
                 $productsubtotal, $productvat, $producttotal, $productbarcodeable, $dproductid, $countrowtypes,
                 $dgweight, $dgweighttag, $dremarks, $dlocation, $paymentmethod, $paymentbank, $paymentamount
@@ -189,6 +190,7 @@ class EditbillController extends PageController
                 DB::table('tbl_bill')->where('id', $id)->update(BillImport::fromClassic($request->all())[0] + [
                     'billtype' => $request->input('billtype'),
                     'billhedgetype' => $request->input('billhedgetype'),
+                    NoGoldValue::FIELD => NoGoldValue::forSave(NoGoldValue::stored($roweditbill), $request->input('billtype'), $request->input('billhedgetype')), // App\Support\NoGoldValue
                     'billtax' => $request->input('billtax'),
                     'billrefnumber' => (string) $request->input('billrefnumber'),
                     'metalozrate' => (float) $request->input('metalozrate', 0),

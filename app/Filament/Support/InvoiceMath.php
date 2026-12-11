@@ -294,19 +294,35 @@ class InvoiceMath
             // Hedge (Unfix or Fix): VAT on the making only (App\Support\HedgeFixing)
             'hedged' => HedgeFixing::vatOnMaking($data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
             'metalrate' => InvoiceMetalRate::pricing($data['metal_type_id'] ?? null, $data[InvoiceMetalRate::INPUT] ?? null),
-            // wholesale "Don't use gold value" (Unfix W/O Hedge only): the lines carry the making only
+            // "Don't use gold value" (Unfix W/O Hedge only): the lines carry the making only
             NoGoldValue::FIELD => NoGoldValue::active($data[NoGoldValue::FIELD] ?? false, $data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
         ];
     }
 
-    /** A wholesale line's metal value: 0 without the gold value (NoGoldValue), else the karat rate's (null = the formula). */
-    private static function wholesaleLineMetalValue(array $row, array $header, mixed $pweight): ?float
+    /** A line's metal value: 0 without the gold value (NoGoldValue), else the karat rate's (null = the mode's formula). */
+    private static function lineMetalValue(array $row, array $header, mixed $exchangerate, mixed $pweight): ?float
     {
         if ($header[NoGoldValue::FIELD] ?? false) {
             return 0.0;
         }
 
-        return KaratPricing::forDocument($row, $header, null, $pweight);
+        return KaratPricing::forDocument($row, $header, $exchangerate, $pweight);
+    }
+
+    /**
+     * The normal edit of a document saved without its gold value changed to Fix / Hedge (or back): every line keeps
+     * its making and its subtotal takes the gold value in (or out), instead of the gold value coming out of the making.
+     */
+    public static function keepMaking(array $items, array $header): array
+    {
+        foreach ($items as $key => $row) {
+            $row = is_array($row) ? $row : [];
+            $priced = self::recomputeLine($row, $header, self::RETAIL);
+            $row['subtotal'] = self::num($row['totalmaking'] ?? 0) + self::num($priced['subtotal']) - self::num($priced['totalmaking']);
+            $items[$key] = self::recomputeLine($row, $header, self::RETAIL);
+        }
+
+        return $items;
     }
 
     /**
@@ -344,7 +360,7 @@ class InvoiceMath
             // so the karat rate is not converted either (window.ejKaratValue, same pages)
             [$subtotal, $vat, $total] = self::wholesaleAmounts(
                 $totalmaking, $pweight, $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1, $vatPercent,
-                self::wholesaleLineMetalValue($row, $header, $pweight)
+                self::lineMetalValue($row, $header, null, $pweight)
             );
         } elseif ($header['hedged'] ?? false) {
             // Hedge (Unfix or Fix): the VAT on the making only (see the class comment)
@@ -363,7 +379,7 @@ class InvoiceMath
 
             [$unitmaking, $totalmaking] = self::retailMaking(
                 $subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1,
-                KaratPricing::forDocument($row, $header, $header['exchangerate'] ?? 1, $pweight)
+                self::lineMetalValue($row, $header, $header['exchangerate'] ?? 1, $pweight)
             );
         }
 
@@ -403,7 +419,7 @@ class InvoiceMath
                 [$subtotal, $vat, $total] = self::wholesaleAmounts(
                     $computed['totalmaking'], $computed['pweight'], $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1,
                     self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null, $row['tax_code'] ?? null),
-                    self::wholesaleLineMetalValue($row, $header, $computed['pweight'])
+                    self::lineMetalValue($row, $header, null, $computed['pweight'])
                 );
                 $computed['subtotal'] = self::fmtAmount($subtotal);
                 $computed['vat'] = self::fmtAmount($vat);

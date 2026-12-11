@@ -166,7 +166,7 @@ class InvoiceSaver
 
         [$subtotalmaking, $totalmaking] = self::making($items, $data);
 
-        DB::transaction(function () use ($data, $id, $branch, $userId, $date, $items, $payments, $currency, $subtotalmaking, $totalmaking) {
+        DB::transaction(function () use ($data, $id, $record, $branch, $userId, $date, $items, $payments, $currency, $subtotalmaking, $totalmaking) {
             $before = captureInvoiceState($id);
 
             // Put the previously sold items back in stock.
@@ -197,6 +197,8 @@ class InvoiceSaver
             DB::table('tbl_invoice')->where('id', $id)->update([
                 'invoicetype' => (int) ($data['invoicetype'] ?? 0),
                 'invoicehedgetype' => (int) ($data['invoicehedgetype'] ?? 0),
+                // saved without its gold value: kept while the invoice stays Unfix W/O Hedge (App\Support\NoGoldValue)
+                NoGoldValue::FIELD => NoGoldValue::forSave(NoGoldValue::stored($record), $data['invoicetype'] ?? null, $data['invoicehedgetype'] ?? null),
                 'invoicetax' => (int) ($data['invoicetax'] ?? 0),
                 'invoicerefnumber' => (string) ($data['invoicerefnumber'] ?? ''),
                 'metalozrate' => InvoiceMath::num($data['metalozrate'] ?? 0),

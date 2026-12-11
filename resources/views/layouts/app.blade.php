@@ -2921,7 +2921,34 @@ $(document).ready(function(){
     $('#metalozrate').trigger('change');   // every line is priced again by the page's own handler
   });
 
+  // the normal edit page of a document saved without its gold value (partials/no-gold-value, $noGoldValueReadonly)
+  // changed to Fix / Hedge, or back: each line keeps its making and its subtotal takes the gold value in (or out)
+  window.ejNoGoldValueWas = null;
+  setTimeout(function () { window.ejNoGoldValueWas = window.ejNoGoldValue(); }, 0);
+
+  window.ejKeepMaking = function (reprice) {
+    var now = window.ejNoGoldValue();
+    var flips = $('#no_gold_value').data('readonly') && window.ejNoGoldValueWas !== null && window.ejNoGoldValueWas !== now;
+    var rows = flips ? $('.tablemain tbody').filter(function () { return $(this).find('.psubtotal').length; }) : $();
+    var makings = rows.map(function () { return window.ejNum($(this).find('.ptotalmaking').val()); }).get();
+
+    window.ejNoGoldValueWas = now;
+    reprice();
+
+    rows.each(function (i) {
+      var $subtotal = $(this).find('.psubtotal');
+      var value = makings[i] + window.ejNum($subtotal.val()) - window.ejNum($(this).find('.ptotalmaking').val());
+      var element = AutoNumeric.getAutoNumericElement($subtotal[0]);
+      element ? element.set(value) : $subtotal.val(value);
+      $subtotal.trigger('change');   // the page's own handlers: VAT, total, making
+    });
+  };
+
   window.ejApplyFixType = function () {
+    window.ejKeepMaking(window.ejRepriceFixType);
+  };
+
+  window.ejRepriceFixType = function () {
     window.ejApplyHedgeRule();
 
     var $oz = $('#metalozrate');

@@ -13,6 +13,10 @@ namespace App\Support;
  * ounce and per gram for information. The switch only exists on Unfix W/O Hedge: a Fix document is
  * priced in money and a hedged one fixes its metal at the rate, so both keep their gold value.
  * It is on by default whenever Unfix W/O Hedge is chosen and can be switched off.
+ *
+ * The normal (retail) edit pages can open such a document too. They have no switch, but price its lines
+ * without a metal value as well while it stays Unfix W/O Hedge: there making = subtotal - metal value, so
+ * the stored rate would turn the making (what the party owes) into a large negative figure.
  */
 final class NoGoldValue
 {
@@ -37,9 +41,19 @@ final class NoGoldValue
         return self::active($flag, $documentType, $hedge) ? 1 : 0;
     }
 
-    /** A saved invoice / bill row was saved without its gold value. */
-    public static function of(?object $document): bool
+    /** The stored flag of an invoice / bill row: what an edit on the normal (retail) pages starts from, where it has no switch. */
+    public static function stored(?object $document): bool
     {
         return (int) ($document->{self::FIELD} ?? 0) === 1;
+    }
+
+    /** A saved invoice / bill (its whole row) is without its gold value: the flag is stored and it is still Unfix W/O Hedge. */
+    public static function of(?object $document): bool
+    {
+        return self::active(
+            self::stored($document),
+            $document->invoicetype ?? $document->billtype ?? null,
+            $document->invoicehedgetype ?? $document->billhedgetype ?? null,
+        );
     }
 }

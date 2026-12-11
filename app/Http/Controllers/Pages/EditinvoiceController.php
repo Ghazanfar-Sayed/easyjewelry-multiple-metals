@@ -2,19 +2,20 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Exceptions\BranchStockPullException;
 use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
 use App\Support\DocumentFixing;
-use App\Support\InvoiceMetalRate;
+use App\Support\DocumentMetal;
 use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
-use App\Support\DocumentMetal;
+use App\Support\HedgeVoucherMessage;
+use App\Support\InvoiceMetalRate;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
+use App\Support\NoGoldValue;
 use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -109,7 +110,7 @@ class EditinvoiceController extends PageController
         if (($inputError = ClassicInvoiceInput::error($request, 'exchangerateeditinvoice', false, $invoicemetal)) !== null) {
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
-        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangerateeditinvoice', $invoicemetal);
+        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangerateeditinvoice', $invoicemetal, NoGoldValue::stored($roweditinvoice));
 
         $userId = Legacy::userId();
         $vat_rate = (float) cfg('vat_rate');
@@ -143,12 +144,11 @@ class EditinvoiceController extends PageController
         }
 
         // a BranchStockPullException rolls everything back and renders as a SweetAlert
-        DB::transaction(function () use ($invoicemetal, $invoicemetalrate, 
+        DB::transaction(function () use ($invoicemetal, $invoicemetalrate,
             $request, $id, $branch, $userId, $vat_rate, $invoiceDate,
             $itemIds, $productdetailsid, $productdesc, $productpurity, $productqty, $productgweight, $productpweight,
             $productunitmaking, $producttotalmaking, $productsubtotal, $productvat, $producttotal, $productbarcodeable,
-            $paymentmethod, $paymentbank, $paymentamount, $editinvoicebranch, $foreign
-        ) {
+            $paymentmethod, $paymentbank, $paymentamount, $editinvoicebranch, $foreign, $roweditinvoice) {
             $invoiceAuditBefore = captureInvoiceState($id);
 
             // Put the previously sold items back in stock.
@@ -190,6 +190,7 @@ class EditinvoiceController extends PageController
             DB::table('tbl_invoice')->where('id', $id)->update([
                 'invoicetype' => (int) $request->input('invoicetype'),
                 'invoicehedgetype' => (int) $request->input('invoicehedgetype'),
+                NoGoldValue::FIELD => NoGoldValue::forSave(NoGoldValue::stored($roweditinvoice), $request->input('invoicetype'), $request->input('invoicehedgetype')), // App\Support\NoGoldValue
                 'invoicetax' => (int) $request->input('invoicetax'),
                 'invoicerefnumber' => (string) $request->input('invoicerefnumber'),
                 'metalozrate' => (float) $request->input('metalozrate'),

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\Bills\Pages\EditBill;
+use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\InvoiceMath;
 use App\Models\Role;
@@ -10,8 +12,10 @@ use App\Services\SiteConfig;
 use App\Support\HedgeFixing;
 use App\Support\InvoiceTemplate;
 use App\Support\NoGoldValue;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
@@ -159,6 +163,63 @@ class NoGoldValueTest extends TestCase
         // a document with its gold value prints no note
         $this->get('/invoice?id='.$this->document('invoice', 0).'&layout=wholesale')->assertOk()->assertDontSee(self::NOTE, false);
         $this->get('/admin/print/bill/'.$this->document('bill', 0).'?layout=wholesale')->assertOk()->assertDontSee(self::NOTE, false);
+    }
+
+    /**
+     * The normal (retail) edit pages can open such a document: its making must not become subtotal - gold value
+     * (an Unfix party owes the making, so its balance followed), and Fix / Hedge takes the flag off the prints.
+     */
+    public function test_the_normal_edit_of_both_uis_keeps_the_making(): void
+    {
+        $edit = fn (array $extra = []) => ['saveeditinvoice' => '', 'editinvoicebranch' => $this->home, 'exchangerateeditinvoice' => 1, 'credit' => 0]
+            + array_diff_key($this->invoiceForm($extra), array_flip(['savecreateinvoice', 'createinvoicebranch', 'exchangeratecreateinvoice']));
+        $row = fn (string $kind, int $id) => DB::table('tbl_'.$kind)->where('id', $id)->first();
+
+        // Classic: the page posts no switch, the stored flag decides
+        $this->post('/createinvoicewholesale', $this->invoiceForm([NoGoldValue::FIELD => 1]))->assertRedirect();
+        $id = (int) DB::table('tbl_invoice')->where('party', $this->customer)->max('id');
+        $this->get('/editinvoice?id='.$id)->assertOk()->assertSee('id="no_gold_value"', false);
+        $this->post('/editinvoice?id='.$id, $edit(['invoicerefnumber' => 'NGV edited']))->assertRedirect();
+        $this->assertSame('NGV edited', $row('invoice', $id)->invoicerefnumber);
+        $this->assertSame([1000.0, 1000.0, 1], [(float) $row('invoice', $id)->subtotal, (float) $row('invoice', $id)->totalmaking, (int) $row('invoice', $id)->no_gold_value]);
+
+        // the panel
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(EditInvoice::class, ['record' => $id])->call('save')->assertHasNoFormErrors();
+        $this->assertSame([1000.0, 1000.0, 1], [(float) $row('invoice', $id)->subtotal, (float) $row('invoice', $id)->totalmaking, (int) $row('invoice', $id)->no_gold_value]);
+
+        // … changed to Fix: the line keeps its making and its subtotal takes the gold value in; the flag and the note go
+        $page = Livewire::test(EditInvoice::class, ['record' => $id])->set('data.invoicetype', HedgeFixing::FIX);
+        $line = array_values($page->get('data.items'))[0];
+        $this->assertEqualsWithDelta(1000.0, InvoiceMath::num($line['totalmaking']), 0.01);
+        $this->assertGreaterThan(10000.0, InvoiceMath::num($line['subtotal']));
+        $page->call('save')->assertHasNoFormErrors();
+        $this->assertSame(0, (int) $row('invoice', $id)->no_gold_value);
+        $this->get('/invoice?id='.$id.'&layout=wholesale')->assertOk()->assertDontSee(self::NOTE, false);
+
+        // a purchase bill, both UIs
+        $this->post('/enterbillwholesale?branch='.$this->home, $this->billForm([NoGoldValue::FIELD => 1]))->assertRedirect();
+        $bill = (int) DB::table('tbl_bill')->where('party', $this->supplier)->max('id');
+        $this->get('/editbill?id='.$bill)->assertOk()->assertSee('id="no_gold_value"', false);
+        $post = ['saveeditbill' => 1, 'editbillbranch' => $this->home, 'exchangerateeditbill' => 1, 'billrefnumber' => 'NGV bill edited']
+            + array_diff_key($this->billForm(), array_flip(['saveenterbill', 'enterbillbranch', 'exchangerateenterbill', 'billnumber']));
+        $this->post('/editbill?id='.$bill, $post)->assertRedirect();
+        $this->assertSame(['NGV bill edited', 1000.0, 1], [$row('bill', $bill)->billrefnumber, (float) $row('bill', $bill)->totalmaking, (int) $row('bill', $bill)->no_gold_value]);
+
+        Livewire::test(EditBill::class, ['record' => $bill])->call('save')->assertHasNoFormErrors();
+        $this->assertSame([1000.0, 1000.0, 1], [(float) $row('bill', $bill)->subtotal, (float) $row('bill', $bill)->totalmaking, (int) $row('bill', $bill)->no_gold_value]);
+
+        $page = Livewire::test(EditBill::class, ['record' => $bill])->set('data.billtype', HedgeFixing::FIX);
+        $line = array_values($page->get('data.details'))[0];
+        $this->assertEqualsWithDelta(1000.0, BillMath::n($line['totalmaking']), 0.01);
+        $this->assertGreaterThan(10000.0, BillMath::n($line['subtotal']));
+        $page->call('save')->assertHasNoFormErrors();
+        $this->assertSame(0, (int) $row('bill', $bill)->no_gold_value);
+
+        // a flag left behind by any other route is ignored by the prints once the document is hedged
+        $hedged = $this->document('invoice', 1);
+        DB::table('tbl_invoice')->where('id', $hedged)->update(['invoicehedgetype' => HedgeFixing::HEDGE]);
+        $this->get('/invoice?id='.$hedged.'&layout=wholesale')->assertOk()->assertDontSee(self::NOTE, false);
     }
 
     // ------------------------------------------------------------------ helpers

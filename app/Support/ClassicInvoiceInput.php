@@ -191,7 +191,7 @@ class ClassicInvoiceInput
      * @param  mixed  $metal  the invoice's metal (metal()): a non-gold invoice's lines are priced at its posted
      *                        metal rate (InvoiceMath header 'metalrate'); null = Gold / Mixed, as before
      */
-    public static function normalize(Request $request, string $mode, string $rateField, mixed $metal = null): void
+    public static function normalize(Request $request, string $mode, string $rateField, mixed $metal = null, bool $storedNoGoldValue = false): void
     {
         $ids = array_values((array) $request->input('item_id', []));
         $catalogue = DB::table('tbl_item')->whereIn('id', array_map('intval', $ids))->get(['id', 'taxable', 'karat'])->keyBy('id');
@@ -226,8 +226,9 @@ class ClassicInvoiceInput
             // Hedge (Unfix or Fix): the lines' VAT on the making only (App\Support\HedgeFixing)
             'invoicetype' => $request->input('invoicetype'),
             'invoicehedgetype' => $request->input('invoicehedgetype'),
-            // the wholesale page's "Don't use gold value" switch (App\Support\NoGoldValue; not posted = with gold value)
-            NoGoldValue::FIELD => $request->boolean(NoGoldValue::FIELD),
+            // the wholesale page's "Don't use gold value" switch (App\Support\NoGoldValue; not posted = with gold value);
+            // the normal edit pages have no switch: the invoice's stored flag
+            NoGoldValue::FIELD => $mode === InvoiceMath::WHOLESALE ? $request->boolean(NoGoldValue::FIELD) : $storedNoGoldValue,
             'roundingamount' => $request->input('roundingamount', 0),
             'credit' => $request->input('credit', 0),
             'payments' => [],

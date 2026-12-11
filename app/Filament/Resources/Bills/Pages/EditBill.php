@@ -16,6 +16,7 @@ use App\Support\DocumentMetal;
 use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\NoGoldValue;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
@@ -113,6 +114,10 @@ class EditBill extends EditRecord
         $data['id'] = (int) $this->getRecord()->getKey();
         // the bill's metal (never changed by an edit): a non-gold bill's lines are priced at its metal rate
         $data['metal_type_id'] = $this->getRecord()->metal_type_id;
+        // the normal edit has no "Don't use gold value" switch: a bill saved with it keeps it (App\Support\NoGoldValue)
+        if (static::$variant === BillMath::RETAIL) {
+            $data[NoGoldValue::FIELD] = NoGoldValue::stored($this->getRecord());
+        }
 
         return BillWriter::normalize($data, static::$variant, 'edit');
     }

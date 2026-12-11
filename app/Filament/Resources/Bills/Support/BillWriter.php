@@ -61,8 +61,8 @@ final class BillWriter
             'hedged' => HedgeFixing::vatOnMaking($data['billtype'] ?? null, $data['billhedgetype'] ?? null),
             // a non-gold bill's lines are priced at its own metal rate (App\Support\BillMetalRate; null on Gold / Mixed)
             'metalrate' => BillMetalRate::forSave($data['metal_type_id'] ?? null, $data[BillMetalRate::INPUT] ?? null),
-            // wholesale "Don't use gold value" (Unfix W/O Hedge only): the lines carry the making only
-            NoGoldValue::FIELD => $variant === BillMath::WHOLESALE && NoGoldValue::active($data[NoGoldValue::FIELD] ?? false, $data['billtype'] ?? null, $data['billhedgetype'] ?? null),
+            // "Don't use gold value" (Unfix W/O Hedge only): the lines carry the making only
+            NoGoldValue::FIELD => NoGoldValue::active($data[NoGoldValue::FIELD] ?? false, $data['billtype'] ?? null, $data['billhedgetype'] ?? null),
         ];
         $data[NoGoldValue::FIELD] = $header[NoGoldValue::FIELD] ? 1 : 0;
         $data[BillMetalRate::INPUT] = $header['metalrate'];

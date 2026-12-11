@@ -2,17 +2,18 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Filament\Support\InvoiceMath;
 use App\Support\ClassicInvoiceInput;
 use App\Support\DocumentFixing;
-use App\Support\InvoiceMetalRate;
+use App\Support\DocumentMetal;
 use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
-use App\Support\DocumentMetal;
+use App\Support\HedgeVoucherMessage;
+use App\Support\InvoiceMetalRate;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
+use App\Support\NoGoldValue;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -143,7 +144,7 @@ class Editinvoice2Controller extends PageController
         // each line keeps the tax code a user chose for it (an override that no line takes is dropped
         // and the audit log says so)
         TaxCodeOverride::keepExisting($request, 'invoice', $id, (int) $request->input('invoicetax') === 1);
-        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangerateeditinvoice', $invoicemetal);
+        ClassicInvoiceInput::normalize($request, InvoiceMath::RETAIL, 'exchangerateeditinvoice', $invoicemetal, NoGoldValue::stored($roweditinvoice));
 
         $vat_rate = (float) cfg('vat_rate');
         $userid = Legacy::userId();
@@ -169,7 +170,7 @@ class Editinvoice2Controller extends PageController
         $invoice_id = $id;
 
         try {
-            DB::transaction(function () use ($invoicemetal, $invoicemetalrate, $request, $id, $invoice_id, $branch, $userid, $current_timestamp, $date, $editinvoicebranch, $subtotalmaking, $totalmaking, $producttotalmaking) {
+            DB::transaction(function () use ($invoicemetal, $invoicemetalrate, $request, $id, $invoice_id, $branch, $userid, $current_timestamp, $date, $editinvoicebranch, $subtotalmaking, $totalmaking, $producttotalmaking, $roweditinvoice) {
 
                 foreach (DB::table('tbl_invoice_details')->where('invoice_id', $id)->get() as $rowinvoicedetail) {
 
@@ -211,6 +212,7 @@ class Editinvoice2Controller extends PageController
                 DB::table('tbl_invoice')->where('id', $id)->update([
                     'invoicetype' => (int) $request->input('invoicetype'),
                     'invoicehedgetype' => (int) $request->input('invoicehedgetype'),
+                    NoGoldValue::FIELD => NoGoldValue::forSave(NoGoldValue::stored($roweditinvoice), $request->input('invoicetype'), $request->input('invoicehedgetype')), // App\Support\NoGoldValue
                     'invoicetax' => (int) $request->input('invoicetax'),
                     'invoicerefnumber' => (string) $request->input('invoicerefnumber'),
                     'metalozrate' => (float) $request->input('metalozrate'),
@@ -345,8 +347,8 @@ class Editinvoice2Controller extends PageController
                         'invoice_id' => $invoice_id,
                         'edited_at' => $current_timestamp,
                     ], DocumentFixing::requestLines($request), $request->input('invoicetype'),
-                    // a non-gold invoice's fixing at its own metal rate (App\Support\InvoiceMetalRate)
-                    InvoiceMetalRate::fixingRates($invoicemetal, $invoicemetalrate));
+                        // a non-gold invoice's fixing at its own metal rate (App\Support\InvoiceMetalRate)
+                        InvoiceMetalRate::fixingRates($invoicemetal, $invoicemetalrate));
                 }
 
                 $paymentmethod = (array) $request->input('paymentmethod', []);

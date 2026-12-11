@@ -106,7 +106,7 @@ class InvoiceForm
                 ]),
                 Grid::make(['default' => 1, 'md' => 2, 'xl' => 4])->components(array_values(array_filter([
                     $f['invoicetype'], $f['invoicehedgetype'], $f['invoicetax'], $f['metalozrate'], $f['karatrates'], $f['metal_rate'], $wholesale ? $f['exchangerate'] : null,
-                    $wholesale ? $f[NoGoldValue::FIELD] : null,
+                    $f[NoGoldValue::FIELD],
                 ]))),
             ])->columnSpan(['default' => 1, 'lg' => 2]),
 
@@ -241,11 +241,12 @@ class InvoiceForm
                 ->live()
                 // a hedged invoice's VAT (Unfix or Fix) is on the making only, a Fix one W/O Hedge on its
                 // subtotal (App\Support\HedgeFixing): the lines follow the type
-                ->afterStateUpdated(function (Get $get, Set $set) use ($math, $wholesale) {
+                ->afterStateUpdated(function (Get $get, Set $set, $old) use ($math, $wholesale) {
                     if ($wholesale) {
                         NoGoldValueToggle::follow($get, $set, 'invoicetype', 'invoicehedgetype');
                     }
-                    self::recomputeAll($get, $set, $math);
+                    $flips = ! $wholesale && NoGoldValue::active($get(NoGoldValue::FIELD), $old, $get('invoicehedgetype')) !== NoGoldValue::active($get(NoGoldValue::FIELD), $get('invoicetype'), $get('invoicehedgetype'));
+                    self::recomputeAll($get, $set, $math, $flips);
                 }),
 
             'invoicehedgetype' => Select::make('invoicehedgetype')
@@ -258,11 +259,12 @@ class InvoiceForm
                 ->helperText(fn (Get $get, $livewire) => self::hedgeHint((int) $get('invoicetype') === HedgeFixing::FIX, self::nonGoldMetal($livewire)))
                 ->default(fn ($livewire) => $wholesale ? self::wholesaleHedge(self::pageBranch($livewire)) : 2)
                 // Hedge (Unfix or Fix): the VAT of every line on its making only (InvoiceMath, header 'hedged')
-                ->afterStateUpdated(function (Get $get, Set $set) use ($math, $wholesale) {
+                ->afterStateUpdated(function (Get $get, Set $set, $old) use ($math, $wholesale) {
                     if ($wholesale) {
                         NoGoldValueToggle::follow($get, $set, 'invoicetype', 'invoicehedgetype');
                     }
-                    self::recomputeAll($get, $set, $math);
+                    $flips = ! $wholesale && NoGoldValue::active($get(NoGoldValue::FIELD), $get('invoicetype'), $old) !== NoGoldValue::active($get(NoGoldValue::FIELD), $get('invoicetype'), $get('invoicehedgetype'));
+                    self::recomputeAll($get, $set, $math, $flips);
                 }),
 
             'invoicetax' => Select::make('invoicetax')
@@ -298,8 +300,11 @@ class InvoiceForm
             // Added after the port, as on the bill form: connect / disconnect the navbar karat rates
             // (typed by hand or synced from the online feed) for this invoice only. Off ("Manual"),
             // every line prices from Rate (Ounce) above. Not stored on tbl_invoice.
-            // wholesale, Unfix W/O Hedge: leave the gold value out of the lines (App\Support\NoGoldValue)
-            NoGoldValue::FIELD => NoGoldValueToggle::make('invoicetype', 'invoicehedgetype', fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math)),
+            // wholesale, Unfix W/O Hedge: leave the gold value out of the lines (App\Support\NoGoldValue); the normal
+            // edit of an invoice saved so has no switch, but prices its lines the same way
+            NoGoldValue::FIELD => $wholesale
+                ? NoGoldValueToggle::make('invoicetype', 'invoicehedgetype', fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math))
+                : Hidden::make(NoGoldValue::FIELD)->default(0),
 
             'karatrates' => KaratRatesToggle::make(fn (Get $get, Set $set) => self::recomputeAll($get, $set, $math))
                 ->hidden(fn ($livewire) => self::nonGoldMetal($livewire) !== null)
@@ -821,8 +826,12 @@ class InvoiceForm
         }
     }
 
-    /** Recompute every row after a header change (rate, tax, exchange rate, party). */
-    public static function recomputeAll(Get $get, Set $set, string $math): void
+    /**
+     * Recompute every row after a header change (rate, tax, exchange rate, party).
+     *
+     * @param  bool  $keepMaking  the normal edit of an invoice saved without its gold value changed to Fix / Hedge (or back): InvoiceMath::keepMaking()
+     */
+    public static function recomputeAll(Get $get, Set $set, string $math, bool $keepMaking = false): void
     {
         $header = InvoiceMath::header([
             // a non-gold invoice: its lines at its own metal rate (App\Support\InvoiceMetalRate; null on Gold / Mixed)
@@ -838,7 +847,9 @@ class InvoiceForm
             NoGoldValue::FIELD => $get(NoGoldValue::FIELD),
         ]);
 
-        $set('items', InvoiceMath::recomputeLines($get('items') ?? [], $header, $math));
+        $set('items', $keepMaking
+            ? InvoiceMath::keepMaking($get('items') ?? [], $header)
+            : InvoiceMath::recomputeLines($get('items') ?? [], $header, $math));
     }
 
     protected static function headerFromRow(Get $get): array
