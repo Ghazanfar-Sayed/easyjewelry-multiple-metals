@@ -189,6 +189,10 @@ class JournalsTable
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (Journal $record) => JournalAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
+                // the printable journal voucher (journal.print; somebody else's entry only with "documents of all users")
+                LegacyList::printLink(fn (Journal $record) => route('admin.print.journal', ['id' => $record->id]))
+                    ->tooltip('Print voucher')
+                    ->visible(fn (Journal $record) => Legacy::seesAllUsers() || (int) $record->creator === Legacy::userId()),
                 ViewAction::make()->color('info'),
                 EditAction::make()->color('warning')
                     ->hidden(fn (Journal $record) => self::locked($record)),

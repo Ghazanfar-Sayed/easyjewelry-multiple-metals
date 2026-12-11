@@ -144,6 +144,7 @@
                     <th>Editor</th>
                     <th>Branch</th>
 
+                    <th>Print</th>
                     <th>View</th>
                     <th>Edit</th>
                     <th>Delete</th>
@@ -180,6 +181,11 @@
                     <td><b>{{ $entry['branch_name'] }}</b></td>
 
 
+                    <td>
+                            @if ($entry['can_print'])
+                            <a type="button" href="{{ url('/journalprint?id='.$entry['key']) }}" target="_blank" class="btn btn-success btnprintviewjournal" style="width:100%" title="Print voucher"><i style="color:#ffffff" class="fas fa-print"></i></a>
+                            @endif
+                            </td>
                     <td>
                             <a type="button" href="{{ url('/viewjournal?id='.$entry['key']) }}" class="btn btn-primary btnviewviewjournal" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
                             @if ($role == 1)
@@ -245,7 +251,7 @@ $(document).ready (function (){
         dom: 'Brtip',
         "order": [0,'desc'],
         "pageLength": 50,
-        "columnDefs": [{ "orderable": false, "targets": [2, 8, 9, 10] }],
+        "columnDefs": [{ "orderable": false, "targets": [2, 8, 9, 10, 11] }],
         "language": { "emptyTable": "No matching posted journals. Try another date range or Clear the filters." },
         buttons: [
     { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: exportOptions, title: 'Journals'  },

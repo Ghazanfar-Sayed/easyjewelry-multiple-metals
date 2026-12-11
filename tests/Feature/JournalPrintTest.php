@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\Journals\Pages\ListJournals;
 use App\Filament\Resources\Journals\Pages\ViewJournal;
+use App\Models\Journal;
 use App\Models\User;
 use App\Services\JournalEntryService;
 use App\Services\SiteConfig;
@@ -117,6 +119,31 @@ class JournalPrintTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Livewire::actingAs($this->admin)->test(ViewJournal::class, ['record' => $entryNo])
             ->assertActionHasUrl('print', route('admin.print.journal', $entryNo));
+    }
+
+    public function test_the_journals_list_of_both_uis_prints_each_row(): void
+    {
+        $user = $this->userWith('viewjournal.php,viewjournals.php,journalprint.php', ['journal.view', 'journal.print']);
+        $own = $this->create([['A', 100, null], ['C', null, 100]], ['date' => date('d/m/Y')], (int) $user->userid);
+        $other = $this->create([['A', 60, null], ['C', null, 60]], ['date' => date('d/m/Y')]);
+        $link = fn (int $entry) => 'href="'.url('/journalprint?id='.$entry).'"';
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $this->get('/viewjournals?fromdate=&todate=')->assertOk()->assertSee($link($own), false)->assertSee($link($other), false);
+        Livewire::actingAs($this->admin)->test(ListJournals::class)
+            ->assertTableActionHasUrl('print', route('admin.print.journal', $own), Journal::findOrFail($own))
+            ->assertTableActionVisible('print', Journal::findOrFail($other));
+
+        // a role prints its own entries; without journal.print nobody's
+        $viewer = $this->userWith('viewjournal.php,viewjournals.php', ['journal.view', 'documents.all_users']);
+        foreach ([[$user, true], [$viewer, false]] as [$who, $prints]) {
+            $page = $this->actingAs($who)->get('/viewjournals?fromdate=&todate=')->assertOk()->assertDontSee($link($other), false);
+            $prints ? $page->assertSee($link($own), false) : $page->assertDontSee($link($own), false);
+            $list = Livewire::actingAs($who)->test(ListJournals::class);
+            $prints ? $list->assertTableActionVisible('print', Journal::findOrFail($own)) : $list->assertTableActionHidden('print', Journal::findOrFail($own));
+        }
+        $this->actingAs($user);
+        Livewire::test(ListJournals::class)->assertTableActionHidden('print', Journal::findOrFail($other));
     }
 
     public function test_a_foreign_currency_entry_shows_the_home_total(): void

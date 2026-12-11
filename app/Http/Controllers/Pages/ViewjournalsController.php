@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Services\CorporateTaxService;
 use App\Services\JournalEntryService;
 use App\Support\Legacy;
+use App\Support\LegacyAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -102,6 +103,8 @@ class ViewjournalsController extends PageController
                 'base_debit' => round($debit * $rate, $amount_accuracy),
                 'base_credit' => round($credit * $rate, $amount_accuracy),
                 'creator_name' => (string) fetchusername($first->creator),
+                // the row's Print button: journal.print, on the user's own entries or with "documents of all users" (as /journalprint)
+                'can_print' => LegacyAccess::can('journal.print') && (Legacy::seesAllUsers() || (int) $first->creator === Legacy::userId()),
                 'created_at' => (string) $first->created_at,
                 'editor_name' => (int) ($first->editor ?? 0) !== 0 ? (string) fetchusername($first->editor) : '',
                 'edited_at' => ($edited === '' || str_starts_with($edited, '0000')) ? null : $edited,
