@@ -289,6 +289,23 @@ class BillMetalFilamentTest extends TestCase
 
     // ------------------------------------------------------------------ the list
 
+    public function test_the_bills_list_hides_its_optional_columns_until_they_are_turned_on(): void
+    {
+        $optional = ['billrefnumber', 'totalquantity', 'totalgweight', 'totalmaking', 'total', 'purchaser', 'creator', 'attachments'];
+        $bill = Bill::query()->findOrFail(BillWriter::create(['metal_type_id' => Metal::GOLD] + $this->panelBill($this->supplier($this->mixedBranch), $this->mixedBranch, [$this->item['gold']]), (int) $this->admin->userid)['id']);
+        $ref = 'REF-'.uniqid();
+        DB::table('tbl_bill')->where('id', $bill->getKey())->update(['billrefnumber' => $ref]);
+        $shown = fn ($list) => array_values(array_intersect($optional, array_keys($list->instance()->getTable()->getVisibleColumns())));
+
+        // off by default; a bill is still found by its hidden Bill Ref
+        $list = Livewire::test(ListBills::class)->searchTable($ref)->assertCanSeeTableRecords([$bill]);
+        $this->assertSame([], $shown($list));
+
+        // the Columns menu turns each of them on
+        $list->call('applyTableColumnManager', array_map(fn (array $column) => ['isToggled' => true] + $column, $list->instance()->tableColumns));
+        $this->assertSame($optional, $shown($list));
+    }
+
     public function test_the_bills_list_has_a_metal_column_and_filter(): void
     {
         $supplier = $this->supplier($this->mixedBranch);

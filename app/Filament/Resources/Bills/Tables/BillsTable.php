@@ -139,35 +139,36 @@ class BillsTable
             })
             ->defaultSort('date', 'desc')
             ->striped()
+            // the columns toggled off by default are turned on from the table's Columns menu
             ->columns([
                 LegacyList::dateColumn(),
                 LegacyList::fixUnfixColumn('billtype'),
                 TextColumn::make('id')->label('Bill ID')->sortable()->searchable()->weight('bold'),
                 VoidActions::statusColumn(),
-                TextColumn::make('billrefnumber')->label('Bill Ref')->searchable(),
+                TextColumn::make('billrefnumber')->label('Bill Ref')->searchable()->toggleable(isToggledHiddenByDefault: true), // still found by the search while hidden
                 LegacyList::partyColumn(),
                 // App\Support\DocumentMetal: the bill's one metal ("Mixed" for an old bill of several), when the
                 // user's branch trades more than one metal (as the Metal column of Barcodes / Loans)
                 TextColumn::make('metal_type_id')->label('Metal')
                     ->state(fn (Bill $record) => DocumentMetal::label($record->metal_type_id))
                     ->visible(fn () => MetalDocumentSplit::shown(Legacy::sessionBranch())),
-                LegacyList::quantityColumn()
+                LegacyList::quantityColumn()->toggleable(isToggledHiddenByDefault: true)
                     ->summarize(Sum::make()->label('Grand total')->numeric(decimalPlaces: 0)),
-                LegacyList::weightColumn('totalgweight', 'Total G.Weight')
+                LegacyList::weightColumn('totalgweight', 'Total G.Weight')->toggleable(isToggledHiddenByDefault: true)
                     ->summarize(Sum::make()->label('Grand total')->numeric(decimalPlaces: $weightAccuracy)),
                 LegacyList::weightColumn('totalpweight', 'Total P.Weight')
                     ->summarize(Sum::make()->label('Grand total')->numeric(decimalPlaces: $weightAccuracy)),
-                LegacyList::moneyColumn('totalmaking', 'Total Making')
+                LegacyList::moneyColumn('totalmaking', 'Total Making')->toggleable(isToggledHiddenByDefault: true)
                     ->summarize(Sum::make()->label('Grand total')->numeric(decimalPlaces: $amountAccuracy)),
-                LegacyList::moneyColumn('total', 'Total Amount')
+                LegacyList::moneyColumn('total', 'Total Amount')->toggleable(isToggledHiddenByDefault: true)
                     ->summarize(Sum::make()->label('Grand total')->numeric(decimalPlaces: $amountAccuracy)),
                 LegacyList::barcodingStatusColumn(self::IN_TYPE),
-                LegacyList::userColumn('purchaser', 'Purchaser', bold: true),
-                LegacyList::userColumn('creator', 'Creator'),
+                LegacyList::userColumn('purchaser', 'Purchaser', bold: true)->toggleable(isToggledHiddenByDefault: true),
+                LegacyList::userColumn('creator', 'Creator')->toggleable(isToggledHiddenByDefault: true),
                 LegacyList::branchColumn(),
                 LegacyList::timestampColumn('created_at', 'Created'),
                 LegacyList::timestampColumn('edited_at', 'Edited'),
-                LegacyList::attachmentColumn('bills'),
+                LegacyList::attachmentColumn('bills')->toggleable(isToggledHiddenByDefault: true),
                 EInvoiceActions::statusColumn('bill'), // e-invoicing register (B2): Draft / Due soon / OVERDUE / Posted
             ])
             ->filters([

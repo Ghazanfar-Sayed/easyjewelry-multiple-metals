@@ -383,6 +383,23 @@ class InvoiceMetalFilamentTest extends TestCase
 
     // ------------------------------------------------------------------ the list and the print
 
+    public function test_the_invoices_list_hides_its_optional_columns_until_they_are_turned_on(): void
+    {
+        $optional = ['invoicerefnumber', 'items', 'totalquantity', 'totalgweight', 'salesman', 'creator', 'branch', 'attachments'];
+        $invoice = Invoice::query()->findOrFail(InvoiceSaver::create($this->panelData([['gold', 5000]], ['metal_type_id' => Metal::GOLD]), InvoiceMath::RETAIL));
+        $ref = 'REF-'.uniqid();
+        DB::table('tbl_invoice')->where('id', $invoice->getKey())->update(['invoicerefnumber' => $ref]);
+        $shown = fn ($list) => array_values(array_intersect($optional, array_keys($list->instance()->getTable()->getVisibleColumns())));
+
+        // off by default; an invoice is still found by its hidden Invoice Ref
+        $list = Livewire::test(ListInvoices::class)->searchTable($ref)->assertCanSeeTableRecords([$invoice]);
+        $this->assertSame([], $shown($list));
+
+        // the Columns menu turns each of them on
+        $list->call('applyTableColumnManager', array_map(fn (array $column) => ['isToggled' => true] + $column, $list->instance()->tableColumns));
+        $this->assertSame($optional, $shown($list));
+    }
+
     public function test_the_invoices_list_has_a_metal_column_and_filter(): void
     {
         $silver = Invoice::query()->findOrFail(InvoiceSaver::create($this->panelData([['silver', 1000]], ['metal_type_id' => $this->silver, 'metal_rate' => '4']), InvoiceMath::RETAIL));

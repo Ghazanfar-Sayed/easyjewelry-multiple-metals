@@ -63,6 +63,7 @@ class InvoicesTable
             })
             ->defaultSort('date', 'desc')
             ->striped()
+            // the columns toggled off by default are turned on from the table's Columns menu
             ->columns([
                 LegacyList::dateColumn(),
                 LegacyList::fixUnfixColumn('invoicetype'),
@@ -74,29 +75,29 @@ class InvoicesTable
                     ->color(fn ($state) => (int) $state === 2 ? 'gray' : 'success'),
                 TextColumn::make('id')->label('Invoice ID')->sortable()->searchable()->weight('bold'),
                 VoidActions::statusColumn(),
-                TextColumn::make('invoicerefnumber')->label('Invoice Ref')->searchable(),
+                TextColumn::make('invoicerefnumber')->label('Invoice Ref')->searchable()->toggleable(isToggledHiddenByDefault: true), // still found by the search while hidden
                 LegacyList::partyColumn(),
                 // App\Support\DocumentMetal: the invoice's one metal ("Mixed" for an old invoice of several), when the
                 // user's branch trades more than one metal (as the Metal column of Bills)
                 TextColumn::make('metal_type_id')->label('Metal')
                     ->state(fn (Invoice $record) => DocumentMetal::label($record->metal_type_id))
                     ->visible(fn () => MetalDocumentSplit::shown(Legacy::sessionBranch())),
-                TextColumn::make('items')->label('Items')->wrap()
+                TextColumn::make('items')->label('Items')->wrap()->toggleable(isToggledHiddenByDefault: true)
                     ->state(fn (Invoice $record) => self::items($record)),
-                LegacyList::quantityColumn(),
-                LegacyList::weightColumn('totalgweight', 'Total G.Weight'),
+                LegacyList::quantityColumn()->toggleable(isToggledHiddenByDefault: true),
+                LegacyList::weightColumn('totalgweight', 'Total G.Weight')->toggleable(isToggledHiddenByDefault: true),
                 LegacyList::weightColumn('totalpweight', 'Total P.Weight'),
                 LegacyList::moneyColumn('totalmaking', 'Total Making'),
                 LegacyList::moneyColumn('total', 'Total Amount'),
                 TextColumn::make('paid')->label('Paid')->badge()->toggleable(isToggledHiddenByDefault: true)
                     ->formatStateUsing(fn ($state) => (int) $state === 1 ? 'Paid' : 'Unpaid')
                     ->color(fn ($state) => (int) $state === 1 ? 'success' : 'warning'),
-                LegacyList::salesmanColumn(),
-                LegacyList::userColumn('creator', 'Creator'),
-                LegacyList::branchColumn(),
+                LegacyList::salesmanColumn()->toggleable(isToggledHiddenByDefault: true),
+                LegacyList::userColumn('creator', 'Creator')->toggleable(isToggledHiddenByDefault: true),
+                LegacyList::branchColumn()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Created At')->sortable()->toggleable(),
                 TextColumn::make('edited_at')->label('Edited At')->sortable()->toggleable(),
-                LegacyList::attachmentColumn('invoices'),
+                LegacyList::attachmentColumn('invoices')->toggleable(isToggledHiddenByDefault: true),
                 EInvoiceActions::statusColumn('invoice'), // e-invoicing register (B2): Draft / Due soon / OVERDUE / Posted
             ])
             ->filters([
