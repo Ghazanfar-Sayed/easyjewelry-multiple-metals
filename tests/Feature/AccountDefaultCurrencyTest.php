@@ -29,7 +29,7 @@ class AccountDefaultCurrencyTest extends TestCase
         DB::beginTransaction();
 
         // a non-AED currency listed BEFORE AED, so "first option" would be wrong
-        DB::table('tbl_currency')->where('currency_abbreviation', 'AED')->delete();
+        DB::table('tbl_currency')->whereIn('currency_abbreviation', ['AED', 'USD'])->delete();
         DB::table('tbl_currency')->insert(['currency_abbreviation' => 'USD', 'exchange_rate' => 3.6725, 'primary_currency' => 0]);
         $this->aed = (int) DB::table('tbl_currency')->insertGetId(['currency_abbreviation' => 'AED', 'exchange_rate' => 1, 'primary_currency' => 1]);
 
