@@ -36,9 +36,14 @@ use UnitEnum;
  *
  * Reproduced exactly: the opening balance from fetchaccountbal($id, null, <day before
  * fromdate>), every ledger row in the legacy order (cheques out/in, currency transactions,
- * bank transfers, loans given and repaid, journals), the running balance the legacy page
- * computed in JavaScript (previous + credit - debit) and the closing balance of the <tfoot>
+ * bank transfers, loans given and repaid, journals) and the closing balance of the <tfoot>
  * (fetchaccountbal($id, $fromdate, $todate)).
+ *
+ * Changed from the legacy page (2026-12-12): the legacy put money coming INTO the account in
+ * Credit and money going out in Debit (previous + credit - debit), the opposite of the General
+ * Ledger and of the opening row. Each row now sits on its accounting side, as in the General
+ * Ledger: a receipt into a bank is a Debit, a payment out of it a Credit, and the running balance
+ * is previous + debit - credit. The balances themselves are unchanged.
  */
 class AccountStatement extends Page implements HasTable
 {
@@ -256,7 +261,7 @@ class AccountStatement extends Page implements HasTable
 
     /**
      * AccountstatementController::index() without the view, plus the running balance the
-     * legacy page computed in the browser (previous + credit - debit).
+     * page shows (previous + debit − credit; credit − debit on Premium & Discount).
      *
      * @return array<string, mixed>
      */
@@ -301,17 +306,17 @@ class AccountStatement extends Page implements HasTable
 
         $ledger = self::ledgerRows($id, $range);
 
-        // By date and time (the opening row leads), then the page walks the sorted rows:
-        // balance = previous + (credit - debit).
-        $ledger = sort_chronologically($ledger);
+        // By date and time (the opening row leads), then the page walks the sorted rows.
+        // ledgerRows() keeps the legacy sides (money in = credit); every row goes on its accounting side,
+        // as in the General Ledger: money in = Debit, money out = Credit, balance = previous + debit − credit.
+        $ledger = array_map(fn (array $r): array => array_merge($r, [
+            'currency_debit' => $r['currency_credit'] ?? 0, 'currency_credit' => $r['currency_debit'] ?? 0,
+        ]), sort_chronologically($ledger));
 
         // Premium & Discount prints sell − buy: a Sell premium in Credit, a Buy premium in Debit, the balance credit-positive
         $creditPositive = Account::isPremiumDiscount($rowaccount);
         if ($creditPositive) {
-            [$currency_debit, $currency_credit, $currency_balance] = [$currency_credit, $currency_debit, Account::capital($currency_balance)];
-            $ledger = array_map(fn (array $r): array => array_merge($r, [
-                'currency_debit' => $r['currency_credit'] ?? 0, 'currency_credit' => $r['currency_debit'] ?? 0,
-            ]), $ledger);
+            $currency_balance = Account::capital($currency_balance);
         }
 
         $rows = [];
@@ -330,7 +335,8 @@ class AccountStatement extends Page implements HasTable
 
         $run = $currency_balance;
         foreach ($ledger as $r) {
-            $run = round($run + ((float) $r['currency_credit'] - (float) $r['currency_debit']), $amount_accuracy);
+            $move = (float) $r['currency_debit'] - (float) $r['currency_credit'];
+            $run = round($run + ($creditPositive ? -$move : $move), $amount_accuracy);
             $r['currency_balance'] = $run;
             $r['currencyabb'] = $currencyabb;
             $rows[] = $r;

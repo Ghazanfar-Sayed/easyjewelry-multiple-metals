@@ -208,7 +208,9 @@ $(document).ready (function (){
        var currencycredit = tr.find(".currencycredit").text().replace($(".accountcurrency").val(), "").replaceAll(",","");
 
 
-       var currencybalance = (Number(prevbalancecurrency) + ( Number(currencycredit) - Number(currencydebit)  ) ).toFixed(amount_accuracy)
+       // previous + debit − credit (Premium & Discount: previous + credit − debit, sell − buy)
+       var currencymove = Number(currencydebit) - Number(currencycredit);
+       var currencybalance = (Number(prevbalancecurrency) + ({{ $creditPositive ? '-1' : '1' }} * currencymove)).toFixed(amount_accuracy)
 
 
 
