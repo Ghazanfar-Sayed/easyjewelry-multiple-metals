@@ -106,7 +106,8 @@ class MoneyVoucherPrintTest extends TestCase
             $this->get($url)->assertOk()
                 ->assertSee('Cheque Voucher')->assertSee('CHQ-'.$id)
                 ->assertSee($this->tag.' Bank')->assertSee($this->tag.' Rent')->assertSee($this->tag.' line')->assertSee($this->tag.' memo')
-                ->assertSee('1,000.00')->assertSee('50.00')->assertSee('1,050.00')->assertSee('One thousand fifty');
+                ->assertSee('1,000.00')->assertSee('50.00')->assertSee('1,050.00')->assertSee('One thousand fifty')
+                ->assertSee('Customer Signature')->assertSee('Authorized Signatory');
         }
         $this->assertSame(2, DB::table('tbl_cheque_audit')->where(['cheque_id' => $id, 'action' => 'Printed'])->count());
     }
@@ -129,7 +130,8 @@ class MoneyVoucherPrintTest extends TestCase
                 ->assertSee('Bank Transfer Voucher')->assertSee('BT-'.$id)
                 ->assertSee($this->tag.' Dollars')->assertSee($this->tag.' Bank')->assertSee($this->tag.' move')
                 ->assertSee('1,000.00 MVU')->assertSee('3,500.00 ')->assertSee('Exchange Rate')->assertSee('3.5')
-                ->assertSee('One thousand MVU');
+                ->assertSee('One thousand MVU')
+                ->assertSee('Customer Signature')->assertSee('Authorized Signatory');
         }
         $this->assertSame(2, DB::table('tbl_bank_transfer_audit')->where(['bank_transfer_id' => $id, 'action' => 'Printed'])->count());
     }

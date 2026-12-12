@@ -97,6 +97,22 @@
     <br>
     <br>
 
+    <div class="row">
+
+        <div class="column" style="width:50%">
+            <b>{{ pt('Customer Signature: _________________________________') }}</b>
+        </div>
+
+        <div class="column" style="width:50%">
+            <b>{{ pt('Authorized Signatory: _________________________________') }}</b>
+        </div>
+
+    </div>
+
+    <br>
+    <br>
+    <br>
+
     <hr>
 
     <div class="row" style="text-align:center">
