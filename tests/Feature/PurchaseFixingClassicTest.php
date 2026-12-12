@@ -337,6 +337,36 @@ class PurchaseFixingClassicTest extends TestCase
         ];
     }
 
+    /**
+     * The print (owner's marked-up sheet, 2026-12-12): "Purchase Fixing Voucher" for a Buy, "Sales Fixing Voucher" for a
+     * Sell; the empty Reference / Terms rows, Add. Charges, payments and Outstanding are left out; the Notes say what the
+     * party is credited and debited with, in money and in grams.
+     */
+    public function test_the_print_is_a_purchase_or_a_sales_fixing_voucher_with_its_entries(): void
+    {
+        $this->postFixing(['referencenumber' => ''])->assertRedirect('/viewpurchasefixings');
+        $buy = $this->fixingRow();
+        $grams = number_format((float) $buy->pure_weight, (int) cfg('weight_accuracy')).' GMS';
+        $money = 'AED '.number_format((float) $buy->net_amount, (int) cfg('amount_accuracy'));
+
+        foreach (['/purchasefixingprint?id='.$buy->id, route('admin.print.purchase-fixing', $buy->id)] as $url) {
+            $this->get($url)->assertOk()
+                ->assertSee('Purchase Fixing Voucher')->assertDontSee('Sales Fixing Voucher')->assertDontSee('Fixing &amp; Premium', false)
+                ->assertDontSee('Reference No')->assertDontSee('Terms of Payment')->assertDontSee('Add. Charges')
+                ->assertDontSee('Cash Payment')->assertDontSee('Other Payment')->assertDontSee('Outstanding')
+                ->assertSee('Net Amount')->assertSee('Total Amount')
+                // a Buy credits the supplier with the money and debits them with the grams
+                ->assertSeeInOrder(['Credited', 'PFC Supplier', $money, 'Debited', 'PFC Supplier', $grams], false);
+        }
+
+        $this->postFixing(['position' => 2, 'referencenumber' => 'PFC-REF-2'])->assertRedirect('/viewpurchasefixings');
+        $sell = $this->fixingRow();
+        $this->get('/purchasefixingprint?id='.$sell->id)->assertOk()
+            ->assertSee('Sales Fixing Voucher')->assertSee('SFS-'.$sell->id)
+            ->assertSee('Reference No')->assertSee('PFC-REF-2') // a filled reference still prints
+            ->assertSeeInOrder(['Credited', 'PFC Supplier', $grams, 'Debited', 'PFC Supplier', $money], false);
+    }
+
     /** The list page shows the saved voucher with its PFS number and delete works (type 45). */
     public function test_the_list_and_delete(): void
     {

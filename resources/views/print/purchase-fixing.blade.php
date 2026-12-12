@@ -2,7 +2,10 @@
      (new, no legacy file). Header, party block, stamp and signatures like the other vouchers (the
      fixing hedge voucher / currency receipt): wide logo, company name, address, contacts and TRN.
      print.layout, no CDN, pt()/pdate() labels, logical CSS so the sheet mirrors itself right to left.
-     Negative amounts print in parentheses, like the reference screenshot's Rounding "(0.32)". --}}
+     Negative amounts print in parentheses, like the reference screenshot's Rounding "(0.32)".
+     Owner's marked-up print (2026-12-12): titled "Purchase Fixing Voucher" (Buy) / "Sales Fixing Voucher" (Sell);
+     Reference / Terms / Due Date, Add. Charges, the payments and Outstanding print only when they hold something;
+     the Notes say what the voucher credits and debits the party with, in money and in grams. --}}
 @extends('print.layout')
 @use('App\Support\PrintLocale')
 
@@ -26,6 +29,26 @@
     $stamppath = (int) $rowfixing->branch === 1 ? 'logo' : (in_array((int) $rowfixing->branch, [2, 3, 4], true) ? 'logo1' : 'logo');
     $words = trim((string) PrintLocale::spellout()->format(round(abs((float) $rowfixing->net_amount), (int) $amount_accuracy)));
     $baseAbb = $pfAbb(1);
+
+    // the totals, two per row; a row the voucher leaves at nothing is not printed
+    $pfPaid = abs((float) $rowfixing->cash_payment) + abs((float) $rowfixing->other_payment) > 0;
+    $pfTotals = array_values(array_filter([
+        ['Gross Amount', $rowfixing->gross_amount, false, true],
+        ['Rounding', $rowfixing->rounding, false, true],
+        ['Discount', $rowfixing->discount, false, true],
+        ['Add. Charges', $rowfixing->additional_charges, false, abs((float) $rowfixing->additional_charges) > 0],
+        ['Net Amount', $rowfixing->net_amount, true, true],
+        ['Total Amount', $rowfixing->total, true, true],
+        ['Cash Payment', $rowfixing->cash_payment, false, $pfPaid],
+        ['Other Payment', $rowfixing->other_payment, false, $pfPaid],
+        ['Outstanding', $rowfixing->outstanding, true, $pfPaid],
+    ], fn (array $t) => $t[3]));
+
+    // what the voucher posts on the party (App\Support\PurchaseFixingHedge + PurchaseFixingPremium): a Buy credits the
+    // supplier with the net amount and debits them with the pure grams; a Sell the other way round
+    $pfMoneyLine = $baseAbb.' '.$pfMoney($rowfixing->net_amount);
+    $pfGramsLine = $pfWeight($rowfixing->pure_weight).' '.pt('GMS').' '.\App\Support\DocumentMetal::label($rowfixing->metal_type_id);
+    $pfParty = trim((string) ($rowparty->party_name ?? ''));
 @endphp
 
 @section('title'){{ $number }}@endsection
@@ -116,7 +139,11 @@
     .pf-words { display: flex; gap: 6mm; justify-content: space-between; margin-top: 3mm; font-size: 9pt; }
     .pf-words .net { white-space: nowrap; font-weight: bold; }
     .pf-words .net span { display: inline-block; min-width: 32mm; text-align: end; border-bottom: 3px double #111; margin-inline-start: 3mm; }
-    .pf-notes { margin-top: 2mm; font-size: 9pt; }
+    .pf-notes { margin-top: 3mm; font-size: 9pt; }
+    .pf-entries { border-collapse: collapse; margin-top: 1.5mm; min-width: 60%; }
+    .pf-entries th, .pf-entries td { padding: .8mm 3mm .8mm 0; text-align: start; font-size: 9pt; }
+    .pf-entries tr:first-child th { font-size: 8pt; color: #444; border-bottom: 1px solid #111; }
+    .pf-entries td { text-align: end; white-space: nowrap; }
 
     .pf-signs { margin-top: auto; padding-top: 8mm; }
     .pf-for { text-align: end; font-size: 9pt; position: relative; min-height: 18mm; }
@@ -141,7 +168,7 @@
                     @if (trim((string) $address) !== '')<div>{{ $address }}</div>@endif
                     @if ($contacts !== [])<div>{{ implode(', ', $contacts) }}</div>@endif
                     @if (trim((string) cfg('trn')) !== '')<div>{{ pt('TRN No') }}: {{ cfg('trn') }}</div>@endif
-                    <div class="title">{{ pt('Fixing & Premium') }}</div>
+                    <div class="title">{{ pt($sell ? 'Sales Fixing Voucher' : 'Purchase Fixing Voucher') }}</div>
                 </div>
             </div>
             <hr class="pf-rule">
@@ -171,18 +198,22 @@
             </div>
 
             <table class="pf-table">
+                @if (trim((string) ($rowfixing->reference_number ?? '')) !== '' || $rowfixing->reference_date)
                 <tr>
                     <th>{{ pt('Reference No') }}</th>
                     <td>{{ $rowfixing->reference_number ?? '' }}</td>
                     <th>{{ pt('Reference Date') }}</th>
                     <td>{{ $rowfixing->reference_date ? pdate($rowfixing->reference_date) : '' }}</td>
                 </tr>
+                @endif
+                @if (trim((string) ($rowfixing->terms_of_payment ?? '')) !== '' || $rowfixing->due_date)
                 <tr>
                     <th>{{ pt('Terms of Payment') }}</th>
                     <td>{{ $rowfixing->terms_of_payment ?? '' }}</td>
                     <th>{{ pt('Due Date') }}</th>
                     <td>{{ $rowfixing->due_date ? pdate($rowfixing->due_date) : '' }}</td>
                 </tr>
+                @endif
                 <tr>
                     <th>{{ pt('Currency') }}</th>
                     <td colspan="3">{{ $pfAbb($rowfixing->currency) }} @ {{ $pfExch($rowfixing->exchangerate) }}</td>
@@ -222,34 +253,14 @@
             </table>
 
             <table class="pf-table">
+                @foreach (array_chunk($pfTotals, 2) as $pfRow)
                 <tr>
-                    <th>{{ pt('Gross Amount') }} ({{ $baseAbb }})</th>
-                    <td>{{ $pfMoney($rowfixing->gross_amount) }}</td>
-                    <th>{{ pt('Rounding') }} ({{ $baseAbb }})</th>
-                    <td>{{ $pfMoney($rowfixing->rounding) }}</td>
+                    @foreach ($pfRow as [$pfLabel, $pfValue, $pfBold])
+                    <th>{{ pt($pfLabel) }} ({{ $baseAbb }})</th>
+                    <td @if (count($pfRow) === 1) colspan="3" @endif>@if ($pfBold)<b>{{ $pfMoney($pfValue) }}</b>@else{{ $pfMoney($pfValue) }}@endif</td>
+                    @endforeach
                 </tr>
-                <tr>
-                    <th>{{ pt('Discount') }} ({{ $baseAbb }})</th>
-                    <td>{{ $pfMoney($rowfixing->discount) }}</td>
-                    <th>{{ pt('Add. Charges') }} ({{ $baseAbb }})</th>
-                    <td>{{ $pfMoney($rowfixing->additional_charges) }}</td>
-                </tr>
-                <tr>
-                    <th>{{ pt('Net Amount') }} ({{ $baseAbb }})</th>
-                    <td><b>{{ $pfMoney($rowfixing->net_amount) }}</b></td>
-                    <th>{{ pt('Total Amount') }} ({{ $baseAbb }})</th>
-                    <td><b>{{ $pfMoney($rowfixing->total) }}</b></td>
-                </tr>
-                <tr>
-                    <th>{{ pt('Cash Payment') }} ({{ $baseAbb }})</th>
-                    <td>{{ $pfMoney($rowfixing->cash_payment) }}</td>
-                    <th>{{ pt('Other Payment') }} ({{ $baseAbb }})</th>
-                    <td>{{ $pfMoney($rowfixing->other_payment) }}</td>
-                </tr>
-                <tr>
-                    <th>{{ pt('Outstanding') }} ({{ $baseAbb }})</th>
-                    <td colspan="3"><b>{{ $pfMoney($rowfixing->outstanding) }}</b></td>
-                </tr>
+                @endforeach
             </table>
 
             <div class="pf-words">
@@ -257,9 +268,22 @@
                 <div class="net">{{ pt('Net Amount') }} <span>{{ $pfMoney($rowfixing->net_amount) }}</span></div>
             </div>
 
-            @if ($rowfixing->memo)
-                <div class="pf-notes"><b>{{ pt('Notes') }}:</b> {{ $rowfixing->memo }}</div>
-            @endif
+            <div class="pf-notes">
+                <b>{{ pt('Notes') }}:</b>@if ($rowfixing->memo) {{ $rowfixing->memo }}@endif
+                <table class="pf-entries">
+                    <tr><th></th><th>{{ pt('Amount') }}</th><th>{{ pt('Quantity') }}</th></tr>
+                    <tr>
+                        <th>{{ pt('Credited') }} &mdash; {{ $pfParty }}</th>
+                        <td>{{ $sell ? '—' : $pfMoneyLine }}</td>
+                        <td>{{ $sell ? $pfGramsLine : '—' }}</td>
+                    </tr>
+                    <tr>
+                        <th>{{ pt('Debited') }} &mdash; {{ $pfParty }}</th>
+                        <td>{{ $sell ? $pfMoneyLine : '—' }}</td>
+                        <td>{{ $sell ? '—' : $pfGramsLine }}</td>
+                    </tr>
+                </table>
+            </div>
 
             {{-- signatures --}}
             <div class="pf-signs">
