@@ -49,7 +49,7 @@ class MoneyVoucherPrintTest extends TestCase
         DB::beginTransaction();
         $this->admin = User::where('role', 1)->firstOrFail();
         $this->actingAs($this->admin);
-        DB::table('tbl_config')->where('id', 1)->update(['amount_accuracy' => 2]);
+        DB::table('tbl_config')->where('id', 1)->update(['amount_accuracy' => 2, 'classic_ui' => 1]); // Classic pages need Settings > Classic UI on
         app(SiteConfig::class)->refresh();
 
         $this->branch = (int) DB::table('tbl_branch')->orderBy('id')->value('id');

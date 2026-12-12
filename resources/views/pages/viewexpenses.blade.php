@@ -60,6 +60,7 @@
 
                     <th>Memo</th>
                     <th>Amount</th>
+                    <th>Exchange Rate</th>
                     <th>Creator</th>
                     <th>Editor</th>
                     <th>Branch</th>
@@ -85,6 +86,8 @@
                     <td>{{ fetchpartyname($rowexpense->party) }}</td>
                     <td>{{ $rowexpense->memo }}</td>
                     <td>{{ number_format((float) $rowexpense->total, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowexpense->currency) }}</b></td>
+                    {{-- the rate saved with the cheque (its currency -> AED); none on a cheque saved without one --}}
+                    <td>{{ (float) $rowexpense->exchangerate > 0 ? number_format((float) $rowexpense->exchangerate, (int) cfg('exchange_rate_accuracy', 4)) : '—' }}</td>
                     <td><b>{{ fetchusername($rowexpense->creator) }}</b>{!! $row['createdhtml'] !!}</td>
                     <td>{!! $row['editorhtml'] !!}</td>
                     <td><b>{{ fetchbranchname($rowexpense->branch) }}</b></td>
@@ -138,11 +141,11 @@ $(document).ready (function (){
         dom: 'Bfrtip',
         "order": [0,'desc'],
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Cheques'  },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]},title: 'Cheques'  },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Cheques' },
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Cheques'  },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8]}, title: 'Cheques'  }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Cheques'  },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]},title: 'Cheques'  },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Cheques' },
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Cheques'  },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: [0,1,2,3,4,5,6,7,8,9]}, title: 'Cheques'  }
 ]
     });
 

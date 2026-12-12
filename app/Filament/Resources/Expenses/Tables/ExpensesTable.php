@@ -44,6 +44,8 @@ class ExpensesTable
 
     public static function configure(Table $table): Table
     {
+        $rateAccuracy = (int) cfg('exchange_rate_accuracy', 4);
+
         return $table
             ->modifyQueryUsing(fn (Builder $query) => branch_scope($query, 'branch', Legacy::sessionBranch()))
             ->defaultSort('date', 'desc')
@@ -59,6 +61,9 @@ class ExpensesTable
                 LegacyList::partyColumn('party', 'Party'),
                 TextColumn::make('memo')->label('Memo')->searchable()->wrap(),
                 LegacyList::moneyColumn('total', 'Amount'),
+                // the rate saved with the cheque (its currency -> AED); none on a cheque saved without one
+                TextColumn::make('exchangerate')->label('Exchange Rate')->sortable()->alignEnd()
+                    ->formatStateUsing(fn ($state) => (float) $state > 0 ? number_format((float) $state, $rateAccuracy) : '—'),
                 TextColumn::make('creator')->label('Creator')->html()
                     ->state(fn (ExpenseMain $record) => new HtmlString(
                         '<b>'.e((string) fetchusername($record->creator)).'</b>'
