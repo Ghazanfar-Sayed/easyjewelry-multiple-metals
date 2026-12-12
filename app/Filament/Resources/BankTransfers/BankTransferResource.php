@@ -2,8 +2,6 @@
 
 namespace App\Filament\Resources\BankTransfers;
 
-use App\Filament\Resources\BankTransfers\Pages\CreateBankTransfer;
-use App\Filament\Resources\BankTransfers\Pages\EditBankTransfer;
 use App\Filament\Resources\BankTransfers\Pages\ListBankTransfers;
 use App\Filament\Resources\BankTransfers\Pages\ViewBankTransfer;
 use App\Filament\Resources\BankTransfers\Schemas\BankTransferForm;
@@ -58,13 +56,23 @@ class BankTransferResource extends Resource
         return BankTransfersTable::configure($table);
     }
 
+    /** The list with the Enter Transfer modal open (?action=create; the legacy entertransferbt.php links). */
+    public static function createUrl(): string
+    {
+        return static::getUrl('index', ['action' => 'create']);
+    }
+
+    /** The view page with the Edit modal open (the legacy edittransferbt.php?id= links). */
+    public static function editUrl(int|string $id): string
+    {
+        return static::getUrl('view', ['record' => $id, 'action' => 'edit']);
+    }
+
     public static function getPages(): array
     {
         return [
             'index' => ListBankTransfers::route('/'),
-            'create' => CreateBankTransfer::route('/create'),
             'view' => ViewBankTransfer::route('/{record}'),
-            'edit' => EditBankTransfer::route('/{record}/edit'),
         ];
     }
 }

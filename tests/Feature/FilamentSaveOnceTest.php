@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\BankTransfers\BankTransferResource;
-use App\Filament\Resources\BankTransfers\Pages\CreateBankTransfer;
+use App\Filament\Resources\BankTransfers\Pages\ListBankTransfers;
+use App\Filament\Resources\FixMetals\Pages\CreateFixMetal;
 use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
 use App\Filament\Support\FilamentSaveOnce;
 use App\Models\PartyType;
@@ -44,7 +44,7 @@ class FilamentSaveOnceTest extends TestCase
 
     private int $till;
 
-    /** @var array{0: int, 1: int} Two accounts of the first branch, for Enter Bank Transfer. */
+    /** @var array{0: int, 1: int} Two accounts of the first branch, for the Enter Bank Transfer pop-up. */
     private array $accounts;
 
     protected function setUp(): void
@@ -171,13 +171,77 @@ class FilamentSaveOnceTest extends TestCase
         $this->assertSame(1, DB::table('tbl_party')->where('contact_number', self::PHONE)->count());
     }
 
-    // ------------------------------------------------------------------ full pages (Enter Bank Transfer)
+    // ------------------------------------------------------------------ full pages (Fix Metal)
+
+    private function fixing(array $overrides = []): array
+    {
+        return array_merge([
+            'branch' => $this->branch, 'type' => 0, 'metalozrate' => 2000, 'date' => date('Y-m-d'),
+            'party' => $this->party, 'currency' => 1, 'exchangerate' => 1, 'pweight' => 10, 'amount' => 600,
+        ], $overrides);
+    }
+
+    private function fixings(): int
+    {
+        return DB::table('tbl_fix_metal')->where('party', $this->party)->count();
+    }
+
+    private function fixingPage(array $overrides = []): Testable
+    {
+        return Livewire::withQueryParams(['branch' => $this->branch])->test(CreateFixMetal::class)->fillForm($this->fixing($overrides));
+    }
+
+    public function test_save_on_a_page_sent_again_saves_the_fixing_once(): void
+    {
+        $page = $this->fixingPage();
+        $resent = clone $page;
+
+        $page->call('create')->assertHasNoFormErrors()->assertRedirect();
+        $redirect = $page->effects['redirect'] ?? null;
+
+        // sent where the first save went, with the note
+        $resent->call('create')
+            ->assertRedirect($redirect)
+            ->assertNotified('Already saved');
+
+        $this->assertSame(1, $this->fixings());
+    }
+
+    public function test_save_and_close_after_a_lost_save_and_new_is_a_repeat_too(): void
+    {
+        $page = $this->fixingPage();
+        $resent = clone $page;
+
+        // (asserting its "saved" notification takes it, so the next assertion sees the repeat's note)
+        $page->call('createAnother')->assertHasNoFormErrors()->assertNoRedirect()->assertNotified();
+        // the fresh form is a new save
+        $page->fillForm($this->fixing())->call('create')->assertHasNoFormErrors();
+        $this->assertSame(2, $this->fixings());
+
+        // the answer to Save & New was lost and Save & Close was pressed on the old form
+        $resent->call('create')->assertNotified('Already saved');
+        $this->assertSame(2, $this->fixings());
+    }
+
+    public function test_a_refused_page_save_can_be_sent_again(): void
+    {
+        $page = $this->fixingPage(['party' => null]);
+        $retry = clone $page;
+
+        $page->call('create')->assertHasFormErrors(['party']);
+        $this->assertSame(0, $this->fixings());
+
+        $retry->fillForm($this->fixing())->call('create')->assertHasNoFormErrors();
+        $this->assertSame(1, $this->fixings());
+    }
+
+    // ------------------------------------------------------------------ Enter Bank Transfer pop-up
 
     private function transfer(array $overrides = []): array
     {
         return array_merge([
             'date' => date('Y-m-d'), 'from_bank_account' => $this->accounts[0], 'amount' => 80,
-            'to_bank_account' => $this->accounts[1], 'exchangerate' => 1, 'memo' => self::TRANSFER_MEMO,
+            'to_bank_account' => $this->accounts[1], 'memo' => self::TRANSFER_MEMO,
         ], $overrides);
     }
 
@@ -186,46 +250,14 @@ class FilamentSaveOnceTest extends TestCase
         return DB::table('tbl_bank_transfer')->where('memo', self::TRANSFER_MEMO)->count();
     }
 
-    public function test_save_on_a_page_sent_again_saves_the_transfer_once(): void
+    public function test_save_on_the_transfer_popup_sent_again_saves_the_transfer_once(): void
     {
-        $page = Livewire::test(CreateBankTransfer::class)->fillForm($this->transfer());
+        $page = Livewire::test(ListBankTransfers::class)->mountAction('create')->fillForm($this->transfer());
         $resent = clone $page;
 
-        $page->call('create')->assertHasNoFormErrors()->assertRedirect(BankTransferResource::getUrl('index'));
+        $page->callMountedAction()->assertHasNoFormErrors()->assertActionNotMounted('create');
+        $resent->callMountedAction()->assertActionNotMounted('create')->assertNotified('Already saved');
 
-        // sent where the first save went, with the note
-        $resent->call('create')
-            ->assertRedirect(BankTransferResource::getUrl('index'))
-            ->assertNotified('Already saved');
-
-        $this->assertSame(1, $this->transfers());
-    }
-
-    public function test_save_and_close_after_a_lost_save_and_new_is_a_repeat_too(): void
-    {
-        $page = Livewire::test(CreateBankTransfer::class)->fillForm($this->transfer());
-        $resent = clone $page;
-
-        // (asserting its "saved" notification takes it, so the next assertion sees the repeat's note)
-        $page->call('createAnother')->assertHasNoFormErrors()->assertNoRedirect()->assertNotified();
-        // the fresh form is a new save
-        $page->fillForm($this->transfer())->call('create')->assertHasNoFormErrors();
-        $this->assertSame(2, $this->transfers());
-
-        // the answer to Save & New was lost and Save & Close was pressed on the old form
-        $resent->call('create')->assertNotified('Already saved');
-        $this->assertSame(2, $this->transfers());
-    }
-
-    public function test_a_refused_page_save_can_be_sent_again(): void
-    {
-        $page = Livewire::test(CreateBankTransfer::class)->fillForm($this->transfer(['to_bank_account' => null]));
-        $retry = clone $page;
-
-        $page->call('create')->assertHasFormErrors(['to_bank_account']);
-        $this->assertSame(0, $this->transfers());
-
-        $retry->fillForm($this->transfer())->call('create')->assertHasNoFormErrors();
         $this->assertSame(1, $this->transfers());
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\BankTransfers\Schemas;
 
+use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\EditGuardField;
 use App\Filament\Support\TransactionMath;
 use Closure;
 use Filament\Forms\Components\DatePicker;
@@ -10,7 +12,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -26,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  *    "One Bank Should Be Primary Currency" (swal) become validation errors;
  *  - amount suffixes show each bank's currency; to_amount = amount x exchange rate (read-only).
  *
- * PORT-ERA ADDITION (QuickBooks "Transfer funds" layout): a From box (account + amount sent) beside a
+ * PORT-ERA ADDITION: the form of the Enter / Edit modals (BankTransferActions) in the QuickBooks "Transfer funds" layout: a From box (account + amount sent) beside a
  * To box (account + amount received); the To list leaves out the From account and every account the
  * "primary currency" rule would refuse; the exchange rate and amount received only show when the two
  * currencies differ, the rate prefilled from today's currency rates and explained as "1 AED = … USD";
@@ -48,9 +49,9 @@ class BankTransferForm
         return $schema
             ->columns(1)
             ->components([
-                Section::make(fn (string $operation) => $operation === 'edit' ? 'Edit Transfer' : 'Enter Transfer')
-                    ->description('Move money between two of your cash or bank accounts.')
-                    ->columns(['default' => 1, 'md' => 2])
+                // concurrent edit protection of the Edit modal (BankTransferActions::edit)
+                EditGuardField::make(),
+                Grid::make(['default' => 1, 'md' => 2])
                     ->components([
                         TextInput::make('id')
                             ->label('Transfer #')
@@ -170,6 +171,8 @@ class BankTransferForm
                             ->maxLength(500)
                             ->columnSpanFull(),
                     ]),
+
+                ClosingDateFields::passwordField(),
             ]);
     }
 

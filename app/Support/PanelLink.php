@@ -116,7 +116,7 @@ class PanelLink
             'viewfixing' => $record(FixMetalResource::class, 'view'),
             'editjournal' => $record(JournalResource::class, 'edit'),
             'editexpense' => $record(ExpenseResource::class, 'edit'),
-            'edittransferbt' => $record(BankTransferResource::class, 'edit'),
+            'edittransferbt' => $id === null ? null : BankTransferResource::editUrl($id),
             'editopening' => $record(OpeningResource::class, 'edit'),
             'viewopening' => $record(OpeningResource::class, 'view'),
             'editexchangemetal' => $record(ExchangeMetalResource::class, 'edit'),

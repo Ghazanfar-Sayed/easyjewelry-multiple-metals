@@ -2,19 +2,19 @@
 
 namespace App\Filament\Resources\BankTransfers\Pages;
 
+use App\Filament\Resources\BankTransfers\Actions\BankTransferActions;
 use App\Filament\Resources\BankTransfers\BankTransferResource;
-use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 
 class ListBankTransfers extends ListRecords
 {
     protected static string $resource = BankTransferResource::class;
 
-    /** The legacy card-header "Enter Transfer" button (entertransferbt.php). */
+    /** The legacy card-header "Enter Transfer" button (entertransferbt.php), as a modal. */
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make()->label('Enter Transfer')->color('warning'),
+            BankTransferActions::create(),
         ];
     }
 }

@@ -3,12 +3,12 @@
 namespace App\Filament\Resources\BankTransfers\Tables;
 
 use App\Filament\Resources\BankTransferAudits\BankTransferAuditResource;
+use App\Filament\Resources\BankTransfers\Actions\BankTransferActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\BankTransfer;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\MoneyVoucher;
-use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -74,7 +74,7 @@ class BankTransfersTable
                     ->tooltip('Print voucher')
                     ->visible(fn (BankTransfer $record) => MoneyVoucher::canPrint('bank_transfer.print', $record->creator)),
                 ViewAction::make()->color('info'),
-                EditAction::make()->color('warning'),
+                BankTransferActions::edit(),
                 LegacyList::deleteAction(LegacyDeleter::BANK_TRANSFER, 'transfer'),
             ]);
     }

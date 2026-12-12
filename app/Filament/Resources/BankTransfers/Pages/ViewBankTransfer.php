@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\BankTransfers\Pages;
 
 use App\Filament\Resources\BankTransferAudits\BankTransferAuditResource;
+use App\Filament\Resources\BankTransfers\Actions\BankTransferActions;
 use App\Filament\Resources\BankTransfers\BankTransferResource;
 use App\Filament\Resources\BankTransfers\Tables\BankTransfersTable;
 use App\Filament\Resources\Support\DocumentViewActions;
@@ -12,7 +13,6 @@ use App\Models\BankTransfer;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use Filament\Actions\Action;
-use Filament\Actions\EditAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
@@ -59,7 +59,7 @@ class ViewBankTransfer extends ViewRecord
     {
         return [
             DocumentViewActions::print(route('admin.print.bank-transfer', ['id' => $this->getRecord()->getKey()])),
-            EditAction::make()->color('warning'),
+            BankTransferActions::edit(),
             Action::make('log')
                 ->label('Audit Log')
                 ->icon(Heroicon::OutlinedClock)

@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\BankTransfers\Pages\CreateBankTransfer;
-use App\Filament\Resources\BankTransfers\Pages\EditBankTransfer;
+use App\Filament\Resources\BankTransfers\Pages\ListBankTransfers;
+use App\Filament\Resources\BankTransfers\Pages\ViewBankTransfer;
 use App\Filament\Resources\BankTransfers\Schemas\BankTransferForm;
 use App\Models\Role;
 use App\Models\User;
@@ -14,7 +14,7 @@ use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
 /**
- * PORT-ERA ADDITION: the panel's Enter Transfer form in the QuickBooks "Transfer funds" layout — the
+ * PORT-ERA ADDITION: the panel's Enter / Edit Transfer modals in the QuickBooks "Transfer funds" layout — the
  * exchange rate only when the currencies differ (prefilled from today's rates), the To list without the
  * From account or any account the "primary currency" rule refuses.
  *
@@ -63,13 +63,14 @@ class BankTransferFormUxTest extends TestCase
 
     public function test_a_same_currency_transfer_has_no_rate_and_saves_rate_one(): void
     {
-        Livewire::test(CreateBankTransfer::class)
-            ->set('data.from_bank_account', $this->cash)
-            ->set('data.to_bank_account', $this->bank)
+        Livewire::test(ListBankTransfers::class)
+            ->mountAction('create')
+            ->fillForm(['from_bank_account' => $this->cash])
+            ->fillForm(['to_bank_account' => $this->bank])
             ->assertFormFieldHidden('exchangerate')
             ->assertFormFieldHidden('to_amount')
             ->fillForm(['amount' => 250, 'memo' => 'BT UX same'])
-            ->call('create')
+            ->callMountedAction()
             ->assertHasNoFormErrors();
 
         $row = DB::table('tbl_bank_transfer')->where('memo', 'BT UX same')->first();
@@ -79,15 +80,16 @@ class BankTransferFormUxTest extends TestCase
 
     public function test_a_cross_currency_transfer_prefills_todays_rate_and_saves_the_amount_received(): void
     {
-        Livewire::test(CreateBankTransfer::class)
-            ->set('data.from_bank_account', $this->usdBank)
-            ->set('data.to_bank_account', $this->cash)
+        Livewire::test(ListBankTransfers::class)
+            ->mountAction('create')
+            ->fillForm(['from_bank_account' => $this->usdBank])
+            ->fillForm(['to_bank_account' => $this->cash])
             ->assertFormFieldVisible('exchangerate')
             ->assertSchemaStateSet(['exchangerate' => 4.0])
-            ->set('data.amount', 100)
+            ->fillForm(['amount' => 100])
             ->assertSchemaStateSet(['to_amount' => 400.0])
-            ->set('data.memo', 'BT UX cross')
-            ->call('create')
+            ->fillForm(['memo' => 'BT UX cross'])
+            ->callMountedAction()
             ->assertHasNoFormErrors();
 
         $row = DB::table('tbl_bank_transfer')->where('memo', 'BT UX cross')->first();
@@ -102,11 +104,12 @@ class BankTransferFormUxTest extends TestCase
             'to_bank_account' => $this->cash, 'exchangerate' => 3.5, 'to_amount' => 350, 'memo' => 'BT UX edit',
         ]);
 
-        Livewire::test(EditBankTransfer::class, ['record' => $id])
+        Livewire::test(ViewBankTransfer::class, ['record' => $id])
+            ->mountAction('edit')
             ->assertFormFieldVisible('exchangerate')
             ->assertSchemaStateSet(['exchangerate' => 3.5])
-            ->set('data.amount', 200)
-            ->call('save')
+            ->fillForm(['amount' => 200])
+            ->callMountedAction()
             ->assertHasNoFormErrors();
 
         $row = DB::table('tbl_bank_transfer')->where('id', $id)->first();

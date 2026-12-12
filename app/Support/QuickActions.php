@@ -164,7 +164,7 @@ class QuickActions
             'expense' => self::def('Expense / Cheque', 'Expense / Cheque', 'Money', 'fas fa-receipt', 'heroicon-o-banknotes',
                 ['page' => 'enterexpense'], [ExpenseResource::class, 'create']),
             'transfer' => self::def('Transfer', 'Transfer', 'Money', 'fas fa-exchange-alt', 'heroicon-o-arrows-right-left',
-                ['page' => 'entertransferbt'], [BankTransferResource::class, 'create']),
+                ['page' => 'entertransferbt'], [BankTransferResource::class, 'index', ['action' => 'create']]),
             'journal' => self::def('Journal', 'Journal', 'Money', 'fas fa-book', 'heroicon-o-book-open',
                 ['page' => 'enterjournal'], [JournalResource::class, 'create']),
             'exchange' => self::def('Metal exchange', 'Metal Exchange', 'Money', 'fas fa-sync-alt', 'heroicon-o-arrow-path',

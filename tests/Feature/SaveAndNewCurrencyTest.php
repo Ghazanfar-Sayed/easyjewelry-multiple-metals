@@ -2,8 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\BankTransfers\BankTransferResource;
-use App\Filament\Resources\BankTransfers\Pages\CreateBankTransfer;
+use App\Filament\Resources\BankTransfers\Pages\ListBankTransfers;
 use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
 use App\Filament\Support\TransactionMath;
 use App\Models\Role;
@@ -20,7 +19,7 @@ use Tests\TestCase;
 /**
  * PORT-ERA ADDITION: Save & Close / Save & New (App\Support\SaveAndNew, App\Filament\Support\SavesAndNew)
  * on Enter Currency Transaction (/entertransactionc, the list modal of the panel) and Enter Bank Transfer
- * (/entertransferbt, the panel's create page).
+ * (/entertransferbt, the panel's list modal).
  *
  * Runs against the development MySQL database inside a transaction that is always rolled back:
  *
@@ -266,41 +265,41 @@ class SaveAndNewCurrencyTest extends TestCase
         $this->assertSame($before, DB::table('tbl_transaction_currency')->count());
     }
 
-    // ------------------------------------------------------------------ Filament: bank transfer page
+    // ------------------------------------------------------------------ Filament: bank transfer modal
 
     private function transferData(array $overrides = []): array
     {
         return array_merge([
             'date' => date('Y-m-d'), 'from_bank_account' => $this->till, 'amount' => 80,
-            'to_bank_account' => $this->bank, 'exchangerate' => 1, 'memo' => 'SN panel transfer',
+            'to_bank_account' => $this->bank, 'memo' => 'SN panel transfer',
         ], $overrides);
     }
 
-    public function test_filament_transfer_save_and_close_goes_to_the_list(): void
+    public function test_filament_transfer_save_and_close_closes_the_modal(): void
     {
-        Livewire::test(CreateBankTransfer::class)
-            ->assertSee('Save &amp; Close', false)
-            ->assertSee('Save &amp; New', false)
+        Livewire::test(ListBankTransfers::class)
+            ->mountAction('create')
             ->fillForm($this->transferData())
-            ->call('create')
+            ->callMountedAction()
             ->assertHasNoFormErrors()
-            ->assertRedirect(BankTransferResource::getUrl('index'));
+            ->assertActionNotMounted('create');
 
         $this->assertGreaterThan(0, $this->lastId('tbl_bank_transfer', 'SN panel transfer'));
     }
 
     public function test_filament_transfer_save_and_new_saves_and_leaves_a_fresh_form(): void
     {
-        $page = Livewire::test(CreateBankTransfer::class)
+        $page = Livewire::test(ListBankTransfers::class)
+            ->mountAction('create')
             ->fillForm($this->transferData())
-            ->call('createAnother')
-            ->assertHasNoFormErrors()
-            ->assertNoRedirect();
+            ->callMountedAction(['another' => true])
+            ->assertHasNoFormErrors();
 
         $id = $this->lastId('tbl_bank_transfer', 'SN panel transfer');
         $this->assertGreaterThan(0, $id);
 
         $page->assertNotified('Bank Transfer #'.$id.' saved')
+            ->assertActionMounted('create')
             ->assertSchemaStateSet([
                 'id' => TransactionMath::nextId('tbl_bank_transfer'), 'date' => date('Y-m-d'), 'from_bank_account' => null, 'to_bank_account' => null,
                 'amount' => null, 'memo' => null, 'exchangerate' => 1,
@@ -311,10 +310,12 @@ class SaveAndNewCurrencyTest extends TestCase
     {
         $before = DB::table('tbl_bank_transfer')->count();
 
-        Livewire::test(CreateBankTransfer::class)
+        Livewire::test(ListBankTransfers::class)
+            ->mountAction('create')
             ->fillForm($this->transferData(['to_bank_account' => null]))
-            ->call('createAnother')
+            ->callMountedAction(['another' => true])
             ->assertHasFormErrors(['to_bank_account'])
+            ->assertActionMounted('create')
             ->assertSchemaStateSet(['memo' => 'SN panel transfer']);
 
         $this->assertSame($before, DB::table('tbl_bank_transfer')->count());

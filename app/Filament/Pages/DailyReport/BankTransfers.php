@@ -65,7 +65,7 @@ class BankTransfers extends ReportSection
     {
         return [
             self::open('View', fn (array $record) => BankTransferResource::getUrl('view', ['record' => $record['_id']])),
-            self::open('Edit', fn (array $record) => BankTransferResource::getUrl('edit', ['record' => $record['_id']])),
+            self::open('Edit', fn (array $record) => BankTransferResource::editUrl($record['_id'])),
         ];
     }
 }
