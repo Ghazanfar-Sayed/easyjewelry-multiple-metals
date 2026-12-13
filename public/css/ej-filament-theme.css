@@ -402,3 +402,153 @@ html:not(.dark) .fi-topbar .fi-global-search-field .fi-input-wrp .fi-icon {
 .dark .ej-search-hit {
     background-color: rgb(250 204 21 / 0.35);
 }
+
+/* ---------- Sidebar: raised ("3D") buttons ----------
+   Expanded sidebar and phone drawer only (.fi-sidebar-open); the icon rail keeps its flat icons.
+   Every top-level link, the Branches group and every center heading is a raised card: a soft
+   top-to-bottom gradient, a hairline border, a light top edge and a drop shadow, with air between
+   the cards. The open center's links sit in a sunken well, each one a smaller raised card. The
+   active link glows in the theme's accent blue instead of carrying the edge bar. Colours are the
+   sidebar's own tokens, so a per-user sidebar colour still only redefines the custom properties. */
+.fi-main-sidebar {
+    --ej-sb-btn-top: #182a44;                      /* raised card, top */
+    --ej-sb-btn-bottom: #111f35;                   /* raised card, bottom */
+    --ej-sb-btn-hover-top: #1f3556;
+    --ej-sb-btn-hover-bottom: #172a46;
+    --ej-sb-btn-line: rgb(148 163 184 / 0.16);     /* card border */
+    --ej-sb-btn-light: rgb(255 255 255 / 0.07);    /* the light top edge */
+    --ej-sb-btn-shadow: 0 2px 4px rgb(0 0 0 / 0.35), 0 1px 1px rgb(0 0 0 / 0.4);
+    --ej-sb-well: rgb(4 10 20 / 0.45);             /* the open center's well */
+    --ej-sb-well-line: rgb(148 163 184 / 0.1);
+    --ej-sb-on-top: rgb(37 99 235 / 0.32);         /* active card, top */
+    --ej-sb-on-bottom: rgb(29 78 216 / 0.16);      /* active card, bottom */
+    --ej-sb-on-line: rgb(96 165 250 / 0.6);
+    --ej-sb-on-text: #bfdbfe;
+    --ej-sb-on-glow: 0 0 0 1px rgb(96 165 250 / 0.12), 0 4px 14px rgb(37 99 235 / 0.28);
+}
+
+/* air between the cards */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group-items {
+    row-gap: 6px;
+}
+
+.fi-main-sidebar.fi-sidebar-open .ej-nav-section {
+    margin-top: 8px;
+}
+
+/* the raised card: top-level links, the Branches group, center headings */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group:not([data-ej-section]) > .fi-sidebar-group-items > .fi-sidebar-item > .fi-sidebar-item-btn,
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group:not([data-ej-section]) > .fi-sidebar-group-btn,
+.fi-main-sidebar.fi-sidebar-open .ej-nav-section-btn {
+    min-height: 42px;
+    height: auto;
+    padding-inline: .75rem;
+    border: 1px solid var(--ej-sb-btn-line);
+    border-radius: .75rem;
+    background: linear-gradient(180deg, var(--ej-sb-btn-top) 0%, var(--ej-sb-btn-bottom) 100%);
+    box-shadow: inset 0 1px 0 var(--ej-sb-btn-light), var(--ej-sb-btn-shadow);
+    transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease, border-color 150ms ease;
+}
+
+/* the open center's links: smaller raised cards inside the well */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section] .fi-sidebar-item-btn {
+    min-height: 38px;
+    border: 1px solid var(--ej-sb-btn-line);
+    border-radius: .625rem;
+    background: linear-gradient(180deg, var(--ej-sb-btn-top) 0%, var(--ej-sb-btn-bottom) 100%);
+    box-shadow: inset 0 1px 0 var(--ej-sb-btn-light), 0 1px 2px rgb(0 0 0 / 0.35);
+    transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease, border-color 150ms ease;
+}
+
+/* the open center's groups (Currency Transactions, Cheques, ...): raised cards in the well, a
+   little air between them (padding, not margin, so the well stays one piece); an open group's
+   links sit indented under its card */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section] > .fi-sidebar-group-btn {
+    min-height: 38px;
+    height: auto;
+    padding-inline: .625rem;
+    border: 1px solid var(--ej-sb-btn-line);
+    border-radius: .625rem;
+    background: linear-gradient(180deg, var(--ej-sb-btn-top) 0%, var(--ej-sb-btn-bottom) 100%);
+    box-shadow: inset 0 1px 0 var(--ej-sb-btn-light), 0 1px 2px rgb(0 0 0 / 0.35);
+    transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease, border-color 150ms ease;
+}
+
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section]:not(.ej-panel-first) {
+    padding-top: 6px;
+}
+
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section] > .fi-sidebar-group-items {
+    padding-top: 6px;
+    padding-inline-start: .75rem;
+}
+
+/* hover: a shade lighter, lifted by a pixel */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group:not([data-ej-section]) > .fi-sidebar-group-items > .fi-sidebar-item.fi-sidebar-item-has-url:not(.fi-active) > .fi-sidebar-item-btn:hover,
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group:not([data-ej-section]) > .fi-sidebar-group-btn:hover,
+.fi-main-sidebar.fi-sidebar-open .ej-nav-section-btn:hover,
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section] > .fi-sidebar-group-btn:hover,
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section] .fi-sidebar-item.fi-sidebar-item-has-url:not(.fi-active) > .fi-sidebar-item-btn:hover {
+    background: linear-gradient(180deg, var(--ej-sb-btn-hover-top) 0%, var(--ej-sb-btn-hover-bottom) 100%);
+    border-color: rgb(148 163 184 / 0.26);
+    transform: translateY(-1px);
+}
+
+/* pressed: back down, the shadow inside */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-item-btn:active,
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group-btn:active,
+.fi-main-sidebar.fi-sidebar-open .ej-nav-section-btn:active {
+    transform: translateY(0);
+    box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.4);
+}
+
+/* the active link: an accent-blue glow instead of the edge bar */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    border-color: var(--ej-sb-on-line);
+    background: linear-gradient(180deg, var(--ej-sb-on-top) 0%, var(--ej-sb-on-bottom) 100%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), var(--ej-sb-on-glow);
+}
+
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label {
+    color: var(--ej-sb-on-text);
+}
+
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before {
+    display: none;
+}
+
+/* the open center: a sunken well under its heading */
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section] {
+    padding-inline: .375rem;
+    background-color: var(--ej-sb-well);
+    border-color: var(--ej-sb-well-line);
+}
+
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section].ej-panel-first {
+    margin-top: 6px;
+    padding-top: .375rem;
+    box-shadow: inset 0 3px 6px -3px rgb(0 0 0 / 0.55);
+}
+
+.fi-main-sidebar.fi-sidebar-open .fi-sidebar-group[data-ej-section].ej-panel-last {
+    padding-bottom: .375rem;
+}
+
+/* the open center's heading reads as pressed in */
+.fi-main-sidebar.fi-sidebar-open .ej-nav-section.ej-open .ej-nav-section-btn {
+    color: #fff;
+    border-color: rgb(148 163 184 / 0.24);
+}
+
+.fi-main-sidebar.fi-sidebar-open .ej-nav-section.ej-open .ej-nav-section-icon {
+    color: var(--ej-sb-icon-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fi-main-sidebar.fi-sidebar-open .fi-sidebar-item-btn,
+    .fi-main-sidebar.fi-sidebar-open .fi-sidebar-group-btn,
+    .fi-main-sidebar.fi-sidebar-open .ej-nav-section-btn {
+        transition: none;
+        transform: none !important;
+    }
+}
