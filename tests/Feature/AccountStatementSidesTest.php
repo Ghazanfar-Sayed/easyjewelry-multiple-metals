@@ -80,4 +80,24 @@ class AccountStatementSidesTest extends TestCase
             ->assertSee('var currencymove = Number(currencydebit) - Number(currencycredit);', false)
             ->assertSee('(1 * currencymove)', false);
     }
+
+    public function test_a_statement_from_a_date_closes_on_its_opening_plus_the_period(): void
+    {
+        // money received the day before the period: part of the opening balance, not of the period
+        $this->row('tbl_transaction_currency', [
+            'branch' => (int) DB::table('tbl_account')->where('id', $this->bank)->value('branch'), 'currency' => 1, 'date' => '2026-02-09',
+            'bank_account' => $this->bank, 'party' => 0, 'type' => 2, 'amount' => 200, 'memo' => 'ASS earlier', 'created_at' => '2026-02-09 09:00:00',
+        ]);
+
+        $statement = AccountStatement::build($this->bank, '10/02/2026', '10/02/2026');
+
+        $this->assertEqualsWithDelta(1200, $statement['rows'][0]['currency_balance'], 0.001, 'the opening balance');
+        $this->assertEqualsWithDelta(1255, end($statement['rows'])['currency_balance'], 0.001, 'the last row');
+        $this->assertEqualsWithDelta(1255, $statement['balance'][1], 0.001, 'the closing balance = the last row, not the period alone (55)');
+
+        $this->get(route('admin.print.account-statement', $this->bank).'?fromdate=10/02/2026&todate=10/02/2026')->assertOk()
+            ->assertSeeInOrder(['Closing Balance', '1,255.00'], false);
+        $this->get('/accountstatement?fromdate=10/02/2026&todate=10/02/2026&id='.$this->bank)->assertOk()
+            ->assertSee('1,255.00', false);
+    }
 }

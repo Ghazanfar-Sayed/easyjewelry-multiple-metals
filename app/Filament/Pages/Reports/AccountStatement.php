@@ -343,7 +343,9 @@ class AccountStatement extends Page implements HasTable
         }
 
         // ---- closing balance (legacy <tfoot>) ----
-        $balance = fetchaccountbal($id, $getfromdate, $gettodate);
+        // PORT-ERA FIX: the opening balance plus the period, i.e. the last row's balance. The legacy
+        // fetchaccountbal($id, $fromdate, $todate) left the opening out, so a statement from a date showed only the period's net.
+        $balance = fetchaccountbal($id, null, $gettodate);
         if ($creditPositive) {
             $balance[1] = Account::capital((float) $balance[1]);
         }

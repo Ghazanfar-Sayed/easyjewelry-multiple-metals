@@ -185,7 +185,9 @@ class AccountstatementController extends PageController
             sort_chronologically($rows));
 
         // ---- closing balance (tfoot) ----
-        $balance = fetchaccountbal($id, $getfromdate, $gettodate);
+        // PORT-ERA FIX: the opening balance plus the period, i.e. the last row's balance. The legacy
+        // fetchaccountbal($id, $fromdate, $todate) left the opening out, so a statement from a date showed only the period's net.
+        $balance = fetchaccountbal($id, null, $gettodate);
 
         // Premium & Discount prints sell − buy: a Sell premium in Credit, a Buy premium in Debit, the balance
         // credit-positive (the page's running balance is then previous + credit − debit)
