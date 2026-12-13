@@ -393,9 +393,7 @@ class InvoiceForm
         }
         $columns[] = TableColumn::make('Gross Weight');
         $columns[] = TableColumn::make('Pure Weight');
-        if (! $edit) {
-            $columns[] = TableColumn::make('Unit Making');
-        }
+        $columns[] = TableColumn::make('Unit Making');
         $columns[] = TableColumn::make($mode === self::RETAIL ? 'Total Making' : 'Subtotal Making');
         $columns[] = TableColumn::make('Subtotal');
         $columns[] = TableColumn::make('VAT');
@@ -479,15 +477,15 @@ class InvoiceForm
             ->numeric()
             ->readOnly();
 
-        $schema[] = $edit
-            ? Hidden::make('unitmaking')->dehydrated()
-            : TextInput::make('unitmaking')
-                ->label('Unit Making')
-                ->numeric()
-                ->readOnly(! $wholesale)
-                ->required($wholesale)
-                ->live(onBlur: true)
-                ->afterStateUpdated($recompute('unitmaking'));
+        // PORT-ERA ADDITION: the edit page may change a line's making per gram too (InvoiceMath::recomputeLine
+        // trigger 'unitmaking' on a retail-maths line: the subtotal becomes the metal value + unit making × gross weight)
+        $schema[] = TextInput::make('unitmaking')
+            ->label('Unit Making')
+            ->numeric()
+            ->readOnly(! $wholesale && ! $edit)
+            ->required($wholesale)
+            ->live(onBlur: true)
+            ->afterStateUpdated($recompute('unitmaking'));
 
         $schema[] = TextInput::make('totalmaking')
             ->label($mode === self::RETAIL ? 'Total Making' : 'Subtotal Making')

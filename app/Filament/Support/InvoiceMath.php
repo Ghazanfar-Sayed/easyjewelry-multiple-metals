@@ -335,6 +335,16 @@ class InvoiceMath
      */
     public static function recomputeLine(array $row, array $header, string $mode, ?string $trigger = null): array
     {
+        // PORT-ERA ADDITION (Edit Invoice): unit making typed on a retail-maths line — the subtotal becomes the
+        // line's metal value + unit making × gross weight, and the line goes on from that subtotal
+        if ($mode === self::RETAIL && $trigger === 'unitmaking') {
+            $making = self::wholesaleTotalMaking($row['unitmaking'] ?? 0, $row['gweight'] ?? 0);
+            $priced = self::recomputeLine($row, $header, self::RETAIL);
+            $metalvalue = self::num($priced['subtotal']) - self::num($priced['totalmaking']);
+            $row['subtotal'] = self::fmtAmount(self::amount($metalvalue + $making));
+            $trigger = null;
+        }
+
         $vatPercent = self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null, $row['tax_code'] ?? null);
 
         // A barcode line starts with the barcode's stored pure weight; the legacy page only

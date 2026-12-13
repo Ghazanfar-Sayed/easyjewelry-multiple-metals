@@ -247,7 +247,7 @@
             <th>Quantity</th>
             <th>Gross Weight</th>
             <th>Pure Weight</th>
-            <th>Subtotal Making</th>
+            <th>Unit Making / Subtotal Making</th>
             <th>Subtotal</th>
             <th>VAT</th>
             <th>Total</th>
@@ -574,7 +574,7 @@ $.ajax({
             html+='<td><input type="text" class="form-control  pqty  pqty'+count+' autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity" min="0"  required ></td>';
             html+='<td><input type="text"   class="form-control  pgweight'+count+' pgweight autonumericweightrow'+count+'" name="productgweight[]" autocomplete="off" placeholder="Gross Weight"  required ></td>';
             html+='<td><input type="text"   class="form-control ppweight autonumericweightrow'+count+'" name="productpweight[]" autocomplete="off" placeholder="Pure Weight"   readonly></td>';
-            html+='<td ><input type="text"   class="form-control  punitmaking autonumericamountrow'+count+'" name="productunitmaking[]" autocomplete="off" placeholder="Unit Making" style="display:none;"  readonly > <input type="text"   class="form-control  ptotalmaking autonumericamountrow'+count+'" name="producttotalmaking[]" autocomplete="off" placeholder="Subtotal Making"   readonly ></td>';
+            html+='<td ><input type="text"   class="form-control  punitmaking autonumericamountrow'+count+'" name="productunitmaking[]" autocomplete="off" placeholder="Unit Making" title="Unit Making" > <input type="text"   class="form-control  ptotalmaking autonumericamountrow'+count+'" name="producttotalmaking[]" autocomplete="off" placeholder="Subtotal Making"   readonly ></td>';
             html+='<td ><input type="text"   class="form-control psubtotal autonumericamountrow'+count+'" name="productsubtotal[]" autocomplete="off" placeholder="Subtotal"  required></td>';
             html+='<td ><input type="text"   class="form-control pvat autonumericamountrow'+count+'" name="productvat[]" autocomplete="off" placeholder="VAT"   readonly></td>';
             html+='<td ><input type="text"   class="form-control ptotal autonumericamountrow'+count+'" name="producttotal[]" autocomplete="off" placeholder="Total"  required></td>';
@@ -924,6 +924,18 @@ $.ajax({
 
                     });
 
+          });
+
+          // PORT-ERA ADDITION: the making per gram may be changed here too (as on the panel's Edit Invoice):
+          // the subtotal becomes the line's metal value + unit making x gross weight, then VAT, total and the makings follow
+          $(document).on('change','.punitmaking', function(){
+                var grams_per_ounce_rate = {{ $grams_per_ounce_rate }};
+                var tbody = $(this).closest('tbody');
+                var rowcount  = tbody.find(".pid").attr("id");
+                var metalvalue = window.ejNoGoldValue() ? 0 : window.ejMetalValue(tbody, ( ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce_rate ) * ( $('#metalozrate').val().replace(/,/g,'')  ) ) / $('#exchangerateeditinvoice').val().replace(/,/g,''), $('#exchangerateeditinvoice').val());
+                var subtotal = Number(metalvalue) + Number($(this).val().replace(/,/g,'')) * Number(tbody.find(".pgweight").val().replace(/,/g,''));
+                AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.psubtotal').set(subtotal);
+                tbody.find(".psubtotal").trigger('keyup');
           });
 
           $(document).on('click','.btnremove', function(){
