@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Branches\Schemas;
 
+use App\Filament\Support\FormGrid;
 use App\Support\ClosingDate;
 use App\Support\Emirates;
 use App\Support\Metal;
@@ -23,62 +24,63 @@ class BranchForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
-            ->columns(2)
             ->components([
-                TextInput::make('name')
-                    ->label('Name')
-                    ->required()
-                    ->maxLength(100)
-                    ->unique(ignoreRecord: true)
-                    ->validationMessages(['unique' => 'Duplicate Branch']),
+                FormGrid::make([
+                    TextInput::make('name')
+                        ->label('Name')
+                        ->required()
+                        ->maxLength(100)
+                        ->unique(ignoreRecord: true)
+                        ->validationMessages(['unique' => 'Duplicate Branch']),
 
-                TextInput::make('email')
-                    ->label('Email')
-                    ->maxLength(100),
+                    TextInput::make('email')
+                        ->label('Email')
+                        ->maxLength(100),
 
-                TextInput::make('landline_number')
-                    ->label('Landline Number')
-                    ->maxLength(100),
+                    TextInput::make('landline_number')
+                        ->label('Landline Number')
+                        ->maxLength(100),
 
-                TextInput::make('mobile_number')
-                    ->label('Mobile Number')
-                    ->maxLength(100),
+                    TextInput::make('mobile_number')
+                        ->label('Mobile Number')
+                        ->maxLength(100),
 
-                // metal types the branch trades (new, App\Support\Metal): one or more; its documents only offer their items
-                Select::make('metalTypes')
-                    ->label('Metal Types')
-                    ->relationship('metalTypes', 'name', fn (Builder $query) => $query->orderByRaw('tbl_metal_type.id = '.Metal::GOLD.' desc')->orderBy('name'))
-                    ->multiple()
-                    ->preload()
-                    ->required()
-                    ->default([Metal::GOLD])
-                    ->helperText('The branch\x27s invoices, bills and returns only offer the items of these metals.')
-                    ->columnSpanFull(),
+                    // metal types the branch trades (new, App\Support\Metal): one or more; its documents only offer their items
+                    Select::make('metalTypes')
+                        ->label('Metal Types')
+                        ->relationship('metalTypes', 'name', fn (Builder $query) => $query->orderByRaw('tbl_metal_type.id = '.Metal::GOLD.' desc')->orderBy('name'))
+                        ->multiple()
+                        ->preload()
+                        ->required()
+                        ->default([Metal::GOLD])
+                        ->helperText('The branch\x27s invoices, bills and returns only offer the items of these metals.')
+                        ->columnSpan(FormGrid::WIDE),
 
-                Textarea::make('address')
-                    ->label('Address')
-                    ->rows(3)
-                    ->maxLength(2000)
-                    ->columnSpanFull(),
+                    Textarea::make('address')
+                        ->label('Address')
+                        ->rows(3)
+                        ->maxLength(2000)
+                        ->columnSpan(FormGrid::WIDE),
 
-                // FTA plan F2: the place of supply of the branch's sales (VAT return Boxes 1a–1g)
-                Select::make('emirate')
-                    ->label('Emirate')
-                    ->options(Emirates::LIST)
-                    ->native(false)
-                    ->helperText('Where the branch\'s supplies take place. Blank = the company emirate (Settings > General).'),
+                    // FTA plan F2: the place of supply of the branch's sales (VAT return Boxes 1a–1g)
+                    Select::make('emirate')
+                        ->label('Emirate')
+                        ->options(Emirates::LIST)
+                        ->native(false)
+                        ->helperText('Where the branch\'s supplies take place. Blank = the company emirate (Settings > General).'),
 
-                TextInput::make('closing_date')
-                    ->label('Closing Date')
-                    ->placeholder('dd/mm')
-                    ->mask('99/99')
-                    ->helperText('Optional, day and month only (e.g. 31/12) — every year, once it has passed, the branch\'s transactions dated on or before it need the closing-date password (or up to the Settings > General closing date, if that closes more).'),
+                    TextInput::make('closing_date')
+                        ->label('Closing Date')
+                        ->placeholder('dd/mm')
+                        ->mask('99/99')
+                        ->helperText('Optional, day and month only (e.g. 31/12) — every year, once it has passed, the branch\'s transactions dated on or before it need the closing-date password (or up to the Settings > General closing date, if that closes more).'),
 
-                TextInput::make('closing_password')
-                    ->label('Closing-Date Password')
-                    ->password()->revealable()->autocomplete('off')
-                    ->helperText('Only needed to close less (an earlier closing date) or clear it.')
-                    ->visible(fn (string $operation) => $operation === 'edit' && ClosingDate::instance()->passwordSet()),
+                    TextInput::make('closing_password')
+                        ->label('Closing-Date Password')
+                        ->password()->revealable()->autocomplete('off')
+                        ->helperText('Only needed to close less (an earlier closing date) or clear it.')
+                        ->visible(fn (string $operation) => $operation === 'edit' && ClosingDate::instance()->passwordSet()),
+                ]),
             ]);
     }
 

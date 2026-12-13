@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Parties\Schemas;
 
 use App\Filament\Resources\Parties\PartyResource;
+use App\Filament\Support\FormGrid;
 use App\Models\Party;
 use App\Models\PartyType;
 use App\Support\Countries;
@@ -27,6 +28,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 
@@ -53,7 +55,8 @@ class PartyForm
             ->columns(1)
             ->components([
                 Section::make('Party')
-                    ->columns(2)
+                    ->gridContainer()
+                    ->columns(FormGrid::COLUMNS)
                     ->components([
                         TextInput::make('party_name')
                             ->label('Party Name')
@@ -82,7 +85,7 @@ class PartyForm
                             ->label('Description')
                             ->rows(3)
                             ->maxLength(2000)
-                            ->columnSpanFull(),
+                            ->columnSpan(FormGrid::WIDE),
 
                         // the dialling code (UAE by default) and the digits after it, saved as one
                         // "+971501234567" (App\Support\PhoneNumber); the edit page splits it again
@@ -120,7 +123,8 @@ class PartyForm
                                 ->columnSpan(3),
                         ])
                             ->label('Contact Number')
-                            ->columns(5),
+                            ->columns(5)
+                            ->columnSpan(FormGrid::WIDE),
 
                         TextInput::make('email')
                             ->label('Email')
@@ -332,7 +336,8 @@ class PartyForm
 
                 Section::make('KYC')
                     ->description('Know-your-customer details; these print on the invoice.')
-                    ->columns(2)
+                    ->gridContainer()
+                    ->columns(FormGrid::COLUMNS)
                     ->components([
                         TextInput::make('placeofbirth')->label('Place of Birth')->maxLength(100),
                         DatePicker::make('birthday')->label('Birthday')->native(false)->displayFormat('d/m/Y'),
@@ -401,7 +406,7 @@ class PartyForm
             return new HtmlString('<span style="color:#6b7280;font-size:.85rem">A party with a TRN gets e-invoices: it needs the address (KYC "Address"), city, emirate and a legal registration.</span>');
         }
 
-        return new HtmlString(\Illuminate\Support\Facades\Blade::render(
+        return new HtmlString(Blade::render(
             '<x-filament::badge :color="$color" title="{{ $tip }}">{{ $label }}</x-filament::badge> <span style="color:#6b7280;font-size:.85rem">{{ $tip }}</span>',
             ['color' => $badge['color'], 'label' => $badge['label'], 'tip' => $badge['tooltip']],
         ));
@@ -418,7 +423,7 @@ class PartyForm
             'vat_registered' => $get('vat_registered') ? 1 : 0,
         ]);
 
-        return new HtmlString(\Illuminate\Support\Facades\Blade::render(
+        return new HtmlString(Blade::render(
             '<x-filament::badge :color="$color" title="{{ $tip }}">{{ $label }}</x-filament::badge> <span style="color:#6b7280;font-size:.85rem">{{ $tip }}</span>',
             ['color' => $badge['color'], 'label' => $badge['label'], 'tip' => $badge['tooltip']],
         ));

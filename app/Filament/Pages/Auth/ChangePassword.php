@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Auth;
 
+use App\Filament\Support\FormGrid;
 use App\Models\User;
 use App\Support\PasswordPolicy;
 use App\Support\TwoFactor;
@@ -75,7 +76,7 @@ class ChangePassword extends Page
     public function form(Schema $schema): Schema
     {
         return $schema
-            ->components([
+            ->components([FormGrid::make([
                 TextInput::make('current')
                     ->label('Current password')
                     ->password()
@@ -95,7 +96,7 @@ class ChangePassword extends Page
                     ->revealable(filament()->arePasswordsRevealable())
                     ->autocomplete('new-password')
                     ->required(),
-            ])
+            ])])
             ->statePath('data');
     }
 

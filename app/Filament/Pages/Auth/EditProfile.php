@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Auth;
 
 use App\Filament\Pages\Support\HasReadableWidth;
+use App\Filament\Support\FormGrid;
 use App\Models\User;
 use App\Support\PasswordPolicy;
 use App\Support\TwoFactor;
@@ -36,18 +37,22 @@ class EditProfile extends BaseEditProfile
     {
         return $schema
             ->components([
-                TextInput::make('username')
-                    ->label('Name')
-                    ->readOnly()
-                    ->dehydrated(false),
+                FormGrid::make([
+                    TextInput::make('username')
+                        ->label('Name')
+                        ->readOnly()
+                        ->dehydrated(false),
 
-                TextInput::make('useremail')
-                    ->label('Email')
-                    ->readOnly()
-                    ->dehydrated(false),
+                    TextInput::make('useremail')
+                        ->label('Email')
+                        ->readOnly()
+                        ->dehydrated(false),
+                ]),
 
                 Section::make('Change Password')
                     ->description('Leave the fields empty to keep the current password.')
+                    ->gridContainer()
+                    ->columns(FormGrid::COLUMNS)
                     ->schema([
                         $this->getCurrentPasswordFormComponent(),
                         $this->getPasswordFormComponent(),

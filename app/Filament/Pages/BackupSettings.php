@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Pages\Support\HasReadableWidth;
+use App\Filament\Support\FormGrid;
 use App\Services\BackupService;
 use App\Services\SiteConfig;
 use App\Support\Legacy;
@@ -92,6 +93,8 @@ class BackupSettings extends Page implements HasTable
             ->components([
                 Form::make([
                     Section::make('Backup')
+                        ->gridContainer()
+                        ->columns(FormGrid::COLUMNS)
                         ->schema([
                             TextInput::make('last_backup')
                                 ->label('Last Backup Sent On')
@@ -107,7 +110,8 @@ class BackupSettings extends Page implements HasTable
                                 ->range(1, 24)
                                 ->step(1)
                                 ->tooltips()
-                                ->required(),
+                                ->required()
+                                ->columnSpan(FormGrid::WIDE),
                         ]),
                 ])
                     ->id('form')

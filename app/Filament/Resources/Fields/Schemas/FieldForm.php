@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Fields\Schemas;
 
 use App\Filament\Resources\Fields\FieldResource;
+use App\Filament\Support\FormGrid;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
@@ -16,18 +17,19 @@ class FieldForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
-            ->columns(2)
             ->components([
-                TextInput::make('name')
-                    ->label('Name')
-                    ->required()
-                    ->maxLength(500),
+                FormGrid::make([
+                    TextInput::make('name')
+                        ->label('Name')
+                        ->required()
+                        ->maxLength(500),
 
-                Select::make('category')
-                    ->label('Category')
-                    ->placeholder('Select Category')
-                    ->options(FieldResource::CATEGORIES)
-                    ->required(),
+                    Select::make('category')
+                        ->label('Category')
+                        ->placeholder('Select Category')
+                        ->options(FieldResource::CATEGORIES)
+                        ->required(),
+                ]),
             ]);
     }
 }

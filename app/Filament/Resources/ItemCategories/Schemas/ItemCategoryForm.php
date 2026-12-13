@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ItemCategories\Schemas;
 
+use App\Filament\Support\FormGrid;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 
@@ -11,15 +12,16 @@ class ItemCategoryForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
-            ->columns(2)
             ->components([
-                TextInput::make('name')
-                    ->label('Name')
-                    ->required()
-                    ->maxLength(100)
-                    ->unique(ignoreRecord: true)
-                    ->validationMessages(['unique' => 'Duplicate Category'])
-                    ->dehydrateStateUsing(fn (?string $state) => trim((string) $state)),
+                FormGrid::make([
+                    TextInput::make('name')
+                        ->label('Name')
+                        ->required()
+                        ->maxLength(100)
+                        ->unique(ignoreRecord: true)
+                        ->validationMessages(['unique' => 'Duplicate Category'])
+                        ->dehydrateStateUsing(fn (?string $state) => trim((string) $state)),
+                ]),
             ]);
     }
 }

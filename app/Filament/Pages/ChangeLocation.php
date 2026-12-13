@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Pages\Locations\LocationChangeHistory;
 use App\Filament\Pages\Support\HasReadableWidth;
+use App\Filament\Support\FormGrid;
 use App\Filament\Support\LegacyOptions;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -95,7 +96,8 @@ class ChangeLocation extends Page
             ->components([
                 Form::make([
                     Section::make('Change Location')
-                        ->columns(2)
+                        ->gridContainer()
+                        ->columns(FormGrid::COLUMNS)
                         ->schema([
                             Select::make('itemschangelocation')
                                 ->label('Item(s)')
@@ -110,15 +112,14 @@ class ChangeLocation extends Page
                                     ->mapWithKeys(fn ($row) => [$row->id => self::optionLabel($row)])->all())
                                 ->required()
                                 ->live()
-                                ->columnSpanFull(),
+                                ->columnSpan(FormGrid::WIDE),
 
                             Select::make('locationchangelocation')
                                 ->label('Location')
                                 ->options(fn () => LegacyOptions::locations() + [0 => 'Unspecified'])
                                 ->placeholder('Select Location')
                                 ->searchable()
-                                ->required()
-                                ->columnSpanFull(),
+                                ->required(),
 
                             Placeholder::make('totalgweightchangelocation')
                                 ->label('Total Gross Weight')

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Locations\Schemas;
 
+use App\Filament\Support\FormGrid;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
@@ -17,30 +18,31 @@ class LocationForm
         $weightAccuracy = (int) cfg('weight_accuracy', 3);
 
         return $schema
-            ->columns(2)
             ->components([
-                TextInput::make('code')
-                    ->label('Code')
-                    ->required()
-                    ->maxLength(200)
-                    ->unique(ignoreRecord: true)
-                    ->validationMessages(['unique' => 'Duplicate Location']),
+                FormGrid::make([
+                    TextInput::make('code')
+                        ->label('Code')
+                        ->required()
+                        ->maxLength(200)
+                        ->unique(ignoreRecord: true)
+                        ->validationMessages(['unique' => 'Duplicate Location']),
 
-                TextInput::make('weight')
-                    ->label('Initial Weight')
-                    ->numeric()
-                    ->minValue(0)
-                    ->step(1 / (10 ** $weightAccuracy))
-                    ->suffix('g')
-                    ->default(0)
-                    ->required(),
+                    TextInput::make('weight')
+                        ->label('Initial Weight')
+                        ->numeric()
+                        ->minValue(0)
+                        ->step(1 / (10 ** $weightAccuracy))
+                        ->suffix('g')
+                        ->default(0)
+                        ->required(),
 
-                Textarea::make('description')
-                    ->label('Description')
-                    ->required()
-                    ->rows(4)
-                    ->maxLength(1000)
-                    ->columnSpanFull(),
+                    Textarea::make('description')
+                        ->label('Description')
+                        ->required()
+                        ->rows(4)
+                        ->maxLength(1000)
+                        ->columnSpan(FormGrid::WIDE),
+                ]),
             ]);
     }
 }

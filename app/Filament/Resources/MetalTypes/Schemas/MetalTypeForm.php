@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\MetalTypes\Schemas;
 
+use App\Filament\Support\FormGrid;
 use App\Models\MetalType;
 use App\Support\Legacy;
 use Filament\Forms\Components\TextInput;
@@ -17,28 +18,29 @@ class MetalTypeForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
-            ->columns(2)
             ->components([
-                TextInput::make('name')
-                    ->label('Name')
-                    ->placeholder('e.g. Silver')
-                    ->required()
-                    ->maxLength(100)
-                    ->unique(ignoreRecord: true)
-                    ->validationMessages(['unique' => 'Duplicate Metal Type'])
-                    ->dehydrateStateUsing(fn (?string $state) => trim((string) $state)),
-                TextInput::make('rate')
-                    ->label('Rate (AED per pure gram)')
-                    ->numeric()
-                    ->minValue(0)
-                    ->default(0)
-                    ->helperText('A Fix invoice, bill or return prices this metal\'s lines at pure weight × this rate.')
-                    ->hidden(fn (?MetalType $record) => $record?->isGold() ?? false)
-                    ->dehydrateStateUsing(fn ($state) => max(0, (float) $state)),
-                TextEntry::make('gold_rate')
-                    ->label('Rate')
-                    ->state('Gold is priced by the karat rates (navbar).')
-                    ->visible(fn (?MetalType $record) => $record?->isGold() ?? false),
+                FormGrid::make([
+                    TextInput::make('name')
+                        ->label('Name')
+                        ->placeholder('e.g. Silver')
+                        ->required()
+                        ->maxLength(100)
+                        ->unique(ignoreRecord: true)
+                        ->validationMessages(['unique' => 'Duplicate Metal Type'])
+                        ->dehydrateStateUsing(fn (?string $state) => trim((string) $state)),
+                    TextInput::make('rate')
+                        ->label('Rate (AED per pure gram)')
+                        ->numeric()
+                        ->minValue(0)
+                        ->default(0)
+                        ->helperText('A Fix invoice, bill or return prices this metal\'s lines at pure weight × this rate.')
+                        ->hidden(fn (?MetalType $record) => $record?->isGold() ?? false)
+                        ->dehydrateStateUsing(fn ($state) => max(0, (float) $state)),
+                    TextEntry::make('gold_rate')
+                        ->label('Rate')
+                        ->state('Gold is priced by the karat rates (navbar).')
+                        ->visible(fn (?MetalType $record) => $record?->isGold() ?? false),
+                ]),
             ]);
     }
 

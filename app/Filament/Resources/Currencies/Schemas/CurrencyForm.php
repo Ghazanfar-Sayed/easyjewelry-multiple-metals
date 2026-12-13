@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Currencies\Schemas;
 
+use App\Filament\Support\FormGrid;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
@@ -16,27 +17,28 @@ class CurrencyForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
-            ->columns(2)
             ->components([
-                TextInput::make('currency_abbreviation')
-                    ->label('Currency Abbreviation')
-                    ->required()
-                    ->maxLength(100)
-                    ->unique(ignoreRecord: true)
-                    ->validationMessages(['unique' => 'Duplicate Currency']),
+                FormGrid::make([
+                    TextInput::make('currency_abbreviation')
+                        ->label('Currency Abbreviation')
+                        ->required()
+                        ->maxLength(100)
+                        ->unique(ignoreRecord: true)
+                        ->validationMessages(['unique' => 'Duplicate Currency']),
 
-                TextInput::make('exchange_rate')
-                    ->label('Exchange Rate')
-                    ->numeric()
-                    ->minValue(0)
-                    ->step('any')
-                    ->required(),
+                    TextInput::make('exchange_rate')
+                        ->label('Exchange Rate')
+                        ->numeric()
+                        ->minValue(0)
+                        ->step('any')
+                        ->required(),
 
-                Select::make('primary_currency')
-                    ->label('Primary Currency')
-                    ->options([0 => 'No', 1 => 'Yes'])
-                    ->default(0)
-                    ->required(),
+                    Select::make('primary_currency')
+                        ->label('Primary Currency')
+                        ->options([0 => 'No', 1 => 'Yes'])
+                        ->default(0)
+                        ->required(),
+                ]),
             ]);
     }
 }

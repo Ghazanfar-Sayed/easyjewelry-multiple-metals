@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Accounts\Schemas;
 
 use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\SubAccounts\SubAccountResource;
+use App\Filament\Support\FormGrid;
 use App\Models\Account;
 use App\Models\Party;
 use App\Models\SubAccount;
@@ -51,186 +52,187 @@ class AccountForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
-            ->columns(2)
             ->components([
-                Select::make('type')
-                    ->label('Account Type')
-                    ->options(fn (?Account $record) => AccountResource::typeOptions($record ? (int) $record->type : null))
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(function (Set $set, Get $get, $state): void {
-                        // a parent of another type cannot stay
-                        if ($get('parent_account') && ! array_key_exists((int) $get('parent_account'), Account::parentOptions($state, $get('branch')))) {
-                            $set('parent_account', null);
-                        }
-                    })
-                    ->helperText(fn (Get $get): ?string => $get('subaccount') ? 'Taken from the detail type.' : null)
-                    // Read-only in the legacy edit modal (value still submitted), and whenever a sub account gives it.
-                    ->disabled(fn (string $operation, Get $get): bool => $operation === 'edit' || (bool) $get('subaccount'))
-                    ->dehydrated(),
+                FormGrid::make([
+                    Select::make('type')
+                        ->label('Account Type')
+                        ->options(fn (?Account $record) => AccountResource::typeOptions($record ? (int) $record->type : null))
+                        ->required()
+                        ->live()
+                        ->afterStateUpdated(function (Set $set, Get $get, $state): void {
+                            // a parent of another type cannot stay
+                            if ($get('parent_account') && ! array_key_exists((int) $get('parent_account'), Account::parentOptions($state, $get('branch')))) {
+                                $set('parent_account', null);
+                            }
+                        })
+                        ->helperText(fn (Get $get): ?string => $get('subaccount') ? 'Taken from the detail type.' : null)
+                        // Read-only in the legacy edit modal (value still submitted), and whenever a sub account gives it.
+                        ->disabled(fn (string $operation, Get $get): bool => $operation === 'edit' || (bool) $get('subaccount'))
+                        ->dehydrated(),
 
-                Select::make('subaccount')
-                    ->label('Detail Type (optional)')
-                    // the chosen type's detail types; all of them, with their type, while none is chosen.
-                    // Editing: the account type is fixed, so only its own detail types (QuickBooks).
-                    ->options(fn (Get $get, string $operation, ?Account $record) => $operation === 'edit' && $record
-                        ? AccountResource::editSubAccountOptions($record)
-                        : AccountResource::subAccountOptions($get('subaccount') ? null : $get('type')))
-                    ->placeholder('None: the account type itself')
-                    ->live()
-                    ->afterStateUpdated(function (Set $set, $state): void {
-                        if ($state) {
-                            $set('type', Account::subAccountType($state));
-                        }
-                    })
-                    ->rule(fn (string $operation, ?Account $record) => function (string $attribute, $value, \Closure $fail) use ($operation, $record): void {
-                        if ($operation === 'edit' && $record && ($error = Account::detailTypeError((int) $record->type, $value, $record->parentcategory))) {
-                            $fail($error);
-                        }
-                    })
-                    // QuickBooks "+ Add new" in the Detail Type list: add one without leaving the account
-                    ->createOptionForm(fn (string $operation, ?Account $record): array => self::detailTypeFields($operation, $record))
-                    ->createOptionUsing(fn (array $data, string $operation, ?Account $record): int => self::addDetailType($data, $operation, $record))
-                    ->createOptionModalHeading('Add detail type')
-                    ->createOptionAction(fn (Action $action) => $action
-                        ->tooltip('Add a new detail type')
-                        ->fillForm(fn (Select $component, ?Account $record): array => [
-                            'type' => $record ? (int) $record->type : ($component->makeGetUtility()('type') ?: null),
-                        ])
-                        ->visible(fn (): bool => self::canAddDetailType()))
-                    ->helperText(fn (string $operation, ?Account $record): ?string => self::canAddDetailType() && ! self::detailTypeLocked($operation, $record)
-                        ? 'Not in the list? Click + to add a new detail type right here.'
-                        : null)
-                    // a Shareholders account has none; any other account may change it within its own type
-                    ->disabled(fn (string $operation, ?Account $record): bool => self::detailTypeLocked($operation, $record))
-                    ->dehydrated(),
+                    Select::make('subaccount')
+                        ->label('Detail Type (optional)')
+                        // the chosen type's detail types; all of them, with their type, while none is chosen.
+                        // Editing: the account type is fixed, so only its own detail types (QuickBooks).
+                        ->options(fn (Get $get, string $operation, ?Account $record) => $operation === 'edit' && $record
+                            ? AccountResource::editSubAccountOptions($record)
+                            : AccountResource::subAccountOptions($get('subaccount') ? null : $get('type')))
+                        ->placeholder('None: the account type itself')
+                        ->live()
+                        ->afterStateUpdated(function (Set $set, $state): void {
+                            if ($state) {
+                                $set('type', Account::subAccountType($state));
+                            }
+                        })
+                        ->rule(fn (string $operation, ?Account $record) => function (string $attribute, $value, \Closure $fail) use ($operation, $record): void {
+                            if ($operation === 'edit' && $record && ($error = Account::detailTypeError((int) $record->type, $value, $record->parentcategory))) {
+                                $fail($error);
+                            }
+                        })
+                        // QuickBooks "+ Add new" in the Detail Type list: add one without leaving the account
+                        ->createOptionForm(fn (string $operation, ?Account $record): array => self::detailTypeFields($operation, $record))
+                        ->createOptionUsing(fn (array $data, string $operation, ?Account $record): int => self::addDetailType($data, $operation, $record))
+                        ->createOptionModalHeading('Add detail type')
+                        ->createOptionAction(fn (Action $action) => $action
+                            ->tooltip('Add a new detail type')
+                            ->fillForm(fn (Select $component, ?Account $record): array => [
+                                'type' => $record ? (int) $record->type : ($component->makeGetUtility()('type') ?: null),
+                            ])
+                            ->visible(fn (): bool => self::canAddDetailType()))
+                        ->helperText(fn (string $operation, ?Account $record): ?string => self::canAddDetailType() && ! self::detailTypeLocked($operation, $record)
+                            ? 'Not in the list? Click + to add a new detail type right here.'
+                            : null)
+                        // a Shareholders account has none; any other account may change it within its own type
+                        ->disabled(fn (string $operation, ?Account $record): bool => self::detailTypeLocked($operation, $record))
+                        ->dehydrated(),
 
-                TextInput::make('name')
-                    ->label('Name')
-                    ->required()
-                    ->maxLength(200)
-                    ->unique(
-                        ignoreRecord: true,
-                        modifyRuleUsing: fn (Unique $rule, Get $get) => $rule
-                            ->where('type', (int) $get('type'))
-                            ->where('parentcategory', (int) $get('subaccount') ?: (int) $get('type'))
-                            ->where('currency', (int) $get('currency'))
-                            ->where('branch', (int) $get('branch')),
-                    )
-                    ->validationMessages(['unique' => 'Duplicate Account'])
-                    ->columnSpanFull(),
+                    TextInput::make('name')
+                        ->label('Name')
+                        ->required()
+                        ->maxLength(200)
+                        ->unique(
+                            ignoreRecord: true,
+                            modifyRuleUsing: fn (Unique $rule, Get $get) => $rule
+                                ->where('type', (int) $get('type'))
+                                ->where('parentcategory', (int) $get('subaccount') ?: (int) $get('type'))
+                                ->where('currency', (int) $get('currency'))
+                                ->where('branch', (int) $get('branch')),
+                        )
+                        ->validationMessages(['unique' => 'Duplicate Account'])
+                        ->columnSpan(FormGrid::WIDE),
 
-                // FTA plan R1.4: the QuickBooks account number — optional, unique when set, used as the
-                // account's ID in the General Ledger and the FTA Audit File (App\Support\AccountCodes).
-                // A Shareholders account takes the Shareholders number of the Account Numbers page.
-                TextInput::make('code')
-                    ->label('Account No.')
-                    ->placeholder('e.g. 1010')
-                    ->helperText('Optional. Shown before the name ("1010 · Cash") and used as the account ID in the General Ledger and the FTA Audit File.')
-                    ->maxLength(AccountCodes::MAX_LENGTH)
-                    ->nullable()
-                    ->dehydrateStateUsing(fn ($state) => AccountCodes::normalize($state))
-                    ->rule(fn (?Account $record) => function (string $attribute, $value, \Closure $fail) use ($record): void {
-                        if ($error = AccountCodes::error($value, $record?->id)) {
-                            $fail($error);
-                        }
-                    })
-                    ->hidden(fn (?Account $record, Get $get) => ($record?->isShareholders() ?? false) || (int) $get('type') === Account::SHAREHOLDERS),
+                    // FTA plan R1.4: the QuickBooks account number — optional, unique when set, used as the
+                    // account's ID in the General Ledger and the FTA Audit File (App\Support\AccountCodes).
+                    // A Shareholders account takes the Shareholders number of the Account Numbers page.
+                    TextInput::make('code')
+                        ->label('Account No.')
+                        ->placeholder('e.g. 1010')
+                        ->helperText('Optional. Shown before the name ("1010 · Cash") and used as the account ID in the General Ledger and the FTA Audit File.')
+                        ->maxLength(AccountCodes::MAX_LENGTH)
+                        ->nullable()
+                        ->dehydrateStateUsing(fn ($state) => AccountCodes::normalize($state))
+                        ->rule(fn (?Account $record) => function (string $attribute, $value, \Closure $fail) use ($record): void {
+                            if ($error = AccountCodes::error($value, $record?->id)) {
+                                $fail($error);
+                            }
+                        })
+                        ->hidden(fn (?Account $record, Get $get) => ($record?->isShareholders() ?? false) || (int) $get('type') === Account::SHAREHOLDERS),
 
-                Textarea::make('description')
-                    ->label('Description')
-                    ->rows(3)
-                    ->maxLength(2000)
-                    ->columnSpanFull(),
+                    Textarea::make('description')
+                        ->label('Description')
+                        ->rows(3)
+                        ->maxLength(2000)
+                        ->columnSpan(FormGrid::WIDE),
 
-                Select::make('currency')
-                    ->label('Currency')
-                    ->options(fn () => AccountResource::currencyOptions())
-                    ->default(fn () => AccountResource::defaultCurrencyId()) // AED on a new account
-                    ->required()
-                    ->live()
-                    ->disabled(fn (string $operation): bool => $operation === 'edit')
-                    ->dehydrated(),
+                    Select::make('currency')
+                        ->label('Currency')
+                        ->options(fn () => AccountResource::currencyOptions())
+                        ->default(fn () => AccountResource::defaultCurrencyId()) // AED on a new account
+                        ->required()
+                        ->live()
+                        ->disabled(fn (string $operation): bool => $operation === 'edit')
+                        ->dehydrated(),
 
-                Select::make('branch')
-                    ->label('Branch')
-                    ->options(fn () => AccountResource::branchOptions())
-                    ->default(fn () => Legacy::branch() === 0 ? null : Legacy::branch())
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(function (Set $set, Get $get, $state, string $operation): void {
-                        if ($get('parent_account') && ! array_key_exists((int) $get('parent_account'), Account::parentOptions($get('type'), $state))) {
-                            $set('parent_account', null);
-                        }
-                        // the opening's shareholder belongs to the branch: start on its default one
-                        if ($operation === 'create' && ! Party::isShareholderOf($get('opening_from_party'), $state)) {
-                            $set('opening_from_party', Party::defaultShareholder($state));
-                        }
-                    })
-                    ->disabled(fn (string $operation): bool => $operation === 'edit')
-                    ->dehydrated(),
+                    Select::make('branch')
+                        ->label('Branch')
+                        ->options(fn () => AccountResource::branchOptions())
+                        ->default(fn () => Legacy::branch() === 0 ? null : Legacy::branch())
+                        ->required()
+                        ->live()
+                        ->afterStateUpdated(function (Set $set, Get $get, $state, string $operation): void {
+                            if ($get('parent_account') && ! array_key_exists((int) $get('parent_account'), Account::parentOptions($get('type'), $state))) {
+                                $set('parent_account', null);
+                            }
+                            // the opening's shareholder belongs to the branch: start on its default one
+                            if ($operation === 'create' && ! Party::isShareholderOf($get('opening_from_party'), $state)) {
+                                $set('opening_from_party', Party::defaultShareholder($state));
+                            }
+                        })
+                        ->disabled(fn (string $operation): bool => $operation === 'edit')
+                        ->dehydrated(),
 
-                // QuickBooks "Is sub-account": a Shareholders account has none and is none
-                Toggle::make('is_subaccount')
-                    ->label('Is sub-account')
-                    ->helperText('List this account under a parent account of the same type: the parent total includes it.')
-                    ->live()
-                    ->afterStateUpdated(fn (Set $set, $state) => $state ? null : $set('parent_account', null))
-                    ->hidden(fn (?Account $record) => $record?->isShareholders() ?? false)
-                    ->columnSpanFull(),
+                    // QuickBooks "Is sub-account": a Shareholders account has none and is none
+                    Toggle::make('is_subaccount')
+                        ->label('Is sub-account')
+                        ->helperText('List this account under a parent account of the same type: the parent total includes it.')
+                        ->live()
+                        ->afterStateUpdated(fn (Set $set, $state) => $state ? null : $set('parent_account', null))
+                        ->hidden(fn (?Account $record) => $record?->isShareholders() ?? false)
+                        ->columnSpan(FormGrid::WIDE),
 
-                Select::make('parent_account')
-                    ->label('Parent account')
-                    ->options(fn (Get $get, ?Account $record) => Account::parentOptions($get('type'), $get('branch'), $record?->id))
-                    ->searchable()
-                    ->placeholder(fn (Get $get) => $get('type') ? 'Select the parent account' : 'Choose the account type first')
-                    ->visible(fn (Get $get) => (bool) $get('is_subaccount'))
-                    ->required(fn (Get $get) => (bool) $get('is_subaccount'))
-                    ->rule(fn (Get $get, ?Account $record) => function (string $attribute, $value, \Closure $fail) use ($get, $record): void {
-                        if ($error = Account::parentError($value, (int) $get('type'), (int) $get('branch'), $record?->id)) {
-                            $fail($error);
-                        }
-                    })
-                    ->columnSpanFull(),
+                    Select::make('parent_account')
+                        ->label('Parent account')
+                        ->options(fn (Get $get, ?Account $record) => Account::parentOptions($get('type'), $get('branch'), $record?->id))
+                        ->searchable()
+                        ->placeholder(fn (Get $get) => $get('type') ? 'Select the parent account' : 'Choose the account type first')
+                        ->visible(fn (Get $get) => (bool) $get('is_subaccount'))
+                        ->required(fn (Get $get) => (bool) $get('is_subaccount'))
+                        ->rule(fn (Get $get, ?Account $record) => function (string $attribute, $value, \Closure $fail) use ($get, $record): void {
+                            if ($error = Account::parentError($value, (int) $get('type'), (int) $get('branch'), $record?->id)) {
+                                $fail($error);
+                            }
+                        })
+                        ->columnSpan(FormGrid::WIDE),
 
-                // QuickBooks "Opening balance ... as of": only when adding an account (afterwards the
-                // "Opening balance" action of the list edits it). A Shareholders account has none:
-                // its openings are on its partner parties.
-                TextInput::make('opening_balance')
-                    ->label('Opening balance')
-                    // signed, as fetchaccountbals() reads it: negative is a credit opening
-                    ->numeric()
-                    ->step(1 / (10 ** (int) cfg('amount_accuracy', 2)))
-                    ->placeholder('0')
-                    ->suffix(fn (Get $get): ?string => $get('currency') ? (string) fetchcurrencyabb($get('currency')) : null)
-                    ->helperText('Positive is a debit, negative a credit.')
-                    ->live(onBlur: true)
-                    ->visible(fn (string $operation, Get $get): bool => self::takesOpening($operation, $get)),
+                    // QuickBooks "Opening balance ... as of": only when adding an account (afterwards the
+                    // "Opening balance" action of the list edits it). A Shareholders account has none:
+                    // its openings are on its partner parties.
+                    TextInput::make('opening_balance')
+                        ->label('Opening balance')
+                        // signed, as fetchaccountbals() reads it: negative is a credit opening
+                        ->numeric()
+                        ->step(1 / (10 ** (int) cfg('amount_accuracy', 2)))
+                        ->placeholder('0')
+                        ->suffix(fn (Get $get): ?string => $get('currency') ? (string) fetchcurrencyabb($get('currency')) : null)
+                        ->helperText('Positive is a debit, negative a credit.')
+                        ->live(onBlur: true)
+                        ->visible(fn (string $operation, Get $get): bool => self::takesOpening($operation, $get)),
 
-                DatePicker::make('opening_date')
-                    ->label('As of')
-                    ->native(false)
-                    ->displayFormat('d/m/Y')
-                    ->default(fn () => date('Y-m-d'))
-                    ->required(fn (Get $get): bool => self::hasOpening($get))
-                    ->visible(fn (string $operation, Get $get): bool => self::takesOpening($operation, $get)),
+                    DatePicker::make('opening_date')
+                        ->label('As of')
+                        ->native(false)
+                        ->displayFormat('d/m/Y')
+                        ->default(fn () => date('Y-m-d'))
+                        ->required(fn (Get $get): bool => self::hasOpening($get))
+                        ->visible(fn (string $operation, Get $get): bool => self::takesOpening($operation, $get)),
 
-                Select::make('opening_from_party')
-                    ->label('Shareholder')
-                    ->options(fn (Get $get): array => Party::shareholderOptions($get('branch')))
-                    ->default(fn () => Party::defaultShareholder(Legacy::branch()))
-                    ->helperText('The shareholder on the other side: a debit (positive) opening credits them, a credit (negative) one debits them.')
-                    ->required(fn (Get $get): bool => self::hasOpening($get))
-                    ->rule(fn (Get $get) => function (string $attribute, $value, \Closure $fail) use ($get): void {
-                        $row = (object) ['branch' => (int) $get('branch'), 'opening_from_party' => 0, 'currency_opening_balance' => 0];
-                        if ($error = Party::openingFromError((int) $value, $row, self::hasOpening($get))) {
-                            $fail($error);
-                        }
-                    })
-                    ->native(false)
-                    ->visible(fn (string $operation, Get $get): bool => self::takesOpening($operation, $get)
-                        && Party::shareholderOptions($get('branch')) !== [])
-                    ->columnSpanFull(),
+                    Select::make('opening_from_party')
+                        ->label('Shareholder')
+                        ->options(fn (Get $get): array => Party::shareholderOptions($get('branch')))
+                        ->default(fn () => Party::defaultShareholder(Legacy::branch()))
+                        ->helperText('The shareholder on the other side: a debit (positive) opening credits them, a credit (negative) one debits them.')
+                        ->required(fn (Get $get): bool => self::hasOpening($get))
+                        ->rule(fn (Get $get) => function (string $attribute, $value, \Closure $fail) use ($get): void {
+                            $row = (object) ['branch' => (int) $get('branch'), 'opening_from_party' => 0, 'currency_opening_balance' => 0];
+                            if ($error = Party::openingFromError((int) $value, $row, self::hasOpening($get))) {
+                                $fail($error);
+                            }
+                        })
+                        ->native(false)
+                        ->visible(fn (string $operation, Get $get): bool => self::takesOpening($operation, $get)
+                            && Party::shareholderOptions($get('branch')) !== [])
+                        ->columnSpan(FormGrid::WIDE),
+                ]),
             ]);
     }
 

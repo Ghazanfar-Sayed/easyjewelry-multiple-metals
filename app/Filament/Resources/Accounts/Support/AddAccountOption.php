@@ -67,7 +67,8 @@ class AddAccountOption
     {
         $schema = AccountForm::configure($schema->model(Account::class)->operation('create'));
 
-        foreach ($schema->getComponents(withHidden: true) as $component) {
+        // the inputs sit in the form's grid (App\Filament\Support\FormGrid)
+        foreach ($schema->getFlatComponents(withActions: false, withHidden: true) as $component) {
             if (! $component instanceof Select) {
                 continue;
             }

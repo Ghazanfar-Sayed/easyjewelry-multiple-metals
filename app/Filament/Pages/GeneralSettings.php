@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Pages\Reports\CorporateTax;
 use App\Filament\Pages\Support\HasReadableWidth;
+use App\Filament\Support\FormGrid;
 use App\Http\Controllers\Pages\GeneralsetController;
 use App\Services\Ai\AiCommands;
 use App\Services\Ai\AiSettings;
@@ -16,11 +17,11 @@ use App\Support\EInvoiceCodes;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceSettings;
 use App\Support\Emirates;
+use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\PasswordPolicy;
 use App\Support\PostedDocument;
-use App\Support\HedgeVoucherMessage;
 use App\Support\PrintLocale;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxProfile;
@@ -234,7 +235,8 @@ class GeneralSettings extends Page
         return [
             Section::make('Company')
                 ->description('The legal name and address print on tax invoices and go into the VAT return and the FTA Audit File.')
-                ->columns(2)
+                ->gridContainer()
+                ->columns(FormGrid::COLUMNS)
                 ->schema([
                     TextInput::make('company_name')->label('Company Name')->required()->maxLength(100),
                     TextInput::make('company_name_ar')->label('Company Name (Arabic)')->maxLength(100)

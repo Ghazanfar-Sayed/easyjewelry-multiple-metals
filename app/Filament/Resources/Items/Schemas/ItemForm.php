@@ -2,9 +2,10 @@
 
 namespace App\Filament\Resources\Items\Schemas;
 
+use App\Filament\Support\FormGrid;
 use App\Models\ItemCategory;
-use App\Support\Metal;
 use App\Models\VatCode;
+use App\Support\Metal;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -38,111 +39,112 @@ class ItemForm
         $weightAccuracy = (int) cfg('weight_accuracy', 3);
 
         return $schema
-            ->columns(2)
             ->components([
-                // App\Support\Metal: required; only a Gold item takes a karat (and its karat rate)
-                Select::make('metal_type_id')
-                    ->label('Metal Type')
-                    ->options(fn () => Metal::options())
-                    ->default(Metal::GOLD)
-                    ->required()
-                    ->live()
-                    ->formatStateUsing(fn ($state) => $state === null ? Metal::GOLD : Metal::normalise($state))
-                    ->afterStateUpdated(fn (Set $set) => $set('karat', null))
-                    ->columnSpanFull(),
+                FormGrid::make([
+                    // App\Support\Metal: required; only a Gold item takes a karat (and its karat rate)
+                    Select::make('metal_type_id')
+                        ->label('Metal Type')
+                        ->options(fn () => Metal::options())
+                        ->default(Metal::GOLD)
+                        ->required()
+                        ->live()
+                        ->formatStateUsing(fn ($state) => $state === null ? Metal::GOLD : Metal::normalise($state))
+                        ->afterStateUpdated(fn (Set $set) => $set('karat', null))
+                        ->columnSpan(FormGrid::WIDE),
 
-                Select::make('karat')
-                    ->label('Karat')
-                    ->options(array_combine(array_keys(self::KARAT_PRESETS), array_keys(self::KARAT_PRESETS)))
-                    ->visible(fn (Get $get) => Metal::isGold($get('metal_type_id')))
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(function (?string $state, Set $set) {
-                        if (isset(self::KARAT_PRESETS[$state])) {
-                            [$purity, $taxable] = self::KARAT_PRESETS[$state];
-                            $set('standard_purity', $purity);
-                            $set('actual_purity', $purity);
-                            $set('taxable', $taxable);
-                            $set('vat_code_id', VatCode::presetFor($taxable));
-                        }
-                    }),
+                    Select::make('karat')
+                        ->label('Karat')
+                        ->options(array_combine(array_keys(self::KARAT_PRESETS), array_keys(self::KARAT_PRESETS)))
+                        ->visible(fn (Get $get) => Metal::isGold($get('metal_type_id')))
+                        ->required()
+                        ->live()
+                        ->afterStateUpdated(function (?string $state, Set $set) {
+                            if (isset(self::KARAT_PRESETS[$state])) {
+                                [$purity, $taxable] = self::KARAT_PRESETS[$state];
+                                $set('standard_purity', $purity);
+                                $set('actual_purity', $purity);
+                                $set('taxable', $taxable);
+                                $set('vat_code_id', VatCode::presetFor($taxable));
+                            }
+                        }),
 
-                // any other metal: an optional fineness label (e.g. 925); its purity is typed
-                TextInput::make('karat')
-                    ->label('Fineness')
-                    ->placeholder('e.g. 925 (optional)')
-                    ->maxLength(20)
-                    ->hidden(fn (Get $get) => Metal::isGold($get('metal_type_id')))
-                    ->dehydrateStateUsing(fn (?string $state) => trim((string) $state)),
+                    // any other metal: an optional fineness label (e.g. 925); its purity is typed
+                    TextInput::make('karat')
+                        ->label('Fineness')
+                        ->placeholder('e.g. 925 (optional)')
+                        ->maxLength(20)
+                        ->hidden(fn (Get $get) => Metal::isGold($get('metal_type_id')))
+                        ->dehydrateStateUsing(fn (?string $state) => trim((string) $state)),
 
-                TextInput::make('item_code')
-                    ->label('Item Code')
-                    ->required()
-                    ->maxLength(50)
-                    ->unique(ignoreRecord: true)
-                    ->validationMessages(['unique' => 'Duplicate Item']),
+                    TextInput::make('item_code')
+                        ->label('Item Code')
+                        ->required()
+                        ->maxLength(50)
+                        ->unique(ignoreRecord: true)
+                        ->validationMessages(['unique' => 'Duplicate Item']),
 
-                Textarea::make('description')
-                    ->label('Description')
-                    ->required()
-                    ->rows(3)
-                    ->maxLength(1000)
-                    ->columnSpanFull(),
+                    Textarea::make('description')
+                        ->label('Description')
+                        ->required()
+                        ->rows(3)
+                        ->maxLength(1000)
+                        ->columnSpan(FormGrid::WIDE),
 
-                TextInput::make('standard_purity')
-                    ->label('Standard Purity')
-                    ->numeric()
-                    ->minValue(0)
-                    ->step(1 / (10 ** $weightAccuracy))
-                    ->required(),
+                    TextInput::make('standard_purity')
+                        ->label('Standard Purity')
+                        ->numeric()
+                        ->minValue(0)
+                        ->step(1 / (10 ** $weightAccuracy))
+                        ->required(),
 
-                TextInput::make('actual_purity')
-                    ->label('Actual Purity')
-                    ->numeric()
-                    ->minValue(0)
-                    ->step(1 / (10 ** $weightAccuracy))
-                    ->required(),
+                    TextInput::make('actual_purity')
+                        ->label('Actual Purity')
+                        ->numeric()
+                        ->minValue(0)
+                        ->step(1 / (10 ** $weightAccuracy))
+                        ->required(),
 
-                // added after the port; optional, 0 (a backup restore) reads and saves as none
-                Select::make('vat_code_id')
-                    ->label('VAT Code')
-                    ->placeholder('No VAT Code')
-                    ->options(fn () => VatCode::options())
-                    ->live()
-                    ->afterStateUpdated(function ($state, Set $set) {
-                        $taxable = VatCode::taxableFor($state);
-                        if ($taxable !== null) {
-                            $set('taxable', $taxable);
-                        }
-                    })
-                    ->formatStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null)
-                    ->dehydrateStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null),
+                    // added after the port; optional, 0 (a backup restore) reads and saves as none
+                    Select::make('vat_code_id')
+                        ->label('VAT Code')
+                        ->placeholder('No VAT Code')
+                        ->options(fn () => VatCode::options())
+                        ->live()
+                        ->afterStateUpdated(function ($state, Set $set) {
+                            $taxable = VatCode::taxableFor($state);
+                            if ($taxable !== null) {
+                                $set('taxable', $taxable);
+                            }
+                        })
+                        ->formatStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null)
+                        ->dehydrateStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null),
 
-                Select::make('taxable')
-                    ->label('Taxable')
-                    ->options([1 => 'Taxable', 2 => 'Non-Taxable'])
-                    ->required()
-                    // set by the VAT code when there is one
-                    ->disabled(fn (Get $get): bool => VatCode::taxableFor($get('vat_code_id')) !== null)
-                    ->dehydrated()
-                    ->helperText(fn (Get $get): ?string => VatCode::taxableFor($get('vat_code_id')) !== null ? 'Set by the VAT code.' : null),
+                    Select::make('taxable')
+                        ->label('Taxable')
+                        ->options([1 => 'Taxable', 2 => 'Non-Taxable'])
+                        ->required()
+                        // set by the VAT code when there is one
+                        ->disabled(fn (Get $get): bool => VatCode::taxableFor($get('vat_code_id')) !== null)
+                        ->dehydrated()
+                        ->helperText(fn (Get $get): ?string => VatCode::taxableFor($get('vat_code_id')) !== null ? 'Set by the VAT code.' : null),
 
-                Select::make('barcodeable')
-                    ->label('Barcodeable')
-                    ->options([1 => 'Barcodeable', 2 => 'Non-Barcodeable'])
-                    ->required()
-                    // The legacy edit modal showed this read-only: stock rows depend on it.
-                    ->disabled(fn (string $operation): bool => $operation === 'edit')
-                    ->dehydrated(),
+                    Select::make('barcodeable')
+                        ->label('Barcodeable')
+                        ->options([1 => 'Barcodeable', 2 => 'Non-Barcodeable'])
+                        ->required()
+                        // The legacy edit modal showed this read-only: stock rows depend on it.
+                        ->disabled(fn (string $operation): bool => $operation === 'edit')
+                        ->dehydrated(),
 
-                // Optional; 0 (a backup restore turns NULL into 0) reads and saves as none.
-                Select::make('category_id')
-                    ->label('Category')
-                    ->placeholder('No Category')
-                    ->options(fn () => ItemCategory::query()->orderBy('name')->pluck('name', 'id')->all())
-                    ->searchable()
-                    ->formatStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null)
-                    ->dehydrateStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null),
+                    // Optional; 0 (a backup restore turns NULL into 0) reads and saves as none.
+                    Select::make('category_id')
+                        ->label('Category')
+                        ->placeholder('No Category')
+                        ->options(fn () => ItemCategory::query()->orderBy('name')->pluck('name', 'id')->all())
+                        ->searchable()
+                        ->formatStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null)
+                        ->dehydrateStateUsing(fn ($state) => (int) $state > 0 ? (int) $state : null),
+                ]),
             ]);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users\Schemas;
 
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Support\FormGrid;
 use App\Support\Legacy;
 use App\Support\PasswordPolicy;
 use Filament\Actions\Action;
@@ -47,56 +48,57 @@ class UserForm
         $duplicateMessage = $schema->getOperation() === 'create' ? 'Duplicate User' : 'Duplicate Name or Email';
 
         return $schema
-            ->columns(2)
             ->components([
-                TextInput::make('username')
-                    ->label('Name')
-                    ->required()
-                    ->maxLength(255)
-                    ->unique(ignoreRecord: true)
-                    ->validationMessages(['unique' => $duplicateMessage]),
+                FormGrid::make([
+                    TextInput::make('username')
+                        ->label('Name')
+                        ->required()
+                        ->maxLength(255)
+                        ->unique(ignoreRecord: true)
+                        ->validationMessages(['unique' => $duplicateMessage]),
 
-                TextInput::make('useremail')
-                    ->label('Email')
-                    ->email()
-                    ->required()
-                    ->maxLength(255)
-                    ->unique(ignoreRecord: true)
-                    ->validationMessages(['unique' => $duplicateMessage])
-                    // Legacy stored strtolower($_POST[...]).
-                    ->dehydrateStateUsing(fn ($state): string => strtolower(trim((string) $state))),
+                    TextInput::make('useremail')
+                        ->label('Email')
+                        ->email()
+                        ->required()
+                        ->maxLength(255)
+                        ->unique(ignoreRecord: true)
+                        ->validationMessages(['unique' => $duplicateMessage])
+                        // Legacy stored strtolower($_POST[...]).
+                        ->dehydrateStateUsing(fn ($state): string => strtolower(trim((string) $state))),
 
-                TextInput::make('password')
-                    ->label('Password')
-                    ->visibleOn('create')
-                    ->readOnly()
-                    ->required()
-                    ->helperText('Click the key button to generate a password, then copy it and keep it safe !')
-                    ->suffixAction(
-                        Action::make('generate')
-                            ->label('Generate Password')
-                            ->icon(Heroicon::OutlinedKey)
-                            ->action(fn (Set $set) => $set('password', UserResource::randomPassword()))
-                    )
-                    // FTA plan F18: the policy's rules (generated passwords meet them); CreateUser stores it
-                    // with PasswordPolicy::columns() — changed at the first sign-in
-                    ->rule(fn (Get $get) => function (string $attribute, mixed $value, \Closure $fail) use ($get) {
-                        foreach (PasswordPolicy::errors((string) $value, (object) ['username' => $get('username'), 'useremail' => $get('useremail')]) as $error) {
-                            $fail($error);
-                        }
-                    })
-                    ->columnSpanFull(),
+                    TextInput::make('password')
+                        ->label('Password')
+                        ->visibleOn('create')
+                        ->readOnly()
+                        ->required()
+                        ->helperText('Click the key button to generate a password, then copy it and keep it safe !')
+                        ->suffixAction(
+                            Action::make('generate')
+                                ->label('Generate Password')
+                                ->icon(Heroicon::OutlinedKey)
+                                ->action(fn (Set $set) => $set('password', UserResource::randomPassword()))
+                        )
+                        // FTA plan F18: the policy's rules (generated passwords meet them); CreateUser stores it
+                        // with PasswordPolicy::columns() — changed at the first sign-in
+                        ->rule(fn (Get $get) => function (string $attribute, mixed $value, \Closure $fail) use ($get) {
+                            foreach (PasswordPolicy::errors((string) $value, (object) ['username' => $get('username'), 'useremail' => $get('useremail')]) as $error) {
+                                $fail($error);
+                            }
+                        })
+                        ->columnSpan(FormGrid::WIDE),
 
-                Select::make('branch')
-                    ->label('Branch')
-                    ->options(fn () => self::branchOptions())
-                    ->default(fn () => Legacy::branch() === 0 ? null : Legacy::branch())
-                    ->required(),
+                    Select::make('branch')
+                        ->label('Branch')
+                        ->options(fn () => self::branchOptions())
+                        ->default(fn () => Legacy::branch() === 0 ? null : Legacy::branch())
+                        ->required(),
 
-                Select::make('role')
-                    ->label('Role')
-                    ->options(fn () => self::roleOptions())
-                    ->required(),
+                    Select::make('role')
+                        ->label('Role')
+                        ->options(fn () => self::roleOptions())
+                        ->required(),
+                ]),
             ]);
     }
 }
