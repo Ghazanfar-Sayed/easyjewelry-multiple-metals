@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\FixMetals\Pages;
 
 use App\Filament\Resources\FixMetalAudits\FixMetalAuditResource;
+use App\Filament\Resources\FixMetals\Actions\FixMetalActions;
 use App\Filament\Resources\FixMetals\FixMetalResource;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
@@ -13,7 +14,6 @@ use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
 use Filament\Actions\Action;
-use Filament\Actions\EditAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
@@ -65,10 +65,8 @@ class ViewFixMetal extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            // a fixing raised by a bill / invoice / opening changes with that document only
-            EditAction::make()->color('warning')
-                ->disabled(fn () => DocumentFixing::owner($this->getRecord()) !== null)
-                ->tooltip(fn () => ($owner = DocumentFixing::owner($this->getRecord())) !== null ? DocumentFixing::lockMessage($owner) : null),
+            // a fixing raised by a bill / invoice / opening changes with that document only (off there)
+            FixMetalActions::edit(),
             DocumentViewActions::hedgeVoucher('fixing', (int) $this->getRecord()->getKey()),
             Action::make('log')
                 ->label('Audit Log')

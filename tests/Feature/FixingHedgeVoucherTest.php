@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\FixMetals\Pages\EditFixMetal;
 use App\Filament\Resources\FixMetals\Pages\ViewFixMetal;
 use App\Models\Role;
 use App\Models\User;
@@ -286,13 +285,14 @@ class FixingHedgeVoucherTest extends TestCase
             $this->assertSame((string) $rows['HV-A']->edited_at, (string) $rows[$ref]->edited_at, $ref.': not stamped as edited');
         }
 
-        // Filament Edit Fixing: only print_message changes
+        // Filament Edit Fixing (the View page's Edit modal): only print_message changes
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $before = (array) DB::table('tbl_fix_metal')->where('id', $rows['HV-A']->id)->first();
-        Livewire::actingAs($this->admin)->test(EditFixMetal::class, ['record' => $rows['HV-A']->id])
-            ->assertFormSet(['print_message' => 'Default hedge text'])
+        Livewire::actingAs($this->admin)->test(ViewFixMetal::class, ['record' => $rows['HV-A']->id])
+            ->mountAction('edit')
+            ->assertSchemaStateSet(['print_message' => 'Default hedge text'])
             ->fillForm(['print_message' => 'Edited in the panel'])
-            ->call('save')
+            ->callMountedAction()
             ->assertHasNoFormErrors();
         $after = (array) DB::table('tbl_fix_metal')->where('id', $rows['HV-A']->id)->first();
         $this->assertSame('Edited in the panel', $after['print_message']);

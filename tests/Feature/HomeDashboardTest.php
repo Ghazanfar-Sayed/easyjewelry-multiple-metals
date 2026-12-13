@@ -207,7 +207,7 @@ class HomeDashboardTest extends TestCase
         $this->assertStringEndsWith('/fixmetal', strtok((string) $customer(QuickActions::CLASSIC)['fixing']['url'], '?'));
         $this->assertStringEndsWith('/salesreportfixinvoices', $customer(QuickActions::CLASSIC)['fixinvoices']['url']);
         $this->assertStringEndsWith('/viewfixings', $customer(QuickActions::CLASSIC)['fixings']['url']);
-        $this->assertSame(FixMetalResource::getUrl('create'), $customer(QuickActions::FILAMENT)['fixing']['url']);
+        $this->assertSame(FixMetalResource::createUrl(), $customer(QuickActions::FILAMENT)['fixing']['url']);
         $this->assertStringContainsString('tab=fixinvoices', $customer(QuickActions::FILAMENT)['fixinvoices']['url']);
         $this->assertStringContainsString('/admin/reports/sales', $customer(QuickActions::FILAMENT)['fixinvoices']['url']);
         $this->assertSame(FixMetalResource::getUrl('index'), $customer(QuickActions::FILAMENT)['fixings']['url']);

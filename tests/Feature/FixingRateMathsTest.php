@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\FixMetals\Pages\CreateFixMetal;
-use App\Filament\Resources\FixMetals\Pages\EditFixMetal;
+use App\Filament\Resources\FixMetals\Pages\ListFixMetals;
+use App\Filament\Resources\FixMetals\Pages\ViewFixMetal;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\TransactionMath;
 use App\Models\User;
@@ -134,15 +134,16 @@ class FixingRateMathsTest extends TestCase
     public function test_the_panel_creates_buy_and_sell_fixings_for_aed_and_non_aed_parties(): void
     {
         foreach ([[0, $this->aedParty, 1.0, 50000.0], [1, $this->usdParty, self::USD, round(50000 / self::USD, 2)]] as [$type, $party, $rate, $amount]) {
-            Livewire::test(CreateFixMetal::class)
-                ->fillForm(['branch' => $this->branch, 'type' => $type])
+            Livewire::test(ListFixMetals::class)
+                ->mountAction('create', ['branch' => $this->branch])
+                ->fillForm(['type' => $type])
                 ->fillForm(['party' => $party])
-                ->assertSet('data.exchangerate', $rate)
+                ->assertSchemaStateSet(['exchangerate' => $rate])
                 ->fillForm(['metalozrate' => self::OZ])
-                ->assertSet('data.metalgrate', 500.0)
+                ->assertSchemaStateSet(['metalgrate' => 500.0])
                 ->fillForm(['pweight' => 100, 'date' => '2026-02-01'])
-                ->assertSet('data.amount', $amount)
-                ->call('create')
+                ->assertSchemaStateSet(['amount' => $amount])
+                ->callMountedAction()
                 ->assertHasNoFormErrors();
 
             $row = DB::table('tbl_fix_metal')->where('party', $party)->orderByDesc('id')->first();
@@ -156,19 +157,20 @@ class FixingRateMathsTest extends TestCase
     {
         $id = $this->fixing(1, $this->usdParty, $this->usd, self::USD, 100);
 
-        Livewire::test(EditFixMetal::class, ['record' => $id])
-            ->assertSet('data.exchangerate', self::USD)
-            ->assertSet('data.metalozrate', self::OZ)
-            ->call('save')
+        Livewire::test(ViewFixMetal::class, ['record' => $id])
+            ->mountAction('edit')
+            ->assertSchemaStateSet(['exchangerate' => self::USD, 'metalozrate' => self::OZ])
+            ->callMountedAction()
             ->assertHasNoFormErrors();
         $row = DB::table('tbl_fix_metal')->where('id', $id)->first();
         $this->assertEqualsWithDelta(self::USD, (float) $row->exchangerate, 1e-9);
         $this->assertEqualsWithDelta(13614.70, (float) $row->amount, 0.005, 'an untouched save keeps the amount');
 
-        Livewire::test(EditFixMetal::class, ['record' => $id])
+        Livewire::test(ViewFixMetal::class, ['record' => $id])
+            ->mountAction('edit')
             ->fillForm(['pweight' => 91.6])
-            ->assertSet('data.amount', round(45800 / self::USD, 2))
-            ->call('save')
+            ->assertSchemaStateSet(['amount' => round(45800 / self::USD, 2)])
+            ->callMountedAction()
             ->assertHasNoFormErrors();
         $this->assertEqualsWithDelta(round(45800 / self::USD, 2), (float) DB::table('tbl_fix_metal')->where('id', $id)->value('amount'), 0.005);
     }

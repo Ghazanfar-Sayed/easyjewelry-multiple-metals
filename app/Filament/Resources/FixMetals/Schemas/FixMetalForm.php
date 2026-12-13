@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\FixMetals\Schemas;
 
 use App\Filament\Resources\Parties\Support\AddPartyOption;
+use App\Filament\Support\ClosingDateFields;
+use App\Filament\Support\EditGuardField;
 use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Support\TransactionMath;
 use App\Models\FixMetal;
@@ -16,14 +18,15 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
-use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\Rule;
 
 /**
- * Fix Metal / Edit Fixing (legacy fixmetal.php / editfixing.php).
+ * Fix Metal / Edit Fixing (legacy fixmetal.php / editfixing.php): the form of the modals of
+ * Actions\FixMetalActions.
  *
  * Legacy behaviours reproduced:
  *  - branch from ?branch= (or the user's branch), chosen first by all-branch users, fixed on edit;
@@ -54,8 +57,9 @@ class FixMetalForm
         return $schema
             ->columns(1)
             ->components([
-                Section::make(fn (string $operation) => $operation === 'edit' ? 'Edit Fixing' : 'Fix Metal')
-                    ->columns(6)
+                // concurrent edit protection of the Edit modal (FixMetalActions::edit)
+                EditGuardField::make(),
+                Grid::make(['default' => 1, 'md' => 6])
                     ->components([
                         Select::make('branch')
                             ->label('Branch')
@@ -216,6 +220,8 @@ class FixMetalForm
                             ->dehydrated()
                             ->columnSpan(3),
                     ]),
+
+                ClosingDateFields::passwordField(),
 
                 TransactionMath::partyBalanceSection(),
             ]);

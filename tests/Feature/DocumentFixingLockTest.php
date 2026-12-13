@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\FixMetals\Pages\EditFixMetal;
 use App\Filament\Resources\FixMetals\Pages\ListFixMetals;
 use App\Filament\Resources\FixMetals\Pages\ViewFixMetal;
 use App\Models\FixMetal;
@@ -151,8 +150,5 @@ class DocumentFixingLockTest extends TestCase
 
         Livewire::actingAs($this->admin)->test(ViewFixMetal::class, ['record' => $fixing])->assertActionDisabled('edit');
         Livewire::actingAs($this->admin)->test(ViewFixMetal::class, ['record' => $free])->assertActionEnabled('edit');
-
-        Livewire::actingAs($this->admin)->test(EditFixMetal::class, ['record' => $fixing])->assertRedirect();
-        Livewire::actingAs($this->admin)->test(EditFixMetal::class, ['record' => $free])->assertNoRedirect();
     }
 }

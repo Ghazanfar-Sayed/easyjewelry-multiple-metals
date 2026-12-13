@@ -142,7 +142,7 @@ class FilamentIndependentLinksTest extends TestCase
 
         $this->assertSame(InvoiceResource::getUrl('edit', ['record' => $invoice]), $urls['Metal Sales#'.$invoice]);
         $this->assertSame(BillResource::getUrl('edit-wholesale', ['record' => $bill]), $urls['Metal Purchase#'.$bill]);
-        $this->assertSame(FixMetalResource::getUrl('edit', ['record' => $alone]), $urls['Metal Fixing#'.$alone]);
+        $this->assertSame(FixMetalResource::editUrl($alone), $urls['Metal Fixing#'.$alone]);
         $this->assertSame(FixMetalResource::getUrl('view', ['record' => $owned]), $urls['Metal Fixing#'.$owned]);
     }
 

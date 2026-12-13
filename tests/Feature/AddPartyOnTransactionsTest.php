@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\FixMetals\Pages\CreateFixMetal;
-use App\Filament\Resources\FixMetals\Pages\EditFixMetal;
+use App\Filament\Resources\FixMetals\Pages\ListFixMetals;
+use App\Filament\Resources\FixMetals\Pages\ViewFixMetal;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
 use App\Filament\Resources\TransactionMetals\Pages\ListTransactionMetals;
@@ -92,10 +92,10 @@ class AddPartyOnTransactionsTest extends TestCase
         return DB::table('tbl_party')->where('contact_number', self::PHONE)->where('currency', $this->usd)->first();
     }
 
-    /** The "+" of a select: on a page form, or inside the Enter Currency / Metal Transaction modal (mounted by open()). */
-    private function plus(string $form, string $field = 'party'): TestAction
+    /** The "+" of a select inside the Fix Metal / Enter Currency / Metal Transaction modal (mounted by open()). */
+    private function plus(string $field = 'party'): TestAction
     {
-        return TestAction::make('createOption')->schemaComponent($field, $form === 'page' ? null : 'mountedActionSchema0');
+        return TestAction::make('createOption')->schemaComponent($field, 'mountedActionSchema0');
     }
 
     /**
@@ -104,7 +104,7 @@ class AddPartyOnTransactionsTest extends TestCase
     public static function forms(): array
     {
         return [
-            'fixing' => [CreateFixMetal::class, 'page', 'party'],
+            'fixing' => [ListFixMetals::class, 'create', 'party'],
             'currency transaction' => [ListTransactionCurrencies::class, 'create', 'party'],
             'currency P2P from' => [ListTransactionCurrencies::class, 'createP2p', 'party'],
             'currency P2P to' => [ListTransactionCurrencies::class, 'createP2p', 'to_party'],
@@ -116,11 +116,7 @@ class AddPartyOnTransactionsTest extends TestCase
 
     private function open(string $component, string $form): Testable
     {
-        if ($form === 'page') {
-            return Livewire::withQueryParams(['branch' => $this->branch])->test($component);
-        }
-
-        // the Enter Transaction modal, mounted: its form is mountedActionSchema0 with the kind filled in,
+        // the Fix Metal / Enter Transaction modal, mounted: its form is mountedActionSchema0 with the kind filled in,
         // so the P2P-only To Party select is in it; the "+" of a select is asserted / called on top of it
         return Livewire::test($component)->mountAction($form, ['branch' => $this->branch]);
     }
@@ -160,24 +156,24 @@ class AddPartyOnTransactionsTest extends TestCase
     public function test_the_admin_sees_the_plus_and_the_hint(string $component, string $form, string $field): void
     {
         $page = $this->open($component, $form)
-            ->assertActionVisible($this->plus($form, $field));
+            ->assertActionVisible($this->plus($field));
 
         // a modal's fields are not in the page HTML: its hint is asserted on the mounted modal
-        $form === 'page' ? $page->assertSee(AddPartyOption::HINT) : $page->assertMountedActionModalSee(AddPartyOption::HINT);
+        $page->assertMountedActionModalSee(AddPartyOption::HINT);
     }
 
     #[DataProvider('forms')]
     public function test_a_new_party_is_added_to_the_branch_and_selected(string $component, string $form, string $field): void
     {
         $page = $this->open($component, $form)
-            ->callAction($this->plus($form, $field), data: $this->details())
+            ->callAction($this->plus($field), data: $this->details())
             ->assertHasNoActionErrors();
 
         $party = $this->newParty();
         $this->assertNotNull($party, 'the party was saved');
         $this->assertSame($this->branch, (int) $party->branch);
 
-        $state = $form === 'page' ? 'data' : 'mountedActions.0.data';
+        $state = 'mountedActions.0.data';
         $this->assertSame((int) $party->id, (int) $page->get("{$state}.{$field}"));
 
         // the select's own afterStateUpdated() ran: the party's currency came with it
@@ -186,7 +182,7 @@ class AddPartyOnTransactionsTest extends TestCase
         }
     }
 
-    public function test_the_edit_fixing_page_adds_a_party_too(): void
+    public function test_the_edit_fixing_modal_adds_a_party_too(): void
     {
         $fixing = $this->row('tbl_fix_metal', [
             'fixingrefnumber' => 'APT', 'type' => 0, 'metalozrate' => 2000, 'metalgrate' => 200, 'metalexchangerate' => 3.6725,
@@ -194,13 +190,14 @@ class AddPartyOnTransactionsTest extends TestCase
             'pweight' => 1, 'amount' => 200, 'branch' => $this->branch, 'creator' => 1,
         ]);
 
-        $page = Livewire::test(EditFixMetal::class, ['record' => $fixing])
-            ->assertSee(AddPartyOption::HINT)
-            ->callAction($this->plus('page'), data: $this->details())
+        $page = Livewire::test(ViewFixMetal::class, ['record' => $fixing])
+            ->mountAction('edit')
+            ->assertMountedActionModalSee(AddPartyOption::HINT)
+            ->callAction($this->plus(), data: $this->details())
             ->assertHasNoActionErrors();
 
-        $this->assertSame((int) $this->newParty()->id, (int) $page->get('data.party'));
-        $this->assertSame($this->usd, (int) $page->get('data.currency'));
+        $this->assertSame((int) $this->newParty()->id, (int) $page->get('mountedActions.0.data.party'));
+        $this->assertSame($this->usd, (int) $page->get('mountedActions.0.data.currency'));
     }
 
     #[DataProvider('forms')]
@@ -209,18 +206,18 @@ class AddPartyOnTransactionsTest extends TestCase
         $this->actingAs($this->userAllowed(false));
 
         $page = $this->open($component, $form)
-            ->assertActionHidden($this->plus($form, $field));
+            ->assertActionHidden($this->plus($field));
 
-        $form === 'page' ? $page->assertDontSee(AddPartyOption::HINT) : $page->assertMountedActionModalDontSee(AddPartyOption::HINT);
+        $page->assertMountedActionModalDontSee(AddPartyOption::HINT);
     }
 
     public function test_a_role_with_party_create_gets_both(): void
     {
         $this->actingAs($this->userAllowed(true));
 
-        $this->open(CreateFixMetal::class, 'page')
-            ->assertActionVisible($this->plus('page'))
-            ->assertSee(AddPartyOption::HINT);
+        $this->open(ListFixMetals::class, 'create')
+            ->assertActionVisible($this->plus())
+            ->assertMountedActionModalSee(AddPartyOption::HINT);
     }
 
     // ------------------------------------------------------------------ Classic

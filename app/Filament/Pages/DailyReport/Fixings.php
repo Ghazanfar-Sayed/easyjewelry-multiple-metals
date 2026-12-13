@@ -83,7 +83,7 @@ class Fixings extends ReportSection
     {
         return [
             self::open('View', fn (array $record) => FixMetalResource::getUrl('view', ['record' => $record['_id']])),
-            self::open('Edit', fn (array $record) => FixMetalResource::getUrl('edit', ['record' => $record['_id']])),
+            self::open('Edit', fn (array $record) => FixMetalResource::editUrl($record['_id'])),
         ];
     }
 }

@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Reports\TrialBalance;
-use App\Filament\Resources\FixMetals\Pages\CreateFixMetal;
+use App\Filament\Resources\FixMetals\Pages\ListFixMetals;
 use App\Filament\Resources\Parties\Pages\EditParty;
 use App\Filament\Resources\Positions\Pages\ListPositions;
 use App\Models\MetalRevaluation;
@@ -404,12 +404,11 @@ class MetalLedgerTest extends TestCase
         $party = $this->party['dealer'];
 
         Livewire::actingAs($admin)
-            ->test(CreateFixMetal::class)
-            ->fillForm([
-                'branch' => $this->branch, 'type' => 0, 'metal_type_id' => $this->silver, 'metalozrate' => 30, 'date' => '2026-04-10',
+            ->test(ListFixMetals::class)
+            ->callAction('create', [
+                'type' => 0, 'metal_type_id' => $this->silver, 'metalozrate' => 30, 'date' => '2026-04-10',
                 'party' => $party, 'currency' => 1, 'exchangerate' => 1, 'pweight' => 9, 'amount' => 90,
-            ])
-            ->call('create')
+            ], ['branch' => $this->branch])
             ->assertHasNoFormErrors();
         $this->assertSame($this->silver, (int) DB::table('tbl_fix_metal')->where('party', $party)->orderByDesc('id')->value('metal_type_id'));
 

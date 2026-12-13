@@ -6,7 +6,7 @@ use App\Filament\Resources\Bills\Pages\CreateBill;
 use App\Filament\Resources\Bills\Pages\CreateBillWholesale;
 use App\Filament\Resources\ExchangeMetals\Pages\CreateExchangeMetal;
 use App\Filament\Resources\Expenses\Pages\CreateExpense;
-use App\Filament\Resources\FixMetals\Pages\CreateFixMetal;
+use App\Filament\Resources\FixMetals\Pages\ListFixMetals;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Resources\Invoices\Pages\CreateInvoiceWholesale;
 use App\Filament\Resources\Journals\Pages\CreateJournal;
@@ -77,7 +77,6 @@ class ChooseBranchFirstTest extends TestCase
             'sales return' => [CreateSalesReturn::class, 'branch'],
             'purchase return' => [CreatePurchaseReturn::class, 'branch'],
             'exchange' => [CreateExchangeMetal::class, 'branch'],
-            'fixing' => [CreateFixMetal::class, 'branch'],
             'opening' => [CreateOpening::class, 'branch'],
             'stocktaking' => [CreateMetalStocktaking::class, 'branch'],
             'revaluation' => [CreateMetalRevaluation::class, 'branch'],
@@ -152,6 +151,17 @@ class ChooseBranchFirstTest extends TestCase
         Livewire::test(ListTransactionCurrencies::class)
             ->mountAction('create')
             ->assertActionMounted(BranchChooser::ACTION)
+            ->call('chooseBranch', $this->branch)
+            ->assertActionMounted('create')
+            ->assertSchemaStateSet(['branch' => $this->branch]);
+    }
+
+    public function test_the_fix_metal_modal_comes_after_the_cards(): void
+    {
+        Livewire::test(ListFixMetals::class)
+            ->mountAction('create')
+            ->assertActionMounted(BranchChooser::ACTION)
+            ->assertMountedActionModalSee((string) fetchbranchname($this->branch))
             ->call('chooseBranch', $this->branch)
             ->assertActionMounted('create')
             ->assertSchemaStateSet(['branch' => $this->branch]);

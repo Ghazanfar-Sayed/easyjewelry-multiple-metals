@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\BankTransfers\Pages\ListBankTransfers;
-use App\Filament\Resources\FixMetals\Pages\CreateFixMetal;
+use App\Filament\Resources\Journals\Pages\CreateJournal;
 use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
 use App\Filament\Support\FilamentSaveOnce;
 use App\Models\PartyType;
@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\BalanceCache;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Repeater;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -38,11 +39,16 @@ class FilamentSaveOnceTest extends TestCase
 
     private const TRANSFER_MEMO = 'PSO transfer';
 
+    private const JOURNAL_MEMO = 'PSO journal';
+
     private int $branch;
 
     private int $party;
 
     private int $till;
+
+    /** The second account of the journal tests (made on first use). */
+    private ?int $otherAccount = null;
 
     /** @var array{0: int, 1: int} Two accounts of the first branch, for the Enter Bank Transfer pop-up. */
     private array $accounts;
@@ -171,29 +177,40 @@ class FilamentSaveOnceTest extends TestCase
         $this->assertSame(1, DB::table('tbl_party')->where('contact_number', self::PHONE)->count());
     }
 
-    // ------------------------------------------------------------------ full pages (Fix Metal)
+    // ------------------------------------------------------------------ full pages (Enter Journal)
 
-    private function fixing(array $overrides = []): array
+    /** @return array<string, mixed> a balanced two-line journal between the branch's till and a second account */
+    private function journal(array $overrides = []): array
     {
+        $other = $this->otherAccount ??= $this->row('tbl_account', [
+            'name' => 'PSO Other', 'type' => 1, 'parentcategory' => 1, 'description' => '', 'currency' => 1,
+            'branch' => $this->branch, 'opening_edit_date' => date('Y-m-d'), 'opening_editor' => 0, 'currency_opening_balance' => 0,
+        ]);
+
         return array_merge([
-            'branch' => $this->branch, 'type' => 0, 'metalozrate' => 2000, 'date' => date('Y-m-d'),
-            'party' => $this->party, 'currency' => 1, 'exchangerate' => 1, 'pweight' => 10, 'amount' => 600,
+            'date' => date('Y-m-d'), 'currency' => 1, 'memo' => self::JOURNAL_MEMO,
+            'lines' => [
+                ['account' => (string) $this->till, 'debit' => 100, 'credit' => null],
+                ['account' => (string) $other, 'debit' => null, 'credit' => 100],
+            ],
         ], $overrides);
     }
 
-    private function fixings(): int
+    private function journals(): int
     {
-        return DB::table('tbl_fix_metal')->where('party', $this->party)->count();
+        return DB::table('tbl_journal')->where('memo', self::JOURNAL_MEMO)->distinct()->count('entry_no');
     }
 
-    private function fixingPage(array $overrides = []): Testable
+    private function journalPage(array $overrides = []): Testable
     {
-        return Livewire::withQueryParams(['branch' => $this->branch])->test(CreateFixMetal::class)->fillForm($this->fixing($overrides));
+        Repeater::fake();
+
+        return Livewire::withQueryParams(['branch' => $this->branch])->test(CreateJournal::class)->fillForm($this->journal($overrides));
     }
 
-    public function test_save_on_a_page_sent_again_saves_the_fixing_once(): void
+    public function test_save_on_a_page_sent_again_saves_the_journal_once(): void
     {
-        $page = $this->fixingPage();
+        $page = $this->journalPage();
         $resent = clone $page;
 
         $page->call('create')->assertHasNoFormErrors()->assertRedirect();
@@ -204,35 +221,35 @@ class FilamentSaveOnceTest extends TestCase
             ->assertRedirect($redirect)
             ->assertNotified('Already saved');
 
-        $this->assertSame(1, $this->fixings());
+        $this->assertSame(1, $this->journals());
     }
 
     public function test_save_and_close_after_a_lost_save_and_new_is_a_repeat_too(): void
     {
-        $page = $this->fixingPage();
+        $page = $this->journalPage();
         $resent = clone $page;
 
         // (asserting its "saved" notification takes it, so the next assertion sees the repeat's note)
         $page->call('createAnother')->assertHasNoFormErrors()->assertNoRedirect()->assertNotified();
         // the fresh form is a new save
-        $page->fillForm($this->fixing())->call('create')->assertHasNoFormErrors();
-        $this->assertSame(2, $this->fixings());
+        $page->fillForm($this->journal())->call('create')->assertHasNoFormErrors();
+        $this->assertSame(2, $this->journals());
 
         // the answer to Save & New was lost and Save & Close was pressed on the old form
         $resent->call('create')->assertNotified('Already saved');
-        $this->assertSame(2, $this->fixings());
+        $this->assertSame(2, $this->journals());
     }
 
     public function test_a_refused_page_save_can_be_sent_again(): void
     {
-        $page = $this->fixingPage(['party' => null]);
+        $page = $this->journalPage(['date' => null]);
         $retry = clone $page;
 
-        $page->call('create')->assertHasFormErrors(['party']);
-        $this->assertSame(0, $this->fixings());
+        $page->call('create')->assertHasFormErrors(['date']);
+        $this->assertSame(0, $this->journals());
 
-        $retry->fillForm($this->fixing())->call('create')->assertHasNoFormErrors();
-        $this->assertSame(1, $this->fixings());
+        $retry->fillForm($this->journal())->call('create')->assertHasNoFormErrors();
+        $this->assertSame(1, $this->journals());
     }
 
     // ------------------------------------------------------------------ Enter Bank Transfer pop-up

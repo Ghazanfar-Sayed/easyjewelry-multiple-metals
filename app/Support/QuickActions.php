@@ -174,7 +174,7 @@ class QuickActions
             'opening' => self::def('Metal opening', 'Metal Opening', 'Stock', 'fas fa-box-open', 'heroicon-o-archive-box',
                 ['page' => 'openmetal'], [OpeningResource::class, 'create']),
             'fixing' => self::def('Fixing', 'Fixing', 'Stock', 'fas fa-lock', 'heroicon-o-lock-closed',
-                ['page' => 'fixmetal'], [FixMetalResource::class, 'create']),
+                ['page' => 'fixmetal'], [FixMetalResource::class, 'index', ['action' => 'create']]),
             'revaluation' => self::def('Revaluation', 'Revaluation', 'Stock', 'fas fa-balance-scale', 'heroicon-o-scale',
                 ['page' => 'metalrevaluation'], [MetalRevaluationResource::class, 'create']),
 

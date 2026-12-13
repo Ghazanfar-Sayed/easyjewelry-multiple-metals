@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\Reports\FixingReport;
 use App\Filament\Resources\Bills\Support\BillWriter;
-use App\Filament\Resources\FixMetals\Pages\EditFixMetal;
 use App\Filament\Resources\FixMetals\Pages\ViewFixMetal;
 use App\Filament\Resources\FixMetals\Schemas\FixMetalForm;
 use App\Filament\Resources\Positions\Pages\ListPositions;
@@ -252,12 +251,12 @@ class MetalFixingPerMetalTest extends TestCase
         $this->assertEqualsWithDelta((float) $data['subtotal'] - (float) $data['subtotalmaking'],
             (float) $fixings[Metal::GOLD]->amount + (float) $fixings[$this->silver]->amount, 0.01);
 
-        // the view page names each fixing's metal and its bill; Edit sends it back there (DocumentFixingLockTest)
+        // the view page names each fixing's metal and its bill; its Edit is off (DocumentFixingLockTest)
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $silverId = (int) $fixings[$this->silver]->id;
         Livewire::actingAs($this->admin)->test(ViewFixMetal::class, ['record' => $silverId])
-            ->assertSee('FPM Silver · Bill #'.$billId);
-        Livewire::actingAs($this->admin)->test(EditFixMetal::class, ['record' => $silverId])->assertRedirect();
+            ->assertSee('FPM Silver · Bill #'.$billId)
+            ->assertActionDisabled('edit');
 
         // a save of the bill rewrites them: still one per metal, no more
         BillWriter::update($billId, BillWriter::normalize(['id' => $billId] + $data, BillMath::WHOLESALE, 'edit'), 1);

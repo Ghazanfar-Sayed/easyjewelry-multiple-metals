@@ -2,8 +2,6 @@
 
 namespace App\Filament\Resources\FixMetals;
 
-use App\Filament\Resources\FixMetals\Pages\CreateFixMetal;
-use App\Filament\Resources\FixMetals\Pages\EditFixMetal;
 use App\Filament\Resources\FixMetals\Pages\ListFixMetals;
 use App\Filament\Resources\FixMetals\Pages\ViewFixMetal;
 use App\Filament\Resources\FixMetals\Schemas\FixMetalForm;
@@ -19,7 +17,7 @@ use UnitEnum;
 
 /**
  * Filament replacement for viewfixings.php ("Metal Fixings > View Fixings"),
- * fixmetal.php and editfixing.php.
+ * fixmetal.php and editfixing.php (Fix Metal / Edit as modals, Actions\FixMetalActions).
  */
 class FixMetalResource extends Resource
 {
@@ -58,13 +56,23 @@ class FixMetalResource extends Resource
         return FixMetalsTable::configure($table);
     }
 
+    /** The list with the Fix Metal modal open (?action=create; the legacy fixmetal.php links). */
+    public static function createUrl(): string
+    {
+        return static::getUrl('index', ['action' => 'create']);
+    }
+
+    /** The view page with the Edit modal open (the legacy editfixing.php?id= links). */
+    public static function editUrl(int|string $id): string
+    {
+        return static::getUrl('view', ['record' => $id, 'action' => 'edit']);
+    }
+
     public static function getPages(): array
     {
         return [
             'index' => ListFixMetals::route('/'),
-            'create' => CreateFixMetal::route('/create'),
             'view' => ViewFixMetal::route('/{record}'),
-            'edit' => EditFixMetal::route('/{record}/edit'),
         ];
     }
 }

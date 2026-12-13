@@ -6,8 +6,7 @@ use App\Exceptions\ClosedPeriodException;
 use App\Filament\Pages\Barcodes\PrintBatch;
 use App\Filament\Resources\ExchangeMetals\ExchangeMetalResource;
 use App\Filament\Resources\ExchangeMetals\Pages\CreateExchangeMetal;
-use App\Filament\Resources\FixMetals\FixMetalResource;
-use App\Filament\Resources\FixMetals\Pages\CreateFixMetal;
+use App\Filament\Resources\FixMetals\Pages\ListFixMetals;
 use App\Filament\Support\ExchangeMath;
 use App\Filament\Support\TransactionMath;
 use App\Models\Role;
@@ -222,37 +221,35 @@ class SaveAndNewFixExchangeTest extends TestCase
 
     public function test_filament_fix_metal_save_and_new_leaves_a_fresh_form(): void
     {
-        $page = Livewire::withQueryParams(['branch' => $this->branch])->test(CreateFixMetal::class)
-            ->assertSee('Save & New')->assertSee('Save & Close')
+        $page = Livewire::test(ListFixMetals::class)
+            ->mountAction('create', ['branch' => $this->branch])
+            ->assertMountedActionModalSee(['Save & New', 'Save & Close'])
             ->fillForm($this->fixForm('SNX panel new'))
-            ->call('createAnother')
-            ->assertHasNoFormErrors()
-            ->assertNoRedirect();
+            ->callMountedAction(['another' => true])
+            ->assertHasNoFormErrors();
 
         $id = (int) DB::table('tbl_fix_metal')->where('memo', 'SNX panel new')->value('id');
         $this->assertGreaterThan(0, $id);
-        $page->assertNotified('Fixing #'.$id.' saved')
-            ->assertSet('data.branch', $this->branch)
-            ->assertSet('data.memo', null)
-            ->assertSet('data.party', null)
-            ->assertSet('data.pweight', null)
-            ->assertSet('data.id', TransactionMath::nextId('tbl_fix_metal'))
-            ->assertSet('data.metalozrate', TransactionMath::defaultOzRate()); // the live rate again, as on a fresh page
-        $this->assertStringStartsWith(date('Y-m-d'), (string) $page->get('data.date'));
+        $page->assertActionMounted('create')
+            ->assertNotified('Fixing #'.$id.' saved')
+            ->assertSchemaStateSet([
+                'branch' => $this->branch, 'memo' => null, 'party' => null, 'pweight' => null, 'date' => date('Y-m-d'),
+                'id' => TransactionMath::nextId('tbl_fix_metal'),
+                'metalozrate' => TransactionMath::defaultOzRate(), // the live rate again, as on a fresh form
+            ]);
 
         // the fresh form saves the next fixing
         $page->fillForm(['party' => $this->party, 'currency' => 1, 'metalozrate' => 2100, 'pweight' => 2, 'amount' => 470, 'memo' => 'SNX panel second'])
-            ->call('createAnother')->assertHasNoFormErrors();
+            ->callMountedAction(['another' => true])->assertHasNoFormErrors();
         $this->assertSame($this->branch, (int) DB::table('tbl_fix_metal')->where('memo', 'SNX panel second')->value('branch'));
     }
 
-    public function test_filament_fix_metal_save_and_close_goes_to_the_list(): void
+    public function test_filament_fix_metal_save_and_close_closes_the_modal(): void
     {
-        Livewire::withQueryParams(['branch' => $this->branch])->test(CreateFixMetal::class)
-            ->fillForm($this->fixForm('SNX panel close'))
-            ->call('saveAndClose')
+        Livewire::test(ListFixMetals::class)
+            ->callAction('create', $this->fixForm('SNX panel close'), ['branch' => $this->branch])
             ->assertHasNoFormErrors()
-            ->assertRedirect(FixMetalResource::getUrl('index'));
+            ->assertActionNotMounted('create');
         $this->assertSame(1, DB::table('tbl_fix_metal')->where('memo', 'SNX panel close')->count());
     }
 
@@ -260,12 +257,13 @@ class SaveAndNewFixExchangeTest extends TestCase
     {
         $this->closePeriod();
 
-        Livewire::withQueryParams(['branch' => $this->branch])->test(CreateFixMetal::class)
+        Livewire::test(ListFixMetals::class)
+            ->mountAction('create', ['branch' => $this->branch])
             ->fillForm(['date' => '2025-06-15'] + $this->fixForm('SNX panel closed'))
-            ->call('createAnother')
+            ->callMountedAction(['another' => true])
             ->assertNotified(ClosedPeriodException::TITLE)
-            ->assertSet('data.memo', 'SNX panel closed')
-            ->assertSet('data.party', $this->party);
+            ->assertActionMounted('create')
+            ->assertSchemaStateSet(['memo' => 'SNX panel closed', 'party' => $this->party]);
         $this->assertSame(0, DB::table('tbl_fix_metal')->where('memo', 'SNX panel closed')->count());
     }
 

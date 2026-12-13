@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\FixMetals\Tables;
 
 use App\Filament\Resources\FixMetalAudits\FixMetalAuditResource;
+use App\Filament\Resources\FixMetals\Actions\FixMetalActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Models\FixMetal;
 use App\Services\Deletion\LegacyDeleter;
@@ -11,7 +12,6 @@ use App\Support\HedgeFixingVoucher;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\MetalListing;
-use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -142,9 +142,7 @@ class FixMetalsTable
                 LegacyList::printLink(fn (FixMetal $record) => HedgeFixingVoucher::url('fixing', $record->id))
                     ->tooltip('Print hedge voucher'),
                 ViewAction::make()->color('info'),
-                EditAction::make()->color('warning')
-                    ->disabled(fn (FixMetal $record) => self::ownerLock($record) !== null)
-                    ->tooltip(fn (FixMetal $record) => self::ownerLock($record)),
+                FixMetalActions::edit(),
                 LegacyList::deleteAction(LegacyDeleter::FIX_METAL, 'fixing')
                     ->disabled(fn (FixMetal $record) => self::ownerLock($record) !== null || self::locked($record))
                     ->tooltip(fn (FixMetal $record) => self::ownerLock($record) ?? (self::locked($record) ? 'Fixing is in use and cannot be deleted' : null)),

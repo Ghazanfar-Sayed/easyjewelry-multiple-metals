@@ -94,7 +94,7 @@ class PanelLink
     /**
      * The panel page of a Classic record page, or null when the panel has none. A fixing raised by a
      * bill / invoice / opening ($fixing given and DocumentFixing::owner() set) is never edited on its
-     * own: its View page (EditFixMetal sends it there too, as Classic /editfixing → /viewfixing).
+     * own: its View page (its Edit action is off there, as Classic /editfixing → /viewfixing).
      */
     public static function panelPage(string $page, ?int $id = null, ?object $fixing = null): ?string
     {
@@ -108,8 +108,8 @@ class PanelLink
             // no edit page in the panel: Edit is an action of the View page
             'edittransactionc' => $record(TransactionCurrencyResource::class, 'view'),
             'edittransactionm' => $record(TransactionMetalResource::class, 'view'),
-            'editfixing' => $record(FixMetalResource::class,
-                $fixing !== null && DocumentFixing::owner($fixing) !== null ? 'view' : 'edit'),
+            'editfixing' => $id === null ? null : ($fixing !== null && DocumentFixing::owner($fixing) !== null
+                ? FixMetalResource::getUrl('view', ['record' => $id]) : FixMetalResource::editUrl($id)),
             // the Purchase Fixing voucher's edit / view pages
             'editpurchasefixing' => $record(PurchaseFixingResource::class, 'edit'),
             'viewpurchasefixing' => $record(PurchaseFixingResource::class, 'view'),
