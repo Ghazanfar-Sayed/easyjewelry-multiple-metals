@@ -60,10 +60,6 @@ class PurchasefixingController extends PageController
             return swal_redirect('Please try again !', 'Supplier, a positive weight and positive exchange rates are required.')->withInput();
         }
 
-        if (($stoneError = self::stoneError($post)) !== null) {
-            return swal_redirect('Please try again !', $stoneError)->withInput();
-        }
-
         $userid = Legacy::userId();
         $computed = self::compute($post);
 
@@ -118,7 +114,7 @@ class PurchasefixingController extends PageController
      * The posted inputs, server-cleaned. Computed fields of the form are ignored: every figure is
      * worked out here (App\Support\PurchaseFixingMath).
      *
-     * @return array{branch: int, number: int|null, reference_number: string, date: string, reference_date: string|null, terms_of_payment: string|null, due_date: string|null, party: int, currency: int, exchangerate: float, fixing_type: int, metal: int, weight: float, stone_weight: float, net_weight: float, stone_rate: float, pure_weight: float, rate_uom: string, rate_currency: int, metal_rate: float, metal_rate_exch: float, premium_uom: string, premium_currency: int, premium_rate: float, premium_exch: float, rounding: float, discount: float, additional_charges: float, cash_payment: float, other_payment: float, memo: string|null}
+     * @return array{branch: int, number: int|null, reference_number: string, date: string, reference_date: string|null, terms_of_payment: string|null, due_date: string|null, party: int, currency: int, exchangerate: float, fixing_type: int, metal: int, weight: float, pure_weight: float, rate_uom: string, rate_currency: int, metal_rate: float, metal_rate_exch: float, premium_uom: string, premium_currency: int, premium_rate: float, premium_exch: float, rounding: float, discount: float, additional_charges: float, cash_payment: float, other_payment: float, memo: string|null}
      */
     public static function readPost(Request $request): array
     {
@@ -126,8 +122,6 @@ class PurchasefixingController extends PageController
         $date = fn (string $key) => todbdate($request->input($key));
 
         $weight = $num('grossweight');
-        $stoneWeight = $num('stoneweight');
-        $netWeight = PurchaseFixingMath::netWeight($weight, $stoneWeight);
 
         return [
             'branch' => (int) $request->input('purchasefixingbranch', 0),
@@ -144,13 +138,9 @@ class PurchasefixingController extends PageController
             // the Buy / Sell direction of the voucher, like a normal fixing transaction
             'position' => (int) $request->input('position') === PurchaseFixing::POSITION_SELL ? PurchaseFixing::POSITION_SELL : PurchaseFixing::POSITION_BUY,
             'metal' => Metal::normalise($request->input('pfmetal')),
-            // stones come off the gross weight: Actual Pure Wt. defaults to the net (metal) weight when
-            // left empty — the gross weight itself for a piece without stones (the silver of the screenshot)
+            // Actual Pure Wt. defaults to the gross weight when left empty (the silver of the screenshot)
             'weight' => $weight,
-            'stone_weight' => $stoneWeight,
-            'net_weight' => $netWeight,
-            'stone_rate' => $num('stonerate'),
-            'pure_weight' => $request->input('pureweight') !== null && $request->input('pureweight') !== '' ? $num('pureweight') : $netWeight,
+            'pure_weight' => $request->input('pureweight') !== null && $request->input('pureweight') !== '' ? $num('pureweight') : $weight,
             'rate_uom' => strtoupper((string) $request->input('rateuom', 'OZ')),
             'rate_currency' => (int) $request->input('ratecurrency', 0),
             'metal_rate' => $num('metalrate'),
@@ -171,32 +161,11 @@ class PurchasefixingController extends PageController
     }
 
     /**
-     * Why the stones of a voucher cannot be saved, or null: the stone weight and rate are never
-     * negative and the stones leave some metal (stone weight below the gross weight).
-     *
-     * @param  array  $post  readPost() output
-     */
-    public static function stoneError(array $post): ?string
-    {
-        $stoneWeight = (float) ($post['stone_weight'] ?? 0);
-
-        if ($stoneWeight < 0 || (float) ($post['stone_rate'] ?? 0) < 0) {
-            return 'The stone weight and the stone rate cannot be negative.';
-        }
-
-        if ($stoneWeight > 0 && $stoneWeight >= (float) ($post['weight'] ?? 0)) {
-            return 'The stone weight must be less than the gross weight: the rest is the metal.';
-        }
-
-        return null;
-    }
-
-    /**
      * Every computed figure of a voucher from its inputs (never the browser's): the per-gram rates
-     * and the footer totals (the stone value included).
+     * and the footer totals.
      *
      * @param  array  $post  readPost() output
-     * @return array{metal_rate_aed: float, premium_rate_aed: float, metal_value: float, premium_value: float, stone_value: float, gross_amount: float, net_amount: float, outstanding: float, total: float}
+     * @return array{metal_rate_aed: float, premium_rate_aed: float, metal_value: float, premium_value: float, gross_amount: float, net_amount: float, outstanding: float, total: float}
      */
     public static function compute(array $post): array
     {
@@ -210,7 +179,6 @@ class PurchasefixingController extends PageController
             $post['pure_weight'], $metalRateAed, $premiumRateAed,
             rounding: $post['rounding'], discount: $post['discount'], additionalCharges: $post['additional_charges'],
             cashPayment: $post['cash_payment'], otherPayment: $post['other_payment'],
-            stoneWeight: (float) ($post['stone_weight'] ?? 0), stoneRate: (float) ($post['stone_rate'] ?? 0),
         );
     }
 
@@ -238,8 +206,6 @@ class PurchasefixingController extends PageController
             'exchangerate' => $post['exchangerate'],
             'metal_type_id' => $post['metal'],
             'gross_weight' => $post['weight'],
-            'stone_weight' => $post['stone_weight'] ?? 0,
-            'net_weight' => $post['net_weight'] ?? $post['weight'],
             'pure_weight' => $post['pure_weight'],
             'rate_uom' => $post['rate_uom'],
             'rate_currency' => $post['rate_currency'],
@@ -251,10 +217,8 @@ class PurchasefixingController extends PageController
             'premium_exch' => $post['premium_exch'],
             'metal_rate_aed' => $computed['metal_rate_aed'],
             'premium_rate_aed' => $computed['premium_rate_aed'],
-            'stone_rate' => $post['stone_rate'] ?? 0,
             'metal_value' => $computed['metal_value'],
             'premium_value' => $computed['premium_value'],
-            'stone_value' => $computed['stone_value'],
             'gross_amount' => $computed['gross_amount'],
             'rounding' => $post['rounding'],
             'discount' => $post['discount'],

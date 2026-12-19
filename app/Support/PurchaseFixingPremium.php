@@ -65,57 +65,38 @@ final class PurchaseFixingPremium
 
         $ids = [];
         foreach ($parts as [$value, $label]) {
-            $id = self::journal($purchaseFixingId, $post, fn () => self::account((int) $post['branch']), $value, 'Fixing & Premium '.$number.' — '.$label, $userid);
-            if ($id !== null) {
-                $ids[] = $id;
+            $amount = abs(PurchaseFixingPosting::documentAmount($value, $post['exchangerate']));
+            if ($amount < 0.0000001) {
+                continue;
             }
+
+            $account = self::account((int) $post['branch']);
+            $party = (int) $post['party'];
+            // Buy with a cost (or Sell with an income to give back): Dr the account, Cr the party
+            $debitAccount = PurchaseFixingHedge::isSell($post['position'] ?? null) === ($value < 0);
+
+            $ids[] = (int) DB::table('tbl_journal')->insertGetId([
+                'date' => $post['date'],
+                'from_account' => $debitAccount ? $party : $account,
+                'from_party' => $debitAccount ? 1 : 0,
+                'to_account' => $debitAccount ? $account : $party,
+                'to_party' => $debitAccount ? 0 : 1,
+                'currency' => $post['currency'],
+                'exchangerate' => $post['exchangerate'],
+                'memo' => 'Fixing & Premium '.$number.' — '.$label,
+                'amount' => $amount,
+                'creator' => $userid,
+                'editor' => 0,
+                'created_at' => now(),
+                'branch' => $post['branch'],
+                'purchase_fixing_id' => $purchaseFixingId,
+            ]);
         }
 
         return $ids;
     }
 
-    /**
-     * One journal of a voucher between its party and a P&L account, or null for a 0. $value is the
-     * base-currency figure, signed so that positive = a cost on a Buy (Dr the account, Cr the
-     * supplier) and an income on a Sell (Dr the customer, Cr the account); negative posts the other
-     * way round. In the voucher's currency at its exchange rate, keyed by purchase_fixing_id so it
-     * follows every save of the voucher and goes with its delete (drop()). Shared with the stone
-     * value's journal (App\Support\PurchaseFixingStone).
-     *
-     * @param  array  $post  PurchasefixingController::readPost() output
-     * @param  callable(): int  $account  the account, only made (first use) when there is something to post
-     */
-    public static function journal(int $purchaseFixingId, array $post, callable $account, float $value, string $memo, int $userid): ?int
-    {
-        $amount = abs(PurchaseFixingPosting::documentAmount($value, $post['exchangerate']));
-        if ($amount < 0.0000001) {
-            return null;
-        }
-
-        $account = $account();
-        $party = (int) $post['party'];
-        // Buy with a cost (or Sell with an income to give back): Dr the account, Cr the party
-        $debitAccount = PurchaseFixingHedge::isSell($post['position'] ?? null) === ($value < 0);
-
-        return (int) DB::table('tbl_journal')->insertGetId([
-            'date' => $post['date'],
-            'from_account' => $debitAccount ? $party : $account,
-            'from_party' => $debitAccount ? 1 : 0,
-            'to_account' => $debitAccount ? $account : $party,
-            'to_party' => $debitAccount ? 0 : 1,
-            'currency' => $post['currency'],
-            'exchangerate' => $post['exchangerate'],
-            'memo' => $memo,
-            'amount' => $amount,
-            'creator' => $userid,
-            'editor' => 0,
-            'created_at' => now(),
-            'branch' => $post['branch'],
-            'purchase_fixing_id' => $purchaseFixingId,
-        ]);
-    }
-
-    /** Drop the voucher's premium / discount / stone value journals (every save re-posts them; its delete removes them). */
+    /** Drop the voucher's premium / discount journals (every save re-posts them; its delete removes them). */
     public static function drop(int $purchaseFixingId): void
     {
         DB::table('tbl_journal')->where('purchase_fixing_id', $purchaseFixingId)->delete();
@@ -159,7 +140,7 @@ final class PurchaseFixingPremium
     /** Why a premium journal is not edited or deleted from the Journals pages. */
     public static function lockMessage(int $purchaseFixingId): string
     {
-        return 'This journal is the premium, discount or stone value of Fixing & Premium '.self::voucherNumber($purchaseFixingId)
+        return 'This journal is the premium or discount of Fixing & Premium '.self::voucherNumber($purchaseFixingId)
             .': it changes only with that voucher (edit or delete the voucher instead).';
     }
 

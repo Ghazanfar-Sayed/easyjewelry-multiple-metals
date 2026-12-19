@@ -36,9 +36,8 @@ use Illuminate\Validation\Rule;
  *
  * Every computed figure is worked out on the client for display only (the same
  * App\Support\PurchaseFixingMath the server saves with — PurchaseFixingWriter::normalize()
- * recomputes it): the per-gram rates at 8 decimals, net weight, metal / premium / stone values,
- * gross, net, outstanding and total. Stones (Stone Weight, Stone Rate in AED per gram) come off the
- * gross weight and are priced apart from the metal (App\Support\PurchaseFixingStone). The Metal Rate Definition and Premium Rate Definition groups are the
+ * recomputes it): the per-gram rates at 8 decimals, metal / premium values, gross, net,
+ * outstanding and total. The Metal Rate Definition and Premium Rate Definition groups are the
  * Classic page's modals as inline groups (UOM, Currency, Rate, @ exchange rate); the premium is
  * signed — positive adds to the metal value, negative subtracts.
  *
@@ -66,10 +65,8 @@ class PurchaseFixingForm
                 return;
             }
 
-            // stones come off the gross weight; Actual Pure Wt. left empty is the net (metal) weight
-            $stoneWeight = $num($get('stone_weight'));
-            $netWeight = PurchaseFixingMath::netWeight($num($get('gross_weight')), $stoneWeight);
-            $weight = filled($get('pure_weight')) ? $num($get('pure_weight')) : $netWeight;
+            $gross = $num($get('gross_weight'));
+            $weight = filled($get('pure_weight')) ? $num($get('pure_weight')) : $gross;
 
             $cash = 0.0;
             $other = 0.0;
@@ -81,7 +78,6 @@ class PurchaseFixingForm
                 }
             }
 
-            $set('net_weight', $netWeight);
             $set('metal_rate_aed', $metalAed);
             $set('premium_rate_aed', $premiumAed);
             $set('cash_payment', $cash);
@@ -91,11 +87,9 @@ class PurchaseFixingForm
                 $weight, $metalAed, $premiumAed,
                 rounding: $num($get('rounding')), discount: $num($get('discount')), additionalCharges: $num($get('additional_charges')),
                 cashPayment: $cash, otherPayment: $other,
-                stoneWeight: $stoneWeight, stoneRate: $num($get('stone_rate')),
             );
             $set('metal_value', $totals['metal_value']);
             $set('premium_value', $totals['premium_value']);
-            $set('stone_value', $totals['stone_value']);
             $set('gross_amount', $totals['gross_amount']);
             $set('net_amount', $totals['net_amount']);
             $set('outstanding', $totals['outstanding']);
@@ -294,8 +288,7 @@ class PurchaseFixingForm
                                             ]),
                                     ]),
 
-                                // Gross Weight | Rate | Amount, the stones on their own row in each column
-                                // (the WinGold Item Details popup: Stone Weight / Stone Rate / Stone Value)
+                                // Gross Weight | Rate | Amount
                                 Group::make([
                                     TextInput::make('gross_weight')
                                         ->label('Gross Weight (GMS)')
@@ -306,39 +299,14 @@ class PurchaseFixingForm
                                         ->required()
                                         ->live(onBlur: true)
                                         ->afterStateUpdated($recompute),
-                                    TextInput::make('stone_weight')
-                                        ->label('Stone Weight (GMS)')
-                                        ->numeric()
-                                        ->minValue(0)
-                                        ->step(1 / (10 ** $weightAccuracy))
-                                        ->suffix('g')
-                                        ->default(0)
-                                        ->live(onBlur: true)
-                                        ->afterStateUpdated($recompute),
-                                    TextInput::make('net_weight')
-                                        ->label('Net Weight (GMS)')
-                                        ->numeric()
-                                        ->suffix('g')
-                                        ->readOnly()
-                                        ->dehydrated(false)
-                                        ->helperText('Gross weight less the stones: the metal.'),
                                 ]),
                                 Group::make([
                                     $readOnlyAmount('metal_rate_aed', 'Metal Rate (AED/g)', $rateAccuracy),
                                     $readOnlyAmount('premium_rate_aed', 'Premium Rate (AED/g)', $rateAccuracy),
-                                    TextInput::make('stone_rate')
-                                        ->label('Stone Rate (AED/g)')
-                                        ->numeric()
-                                        ->minValue(0)
-                                        ->step(1 / (10 ** $rateAccuracy))
-                                        ->default(0)
-                                        ->live(onBlur: true)
-                                        ->afterStateUpdated($recompute),
                                 ]),
                                 Group::make([
                                     $readOnlyAmount('metal_value', 'Metal Value (AED)', $amountAccuracy),
                                     $readOnlyAmount('premium_value', 'Premium Value (AED)', $amountAccuracy),
-                                    $readOnlyAmount('stone_value', 'Stone Value (AED)', $amountAccuracy),
                                     $readOnlyAmount('gross_amount', 'Total Amount (AED)', $amountAccuracy),
                                     $readOnlyAmount('net_amount', 'Net Amount (AED)', $amountAccuracy),
                                 ]),
@@ -390,7 +358,7 @@ class PurchaseFixingForm
                                 ->minValue(0)
                                 ->step(1 / (10 ** $weightAccuracy))
                                 ->suffix('g')
-                                ->helperText('Left empty it is the net weight (gross less the stones).')
+                                ->helperText('Left empty it is the gross weight.')
                                 ->live(onBlur: true)
                                 ->afterStateUpdated($recompute),
                         ]),

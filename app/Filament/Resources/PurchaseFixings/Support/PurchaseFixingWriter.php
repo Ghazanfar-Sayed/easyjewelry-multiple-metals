@@ -9,7 +9,6 @@ use App\Models\PurchaseFixingNumber;
 use App\Support\DocumentMetal;
 use App\Support\Metal;
 use App\Support\PurchaseFixingHedge;
-use App\Support\PurchaseFixingMath;
 use App\Support\WeightUom;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -61,9 +60,6 @@ final class PurchaseFixingWriter
             if ($post[$key] <= 0) {
                 throw ValidationException::withMessages(['data.'.$key => 'The exchange rate must be above 0.']);
             }
-        }
-        if (($stoneError = PurchasefixingController::stoneError($post)) !== null) {
-            throw ValidationException::withMessages(['data.stone_weight' => $stoneError]);
         }
 
         $computed = PurchasefixingController::compute($post);
@@ -143,8 +139,6 @@ final class PurchaseFixingWriter
         $num = fn (string $key) => TransactionMath::num($data[$key] ?? 0);
 
         $gross = $num('gross_weight');
-        $stoneWeight = $num('stone_weight');
-        $netWeight = PurchaseFixingMath::netWeight($gross, $stoneWeight);
         $payments = array_values(array_filter((array) ($data['payments'] ?? []), 'is_array'));
         $cash = 0.0;
         $other = 0.0;
@@ -172,11 +166,7 @@ final class PurchaseFixingWriter
             'position' => (int) ($data['position'] ?? 0) === PurchaseFixing::POSITION_SELL ? PurchaseFixing::POSITION_SELL : PurchaseFixing::POSITION_BUY,
             'metal' => Metal::normalise($data['metal_type_id'] ?? null),
             'weight' => $gross,
-            // stones come off the gross weight; Actual Pure Wt. left empty is the net (metal) weight
-            'stone_weight' => $stoneWeight,
-            'net_weight' => $netWeight,
-            'stone_rate' => $num('stone_rate'),
-            'pure_weight' => filled($data['pure_weight'] ?? null) ? $num('pure_weight') : $netWeight,
+            'pure_weight' => filled($data['pure_weight'] ?? null) ? $num('pure_weight') : $gross,
             'rate_uom' => strtoupper((string) ($data['rate_uom'] ?? 'OZ')),
             'rate_currency' => (int) ($data['rate_currency'] ?? 0),
             'metal_rate' => $num('metal_rate'),

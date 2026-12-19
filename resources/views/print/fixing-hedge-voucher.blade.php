@@ -90,7 +90,6 @@
     .hv-lines td { border-inline: 1px solid #111; padding: 1.2mm 2mm; vertical-align: top; }
     .hv-lines td.num, .hv-lines th.num { text-align: end; }
     .hv-lines tr.filler td { height: 62mm; }
-    .hv-lines .hv-sub { font-size: 8pt; color: #444; margin-top: .5mm; }
     .hv-lines tfoot td { border: 1px solid #111; font-weight: bold; padding: 1.5mm 2mm; }
 
     .hv-words { display: flex; gap: 6mm; justify-content: space-between; margin-top: 3mm; font-size: 9pt; }
@@ -187,27 +186,10 @@
             @foreach ($lines as $line)
                 <tr>
                     <td>{{ $loop->iteration }}</td>
-                    <td>
-                        {{ $line['description'] }}
-                        @if (count($lines) === 1 && $stones !== [])
-                            @foreach ($stones as $stone)
-                                <div class="hv-sub">{{ pt('Gross Weight') }} {{ $grams($stone['gross']) }} &minus; {{ pt('Stone Weight') }} {{ $grams($stone['stone']) }} = {{ pt('Net Weight') }} {{ $grams($stone['net']) }} {{ pt('GMS') }}</div>
-                            @endforeach
-                        @endif
-                    </td>
+                    <td>{{ $line['description'] }}</td>
                     <td class="num">{{ $grams($line['pweight']) }}</td>
                     <td class="num">{{ $money($line['rate']) }}</td>
                     <td class="num">{{ $money($line['amount']) }}</td>
-                </tr>
-            @endforeach
-            {{-- the stones of a Fixing & Premium voucher: weight x rate per gram, their value apart from the metal --}}
-            @foreach ($stones as $stone)
-                <tr class="hv-stone">
-                    <td>{{ count($lines) + $loop->iteration }}</td>
-                    <td>{{ pt('STONES') }} &mdash; {{ $grams($stone['stone']) }} {{ pt('GMS') }} @ {{ $baseabb }} {{ $money($stone['rate']) }} {{ pt('per GMS') }}</td>
-                    <td class="num"></td>
-                    <td class="num">{{ $money($stone['rate']) }}</td>
-                    <td class="num">{{ $money($stone['amount']) }}</td>
                 </tr>
             @endforeach
             <tr class="filler"><td></td><td></td><td></td><td></td><td></td></tr>

@@ -8,10 +8,8 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\TransactionMath;
 use App\Models\PurchaseFixing;
 use App\Support\DocumentMetal;
-use App\Support\HedgeFixingVoucher;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
-use App\Support\PurchaseFixingHedge;
 use App\Support\PurchaseFixingMath;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -67,14 +65,6 @@ class ViewPurchaseFixing extends ViewRecord
                 ->url(fn () => route('admin.print.purchase-fixing', ['id' => $this->getRecord()->getKey()]))
                 ->openUrlInNewTab()
                 ->visible(fn () => PurchaseFixingResource::canPrint()),
-            // the Purchase / Sales Fixing Hedge Voucher of the fixing the voucher raised (with its stones)
-            Action::make('hedgeVoucher')
-                ->label('Hedge Voucher')
-                ->icon(Heroicon::OutlinedDocumentText)
-                ->color('gray')
-                ->url(fn () => HedgeFixingVoucher::url('fixing', (int) PurchaseFixingHedge::fixingId((int) $this->getRecord()->getKey())))
-                ->openUrlInNewTab()
-                ->visible(fn () => HedgeFixingVoucher::canPrint('fixing') && PurchaseFixingHedge::fixingId((int) $this->getRecord()->getKey()) !== null),
         ];
     }
 
@@ -122,10 +112,6 @@ class ViewPurchaseFixing extends ViewRecord
                     ->components([
                         TextEntry::make('gross_weight')->label('Gross Weight (GMS)')
                             ->state(fn (PurchaseFixing $record) => DocumentViewActions::weight($record->gross_weight)),
-                        TextEntry::make('stone_weight')->label('Stone Weight (GMS)')
-                            ->state(fn (PurchaseFixing $record) => DocumentViewActions::weight($record->stone_weight)),
-                        TextEntry::make('net_weight')->label('Net Weight (GMS)')
-                            ->state(fn (PurchaseFixing $record) => DocumentViewActions::weight($record->net_weight)),
                         TextEntry::make('pure_weight')->label('Actual Pure Wt. (GMS)')->weight('bold')
                             ->state(fn (PurchaseFixing $record) => DocumentViewActions::weight($record->pure_weight)),
                         TextEntry::make('metal_rate')->label('Metal Rate')
@@ -140,10 +126,6 @@ class ViewPurchaseFixing extends ViewRecord
                             ->state(fn (PurchaseFixing $record) => $money($record->metal_value)),
                         TextEntry::make('premium_value')->label('Premium Value (AED)')
                             ->state(fn (PurchaseFixing $record) => $money($record->premium_value)),
-                        TextEntry::make('stone_rate')->label('Stone Rate (AED/g)')
-                            ->state(fn (PurchaseFixing $record) => number_format((float) $record->stone_rate, $rateAccuracy)),
-                        TextEntry::make('stone_value')->label('Stone Value (AED)')
-                            ->state(fn (PurchaseFixing $record) => $money($record->stone_value)),
                         TextEntry::make('gross_amount')->label('Total Amount (AED)')->weight('bold')
                             ->state(fn (PurchaseFixing $record) => $money($record->gross_amount)),
                     ]),

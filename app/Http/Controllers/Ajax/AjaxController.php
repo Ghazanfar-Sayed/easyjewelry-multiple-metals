@@ -948,10 +948,9 @@ class AjaxController extends Controller
     /**
      * New (no legacy file): the Purchase Fixing pages' recalculation (App\Support\PurchaseFixingMath).
      * The browser shows exactly what the server will save — the same call the save makes, so the
-     * two can never disagree. ?weight= is the pure weight, ?gross_weight= / ?stone_weight= / ?stone_rate=
-     * the stones (net_weight = gross − stone, stone_value = stone weight × stone rate).
+     * two can never disagree.
      *
-     * @return array{metal_rate_aed: float, premium_rate_aed: float, metal_value: float, premium_value: float, stone_value: float, gross_amount: float, net_amount: float, outstanding: float, total: float, net_weight: float}
+     * @return array{metal_rate_aed: float, premium_rate_aed: float, metal_value: float, premium_value: float, gross_amount: float, net_amount: float, outstanding: float, total: float}
      */
     public function ajaxpurchasefixingcalc(Request $request)
     {
@@ -971,10 +970,7 @@ class AjaxController extends Controller
             $num('weight'), $metalRateAed, $premiumRateAed,
             rounding: $num('rounding'), discount: $num('discount'), additionalCharges: $num('additional_charges'),
             cashPayment: $num('cash_payment'), otherPayment: $num('other_payment'),
-            stoneWeight: $num('stone_weight'), stoneRate: $num('stone_rate'),
-        ) + [
-            'net_weight' => PurchaseFixingMath::netWeight($num('gross_weight'), $num('stone_weight')),
-        ]);
+        ));
     }
 
     /**

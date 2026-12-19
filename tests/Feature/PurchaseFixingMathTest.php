@@ -61,32 +61,6 @@ class PurchaseFixingMathTest extends TestCase
         $this->assertSame(10985.00, $totals['total'], 'Total Amount equals Net');
     }
 
-    /**
-     * Stones (the WinGold Item Details popup): 2,000 g gross with 50 g of stones leaves 1,950 g of
-     * metal; the metal and premium are priced on those 1,950 g and the stones apart, 50 g × 10 AED =
-     * 500.00. Gross 10,595.52 + 115.17 + 500.00 = 11,210.69, rounding −0.32 → net 11,210.37.
-     */
-    public function test_stones_come_off_the_gross_weight_and_are_priced_apart(): void
-    {
-        $this->assertSame(1950.0, PurchaseFixingMath::netWeight(2000, 50));
-        $this->assertSame(500.0, PurchaseFixingMath::stoneValue(50, 10));
-
-        $net = PurchaseFixingMath::netWeight(2000, 50);
-        $totals = PurchaseFixingMath::totals(
-            $net, PurchaseFixingMath::metalRateAed(46, 3.674, 'OZ'), PurchaseFixingMath::premiumRateAed(0.5, 3.674, 'OZ'),
-            rounding: -0.32, stoneWeight: 50, stoneRate: 10,
-        );
-
-        $this->assertSame(10595.52, $totals['metal_value']);
-        $this->assertSame(115.17, $totals['premium_value']);
-        $this->assertSame(500.0, $totals['stone_value']);
-        $this->assertSame(11210.69, $totals['gross_amount']);
-        $this->assertSame(11210.37, $totals['net_amount']);
-
-        // no stones: nothing changes for the screenshot's voucher
-        $this->assertSame(0.0, PurchaseFixingMath::totals(2000, 1, 0)['stone_value']);
-    }
-
     /** A negative premium subtracts: gross 10,749.08, rounding −0.08 → net 10,749.00. */
     public function test_negative_premium_subtracts(): void
     {

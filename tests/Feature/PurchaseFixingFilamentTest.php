@@ -10,7 +10,6 @@ use App\Services\PartyBalanceService;
 use App\Support\DocumentFixing;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
-use App\Support\PurchaseFixingStone;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\DB;
@@ -139,42 +138,6 @@ class PurchaseFixingFilamentTest extends TestCase
 
         $audit = DB::table('tbl_purchase_fixing_audit')->where('purchase_fixing_id', $row->id)->first();
         $this->assertSame('Added', $audit->action);
-    }
-
-    /**
-     * Stones through the panel: Stone Weight 50 g off the 2,000 g gross (Net Weight 1,950 g), Stone
-     * Rate 10 AED/g → Stone Value 500.00 in the total; the writer stores the same and posts the
-     * stones to Stone Value (App\Support\PurchaseFixingStone).
-     */
-    public function test_the_panel_create_saves_the_stones(): void
-    {
-        Livewire::test(CreatePurchaseFixing::class)
-            ->fillForm($this->formState(['stone_weight' => 50, 'stone_rate' => 10]))
-            ->set('data.stone_weight', 50)
-            ->assertSet('data.net_weight', 1950.0)
-            ->assertSet('data.stone_value', 500.0)
-            ->assertSet('data.gross_amount', 11210.69)
-            ->call('create')
-            ->assertHasNoFormErrors();
-
-        $row = $this->fixingRow();
-        $this->assertEqualsWithDelta(1950.0, (float) $row->net_weight, 0.0005);
-        $this->assertEqualsWithDelta(1950.0, (float) $row->pure_weight, 0.0005);
-        $this->assertEqualsWithDelta(10.0, (float) $row->stone_rate, 0.0000001);
-        $this->assertEqualsWithDelta(500.00, (float) $row->stone_value, 0.005);
-        $this->assertEqualsWithDelta(11210.37, (float) $row->net_amount, 0.005);
-        $this->assertTrue(DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->where('to_account', PurchaseFixingStone::account($this->branch))->exists());
-    }
-
-    /** A stone weight of the whole gross weight is refused by the panel writer too. */
-    public function test_the_panel_refuses_stones_heavier_than_the_piece(): void
-    {
-        Livewire::test(CreatePurchaseFixing::class)
-            ->fillForm($this->formState(['stone_weight' => 2000, 'stone_rate' => 10]))
-            ->call('create')
-            ->assertHasFormErrors(['stone_weight']);
-
-        $this->assertFalse(DB::table('tbl_purchase_fixing')->where('party', $this->party)->exists());
     }
 
     /** The Payment Detail repeater writes tbl_transaction_currency rows linked by purchasefixingidpaid. */

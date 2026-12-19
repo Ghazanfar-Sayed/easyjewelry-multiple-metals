@@ -251,27 +251,6 @@ class PurchaseFixingClassicTest extends TestCase
             'total' => 10985.00,
         ]);
 
-        // stones: 50 g off the 2,000 g gross, the metal priced on the 1,950 g, the stones 50 × 10 apart
-        $this->post('/ajax/ajaxpurchasefixingcalc', [
-            'weight' => 1950,
-            'gross_weight' => 2000,
-            'stone_weight' => 50,
-            'stone_rate' => 10,
-            'metal_rate' => 46,
-            'metal_rate_exch' => self::USD_AED,
-            'rate_uom' => 'OZ',
-            'premium_rate' => 0.5,
-            'premium_exch' => self::USD_AED,
-            'premium_uom' => 'OZ',
-            'rounding' => -0.32,
-        ])->assertOk()->assertJson([
-            'net_weight' => 1950.0,
-            'metal_value' => 10595.52,
-            'stone_value' => 500.0,
-            'gross_amount' => 11210.69,
-            'net_amount' => 11210.37,
-        ]);
-
         // pieces have no gram conversion
         $this->post('/ajax/ajaxpurchasefixingcalc', ['weight' => 2000, 'metal_rate' => 46, 'metal_rate_exch' => self::USD_AED, 'rate_uom' => 'PCS'])
             ->assertStatus(422);

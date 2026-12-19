@@ -12,12 +12,10 @@ use App\Services\PartyBalanceService;
 use App\Services\TradingProfitService;
 use App\Services\TrialBalanceService;
 use App\Support\DocumentFixing;
-use App\Support\HedgeFixingVoucher;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
 use App\Support\MetalTabs;
 use App\Support\PurchaseFixingPremium;
-use App\Support\PurchaseFixingStone;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\InsertsLegacyRows;
@@ -630,105 +628,6 @@ class PurchaseFixingPostingTest extends TestCase
             ->assertSee('46.00000000 PFPUSD @ 3.67', false)
             ->assertSee('PFS-'.$row->id)
             ->assertSee('Authorised Signatory');
-    }
-
-    /**
-     * Stones on a Buy (the WinGold Item Details popup): 2,000 g gross with 50 g of stones @ 10 AED/g.
-     * The metal is the 1,950 g net (the fixing's pure weight); the stones (500.00) are priced apart and
-     * post as their own journal, Dr Stone Value, Cr the supplier — never into the metal's price. The
-     * supplier is owed the whole net 11,210.37 (metal 10,595.52 + premium 115.17 + stones 500 − 0.32).
-     */
-    public function test_buy_stones_post_to_stone_value_and_the_fixing_keeps_only_the_metal(): void
-    {
-        $profitBefore = app(TradingProfitService::class)->summary(null, null)['other_income'];
-        $fixBefore = $this->fixBalance();
-        $gramsBefore = $this->metalGrams();
-
-        $this->postFixing(['stoneweight' => 50, 'stonerate' => 10])->assertRedirect('/viewpurchasefixings');
-        $row = $this->fixingRow();
-
-        $this->assertEqualsWithDelta(50.0, (float) $row->stone_weight, 0.0005);
-        $this->assertEqualsWithDelta(1950.0, (float) $row->net_weight, 0.0005);
-        $this->assertEqualsWithDelta(1950.0, (float) $row->pure_weight, 0.0005, 'Actual Pure Wt. left empty = the net weight');
-        $this->assertEqualsWithDelta(500.00, (float) $row->stone_value, 0.005);
-        $this->assertEqualsWithDelta(11210.69, (float) $row->gross_amount, 0.005);
-        $this->assertEqualsWithDelta(11210.37, (float) $row->net_amount, 0.005);
-
-        // the fixing: the metal only (net less premium and stones), on the 1,950 g
-        $fixing = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->first();
-        $this->assertEqualsWithDelta(1950.0, (float) $fixing->pweight, 0.0005);
-        $this->assertEqualsWithDelta(11210.37 - 115.17 - 500.00, (float) $fixing->amount, 0.005);
-        $this->assertEqualsWithDelta(1950.0, ($this->metalGrams()[$this->silver] ?? 0.0) - ($gramsBefore[$this->silver] ?? 0.0), 0.005, 'the supplier gives 1,950 g of metal, not 2,000');
-
-        // the stones: one journal, Cr the supplier, Dr Stone Value (an Other Income account)
-        $account = PurchaseFixingStone::account($this->branch);
-        $this->assertSame(PurchaseFixingStone::ACCOUNT_TYPE, (int) DB::table('tbl_account')->where('id', $account)->value('type'));
-        $journal = DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->where('to_account', $account)->where('to_party', 0)->first();
-        $this->assertNotNull($journal, 'Dr Stone Value');
-        $this->assertSame([1, $this->party], [(int) $journal->from_party, (int) $journal->from_account], 'Cr the supplier');
-        $this->assertEqualsWithDelta(500.00, (float) $journal->amount, 0.005);
-        $this->assertStringContainsString('Stones 50.000 g @ 10.00', (string) $journal->memo);
-
-        $this->assertEqualsWithDelta($fixBefore - 11210.37, $this->fixBalance(), 0.005, 'the supplier is owed the whole net');
-        $this->assertEqualsWithDelta($profitBefore - 115.17 - 500.00, app(TradingProfitService::class)->summary(null, null)['other_income'], 0.005, 'premium and stones are costs of buying');
-        $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced']);
-
-        // the journal is the voucher's: locked on the Journals pages
-        $this->get('/editjournal?id='.$journal->id)->assertRedirect('/viewjournals');
-    }
-
-    /** Stones on a Sell: Dr the customer, Cr Stone Value (an income); the customer owes the whole net. */
-    public function test_sell_stones_credit_stone_value(): void
-    {
-        $fixBefore = $this->fixBalance();
-
-        $this->postFixing(['position' => 2, 'stoneweight' => 50, 'stonerate' => 10])->assertRedirect('/viewpurchasefixings');
-        $row = $this->fixingRow();
-        $account = PurchaseFixingStone::account($this->branch);
-
-        $journal = DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->where('from_account', $account)->where('from_party', 0)->first();
-        $this->assertNotNull($journal, 'Cr Stone Value');
-        $this->assertSame([1, $this->party], [(int) $journal->to_party, (int) $journal->to_account], 'Dr the customer');
-        $this->assertEqualsWithDelta(-500.00, (float) fetchaccountbal($account)[1], 0.005, 'the account credited');
-        $this->assertEqualsWithDelta($fixBefore + 11210.37, $this->fixBalance(), 0.005, 'the customer owes the whole net');
-        $this->assertTrue(app(TrialBalanceService::class)->build(null, null, null)['balanced']);
-    }
-
-    /** The stones must leave some metal: a stone weight of the whole gross weight is refused. */
-    public function test_stone_weight_must_be_below_the_gross_weight(): void
-    {
-        $before = DB::table('tbl_purchase_fixing')->where('party', $this->party)->count();
-
-        $this->postFixing(['stoneweight' => 2000, 'stonerate' => 10])->assertRedirect();
-        $this->postFixing(['stoneweight' => -1])->assertRedirect();
-
-        $this->assertSame($before, DB::table('tbl_purchase_fixing')->where('party', $this->party)->count());
-    }
-
-    /** The voucher print and its Hedge Voucher show the stone weight, the rate per gram and the stone value. */
-    public function test_print_and_hedge_voucher_show_the_stones(): void
-    {
-        $this->postFixing(['stoneweight' => 50, 'stonerate' => 10])->assertRedirect('/viewpurchasefixings');
-        $row = $this->fixingRow();
-        $fixingId = (int) DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->value('id');
-
-        $this->get('/purchasefixingprint?id='.$row->id)->assertOk()
-            ->assertSee('Stone Weight (GMS)')
-            ->assertSee('Net Weight (GMS)')
-            ->assertSee('1,950.000')
-            ->assertSee('10.00000000')
-            ->assertSee('500.00');
-
-        $this->get('/viewpurchasefixing?id='.$row->id)->assertOk()
-            ->assertSee('Hedge Voucher')
-            ->assertSee(e(HedgeFixingVoucher::classicUrl('fixing', $fixingId)), false);
-
-        // the hedge voucher: the metal line, the stones line, and money = metal + stones
-        $this->get(HedgeFixingVoucher::classicUrl('fixing', $fixingId))->assertOk()
-            ->assertSee('STONES')
-            ->assertSee('50.000')
-            ->assertSee('Net Weight 1,950.000')
-            ->assertSee(number_format(11210.37 - 115.17, 2));
     }
 
     /** The edit post of a voucher (same shape as the edit page posts). */
