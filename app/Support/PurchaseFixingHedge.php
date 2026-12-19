@@ -23,9 +23,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Amount = the voucher's net amount less its premium and plus its discount (metal value + rounding +
  * additional charges), in the voucher's currency at its exchange rate
- * (PurchaseFixingPosting::documentAmount()): premium and discount are never part of the metal's
- * price, they go to the Premium & Discount P&L account as the voucher's own journals
- * (App\Support\PurchaseFixingPremium), so the party is owed / owes the whole net amount, nothing vanishes. Fixing Type = Hedge is Normal
+ * (PurchaseFixingPosting::documentAmount()): premium, discount and stones are never part of the metal's
+ * price, they go to the Premium & Discount / Stone Value P&L accounts as the voucher's own journals
+ * (App\Support\PurchaseFixingPremium, App\Support\PurchaseFixingStone), so the party is owed / owes the whole net amount, nothing vanishes. Fixing Type = Hedge is Normal
  * labelled Hedge (the owner's option a): exactly the same rows, steered by the position like Normal,
  * the fixing's memo only marked "(Hedge)".
  *
@@ -58,6 +58,7 @@ final class PurchaseFixingHedge
         $metalexchangerate = (float) cfg('usd_aed_rate', 3.674);
 
         PurchaseFixingPremium::post($purchaseFixingId, $post, $computed, $userid);
+        PurchaseFixingStone::post($purchaseFixingId, $post, $computed, $userid);
 
         return (int) DB::table('tbl_fix_metal')->insertGetId([
             'fixingrefnumber' => $memo,
@@ -73,15 +74,31 @@ final class PurchaseFixingHedge
             'exchangerate' => $post['exchangerate'],
             'memo' => $memo,
             'pweight' => $post['pure_weight'],
-            // the net amount less the premium and plus the discount (their own journals,
-            // PurchaseFixingPremium) in the voucher's currency — metal value + rounding + additional
-            // charges (Hedge like Normal, option a)
-            'amount' => PurchaseFixingPosting::documentAmount((float) $computed['net_amount'] - PurchaseFixingPremium::share($post, $computed), $post['exchangerate']),
+            // the net amount less the premium, the stones and plus the discount (their own journals,
+            // PurchaseFixingPremium / PurchaseFixingStone) in the voucher's currency — metal value +
+            // rounding + additional charges (Hedge like Normal, option a)
+            'amount' => self::fixingAmount($post, $computed),
             'metal_type_id' => $post['metal'],
             'branch' => $post['branch'],
             'creator' => $userid,
             'purchase_fixing_id' => $purchaseFixingId,
         ]);
+    }
+
+    /**
+     * The fixing's amount in the voucher's currency: the net amount less what goes to its own
+     * journals — the premium less the discount (PurchaseFixingPremium) and the stone value
+     * (PurchaseFixingStone) — so metal value + rounding + additional charges.
+     *
+     * @param  array  $post  PurchasefixingController::readPost() output
+     * @param  array  $computed  PurchasefixingController::compute() output
+     */
+    public static function fixingAmount(array $post, array $computed): float
+    {
+        return PurchaseFixingPosting::documentAmount(
+            (float) $computed['net_amount'] - PurchaseFixingPremium::share($post, $computed) - PurchaseFixingStone::value($computed),
+            $post['exchangerate'],
+        );
     }
 
     /**
@@ -99,11 +116,19 @@ final class PurchaseFixingHedge
         return self::raise($purchaseFixingId, $post, $computed, $userid);
     }
 
-    /** Drop the voucher's fixing and premium journal (the voucher's delete, or replace()'s first step). */
+    /** Drop the voucher's fixing and its premium / stone journals (the voucher's delete, or replace()'s first step). */
     public static function drop(int $purchaseFixingId): void
     {
         PurchaseFixingPremium::drop($purchaseFixingId);
         DB::table('tbl_fix_metal')->where('purchase_fixing_id', $purchaseFixingId)->delete();
+    }
+
+    /** The tbl_fix_metal id the voucher raised (its Hedge Voucher prints it), or null. */
+    public static function fixingId(int $purchaseFixingId): ?int
+    {
+        $id = DB::table('tbl_fix_metal')->where('purchase_fixing_id', $purchaseFixingId)->orderBy('id')->value('id');
+
+        return $id !== null ? (int) $id : null;
     }
 
     /** Fixing Type = Hedge (unchanged semantics from before). */

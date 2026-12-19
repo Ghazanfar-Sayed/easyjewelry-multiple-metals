@@ -199,6 +199,25 @@
                     </div>
                   </div>
                 </div>
+                {{-- stones come off the gross weight (the WinGold Item Details popup); the net is the metal --}}
+                <div class="form-group row mb-2">
+                  <label class="col-sm-4 col-form-label text-sm-right" for="pfstoneweight">Stone Wt.</label>
+                  <div class="col-sm-8">
+                    <div class="input-group">
+                      <input type="text" class="form-control autonumericweight pfcalc" name="stoneweight" id="pfstoneweight" autocomplete="off" title="Stone Weight (GMS)" value="{{ $pfNum($pfVal('stone_weight', 0), (int) $weight_accuracy) }}" {{ $pfReadonly ? 'readonly' : '' }}>
+                      <div class="input-group-append"><span class="input-group-text"><b>g</b></span></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-group row mb-2">
+                  <label class="col-sm-4 col-form-label text-sm-right" for="pfnetweight">Net Wt.</label>
+                  <div class="col-sm-8">
+                    <div class="input-group">
+                      <input type="text" class="form-control autonumericweight" id="pfnetweight" title="Net Weight (GMS): gross less the stones" value="{{ $pfNum($pfVal('net_weight', $pfVal('gross_weight')), (int) $weight_accuracy) }}" readonly>
+                      <div class="input-group-append"><span class="input-group-text"><b>g</b></span></div>
+                    </div>
+                  </div>
+                </div>
               </div>
               <div class="col-lg-4">
                 <div class="text-center font-weight-bold border-bottom pb-1 mb-2">Rate</div>
@@ -210,6 +229,10 @@
                   <label class="col-sm-6 col-form-label text-sm-right" for="pfaedpremiumrate">Premium Rate (AED)</label>
                   <div class="col-sm-6"><input type="text" class="form-control autonumericrate8" id="pfaedpremiumrate" value="{{ $pfNum($pfVal('premium_rate_aed'), 8) }}" readonly></div>
                 </div>
+                <div class="form-group row mb-2">
+                  <label class="col-sm-6 col-form-label text-sm-right" for="pfstonerate">Stone Rate (AED/g)</label>
+                  <div class="col-sm-6"><input type="text" class="form-control autonumericrate8 pfcalc" name="stonerate" id="pfstonerate" autocomplete="off" title="Stone Rate (AED per gram)" value="{{ $pfNum($pfVal('stone_rate', 0), 8) }}" {{ $pfReadonly ? 'readonly' : '' }}></div>
+                </div>
               </div>
               <div class="col-lg-4">
                 <div class="text-center font-weight-bold border-bottom pb-1 mb-2">Amount</div>
@@ -220,6 +243,10 @@
                 <div class="form-group row mb-2">
                   <label class="col-sm-6 col-form-label text-sm-right" for="pfpremiumvalue">Premium Value (AED)</label>
                   <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pfpremiumvalue" value="{{ $pfNum($pfVal('premium_value')) }}" readonly></div>
+                </div>
+                <div class="form-group row mb-2">
+                  <label class="col-sm-6 col-form-label text-sm-right" for="pfstonevalue">Stone Value (AED)</label>
+                  <div class="col-sm-6"><input type="text" class="form-control autonumericamount" id="pfstonevalue" value="{{ $pfNum($pfVal('stone_value', 0)) }}" readonly></div>
                 </div>
                 <div class="form-group row mb-2">
                   <label class="col-sm-6 col-form-label text-sm-right" for="pftotalamount">Total Amount (AED)</label>
@@ -502,15 +529,20 @@ $(document).ready (function (){
   // every computed figure comes from the server (App\Support\PurchaseFixingMath): the page shows
   // exactly what a save would write
   function pfRecalc(){
-    // Actual Pure Wt. defaults to the gross weight while its box is empty
+    // stones come off the gross weight; Actual Pure Wt. defaults to the net (metal) weight while its box is empty
     var gross = pfNumber('#pfgrossweight');
-    var pure = $('#pfpureweight').val() !== '' ? pfNumber('#pfpureweight') : gross;
+    var stone = pfNumber('#pfstoneweight');
+    var net = Math.round((gross - stone) * 1000) / 1000;
+    var pure = $('#pfpureweight').val() !== '' ? pfNumber('#pfpureweight') : net;
 
     $.ajax({
       url:"{{ url('/ajax/ajaxpurchasefixingcalc') }}",
       method:"post",
       data:{
         weight: pure,
+        gross_weight: gross,
+        stone_weight: stone,
+        stone_rate: pfNumber('#pfstonerate'),
         metal_rate: pfNumber('#pfmetalrate'),
         metal_rate_exch: pfNumber('#pfmetalrateexch'),
         rate_uom: $('#pfrateuom').val(),
@@ -528,6 +560,8 @@ $(document).ready (function (){
         AutoNumeric.getAutoNumericElement('#pfaedpremiumrate').set(data.premium_rate_aed);
         AutoNumeric.getAutoNumericElement('#pfmetalvalue').set(data.metal_value);
         AutoNumeric.getAutoNumericElement('#pfpremiumvalue').set(data.premium_value);
+        AutoNumeric.getAutoNumericElement('#pfstonevalue').set(data.stone_value);
+        AutoNumeric.getAutoNumericElement('#pfnetweight').set(data.net_weight);
         AutoNumeric.getAutoNumericElement('#pftotalamount').set(data.gross_amount);
         AutoNumeric.getAutoNumericElement('#pfgrossamount').set(data.gross_amount);
         AutoNumeric.getAutoNumericElement('#pfnetamount').set(data.net_amount);

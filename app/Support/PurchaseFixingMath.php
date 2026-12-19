@@ -67,15 +67,28 @@ class PurchaseFixingMath
         return self::roundAmount($weight * $perGram);
     }
 
+    /** The metal of a piece with stones: gross weight less the stone weight, 3 decimals like the weights. */
+    public static function netWeight(float $grossWeight, float $stoneWeight): float
+    {
+        return round($grossWeight - $stoneWeight, 3);
+    }
+
+    /** Stone value of $stoneWeight grams at $stoneRate (base currency per gram). */
+    public static function stoneValue(float $stoneWeight, float $stoneRate): float
+    {
+        return self::roundAmount($stoneWeight * $stoneRate);
+    }
+
     /**
      * Footer totals of a voucher from its weights, per-gram rates and footer inputs:
      *
-     *   gross_amount = metal_value + premium_value
+     *   stone_value  = stone_weight × stone_rate (the stones of the piece, priced apart from the metal)
+     *   gross_amount = metal_value + premium_value + stone_value
      *   net_amount   = gross_amount + rounding − discount + additional_charges
      *   outstanding  = net_amount − cash_payment − other_payment
      *   total        = net_amount (the screenshot's "Total Amount" equals Net)
      *
-     * @return array{metal_value: float, premium_value: float, gross_amount: float, net_amount: float, outstanding: float, total: float}
+     * @return array{metal_value: float, premium_value: float, stone_value: float, gross_amount: float, net_amount: float, outstanding: float, total: float}
      */
     public static function totals(
         float $weight,
@@ -86,16 +99,20 @@ class PurchaseFixingMath
         float $additionalCharges = 0.0,
         float $cashPayment = 0.0,
         float $otherPayment = 0.0,
+        float $stoneWeight = 0.0,
+        float $stoneRate = 0.0,
     ): array {
         $metalValue = self::metalValue($weight, $metalPerGram);
         $premiumValue = self::premiumValue($weight, $premiumPerGram);
-        $gross = self::roundAmount($metalValue + $premiumValue);
+        $stoneValue = self::stoneValue($stoneWeight, $stoneRate);
+        $gross = self::roundAmount($metalValue + $premiumValue + $stoneValue);
         $net = self::roundAmount($gross + $rounding - $discount + $additionalCharges);
         $outstanding = self::roundAmount($net - $cashPayment - $otherPayment);
 
         return [
             'metal_value' => $metalValue,
             'premium_value' => $premiumValue,
+            'stone_value' => $stoneValue,
             'gross_amount' => $gross,
             'net_amount' => $net,
             'outstanding' => $outstanding,

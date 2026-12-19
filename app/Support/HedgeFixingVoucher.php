@@ -175,7 +175,9 @@ final class HedgeFixingVoucher
             ];
             $metals[$metal] = ($metals[$metal] ?? 0.0) + (float) $fixing->pweight;
         }
-        $total = array_sum(array_column($lines, 'amount'));
+        // ---- stones: a fixing raised by a Fixing & Premium voucher prints that voucher's stones too ----
+        $stones = self::stones($fixings);
+        $total = array_sum(array_column($lines, 'amount')) + array_sum(array_column($stones, 'amount'));
         $net = self::net($total);
 
         // ---- the source document: reference date and due date ----
@@ -213,6 +215,7 @@ final class HedgeFixingVoucher
             'dueDate' => $dueDate,
             'rates' => array_values($rates),
             'lines' => $lines,
+            'stones' => $stones,
             'metals' => $metals,
             'total' => $total,
             'net' => $net,
@@ -259,6 +262,41 @@ final class HedgeFixingVoucher
             'cash' => ['amount' => (float) ($cash[2] ?? 0), 'currency' => (string) ($cash[4] ?? '')],
             'metals' => $metals,
         ];
+    }
+
+    /**
+     * The stones of the Fixing & Premium vouchers (tbl_purchase_fixing) the fixings were raised by
+     * (App\Support\PurchaseFixingStone): gross, stone and net weight, the stone rate (base currency per
+     * gram) and the stone value in the fixing's currency. The fixing's own amount leaves the stones
+     * out (their own journal), so the voucher adds them back: the party is credited / debited with both.
+     *
+     * @param  list<object>  $fixings
+     * @return list<array{gross: float, stone: float, net: float, rate: float, value: float, amount: float}>
+     */
+    public static function stones(array $fixings): array
+    {
+        $stones = [];
+        foreach ($fixings as $fixing) {
+            if ((int) ($fixing->purchase_fixing_id ?? 0) <= 0) {
+                continue;
+            }
+
+            $voucher = DB::table('tbl_purchase_fixing')->where('id', (int) $fixing->purchase_fixing_id)->first();
+            if ($voucher === null || ((float) ($voucher->stone_weight ?? 0) <= 0 && abs((float) ($voucher->stone_value ?? 0)) < 0.005)) {
+                continue;
+            }
+
+            $stones[] = [
+                'gross' => (float) $voucher->gross_weight,
+                'stone' => (float) $voucher->stone_weight,
+                'net' => (float) $voucher->net_weight,
+                'rate' => (float) $voucher->stone_rate,
+                'value' => (float) $voucher->stone_value,
+                'amount' => PurchaseFixingPosting::documentAmount($voucher->stone_value, $voucher->exchangerate),
+            ];
+        }
+
+        return $stones;
     }
 
     /** [source, row] of the invoice / bill / opening a fixing was raised by, or null (stand-alone). */

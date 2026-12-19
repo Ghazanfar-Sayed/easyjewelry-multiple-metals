@@ -49,6 +49,8 @@
     $pfMoneyLine = $baseAbb.' '.$pfMoney($rowfixing->net_amount);
     $pfGramsLine = $pfWeight($rowfixing->pure_weight).' '.pt('GMS').' '.\App\Support\DocumentMetal::label($rowfixing->metal_type_id);
     $pfParty = trim((string) ($rowparty->party_name ?? ''));
+    // stones (App\Support\PurchaseFixingStone): their weight, rate and value only print when the piece has some
+    $pfStones = (float) ($rowfixing->stone_weight ?? 0) > 0 || abs((float) ($rowfixing->stone_value ?? 0)) > 0;
 @endphp
 
 @section('title'){{ $number }}@endsection
@@ -233,21 +235,43 @@
                     <th>{{ pt('Premium Rate') }} ({{ $baseAbb }}/g)</th>
                     <td>{{ $pfRate($rowfixing->premium_rate_aed) }}</td>
                 </tr>
+                @if ($pfStones)
+                <tr>
+                    <th>{{ pt('Stone Rate') }} ({{ $baseAbb }}/g)</th>
+                    <td>{{ $pfRate($rowfixing->stone_rate) }}</td>
+                    <th>{{ pt('Stone Value') }} ({{ $baseAbb }})</th>
+                    <td>{{ $pfWeight($rowfixing->stone_weight) }} {{ pt('GMS') }} &times; {{ $pfRate($rowfixing->stone_rate) }} = <b>{{ $pfMoney($rowfixing->stone_value) }}</b></td>
+                </tr>
+                @endif
             </table>
 
             <table class="pf-table">
                 <tr>
                     <th>{{ pt('Gross Weight (GMS)') }}</th>
+                    @if ($pfStones)
+                    <th>{{ pt('Stone Weight (GMS)') }}</th>
+                    <th>{{ pt('Net Weight (GMS)') }}</th>
+                    @endif
                     <th>{{ pt('Actual Pure Wt. (GMS)') }}</th>
                     <th>{{ pt('Metal Value') }} ({{ $baseAbb }})</th>
                     <th>{{ pt('Premium Value') }} ({{ $baseAbb }})</th>
+                    @if ($pfStones)
+                    <th>{{ pt('Stone Value') }} ({{ $baseAbb }})</th>
+                    @endif
                     <th>{{ pt('Total Amount') }} ({{ $baseAbb }})</th>
                 </tr>
                 <tr>
                     <td>{{ $pfWeight($rowfixing->gross_weight) }}</td>
+                    @if ($pfStones)
+                    <td>{{ $pfWeight($rowfixing->stone_weight) }}</td>
+                    <td>{{ $pfWeight($rowfixing->net_weight) }}</td>
+                    @endif
                     <td>{{ $pfWeight($rowfixing->pure_weight) }}</td>
                     <td>{{ $pfMoney($rowfixing->metal_value) }}</td>
                     <td>{{ $pfMoney($rowfixing->premium_value) }}</td>
+                    @if ($pfStones)
+                    <td>{{ $pfMoney($rowfixing->stone_value) }}</td>
+                    @endif
                     <td><b>{{ $pfMoney($rowfixing->gross_amount) }}</b></td>
                 </tr>
             </table>

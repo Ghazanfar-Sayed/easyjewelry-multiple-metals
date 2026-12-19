@@ -18,6 +18,11 @@
             @if (\App\Support\LegacyAccess::can('purchase_fixing.print'))
             <a type="button" class="btn btn-success btn-flat" href="{{ url('/purchasefixingprint?id='.$id) }}" target="_blank"><i class="fas fa-print"></i> Print</a>
             @endif
+            {{-- the Purchase / Sales Fixing Hedge Voucher of the fixing the voucher raised (with its stones) --}}
+            @php($pfFixingId = \App\Support\PurchaseFixingHedge::fixingId((int) $id))
+            @if ($pfFixingId !== null && \App\Support\HedgeFixingVoucher::canPrint('fixing'))
+            <a type="button" class="btn btn-default btn-flat" href="{{ \App\Support\HedgeFixingVoucher::classicUrl('fixing', $pfFixingId) }}" target="_blank"><i class="fas fa-file-alt"></i> Hedge Voucher</a>
+            @endif
           </div>
         </div>
       </div><!-- /.container-fluid -->

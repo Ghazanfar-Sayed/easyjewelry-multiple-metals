@@ -64,6 +64,10 @@ class EditpurchasefixingController extends PageController
             return swal_redirect('Please try again !', 'Supplier, a positive weight and positive exchange rates are required.')->withInput();
         }
 
+        if (($stoneError = PurchasefixingController::stoneError($post)) !== null) {
+            return swal_redirect('Please try again !', $stoneError)->withInput();
+        }
+
         $userid = Legacy::userId();
         $computed = PurchasefixingController::compute($post);
 
